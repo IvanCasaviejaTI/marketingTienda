@@ -9,6 +9,10 @@ las cabezas y, si hay más de una, lo saca y lo dice.
 
 Lee `revision` y `down_revision` de cada archivo con `ast` (no ejecuta nada).
 
+Dos archivos con la misma `revision` (22/12/2026: tres ramas armaron cada una su «0126» sobre la 0125) son peores
+que dos cabezas: alembic se queda con una y la otra no corre nunca, sin error. Se cuentan como una cabeza más cada
+una («0126(repetida)»), así el workflow las deja afuera igual.
+
     python3 backend/scripts/cabezas_de_migraciones.py backend/migrations/versions
     → imprime la cantidad de cabezas; con --lista, cuáles son.
 """
@@ -28,7 +32,19 @@ def _valor(nodo):
 
 def revisiones(carpeta: Path) -> dict[str, tuple[str, ...]]:
     """{revision: (down_revision, …)} de cada archivo .py de la carpeta."""
-    out: dict[str, tuple[str, ...]] = {}
+    return {rev: padres for rev, padres, _ in _leer(carpeta)}
+
+
+def repetidas(carpeta: Path) -> list[str]:
+    """Las revisiones que están en más de un archivo."""
+    vistas: dict[str, int] = {}
+    for rev, _, _ in _leer(carpeta):
+        vistas[rev] = vistas.get(rev, 0) + 1
+    return sorted(r for r, n in vistas.items() if n > 1)
+
+
+def _leer(carpeta: Path) -> list[tuple[str, tuple[str, ...], str]]:
+    out: list[tuple[str, tuple[str, ...], str]] = []
     for ruta in sorted(carpeta.glob("*.py")):
         arbol = ast.parse(ruta.read_text(encoding="utf-8"), filename=str(ruta))
         datos: dict[str, object] = {}
@@ -50,7 +66,7 @@ def revisiones(carpeta: Path) -> dict[str, tuple[str, ...]]:
             padres = (baja,)
         else:
             padres = tuple(b for b in baja if isinstance(b, str))
-        out[rev] = padres
+        out.append((rev, padres, ruta.name))
     return out
 
 
@@ -63,7 +79,7 @@ def cabezas(revs: dict[str, tuple[str, ...]]) -> list[str]:
 def main() -> int:
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     carpeta = Path(args[0] if args else "backend/migrations/versions")
-    lista = cabezas(revisiones(carpeta))
+    lista = cabezas(revisiones(carpeta)) + [f"{r}(repetida)" for r in repetidas(carpeta)]
     print(" ".join(lista) if "--lista" in sys.argv else len(lista))
     return 0
 

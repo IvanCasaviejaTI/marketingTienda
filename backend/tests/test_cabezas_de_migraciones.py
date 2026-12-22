@@ -45,3 +45,17 @@ def test_lo_que_no_es_una_migracion_no_cuenta(tmp_path: Path):
     (tmp_path / "__init__.py").write_text("", encoding="utf-8")
     (tmp_path / "ayuda.py").write_text("x = 1\n", encoding="utf-8")
     assert cm.cabezas(cm.revisiones(tmp_path)) == ["0095"]
+
+
+def test_ninguna_revision_de_main_esta_en_dos_archivos():
+    assert cm.repetidas(BACKEND / "migrations" / "versions") == []
+
+
+def test_dos_ramas_con_la_misma_revision_se_ven(tmp_path: Path):
+    """22/12/2026: tres ramas armaron su «0126» sobre la 0125. Con el mismo nombre, alembic se queda con una sola (sin
+    error) y la cuenta de cabezas da 1: por eso las repetidas se cuentan aparte."""
+    _mig(tmp_path, "0125_a.py", "0125", None)
+    _mig(tmp_path, "0126_cronograma.py", "0126", "0125")
+    _mig(tmp_path, "0126_vip.py", "0126", "0125")
+    assert cm.cabezas(cm.revisiones(tmp_path)) == ["0126"]  # lo que veía el workflow: una sola
+    assert cm.repetidas(tmp_path) == ["0126"]

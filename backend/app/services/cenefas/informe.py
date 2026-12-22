@@ -57,13 +57,12 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Any
 
-from sqlalchemy import Integer, cast, func, or_, select, true, union_all
+from sqlalchemy import Integer, func, or_, select, true, union_all
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.cenefa_destino import CenefaDestino, CenefaDestinoBorrado
 from app.models.cenefa_job import CenefaJob
-from app.models.user import User
 
 # Costo por cenefa disenada, en pesos. Es solo el valor por defecto: la
 # pantalla lo deja cambiar y el numero viaja en cada consulta, para que
@@ -108,18 +107,19 @@ def _metricas():
     return total, correctas, avisos, criticos
 
 
-# Las cuentas de pruebas del Escuadrón (0126: escuadron.probar, sin superusuario): la prueba de cada mañana arma una
-# cenefa chica de Redexpres en producción y esa corrida no se puede borrar. Nunca cuenta en el informe (es la cifra que
-# se factura). Un superusuario tiene todos los permisos en su lista y no es una cuenta de pruebas.
-_CUENTAS_DE_PRUEBAS = select(User.id).where(
-    cast(User.permissions, JSONB).contains(["escuadron.probar"]), User.is_superuser.is_(False),
-)
+# La cenefa chica de la prueba de cada mañana del Escuadrón (skill prueba-de-punta-a-punta): se arma en producción y la
+# corrida no se puede borrar. Nunca cuenta en el informe (es la cifra que se factura). Se reconoce por el nombre de su
+# Excel, que arma solo el script («ESCUADRÓN-PRUEBA-<día y hora>.xlsx»), y no por los permisos de quien la hizo: así
+# un permiso tildado de más a una persona no le saca sus cenefas de la cifra, y la cuenta guarda lo que fue el día de
+# la corrida.
+PREFIJO_DE_LA_PRUEBA = "ESCUADRÓN-PRUEBA-"
 
 
 def _filtros(desde: date | None, hasta: date | None, template: str | None):
     cond = [
         CenefaJob.status == "done",
-        or_(CenefaJob.created_by.is_(None), CenefaJob.created_by.notin_(_CUENTAS_DE_PRUEBAS)),
+        or_(CenefaJob.excel_nombre.is_(None),
+            ~CenefaJob.excel_nombre.startswith(PREFIJO_DE_LA_PRUEBA, autoescape=True)),
     ]
     if desde:
         cond.append(CenefaJob.created_at >= datetime.combine(desde, datetime.min.time()))

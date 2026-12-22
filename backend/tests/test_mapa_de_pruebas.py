@@ -2,9 +2,11 @@
 
 Ivan: «probar cada rincón de la aplicación». Que no falte ninguna, nunca:
 
-1. Las claves son únicas, los campos están y los valores son válidos.
+1. Las claves son únicas, los campos están (también los casos borde) y los valores son válidos.
 2. Cada pantalla del front (cada page.tsx) tiene exactamente una entrada de pantalla.
-3. Cada ruta de la API aparece en alguna entrada, y el mapa no nombra rutas que no existen.
+3. Cada ruta de la API aparece en alguna entrada, y el mapa no nombra rutas que no existen (salvo las de las ramas
+   que estaban abiertas cuando entró el mapa, RUTAS_POR_LLEGAR).
+3b. Cada trabajo de fondo que arranca el servidor (app/main.py) tiene su entrada: si deja de correr, se ve.
 4. El Markdown (docs/equipo-nocturno/MAPA_DE_PRUEBAS.md) está al día con el JSON.
 5. Cada área tiene su noche.
 6. El mapa y los pasos de la prueba de la mañana dicen lo mismo, y ningún paso que corre en producción cubre algo
@@ -74,6 +76,24 @@ def test_cada_ruta_de_la_api_esta_en_el_mapa(mapa):
         assert motivo.strip(), f"{ruta}: sin motivo"
 
 
+def test_cada_trabajo_de_fondo_tiene_su_entrada(mapa):
+    trabajos = M.trabajos_de_fondo()
+    for t in ("run_curaduria_loop", "run_pasada_diaria_entregas", "run_purga_colocacion_loop", "run_despierto_loop",
+              "run_resumenes_vip_loop", "run_purga_rrss_loop", "run_purga_cenefas_loop"):
+        assert t in trabajos, t
+    assert M.trabajos_sin_entrada(mapa, trabajos) == []
+    assert M.trabajos_sin_entrada({"funciones": [{"trabajos": ["run_viejo_loop"]}]}, ["run_nuevo_loop"]) == [
+        "run_nuevo_loop: ningún trabajo de fondo del mapa lo nombra",
+        "run_viejo_loop: el mapa lo nombra y app/main.py no lo arranca"]
+
+
+def test_las_rutas_por_llegar_estan_bien_escritas():
+    for ruta, rama in M.RUTAS_POR_LLEGAR.items():
+        assert M.METODO_Y_RUTA.match(ruta) and rama.startswith("feat/"), ruta
+    # Una que todavía no existe no da «el mapa la nombra y no existe», y una que llega no da «ninguna la nombra».
+    assert M.rutas_sin_entrada({"funciones": []}, ["GET /api/v1/escuadron/uso"]) == []
+
+
 def test_una_ruta_nueva_sin_entrada_se_ve():
     chico = {"funciones": [{"api": ["GET /api/v1/a/{id}"]}]}
     assert M.rutas_sin_entrada(chico, ["GET /api/v1/a/{a_id}/", "POST /api/v1/b"]) == [
@@ -114,7 +134,8 @@ def test_las_criticas_de_todos_los_dias_se_prueban_cada_manana(mapa):
     R = _registro()
     diarios = {c for p in R.PASOS if len(p.dias) == 5 for c in R.claves_que_cubre(p, mapa)}
     for clave in ("rrss.validar-planilla", "rrss.validar-mailing", "rrss.revisar-placas", "rrss.excel",
-                  "rrss.borrar", "cenefas.generar-lote", "convertidor.export", "precios.buscar", "entrada.entrar"):
+                  "rrss.borrar", "cenefas.generar-lote", "convertidor.export", "precios.buscar", "entrada.entrar",
+                  "precios.solo-este", "precios.comparar-con-tienda"):
         assert clave in diarios, clave
     assert R.paso("rrss-planilla").usa_ia and R.paso("rrss-mailing").usa_ia
 
@@ -126,7 +147,12 @@ def test_la_cuenta_de_pruebas_tiene_los_permisos_justos():
     R = _registro()
     assert tuple(R.PERMISOS_DE_LA_CUENTA) == salud_plataforma.PERMISOS_DE_LA_CUENTA_DE_PRUEBAS
     assert set(R.PERMISOS_DE_LA_CUENTA) <= set(ALL_PERMISSIONS)
-    assert R.permisos_peligrosos(R.PERMISOS_DE_LA_CUENTA) == []
+    assert R.permisos_de_mas(R.PERMISOS_DE_LA_CUENTA) == []
+    # Lo que se usa todos los días y es crítico se prueba todos los días (nunca queda vencido de lunes a miércoles).
+    por = {f["clave"]: f for f in M.cargar()["funciones"]}
+    for clave, f in por.items():
+        if f["critica"] == "alta" and f["humo"]:
+            assert salud_plataforma.frecuencia(f) == "diaria", clave
     assert "escuadron.probar" in SOLO_A_MANO
     # Cada paso pide permisos que la cuenta tiene.
     for paso in R.PASOS:

@@ -3,22 +3,24 @@
 // La salud de la plataforma (22/12/2026), arriba de todo en la oficina (/escuadron#salud). Ivan: «tienen que probar
 // toda la app… y tener la seguridad de qué anda y qué no anda», y verlo sin preguntar. Muestra la última prueba de la
 // mañana en producción (cuándo, cuánto tardó, cuánto gastó de IA y qué versión probó), cuántas funciones andan, no
-// andan y no se pudieron probar (con ícono y texto, no solo el color), lo que no anda abierto con su detalle y cada
-// área en un desplegable. Se pide al entrar, al volver a la pestaña y cada 5 minutos. La lógica, en
+// andan, no se pudieron probar, hay que volver a probar (anduvieron hace mucho: no cuentan como que andan) y nunca se
+// probaron (con ícono y texto, no solo el color), lo que no anda abierto con su detalle y cada área en un desplegable.
+// Lo que solo se prueba en la copia (la noche) cuenta, con «en la copia». «Todo anda» se dice solo si hoy se probó
+// algo en producción. Se pide al entrar, al volver a la pestaña y cada 5 minutos. La lógica, en
 // lib/escuadron/salud.ts; el servidor, en GET /escuadron/salud.
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
 import {
-  AlertTriangle, CheckCircle2, ChevronDown, CircleDashed, ExternalLink, HeartPulse, ImageIcon, MinusCircle, RefreshCw,
-  X, XCircle,
+  AlertTriangle, CheckCircle2, ChevronDown, CircleDashed, Clock, ExternalLink, HeartPulse, ImageIcon, MinusCircle,
+  RefreshCw, X, XCircle,
 } from "lucide-react";
 import { extractErrorDetail } from "@/lib/errors";
 import {
-  cuandoCorto, errorEnUnaFrase, estadoDe, filtrar, haceCuanto, loQueNoAnda, loQueNoAndaEnLaCopia, minutosDe,
-  nombreDeQuien, porArea, porcentaje, resultadoDe, rutaParaAbrir, versionCorta, type EstadoMostrado, type FiltroDeSalud, type FuncionDeSalud,
-  type SaludDeLaPlataforma as Panel,
+  cuandoCorto, errorEnUnaFrase, estadoDe, filtrar, haceCuanto, loQueNoAnda, loQueNoAndaEnLaCopia, loQueSePuedeDecir,
+  minutosDe, nombreDeQuien, porArea, porcentaje, resultadoDe, rutaParaAbrir, versionCorta, type EstadoMostrado,
+  type FiltroDeSalud, type FuncionDeSalud, type SaludDeLaPlataforma as Panel,
 } from "@/lib/escuadron/salud";
 import { saludApi } from "@/lib/escuadron/saludApi";
 
@@ -39,6 +41,11 @@ const ESTILO: Record<EstadoMostrado, { caja: string; texto: string; Icono: typeo
     caja: "border-slate-300 bg-slate-50 dark:border-slate-600 dark:bg-slate-800/60",
     texto: "text-slate-700 dark:text-slate-200",
     Icono: MinusCircle,
+  },
+  vencida: {
+    caja: "border-amber-300 bg-amber-50 dark:border-amber-600/60 dark:bg-amber-950/40",
+    texto: "text-amber-900 dark:text-amber-100",
+    Icono: Clock,
   },
   nunca: {
     caja: "border-dashed border-slate-300 bg-white dark:border-slate-600 dark:bg-navy-900",
@@ -116,6 +123,7 @@ export default function SaludDeLaPlataforma() {
     anda: t("salud.anda", "Anda"),
     no_anda: t("salud.noAnda", "No anda"),
     no_se_pudo: t("salud.noSePudoProbar", "No se pudo probar"),
+    vencida: t("salud.vencidaTitulo", "Hay que volver a probar"),
     nunca: t("salud.nunca", "Sin probar todavía"),
   }[e]);
 
@@ -136,6 +144,7 @@ export default function SaludDeLaPlataforma() {
   const minutos = minutosDe(manana);
   const version = versionCorta(manana?.commit);
   const fallas = panel ? loQueNoAnda(panel.funciones) : [];
+  const sePuedeDecir = panel ? loQueSePuedeDecir(panel) : "nada_probado";
   const enLaCopia = panel ? loQueNoAndaEnLaCopia(panel.funciones) : [];
   const visibles = panel ? filtrar(panel.funciones, filtro) : [];
   const grupos = panel ? porArea(panel.areas, visibles) : [];
@@ -206,10 +215,10 @@ export default function SaludDeLaPlataforma() {
             </p>
           )}
 
-          <ul className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label={t("salud.cuentas", "Cuántas funciones, por estado")}>
-            {(["anda", "no_anda", "no_se_pudo", "nunca"] as EstadoMostrado[]).map(e => {
+          <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5" aria-label={t("salud.cuentas", "Cuántas funciones, por estado")}>
+            {(["anda", "no_anda", "no_se_pudo", "vencida", "nunca"] as EstadoMostrado[]).map(e => {
               const { caja, texto, Icono } = ESTILO[e];
-              const n = panel.resumen[e];
+              const n = e === "vencida" ? panel.resumen.vencidas : panel.resumen[e];
               return (
                 <li key={e} className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 ${caja}`}>
                   <Icono size={22} className={`shrink-0 ${texto}`} aria-hidden />
@@ -234,10 +243,15 @@ export default function SaludDeLaPlataforma() {
           )}
 
           <h3 className="mt-4 text-sm font-semibold text-slate-900 dark:text-slate-100">{t("salud.loQueNoAnda", "Lo que no anda")}</h3>
-          {fallas.length === 0 ? (
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-emerald-800 dark:text-emerald-200">
-              <CheckCircle2 size={15} aria-hidden />
-              {t("salud.todoAnda", "Todo lo que se probó en producción anda.")}
+          {sePuedeDecir === "nada_probado" ? (
+            <p className="mt-1 flex items-start gap-1.5 text-sm text-slate-700 dark:text-slate-200">
+              <MinusCircle size={15} className="mt-0.5 shrink-0" aria-hidden />
+              {t("salud.nadaProbado", "En las últimas 24 horas no se probó nada en producción: todavía no se puede decir que algo ande.")}
+            </p>
+          ) : sePuedeDecir === "todo_anda" ? (
+            <p className="mt-1 flex items-start gap-1.5 text-sm text-emerald-800 dark:text-emerald-200">
+              <CheckCircle2 size={15} className="mt-0.5 shrink-0" aria-hidden />
+              {t("salud.todoAnda", "Anda todo lo que se probó en producción en las últimas 24 horas ({{n}} funciones).", { n: panel.resumen.probadas_en_produccion_hoy })}
             </p>
           ) : (
             <ul className="mt-2 space-y-2">
@@ -352,6 +366,7 @@ export default function SaludDeLaPlataforma() {
                         {[
                           area.no_anda ? t("salud.nNoAndan", "{{n}} no andan", { n: area.no_anda }) : null,
                           area.no_se_pudo ? t("salud.nNoSePudo", "{{n}} sin poder probar", { n: area.no_se_pudo }) : null,
+                          area.vencida ? t("salud.nVencidas", "{{n}} para volver a probar", { n: area.vencida }) : null,
                           area.nunca ? t("salud.nNunca", "{{n}} sin probar", { n: area.nunca }) : null,
                           area.anda ? t("salud.nAndan", "{{n}} andan", { n: area.anda }) : null,
                         ].filter(Boolean).join(" · ")}
@@ -374,10 +389,13 @@ export default function SaludDeLaPlataforma() {
                               <p className="text-xs text-slate-600 dark:text-slate-400">
                                 <span className={`font-medium ${color}`}>{estadoEnPalabras(e)}</span>
                                 {" · "}
-                                {f.produccion ? t("salud.probado", "probado {{hace}}", { hace: hace(f.produccion.probado_at) }) : t("salud.nuncaEnProduccion", "nunca en producción")}
-                                {f.produccion?.vencida && e !== "nunca" ? ` · ${t("salud.vencida", "hay que volver a probarla")}` : ""}
-                                {!f.produccion && f.copia ? ` · ${t("salud.enLaCopia", "en la copia: {{estado}} {{hace}}", { estado: estadoEnPalabras(f.copia.estado).toLowerCase(), hace: hace(f.copia.probado_at) })}` : ""}
-                                {f.produccion?.ms ? ` · ${(f.produccion.ms / 1000).toFixed(1).replace(".", ",")} s` : ""}
+                                {f.actual
+                                  ? (f.actual.entorno === "copia"
+                                    ? t("salud.probadoEnLaCopia", "probado en la copia {{hace}}", { hace: hace(f.actual.probado_at) })
+                                    : t("salud.probado", "probado {{hace}}", { hace: hace(f.actual.probado_at) }))
+                                  : t("salud.nuncaProbadaFila", "nunca se probó")}
+                                {f.actual?.vencida && e !== "vencida" ? ` · ${t("salud.vencida", "hay que volver a probarla")}` : ""}
+                                {r?.ms ? ` · ${(r.ms / 1000).toFixed(1).replace(".", ",")} s` : ""}
                                 {" · "}{critica(f.critica)}
                               </p>
                               {r && e !== "anda" && r.error && <p className="mt-0.5 text-xs text-slate-700 dark:text-slate-300">{errorEnUnaFrase(r.error)}</p>}

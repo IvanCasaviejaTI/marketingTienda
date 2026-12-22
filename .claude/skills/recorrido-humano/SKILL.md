@@ -30,8 +30,11 @@ juzgar** (ver [criterios.md](criterios.md)).
    recorre los caminos críticos del mapa de pruebas como una persona y deja
    qué anda y qué no en el panel «Salud de la plataforma» de la oficina. Las
    tres capas de arriba son de la copia (la IA simulada): no dicen si algo
-   anda en producción. El barrido de acá contra producción, solo con esa
-   cuenta (`--base https://core-tienda.vercel.app`), nunca con una superadmin.
+   anda en producción. El barrido de acá **no se corre contra producción**:
+   las pantallas de producción las abre `humo.py` (fase `pantallas`), que
+   manda las capturas de lo que falla al Storage privado. Las capturas de
+   producción tienen datos reales (Finanzas, el calendario, el tablero):
+   nunca van a `$S/recorrido`, al cuaderno (es público), al repo ni a un mail.
    Cada noche, además, se rompe un área distinta del mapa
    (`docs/equipo-nocturno/MAPA_DE_PRUEBAS.md`) y se anota con `salud.py anotar`.
 

@@ -4,7 +4,9 @@
   entra a la oficina, las cuentas de agente, la cuenta de pruebas y los admins.
 - POST /escuadron/salud/resultados: la prueba de la mañana (la cuenta de pruebas, escuadron.probar) y la sesión de la
   noche (la cuenta de agente, escuadron.contar) anotan lo que probaron. Contesta qué empezó a fallar, qué sigue y qué
-  volvió a andar: la rutina avisa solo de eso.
+  volvió a andar: la rutina avisa solo de eso. Lo de producción y la prueba de la mañana («humo») los anota solo la
+  cuenta de pruebas (o un superusuario): la de agente prueba en la copia y anota en la copia, así un error de la
+  noche nunca pisa un rojo de la mañana.
 - GET /escuadron/salud/evidencia/{clave}: la captura de una falla, del Storage privado (datos reales: solo quien entra
   a la oficina o un admin).
 
@@ -70,6 +72,20 @@ class Publicacion(BaseModel):
     resultados: list[ResultadoIn] = Field(default_factory=list, max_length=400)
 
 
+def puede_anotar(usuario: User, entorno: str, origen: str) -> str | None:
+    """Si esa cuenta puede anotar en ese entorno y con ese origen; si no, por qué. Pura."""
+    if usuario.is_superuser:
+        return None
+    propios = set(usuario.permissions or [])
+    if salud.PERMISO in propios:
+        return None
+    if entorno == "produccion":
+        return "Lo de producción lo anota la cuenta de pruebas del Escuadrón (escuadron.probar), que es la que lo probó."
+    if origen == "humo":
+        return "La prueba de la mañana («humo») la anota solo la cuenta de pruebas del Escuadrón."
+    return None
+
+
 def _con_zona(momento: datetime | None) -> datetime | None:
     if momento is None:
         return None
@@ -89,6 +105,9 @@ async def anotar(
     usuario: User = Depends(LO_ANOTA),
     db: AsyncSession = Depends(get_db),
 ):
+    no_puede = puede_anotar(usuario, cuerpo.corrida.entorno, cuerpo.corrida.origen)
+    if no_puede:
+        raise HTTPException(status_code=403, detail=no_puede)
     desconocidas = salud.claves_desconocidas(r.clave for r in cuerpo.resultados)
     if desconocidas:
         raise HTTPException(status_code=422, detail={
@@ -127,8 +146,11 @@ async def anotar(
             clave=r.clave, estado=r.estado, probado_at=cuando, ms=r.ms, error=r.error, detalle=r.detalle,
             avisos=list(r.avisos), url=r.url,
         ))
-    alm = salud.almacen() if evidencias else None
-    respuesta = await salud.anotar(db, usuario.id, corrida, resultados, evidencias, alm)
+    # El Storage: para guardar las capturas y para borrar las que ya no hacen falta (lo que volvió a andar y, al
+    # terminar una corrida, lo de más de 30 días).
+    alm = salud.almacen() if (evidencias or any(r.estado == "anda" for r in resultados) or corrida["termino_at"]) else None
+    respuesta = await salud.anotar(db, usuario.id, corrida, resultados, evidencias, alm if evidencias else None,
+                                   alm_para_limpiar=alm)
     await db.commit()
     return respuesta
 

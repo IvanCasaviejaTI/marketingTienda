@@ -137,8 +137,9 @@ en `.claude/skills/recorrido-humano/criterios.md`.
 - **El Escuadrón prueba toda la app y sabe qué anda y qué no** (Ivan: «tienen que probar toda la app, como usuarios,
   como testers, romperla de todas las maneras… y tener la seguridad de qué anda y qué no anda»). El mapa de pruebas
   (`docs/equipo-nocturno/MAPA_DE_PRUEBAS.md`), la prueba de cada mañana en producción con la cuenta de pruebas del
-  Escuadrón y la IA de verdad, y el panel «Salud de la plataforma» en la oficina (`/escuadron#salud`). Las corridas de
-  cenefas de esa cuenta no cuentan en el informe de producción. Skill `prueba-de-punta-a-punta`.
+  Escuadrón y la IA de verdad, y el panel «Salud de la plataforma» en la oficina (`/escuadron#salud`). La cenefa de
+  la prueba (Excel «ESCUADRÓN-PRUEBA-…») no cuenta en el informe de producción. Lo de producción lo anota solo la
+  cuenta de pruebas; lo de la noche, la de agente y solo en la copia. Skill `prueba-de-punta-a-punta`.
 
 ## Cambios recientes que hay que conocer (21/12/2026)
 

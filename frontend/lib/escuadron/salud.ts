@@ -1,15 +1,18 @@
 /**
  * La salud de la plataforma (22/12/2026): lo que muestra el panel de la oficina (/escuadron#salud). Ivan: «tienen que
  * probar toda la app… y tener la seguridad de qué anda y qué no anda». El servidor (GET /escuadron/salud) trae cada
- * función del mapa de pruebas con su último resultado en producción y en la copia; acá se decide qué se muestra:
- * hace cuánto se probó (en hora de Montevideo), lo que no anda primero (las críticas arriba), cada área con su peor
- * estado, los filtros y la línea de la última prueba de la mañana.
+ * función del mapa de pruebas con su último resultado en producción y en la copia, y el «actual» (el que cuenta: el de
+ * producción si no anda o si está al día; si no, el más nuevo de los dos). Acá se decide qué se muestra: hace cuánto se
+ * probó (en hora de Montevideo), lo que no anda primero (las críticas arriba), cada área con su peor estado, los
+ * filtros, la línea de la última prueba de la mañana y si se puede decir que «todo anda» (solo si hoy se probó algo en
+ * producción: sin pruebas, nunca).
  *
  * Puro, sin React ni `window`: lo prueba `npm run test:escuadron`.
  */
 
 export type EstadoDeSalud = 'anda' | 'no_anda' | 'no_se_pudo'
-export type EstadoMostrado = EstadoDeSalud | 'nunca'
+/** «vencida»: anduvo, pero hace demasiado que no se prueba (no cuenta como que anda). */
+export type EstadoMostrado = EstadoDeSalud | 'vencida' | 'nunca'
 export type Critica = 'alta' | 'media' | 'baja'
 
 export interface ResultadoDeSalud {
@@ -39,8 +42,12 @@ export interface FuncionDeSalud {
   critica: Critica
   usa_ia: boolean
   donde: string
+  /** Cada cuánto se prueba en producción: todos los días o una vez por semana (la IA del día, la noche de su área). */
+  frecuencia: 'diaria' | 'semanal'
   produccion: ResultadoDeSalud | null
   copia: ResultadoDeSalud | null
+  /** El resultado que cuenta, y de qué entorno. */
+  actual: { entorno: 'produccion' | 'copia'; estado: EstadoDeSalud; vencida: boolean; probado_at: string | null } | null
 }
 
 export interface CorridaDeSalud {
@@ -66,6 +73,7 @@ export interface AreaDeSalud {
   anda: number
   no_anda: number
   no_se_pudo: number
+  vencida: number
   nunca: number
 }
 
@@ -80,6 +88,8 @@ export interface SaludDeLaPlataforma {
     nunca: number
     vencidas: number
     total: number
+    /** Cuántas funciones se probaron en producción en las últimas 26 horas. */
+    probadas_en_produccion_hoy: number
     cobertura_7_dias: { probadas: number; total: number }
   }
   areas: AreaDeSalud[]
@@ -90,14 +100,29 @@ export type FiltroDeSalud = 'todo' | 'no_anda' | 'criticas' | 'sin_probar'
 
 const ZONA = 'America/Montevideo'
 
-/** El estado que se muestra de una función: el de producción; sin resultado ahí, «nunca». Pura. */
+/** El estado que se muestra de una función: el actual («vencida» si anduvo hace mucho); sin nada, «nunca». Pura. */
 export function estadoDe(f: FuncionDeSalud): EstadoMostrado {
-  return f.produccion?.estado ?? 'nunca'
+  const a = f.actual
+  if (!a) return 'nunca'
+  return a.estado === 'anda' && a.vencida ? 'vencida' : a.estado
 }
 
-/** El resultado que se cuenta: el de producción, o si no hay, el de la copia (para el detalle). Pura. */
+/** El resultado entero del que sale el estado (para el error, los avisos y el detalle). Pura. */
 export function resultadoDe(f: FuncionDeSalud): ResultadoDeSalud | null {
+  if (f.actual?.entorno === 'copia') return f.copia
   return f.produccion ?? f.copia
+}
+
+export type LoQueSePuedeDecir = 'hay_fallas' | 'todo_anda' | 'nada_probado'
+
+/**
+ * Qué se puede decir arriba de «Lo que no anda»: que hay fallas, que todo lo probado anda o que hoy no se probó nada en
+ * producción (la cuenta todavía no está, el login falló, la prueba no corrió). «Todo anda» sin haber probado nada
+ * sería mentir. Pura.
+ */
+export function loQueSePuedeDecir(panel: SaludDeLaPlataforma): LoQueSePuedeDecir {
+  if (loQueNoAnda(panel.funciones).length > 0) return 'hay_fallas'
+  return panel.resumen.probadas_en_produccion_hoy > 0 ? 'todo_anda' : 'nada_probado'
 }
 
 /** Hace cuánto, en la unidad que se lee mejor: minutos (hasta 1 hora), horas (hasta 2 días) o días. Pura. */
@@ -146,10 +171,10 @@ export function versionCorta(commit: string | null | undefined): string | null {
 
 const ORDEN_CRITICA: Record<Critica, number> = { alta: 0, media: 1, baja: 2 }
 
-/** Lo que no anda, primero las críticas y después lo que falla hace más tiempo. Pura. */
+/** Lo que no anda en producción, primero las críticas y después lo que falla hace más tiempo. Pura. */
 export function loQueNoAnda(funciones: FuncionDeSalud[]): FuncionDeSalud[] {
   return funciones
-    .filter(f => estadoDe(f) === 'no_anda')
+    .filter(f => f.produccion?.estado === 'no_anda')
     .sort((a, b) => ORDEN_CRITICA[a.critica] - ORDEN_CRITICA[b.critica]
       || (Date.parse(a.produccion?.desde_at ?? '') || 0) - (Date.parse(b.produccion?.desde_at ?? '') || 0)
       || a.clave.localeCompare(b.clave))
@@ -162,7 +187,7 @@ export function loQueNoAnda(funciones: FuncionDeSalud[]): FuncionDeSalud[] {
  */
 export function loQueNoAndaEnLaCopia(funciones: FuncionDeSalud[]): FuncionDeSalud[] {
   return funciones
-    .filter(f => f.copia?.estado === 'no_anda' && estadoDe(f) !== 'no_anda')
+    .filter(f => f.copia?.estado === 'no_anda' && f.produccion?.estado !== 'no_anda')
     .filter(f => !f.produccion || f.produccion.estado !== 'anda'
       || (Date.parse(f.copia?.probado_at ?? '') || 0) > (Date.parse(f.produccion.probado_at ?? '') || 0))
     .sort((a, b) => ORDEN_CRITICA[a.critica] - ORDEN_CRITICA[b.critica] || a.clave.localeCompare(b.clave))
@@ -174,17 +199,17 @@ export function nombreDeQuien(quien: string | null | undefined): string | null {
   return quien.charAt(0).toLocaleUpperCase('es') + quien.slice(1)
 }
 
-/** Las funciones que pasan el filtro. «Sin probar» son las que nunca se probaron en producción o están vencidas. Pura. */
+/** Las funciones que pasan el filtro. «Sin probar» son las que nunca se probaron (ni en la copia) o están vencidas. Pura. */
 export function filtrar(funciones: FuncionDeSalud[], filtro: FiltroDeSalud): FuncionDeSalud[] {
   switch (filtro) {
     case 'no_anda': return funciones.filter(f => estadoDe(f) === 'no_anda')
     case 'criticas': return funciones.filter(f => f.critica === 'alta')
-    case 'sin_probar': return funciones.filter(f => !f.produccion || f.produccion.vencida)
+    case 'sin_probar': return funciones.filter(f => !f.actual || f.actual.vencida)
     default: return funciones
   }
 }
 
-const ORDEN_ESTADO: Record<EstadoMostrado, number> = { no_anda: 0, no_se_pudo: 1, nunca: 2, anda: 3 }
+const ORDEN_ESTADO: Record<EstadoMostrado, number> = { no_anda: 0, no_se_pudo: 1, nunca: 2, vencida: 3, anda: 4 }
 
 /** Las funciones de cada área (en el orden de las áreas del servidor), lo peor primero. Pura. */
 export function porArea(areas: AreaDeSalud[], funciones: FuncionDeSalud[]): { area: AreaDeSalud; funciones: FuncionDeSalud[] }[] {

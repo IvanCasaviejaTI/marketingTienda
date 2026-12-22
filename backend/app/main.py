@@ -82,7 +82,9 @@ async def lifespan(app: FastAPI):
         # Que migrations/env.py no reconfigure el logging: este proceso ya
         # tiene el suyo, y pisarlo dejaba mudo el "Alembic migration failed".
         cfg.attributes["configure_logger"] = False
-        command.upgrade(cfg, "head")
+        # Con dos cabezas (dos ramas publicadas el mismo día) sube las dos en vez de dejar el servidor en 503.
+        from app.core.migraciones import subir
+        subir(cfg, command.upgrade)
         logger.info("Alembic migrations completed")
 
     async def _run_migrations():

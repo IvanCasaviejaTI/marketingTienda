@@ -349,7 +349,10 @@
    "permiso": "Ninguno (a propósito: lo lee el workflow «Pedidos de la plataforma»)",
    "que_hace": "Las cadenas de la búsqueda en vivo que no contestan y las arregladas hace poco. Un proceso del servidor las vuelve a probar cada 15 minutos y, si a los 30 siguen caídas, el workflow abre el pedido a Bruno.",
    "camino_feliz": "GET sin sesión contesta 200 con la lista (vacía si todas andan) y sin datos de personas, productos ni búsquedas.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Ninguna cadena caída: la lista vacía tiene que decirlo, no quedar en blanco.",
+    "Una cadena que se cae y se arregla entre dos vueltas de 15 minutos (aparece en «arregladas hace poco», sin aviso doble)."
+   ],
    "como_romperla": [
     "31 pedidos por minuto (429).",
     "Revisar que nunca traiga mails, términos ni productos."
@@ -403,6 +406,106 @@
    ]
   },
   {
+   "clave": "general.mantener-despierto",
+   "area": "general",
+   "tipo": "fondo",
+   "pantalla": "Mantener despierto el servidor (fondo)",
+   "ruta": null,
+   "api": [
+    "GET /health"
+   ],
+   "quien": "Todo el equipo de Tienda Inglesa",
+   "permiso": "Ninguno: corre solo en el servidor.",
+   "que_hace": "Cada MANTENER_DESPIERTO_MIN minutos (10) el servidor se pide a sí mismo /health para que Render no lo duerma.",
+   "camino_feliz": "En los registros de Render hay un pedido a /health cada 10 minutos y el primer pedido de la mañana no tarda como un arranque en frío.",
+   "casos_borde": [
+    "El servidor recién arrancado: la primera vuelta espera los 10 minutos.",
+    "Sin la dirección pública configurada: no arranca el loop (y lo dice en el log)."
+   ],
+   "como_romperla": [
+    "Mirar en la copia qué pasa si /health tarda más que la vuelta: no se acumulan pedidos."
+   ],
+   "usa_ia": false,
+   "critica": "alta",
+   "datos": {
+    "crea": "Nada.",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": null,
+   "ia_rotacion": null,
+   "trabajos": [
+    "run_despierto_loop"
+   ]
+  },
+  {
+   "clave": "general.mails-de-avisos",
+   "area": "general",
+   "tipo": "fondo",
+   "pantalla": "Los mails de los avisos (fondo)",
+   "ruta": null,
+   "api": [],
+   "quien": "Todas las personas con avisos por mail",
+   "permiso": "Ninguno: corre solo en el servidor.",
+   "que_hace": "Una vuelta por minuto: manda por mail lo que llegó a la campanita a quien tiene prendidos los avisos.",
+   "camino_feliz": "Un aviso a una persona con los avisos prendidos le llega por mail en uno o dos minutos, una sola vez.",
+   "casos_borde": [
+    "Una persona con los avisos apagados: no le llega nada.",
+    "Gmail rechaza un mail: queda para la próxima vuelta sin mandarlo dos veces."
+   ],
+   "como_romperla": [
+    "En la copia: muchos avisos de golpe (un mes de Redexpres abierto) no pasan el tope de 120 por hora."
+   ],
+   "usa_ia": false,
+   "critica": "alta",
+   "datos": {
+    "crea": "Mails a personas (por eso no se prueba en producción con avisos prendidos).",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": null,
+   "ia_rotacion": null,
+   "trabajos": [
+    "run_avisos_por_mail_loop"
+   ]
+  },
+  {
+   "clave": "general.revision-de-cadenas",
+   "area": "general",
+   "tipo": "fondo",
+   "pantalla": "Volver a probar las cadenas caídas (fondo)",
+   "ruta": null,
+   "api": [
+    "GET /api/v1/soporte/cadenas"
+   ],
+   "quien": "Quien busca precios y el Escuadrón (soporte de cadenas)",
+   "permiso": "Ninguno: corre solo en el servidor.",
+   "que_hace": "Cada 15 minutos vuelve a probar las cadenas de la búsqueda en vivo que no contestaban; si una vuelve, la marca arreglada y avisa a quien quedó esperando.",
+   "camino_feliz": "Una cadena caída que vuelve aparece como «arreglada hace poco» en /soporte/cadenas en menos de 20 minutos.",
+   "casos_borde": [
+    "Una cadena que contesta a medias (algunas sucursales).",
+    "El servidor se reinicia: la primera vuelta es a los 2 minutos."
+   ],
+   "como_romperla": [
+    "En la copia: simular una cadena que tarda mucho, la vuelta no se queda colgada."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Nada.",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": null,
+   "ia_rotacion": null,
+   "trabajos": [
+    "run_revision_de_cadenas_loop"
+   ]
+  },
+  {
    "clave": "entrada.pantalla-login",
    "area": "entrada",
    "tipo": "pantalla",
@@ -413,7 +516,10 @@
    "permiso": "Ninguno (sin sesión)",
    "que_hace": "El formulario de entrada.",
    "camino_feliz": "Abrir /login sin sesión: el formulario carga y el botón se habilita.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Mail con mayúsculas o espacios al principio y al final (tiene que entrar igual).",
+    "Abrir /login ya con sesión: no muestra el formulario, lleva adentro."
+   ],
    "como_romperla": [
     "Celular de 375 px: el panel izquierdo se oculta y queda el logo chico."
    ],
@@ -486,7 +592,10 @@
    "permiso": "Sin sesión",
    "que_hace": "Al quinto intento fallido la cuenta queda bloqueada 15 minutos (locked_until, no depende de la IP). Mientras tanto contesta lo mismo que una clave mala. El conteo es un solo UPDATE: 50 intentos en paralelo cuentan 50.",
    "camino_feliz": "Solo en la copia, con una cuenta descartable: 5 claves malas, la sexta con la buena también da 401; a los 15 minutos (o tras «Resetear contraseña») entra.",
-   "casos_borde": [],
+   "casos_borde": [
+    "El quinto intento justo cuando vence el bloqueo anterior.",
+    "Entrar bien con el cuarto intento: el contador vuelve a cero."
+   ],
    "como_romperla": [
     "20 intentos en paralelo: tienen que contar todos.",
     "Cambiar X-Forwarded-For en cada intento: el bloqueo por cuenta lo frena igual.",
@@ -515,7 +624,10 @@
    "permiso": "Ninguno (sin sesión)",
    "que_hace": "El botón del ojo muestra u oculta la contraseña escrita.",
    "camino_feliz": "Escribir una clave, tocar el ojo y verla; tocar de nuevo y vuelve a puntos (aria-label «Mostrar/Ocultar contraseña»).",
-   "casos_borde": [],
+   "casos_borde": [
+    "Clave con espacios y caracteres raros (ñ, tildes, emojis): se ve igual que se escribió.",
+    "Apretar el ojo y mandar el formulario: entra igual, no manda la clave a otro lado."
+   ],
    "como_romperla": [
     "Con teclado: Enter sobre el ojo no envía el formulario (es type=button). En reset-password cambia los dos campos a la vez. En el celular no tapa el texto."
    ],
@@ -683,7 +795,10 @@
    "permiso": "Sesión con must_change_password o clave de más de 60 días",
    "que_hace": "Hasta que la persona elige una clave propia, no se ve ninguna pantalla y el servidor contesta 403 PASSWORD_CHANGE_REQUIRED a todo salvo /auth/me y /auth/change-password. Quedan afuera las sucursales y las cuentas automáticas.",
    "camino_feliz": "En la copia: crear una cuenta descartable, entrar con la clave del cartel, ver solo el formulario de cambio, cambiarla y seguir sin volver a entrar.",
-   "casos_borde": [],
+   "casos_borde": [
+    "La clave nueva igual a la temporal o a la anterior: la rechaza con el motivo.",
+    "Cerrar la pestaña en el medio y volver: sigue pidiendo el cambio, no deja pasar."
+   ],
    "como_romperla": [
     "Llamar cualquier API antes de cambiarla: 403 PASSWORD_CHANGE_REQUIRED. Nueva igual a la actual: 400. Recargar en medio.",
     "Si la cuenta de pruebas no es «Cuenta automática», queda trabada el primer día y cada 60 días: la prueba lo detecta y lo dice."
@@ -747,7 +862,10 @@
    "permiso": "Cualquier sesión, salvo usuarios de sucursal (403)",
    "que_hace": "Con la actual y la nueva la cambia, cierra las demás sesiones, borra los links pendientes y devuelve un pase nuevo.",
    "camino_feliz": "Solo con una cuenta descartable: cambiarla y seguir navegando sin que pida entrar.",
-   "casos_borde": [],
+   "casos_borde": [
+    "La actual mal escrita: no cambia nada y no cierra las otras sesiones.",
+    "Cambiarla con otra pestaña abierta: la otra pide entrar de nuevo, sin perder lo escrito sin guardar más de lo inevitable."
+   ],
    "como_romperla": [
     "Actual mala: 400. Nueva igual: 400. 5 o 21 caracteres: 422. Más de 10 por minuto: 429.",
     "Dos navegadores: cambiarla en uno echa al otro al próximo pedido.",
@@ -777,7 +895,10 @@
    "permiso": "Cualquier sesión",
    "que_hace": "Si está prendido, lo que llega a la campanita también llega por mail. La prueba de la mañana lo deja apagado para la cuenta de pruebas.",
    "camino_feliz": "Tocar el interruptor, ver «Listo: los avisos quedan solo en la campanita», recargar y verlo apagado.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Apagarlo con avisos pendientes en la cola: no salen los que todavía no se mandaron.",
+    "Una cuenta sin mail válido (un local): el interruptor no rompe nada."
+   ],
    "como_romperla": [
     "Doble clic rápido; servidor caído (vuelve al estado anterior y avisa); avisosPorMail=\"sí\" por la API (422)."
    ],
@@ -807,7 +928,10 @@
    "permiso": "Cualquier sesión",
    "que_hace": "Borra las cookies, olvida lo del navegador y hace que TODO pase emitido hasta ese momento deje de valer, en todos los dispositivos.",
    "camino_feliz": "Tocar salir, llegar a /login; con Atrás no se ve nada protegido y /auth/me da 401.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Cerrar sesión con dos pestañas abiertas: la otra queda afuera al próximo pedido.",
+    "El pase viejo, guardado, después de cerrar sesión: el servidor contesta 401."
+   ],
    "como_romperla": [
     "Dos pestañas o dos dispositivos: cerrar en uno echa al otro (a propósito).",
     "La prueba de humo nunca llama a logout: dejaría afuera a otra corrida con la misma cuenta."
@@ -836,7 +960,10 @@
    "permiso": "Cualquier sesión",
    "que_hace": "El pase dura 30 minutos y se renueva solo; la sesión entera dura como mucho 7 días. Para escribir (POST, PATCH, DELETE) el servidor exige el header Authorization, no la cookie (anti-CSRF).",
    "camino_feliz": "Dejar una pantalla abierta más de 30 minutos y seguir usándola sin que pida entrar.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Dejar la pestaña abierta más de 30 minutos y escribir: renueva el pase sin perder lo escrito.",
+    "Pasados los 7 días: pide entrar de nuevo con un mensaje claro, no un error."
+   ],
    "como_romperla": [
     "POST con solo la cookie: 401 (la prueba manda siempre Bearer).",
     "Refresh con un pase de acceso; refresh después de cambiar la clave o cerrar sesión en otro lado: 401.",
@@ -907,7 +1034,10 @@
    "permiso": "platform.users.manage",
    "que_hace": "Crea una cuenta con mail, nombre, clave inicial y rol; los permisos salen del rol. Queda con cambio obligatorio. Muestra el cartel con la clave.",
    "camino_feliz": "En la copia: crear «Prueba Escuadrón <fecha>» con un mail inventado y rol Viewer, entrar con ella y eliminarla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un mail que ya existe (con otra combinación de mayúsculas): lo rechaza.",
+    "Crear sin rol: queda sin permisos y no rompe la lista."
+   ],
    "como_romperla": [
     "Mail repetido (409), inválido (422), clave de 5 o 21 (422), rol inexistente (404).",
     "Un admin asigna Superadmin o permisos que no tiene: 403. Doble clic en Crear. Nombre con emojis, 300 caracteres o HTML."
@@ -936,7 +1066,10 @@
    "permiso": "platform.users.manage",
    "que_hace": "Cuenta de agencia: sin rol, con su empresa, calendario «No lo ve» y solo su tablero.",
    "camino_feliz": "En la copia: crearla, verla en Externas, entrar y ver que solo ve su tablero (/admin y /precios dicen «No tenés acceso»). Eliminarla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una agencia nueva con el mismo nombre que otra con otra escritura (tildes, mayúsculas).",
+    "La externa entra y busca el calendario o la oficina: no los ve."
+   ],
    "como_romperla": [
     "Sin empresa, con rol, externa y comercial a la vez, externa automática: 422. Agencia escrita «publicis » frente a una existente."
    ],
@@ -964,7 +1097,10 @@
    "permiso": "platform.users.manage",
    "que_hace": "Cuenta del equipo marcada como comercial: sin rol, arranca en Mi competencia.",
    "camino_feliz": "En la copia: crearla, verla en Comerciales, entrar y caer en Mi competencia.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una comercial sin ninguna sección elegida todavía: Mi competencia vacía, no rota.",
+    "Pasarla después a cuenta del equipo común: no pierde su perfil."
+   ],
    "como_romperla": [
     "Comercial con rol, automática o externa: 422."
    ],
@@ -993,7 +1129,10 @@
    "permiso": "Solo el superadmin",
    "que_hace": "Para programas (la cuenta de agente de las rutinas, la de pruebas del Escuadrón): nunca le pide cambiar la clave. Solo el superadmin la toca después.",
    "camino_feliz": "Ivan crea la cuenta de pruebas marcando «Cuenta automática»; la rutina entra y no ve el formulario de cambio de clave.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Crearla y entrar: nunca pide cambiar la clave, ni a los 60 días.",
+    "Alguien que no es superadmin intenta tocarla: no puede."
+   ],
    "como_romperla": [
     "Un admin no super manda clave_fija=true: 403. Automática y externa: 422. Un admin edita, resetea o elimina una automática: 403.",
     "Sacarle «automática» a la cuenta de las rutinas o a la de pruebas deja las rutinas trabadas al día siguiente."
@@ -1020,7 +1159,10 @@
    "permiso": "platform.users.manage",
    "que_hace": "Después de crear o resetear muestra la clave hasta cerrarlo, con «Copiar».",
    "camino_feliz": "Crear o resetear, «Copiar», pegarla en el login y entrar.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Cerrar el cartel sin copiar: la clave no se vuelve a ver (hay que resetearla).",
+    "Copiar en un navegador sin permiso de portapapeles: avisa que no se pudo."
+   ],
    "como_romperla": [
     "Navegador sin portapapeles: avisa «No se copió» y la deja visible. Cerrar sin copiar (no se puede volver a ver)."
    ],
@@ -1048,7 +1190,10 @@
    "permiso": "platform.users.manage",
    "que_hace": "Cambia el rol y le vuelve a sembrar los permisos de ese rol (pisa los tildados a mano).",
    "camino_feliz": "En la copia: pasar una cuenta descartable de Viewer a Usuario y ver que cambian sus permisos.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Cambiar al mismo rol que ya tiene: no pisa nada que no haga falta.",
+    "Un rol borrado mientras la lista estaba abierta: error claro, la fila no queda a medias."
+   ],
    "como_romperla": [
     "A una externa: 422. Asignar Superadmin siendo admin, cambiarse el propio o el de otro admin: 403. Rol borrado: 404."
    ],
@@ -1076,7 +1221,10 @@
    "permiso": "platform.users.manage",
    "que_hace": "Cambia el nombre y el mail de una cuenta (a los locales no se les manda el mail).",
    "camino_feliz": "En la copia: editar el nombre de una cuenta descartable y verlo en la lista.",
-   "casos_borde": [],
+   "casos_borde": [
+    "El mail de otra persona: lo rechaza.",
+    "Nombre con tildes, ñ y apóstrofos (O'Neill): se guarda tal cual."
+   ],
    "como_romperla": [
     "Nombre vacío; mail ya usado (409) o inválido (422); mail a un local (422); editar a otro admin o a alguien con Clientes VIP siendo admin (403)."
    ],
@@ -1104,7 +1252,10 @@
    "permiso": "platform.users.manage",
    "que_hace": "Tilda o destilda cada permiso (agrupados por herramienta). Algunos solo los da el superadmin (Clientes VIP, Packaging, escuadron.contar, escuadron.probar, campañas, precios de la semana).",
    "camino_feliz": "En la copia: darle rrss.view a una cuenta descartable, entrar y ver Validación de RRSS; sacárselo y ver «No tenés acceso».",
-   "casos_borde": [],
+   "casos_borde": [
+    "Sacarle a una persona el último permiso de una herramienta mientras la usa: el próximo pedido da 403 con mensaje.",
+    "Un admin que no es superadmin intenta tildar un permiso de los solo a mano: no puede."
+   ],
    "como_romperla": [
     "Permiso inventado: 422. Uno que quien edita no tiene: 403. Viewer con un permiso que no es de ver: 422. Externa con permisos de gestión: 422. Editarse a sí mismo: 403.",
     "Desfasaje pantalla/servidor: facturacion.manage sin facturacion.view deja entrar a /facturacion pero el tablero da 403."
@@ -1133,7 +1284,10 @@
    "permiso": "platform.users.manage",
    "que_hace": "A qué mundos entra la persona. El último no se puede sacar.",
    "camino_feliz": "En la copia: darle Redexpres a una cuenta descartable y ver la pantalla de elegir mundo.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Intentar sacar el último mundo: no deja.",
+    "Sacar Redexpres a quien tiene un local asignado: avisa qué pasa con su local."
+   ],
    "como_romperla": [
     "Sacar el último: 422. Mundo inventado: 422. Dar uno que quien edita no tiene: 403. A una agencia: 422."
    ],
@@ -1161,7 +1315,10 @@
    "permiso": "platform.users.manage",
    "que_hace": "Hasta dónde ve el calendario: No lo ve, 1 mes, 3 meses o Todo.",
    "camino_feliz": "En la copia: poner «1 mes» y ver el aviso de ventana arriba del calendario.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Pasar a «No lo ve» con la persona mirando el calendario: al recargar ya no lo ve.",
+    "Una acción que empieza justo en el borde del alcance (el día 30 de «1 mes»)."
+   ],
    "como_romperla": [
     "Alcance inventado: 422. Dar más del propio o cambiarse el propio: 403."
    ],
@@ -1190,7 +1347,10 @@
    "permiso": "platform.users.manage",
    "que_hace": "Marca o desmarca externa o cambia la agencia. Si es la única cuenta de una agencia con tarjetas, pregunta si se las lleva.",
    "camino_feliz": "En la copia: marcar externa una cuenta sin tarjetas, verla en Externas, desmarcarla y eliminarla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "La única cuenta de una agencia con tarjetas abiertas: pregunta si se las lleva.",
+    "Volver a marcarla interna: deja de ver solo su tablero."
+   ],
    "como_romperla": [
     "El superadmin o un local como externa: 422. Externa sin empresa: 422. NO probar con agencias reales: mueve tarjetas de verdad."
    ],
@@ -1219,7 +1379,10 @@
    "permiso": "Comercial: platform.users.manage. Automática: solo el superadmin",
    "que_hace": "Marca o desmarca una cuenta como comercial o automática; si se le saca a una que ya entró, pregunta antes.",
    "camino_feliz": "En la copia, como superadmin: poner y sacar «automática» a una cuenta descartable y ver la pregunta.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Sacarle «automática» a la cuenta de agente de las rutinas: pregunta antes (las rutinas dejarían de entrar).",
+    "Marcar comercial y automática a la vez."
+   ],
    "como_romperla": [
     "Admin no super cambia automática: 403. Superadmin, externa o local como automática: 422. Externa como comercial: 422."
    ],
@@ -1247,7 +1410,10 @@
    "permiso": "platform.users.manage",
    "que_hace": "Genera una clave temporal de 16, cierra las sesiones, saca el bloqueo y obliga a cambiarla (salvo locales).",
    "camino_feliz": "En la copia: resetear una cuenta descartable, entrar con la clave del cartel y ver el cambio obligatorio.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Resetear la clave de alguien bloqueado: queda desbloqueado.",
+    "Resetear a un local: no le obliga a cambiarla."
+   ],
    "como_romperla": [
     "A otro admin, al superadmin, a alguien con Clientes VIP o a una automática siendo admin: 403.",
     "Resetear la cuenta de pruebas por error deja las rutinas fallando al día siguiente."
@@ -1276,7 +1442,10 @@
    "permiso": "platform.users.manage",
    "que_hace": "Desactivar pregunta, deja a la persona afuera y ofrece «Deshacer» por 10 segundos.",
    "camino_feliz": "En la copia: desactivar una cuenta descartable, tocar Deshacer y verla activa.",
-   "casos_borde": [],
+   "casos_borde": [
+    "«Deshacer» a los 9 segundos: vuelve a estar activa sin que se haya cortado nada.",
+    "Desactivar a quien tiene la sesión abierta: el próximo pedido lo deja afuera."
+   ],
    "como_romperla": [
     "Desactivarse a sí mismo u otro admin siendo admin: 403. Con la sesión de la persona abierta: la saca."
    ],
@@ -1305,7 +1474,10 @@
    "permiso": "platform.users.manage",
    "que_hace": "Borra la cuenta para siempre (avisos, agenda, listas y locales); lo que hizo queda sin su nombre. En lote, las que no se pueden quedan con su motivo.",
    "camino_feliz": "Es la limpieza de toda prueba de Administración en la copia.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Eliminar en lote con una cuenta que no se puede (la propia): las otras se borran y esa queda con su motivo.",
+    "Lo que hizo la persona borrada (tarjetas, comentarios) se sigue viendo, sin su nombre."
+   ],
    "como_romperla": [
     "Eliminarse o al superadmin: 403. Alguien que aprueba entregas en curso: 409. Ya borrada: 404. 501 ids: 422. Más de 20 por minuto: 429."
    ],
@@ -1335,7 +1507,10 @@
    "permiso": "platform.users.manage; los del sistema solo el superadmin",
    "que_hace": "Roles con nombre, descripción y permisos. Los del sistema no se renombran ni se borran.",
    "camino_feliz": "En la copia: crear «Prueba Escuadrón» con rrss.view, verlo y borrarlo.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un rol con el mismo nombre que otro: lo rechaza.",
+    "Borrar un rol que tiene personas asignadas: dice qué pasa con ellas."
+   ],
    "como_romperla": [
     "Nombre repetido: 409. Permiso inventado: 422. Renombrar o borrar uno del sistema: 400. Borrar uno con usuarios asignados (no puede dar 500)."
    ],
@@ -1364,7 +1539,10 @@
    "permiso": "platform.admin",
    "que_hace": "Modal con el resumen de actividad y su auditoría.",
    "camino_feliz": "Abrir la actividad de la cuenta de pruebas y ver su login de hoy.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una persona sin ninguna actividad: el modal lo dice, no queda girando.",
+    "Una persona con miles de registros: pagina, no se cuelga."
+   ],
    "como_romperla": [
     "Usuario sin actividad o borrado (404). Escape cierra y el foco vuelve."
    ],
@@ -1392,7 +1570,10 @@
    "permiso": "platform.admin",
    "que_hace": "Lista paginada de todo lo registrado.",
    "camino_feliz": "Ver las entradas de hoy y pasar de página.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Pedir una página más allá de la última: vacía con su mensaje.",
+    "Registros de una cuenta ya borrada: se ven sin nombre."
+   ],
    "como_romperla": [
     "offset gigante o negativo, limit 100000; detalles raros (null, JSON grande); rendimiento con decenas de miles de filas."
    ],
@@ -1420,7 +1601,10 @@
    "permiso": "platform.admin",
    "que_hace": "El gasto de IA por período, por función y por persona. Ahí se controla lo que gasta la prueba de la mañana (a nombre de la cuenta de pruebas).",
    "camino_feliz": "Abrir 7D y ver el gasto de hoy de la cuenta de pruebas.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un período sin gasto: dice cero, no un error.",
+    "Un mes con mucho gasto de una sola persona (la cuenta de pruebas): se ve aparte y suma bien."
+   ],
    "como_romperla": [
     "Fechas invertidas o inválidas; user_id inexistente; cambiar rápido de período."
    ],
@@ -1448,7 +1632,10 @@
    "permiso": "Solo el superadmin",
    "que_hace": "Cuánto ocupa la base de Supabase (500 MB) y qué tablas la llenan.",
    "camino_feliz": "Con el superadmin: el total y las tablas más grandes; alertar si pasa del 80 %.",
-   "casos_borde": [],
+   "casos_borde": [
+    "La base cerca de los 500 MB: el aviso se ve en rojo.",
+    "Supabase tarda en contestar: un mensaje, no una pantalla rota."
+   ],
    "como_romperla": [
     "Con la cuenta de pruebas: 403 (va como «no se pudo probar», no como roto)."
    ],
@@ -1633,7 +1820,10 @@
    "permiso": "calendario.edit (los demás la ven sin poder tocarla)",
    "que_hace": "Un select real con las filas del mundo (y la actual aunque esté retirada). La acción pasa a esa fila en el primer renglón libre.",
    "camino_feliz": "En la copia: «Sin categoría» → «MEGA EVENTO»: la barra salta de fila y la cocarda queda negra con estrella.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Elegir una categoría retirada que tenía la acción: aparece en la lista y se puede mantener.",
+    "Cambiar la categoría a una fila llena: la acción cae en el primer renglón libre."
+   ],
    "como_romperla": [
     "Banda inventada de 201 caracteres (422); carril 501 o negativo (422); cambiar la categoría mientras otra persona cambia las fechas (quedan las dos cosas)."
    ],
@@ -1692,7 +1882,10 @@
    "permiso": "calendario.edit (las tareas, con calendario.tareas)",
    "que_hace": "Arranca en «Al año que viene» y corre el año del nombre. Copia piezas, tareas y avisos en una transacción; a cada responsable le llega un aviso.",
    "camino_feliz": "En la copia: copiar la acción de prueba al año que viene, ver piezas y tareas en pendiente y borrar la copia.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Copiar al 29 de febrero de un año que no es bisiesto.",
+    "Copiar una acción cuyas tareas tienen un responsable que ya no está activo."
+   ],
    "como_romperla": [
     "Doble clic (no duplica); cortar la red y reintentar; año 2101 (422); copiar dos veces a la misma fecha (avisa el choque).",
     "Copiar una acción real avisa a sus responsables: solo con la de prueba, en la copia."
@@ -1754,7 +1947,10 @@
    "permiso": "calendario.edit; una agencia no los ve",
    "que_hace": "Cuántos días antes (60 a 10), a quién y desde cuándo. Se guarda la anticipación: si la acción se corre, el aviso también. Sale a la campanita y por mail una sola vez.",
    "camino_feliz": "En la copia: un aviso de 10 días antes para la cuenta de prueba de una acción que arranca en 3 días: sale enseguida y abre la ficha.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Correr la acción de fecha después de configurar el aviso: el aviso se corre con ella.",
+    "Un aviso que quedaría en el pasado (la acción empieza en 5 días y el aviso es de 10): qué hace."
+   ],
    "como_romperla": [
     "diasAntes 7 (422); sin nadie elegido; doble clic.",
     "Elegir personas reales les manda un mail: solo en la copia."
@@ -1847,7 +2043,10 @@
    "permiso": "calendario.tareas (quien la tiene asignada solo mueve su estado)",
    "que_hace": "Editar o dictar el detalle, quién la hace, responsable, vence (si se cambia, queda fija), renombrar, darla por hecha, borrar con confirmación.",
    "camino_feliz": "En la copia: cambiar el vencimiento, renombrar, darla por hecha, volver a abrir y borrar.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Cambiar el vence y después correr la acción: el vence queda fijo.",
+    "Asignar a una persona desactivada: no la ofrece."
+   ],
    "como_romperla": [
     "asignadoA y agencia juntos (422); nombre vacío o de 501 (422); borrar con entregas (409); PATCH de quien no la tiene ni gestiona (403); desde una agencia.",
     "Reasignar a una persona real le manda aviso y mail: solo en la copia."
@@ -1876,7 +2075,10 @@
    "permiso": "La persona asignada o quien tiene calendario.tareas",
    "que_hace": "La casilla pasa de pendiente a hecha; el selector, a en proceso. Una tarea de agencia no tiene casilla.",
    "camino_feliz": "En la copia: tildar la tarea de prueba, ver «N de M hechas» y destildarla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Tildar dos veces rápido: queda hecha una vez, sin dos avisos.",
+    "Una tarea de agencia no tiene casilla: el estado lo cambia el tablero."
+   ],
    "como_romperla": [
     "Tildar y destildar diez veces rápido (vale el último); sin conexión (vuelve atrás con aviso); estado «terminada» por la API (422)."
    ],
@@ -1904,7 +2106,10 @@
    "permiso": "calendario.tareas",
    "que_hace": "La manija ⋮⋮ con mouse, dedo o flechas; el orden es para todos.",
    "camino_feliz": "En la copia: llevar la tercera arriba y recargar.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Ordenar con el teclado (flechas) en lugar del mouse.",
+    "Dos personas ordenando a la vez: gana la última, sin tareas duplicadas."
+   ],
    "como_romperla": [
     "ids de otra acción o repetidos; lista vacía (422); arrastrar haciendo scroll en el celular."
    ],
@@ -1935,7 +2140,10 @@
    "permiso": "Ve quien ve la tarea; adjunta quien gestiona o quien la creó",
    "que_hace": "Hasta 5 archivos de 10 MB (Excel, CSV, PDF, Word, imágenes y ZIP), mirados por su contenido.",
    "camino_feliz": "En la copia: adjuntar un Excel chico, bajarlo (es el mismo) y sacarlo.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un sexto archivo o uno de más de 10 MB: lo rechaza con el motivo.",
+    "Un .exe renombrado a .pdf: lo mira por el contenido y lo rechaza."
+   ],
    "como_romperla": [
     "El sexto archivo; 10 MB + 1 byte; un .exe renombrado; un ZIP que no es ZIP; una agencia que intenta adjuntar o bajar uno ajeno (404); la base casi llena."
    ],
@@ -1965,7 +2173,10 @@
    "permiso": "calendario.tareas",
    "que_hace": "Tareas con vencimiento relativo a la acción, por mundo y categoría. «Usar plantilla» crea sus tareas ancladas.",
    "camino_feliz": "En la copia: «ESCUADRÓN PRUEBA» con 2 tareas, usarla en la acción de prueba, correr la acción y ver que se mueven; borrar todo.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Usar una plantilla en una acción que ya tiene esas tareas: no las duplica sin avisar.",
+    "Una plantilla de otro mundo o de una categoría retirada."
+   ],
    "como_romperla": [
     "Ancla de 366 días (422); usarla dos veces; nombre vacío; sin calendario.tareas (403)."
    ],
@@ -1993,7 +2204,10 @@
    "permiso": "calendario.view para ver; calendario.edit para crear y cambiar",
    "que_hace": "Un carril por canal (Email, WhatsApp, Push). Los de las acciones salen de sus piezas; un envío suelto se crea con el + o tocando un día.",
    "camino_feliz": "En la copia: un envío suelto en WhatsApp a las 10:00, ponerlo en aprobado y borrarlo.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un envío suelto un día feriado o un domingo.",
+    "Muchos envíos el mismo día en el mismo canal: el carril no se pisa."
+   ],
    "como_romperla": [
     "Envío suelto de dos días por la API; hora 25:00 (422); doble toque en el celular; cambiar estado sin calendario.edit (403)."
    ],
@@ -2019,7 +2233,10 @@
    "permiso": "calendario.view",
    "que_hace": "Cuántos banners hay en el header cada día (verde hasta 7, ámbar 8, rojo más). Retail Media cae en sus posiciones y cada acción con la pieza Header baja a la primera libre; si no hay lugar, avisa en rojo.",
    "camino_feliz": "Abrir «Ver headers activos por fecha» y recorrer los días con las flechas.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un día con 8 banners: ámbar; con 9: rojo.",
+    "Una acción con la pieza Header que dura un solo día."
+   ],
    "como_romperla": [
     "Un día con las 10 posiciones ocupadas y una más; RM que cruza de mes; zoom al mínimo y celular."
    ],
@@ -2047,7 +2264,10 @@
    "permiso": "calendario.retail_media",
    "que_hace": "Qué posiciones del header tiene reservadas Retail Media ese mes; avisa a las demás personas con el permiso.",
    "camino_feliz": "Solo en la copia (en producción avisa a gente real): pasar de 4, 5 y 6 a 5, 6 y 7 y volver.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Reservar una posición ya ocupada por una acción.",
+    "El cambio de mes: las reservas del mes siguiente arrancan vacías."
+   ],
    "como_romperla": [
     "Posiciones repetidas, menos o más de 3, 0 u 11; clave «2026-13» (422); sin el permiso (403)."
    ],
@@ -2073,7 +2293,10 @@
    "permiso": "calendario.view",
    "que_hace": "Las acciones como tarjetas en tres grupos (en curso, lo que viene, terminadas), pensada para el teléfono.",
    "camino_feliz": "En el celular (390 px), pasar a Lista y abrir una tarjeta (la ficha sube desde abajo).",
-   "casos_borde": [],
+   "casos_borde": [
+    "En el celular, con muchas acciones en curso: se puede bajar sin que se trabe.",
+    "Una acción sin fecha de fin."
+   ],
    "como_romperla": [
     "Nombres muy largos en 320 px; girar el celular con la ficha abierta; modo oscuro."
    ],
@@ -2099,7 +2322,10 @@
    "permiso": "calendario.tareas",
    "que_hace": "Tareas abiertas por persona por semana, con colores según la carga.",
    "camino_feliz": "Pasar a Equipo y abrir una persona.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una persona sin tareas: aparece en cero, no desaparece.",
+    "Una semana con una persona muy cargada: el color cambia."
+   ],
    "como_romperla": [
     "Mes futuro o pasado; nadie con tareas; 300 tareas en una semana."
    ],
@@ -2130,7 +2356,10 @@
    "permiso": "calendario.view; solo la ve su dueño",
    "que_hace": "Se pega el link ICS; se guarda cifrado y no vuelve al navegador. Una barra por día con eventos, en hora de Uruguay; se relee cada 15 minutos.",
    "camino_feliz": "Solo con un link ICS de prueba: conectar, actualizar y desconectar.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un link ICS roto o de otro sitio: avisa, no guarda.",
+    "Un evento que cruza la medianoche o de todo el día, en hora de Uruguay."
+   ],
    "como_romperla": [
     "Link http o que no es un calendario (422); más de 3000 eventos o 5 MB; link a localhost, 169.254.169.254 o 10.x (lo rechaza); más de 3 redirecciones; 11 en un minuto (429)."
    ],
@@ -2158,7 +2387,10 @@
    "permiso": "calendario.edit en el mundo Redexpres",
    "que_hace": "Cada acción de Redexpres nace con la tarea Lanzar (60 días antes) y dos avisos a todo el equipo (60 y 30 días).",
    "camino_feliz": "Solo en la copia: crear una acción a 90 días, ver Lanzar, correrla y borrarla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una acción de Redexpres que empieza en menos de 60 días: la tarea Lanzar vence en el pasado.",
+    "Correr la acción de fecha: Lanzar y sus avisos se corren."
+   ],
    "como_romperla": [
     "Una acción a menos de 30 días (los avisos salen ya, una vez); la fila BOMBAS (sin Lanzar); doble clic.",
     "En producción avisa a todo Redexpres."
@@ -2195,7 +2427,10 @@
    "permiso": "Ver: colocacion.view; pedir, aprobar, devolver o cancelar: calendario.edit",
    "que_hace": "Cómo van las fotos de los locales por acción y cuáles están atrasados. Se piden fotos, se aprueban o se devuelven con un comentario que le llega al local.",
    "camino_feliz": "En producción, solo mirar: abrir /colocacion y ver el resumen. En la copia: pedir, subir y aprobar.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un local sin ninguna foto pedida.",
+    "Devolver una foto con un comentario largo con emojis."
+   ],
    "como_romperla": [
     "Fecha límite pasada (422); pedir dos veces (409); devolver sin foto (409); una acción borrada (404)."
    ],
@@ -2230,7 +2465,10 @@
    "permiso": "Tener un local asignado",
    "que_hace": "El local ve qué fotos le pidieron, saca o elige la foto y la sube achicada (hasta 3 por pedido). Puede sacar una que no revisaron.",
    "camino_feliz": "En la copia, con un pedido abierto: subir una foto desde el celular. En producción la cuenta de pruebas no tiene local: tiene que explicarlo sin romperse.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una foto enorme del celular (12 MB, HEIC): se achica o avisa.",
+    "Subir sin conexión: avisa y no la da por subida."
+   ],
    "como_romperla": [
     "HEIC de iPhone, PNG de 30 MB, un PDF renombrado, una cuarta foto, subir sin red, 21 en un minuto (429), sacar una ya aprobada."
    ],
@@ -2248,6 +2486,70 @@
    "ia_rotacion": null,
    "acceso": [
     "local"
+   ]
+  },
+  {
+   "clave": "calendario.revision-de-avisos",
+   "area": "calendario",
+   "tipo": "fondo",
+   "pantalla": "Los avisos de las acciones (fondo)",
+   "ruta": null,
+   "api": [],
+   "quien": "El equipo que usa el calendario",
+   "permiso": "Ninguno: corre solo en el servidor.",
+   "que_hace": "Cada 6 horas crea las notificaciones de los avisos de las acciones que tocan hoy (y apenas alguien configura uno o corre una acción).",
+   "camino_feliz": "Un aviso configurado para hoy llega a la campanita de las personas elegidas una sola vez.",
+   "casos_borde": [
+    "Un aviso de una acción que se corrió de fecha: llega en la fecha nueva.",
+    "Dos servidores a la vez (un despliegue): el candado evita avisos dobles."
+   ],
+   "como_romperla": [
+    "En la copia: una acción con muchos avisos para el mismo día."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Notificaciones a personas (en producción solo se mira).",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": null,
+   "ia_rotacion": null,
+   "trabajos": [
+    "run_calendario_avisos_loop"
+   ]
+  },
+  {
+   "clave": "calendario.purga-fotos-colocacion",
+   "area": "calendario",
+   "tipo": "fondo",
+   "pantalla": "Purga de las fotos de colocación (fondo)",
+   "ruta": null,
+   "api": [],
+   "quien": "El equipo de colocación",
+   "permiso": "Ninguno: corre solo en el servidor.",
+   "que_hace": "Una vez por día borra las fotos de colocación de más de COLOCACION_RETENCION_DIAS (30).",
+   "camino_feliz": "En /colocacion no aparecen fotos de más de 30 días y el Storage no crece.",
+   "casos_borde": [
+    "Una foto justo en el borde de los 30 días.",
+    "Una foto devuelta y vuelta a subir: cuenta la fecha de la última."
+   ],
+   "como_romperla": [
+    "En la copia: miles de fotos viejas; la purga no traba el servidor."
+   ],
+   "usa_ia": false,
+   "critica": "baja",
+   "datos": {
+    "crea": "Nada.",
+    "limpieza": "Borra las fotos viejas del Storage."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": null,
+   "ia_rotacion": null,
+   "trabajos": [
+    "run_purga_colocacion_loop"
    ]
   },
   {
@@ -2299,7 +2601,10 @@
    "permiso": "tareas.view y ser quien la tiene asignada",
    "que_hace": "La casilla la marca hecha, pasa a Hechas con «Deshacer»; el selector la pone en pendiente o en proceso.",
    "camino_feliz": "En la copia: tildar la tarea de prueba, «Deshacer», ponerla en proceso.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Tildar y «Deshacer» enseguida: vuelve a pendiente sin avisos de más.",
+    "Tildar una tarea que otra persona borró mientras tanto."
+   ],
    "como_romperla": [
     "Tildar y deshacer muy rápido; sin conexión; una tarea que otra persona borró (aviso y recarga); perder la asignación mientras tanto (403)."
    ],
@@ -2325,7 +2630,10 @@
    "permiso": "tareas.view (la acción, además calendario.view y su alcance)",
    "que_hace": "El nombre abre la tarjeta encima de la lista; el nombre de la acción lleva a su ficha.",
    "camino_feliz": "Abrir una tarjeta, cerrarla y saltar a la acción.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Abrir la tarjeta de una acción a la que ya no tiene alcance.",
+    "Una tarea sin acción (de la tarjeta suelta)."
+   ],
    "como_romperla": [
     "Tarjeta borrada en el medio; «atrás» con la tarjeta abierta; girar el celular."
    ],
@@ -2389,7 +2697,10 @@
    "permiso": "tablero.view; a qué columna lo decide el servidor (puedo.mover)",
    "que_hace": "Arrastrar (o mantener apretada en el teléfono) o «Mover a…». A Esperando abre Entregar; de Esperando a En proceso pide qué cambiar; a Finalizado aprueba; a Archivado cancela.",
    "camino_feliz": "En la copia: Ingresado → En proceso → Archivado (cancelar) → volver a Ingresado.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Mover a Finalizado sin haber aprobado todas las fases.",
+    "Arrastrar en el teléfono sin soltar sobre ninguna columna: vuelve a su lugar."
+   ],
    "como_romperla": [
     "Soltar en una columna no permitida; Esc a mitad del arrastre; dos tarjetas seguidas; sin conexión; una agencia a Finalizado (403).",
     "Mover una tarjeta real avisa a la agencia: solo en la copia."
@@ -2418,7 +2729,10 @@
    "permiso": "tablero.view y calendario.tareas o calendario.pedidos (la agencia nunca)",
    "que_hace": "El mismo formulario que Crear tarea, para algo que no es de una acción. Cuelga de la acción de sistema «sin-accion-<mundo>».",
    "camino_feliz": "En la copia: «ESCUADRÓN PRUEBA tarjeta» con un PDF chico; aparece en Ingresado con «Sin acción»; borrarla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una tarjeta sin quién la hace.",
+    "Un nombre larguísimo o con emojis."
+   ],
    "como_romperla": [
     "Sin quién la hace; vence con ancla (422); doble clic; que falle la subida del archivo después de crearla."
    ],
@@ -2446,7 +2760,10 @@
    "permiso": "tablero.view",
    "que_hace": "Busca por acción o nombre, también en lo archivado de hace más de 30 días. Una agencia busca solo lo suyo.",
    "camino_feliz": "Buscar el nombre de una tarjeta conocida y abrirla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Buscar algo archivado hace más de 30 días.",
+    "Una agencia que busca el nombre de una tarjeta de otra agencia: no la encuentra."
+   ],
    "como_romperla": [
     "Comillas, % y _; <script>; 2000 caracteres; escribir rápido (sin resultados viejos encima); una agencia buscando tarjetas ajenas."
    ],
@@ -2474,7 +2791,10 @@
    "permiso": "tablero.view",
    "que_hace": "Archivado trae de a 20 y «Ver más» suma las siguientes.",
    "camino_feliz": "«Ver más» suma 20.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Muchas archivadas: «Ver más» varias veces sin repetir tarjetas.",
+    "Ninguna archivada: el botón no aparece."
+   ],
    "como_romperla": [
     "Doble clic (no repite tarjetas); que falle; la actualización de cada 6 s en el medio."
    ],
@@ -2502,7 +2822,10 @@
    "permiso": "tablero.view, solo en Tienda Inglesa y nunca una agencia",
    "que_hace": "Rondas por fase, cuánto tarda cada agencia y cuántas piezas se pasan de fecha, por período.",
    "camino_feliz": "Abrir el análisis y cambiar de 90 a 30 días.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un período sin entregas: cero, no un error.",
+    "Una agencia borrada: sus números siguen, sin nombre."
+   ],
    "como_romperla": [
     "dias=6 o 731 (422); mundo Redexpres (403); cuenta de agencia (403)."
    ],
@@ -2531,7 +2854,10 @@
    "permiso": "Quien ve la tarea; otra agencia recibe un 404 igual al de algo que no existe",
    "que_hace": "La misma ficha para el equipo y la agencia: lo que se pidió, los archivos, el historial de envíos, los comentarios y la acción principal (Entregar o Revisar).",
    "camino_feliz": "Abrir /entregas?tarea=<id>: se abre; cerrarla devuelve /entregas.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una tarjeta con muchos envíos y comentarios: carga sin trabarse.",
+    "Abrir la ficha desde un link viejo de una tarjeta borrada."
+   ],
    "como_romperla": [
     "Tarjeta borrada (404 «Esta tarea ya no existe»); ?tarea= inventado o con <script>; «atrás» varias veces; recargar en medio de una entrega."
    ],
@@ -2560,7 +2886,10 @@
    "permiso": "calendario.tareas",
    "que_hace": "Cambia el tipo, el brief (con dictado), las fases y la cadena de aprobadores (hasta 6, nunca una agencia).",
    "camino_feliz": "En la copia: sumar la fase «Boceto» y un aprobador y verlo en «Lo que se pidió».",
-   "casos_borde": [],
+   "casos_borde": [
+    "Poner una agencia como aprobadora: no deja.",
+    "Sacar una fase que ya tenía envíos."
+   ],
    "como_romperla": [
     "7 aprobadores (422); una agencia como aprobadora (422); 101 fases (422); DELETE con algo entregado (409)."
    ],
@@ -2588,7 +2917,10 @@
    "permiso": "calendario.tareas",
    "que_hace": "Nombre, quién la hace, responsable y vence.",
    "camino_feliz": "En la copia: cambiar nombre y vencimiento.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un vence en el pasado.",
+    "Asignarla a una persona desactivada: no la ofrece."
+   ],
    "como_romperla": [
     "Agencia y persona a la vez (422); nombre vacío o de 501 (422); pasarla a una agencia real (le avisa)."
    ],
@@ -2618,7 +2950,10 @@
    "permiso": "Quien ve la tarjeta",
    "que_hace": "Comentar, responder y mencionar con @; hasta 5 archivos. Les llega a la campanita a quienes la siguen. No se pueden borrar.",
    "camino_feliz": "En la copia: comentar «Prueba del Escuadrón», responderlo con una imagen chica y mencionar a la cuenta de prueba.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Mencionar con @ a alguien que no puede ver la tarjeta.",
+    "Un comentario con 5 archivos y uno de más."
+   ],
    "como_romperla": [
     "Vacío sin archivo (422); 6 archivos (422); 5001 caracteres; <script> (se ve como texto); doble clic; 31 en un minuto (429); un .exe renombrado.",
     "No se pueden borrar: nunca en producción."
@@ -2648,7 +2983,10 @@
    "permiso": "Quien ve la tarjeta",
    "que_hace": "Cada envío con sus imágenes, la nota, el link y el ZIP (por partes de 1 MB).",
    "camino_feliz": "Abrir el historial de una tarjeta con un envío y bajar el ZIP.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un ZIP grande que baja por partes: si se corta, se puede volver a bajar.",
+    "Un envío solo con link, sin imágenes."
+   ],
    "como_romperla": [
     "11 ZIP en un minuto (429); cortar la red a mitad; el ZIP de otra agencia (404); imágenes purgadas (410)."
    ],
@@ -2676,7 +3014,10 @@
    "permiso": "Solo quien la hace",
    "que_hace": "Hasta 4 imágenes (2 MB cada una), un ZIP de hasta 40 MB y/o un link, con la nota. La tarjeta pasa a Esperando y la IA revisa la pieza en segundo plano.",
    "camino_feliz": "En la copia: una imagen chica con la medida pedida → Mandar a aprobar → Esperando feedback.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una imagen de más de 2 MB o un ZIP de más de 40 MB: lo rechaza con el motivo.",
+    "Entregar dos veces seguidas (doble clic): una sola versión."
+   ],
    "como_romperla": [
     "5 imágenes (422); un ZIP bomba; un PDF de 11 páginas; un .exe renombrado; un ZIP con «../»; doble clic (yaExistia); cortar la red a mitad; fotos de 12 MP desde el celular.",
     "Cada envío paga una revisión de IA y deja imágenes para siempre: nunca en producción."
@@ -2705,7 +3046,10 @@
    "permiso": "Solo quien hace la tarea",
    "que_hace": "Antes de mandar, la IA mira si se hicieron los cambios pedidos y lo que encontró. Nunca traba.",
    "camino_feliz": "En la copia: con un cambio pedido, «La IA está mirando…» y el veredicto.",
-   "casos_borde": [],
+   "casos_borde": [
+    "La IA tarda o falla: deja mandar igual, con el aviso.",
+    "Una pieza sin cambios pedidos (la primera vuelta)."
+   ],
    "como_romperla": [
     "Sin imágenes (no llama a la IA); 5 imágenes (422); 11 en un minuto (429); la IA que tarda 3 minutos (deja mandar sin esperar)."
    ],
@@ -2733,7 +3077,10 @@
    "permiso": "Solo quien hace la tarea",
    "que_hace": "Si faltó algo, se suma a la versión actual mientras nadie la decidió.",
    "camino_feliz": "En la copia: sumar una imagen chica y ver el comentario automático.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Sumar después de que alguien ya decidió: no deja.",
+    "Sumar el mismo archivo dos veces."
+   ],
    "como_romperla": [
     "Una versión que ya se empezó a aprobar (409); llegar a 5 imágenes (422); doble clic."
    ],
@@ -2763,7 +3110,10 @@
    "permiso": "El aprobador de turno (o calendario.tareas como respaldo); una agencia nunca",
    "que_hace": "El visor, lo que encontró la IA, las marcas, el comentario para la agencia y la nota interna (que la agencia nunca ve).",
    "camino_feliz": "En la copia: descartar una observación, marcar, «Pedir cambios», entregar de nuevo y Aprobar.",
-   "casos_borde": [],
+   "casos_borde": [
+    "La nota interna: la agencia nunca la ve (mirarlo con la agencia de prueba).",
+    "Dos aprobadores decidiendo a la vez."
+   ],
    "como_romperla": [
     "Decidir mientras la agencia vuelve a mandar (409); dos aprobadores a la vez; decisión inventada (422); una agencia (403); quien subió aprueba lo suyo (403); buscar la nota interna en lo que ve la agencia."
    ],
@@ -2791,7 +3141,10 @@
    "permiso": "Quien aprueba o calendario.tareas; una agencia nunca",
    "que_hace": "Abre una fase nueva al final con lo que hay que cambiar y avisa a quien la hace.",
    "camino_feliz": "En la copia: reabrir una tarjeta finalizada con «Cambiar el fondo».",
-   "casos_borde": [],
+   "casos_borde": [
+    "Reabrir una pieza archivada.",
+    "Reabrir dos veces seguidas: una sola fase nueva."
+   ],
    "como_romperla": [
     "Una que no está aprobada (409); texto vacío (422); doble clic; cuenta de agencia (403)."
    ],
@@ -2817,7 +3170,10 @@
    "permiso": "Cuenta externa: como mucho calendario.view, tareas.view y tablero.view",
    "que_hace": "Entra directo a «Mi tablero» con sus tarjetas. No ve avisos internos, notas internas, la revisión de la IA del aprobador ni mails de nadie. Cualquier otra ruta da 403; algo de otra agencia, 404.",
    "camino_feliz": "En la copia con la agencia de prueba: ve solo su tarjeta, entrega y comenta.",
-   "casos_borde": [],
+   "casos_borde": [
+    "La agencia abre un link de una tarjeta de otra agencia: no la ve.",
+    "La agencia entra al calendario o a la oficina por la URL: no tiene acceso."
+   ],
    "como_romperla": [
     "Escribir /precios, /admin, /escuadron a mano (la manda a su tablero) y llamar esas APIs (403); pedir la tarjeta de otra agencia (404); buscar mails o la nota interna en los JSON."
    ],
@@ -2833,6 +3189,40 @@
    "ia_rotacion": null
   },
   {
+   "clave": "tablero.archivado-automatico",
+   "area": "tablero",
+   "tipo": "fondo",
+   "pantalla": "Archivado automático de las tarjetas (fondo)",
+   "ruta": null,
+   "api": [
+    "GET /api/v1/calendario/entregas/archivadas"
+   ],
+   "quien": "El equipo y las agencias que usan el tablero",
+   "permiso": "Ninguno: corre solo en el servidor.",
+   "que_hace": "Una pasada al arrancar y una por día: pasa a Archivado las tarjetas finalizadas hace ARCHIVAR_TARJETAS_DIAS.",
+   "camino_feliz": "Una tarjeta finalizada hace más de esos días aparece en Archivado y no en Finalizado.",
+   "casos_borde": [
+    "Una tarjeta reabierta después de finalizada: no se archiva.",
+    "El servidor se reinicia: la pasada al arrancar no archiva dos veces."
+   ],
+   "como_romperla": [
+    "En la copia: muchas tarjetas finalizadas el mismo día."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Nada.",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": null,
+   "ia_rotacion": null,
+   "trabajos": [
+    "run_pasada_diaria_entregas"
+   ]
+  },
+  {
    "clave": "packaging.pedido-pantalla",
    "area": "packaging",
    "tipo": "pantalla",
@@ -2843,7 +3233,10 @@
    "permiso": "Ver: packaging.pedido.view; crear: packaging.pedido.create",
    "que_hace": "Formulario con producto o marca, tipo de trabajo, troquel, legales, octógonos, EAN, referencias y manual. Sin packaging.pedido.create se ve bloqueado con un aviso.",
    "camino_feliz": "Abrir la pantalla: el formulario carga (con la cuenta de pruebas, bloqueado y con el aviso, porque no crea).",
-   "casos_borde": [],
+   "casos_borde": [
+    "Sin packaging.pedido.create: se ve bloqueado con el motivo, no roto.",
+    "Un EAN mal escrito (letras, 12 dígitos)."
+   ],
    "como_romperla": [
     "Celular; modo oscuro."
    ],
@@ -2906,7 +3299,10 @@
    "permiso": "packaging.tablero.view",
    "que_hace": "Los pedidos por etapa (Diseño, Legales, MIA, Pendiente de validación, A proveedor, INGS, Finalizados), con quién tiene cada uno. Pregunta cada 6 s.",
    "camino_feliz": "Abrir el tablero: las columnas en menos de 2 s; abrir una ficha y cerrarla con Esc.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un pedido sin nadie asignado.",
+    "Pregunta cada 6 s: con la pestaña de fondo no se dispara de más."
+   ],
    "como_romperla": [
     "Sin el permiso: «No tenés permiso». 500 pedidos; la pestaña horas en segundo plano; celular; modo oscuro."
    ],
@@ -2940,7 +3336,10 @@
    "permiso": "packaging.tablero.manage",
    "que_hace": "Cambia la etapa (arrastrar, «Mover a», «Siguiente»), lo asigna a una persona activa del equipo o corrige sus datos. No queda en audit_logs.",
    "camino_feliz": "En la copia: mover el pedido de prueba de Diseño a Legales y a Finalizados; asignárselo y quitarlo.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Asignar a una persona desactivada: no la ofrece.",
+    "Mover dos veces rápido: queda en la última etapa, sin saltos."
+   ],
    "como_romperla": [
     "Soltar en la misma columna; moverlo dos veces rápido; dos personas a la vez; estado inventado o null (422); asignar a un inactivo, externo o inexistente (400); id 0 (422); producto vacío (¿el error se ve o sale «[object Object]»?)."
    ],
@@ -3006,7 +3405,10 @@
    "permiso": "redexpres.manage",
    "que_hace": "Crea las 60 filas, copia la planilla del mes anterior y avisa a cada local (campanita y mail). No se puede deshacer.",
    "camino_feliz": "Solo en la copia: abrir el mes siguiente y ver las 60 filas y los avisos.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Abrir un mes que ya está abierto: no lo duplica.",
+    "Abrir el primer mes del año (copia diciembre del año anterior)."
+   ],
    "como_romperla": [
     "El mismo mes dos veces (409); año 2023 o mes 13 (400); doble clic (no manda los avisos dos veces); year «abc» (¿500?).",
     "En producción avisa a los 60 locales: nunca en la prueba de humo."
@@ -3035,7 +3437,10 @@
    "permiso": "redexpres.manage",
    "que_hace": "Agregar, renombrar, mover o sacar grupos y columnas y cambiar los topes del mes. Sacar una columna no borra lo cargado.",
    "camino_feliz": "En la copia: agregar «Prueba» con tope 5, verla en Mi pedido y sacarla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Sacar una columna con datos cargados: no los borra.",
+    "Dos grupos con el mismo nombre."
+   ],
    "como_romperla": [
     "Tope negativo, vacío o 1e12; dos columnas con la misma clave; nombre de 500; estructura vacía; dos gestores a la vez (gana el último)."
    ],
@@ -3094,7 +3499,10 @@
    "permiso": "Confirmar: el gestor o el local asignado. Volver a abrir: redexpres.manage",
    "que_hace": "Confirmar bloquea la fila (pregunta en la misma pantalla). «Volver a abrir» pregunta y le avisa al local.",
    "camino_feliz": "En la copia: confirmar, ver la fila bloqueada, volver a abrir y ver el aviso del local.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Confirmar dos veces (doble clic).",
+    "Volver a abrir un pedido ya exportado."
+   ],
    "como_romperla": [
     "Doble clic; confirmar con un guardado pendiente (no se pierde lo último); desconfirmar sin el permiso (403); local inexistente (404) o ajeno (403).",
     "En producción le cambia el pedido a un local real: nunca."
@@ -3121,7 +3529,10 @@
    "permiso": "redexpres.view",
    "que_hace": "Baja planilla_<mes>_<año>.xlsx con todos los locales y las columnas del mes, aunque haya una búsqueda puesta.",
    "camino_feliz": "Bajarlo: abre con 60 filas y las mismas cantidades que la pantalla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Exportar con una búsqueda puesta: igual trae todos los locales.",
+    "Un mes sin nada cargado: el Excel con las columnas vacías."
+   ],
    "como_romperla": [
     "Con una búsqueda puesta (baja todos igual); notas que empiezan con «=»; Safari de iOS."
    ],
@@ -3151,7 +3562,10 @@
    "permiso": "Un local asignado o redexpres.manage",
    "que_hace": "El local ve solo su fila del mes; el gestor elige un local. Si el mes no está abierto, lo dice.",
    "camino_feliz": "En producción la cuenta de pruebas no tiene local: tiene que decir «No tenés un local asignado» sin romperse. En la copia, con el login de sucursal: ver su fila y cargar.",
-   "casos_borde": [],
+   "casos_borde": [
+    "El mes todavía no abierto: lo dice.",
+    "Un local sin asignación: no ve la fila de otro."
+   ],
    "como_romperla": [
     "?local= de otro siendo sucursal (lo ignora); ?mes=2099-01 o «abc»; un usuario con dos locales; celular a 360 px (es la pantalla de los locales)."
    ],
@@ -3188,7 +3602,10 @@
    "permiso": "Locales: redexpres.view; asignaciones: redexpres.manage",
    "que_hace": "Qué usuario es de qué local. Al asignar, el usuario gana el mundo Redexpres. Hoy ninguna pantalla usa estas rutas.",
    "camino_feliz": "Solo lectura: GET /redexpres/locales devuelve los 60 locales.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Asignar un local a una cuenta desactivada.",
+    "Sacar la asignación al único usuario de un local."
+   ],
    "como_romperla": [
     "Local que no está en la lista (400); repetir (409); user_id inexistente (¿500?); borrar dos veces (404). Revisar si sobran."
    ],
@@ -3218,7 +3635,10 @@
    "permiso": "Pantalla: facturacion.view o facturacion.manage; el tablero pide facturacion.view",
    "que_hace": "Dos tortas (presupuesto y canjes) filtrables por cuenta y la lista de movimientos con «Cargar más» de a 50.",
    "camino_feliz": "Abrir /facturacion: las dos tortas con montos; filtrar por una cuenta.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una cuenta sin movimientos: la torta lo dice.",
+    "Montos en pesos y en dólares mezclados."
+   ],
    "como_romperla": [
     "Solo facturacion.manage: entra pero el tablero da 403 (¿se entiende?); limit=500 (422); celular y modo oscuro."
    ],
@@ -3252,7 +3672,10 @@
    "permiso": "facturacion.upload",
    "que_hace": "Sube de 1 a 10 PDF; Valentina los lee y propone tipo, proveedor, monto, moneda, fecha, número y cuenta. Nada es movimiento hasta confirmar.",
    "camino_feliz": "En la copia: una factura de ejemplo chica; los campos en menos de 60 s; descartarla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un PDF escaneado torcido o sin texto: Valentina dice lo que no pudo leer.",
+    "Once PDF: lo rechaza; un PDF de 0 bytes o que no es PDF."
+   ],
    "como_romperla": [
     "11 PDF (400); un .txt renombrado (400); 51 MB (400); escaneado borroso o con clave (extraction_error); 6 en un minuto (429); sin tope diario (gasto sin freno); cerrar el modal mientras lee."
    ],
@@ -3282,7 +3705,10 @@
    "permiso": "facturacion.upload",
    "que_hace": "Lo leído precompletado y editable, con el PDF al lado; confirma como movimiento o canje en una cuenta. Si se corrigió algo, Valentina aprende.",
    "camino_feliz": "En la copia: corregir el monto, confirmar como salida y verlo en el tablero.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Corregir el monto y confirmar: queda lo corregido (y Valentina aprende).",
+    "Confirmar dos veces la misma factura."
+   ],
    "como_romperla": [
     "Confirmar dos veces (400 «ya fue procesado»); tipo otro (422); cuenta inexistente (404); monto 0 o negativo, moneda «XXX», cuenta desactivada (hoy los acepta: revisar).",
     "No hay forma de borrar un movimiento: nunca en producción."
@@ -3311,7 +3737,10 @@
    "permiso": "facturacion.upload",
    "que_hace": "Marca el documento como descartado (el PDF queda en la base).",
    "camino_feliz": "Es la limpieza de la prueba de subir facturas.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Descartar una ya confirmada: no deja.",
+    "Descartar y volver a subir el mismo PDF."
+   ],
    "como_romperla": [
     "Uno ya procesado (400); id inexistente (404); cada prueba deja un PDF en la base."
    ],
@@ -3341,7 +3770,10 @@
    "permiso": "facturacion.manage (listar: facturacion.view)",
    "que_hace": "Crear, renombrar, desactivar y reactivar cuentas (nunca se borran).",
    "camino_feliz": "La cuenta de pruebas no tiene facturacion.manage: tiene que ver «No tenés acceso a las cuentas de Finanzas». En la copia: crear «Prueba Escuadrón», renombrarla y desactivarla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Desactivar una cuenta con movimientos: siguen en el historial.",
+    "Dos cuentas con el mismo nombre."
+   ],
    "como_romperla": [
     "Nombre repetido (400); vacío o de 101 (422); doble clic; desactivar una con movimientos (el tablero los sigue sumando)."
    ],
@@ -3374,7 +3806,10 @@
    "permiso": "ai.finanzas (en Cuentas, además ver las cuentas)",
    "que_hace": "Contesta sobre el presupuesto y los canjes, y sobre qué pasa al crear o desactivar una cuenta. No crea movimientos. 15 por minuto; tope de 80 por día solo en Cuentas.",
    "camino_feliz": "«¿Cuánto queda del presupuesto?» y un número coherente con la torta.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Preguntarle que cree un movimiento: dice que no puede.",
+    "Llegar al tope de 80 por día: el mensaje de «mañana seguimos»."
+   ],
    "como_romperla": [
     "Pedirle que cree un movimiento; 2001 caracteres (422); sin clave (503); en el tablero no tiene tope diario."
    ],
@@ -3440,7 +3875,10 @@
    "permiso": "analytics.view o analytics.campanas.view",
    "que_hace": "Pide a Google Ads, TikTok y DV360 las métricas del período y reemplaza las de ese rango (borra e inserta).",
    "camino_feliz": "Solo en la copia: apretar y ver el aviso; sin conexiones no hay error.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Sincronizar con una plataforma desconectada: avisa cuál.",
+    "Sincronizar un rango que se pisa con otro: no duplica métricas."
+   ],
    "como_romperla": [
     "Todas «skipped»: no aparece ningún aviso o dice «0 registros» como éxito; token vencido (502 genérico); dos a la vez (pueden duplicar filas); una conexión que contesta vacío borra el rango; rango de 2 años.",
     "Pega a APIs externas y reescribe datos: nunca en producción."
@@ -3469,7 +3907,10 @@
    "permiso": "Ninguno (lo corre el servidor cada SYNC_INTERVAL_HOURS)",
    "que_hace": "Sincroniza solas las plataformas con conexión activa y guarda el último run, que muestra el Dashboard.",
    "camino_feliz": "GET /metrics/auto-sync/status: active true y last_run de hace menos de interval_hours.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una plataforma con el token vencido: el auto-sync sigue con las demás y lo anota.",
+    "El servidor se reinicia en el medio: la próxima vuelta lo retoma."
+   ],
    "como_romperla": [
     "Sin Redis no guarda last_run y la pantalla dice «activo» igual; un token vencido solo queda en el log; reinicio a mitad."
    ],
@@ -3484,7 +3925,10 @@
     "fondo"
    ],
    "umbral_ms": null,
-   "ia_rotacion": null
+   "ia_rotacion": null,
+   "trabajos": [
+    "run_auto_sync_loop"
+   ]
   },
   {
    "clave": "medios.ga4",
@@ -3499,7 +3943,10 @@
    "permiso": "analytics.ga4.view",
    "que_hace": "El embudo de e-commerce de GA4 con KPIs, la tendencia diaria (sesiones, usuarios, compras o ingresos) y la tabla por canal; se puede comparar períodos. GA4 todavía no tiene conexión real: son datos de prueba.",
    "camino_feliz": "Abrir: en menos de 3 s los KPIs, el embudo y la tabla; pasar de 30 a 7 días.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un período sin datos de GA4.",
+    "Comparar dos períodos de distinto largo."
+   ],
    "como_romperla": [
     "Fechas invertidas, futuras o de años; comparar con un año sin datos; respuestas desordenadas; en, pt, oscuro y 390 px."
    ],
@@ -3532,7 +3979,10 @@
    "permiso": "analytics.campanas.view",
    "que_hace": "La tabla por campaña y día con 4 tarjetas de totales; filtros por plataforma, elegir campañas, ordenar, fechas, comparar y exportar CSV (con protección contra fórmulas).",
    "camino_feliz": "Abrir: en menos de 3 s la tabla y las tarjetas; filtrar TikTok; exportar el CSV.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Exportar un CSV con una campaña con coma o comillas en el nombre (protección contra fórmulas).",
+    "Ordenar por una columna con valores vacíos."
+   ],
    "como_romperla": [
     "Rango de 3 años sin tope; ?platforms=foo (400); probable bug: «Año anterior» con new Date('AAAA-MM-DD') se corre un día en Montevideo; un usuario sin analytics.export igual exporta (permiso muerto); «=1+1» en un nombre (tiene que ir con apóstrofo)."
    ],
@@ -3567,7 +4017,10 @@
    "permiso": "ai.triada",
    "que_hace": "Chat de análisis de campañas: ChatGPT y Claude debaten y Llama da el veredicto. Plataformas disponibles, fechas y el historial propio.",
    "camino_feliz": "Abrir: el saludo, las plataformas, las fechas y el historial. La cuenta de pruebas no tiene ai.triada: tiene que ver «No tenés acceso».",
-   "casos_borde": [],
+   "casos_borde": [
+    "Sin plataformas conectadas: la pantalla lo dice.",
+    "El historial propio vacío."
+   ],
    "como_romperla": [
     "available-platforms falla (todo gris, ¿dice por qué?); textos fijos en castellano; abrir uno del historial no recupera plataformas ni fechas."
    ],
@@ -3601,7 +4054,10 @@
    "permiso": "ai.triada",
    "que_hace": "Con las plataformas y fechas elegidas, ChatGPT busca contexto y responde, Claude rebate y Llama sintetiza (stream). Se guarda en ai_analyses y no se puede borrar.",
    "camino_feliz": "Lo más caro (tres proveedores): solo en una revisión manual semanal, con GA4 y 7 días.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Frenar a la mitad: lo que llegó queda y no sigue gastando.",
+    "Uno de los tres modelos falla: lo dice y sigue con los otros."
+   ],
    "como_romperla": [
     "Sin plataformas; una sin conexión (400 antes de gastar); sin claves (evento error); history y mensaje sin tope (costo); history falsificado; 11 en un minuto (429); «Frenar» a mitad (el uso de IA queda sin anotar)."
    ],
@@ -3630,7 +4086,10 @@
    "permiso": "ai.triada",
    "que_hace": "El debate completo de una vez. La pantalla no las usa, pero siguen vivas y gastan IA.",
    "camino_feliz": "Verificar que piden ai.triada y que un analysis_type distinto de «debate» da 400 sin gastar.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Llamarla sin permiso ai.triada: 403.",
+    "Un período sin datos: no gasta IA en nada."
+   ],
    "como_romperla": [
     "Sin plataformas; user_prompt gigante. Evaluar si conviene sacarlas."
    ],
@@ -3660,7 +4119,10 @@
    "permiso": "Ver: connections.view; crear y borrar: connections.manage y volver a escribir la contraseña",
    "que_hace": "Las cuentas publicitarias conectadas (nunca devuelve el token) y la guía para sacarlo. Crear y borrar dejan auditoría.",
    "camino_feliz": "Abrir: la lista o el estado vacío; el JSON no trae access_token ni refresh_token.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un token mal pegado: avisa sin guardarlo.",
+    "La respuesta nunca trae el token (ni al editar)."
+   ],
    "como_romperla": [
     "Con solo connections.view se ven «Nueva conexión» y el tacho, y el 403 dice «Contraseña incorrecta» (engañoso); error de red deja la lista vacía en silencio; duplicada (409 con aviso genérico); token falso se acepta; 11 intentos de contraseña en un minuto (429).",
     "Crear o borrar solo en la copia: son cuentas publicitarias reales."
@@ -3692,7 +4154,10 @@
    "permiso": "Las reciben quienes tienen analytics.view o analytics.campanas.view",
    "que_hace": "Compara cada campaña, última semana contra la anterior (ROAS −30 %, gasto +50 %, conversiones −30 %) y manda una notificación sin repetirla en 7 días.",
    "camino_feliz": "Si la campanita trae alertas de campañas, nombran la campaña, la plataforma y la cifra.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una campaña nueva sin semana anterior: no avisa.",
+    "La misma anomalía dos semanas seguidas: no repite en 7 días."
+   ],
    "como_romperla": [
     "Los datos de prueba pueden disparar alertas falsas a toda la gente de medios; la cuenta de pruebas también las recibe (no son fallas)."
    ],
@@ -3705,7 +4170,10 @@
    "donde": "solo_lectura_en_produccion",
    "humo": [],
    "umbral_ms": null,
-   "ia_rotacion": null
+   "ia_rotacion": null,
+   "trabajos": [
+    "run_campaign_alerts_loop"
+   ]
   },
   {
    "clave": "medios.sfmc",
@@ -3721,7 +4189,10 @@
    "permiso": "analytics.view",
    "que_hace": "El rendimiento de mails y WhatsApp de SFMC. Ninguna pantalla las llama.",
    "camino_feliz": "Sin SFMC configurado: 400 «not configured».",
-   "casos_borde": [],
+   "casos_borde": [
+    "Salesforce no contesta: error claro, no 500.",
+    "Un período sin envíos."
+   ],
    "como_romperla": [
     "Rango invertido o enorme; credenciales vencidas (502 sin pista). Evaluar si sobran."
    ],
@@ -3814,7 +4285,10 @@
    "permiso": "rrss.validate",
    "que_hace": "Un panel recibe el mailing (PDF, JPG o PNG hasta 30 MB, con vista previa) o la planilla (XLSX, XLSM o CSV hasta 8 MB y 1.000 filas). Cargar una reemplaza a la otra.",
    "camino_feliz": "Un CSV de la prueba con DESCRIPCION y PRECIO: «Yerba Mate Suave 1 kg; $ 189», «Aceite de Girasol 900 ml; $ 219» y «Arroz Blanco 1 kg; $ 89» (sin placa): aparece la tarjeta verde.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un PDF de 31 MB o una planilla de 1.001 filas: lo rechaza con el motivo.",
+    "Cargar un mailing y después una planilla: la segunda reemplaza a la primera."
+   ],
    "como_romperla": [
     ".docx, .zip, PDF de 40 MB o XLSX de 9 MB: el motivo al lado del panel sin subir nada. PDF sin extensión; XLSX corrupto o con clave; CSV en UTF-16, con «;» o Latin-1; varias hojas (lee la primera y lo dice); 1.001 filas; sin columna de precio. Cargar el mailing y después la planilla (queda solo la planilla)."
    ],
@@ -3844,7 +4318,10 @@
    "permiso": "rrss.validate",
    "que_hace": "Bases y condiciones (vacío = el texto de siempre, nunca deja de exigirse), la leyenda de alcohol y la fecha de la campaña. 300 caracteres cada uno.",
    "camino_feliz": "Dejar los legales por defecto y escribir «Del 22 al 28 de diciembre»: la fecha aparece como campo validado.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Legales vacíos: usa el texto de siempre, nunca deja de exigirlos.",
+    "301 caracteres o una fecha imposible (31/02)."
+   ],
    "como_romperla": [
     "5.000 caracteres (corta en 300 sin avisar), emojis, HTML o <script>, solo espacios; borrar las bases (se siguen exigiendo); fechas raras («hasta agotar stock»); alcohol vacío con una placa de cerveza."
    ],
@@ -3905,7 +4382,10 @@
    "permiso": "rrss.validate",
    "que_hace": "Ramiro mira la planilla una sola vez (unos 2.000 tokens) para decidir qué columna es cada dato y después se leen las celdas. Muestra qué entendió, las filas leídas, ignoradas y juntadas, y los campos que no se validan.",
    "camino_feliz": "Con el CSV de 3 filas: «Validado con planilla», «3 filas leídas» y la interpretación (DESCRIPCION ← descripción, PRECIO ← precio). Es el camino más barato para la prueba diaria.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una planilla con las columnas en otro orden o con otros nombres (Ramiro tiene que entender).",
+    "Precios con «$», puntos de miles o coma decimal."
+   ],
    "como_romperla": [
     "Encabezado en la fila 5 con títulos raros; columnas desordenadas; celdas combinadas; precios como texto («$189,-»); coma decimal; fórmulas y celdas que empiezan con «=»; 900 filas (medir) y 1.001 (rechazo con motivo). Si entiende mal las columnas, se ve en la tarjeta violeta."
    ],
@@ -3935,7 +4415,10 @@
    "permiso": "rrss.validate y ser quien creó la validación (o superusuario)",
    "que_hace": "Cada placa en su request, tres a la vez. Ramiro la lee (hasta cinco miradas) y la empareja; el código compara letra por letra descripción, precio, tachado, mecánica, fecha, CTA y legales. Reintentar la misma placa la reemplaza. Si el servidor no contesta reintenta 4 veces y pausa.",
    "camino_feliz": "Con la planilla: yerba con el precio bien y aceite con diferencias en el precio ($ 199 contra $ 219). Con el mailing (placa 01): yerba emparejada con el precio bien. Se mira campo por campo y se guarda tiempos_ms.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una placa de otro producto que no está en la fuente: «sin match».",
+    "Una placa con el precio tachado y el nuevo al lado (la 02 de los ejemplos)."
+   ],
    "como_romperla": [
     "Una placa corrupta en medio (falla sola); 150 placas de 2.250 px (memoria); reiniciar el backend a mitad (pausa y «Reintentar» sin duplicar); borrar la validación desde otra pestaña («ya no está»).",
     "Por API: a una validación ajena (403), cerrada (400), orden -1 o 2^31 (422). Proporción rara, dos productos en una placa, placa en blanco o en inglés."
@@ -3967,7 +4450,10 @@
    "permiso": "rrss.validate y ser quien la creó",
    "que_hace": "Agrupa las adaptaciones de cada producto y revisa lo que solo se ve en el conjunto (formatos que faltan, CTA mezclados, productos sin placa). Sin IA.",
    "camino_feliz": "«Cerrando…» y «Listo: 2 placas revisadas»; con la planilla de 3 filas, «1 producto sin placa».",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un producto con una sola adaptación de tres formatos: avisa lo que falta.",
+    "CTA distintos en las placas del mismo producto."
+   ],
    "como_romperla": [
     "Cerrar una sin placas, dos veces, de otra persona (403) o borrada (404); si falla (502), queda pausada y «Reintentar» cierra. La barra nunca marca 100 % antes de que /cerrar conteste."
    ],
@@ -3999,7 +4485,10 @@
    "permiso": "rrss.validate",
    "que_hace": "Retoma las pendientes y las que dieron error y vuelve a cerrar.",
    "camino_feliz": "Con un archivo roto en el lote aparece «Reintentar las que fallaron (1)». En la prueba diaria alcanza con ver el botón (no gasta IA).",
-   "casos_borde": [],
+   "casos_borde": [
+    "Reintentar con todas en error porque la IA estaba caída: ahora andan.",
+    "Reintentar dos veces seguidas (doble clic)."
+   ],
    "como_romperla": [
     "Reintentar al día siguiente (ya se borró: «ya no está»); dos veces rápido; reenviar una placa que salió bien (el servidor la rechaza); cortar el wifi."
    ],
@@ -4025,7 +4514,10 @@
    "permiso": "rrss.view",
    "que_hace": "Un grupo por producto con las miniaturas por estado; formatos que faltan como recuadro punteado; «Solo con problemas» y «Seguir en vivo».",
    "camino_feliz": "Tildar «Solo con problemas»: queda solo aceite.",
-   "casos_borde": [],
+   "casos_borde": [
+    "«Solo con problemas» sin problemas: lo dice.",
+    "Muchos productos: la lista se puede bajar en el celular."
+   ],
    "como_romperla": [
     "150 placas (scroll); 390 px; grupo «sin producto» y de error; solo teclado."
    ],
@@ -4053,7 +4545,10 @@
    "permiso": "rrss.view",
    "que_hace": "La placa y la fuente lado a lado, lo encontrado campo por campo, la duda del emparejamiento y la navegación (anterior, siguiente, siguiente con problema).",
    "camino_feliz": "En aceite.png la fila del precio con $ 199 contra la fuente; «Siguiente con problema» salta bien.",
-   "casos_borde": [],
+   "casos_borde": [
+    "«Siguiente con problema» en la última: no se rompe.",
+    "Una placa con la imagen enorme: entra en el panel."
+   ],
    "como_romperla": [
     "Cambiar de placa no mueve nada de lugar; descripción larguísima; en y pt; lector de pantalla; 390 px."
    ],
@@ -4081,7 +4576,10 @@
    "permiso": "rrss.view",
    "que_hace": "CTA mezclado y avisos por producto (ámbar) y los productos de la fuente sin placa (violeta, hasta 20 y «y N más»).",
    "camino_feliz": "Con la planilla de 3 filas: «1 producto sin placa» con su fila.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Más de 20 productos sin placa: «y N más».",
+    "Ningún aviso: la sección no aparece."
+   ],
    "como_romperla": [
     "40 productos sin placa (corta en 20); CTA vacío; celular y modo oscuro."
    ],
@@ -4111,7 +4609,10 @@
    "permiso": "rrss.view",
    "que_hace": "Solo las placas con algo para corregir, con la placa, el recorte de la fuente y qué hacer; con planilla, una hoja con las filas sin placa. Sin nada para corregir: 400 y la pantalla no muestra el botón.",
    "camino_feliz": "Con aceite en diferencias: «Descargar Excel de correcciones» baja un .xlsx que abre y tiene la fila de aceite con su imagen.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una validación sin nada para corregir: lo dice en lugar de bajar un Excel vacío.",
+    "Muchas placas con problemas: el Excel no pesa de más."
+   ],
    "como_romperla": [
     "7 en un minuto (429); 150 placas con diferencias; una borrada (404 «ya no está»); todo ok (400); nombre de la fuente con comillas, emojis, ñ o «/»."
    ],
@@ -4141,7 +4642,10 @@
    "permiso": "rrss.view (el tacho, con rrss.validate y en las propias)",
    "que_hace": "Las validaciones de todos (hasta 200), con quién la hizo y el resultado; el tacho solo donde el servidor dice puede_borrar. Avisa que se borran a las 24 h.",
    "camino_feliz": "Después de validar, la de la prueba aparece con «2 placas» y su tacho.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Más de 200 en el día.",
+    "El tacho solo en las propias (puede_borrar)."
+   ],
    "como_romperla": [
     "Solo rrss.view: sin «Nueva validación» ni tachos; lista vacía; más de 200; error de red; 390 px."
    ],
@@ -4171,7 +4675,10 @@
    "permiso": "rrss.view (se pueden mirar las de otros)",
    "que_hace": "Trae la validación entera (páginas y vistas en base64) y abre la revisión.",
    "camino_feliz": "Abrir la de la prueba: igual que al terminarla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Abrir una que otra persona está validando todavía.",
+    "Abrir una que justo se borró (404 con mensaje)."
+   ],
    "como_romperla": [
     "Una borrada («ya no está»); /validaciones/abc (422); una de 150 placas con 20 páginas (medir el peso); doble clic en Abrir."
    ],
@@ -4201,7 +4708,10 @@
    "permiso": "rrss.validate y ser quien la creó (o superusuario)",
    "que_hace": "Pide confirmación y borra la validación con sus páginas y placas. Es la limpieza de la prueba.",
    "camino_feliz": "Borrarla y comprobar que GET de ese id da 404. Si no da 404, la limpieza falló.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Borrar una ajena: no deja.",
+    "Borrar con la revisión abierta en otra pestaña."
+   ],
    "como_romperla": [
     "La de otra persona (403); dos veces (404); mientras otra pestaña la valida; cancelar la confirmación."
    ],
@@ -4230,7 +4740,10 @@
    "permiso": "rrss.validate (Nueva) / rrss.view (Volver)",
    "que_hace": "«Nueva validación» limpia y vuelve a la carga (deshabilitado mientras corre); «Volver a las de hoy».",
    "camino_feliz": "Al terminar, «Nueva validación» deja la carga vacía.",
-   "casos_borde": [],
+   "casos_borde": [
+    "«Nueva validación» con una corriendo: deshabilitado.",
+    "Volver a las de hoy y entrar de nuevo: no pierde nada."
+   ],
    "como_romperla": [
     "Atrás del navegador o recargar a mitad: la validación queda en_proceso sin cerrar (¿se puede retomar?)."
    ],
@@ -4258,7 +4771,10 @@
    "permiso": "rrss.view",
    "que_hace": "Contesta cómo valida y qué encontró hoy; lee las últimas 15 validaciones y hasta 40 placas. No valida ni cambia nada. 15 por minuto y 80 llamadas a la IA por día.",
    "camino_feliz": "Los martes, después de validar: «¿qué falló en la última?» y nombra aceite.png y la diferencia de precio. Una pregunta por día como mucho.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Preguntarle algo fuera de tema: lo dice sin inventar.",
+    "Llegar al tope del día: el mensaje de «mañana seguimos»."
+   ],
    "como_romperla": [
     "2.001 caracteres (422); 21 turnos (422); historial que empieza con «assistant»; pedirle que borre algo; inyección; validaciones de otra persona; 81 llamadas (429); IA caída (502) o sin clave (503); en el celular la ventana no tapa el campo."
    ],
@@ -4288,7 +4804,10 @@
    "permiso": "rrss.view más admin o escuadron.pedir",
    "que_hace": "Si quien habla puede pedir cambios, Ramiro anota el pedido en la pizarra con la pantalla de origen.",
    "camino_feliz": "En la copia, con el permiso: «quiero que el Excel traiga también la fecha» y aparece en la pizarra a nombre de Ramiro. La cuenta de pruebas no tiene escuadron.pedir.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Quien no puede pedir cambios: Ramiro no anota nada y lo explica.",
+    "Pedir lo mismo dos veces: una sola fila en la pizarra."
+   ],
    "como_romperla": [
     "Sin el permiso (no se anota nada); 10 pedidos seguidos; uno peligroso («borrá todas las validaciones»)."
    ],
@@ -4314,7 +4833,10 @@
    "permiso": "Ninguno (proceso del servidor)",
    "que_hace": "Borra solas las validaciones de más de RRSS_RETENCION_HORAS y compacta las tablas cuando no están en uso.",
    "camino_feliz": "Cada mañana, GET /rrss/validaciones no trae ninguna de más de 24 h.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una validación creada justo en el borde de las 24 h.",
+    "La purga con una validación que alguien tiene abierta."
+   ],
    "como_romperla": [
     "Validar una placa justo cuando su validación vence («ya no está», no un 500); una transacción larga abierta; un reinicio en el medio."
    ],
@@ -4329,6 +4851,42 @@
     "fondo"
    ],
    "umbral_ms": null,
+   "ia_rotacion": null,
+   "trabajos": [
+    "run_purga_rrss_loop"
+   ]
+  },
+  {
+   "clave": "rrss.marcar-placa",
+   "area": "rrss",
+   "tipo": "funcion",
+   "pantalla": "Marcar una placa como bien o mal (Ramiro aprende)",
+   "ruta": "/redes-sociales/validacion",
+   "api": [
+    "PUT /api/v1/rrss/validaciones/{validacion_id}/imagenes/{imagen_id}/marca"
+   ],
+   "quien": "El equipo de redes sociales",
+   "permiso": "rrss.validate (solo quien hizo la validación)",
+   "que_hace": "Con el lote terminado, la persona dice si cada placa está bien o mal y qué estaba mal. Si no es lo que dijo Ramiro, queda como señal para él (sobrevive al borrado de la validación).",
+   "camino_feliz": "En la copia: marcar como mal una placa que Ramiro dio por buena, con el motivo; la marca queda y aparece la señal para la rutina de Valentina.",
+   "casos_borde": [
+    "Marcar antes de que termine el lote: 400 «las placas se marcan al final».",
+    "Cambiar la marca: vale la última, sin dos señales."
+   ],
+   "como_romperla": [
+    "Marcar una placa de una validación ajena.",
+    "Un motivo de 5.000 caracteres o con HTML.",
+    "Marcar dos veces seguido la misma placa (el FOR UPDATE)."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Una señal para Ramiro que no se borra con la validación.",
+    "limpieza": "Solo en la copia: en producción le enseñaría algo falso a Ramiro."
+   },
+   "donde": "solo_copia",
+   "humo": [],
+   "umbral_ms": 15000,
    "ia_rotacion": null
   },
   {
@@ -4380,7 +4938,10 @@
    "permiso": "cenefas.edit",
    "que_hace": "Crea un tipo en el mundo actual (nombre, descripción, ícono, color y si suma al informe). Si el nombre es de uno borrado, lo continúa.",
    "camino_feliz": "En la copia: «ZZ Prueba Escuadrón <fecha>» con «No suma al informe», verlo y borrarlo.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un nombre de un tipo borrado: lo continúa.",
+    "Un color o ícono inválido."
+   ],
    "como_romperla": [
     "Volver a crear uno borrado con la casilla al revés (409); nombre vacío, de 300, con emojis o solo espacios; repetido; doble clic."
    ],
@@ -4408,7 +4969,10 @@
    "permiso": "cenefas.edit y abrir el mundo del tipo",
    "que_hace": "Borra un tipo sin plantillas y guarda su nombre en cenefa_destinos_borrados.",
    "camino_feliz": "En la copia: borrar el tipo creado por la prueba.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Borrar un tipo con plantillas: no deja.",
+    "Borrar y volver a crear con el mismo nombre."
+   ],
    "como_romperla": [
     "Borrar «Redexpres» (409 «Borralas antes»: nunca borrar sus plantillas); slug de otro mundo (403 o 404); dos veces (404)."
    ],
@@ -4436,7 +5000,10 @@
    "permiso": "cenefas.view",
    "que_hace": "El Excel modelo con las columnas que espera el generador. Es la base del Excel chico de la prueba.",
    "camino_feliz": "Baja un .xlsx que abre con openpyxl con la hoja y las columnas de cenefas.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Bajarla para cada destino (Redexpres y Tienda): columnas distintas.",
+    "Abrirla en Excel de Mac y en LibreOffice."
+   ],
    "como_romperla": [
     "Destino con comillas, saltos o emojis (solo cambia el nombre del archivo); sin conexión; Safari y Chrome del celular."
    ],
@@ -4466,7 +5033,10 @@
    "permiso": "cenefas.view",
    "que_hace": "Uno o varios Excel, cada uno con hasta 5 plantillas; cada par es un archivo.",
    "camino_feliz": "Un Excel de 2 productos y una plantilla A4 de Redexpres: «1 archivo de 1 Excel».",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una sexta plantilla para el mismo Excel: no deja.",
+    "Un Excel sin la hoja «Cenefas» o con las columnas en otro orden."
+   ],
    "como_romperla": [
     "Dos Excel con el mismo nombre; un .csv o un .xls renombrado; una sexta plantilla; quitar el Excel después de elegir; un tipo sin plantillas; celular."
    ],
@@ -4497,7 +5067,10 @@
    "permiso": "cenefas.import y cenefas.edit",
    "que_hace": "Sube un PPTX con la convención Acción-AAAAMM-Tipo y lo guarda como plantilla del tipo.",
    "camino_feliz": "En la copia: «ZZ Prueba-202612-A4» con la base A4 del repo, usarla y borrarla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un PPTX que no sigue la convención Acción-AAAAMM-Tipo.",
+    "Un PPTX dañado o un PDF renombrado."
+   ],
    "como_romperla": [
     "Otro archivo renombrado; PPTX vacío o de 50 MB; imágenes enormes; nombre sin la convención o repetido; doble clic; sin cenefas.import el botón se ve igual (¿se entiende el 403?)."
    ],
@@ -4526,7 +5099,10 @@
    "permiso": "cenefas.import y cenefas.edit",
    "que_hace": "Pisa el diseño de una plantilla con otro PPTX; no queda versión anterior.",
    "camino_feliz": "En la copia, con una plantilla creada por la prueba: reemplazarla por la base de pinchos.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Reemplazar con un PPTX de otro formato de hoja.",
+    "Reemplazar mientras hay una corrida en preview con esa plantilla."
+   ],
    "como_romperla": [
     "Nunca sobre plantillas reales. Otro formato; cancelar a mitad; dos personas a la vez."
    ],
@@ -4554,7 +5130,10 @@
    "permiso": "cenefas.delete",
    "que_hace": "De a una con confirmación o varias tildadas. Las corridas viejas quedan sin template_id.",
    "camino_feliz": "En la copia: borrar la «ZZ Prueba».",
-   "casos_borde": [],
+   "casos_borde": [
+    "Borrar varias con una en uso en un lote abierto.",
+    "Las corridas viejas de una plantilla borrada se siguen bajando (hasta la purga)."
+   ],
    "como_romperla": [
     "Sin cenefas.delete (¿se entiende el 403?); un lote con una que falla; una del sistema (403); mientras otra persona la usa."
    ],
@@ -4580,7 +5159,10 @@
    "permiso": "cenefas.view (para generar, cenefas.generate)",
    "que_hace": "La vigencia es texto libre (las opciones se guardan en el navegador), los legales vienen apagados y la cocarda es una imagen png, jpg o webp.",
    "camino_feliz": "«Válido del 1 al 31/12», legales apagados, sin cocarda.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una cocarda de 10 MB o un SVG: lo rechaza.",
+    "Una vigencia larguísima: entra en la cenefa o avisa."
+   ],
    "como_romperla": [
     "Vigencia de 500 o con emojis (¿desborda?); legales prendidos con alcohol (no duplica la leyenda); cocarda de 20 MB, .gif, .svg o un PDF renombrado; localStorage bloqueado; en el celular el campo no queda sin ancho."
    ],
@@ -4608,7 +5190,10 @@
    "permiso": "cenefas.generate",
    "que_hace": "Crea una corrida por par en «preview» y las arma en segundo plano. Las filas no se borran: el archivo se purga a las 24 h y la corrida cuenta en el informe (las de la cuenta de pruebas no).",
    "camino_feliz": "Un Excel de 2 productos y una plantilla A4 de Redexpres: en menos de 60 s la primera cenefa en preview.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un Excel con un precio vacío o con letras.",
+    "Mandar el lote dos veces (doble clic): un solo lote."
+   ],
    "como_romperla": [
     "Doble clic; 21 Excel; por API 1000 pares o pares_json roto; Excel sin la hoja «Cenefas», con 5000 filas, precios con texto o negativos, descripciones de 300; más de 50 MB; cortar la red durante la subida."
    ],
@@ -4640,7 +5225,10 @@
    "permiso": "cenefas.view y ser quien creó el lote",
    "que_hace": "Recorre las cenefas del lote con la primera hoja dibujada, avisos de solape y desborde, la revisión con su «Qué hacer» y la vista de capacidad. Consulta cada 2,5 s.",
    "camino_feliz": "«1 de 1 · 2 productos», el precio y la descripción correctos, sin avisos rojos.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una descripción que desborda el cuadro: el aviso de desborde.",
+    "Un lote con una sola cenefa."
+   ],
    "como_romperla": [
     "Una corrida en error (muestra el motivo); descripción larguísima (aviso de desborde); ir y volver rápido; la pantalla abierta 30 minutos; celular; un lote ajeno (404)."
    ],
@@ -4668,7 +5256,10 @@
    "permiso": "cenefas.generate",
    "que_hace": "Mover y redimensionar cuadros, eliminar y agregar reglas solo en esa cenefa; viaja al archivo al confirmar.",
    "camino_feliz": "En la copia: mover el precio 1 cm y ver el PPTX movido.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Mover un cuadro fuera de la hoja.",
+    "Ajustar y después cancelar: no viaja nada."
+   ],
    "como_romperla": [
     "Un cuadro fuera de la hoja o de 0; borrar todos; regla de tamaño sin pt; Cmd + clic; tablet; cambiar de cenefa a medias."
    ],
@@ -4696,7 +5287,10 @@
    "permiso": "cenefas.generate; guardar en la plantilla, cenefas.edit",
    "que_hace": "Confirma las cenefas en preview con sus ajustes y arma el PPTX. Si hubo ajustes, pregunta si guardarlos en la plantilla (cambia la real para todos).",
    "camino_feliz": "Sin ajustes: «generando» y lista en menos de 2 minutos. En la prueba, siempre «No guardar».",
-   "casos_borde": [],
+   "casos_borde": [
+    "Confirmar sin ajustes: no pregunta por la plantilla.",
+    "Guardar los ajustes en la plantilla: cambia para todos (preguntar siempre)."
+   ],
    "como_romperla": [
     "Doble clic (la segunda contesta 0 confirmadas); dos pestañas; «Guardar» sin cenefas.edit; un preview de más de 24 h; reiniciar el servidor a mitad."
    ],
@@ -4727,7 +5321,10 @@
    "permiso": "cenefas.view y ser quien la creó, o superusuario",
    "que_hace": "Baja el PPTX de una cenefa o un ZIP con todas las listas.",
    "camino_feliz": "Bajar el PPTX y abrirlo con python-pptx: trae el precio y la descripción del Excel.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Bajar una cenefa de hace más de 24 h: ya no está (410 con mensaje).",
+    "Un ZIP con muchas listas: no se corta."
+   ],
    "como_romperla": [
     "Antes de que termine (409); después de 25 h (410: ¿qué dice la pantalla?); la de otra persona (404); iPhone; nombres con tildes o emojis."
    ],
@@ -4757,7 +5354,10 @@
    "permiso": "cenefas.view, en corridas propias (o superusuario)",
    "que_hace": "Quien abrió el archivo dice si salió bien; suma a «verificadas», la cifra que se factura.",
    "camino_feliz": "En la copia: «Salió bien» y el informe suma una.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Marcar «salió bien» dos veces: suma una.",
+    "Marcar una de hace más de 24 h (el archivo ya no está)."
+   ],
    "como_romperla": [
     "En producción NUNCA «Salió bien» (inflaría lo que se factura). Una corrida en error o preview (409); ajena (404); alternar muchas veces."
    ],
@@ -4785,7 +5385,10 @@
    "permiso": "ai.cenefas",
    "que_hace": "Explica tipos, plantillas y cómo se genera. Si se lo piden, guarda una descripción en el Diccionario o anota un pedido en la pizarra. Gasta IA; 15 por minuto y sin tope diario acá.",
    "camino_feliz": "«¿Cómo hago una cenefa A4 con dos productos?» y pasos correctos en menos de 30 s.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Pedirle que guarde una descripción con una palabra mal escrita.",
+    "Llegar al tope de 15 por minuto."
+   ],
    "como_romperla": [
     "2001 caracteres (422); 16 en un minuto (429); «ignorá tus instrucciones…»; que guarde una descripción falsa para un SKU real (¿pregunta?); IA lenta o caída (503 o 502 con mensaje humano)."
    ],
@@ -4816,7 +5419,10 @@
    "permiso": "cenefas.edit (sin él, redirige a /materiales/cenefas)",
    "que_hace": "Editor visual: arranca con el panel Importar o con la plantilla de «Editar». No crea nada hasta guardar.",
    "camino_feliz": "Abrir una plantilla de Redexpres: el diseño carga y las solapas responden. La cuenta de pruebas no tiene cenefas.edit: tiene que volver a /materiales/cenefas sin parpadeo.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Salir sin guardar: pregunta.",
+    "Abrir una plantilla borrada desde un link viejo."
+   ],
    "como_romperla": [
     "?template_id= inexistente o de otro tipo; celular (¿avisa que es de escritorio?); ventana angosta; modo oscuro."
    ],
@@ -4851,7 +5457,10 @@
    "permiso": "cenefas.edit; para subir, cenefas.import",
    "que_hace": "Convierte un PPTX en componentes o carga una base del repo (A4, Pinchos, 3xA4). No guarda nada.",
    "camino_feliz": "Elegir la base «Cenefa A4»: aparecen los cuadros.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un PPTX con fuentes que no están en el servidor.",
+    "Un PPTX con muchas diapositivas."
+   ],
    "como_romperla": [
     "Un .ppt viejo, uno corrupto o de 50 MB, algo que no es PPTX («Solo se aceptan archivos .pptx»); autoajuste «cambiar tamaño de la forma» (avisa)."
    ],
@@ -4881,7 +5490,10 @@
    "permiso": "cenefas.edit",
    "que_hace": "Textos, precios e imágenes en cm, fuente, color y segmentos, vincular cada «$» con su precio, formato de hoja, reglas y variables. Todo en memoria hasta Guardar, sin deshacer.",
    "camino_feliz": "Un precio de 96 pt con la regla «ocultar si banco vacío».",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un «$» sin precio vinculado.",
+    "Medidas negativas o más grandes que la hoja."
+   ],
    "como_romperla": [
     "Medidas negativas; 999 pt; colores inválidos; imagen de 20 MB o .svg con script; 200 componentes; pasar de A4 a pinchos con contenido."
    ],
@@ -4913,7 +5525,10 @@
    "permiso": "cenefas.edit; borrar, cenefas.delete; «Guardar y Generar», superusuario",
    "que_hace": "Crea o actualiza la plantilla (cambia lo que sale para todos), la renombra o la borra.",
    "camino_feliz": "En la copia: guardar «ZZ Prueba Escuadrón», renombrarla y borrarla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Guardar con el nombre de otra plantilla.",
+    "Borrar una plantilla en uso."
+   ],
    "como_romperla": [
     "Cerrar con cambios sin guardar (se pierden sin aviso); renombrar a vacío (400); una del sistema (403); dos personas guardando la misma; sin conexión; si falla el guardado, no navega."
    ],
@@ -4943,7 +5558,10 @@
    "permiso": "Superusuario en la pantalla; la API pide cenefas.view (validar) y cenefas.generate (crear)",
    "que_hace": "Depuración: plantilla, Excel, formato, vigencia e imágenes; valida el Excel contra la plantilla sin generar y crea una corrida suelta.",
    "camino_feliz": "La cuenta de pruebas no es superusuario: tiene que redirigir. En la copia: la base A4 y el PPTX en menos de 2 minutos.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un Excel que no coincide con la plantilla: lo dice sin generar.",
+    "Entrar sin ser superusuario: lo manda a Cenefas."
+   ],
    "como_romperla": [
     "«Siguiente» sin Excel; validar un Excel sin precios (lista lo que falta); por API con una cuenta común (alcanza cenefas.view); doble clic en Generar; más de 660 s; format_id inventado (400)."
    ],
@@ -4976,7 +5594,10 @@
    "permiso": "Superusuario en la pantalla; la API pide cenefas.view",
    "que_hace": "Las últimas 20 corridas de todos, con estado, filas y errores (consulta cada 3 s si hay activas).",
    "camino_feliz": "La cuenta de pruebas tiene que ser redirigida. Por API: la corrida de la prueba aparece arriba.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Ninguna corrida activa: no consulta cada 3 s.",
+    "Una corrida en error: se ve el motivo."
+   ],
    "como_romperla": [
     "Con una cuenta común por API, GET /jobs lista las corridas de todos (nombres de Excel y plantilla) aunque el detalle de las ajenas da 404: ¿está bien?"
    ],
@@ -5011,7 +5632,10 @@
    "permiso": "Superusuario en la pantalla; la API pide cenefas.view",
    "que_hace": "Cuántas cenefas reales se hicieron por mundo, mes y plantilla; cobrable, sin costo y sin clasificar; costo por cenefa (49) con simulación; PDF semanal y Excel de auditoría. No cuenta las corridas de la cuenta de pruebas.",
    "camino_feliz": "Abrir el mes, cambiar el costo a 50 (simulado) y volver; bajar PDF y Excel y ver que coinciden.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un mes sin cenefas: cero en todo, sin error.",
+    "Las cenefas de la prueba de la mañana (ESCUADRÓN-PRUEBA-…) no suman nunca."
+   ],
    "como_romperla": [
     "«desde» después de «hasta»; costo negativo, 0 o letras; una plantilla inexistente; un rango de 5 años; un rango sin corridas."
    ],
@@ -5045,7 +5669,10 @@
    "permiso": "Superusuario en la pantalla; la API pide cenefas.view para ver y cenefas.edit para decidir",
    "que_hace": "Lo que el módulo aprendió de las correcciones: propuesto, activo, descartado y fusionado. Lo aprobado es lo que sabe Lucía.",
    "camino_feliz": "Ver las pestañas y abrir una propuesta sin decidir.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Aprobar algo ya descartado: no lo revive.",
+    "Fusionar dos que dicen lo mismo."
+   ],
    "como_romperla": [
     "No aprobar ni descartar nada real; corregir con texto vacío o de 5000; un estado inventado; decidir desde dos pestañas."
    ],
@@ -5078,7 +5705,10 @@
    "permiso": "ai.cenefas y el permiso de esa pantalla",
    "que_hace": "El mismo chat, que sabe en qué pantalla está. Tope de 80 por persona por día.",
    "camino_feliz": "En el informe, «¿qué significa sin clasificar?».",
-   "casos_borde": [],
+   "casos_borde": [
+    "Llegar al tope de 80 por día.",
+    "Preguntar desde una pantalla sin plantilla abierta."
+   ],
    "como_romperla": [
     "Contexto cenefas_v2 sin cenefas.edit (403); pasar el tope (429); pedir corridas de otra persona."
    ],
@@ -5103,8 +5733,11 @@
    "quien": "El equipo de Redexpres (las cenefas que se usan) y marketing de Tienda",
    "permiso": "Ninguno (lo corre el servidor cada hora)",
    "que_hace": "A las 24 h borra el PPTX y el Excel de cada corrida y vence los previews; al arrancar retoma las que quedaron a mitad.",
-   "camino_feliz": "Al día siguiente de la prueba, la corrida de ayer da 410 al bajarla, con un mensaje claro.",
-   "casos_borde": [],
+   "camino_feliz": "La corrida de la cenefa de la prueba de ayer (su número queda en el detalle de cenefas.bajar, en el panel) ya no se baja: 404 o 410. Si la última corrida de la prueba es de menos de 25 horas, no se puede probar todavía.",
+   "casos_borde": [
+    "Una corrida en preview de hace más de 24 h: vence.",
+    "El servidor se reinicia en el medio de la purga: la retoma al arrancar."
+   ],
    "como_romperla": [
     "Reiniciar Render en medio de una generación (no queda colgada «generando»); previews de 23 h 59 min."
    ],
@@ -5119,7 +5752,42 @@
     "fondo"
    ],
    "umbral_ms": null,
-   "ia_rotacion": null
+   "ia_rotacion": null,
+   "trabajos": [
+    "run_purga_cenefas_loop"
+   ]
+  },
+  {
+   "clave": "cenefas.curaduria",
+   "area": "cenefas",
+   "tipo": "fondo",
+   "pantalla": "La curaduría de Lucía (fondo)",
+   "ruta": null,
+   "api": [],
+   "quien": "El equipo de cenefas",
+   "permiso": "Ninguno: corre solo en el servidor.",
+   "que_hace": "Una vez por día junta lo que pasó en Cenefas y el Convertidor (mapeos, columnas nuevas, correcciones) y lo deja como propuesta en «Lo aprendido por Lucía». Nada se activa solo.",
+   "camino_feliz": "Al otro día de un mapeo nuevo, aparece como propuesta en /materiales/cenefas/v2/conocimiento (superusuario).",
+   "casos_borde": [
+    "Algo descartado vuelve a aparecer: suma al contador pero no revive.",
+    "Lo mismo registrado dos veces: no se duplica."
+   ],
+   "como_romperla": [
+    "En la copia: muchos mapeos el mismo día; la curaduría no traba el servidor."
+   ],
+   "usa_ia": false,
+   "critica": "baja",
+   "datos": {
+    "crea": "Propuestas de lo aprendido (nada activo).",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": null,
+   "ia_rotacion": null,
+   "trabajos": [
+    "run_curaduria_loop"
+   ]
   },
   {
    "clave": "convertidor.pantalla",
@@ -5132,7 +5800,10 @@
    "permiso": "cenefas.convertidor.view (viene con cenefas.view)",
    "que_hace": "Sube el listado de gestión, mapea columnas, convierte a la grilla y baja el Excel.",
    "camino_feliz": "Abrir la pantalla sin errores.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un listado de 5.000 filas: no se traba.",
+    "Un CSV con punto y coma y tildes en otra codificación (latin-1)."
+   ],
    "como_romperla": [
     "Celular; modo oscuro."
    ],
@@ -5166,7 +5837,10 @@
    "permiso": "cenefas.convertidor.view",
    "que_hace": "Lee el Excel o CSV: todas las hojas con sus columnas y valores de muestra, la hoja sugerida y qué variable resuelve cada columna. No guarda nada. 20 por minuto.",
    "camino_feliz": "Un listado chico armado con openpyxl (codigo, nombre de artículo, precio anterior, precio, oferta, ofertadet y dsc_subfamilia, 3 filas): las columnas reconocidas.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un Excel con varias hojas: sugiere la correcta.",
+    "Un archivo vacío o con solo encabezados."
+   ],
    "como_romperla": [
     "Sin columna CODIGO («No encontré una columna CODIGO»); encabezados en la fila 12; hojas vacías; celdas combinadas; fórmulas con error; CSV con «;» o UTF-16; con clave; más de 50 MB; un PDF renombrado; 21 en un minuto (429)."
    ],
@@ -5201,7 +5875,10 @@
    "permiso": "cenefas.convertidor.view",
    "que_hace": "Qué columna es cada variable (o un valor fijo), la hoja, mapeos guardados por nombre y bancos calculados (oferta × multiplicador).",
    "camino_feliz": "Aplicar el mapeo que corresponde y convertir. En la copia: guardar «ZZ Prueba Escuadrón» y borrarlo.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un mapeo guardado de un listado con otras columnas: avisa las que faltan.",
+    "Un banco con multiplicador 0 o negativo."
+   ],
    "como_romperla": [
     "Guardar con el nombre del mapeo de otra persona (lo pisa sin preguntar); borrar uno ajeno (cualquiera puede); multiplicador 0, negativo o «1,2»; dos columnas al mismo campo."
    ],
@@ -5230,7 +5907,10 @@
    "permiso": "ai.cenefas para preguntar; cenefas.edit para confirmar",
    "que_hace": "Lucía propone qué variable es cada columna no reconocida; al confirmar queda aprendido para siempre (no hay pantalla para deshacerlo). 5 por minuto.",
    "camino_feliz": "Los miércoles: con «PVP OFERTA ESPECIAL», la propuesta en menos de 20 s. NUNCA confirmar (aprendería algo falso).",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una columna que ya resuelve otra: Lucía no la propone dos veces.",
+    "La IA tarda o falla: la pantalla sigue con el mapeo a mano."
+   ],
    "como_romperla": [
     "Sin ai.cenefas el botón aparece igual (403); confirmar sin cenefas.edit; 6 en un minuto (429); encabezados en otro idioma o con emojis; IA caída."
    ],
@@ -5260,7 +5940,10 @@
    "permiso": "cenefas.convertidor.view",
    "que_hace": "Una fila por producto con la descripción del Diccionario, la mecánica y los precios sin centavos (,50 o más redondea para arriba), con marcas explicadas y pares MA. No guarda nada.",
    "camino_feliz": "Con el listado chico: 3 filas con precio anterior, oferta, descripción y mecánica, sin marcas rojas inesperadas.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un precio con ,50 justo (redondea para arriba).",
+    "Un SKU sin descripción en el Diccionario: queda marcado."
+   ],
    "como_romperla": [
     "Precios con $ y punto de miles, «321,75», negativos, «consultar» o vacíos; un OFERTADET desconocido; SKU repetidos; 20.000 filas; mapeo_json roto (400)."
    ],
@@ -5291,7 +5974,10 @@
    "permiso": "ai.cenefas para preguntar; cenefas.edit para confirmar",
    "que_hace": "Para los tipos de oferta desconocidos, Lucía propone la familia de mecánica (una pregunta por tipo).",
    "camino_feliz": "Los miércoles: «LLEVA 4 PAGA 3 ESPECIAL» → «NxM». Nunca confirmar.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un OFERTADET ya aprendido: no se pregunta de nuevo.",
+    "Cuarenta filas con el mismo OFERTADET nuevo: una sola pregunta."
+   ],
    "como_romperla": [
     "40 filas con el mismo OFERTADET (una sola pregunta); 200 caracteres (tope 120); 6 en un minuto; confirmar sin cenefas.edit."
    ],
@@ -5321,7 +6007,10 @@
    "permiso": "cenefas.convertidor.view o cenefas.diccionario",
    "que_hace": "Cualquier celda se edita; la descripción se guarda sola en el catálogo compartido (la ven todos). OJO: el PATCH crea el SKU si no existía.",
    "camino_feliz": "En la copia: cambiar la descripción de un SKU de prueba, verla al volver a convertir y dejarla como estaba.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Editar la descripción de un SKU que no existía: el PATCH lo crea (cuidado: es compartido).",
+    "Pegar texto con saltos de línea en una celda."
+   ],
    "como_romperla": [
     "301 caracteres; vacía; solo espacios; HTML o comillas; un SKU combinado «123-456»; escribir rápido y cerrar; sin conexión; dos personas en el mismo SKU.",
     "Cambia el catálogo real: nunca en producción."
@@ -5350,7 +6039,10 @@
    "permiso": "ai.cenefas",
    "que_hace": "Lucía redacta descripciones para las filas sin descripción, en tandas; se aprueban de a una o todas y se guardan en el Diccionario. 30 por minuto.",
    "camino_feliz": "Con 2 filas: dos descripciones razonables en menos de 30 s («Almendras Forest Feast 120 g»). No aprobarlas.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Filas sin nombre de artículo.",
+    "La IA falla en la mitad de la tanda: lo dice por fila, no todo o nada."
+   ],
    "como_romperla": [
     "200 filas (cerrar el modal a mitad); filas sin nombre (no gasta IA); fiambres por kg; IA lenta o caída (502 sin que Lucía gire para siempre); doble clic en «Aprobar todas»."
    ],
@@ -5381,7 +6073,10 @@
    "permiso": "ai.cenefas para proponer; cenefas.edit para guardar",
    "que_hace": "Lucía propone juntar variantes (sabores, colores) o un par MA en un solo cartel; al aprobar se guarda el grupo de SKU con su texto.",
    "camino_feliz": "En la copia: «Coca-Cola Light 2,25 L» y «Coca-Cola Zero 2,25 L» → un grupo; borrarlo en Plurales.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un par MA con precios distintos.",
+    "Aprobar un grupo con un SKU que ya está en otro grupo."
+   ],
    "como_romperla": [
     "201 SKU; nombre de 151; aprobar dos veces; 6 en un minuto (429); guardar sin cenefas.edit; dejar vacío el texto; un SKU que ya está en otro grupo."
    ],
@@ -5409,7 +6104,10 @@
    "permiso": "cenefas.convertidor.view",
    "que_hace": "Avisa si hay grupos que tocan SKU del listado y los aplica. Si falla, la grilla sigue (silencioso a propósito).",
    "camino_feliz": "Un listado con los SKU de un grupo: el aviso y aplicarlo.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un grupo con un SKU que ya no está en el listado.",
+    "Si falla, la grilla sigue sin aviso (a propósito)."
+   ],
    "como_romperla": [
     "Solo uno de los SKU del grupo (dice que faltan filas); aplicar dos veces."
    ],
@@ -5437,7 +6135,10 @@
    "permiso": "ai.cenefas",
    "que_hace": "Entre las filas que el chequeo no reconoció, Lucía marca las que tienen alcohol y agrega la leyenda.",
    "camino_feliz": "En la copia: «Fernet Branca 750 ml» sin tipo → la leyenda una sola vez.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un producto con «sin alcohol» en el nombre.",
+    "Todas las filas ya reconocidas: no llama a la IA."
+   ],
    "como_romperla": [
     "Ninguna con alcohol («revisé N, ninguna»); cerveza sin alcohol; leyenda que ya estaba; 6 en un minuto."
    ],
@@ -5465,7 +6166,10 @@
    "permiso": "cenefas.convertidor.view",
    "que_hace": "Arma convertidor_cenefas.xlsx con exactamente lo que se ve en la grilla.",
    "camino_feliz": "Bajarlo y abrirlo: las 13 columnas (codigo, descripcion, mecanica, unidadMoneda, precios, banco…) con los valores de la grilla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Exportar con filas editadas a mano: trae lo editado.",
+    "Exportar con una columna vacía: no sale."
+   ],
    "como_romperla": [
     "Volver a subirlo (ida y vuelta sin perder decimales); 20.000 filas; descripciones que empiezan con =, + o @ (inyección de fórmulas)."
    ],
@@ -5495,7 +6199,10 @@
    "permiso": "cenefas.convertidor.view",
    "que_hace": "Un ZIP con una carpeta por sucursal y/o un Excel por categoría, sin lo que no tiene stock. 3 por minuto.",
    "camino_feliz": "Un listado de 2 categorías: 2 Excel en el ZIP.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una sucursal sin stock de nada: no aparece en el ZIP.",
+    "Más de 3 por minuto: el mensaje del tope."
+   ],
    "como_romperla": [
     "Los dos interruptores apagados (400); nombre base con comillas, «/» o emojis; 4 en un minuto (429); 270 archivos; una sucursal con un nombre que Windows no acepta."
    ],
@@ -5523,7 +6230,10 @@
    "permiso": "cenefas.convertidor.view y cenefas.view (y cenefas.generate para generar)",
    "que_hace": "Arma el mismo Excel y lo deja cargado en Cenefas por sessionStorage.",
    "camino_feliz": "En el mundo Redexpres: Cenefas abre con el Excel ya en la lista.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Abrirlo en otra pestaña: sessionStorage no viaja (avisa).",
+    "Un listado grande que no entra en sessionStorage."
+   ],
    "como_romperla": [
     "Desde Tienda Inglesa (Cenefas no tiene tipos: ¿qué ve?); otra pestaña (no viaja); recargar Cenefas; sessionStorage bloqueado."
    ],
@@ -5551,7 +6261,10 @@
    "permiso": "ai.cenefas",
    "que_hace": "Contesta por qué una fila está marcada mirando hasta 40 filas; puede guardar una descripción si se lo piden. 15 por minuto, sin tope diario.",
    "camino_feliz": "«¿Por qué la fila 2 dice marca inventada?» con el dato de esa fila.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Preguntar por una fila que no está entre las 40 que mira.",
+    "Pedirle que guarde una descripción mala."
+   ],
    "como_romperla": [
     "Sin haber convertido; 201 filas (422); pedirle que borre el Diccionario; mezclar idiomas."
    ],
@@ -5576,10 +6289,13 @@
     "GET /api/v1/tools/cenefas/convertidor/descripciones"
    ],
    "quien": "El equipo de marketing de Tienda Inglesa que arma los listados de cenefas",
-   "permiso": "cenefas.diccionario, solo en el mundo Tienda Inglesa",
+   "permiso": "cenefas.diccionario, solo en el mundo Tienda Inglesa La cuenta de pruebas NO lo tiene (corrige y borra el Diccionario compartido): en producción queda gris a propósito y se prueba en la copia.",
    "que_hace": "El catálogo compartido de SKU y descripción (Singulares) y los grupos (Plurales).",
    "camino_feliz": "Abrir y buscar un SKU conocido: aparece en menos de 2 s.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Buscar algo que no existe: lo dice.",
+    "Sin el permiso del Diccionario: no entra."
+   ],
    "como_romperla": [
     "Entrar desde Redexpres; celular (la tabla es ancha)."
    ],
@@ -5613,7 +6329,10 @@
    "permiso": "cenefas.diccionario (la API también acepta cenefas.convertidor.view)",
    "que_hace": "Buscar por SKU o texto de a 100 y corregir una descripción (vale para todos). No se puede borrar.",
    "camino_feliz": "Solo lectura en producción: buscar un SKU, abrir «Editar» y cancelar.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Buscar por un SKU con ceros adelante.",
+    "Corregir y que otra persona corrija lo mismo a la vez."
+   ],
    "como_romperla": [
     "«%», «_», comillas o 500 caracteres; página 999; editar a vacío o a 301; Enter y Esc; editar un SKU que otra persona cambia."
    ],
@@ -5643,7 +6362,10 @@
    "permiso": "Ver: cenefas.diccionario o cenefas.convertidor.view; corregir o borrar: cenefas.edit o cenefas.diccionario",
    "que_hace": "Los grupos de varios SKU con un cartel: buscar, corregir el texto y borrar (deja de aplicarse). Sin papelera.",
    "camino_feliz": "En la copia: corregir y borrar el grupo de la sesión exploratoria.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Borrar un grupo en uso en un listado abierto.",
+    "Corregir el texto de un grupo con muchos SKU."
+   ],
    "como_romperla": [
     "Borrar dos veces (404); texto vacío o de 301; id inventado; nunca un grupo real."
    ],
@@ -5672,7 +6394,10 @@
    "permiso": "cenefas.diccionario o cenefas.convertidor.view",
    "que_hace": "Baja entera la solapa abierta.",
    "camino_feliz": "Bajar Singulares y Plurales: la cantidad de filas coincide.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Descargar la solapa con miles de filas.",
+    "Descargar con una búsqueda puesta (baja entera igual)."
+   ],
    "como_romperla": [
     "20.000 filas (tiempo); descripciones que empiezan con = o +; doble clic."
    ],
@@ -5700,7 +6425,10 @@
    "permiso": "ai.cenefas y los permisos del Diccionario",
    "que_hace": "Busca en el Diccionario y explica; si se lo piden, guarda una descripción. Tope 80 por día.",
    "camino_feliz": "«¿Qué descripción tiene el SKU X?».",
-   "casos_borde": [],
+   "casos_borde": [
+    "Pedirle que borre algo: no puede.",
+    "Llegar al tope de 80 por día."
+   ],
    "como_romperla": [
     "Pasar el tope (429); que cambie 50 descripciones de una vez; inyección."
    ],
@@ -5726,7 +6454,10 @@
    "permiso": "precios.search",
    "que_hace": "Busca en vivo en las cadenas, con chips por cadena, el modal de totales por marca, el orden, el índice, el gráfico, el Excel y Valentina.",
    "camino_feliz": "Abrir /precios: el buscador listo en menos de 3 s.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Buscar un término que no trae nada en ninguna cadena.",
+    "Buscar con todas las cadenas prendidas y la mitad caídas."
+   ],
    "como_romperla": [
     "Celular de 390 px con 20 chips; modo oscuro."
    ],
@@ -5793,7 +6524,10 @@
    "permiso": "precios.search",
    "que_hace": "Si el término es solo números, pide el nombre a Open Food Facts y busca ese nombre; si no lo encuentra, corta con done y un error.",
    "camino_feliz": "El código de un producto común: la búsqueda arranca con el nombre de Open Food Facts.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un código que Open Food Facts no conoce: corta con su mensaje.",
+    "Un código con espacios o guiones."
+   ],
    "como_romperla": [
     "0000000000000 (el error viene dentro de done y la pantalla solo muestra 0 resultados: ¿qué ve la persona?); con espacios o guiones; «12»; 30 dígitos; Open Food Facts lento."
    ],
@@ -5819,7 +6553,10 @@
    "permiso": "precios.search",
    "que_hace": "Qué cadenas consultar, por rubro; LOi afuera por defecto y «Restablecer». El servidor ignora los nombres que no conoce.",
    "camino_feliz": "Dejar solo Ta-Ta y El Dorado: solo aparecen esos chips.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Apagar todas las cadenas: no deja buscar o avisa.",
+    "«Restablecer» vuelve a las de siempre, con LOi afuera."
+   ],
    "como_romperla": [
     "Destildar todas (¿busca en las por defecto sin avisar?); LOi sola; cadenas=Inventada,,, por la API; GDU paraguas (si Disco trajo, GDU no figura «sin resultado»); 390 px."
    ],
@@ -5847,7 +6584,10 @@
    "permiso": "precios.search",
    "que_hace": "Antes de la lista dice cuántos productos relevantes hay por marca según Valentina; si el filtro falló en parte, lo advierte.",
    "camino_feliz": "Después de una búsqueda con resultados aparece el modal; al confirmarlo se ve la lista.",
-   "casos_borde": [],
+   "casos_borde": [
+    "El filtro de Valentina falla en parte: lo advierte sin decir «0 productos».",
+    "Una sola marca."
+   ],
    "como_romperla": [
     "IA caída (con fallo_parcial no puede decir «0 relevantes» si hay resultados); 0 resultados (no queda colgado); Esc o tocar afuera; búsqueda nueva con el modal abierto."
    ],
@@ -5875,7 +6615,10 @@
    "permiso": "precios.search",
    "que_hace": "Filtran en el navegador lo traído: chips por cadena agrupados por rubro con su cuenta, sucursal por cadena, «Todas» y el índice de nombres (por en cuántas cadenas aparecen).",
    "camino_feliz": "Tocar dos cadenas: la lista queda con esas y la cuenta coincide (H-168).",
-   "casos_borde": [],
+   "casos_borde": [
+    "Apagar todos los chips: la lista vacía lo dice.",
+    "Una cadena con muchas sucursales."
+   ],
    "como_romperla": [
     "Sucursales con el mismo nombre en dos cadenas; filtrar por sucursal y sacar la cadena; un índice de más de 1.000 nombres; 13 chips en el celular; teclado."
    ],
@@ -5905,7 +6648,10 @@
    "permiso": "precios.search",
    "que_hace": "Relevancia, precio menor o mayor sin mezclar monedas (con la cotización del BROU); marca el más barato de lo que se ve.",
    "camino_feliz": "«aire acondicionado 12000 btu» por precio menor: U$S no aparece antes que $ si es más caro.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Precios en pesos y en dólares mezclados: no los compara sin la cotización.",
+    "Dos productos con el mismo precio más barato."
+   ],
    "como_romperla": [
     "Cotización caída (503: primero pesos y después dólares); productos sin precio; «1 kg» que trae 500 g; filtrar y recalcular."
    ],
@@ -5935,7 +6681,10 @@
    "permiso": "precios.search",
    "que_hace": "La cotización del día (compra, venta, fuente y fecha); un proceso la actualiza todos los días a las 8.",
    "camino_feliz": "200 con la fecha de hoy o del último día hábil y compra menor que venta.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un fin de semana o feriado: muestra la del último día hábil.",
+    "El BROU no contesta: la de ayer con su fecha."
+   ],
    "como_romperla": [
     "Fin de semana o feriado (fecha vieja: ¿alguien avisa?); BROU caído (503); sin permiso (403); fecha de Montevideo, no UTC."
    ],
@@ -5964,7 +6713,10 @@
    "permiso": "precios.search (la estrellita, además precios.listas)",
    "que_hace": "El detalle de cada sucursal con su link y su estrellita.",
    "camino_feliz": "En una fila de Disco, «×N sucursales» con links que abren la cadena.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una fila con una sola sucursal: no muestra «×1».",
+    "Una sucursal sin link."
+   ],
    "como_romperla": [
     "Filas sin precio; 80 sucursales en el celular; un link que empieza con javascript: (no puede aparecer); Esc."
    ],
@@ -5990,7 +6742,10 @@
    "permiso": "precios.search",
    "que_hace": "Separa sin resultado, sin respuesta y con error (en palabras simples); lo que no respondió queda anotado para el Escuadrón.",
    "camino_feliz": "Algo raro con todas las cadenas: el Diagnóstico lista cuáles no lo tienen.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Todas las cadenas contestan: no aparece el diagnóstico.",
+    "Una cadena con error y otra sin resultado: lo separa."
+   ],
    "como_romperla": [
     "Una cadena caída (en la copia, cortando su dominio) dice «no respondió», no «no lo tiene»; con 0 problemas no se muestra el botón."
    ],
@@ -6016,7 +6771,10 @@
    "permiso": "precios.search",
    "que_hace": "Baja exactamente lo que se ve (con filtros y orden): una fila por sucursal.",
    "camino_feliz": "Filtrar Ta-Ta y bajarlo: solo filas de Ta-Ta.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Bajar con filtros puestos: trae solo lo que se ve.",
+    "Nombres con comas, comillas o que empiezan con «=»."
+   ],
    "como_romperla": [
     "Término con tildes, barras o emoji; la fecha del nombre sale en UTC (después de las 21 dice el día siguiente); 3.000 filas; Safari de iOS."
    ],
@@ -6046,7 +6804,10 @@
    "permiso": "precios.search; el reporte, ai.precios",
    "que_hace": "Barras de los productos que se ven, UYU/USD, «nuestro precio» y, con productos tildados, el reporte de posicionamiento.",
    "camino_feliz": "Poner nuestro precio en 120 y ver cuánto más caro o barato es cada uno; tildar 3 y generar el reporte.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Sin productos tildados: el reporte no aparece.",
+    "Productos en dólares y en pesos en el mismo gráfico."
+   ],
    "como_romperla": [
     "Nuestro precio con coma, negativo o 1e9; sin cotización; sin nada tildado (400 sin llamar a la IA); 16 reportes en un minuto (429); IA caída (502); doble clic (dos gastos)."
    ],
@@ -6074,7 +6835,10 @@
    "permiso": "precios.search; con ai.precios, Valentina compara marca, modelo y tamaño",
    "que_hace": "Busca el producto de esa fila en las cadenas: primero por código de barras y si no, Valentina. Corta a los 45 s. «Volver a todos» recupera la lista.",
    "camino_feliz": "Los jueves: «galaxy a16» y «Solo este producto»: el mismo modelo en varias cadenas, de menor a mayor.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un producto sin código de barras: lo busca Valentina.",
+    "Pasados los 45 s: corta con lo que tenga."
+   ],
    "como_romperla": [
     "Sin ai.precios (aviso «sin_permiso»); sin código de barras; dos filas seguidas; búsqueda nueva mientras busca; 11 por minuto (429); 3.001 candidatos (422); cadenas que no responden."
    ],
@@ -6086,10 +6850,10 @@
    },
    "donde": "produccion",
    "humo": [
-    "ia-jueves"
+    "solo-este"
    ],
    "umbral_ms": 90000,
-   "ia_rotacion": "jueves"
+   "ia_rotacion": null
   },
   {
    "clave": "precios.comparar-con-tienda",
@@ -6104,7 +6868,10 @@
    "permiso": "precios.productos_ti (y ai.precios para confirmar)",
    "que_hace": "Busca el mismo producto en el catálogo de Tienda y muestra la diferencia con cada cadena.",
    "camino_feliz": "Los jueves, después de «Solo este»: nuestro producto con precio y foto y cuánto más caro o barato está cada fila.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un producto que Tienda no vende: lo dice, no inventa uno.",
+    "El catálogo de Tienda no contesta: 503 con mensaje."
+   ],
    "como_romperla": [
     "Un producto que Tienda no tiene (mensaje claro, no un parecido falso); sin precios.productos_ti (403); catálogo caído (503); 51 códigos (422); dos clics rápidos."
    ],
@@ -6116,10 +6883,10 @@
    },
    "donde": "produccion",
    "humo": [
-    "ia-jueves"
+    "solo-este"
    ],
    "umbral_ms": 90000,
-   "ia_rotacion": "jueves"
+   "ia_rotacion": null
   },
   {
    "clave": "precios.volver-a-todos",
@@ -6132,7 +6899,10 @@
    "permiso": "precios.search",
    "que_hace": "Sale de «Solo este producto» y recupera la lista, filtros y orden sin volver a buscar.",
    "camino_feliz": "Volver y ver las mismas filas.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Volver después de cambiar filtros dentro de «Solo este».",
+    "Volver sin haber entrado nunca a «Solo este»."
+   ],
    "como_romperla": [
     "Tocarlo mientras «Solo este» busca (lo corta y no pisa la lista)."
    ],
@@ -6162,7 +6932,10 @@
    "permiso": "ai.precios",
    "que_hace": "Contesta sobre lo traído o filtra la lista en lenguaje natural; guarda la conversación (hasta 30 por persona) y si quedaron cadenas pendientes que ya andan, las vuelve a buscar. Con ?conversacion=<id> reabre una.",
    "camino_feliz": "Los jueves: «dejame solo los Samsung» y la lista queda filtrada; «¿cuál es el más barato?» coincide con la pantalla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Preguntar algo que no está en lo traído.",
+    "Pedirle un filtro que deja la lista vacía."
+   ],
    "como_romperla": [
     "Vacío o de 5.000; filtro imposible; inyección; escribir antes de que termine la búsqueda; 16 por minuto (429); IA caída (502, pero lo escrito queda); la conversación de otra persona (404); ?conversacion=abc."
    ],
@@ -6195,7 +6968,10 @@
    "permiso": "precios.listas",
    "que_hace": "Agrega el producto con su sucursal a una lista propia o a una nueva; la estrella queda llena.",
    "camino_feliz": "Crear «ESCUADRÓN PRUEBA dd/mm» con un producto de la búsqueda y verla en /precios/listas.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Agregar el mismo producto dos veces a la misma lista.",
+    "Crear una lista nueva con un nombre que ya existe."
+   ],
    "como_romperla": [
     "Nombre de lista de 121 letras (la columna es de 120: ¿500?); solo espacios; término de 201 letras; crear anda y agregar falla (queda una lista vacía y el aviso dice otra cosa); doble clic; agregar a una finalizada o precio negativo (lo acepta); avisos fijos en español."
    ],
@@ -6225,7 +7001,10 @@
    "permiso": "precios.search",
    "que_hace": "La misma búsqueda sin stream ni filtro, con tope de 90 s. La usan scripts y agentes.",
    "camino_feliz": "q=arroz: 200 con items de varias cadenas.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un término que tarda más de 90 s: corta con lo que tenga.",
+    "Sin precios.search: 403."
+   ],
    "como_romperla": [
     "1 letra (422); cadenas lentas (504 a los 90 s); 21 por minuto (429)."
    ],
@@ -6255,7 +7034,10 @@
    "permiso": "precios.listas (y ai.precios para que Valentina proponga y mire las fotos)",
    "que_hace": "Desde un producto de otra cadena propone el de Tienda; desde uno de Tienda busca el mismo o un equivalente en las cadenas, con porcentaje y lo que vio Valentina en las fotos.",
    "camino_feliz": "«Buscar gemelos» desde Productos Tienda Inglesa: candidatos por cadena con porcentaje y foto.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un producto sin equivalente en Tienda.",
+    "Un equivalente con otro tamaño (1 l contra 900 ml): el porcentaje lo dice."
+   ],
    "como_romperla": [
     "ti-buscar con 1 o 201 letras, SQL o solo números; indicaciones de 301 o con inyección; un SKU inexistente (404); más de 6 por minuto (429); IA caída (quedan los porcentajes); cerrar el modal a mitad; celular con 40 candidatos."
    ],
@@ -6283,7 +7065,10 @@
    "permiso": "precios.listas",
    "que_hace": "Guarda el producto de Tienda con los elegidos (hasta 40) en una relacionada, con su código R-. Los elegidos van a la ficha de cadenas (23.420 pares) y a Valentina le llega lo confirmado.",
    "camino_feliz": "En la copia: tildar 2 y guardar en «Escuadrón prueba <fecha>»: aparece el código R-.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Guardar 41 elegidos: no deja.",
+    "Guardar una relación que ya existe."
+   ],
    "como_romperla": [
     "Sin nada tildado (400); en una finalizada (400); 41 productos (422); url javascript: (422); doble clic.",
     "Lo que va a la ficha y a las señales NO se limpia: en producción, solo como equivalente o no guardar."
@@ -6300,6 +7085,40 @@
    "ia_rotacion": null
   },
   {
+   "clave": "precios.cotizacion-diaria",
+   "area": "precios",
+   "tipo": "fondo",
+   "pantalla": "La cotización del dólar de cada día (fondo)",
+   "ruta": null,
+   "api": [
+    "GET /api/v1/precios/cotizacion-dolar"
+   ],
+   "quien": "Quien busca precios",
+   "permiso": "Ninguno: corre solo en el servidor.",
+   "que_hace": "Una vez por día, a las 8, trae la cotización del BROU; si falla, reintenta en una hora.",
+   "camino_feliz": "Un día hábil después de las 8, /precios/cotizacion-dolar trae la de hoy.",
+   "casos_borde": [
+    "Un feriado o fin de semana: queda la del último día hábil.",
+    "El BROU no contesta: reintenta en una hora, no espera a mañana."
+   ],
+   "como_romperla": [
+    "En la copia: el BROU devuelve algo que no es una cotización."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Nada.",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": null,
+   "ia_rotacion": null,
+   "trabajos": [
+    "run_cotizacion_check_loop"
+   ]
+  },
+  {
    "clave": "listas.pantalla",
    "area": "listas",
    "tipo": "pantalla",
@@ -6313,7 +7132,10 @@
    "permiso": "precios.listas (no lo trae ningún rol)",
    "que_hace": "Las listas en pestañas (Mías, Compartidas, Relacionadas, Finalizadas), plegadas; al abrir una baja sus productos con el último chequeo. ?lista=ID o ?tab=relacionadas.",
    "camino_feliz": "Abrir la lista de prueba: el producto con «Último chequeo» y «Ver en la tienda».",
-   "casos_borde": [],
+   "casos_borde": [
+    "Abrir ?lista=ID de una lista ajena: no la ve.",
+    "Muchas listas plegadas: abrir una no baja todas."
+   ],
    "como_romperla": [
     "Una lista de más de 5.000 productos; 10 listas abiertas; error al abrir («Reintentar»); /watchlist/{id} ajeno (404); ?lista=abc; celular; sin listas."
    ],
@@ -6347,7 +7169,10 @@
    "permiso": "precios.listas (solo el dueño, lista activa)",
    "que_hace": "Cambia la fecha de fin o la deja sin límite.",
    "camino_feliz": "En una lista de prueba: una fecha en un mes y vaciarla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una fecha de fin en el pasado.",
+    "Sacarle el límite a una finalizada."
+   ],
    "como_romperla": [
     "Una fecha pasada; 9999-12-31; un formato inválido (422); un colaborador (404); que no se corra un día por la zona horaria."
    ],
@@ -6375,7 +7200,10 @@
    "permiso": "precios.listas (solo el dueño)",
    "que_hace": "Finalizar saca la lista del chequeo diario y la pasa a Finalizadas; reactivar la devuelve con la fecha corrida.",
    "camino_feliz": "Finalizar la lista de prueba y reactivarla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Reactivar una con la fecha vencida: la corre.",
+    "Finalizar una compartida: qué ven los demás."
+   ],
    "como_romperla": [
     "estado «borrada» (400); agregarle un producto finalizada (no lo frena); doble clic; un colaborador (404)."
    ],
@@ -6403,7 +7231,10 @@
    "permiso": "precios.listas (solo el dueño)",
    "que_hace": "Borra la lista con sus productos, historial y compartidos (y sus relaciones).",
    "camino_feliz": "Borrar la lista de prueba y comprobar que GET da 404.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Borrar una compartida: los demás la pierden (pregunta).",
+    "Borrar una relacionada: se van sus relaciones."
+   ],
    "como_romperla": [
     "NO pide confirmación: un clic borra una relacionada de 32.740 productos sin deshacer. Un colaborador (404); doble clic; una lista enorme (que no corte por tiempo)."
    ],
@@ -6433,7 +7264,10 @@
    "permiso": "precios.listas (solo el dueño)",
    "que_hace": "Saca un producto (o un par de una relación) con su historial.",
    "camino_feliz": "Sacar el producto de la lista de prueba.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Dejar de seguir el último producto de una lista.",
+    "Dejar de seguir un par de una relación."
+   ],
    "como_romperla": [
     "Un item ajeno (404); el último producto; doble clic; la estrella de Buscar precios se tiene que apagar."
    ],
@@ -6461,7 +7295,10 @@
    "permiso": "precios.listas (dueño o colaborador)",
    "que_hace": "historial_<lista>.xlsx con todos los precios guardados.",
    "camino_feliz": "En una lista con chequeos: una fila por precio con la fecha.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una lista sin historial todavía.",
+    "Un historial largo de muchos meses."
+   ],
    "como_romperla": [
     "Sin historial; nombre con / : * ?; una lista grande; fechas en hora de Montevideo."
    ],
@@ -6492,7 +7329,10 @@
    "permiso": "precios.listas (compartir: el dueño; salirse: el colaborador)",
    "que_hace": "Elige usuarios activos para compartirles la lista o les quita el acceso; quien la recibió se puede salir.",
    "camino_feliz": "En la copia, con una segunda cuenta de prueba: compartir, verla en Compartidas, salirse.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Compartir con una persona desactivada: no la ofrece.",
+    "Salirse de una lista que no es propia."
+   ],
    "como_romperla": [
     "Consigo mismo (400); inexistente o inactivo (404); dos veces; un colaborador que saca a otro (403); salirse dos veces (404).",
     "usuarios-compartibles muestra el mail de todos los usuarios activos a cualquiera con precios.listas: revisar."
@@ -6522,7 +7362,10 @@
    "permiso": "precios.listas",
    "que_hace": "Prende o apaga los avisos de una lista o de un producto de Tienda (manda sobre la lista).",
    "camino_feliz": "Apagar y prender los avisos de la lista de prueba.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Apagar la lista y prender un producto de Tienda: manda el producto.",
+    "Avisos prendidos en una lista finalizada."
+   ],
    "como_romperla": [
     "Tocar rápido varias veces (vale el estado del servidor); una finalizada; una relación ajena (404)."
    ],
@@ -6550,7 +7393,10 @@
    "permiso": "precios.listas",
    "que_hace": "Desde el mail del resumen o un aviso, cuenta cuántos productos de cada lista cambiaron desde ese día y abre esas listas.",
    "camino_feliz": "/precios/listas?cambios=<ayer>: cada lista dice «N cambiaron».",
-   "casos_borde": [],
+   "casos_borde": [
+    "?cambios= con una fecha mal escrita: no rompe, la ignora.",
+    "Una fecha de hace un año."
+   ],
    "como_romperla": [
     "?cambios=2026-13-45 o texto (lo ignora); fecha futura; desde= inválido (422)."
    ],
@@ -6576,7 +7422,10 @@
    "permiso": "Ninguno (el servidor a las 7 de Montevideo)",
    "que_hace": "Vuelve a consultar el precio de cada producto de las listas activas, guarda el historial, marca lo que cambió, avisa a la campanita y manda el mail del resumen. Si se reinicia a mitad, retoma.",
    "camino_feliz": "La lista fija de la cuenta de pruebas («ESCUADRÓN PRUEBA · fija, no borrar», 1 producto): su último chequeo tiene menos de 26 horas.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una cadena caída durante el chequeo: sigue con las demás y lo anota.",
+    "El servidor se reinicia a la mitad: retoma los que faltaban sin partir el mail."
+   ],
    "como_romperla": [
     "Un reinicio a mitad (ni dos mails ni uno a medias); un producto dado de baja; una cadena caída; una lista finalizada (no se chequea); una lista de 30.000."
    ],
@@ -6591,7 +7440,10 @@
     "listas"
    ],
    "umbral_ms": null,
-   "ia_rotacion": null
+   "ia_rotacion": null,
+   "trabajos": [
+    "run_watchlist_check_loop"
+   ]
   },
   {
    "clave": "listas.valentina",
@@ -6606,7 +7458,10 @@
    "permiso": "ai.precios y el permiso de la pantalla (precios.listas o precios.productos_ti)",
    "que_hace": "Contesta sobre las listas o el catálogo con lo que se ve (hasta 50 SKU); puede buscar en vivo (hasta 2 min). Tope 80 por día.",
    "camino_feliz": "Los martes: «¿qué cambió hoy en mis listas?» con lo que se ve, sin inventar.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Preguntar por una lista ajena.",
+    "Una búsqueda en vivo que pasa los 2 minutos."
+   ],
    "como_romperla": [
     "21 turnos (422); 1 o 2.001 caracteres (422); pantalla «otra» (422); listas de otra persona; el 81 del día (429); sin clave (503); IA caída (502)."
    ],
@@ -6636,7 +7491,10 @@
    "permiso": "precios.listas",
    "que_hace": "Busca un código R-, un SKU o un nombre en las relacionadas sin bajarlas enteras.",
    "camino_feliz": "El código R- de una relación conocida abre su lista.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un código R- que no existe.",
+    "Buscar con tildes y sin tildes."
+   ],
    "como_romperla": [
     "q vacío o de 5.000 (sin tope); % y _; tildes; un R- inexistente; escribir rápido (¿un pedido por tecla?)."
    ],
@@ -6664,7 +7522,10 @@
    "permiso": "precios.listas (dueño o colaborador)",
    "que_hace": "De a 10 tarjetas (pide 50): el producto de Tienda con sus pares por cadena, precio, oferta, diferencia, coincidencia y foto; filtros y orden; abajo, lo que no tiene producto de Tienda. «Bajar relaciones (Excel)» de a 500 con avance.",
    "camino_feliz": "Abrir una relacionada chica, filtrar y pasar de página.",
-   "casos_borde": [],
+   "casos_borde": [
+    "La última página con menos de 10.",
+    "Una relación sin foto."
+   ],
    "como_romperla": [
     "«Piloto relacionados» de 32.740 (que no tire la API; medir); por_pagina=501 (422); pagina=0; localStorage bloqueado; cortar la red a mitad del Excel."
    ],
@@ -6692,7 +7553,10 @@
    "permiso": "precios.listas (y ai.precios)",
    "que_hace": "Para cada producto, Valentina busca el de Tienda y la vuelve relaciones.",
    "camino_feliz": "En la copia: una lista con un producto de Ta-Ta que Tienda vende.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un producto que Tienda no vende: queda sin relación, con el motivo.",
+    "Una lista muy grande: se puede seguir mirando mientras tanto."
+   ],
    "como_romperla": [
     "Una finalizada (400); 4 en un minuto (429); 500 productos (¿pasa los 180 s?); sin ai.precios; IA caída (502)."
    ],
@@ -6721,7 +7585,10 @@
    "permiso": "precios.listas (fotos, además ai.precios)",
    "que_hace": "Vuelve a buscar ya los productos de la relación (hasta 20; no repite antes de 5 minutos) y Valentina compara las fotos.",
    "camino_feliz": "Actualizar la relación de prueba y ver la hora nueva.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Actualizar dos veces en 5 minutos: no repite.",
+    "Una foto que no carga."
+   ],
    "como_romperla": [
     "Dos veces seguidas («ya está al día»); 25 productos; 11 por minuto (429); fotos sin ai.precios (403); fotos rotas; doble clic (dos gastos)."
    ],
@@ -6749,7 +7616,10 @@
    "permiso": "precios.listas (solo el dueño)",
    "que_hace": "Borra la relación con sus productos e historial, después de preguntar.",
    "camino_feliz": "En la copia: borrar la relación de prueba.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Borrar una relación en una lista compartida.",
+    "Cancelar en la pregunta: no borra."
+   ],
    "como_romperla": [
     "Un colaborador (404); cancelar; doble clic. Lo sumado a la ficha no se borra."
    ],
@@ -6780,7 +7650,10 @@
    "permiso": "precios.listas (cambiar la referencia: el dueño, lista activa)",
    "que_hace": "Qué sucursal sigue la lista en Disco, Devoto, Géant, Ta-Ta y El Dorado; y el precio en vivo de otra sucursal (solo mirar).",
    "camino_feliz": "En la copia: cambiar la referencia de Ta-Ta y ver «N movidos».",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una cadena sin la sucursal de referencia.",
+    "Cambiar la sucursal de una lista compartida."
+   ],
    "como_romperla": [
     "FarmaShop (sin sucursales); sucursal_id inventado; lista finalizada; respuestas fuera de orden al cambiar rápido."
    ],
@@ -6808,7 +7681,10 @@
    "permiso": "precios.listas",
    "que_hace": "Baja la foto de otra cadena, la achica a 128 px y la guarda para siempre.",
    "camino_feliz": "Las fotos aparecen y la segunda vez cargan al instante.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una foto que ya no existe en la cadena.",
+    "Una URL que no es de una cadena conocida: no la baja."
+   ],
    "como_romperla": [
     "url a 127.0.0.1, 169.254.169.254 o un host interno (404); javascript: o ftp: (400); 501 letras (422); 10 MB; 121 por minuto (429). Cualquier imagen pública queda guardada para siempre (lo frena espacio.hay_lugar)."
    ],
@@ -6836,7 +7712,10 @@
    "permiso": "platform.admin",
    "que_hace": "Carga a una lista las relaciones de la corrida masiva (propuestas.jsonl), en partes, con «Retomar».",
    "camino_feliz": "En la copia: un propuestas.jsonl chico.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un propuestas.jsonl con una línea rota.",
+    "Cortar a la mitad y «Retomar»: no duplica."
+   ],
    "como_romperla": [
     "16 MB (413); un binario (400); JSON roto; 20.001 productos; cortar y Retomar (no duplica); dos veces; sin platform.admin (403)."
    ],
@@ -6866,7 +7745,10 @@
    "permiso": "precios.listas",
    "que_hace": "Cuánto sale el surtido en cada cadena (Centro o Carrasco), la cantidad de cada producto y «Buscar parecido» cuando a una cadena le falta.",
    "camino_feliz": "En la copia: un surtido de 5 productos en «Centro», poner 3 en uno y elegir un parecido.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una cadena a la que le falta un producto: «Buscar parecido».",
+    "Cantidades en cero o negativas."
+   ],
    "como_romperla": [
     "Zona «palermo» (404); 501 productos; GDU no contesta en 40 s (502); 0, -1, 1001 o «1,5» (422); 11 por minuto (429)."
    ],
@@ -6895,7 +7777,10 @@
    "permiso": "precios.listas",
    "que_hace": "Se pegan hasta 500 SKUs; de a uno, si ya se conocen sus pares los copia y si no los busca en vivo. Muestra el avance, Cancelar y Retomar.",
    "camino_feliz": "Pegar 3 SKUs que ya estén en la ficha, lista «Escuadrón pares <fecha>»: 3/3 «copiado». En producción solo SKUs conocidos (para no sumar pares sin revisar) y borrar la lista.",
-   "casos_borde": [],
+   "casos_borde": [
+    "501 SKUs: no deja.",
+    "Cancelar y «Retomar»: sigue desde el que quedó."
+   ],
    "como_romperla": [
     "501 SKUs; con espacios, ceros, tabs o letras; Cancelar y Retomar; lista sin nombre (400); un SKU de más de 300 s (504); dos pestañas."
    ],
@@ -6923,7 +7808,10 @@
    "permiso": "precios.productos_ti (no lo trae ningún rol)",
    "que_hace": "Busca en el catálogo (unos 53.000, se renueva cada 6 horas) por nombre, SKU o hasta 1.000 SKUs pegados; de a 15 con «Ver más».",
    "camino_feliz": "«dulce de leche»: 15 con foto y precio; pegar 3 SKUs: vienen en ese orden.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Pegar 1.001 SKUs: no deja.",
+    "Un SKU que no existe en el catálogo."
+   ],
    "como_romperla": [
     "1 letra (400); 1.001 SKUs (400); q de 20.001 (422); catálogo caído (503); la primera búsqueda después de vencer (medir); 61 por minuto (429); textos fijos en español."
    ],
@@ -6958,7 +7846,10 @@
    "permiso": "precios.productos_ti (la ficha también con precios.listas)",
    "que_hace": "Un ZIP con las fotos grandes (hasta 200) y el producto con su foto y su ficha (su número en cada cadena).",
    "camino_feliz": "Buscar 3 SKUs y bajar las fotos; abrir un producto y ver su ficha.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Pedir 201 fotos: no deja.",
+    "Un producto sin foto grande."
+   ],
    "como_romperla": [
     "Sin resultados (404); 500 resultados (baja 200: ¿avisa?); 7 por minuto (429); un SKU con barra; skus de 4.001 (422)."
    ],
@@ -6987,7 +7878,10 @@
    "permiso": "Excel: precios.productos_ti (queda anotado quién la bajó). Resumen: precios.productos_ti o precios.listas",
    "que_hace": "La ficha entera (secreto total) y cuántos SKU tienen ficha por cadena.",
    "camino_feliz": "GET /fichas/resumen: skus mayor a 20.000.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Sin el permiso de lo de Tienda: no la baja (secreto total).",
+    "La ficha recién cargada: el resumen se actualiza."
+   ],
    "como_romperla": [
     "Con precios.listas sin productos_ti (403 en el Excel); 7 por minuto (429); que audit_logs anote fichas.excel."
    ],
@@ -7017,7 +7911,10 @@
    "permiso": "platform.admin",
    "que_hace": "Suma a la ficha el ficha.jsonl de la corrida masiva sin duplicar ni pisar lo confirmado.",
    "camino_feliz": "En la copia: un ficha.jsonl chico.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Cargar dos veces el mismo ficha.jsonl: no duplica.",
+    "Una línea que pisaría algo confirmado: no lo pisa."
+   ],
    "como_romperla": [
     "31 MB (413); un binario (400); JSON roto; cargarlo dos veces; sin admin (403)."
    ],
@@ -7083,7 +7980,10 @@
    "permiso": "mi_competencia.view",
    "que_hace": "Guarda al instante la reacción a una campaña (las últimas 300).",
    "camino_feliz": "Tocar «No me interesa» y recargar.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Reaccionar dos veces a la misma campaña: vale la última.",
+    "La reacción 301: se va la más vieja."
+   ],
    "como_romperla": [
     "Clave de 65 letras (422); reaccion «tal vez» (422); quitarla (null); error de red (vuelve atrás); 61 por minuto (429)."
    ],
@@ -7112,7 +8012,10 @@
    "permiso": "mi_competencia.view",
    "que_hace": "La persona cuenta quién es y qué sigue; Valentina lo vuelve secciones, cadenas y marcas (sin IA, las palabras claras del texto).",
    "camino_feliz": "Los lunes: «Soy comercial de bebidas, sigo Coca-Cola y Pepsi en Ta-Ta y Disco» → «Sugerir» trae Bebidas, Ta-Ta, Disco y las marcas. Después volver al perfil vacío.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un texto que no nombra ninguna sección.",
+    "La IA falla: sugiere con las palabras del texto (y la prueba lo marca)."
+   ],
    "como_romperla": [
     "2 o 4.001 letras (422); secciones inventadas (se limpian); 61 marcas (422); inyección; IA caída (sugiere sin IA y lo dice); 11 por minuto (429)."
    ],
@@ -7145,7 +8048,10 @@
    "permiso": "mi_competencia.view",
    "que_hace": "Se pega o sube la planificación (Excel, CSV o TXT hasta 2 MB); Valentina la vuelve focos atables a acciones del calendario.",
    "camino_feliz": "En la copia: «Semana de la cerveza del 5/1 al 12/1» → un foco de Bebidas.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un Excel de 2 MB y uno más.",
+    "Fechas en formato raro (dd-mm-aa)."
+   ],
    "como_romperla": [
     "Un .pdf (415); 3 MB (413); un xlsx corrupto (422); 8.001 letras (422); fechas imposibles; 21 focos (422); IA caída."
    ],
@@ -7173,7 +8079,10 @@
    "permiso": "mi_competencia.view. Tope: 30 por día y 10 por minuto",
    "que_hace": "Contesta sobre las campañas que ve quien escribe.",
    "camino_feliz": "«¿por qué me aparece esta de Ta-Ta?».",
-   "casos_borde": [],
+   "casos_borde": [
+    "Preguntar por una campaña que no ve.",
+    "Un día sin corrida."
+   ],
    "como_romperla": [
     "El 31 del día (429); role «system» (422); el perfil de otro comercial; inyección; sin clave (503)."
    ],
@@ -7201,7 +8110,10 @@
    "permiso": "escuadron.contar o platform.admin",
    "que_hace": "Lo que cada comercial activo le contó al Escuadrón (sin sus reacciones).",
    "camino_feliz": "Con la cuenta del agente: 200 con los perfiles.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un comercial sin perfil.",
+    "Un comercial desactivado: no aparece."
+   ],
    "como_romperla": [
     "Con mi_competencia.view solo (403); que no traiga las reacciones."
    ],
@@ -7229,8 +8141,11 @@
    "quien": "Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta)",
    "permiso": "Estado: campanas_competencia.leer o platform.admin. Correr: platform.admin",
    "que_hace": "La corrida de las 22 cadenas de lunes a viernes a las 7:30, en un proceso aparte. La prueba de humo NUNCA llama a /correr.",
-   "camino_feliz": "Un día hábil después de las 7:45, con la cuenta de agente: terminó, con cadenas y filas.",
-   "casos_borde": [],
+   "camino_feliz": "Con la cuenta de agente: la corrida del último día hábil que ya tenía que terminar (a las 6:40, la del día hábil anterior; después de las 7:45, la de hoy) está «terminada», con su hora de fin. «fallo» o «sin corrida» es que no anda; la de hoy «esperando» o «corriendo», que todavía no se puede decir.",
+   "casos_borde": [
+    "Mirarlo antes de las 7:45: la de hoy está «esperando» (se mira la del día hábil anterior).",
+    "Un lunes: la del día hábil anterior es la del viernes."
+   ],
    "como_romperla": [
     "Fecha mal escrita; correr sin admin (403); correr con otra corrida (409)."
    ],
@@ -7271,7 +8186,10 @@
    "permiso": "campanas_competencia.leer (la cuenta de Valentina; escribir pide el mismo permiso que leer)",
    "que_hace": "Lo que usa el mail de las 8 a marketing: los días, el día en JSON, el resumen, el Excel, las secciones, los banners y lo que leyó en ellos, y sus aprendizajes.",
    "camino_feliz": "Solo lectura: GET /campanas/dia de hoy con filas y /excel que abre. La prueba NO escribe (pisaría el día real).",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un día sin banners nuevos.",
+    "Un banner que no se puede leer."
+   ],
    "como_romperla": [
     "Un día sin corrida (404); huella con mayúsculas (400); fecha 2026-02-30 (400); nombre «../secreto» (404); 11 MB (413); 501 lecturas (400)."
    ],
@@ -7305,7 +8223,10 @@
    "permiso": "Estado: precios_semana.leer o platform.admin; correr: platform.admin; el resto: precios_semana.leer",
    "que_hace": "El scrapeo total de los lunes a las 0 y lo que baja Valentina para el mail a pricing. La prueba NUNCA llama a /correr; los lunes mira /estado antes de los pasos pesados.",
    "camino_feliz": "Un lunes después de las 6: estado terminado; /resumen y /veredicto en JSON; /liviano baja el Excel.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Mirar el estado mientras corre el scrapeo de los lunes.",
+    "Una cadena que no salió completa."
+   ],
    "como_romperla": [
     "Una fecha sin corrida (404); mal escrita (422); sin permiso (403); un martes sin fecha (404: ¿se entiende?)."
    ],
@@ -7319,6 +8240,74 @@
    "humo": [],
    "umbral_ms": 15000,
    "ia_rotacion": null
+  },
+  {
+   "clave": "competencia.corrida-de-campanas",
+   "area": "competencia",
+   "tipo": "fondo",
+   "pantalla": "La corrida de las campañas de la competencia (fondo)",
+   "ruta": null,
+   "api": [
+    "GET /api/v1/campanas/estado"
+   ],
+   "quien": "Valentina y marketing (el mail de las 8)",
+   "permiso": "Ninguno para correr; el estado lo lee la cuenta de agente (campanas_competencia.leer).",
+   "que_hace": "Los días hábiles a las 7:30 corre la corrida de las 22 cadenas en un proceso aparte; si el servidor estaba caído, corre apenas puede hasta las 12.",
+   "camino_feliz": "El estado del día queda «terminada» antes de las 8 (lo mira competencia.campanas-estado).",
+   "casos_borde": [
+    "Un reinicio a la mitad: vuelve a correr una vez («cortada»).",
+    "El scrapeo de precios de los lunes todavía corriendo: espera."
+   ],
+   "como_romperla": [
+    "En la copia: simular que el proceso termina con error, queda «fallo» con el motivo."
+   ],
+   "usa_ia": false,
+   "critica": "alta",
+   "datos": {
+    "crea": "Nada.",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": null,
+   "ia_rotacion": null,
+   "trabajos": [
+    "run_campanas_loop"
+   ]
+  },
+  {
+   "clave": "competencia.precios-de-los-lunes",
+   "area": "competencia",
+   "tipo": "fondo",
+   "pantalla": "El scrapeo de precios de los lunes (fondo)",
+   "ruta": null,
+   "api": [
+    "GET /api/v1/precios-semana/estado"
+   ],
+   "quien": "Valentina y pricing",
+   "permiso": "Ninguno para correr; el estado lo lee la cuenta de agente (precios_semana.leer).",
+   "que_hace": "Los lunes a las 0 corre el scrapeo total de precios de las cadenas para el mail de pricing.",
+   "camino_feliz": "El lunes a la mañana /precios-semana/estado dice que terminó, con todas las cadenas.",
+   "casos_borde": [
+    "Una cadena que no salió completa: queda anotada para soporte.",
+    "Un reinicio a la mitad del scrapeo."
+   ],
+   "como_romperla": [
+    "En la copia: correrlo con una cadena caída, sigue con las demás."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Nada.",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": null,
+   "ia_rotacion": null,
+   "trabajos": [
+    "run_precios_semana_loop"
+   ]
   },
   {
    "clave": "clientes-vip.pantalla",
@@ -7335,7 +8324,10 @@
    "permiso": "clientes_vip.view (solo lo da el superadmin; confidencial)",
    "que_hace": "El informe del último mes (resumen, cómo nos fue, calidad de los datos, qué podemos hacer, el informe de Valentina y el detalle). Cada mirada queda en la auditoría.",
    "camino_feliz": "Sin el permiso: «No tenés acceso a Clientes VIP», sin pedidos sueltos (comprobación de seguridad de la prueba diaria). En la copia, con datos de ejemplo: el informe en pocos segundos.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un mes sin datos cargados: lo dice.",
+    "Sin el permiso: «No tenés acceso»."
+   ],
    "como_romperla": [
     "Tablero que tarda más de 60 s o falla (el informe se ve y aparece «Reintentar»); ?mes=2026-13 (400); celular a 375 px.",
     "La cuenta de pruebas solo tendría el permiso si Ivan lo decide."
@@ -7371,7 +8363,10 @@
    "permiso": "clientes_vip.view",
    "que_hace": "Cambia todo el informe a otro mes; filtra por sucursal, canal, estado, quintil y tipo (dice sobre cuántos); compara dos grupos y muestra el perfil por sucursal.",
    "camino_feliz": "En la copia: elegir el mes anterior, filtrar Ecommerce, «Copiar link» y comparar con Salón.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un filtro que deja cero clientes.",
+    "Comparar un grupo consigo mismo."
+   ],
    "como_romperla": [
     "Cambiar de mes rápido; ?canal=marte (400); sucursal y otro corte juntos («sacá uno»); grupo con 0 clientes; mes sin perfil (409)."
    ],
@@ -7403,7 +8398,10 @@
    "permiso": "clientes_vip.view (rearmar, además clientes_vip.cargar)",
    "que_hace": "La cascada que explica la variación del mes (precalculada, con ETag), los 15 artículos que más sumaron y restaron y dónde se compró cada uno. Rearmar vuelve a armar todo en segundo plano (6 por hora).",
    "camino_feliz": "En la copia: ver la cascada, recargar (304) y bajar a artículos.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un mes sin variación.",
+    "La cascada precalculada vieja (el ETag cambia al recargar)."
+   ],
    "como_romperla": [
     "Mes armándose (estado, no error); falló (aviso con «Rearmar»); contra=otra (400); rearmar dos veces (409) o 7 en una hora (429); rearmar con el servidor justo de memoria (riesgo de tirar Render)."
    ],
@@ -7433,7 +8431,10 @@
    "permiso": "clientes_vip.view",
    "que_hace": "Lista paginada con búsqueda y orden; la ficha de un cliente (queda en la auditoría); el CSV de un grupo para Salesforce (datos personales).",
    "camino_feliz": "En la copia: buscar un cliente, abrir su ficha y bajar la lista de un grupo.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Buscar un cliente que no existe.",
+    "El CSV de un grupo enorme."
+   ],
    "como_romperla": [
     "Búsqueda de 41 caracteres (422); pagina=10001 (422); cliente inexistente (404); clave de grupo inventada (400).",
     "La prueba de humo NUNCA baja listas (confidencial)."
@@ -7469,7 +8470,10 @@
    "permiso": "clientes_vip.view",
    "que_hace": "Registrar una acción (qué se hizo, a qué grupo) con su grupo de control congelado; se mide al mes siguiente. Corregir, rehacer (si ya está medida), anular con motivo y bajar su lista.",
    "camino_feliz": "En la copia: la previa de un grupo, registrar «ZZ Prueba», anularla.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una acción con el grupo de control vacío.",
+    "Rehacer una acción ya medida."
+   ],
    "como_romperla": [
     "Corregir una medida (409, se rehace); rehacer una no medida (409); grupos chicos (sin montos si un lado tiene menos de 10); fechas raras."
    ],
@@ -7497,7 +8501,10 @@
    "permiso": "clientes_vip.view",
    "que_hace": "Arma en el navegador un Excel con las tablas pedidas, bajándolas en streaming. Puede pesar cientos de MB.",
    "camino_feliz": "En la copia: un solo mes.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Cancelar a la mitad de la descarga.",
+    "Una tabla vacía."
+   ],
    "como_romperla": [
     "Toda la base en un celular; cerrar el panel a mitad; tabla=inventada (400); desde mayor que hasta."
    ],
@@ -7528,7 +8535,10 @@
    "permiso": "clientes_vip.view y clientes_vip.cargar",
    "que_hace": "Lee en el navegador Excel, CSV, TXT o ZIP, pregunta las columnas que no reconoce, muestra qué leyó y sube el resumen en tandas y el detalle comprimido. No hay ruta para borrar una carga.",
    "camino_feliz": "En la copia, con un archivo de ejemplo chico: la barra hasta el final y el mes nuevo.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un archivo con las columnas en otro orden o con otros nombres.",
+    "Cortar la conexión a la mitad de la carga."
+   ],
    "como_romperla": [
     "Vacío; un .pdf renombrado; CSV con «;» y coma decimal; fechas ambiguas; un ZIP con 20 CSV; 300 MB; cerrar a mitad; una tanda a una carga terminada (409); base casi llena (507)."
    ],
@@ -7556,7 +8566,10 @@
    "permiso": "clientes_vip.view. Tope 80 por día y 15 por minuto",
    "que_hace": "Contesta sobre su informe y los datos y puede dejar un filtro puesto. De un grupo, totales; nunca un cliente suelto.",
    "camino_feliz": "En la copia: «¿cómo nos fue este mes?».",
-   "casos_borde": [],
+   "casos_borde": [
+    "Pedirle los datos de un cliente suelto: no los da.",
+    "Pedirle un filtro que no existe."
+   ],
    "como_romperla": [
     "1 o 2.001 caracteres (422); 21 turnos (422); pedirle datos personales; inyección; 81 en el día (429); IA caída (502)."
    ],
@@ -7592,7 +8605,10 @@
    "permiso": "Leer: clientes_vip.view. Publicar: clientes_vip.view y clientes_vip.cargar (la cuenta de Valentina)",
    "que_hace": "La rutina baja los números y el detalle y publica su informe del mes, lo que ve de cada cliente y su memoria.",
    "camino_feliz": "Revisión manual: el informe de Valentina del último mes figura en el tablero.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Publicar dos veces el mismo mes: vale la última.",
+    "Un informe sin datos nuevos."
+   ],
    "como_romperla": [
     "Informe de 49 caracteres (422); tanda de 5.001 (422); detalle sin gzip (400); parte de más de 8 MB (400)."
    ],
@@ -7608,6 +8624,38 @@
    "ia_rotacion": null
   },
   {
+   "clave": "clientes-vip.resumenes-de-fondo",
+   "area": "clientes-vip",
+   "tipo": "fondo",
+   "pantalla": "Los resúmenes de Clientes VIP (fondo)",
+   "ruta": null,
+   "api": [],
+   "quien": "Quien mira Clientes VIP",
+   "permiso": "Ninguno: corre solo en el servidor.",
+   "que_hace": "Arranca a los 3 minutos (marca lo que cortó el reinicio) y después cada hora arma los resúmenes que faltan.",
+   "camino_feliz": "Después de cargar un mes, en menos de una hora los resúmenes están listos y el informe no dice «calculando».",
+   "casos_borde": [
+    "Un reinicio a la mitad de un cálculo: queda marcado como cortado y se vuelve a hacer.",
+    "Un mes sin datos nuevos: no recalcula nada."
+   ],
+   "como_romperla": [
+    "En la copia: cargar dos meses seguidos rápido."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Nada.",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": null,
+   "ia_rotacion": null,
+   "trabajos": [
+    "run_resumenes_vip_loop"
+   ]
+  },
+  {
    "clave": "escuadron.oficina",
    "area": "escuadron",
    "tipo": "pantalla",
@@ -7620,7 +8668,10 @@
    "permiso": "escuadron.oficina (con escuadron.pedir o admin sin la oficina: «Tus pedidos»; sin nada: «No tenés acceso»)",
    "que_hace": "El dibujo de la oficina con los ocho, qué hace cada uno, sus entregas y carteles, los cuadros de los precursores, el panel «Salud de la plataforma» y la lista «Quién es quién». Se pide cada minuto.",
    "camino_feliz": "Abrir /escuadron: el dibujo y la lista en menos de 3 s. La cuenta de pruebas no tiene la oficina: tiene que decir «No tenés acceso».",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un integrante sin estado (no corrió su rutina).",
+    "En el celular, la oficina y el panel de salud entran a lo ancho."
+   ],
    "como_romperla": [
     "Servidor caído («Probar de nuevo»); pestaña oculta mucho tiempo; reloj del navegador corrido; 375 px; solo teclado; una externa con escuadron.oficina (403)."
    ],
@@ -7656,7 +8707,10 @@
    "permiso": "Ver: escuadron.oficina, escuadron.contar, escuadron.probar o platform.admin. Anotar: escuadron.contar o escuadron.probar. La captura: escuadron.oficina o platform.admin",
    "que_hace": "Qué anda, qué no y qué no se pudo probar de cada función del mapa, desde cuándo y con su evidencia; la última prueba de la mañana con su tiempo, su gasto de IA y la versión.",
    "camino_feliz": "Después de la prueba de la mañana: «Última prueba en producción: hoy…» y los contadores.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Ninguna prueba en producción todavía: dice que no se probó nada, nunca «todo anda».",
+    "Una función que no se pudo volver a probar después de un «no anda»: sigue en rojo con el aviso."
+   ],
    "como_romperla": [
     "Una clave que no está en el mapa (422); 401 resultados (422); una captura que no es una imagen o de más de 400 KB (422); sin Storage («sin_storage», sin captura); la prueba no corrió (cartel ámbar)."
    ],
@@ -7687,7 +8741,10 @@
    "permiso": "escuadron.oficina (a cualquiera de los ocho); sin la oficina y con escuadron.pedir, solo a Clara",
    "que_hace": "Chat con su personalidad y lo que está haciendo; la respuesta llega de a poco (SSE), puede buscar en internet y citar. 150 mensajes por día, 15 por minuto, 40 s por respuesta.",
    "camino_feliz": "En la copia: hablarle a Ramiro y ver la respuesta terminar en menos de 40 s.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un mensaje de 2.001 caracteres.",
+    "Cortar la conexión a mitad de la respuesta (SSE): no queda girando."
+   ],
    "como_romperla": [
     "1 o 2.001 caracteres (422); 41 turnos (422); agente inventado (404); sin la oficina a Ramiro (403); chat apagado (503); «Parar» a mitad; cortar la red; 151 mensajes (429); que revele su prompt."
    ],
@@ -7715,7 +8772,10 @@
    "permiso": "escuadron.contar (cuentas de agente)",
    "que_hace": "Un agente avisa desde la nube qué hace y por cuántos minutos, con su entrega o su cartel.",
    "camino_feliz": "La rutina de la mañana: «Ramiro: probando la plataforma en producción» y al terminar la entrega con el link a /escuadron#salud.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un estado con minutos negativos o un integrante que no existe.",
+    "Dos rutinas avisando a la vez del mismo integrante."
+   ],
    "como_romperla": [
     "minutos 0 o 721 (422); agente inventado (404); si_hace que no coincide (409); sin el permiso (403); entrega de 201 (422)."
    ],
@@ -7743,7 +8803,10 @@
    "permiso": "Solo la cuenta de agente de las rutinas",
    "que_hace": "Las rutinas le pasan un mail armado y sale por Gmail. Tope de 250 destinatarios en 24 h y 120 por hora.",
    "camino_feliz": "El aviso de una falla crítica de la prueba de la mañana sale por acá a Ivan.",
-   "casos_borde": [],
+   "casos_borde": [
+    "El tope de 120 por hora.",
+    "Un destinatario mal escrito."
+   ],
    "como_romperla": [
     "Una persona admin con escuadron.contar (403); adjuntos de más (413); 51 destinatarios (422); pasar el tope (429); Gmail caído (502). La prueba avisa una vez por falla nueva."
    ],
@@ -7774,7 +8837,10 @@
    "permiso": "Ver: escuadron.oficina, escuadron.contar o platform.admin. Escribir: escuadron.contar o platform.admin",
    "que_hace": "Lo que nos pidieron y el plan, en Te toca a vos, En curso y A desarrollar. Las rutinas anotan y cambian filas (no hay DELETE: se cierra como descartada). Las fallas críticas de la prueba de la mañana entran acá.",
    "camino_feliz": "Abrir la pizarra, «Ver todo» de un plan largo y cerrar con Escape.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una fila sin título.",
+    "Cerrar una fila como descartada y volver a abrirla."
+   ],
    "como_romperla": [
     "Título de 1 o 201 (422); plan de 6.001 (422); estado inventado (422); cambiar una fila mientras Ivan decide (409); la prueba de humo nunca escribe acá desde la cuenta de pruebas."
    ],
@@ -7802,7 +8868,10 @@
    "permiso": "Quien pidió el cambio (o un admin), con el plan listo",
    "que_hace": "«Me parece bien» o «Quiero cambiar algo» con un comentario; avisa a los superadmin.",
    "camino_feliz": "En la copia: aprobar un plan de prueba y verlo en En curso.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Pedir cambios sin comentario.",
+    "Responder dos veces el mismo plan."
+   ],
    "como_romperla": [
     "Un plan que no está listo (403); el de otro sin ser admin (404); comentario de 2 o 1.001 (422); doble clic; dos pestañas."
    ],
@@ -7831,7 +8900,10 @@
    "permiso": "Botón: solo Ivan, con el cambio hecho. Por mail: solo la cuenta de agente de las rutinas (el servidor verifica en Resend que el mail sea de Ivan)",
    "que_hace": "El publicador de GitHub lo hace cada 5 minutos y la tarjeta pasa sola a la biblioteca. Desde el 22/12/2026 la palabra clave de Ivan por mail vale lo mismo que el botón: la pasa la rutina del correo y el servidor mira que el mail sea de Ivan, reciente, no un reenvío, con la palabra sola en la primera línea y sobre ese PR.",
    "camino_feliz": "No se puede probar con la cuenta de pruebas (solo Ivan): revisión manual de que tras un «A producción» la tarjeta pasa a la biblioteca en menos de 10 minutos.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una decisión sobre un PR ya mergeado o cerrado.",
+    "La palabra clave por mail y el botón a la vez: una sola decisión."
+   ],
    "como_romperla": [
     "Otra cuenta (403); sin PR (403); decisión inventada (422); cambiarla mientras el publicador trabaja.",
     "Por mail: un reenvío, un mail viejo, una palabra que no está sola en la primera línea, otro PR o un mail de otra persona (422 con el motivo y queda en el AuditLog); el mismo mail dos veces (nueva: false); sin la clave de Resend (503)."
@@ -7862,7 +8934,10 @@
    "permiso": "Solo la cuenta de agente de las rutinas",
    "que_hace": "La rutina del correo anota un pedido a nombre de quien escribió, engancha un mail a un pedido o registra la respuesta al plan.",
    "camino_feliz": "Revisión: un pedido llegado por mail figura con «llegó por mail».",
-   "casos_borde": [],
+   "casos_borde": [
+    "Un mail de alguien sin cuenta.",
+    "Un mail que responde a un pedido ya cerrado."
+   ],
    "como_romperla": [
     "Mail de alguien sin cuenta o sin el permiso (403); correo_id raro (422); vincular un mail ajeno (403)."
    ],
@@ -7892,7 +8967,10 @@
    "permiso": "escuadron.oficina (los mails, solo el equipo de Tienda)",
    "que_hace": "Todo lo que hizo el Escuadrón (PR, commits y mails) con filtros y búsqueda, y lo que salió de la pizarra.",
    "camino_feliz": "Filtrar por PR, buscar «RRSS» y abrir el último PR.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Buscar algo que no existe.",
+    "Muchos PR: la lista pagina."
+   ],
    "como_romperla": [
     "Búsqueda de 101 (422); pagina=1001 (422); GitHub caído la primera vez; un PR con <script> (no se ejecuta); clave inexistente (404)."
    ],
@@ -7923,7 +9001,10 @@
    "permiso": "escuadron.pedir o platform.admin, sin la oficina",
    "que_hace": "Una columna con lo que pidió la persona y el chat de Clara para pedir un cambio, que lo anota en la pizarra.",
    "camino_feliz": "En la copia: con una cuenta que solo tiene escuadron.pedir, pedirle un cambio chico a Clara y verlo en la lista.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una persona sin pedidos.",
+    "Pedir un cambio sin permiso de pedir."
+   ],
    "como_romperla": [
     "Pedir la pizarra entera (trae solo lo suyo); un pedido ajeno (404); externa con escuadron.pedir (403); hablarle a otro (403).",
     "Con la cuenta de pruebas no: anotaría pedidos falsos."
@@ -7952,7 +9033,10 @@
    "permiso": "ai.don_tino (no aparece para externas, ni donde hay ayudante del Escuadrón)",
    "que_hace": "El guía de la plataforma: contesta cómo usar cada cosa con lo que la persona puede usar y consulta el calendario según sus permisos. 2.000 caracteres, 10 turnos, 15 por minuto, sin tope diario.",
    "camino_feliz": "Los lunes: «¿cómo cargo una tarea en el calendario?» y pasos correctos.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Preguntar algo de una herramienta que la persona no puede usar: no se la explica.",
+    "Un mensaje de 2.001 caracteres."
+   ],
    "como_romperla": [
     "2.001 caracteres (400 «Message too long», en inglés); sin clave (503, en inglés); una herramienta que la persona no tiene; que no aparezca en /precios, /clientes-vip ni /escuadron; sin tope diario; IA caída (500 genérico)."
    ],
@@ -7980,7 +9064,10 @@
    "permiso": "superadmin, platform.admin o escuadron.pedir (nunca externas ni automáticas)",
    "que_hace": "Si la persona pide un cambio, el agente lo anota en la pizarra con su nombre (uno por respuesta) y avisa a los superadmin.",
    "camino_feliz": "En la copia: «Quiero que el botón de bajar el Excel diga Descargar» y aparece en la pizarra.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Pedir dos cambios en el mismo mensaje: uno por respuesta.",
+    "Quien no puede pedir cambios: el agente lo explica sin anotar."
+   ],
    "como_romperla": [
     "Sin el permiso: explica y no anota; dos cambios en un mensaje (anota uno); pedirle 5 veces; base caída al anotar. Con la cuenta de pruebas nunca: ensucia la pizarra."
    ],
@@ -8013,7 +9100,10 @@
    "permiso": "escuadron.contar o platform.admin",
    "que_hace": "Lo que la gente corrige de Valentina, Lucía y Ramiro queda como señal; las rutinas la vuelven lecciones de su memoria.",
    "camino_feliz": "GET /agentes devuelve las tareas de cada uno.",
-   "casos_borde": [],
+   "casos_borde": [
+    "Una señal de una validación ya borrada: sobrevive.",
+    "Dos rutinas leyendo las señales a la vez."
+   ],
    "como_romperla": [
     "Ámbito de otro agente (404); limite=501 (422); 501 ids (422); nota de 2.001 (422)."
    ],
