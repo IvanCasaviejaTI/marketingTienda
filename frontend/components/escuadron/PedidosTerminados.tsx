@@ -5,7 +5,7 @@ import { ExternalLink } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { escuadronApi, type PedidosTerminados as PaginaDeTerminados, type TerminadoDeLaPizarra } from '@/lib/api'
 import { enlaceSeguro, faltan, fechaCorta } from '@/lib/escuadron/archivo'
-import { comoTermino, conElResaltado, separarLoConstruye, type ComoTermino } from '@/lib/escuadron/pizarra'
+import { comoTermino, conElResaltado, separarLoConstruye, sinNegritas, type ComoTermino } from '@/lib/escuadron/pizarra'
 import { extractErrorDetail } from '@/lib/errors'
 
 const CHIP: Record<ComoTermino, string> = {
@@ -75,7 +75,8 @@ export default function PedidosTerminados({ q, resaltar, onTotal }: {
   const tarjeta = (c: TerminadoDeLaPizarra) => {
     const como = comoTermino(c)
     const delAviso = c.id === resaltado?.id
-    const { plan } = separarLoConstruye(c.plan)
+    // Sin los ** de los títulos del plan: acá no se muestra Markdown (22/12/2026).
+    const plan = sinNegritas(separarLoConstruye(c.plan).plan)
     const pr = enlaceSeguro(c.pr)
     const fecha = fechaCorta(c.terminado ?? c.actualizado)
     const datos = [

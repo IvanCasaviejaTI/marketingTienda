@@ -143,7 +143,9 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      argumento («seguimos pensando que … porque …; si igual lo preferís así, lo hacemos así») y la decisión es
      suya. Si la respuesta solo elige entre las opciones del plan, no relances a nadie: poné el plan con su
      elección escrita arriba («Con tu elección: …») y listo.
-   - El plan va corto, en castellano, para alguien que no programa:
+   - El plan va corto, en castellano, para alguien que no programa. Cada título va en negrita al principio de su
+     renglón, como acá abajo: la tarjeta de la pizarra muestra primero «Qué se va a hacer» y el resto con «Ver
+     todo», sin los asteriscos (`partesDelPlan`, en el mismo archivo).
      - **Lo que entendimos:** una o dos líneas, en sus palabras (así se ve rápido si entendimos mal).
      - **Qué se va a hacer:** 2 a 5 puntos, en palabras de la pantalla: lo que se construye si aprueba con «Me
        parece bien», o sea con lo que recomendamos (lo que pidió distinto va como pregunta abajo).
@@ -165,7 +167,7 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
        ```
 
        Va el renglón solo, sin las tres comillas del bloque. La tarjeta de la pizarra lo saca del plan y lo muestra
-       arriba (`frontend/lib/escuadron/pizarra.ts`, `separarLoPensaron`; entre comillas o con negrita también lo
+       al pie del plan (`frontend/lib/escuadron/pizarra.ts`, `separarLoPensaron`; entre comillas o con negrita también lo
        reconoce, pero sin nada es lo seguro).
    - Sin datos de clientes y sin nombres de personas de Tienda Inglesa ni de clientes. Los del Escuadrón sí
      van, con su oficio: «Lucía (diseño, del Escuadrón)», «Tomás (técnico)». Que se lea en el celular: el plan
