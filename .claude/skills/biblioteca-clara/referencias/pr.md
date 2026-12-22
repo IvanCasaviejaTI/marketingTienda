@@ -2,7 +2,8 @@
 
 ## Para quién es
 
-Para quien quiera ver todo: el equipo de día que mergea, quien revise el
+Para quien quiera ver todo: Ivan, que decide si se publica (lo publica el
+publicador, con su palabra clave por mail o el botón de la pizarra), quien revise el
 código, Ivan si quiere profundizar y quien, dentro de seis meses, busque por
 qué se cambió algo. Acá sí van los códigos, los números y los nombres de
 archivos y de agentes (README, *El detalle*).
@@ -63,8 +64,8 @@ el molde todavía no trae:
 - **Riesgos:** el de «Ojo» y los demás del plan de Tomás, más lo que
   encontró Ramiro al intentar romperla. Cada uno con a quién afecta y cómo
   se evita o se detecta.
-- **Cómo revertir:** lo que tendría que hacer el equipo de día si algo sale
-  mal después de publicar.
+- **Cómo revertir:** lo que habría que hacer (Ivan, o Claude con él) si algo
+  sale mal después de publicar.
   - Sin migración: «Revertir el PR (botón *Revert* de GitHub, o
     `git revert -m 1 <commit del merge>` en `main`). La vuelta atrás se
     publica sola, igual que el cambio.»

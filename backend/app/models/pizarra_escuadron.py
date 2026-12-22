@@ -60,6 +60,12 @@ class PizarraEscuadron(Base):
     decision_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decision_hecha_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decision_nota: Mapped[str] = mapped_column(String(300), nullable=False, default="", server_default="")
+    # La decisión por mail (0125, 22/12/2026): cuándo llegó a la pizarra (la rutina del correo la pasa hasta una
+    # hora después del mail: la paciencia del publicador se cuenta desde acá) y hasta dónde vio Ivan el PR (la hora
+    # del informe al que contestó: lo que llegó al PR después no se publica). Del botón: llegó al decidir, y el
+    # corte vacío (vale decision_at).
+    decision_llego_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    decision_corte_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     # Los pedidos que llegan por mail (0118): de qué mail salieron (el id de Resend) y a qué casilla del
     # Escuadrón llegaron, para mandar el plan en ese hilo y que la respuesta vuelva al mismo agente.
     correo_id: Mapped[str | None] = mapped_column(String(100), nullable=True)

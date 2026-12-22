@@ -122,6 +122,10 @@ def nombre_del_agente(clave: str | None) -> str | None:
     return integrante.nombre if integrante is not None else clave[:1].upper() + clave[1:]
 
 
+def _iso(valor) -> str | None:
+    return valor.isoformat() if isinstance(valor, datetime) else None
+
+
 def como_json(fila: PizarraEscuadron, ve_nombres: bool, usuario=None) -> dict:
     return {
         "id": fila.id, "lado": fila.lado, "titulo": fila.titulo, "detalle": fila.detalle or "",
@@ -142,6 +146,10 @@ def como_json(fila: PizarraEscuadron, ve_nombres: bool, usuario=None) -> dict:
         # La decisión de Ivan (0117): pendiente hasta que el Escuadrón la hace.
         "decision": getattr(fila, "decision", None),
         "decision_at": fila.decision_at.isoformat() if getattr(fila, "decision_at", None) else None,
+        # Por mail (0125): cuándo llegó a la pizarra (la espera se cuenta desde acá) y hasta dónde vio Ivan el PR (el
+        # publicador no publica lo que llegó después). Del botón, llegó al decidir y el corte va vacío.
+        "decision_llego": _iso(getattr(fila, "decision_llego_at", None)),
+        "decision_corte": _iso(getattr(fila, "decision_corte_at", None)),
         "decision_pendiente": bool(getattr(fila, "decision", None)) and getattr(fila, "decision_hecha_at", None) is None,
         "decision_nota": getattr(fila, "decision_nota", "") or "",
         "puede_decidir": puede_decidir(fila, usuario),
@@ -309,13 +317,57 @@ def es_la_decision_vigente(fila: PizarraEscuadron, decision_at) -> bool:
 
 SIN_EFECTO = ("Tu decisión «{d}» quedó sin efecto: el cambio ya no es el que viste (otro PR, o volvió a "
               "construirse). Miralo y decidí de nuevo.")
+# La nota de una decisión que llegó por mail («Ivan, por mail (22/12 10:05)», decision_por_correo.py).
+PREFIJO_POR_MAIL = "Ivan, por mail"
+
+
+def con_el_origen(nota: str, nota_de_antes: str) -> str:
+    """La nota de lo que pasó con la decisión y, si la decisión vino por mail, de dónde vino: «Publicado: ya está en
+    la plataforma. · Ivan, por mail (22/12 10:05)». Así se ve en la tarjeta, la biblioteca y la campanita (la
+    revisión del 22/12/2026: la nota del mail se pisaba con la del publicador y no se veía nunca). Pura."""
+    nota, antes = (nota or "").strip(), (nota_de_antes or "").strip()
+    if not antes.startswith(PREFIJO_POR_MAIL) or antes in nota:
+        return nota[:MAX_NOTA]
+    sufijo = f" · {antes}"[:MAX_NOTA // 2]
+    return nota[:MAX_NOTA - len(sufijo)].rstrip() + sufijo
+
+
+def _sin_decision(fila) -> None:
+    fila.decision = None
+    fila.decision_at = None
+    fila.decision_hecha_at = None
+    fila.decision_llego_at = None
+    fila.decision_corte_at = None
+
+
+async def _con_candado(db, fila_id: int) -> PizarraEscuadron | None:
+    """La tarjeta, trabada hasta el commit (FOR UPDATE) y leída de nuevo: el botón de Ivan, el publicador (cuando
+    cuenta qué pasó) y la decisión por mail la tocan de a uno. Sin esto, un mail podía pisar con su hora vieja el
+    botón que Ivan tocó en el mismo momento, o quedar como «hecha» sin haberse hecho (la revisión del 22/12/2026)."""
+    return await db.get(PizarraEscuadron, fila_id, with_for_update=True, populate_existing=True)
+
+
+# Lo que queda en el AuditLog cuando una tarjeta pasa a otro PR (el link de antes, en resource_id): un mail de Ivan
+# sobre el PR de antes no se aplica (decidir_por_correo), igual que el botón (la decisión queda SIN_EFECTO).
+PR_REEMPLAZADO = "escuadron.pizarra.pr_reemplazado"
+
+
+def pr_canonico(url: str | None) -> str:
+    """El link de un PR como se guarda en el AuditLog: «https://github.com/<repo>/pull/<n>», en minúsculas y sin
+    «/files» ni nada atrás. Si no es el link de un PR, el texto tal cual (en minúsculas). Pura."""
+    m = _URL_DEL_PR.match((url or "").strip())
+    if not m:
+        return (url or "").strip().lower()
+    return f"https://github.com/{m.group(1)}/pull/{int(m.group(2))}".lower()
 
 
 async def cambiar(db, fila_id: int, **campos) -> PizarraEscuadron | None:
-    fila = await db.get(PizarraEscuadron, fila_id)
+    fila = await _con_candado(db, fila_id)
     if fila is None:
         return None
     antes = fila.estado
+    # Lo que decía la nota antes: si la decisión vino por mail («Ivan, por mail (…)»), lo que pasó lo sigue diciendo.
+    nota_de_antes = getattr(fila, "decision_nota", "") or ""
     # El Escuadrón cuenta qué pasó con la decisión de Ivan (0117): «hecha» (y el estado que sigue)
     # o «no_se_pudo» (la decisión se borra: los botones vuelven, con el porqué en la nota).
     resultado = campos.get("decision_resultado")
@@ -328,13 +380,11 @@ async def cambiar(db, fila_id: int, **campos) -> PizarraEscuadron | None:
             raise DecisionCambiada(DECISION_CAMBIADA)
         if not getattr(fila, "decision", None):
             raise ValueError("ese pedido no tiene una decisión de Ivan para hacer")
-        fila.decision_nota = str(campos.get("decision_nota") or "").strip()[:MAX_NOTA]
+        fila.decision_nota = con_el_origen(str(campos.get("decision_nota") or ""), nota_de_antes)
         if resultado == "hecha":
             fila.decision_hecha_at = datetime.now(timezone.utc)
         else:
-            fila.decision = None
-            fila.decision_at = None
-            fila.decision_hecha_at = None
+            _sin_decision(fila)
     if campos.get("estado") is not None and campos["estado"] not in ESTADOS:
         raise ValueError("ese estado no existe en la pizarra")
     pr = str(campos["pr"]).strip()[:300] if campos.get("pr") is not None else None
@@ -348,14 +398,17 @@ async def cambiar(db, fila_id: int, **campos) -> PizarraEscuadron | None:
     sin_efecto = None
     if pendiente and (otro_pr or sale):
         sin_efecto = SIN_EFECTO.format(d=DICHO.get(fila.decision, fila.decision))
-        fila.decision = None
-        fila.decision_at = None
-        fila.decision_hecha_at = None
-        fila.decision_nota = sin_efecto[:MAX_NOTA]
+        _sin_decision(fila)
+        fila.decision_nota = con_el_origen(sin_efecto, nota_de_antes)
     if campos.get("estado") is not None:
         fila.estado = campos["estado"]
     if campos.get("plan") is not None:
         fila.plan = str(campos["plan"]).strip()[:MAX_PLAN]
+    if otro_pr and (getattr(fila, "pr", "") or "").strip():
+        # El PR de antes queda anotado: un mail de Ivan sobre ese PR ya no decide nada (decidir_por_correo).
+        from app.models.audit_log import AuditLog  # noqa: PLC0415
+        db.add(AuditLog(user_id=None, action=PR_REEMPLAZADO, resource="pizarra",
+                        resource_id=pr_canonico(fila.pr)[:255], details={"fila": fila.id, "nuevo": pr}))
     if pr is not None:
         fila.pr = pr
     if campos.get("titulo") is not None:
@@ -494,22 +547,176 @@ async def decidir(db, fila_id: int, usuario, decision: str) -> PizarraEscuadron 
     skill pedidos-de-cambios): sube a pruebas, publica o descarta, y cuenta qué pasó."""
     if decision not in DECISIONES:
         raise ValueError("la decisión es a_pruebas, a_produccion o no")
-    fila = await db.get(PizarraEscuadron, fila_id)
+    fila = await _con_candado(db, fila_id)
     if fila is None:
         return None
     if not puede_decidir(fila, usuario):
         raise PermissionError("Esto lo decide Ivan, cuando el cambio está hecho.")
+    ahora = datetime.now(timezone.utc)
     fila.decision = decision
     fila.decision_por_id = usuario.id
-    fila.decision_at = datetime.now(timezone.utc)
+    fila.decision_at = ahora
     fila.decision_hecha_at = None
     fila.decision_nota = ""
+    # Con el botón, llegó al decidir y vio el PR como está ahora (el corte vacío: vale decision_at).
+    fila.decision_llego_at = ahora
+    fila.decision_corte_at = None
     await db.flush()
     await db.refresh(fila)
     if fila.pedido_por_id and fila.pedido_por_id != usuario.id:
         db.add(_aviso(fila.pedido_por_id, f"Ivan decidió «{DICHO[decision]}» para tu pedido «{fila.titulo}».", fila.id))
         await db.flush()
     return fila
+
+
+# La decisión de Ivan por mail (22/12/2026): su palabra clave en la primera línea de su respuesta vale lo mismo que el
+# botón, para cualquier PR (Ivan: «NO ENTIENDO POR QUÉ no pueden publicar desde el mail, me parece cualquiera»). El
+# mail lo verifica app/services/decision_por_correo.py; acá se pone en la tarjeta, a nombre de Ivan, y la hace el
+# publicador como la del botón. Los PR que propuso el Escuadrón por mail sin pasar por la pizarra (los de la noche,
+# los del soporte del scrapeo) no tienen tarjeta: se les arma una, ya decidida, solo si el Escuadrón mandó ese PR
+# por mail (está en el AuditLog de /escuadron/correo/enviar).
+PLAN_DE_LA_NOCHE = "lo_construye: la noche del Escuadrón"
+DETALLE_DE_LA_NOCHE = ("Un cambio que propuso el Escuadrón (el informe de la noche, por mail). Ivan lo decidió "
+                       "contestando ese mail: {pr}")
+# Los que no son de la noche (el soporte del scrapeo, por ejemplo): la tarjeta no dice que los hizo la noche (la
+# revisión del 22/12/2026).
+PLAN_DEL_ESCUADRON = "lo_construye: el Escuadrón (lo propuso por mail)"
+DETALLE_DEL_ESCUADRON = ("Un cambio que propuso el Escuadrón por mail («{asunto}»). Ivan lo decidió contestando ese "
+                         "mail: {pr}")
+# El informe de la noche sale con la luna en el asunto («🌙 Cenefas y precios más claros · 17/12»).
+LUNA = "\U0001F319"
+SIN_PROPUESTA = ("El PR #{pr} no tiene tarjeta en la pizarra y el Escuadrón no lo mandó por mail (no hay un informe "
+                 "suyo con ese PR): no se le arma una. Eso Ivan lo decide en GitHub, o se lo pide a Claude.")
+PR_DE_ANTES = ("El PR #{pr} era el de un pedido que después pasó a otro PR: la decisión de ese mail quedó sin efecto, "
+               "como con el botón. Que Ivan mire el PR nuevo y decida de nuevo.")
+PEDIDO_CON_OTRO_PR = ("Ese mail es del pedido #{n}, que ahora es el PR #{otro}, no el #{pr}: la decisión quedó sin "
+                      "efecto, como con el botón. Que Ivan mire el PR nuevo y decida de nuevo.")
+_PEDIDO_EN_EL_ASUNTO = re.compile(r"\bPedido #(\d{1,9})\b", re.IGNORECASE)
+_URL_DEL_PR = re.compile(r"^https://github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)(?:/[a-z]+)?/?(?:[?#]\S*)?$")
+
+
+def numero_de_pr(url: str | None, repo: str) -> int | None:
+    """El número del PR de un link, solo si es de ese repo (como el publicador: nada de PR de otro lado). Pura."""
+    m = _URL_DEL_PR.match((url or "").strip())
+    if not m or m.group(1).lower() != repo.lower():
+        return None
+    return int(m.group(2))
+
+
+async def _tarjeta_del_pr(db, numero: int, repo: str, pedido_id: int | None) -> PizarraEscuadron | None:
+    """La tarjeta del pedido de cambio de ese PR: la de `pedido_id` (tiene que ser de ese PR) o, sin él, la que lo
+    tiene (la que espera a Ivan primero; si no, la más nueva). None si ningún pedido de cambio tiene ese PR."""
+    P = PizarraEscuadron
+    if pedido_id is not None:
+        fila = await _con_candado(db, pedido_id) if 0 < pedido_id <= MAX_ID else None
+        if fila is None or fila.lado != "pedido" or not fila.pedido_por_id:
+            raise ValueError(f"No hay un pedido de cambio #{pedido_id} en la pizarra.")
+        if numero_de_pr(fila.pr, repo) != numero:
+            raise ValueError(f"El pedido #{fila.id} no es del PR #{numero}: no se le pone la decisión.")
+        return fila
+    # Trabadas hasta el commit (como en _con_candado): el botón y el publicador esperan.
+    filas = (await db.execute(
+        select(P).where(P.lado == "pedido", P.pedido_por_id.is_not(None), P.pr.like(f"%/pull/{int(numero)}%"))
+        .order_by(P.id.desc()).with_for_update().execution_options(populate_existing=True)
+    )).scalars().all()
+    suyas = [f for f in filas if numero_de_pr(f.pr, repo) == numero]
+    return next((f for f in suyas if f.estado == "para_ivan"), suyas[0] if suyas else None)
+
+
+_NO_ESPERA = {
+    "hecho": "El pedido #{n} (PR #{pr}) ya está publicado: no hay nada que decidir.",
+    "descartado": "El pedido #{n} (PR #{pr}) está descartado. Si va, hay que retomarlo con Claude.",
+}
+SE_ESTA_CONSTRUYENDO = ("El pedido #{n} (PR #{pr}) no espera a Ivan: se está armando o construyendo de nuevo. Cuando "
+                        "vuelva a «Para Ivan», que decida de nuevo.")
+DECIDIO_DESPUES = ("Ivan decidió «{d}» después de ese mail (el {cuando}): vale esa, la más nueva. El mail no cambia "
+                   "nada.")
+
+
+async def _pr_reemplazado(db, url: str) -> bool:
+    """Si alguna tarjeta tuvo ese PR y pasó a otro (el AuditLog de `cambiar`)."""
+    from app.models.audit_log import AuditLog  # noqa: PLC0415
+
+    return (await db.execute(
+        select(AuditLog.id).where(AuditLog.action == PR_REEMPLAZADO, AuditLog.resource_id == pr_canonico(url)[:255])
+        .limit(1)
+    )).first() is not None
+
+
+async def _se_puede_armar(db, numero: int, repo: str, propuesta: str | None) -> None:
+    """Si se le puede armar una tarjeta a un PR que no tiene (ValueError con el porqué, si no): solo si el Escuadrón
+    mandó ese PR por mail (`propuesta`: el asunto de ese mail, del AuditLog de /escuadron/correo/enviar), y nunca si
+    fue el PR de un pedido que después pasó a otro (la revisión del 22/12/2026: con el botón esa decisión queda sin
+    efecto; por mail, sin esto, se armaba una tarjeta nueva y el publicador publicaba el PR viejo)."""
+    url = f"https://github.com/{repo}/pull/{int(numero)}"
+    if propuesta is None:
+        raise ValueError(SIN_PROPUESTA.format(pr=numero))
+    if await _pr_reemplazado(db, url):
+        raise ValueError(PR_DE_ANTES.format(pr=numero))
+    m = _PEDIDO_EN_EL_ASUNTO.search(propuesta)
+    if m and 0 < int(m.group(1)) <= MAX_ID:
+        pedido = await db.get(PizarraEscuadron, int(m.group(1)))
+        if pedido is not None and pedido.lado == "pedido" and pedido.pedido_por_id:
+            otro = numero_de_pr(pedido.pr, repo)
+            raise ValueError(PEDIDO_CON_OTRO_PR.format(n=pedido.id, otro=otro if otro else "?", pr=numero))
+
+
+async def decidir_por_correo(db, ivan, decision: str, numero: int, repo: str, cuando: datetime, nota: str, *,
+                             llego: datetime | None = None, corte: datetime | None = None,
+                             pedido_id: int | None = None, titulo: str = "",
+                             propuesta: str | None = None) -> tuple[PizarraEscuadron, bool]:
+    """Pone la decisión de Ivan que llegó por mail en la tarjeta del PR, como si hubiera tocado el botón: la
+    decisión, cuándo decidió (`cuando`: la hora de su mail; con ella se ve cuál vale si decidió dos veces), cuándo
+    llegó a la pizarra (`llego`: la paciencia del publicador se cuenta desde acá), hasta dónde vio el PR (`corte`: la
+    hora del informe al que contestó; el publicador no publica lo que llegó al PR después), quién (Ivan) y la nota.
+    Si ningún pedido tiene ese PR (los de la noche), arma la tarjeta: un pedido de Ivan, para Ivan, ya decidido, solo
+    si el Escuadrón lo mandó por mail (`propuesta`, _se_puede_armar). Devuelve la tarjeta y si es nueva.
+
+    La tarjeta se traba hasta el commit (FOR UPDATE), como en el botón y en lo que cuenta el publicador. No se pone
+    (ValueError, con el porqué) si la tarjeta no espera a Ivan (hecha, descartada o construyéndose de nuevo) o si
+    Ivan decidió después de ese mail (en la pizarra o en otro mail: vale la más nueva). Si ya tiene esa misma
+    decisión sin hacer, no se toca (el publicador ya la está haciendo)."""
+    if decision not in DECISIONES:
+        raise ValueError("la decisión es a_pruebas, a_produccion o no")
+    url = f"https://github.com/{repo}/pull/{int(numero)}"
+    fila = await _tarjeta_del_pr(db, numero, repo, pedido_id)
+    nueva = fila is None
+    if nueva:
+        await _se_puede_armar(db, numero, repo, propuesta)
+        de_la_noche = LUNA in (propuesta or "")
+        detalle = (DETALLE_DE_LA_NOCHE.format(pr=url) if de_la_noche
+                   else DETALLE_DEL_ESCUADRON.format(asunto=" ".join((propuesta or "").split())[:120], pr=url))
+        fila = await anotar(db, "pedido", titulo or f"PR #{numero}", detalle, getattr(ivan, "full_name", None),
+                            "para_ivan")
+        fila.pedido_por_id = ivan.id
+        fila.plan = PLAN_DE_LA_NOCHE if de_la_noche else PLAN_DEL_ESCUADRON
+        fila.pr = url
+    else:
+        if fila.estado in _NO_ESPERA:
+            raise ValueError(_NO_ESPERA[fila.estado].format(n=fila.id, pr=numero))
+        if fila.estado != "para_ivan":
+            raise ValueError(SE_ESTA_CONSTRUYENDO.format(n=fila.id, pr=numero))
+        vigente = _momento(getattr(fila, "decision_at", None))
+        if vigente is not None and vigente > cuando:
+            from app.services.calendario_consultas import URUGUAY  # noqa: PLC0415
+            raise ValueError(DECIDIO_DESPUES.format(d=DICHO.get(fila.decision, "una decisión"),
+                                                    cuando=vigente.astimezone(URUGUAY).strftime("%d/%m %H:%M")))
+        if fila.decision == decision and fila.decision_hecha_at is None:
+            return fila, False
+    fila.decision = decision
+    fila.decision_por_id = ivan.id
+    fila.decision_at = cuando
+    fila.decision_hecha_at = None
+    fila.decision_nota = nota.strip()[:MAX_NOTA]
+    fila.decision_llego_at = llego or datetime.now(timezone.utc)
+    fila.decision_corte_at = corte
+    await db.flush()
+    await db.refresh(fila)
+    if not nueva and fila.pedido_por_id and fila.pedido_por_id != ivan.id:
+        db.add(_aviso(fila.pedido_por_id, f"Ivan decidió «{DICHO[decision]}» para tu pedido «{fila.titulo}» "
+                                          "(por mail).", fila.id))
+        await db.flush()
+    return fila, nueva
 
 
 # ---------------------------------------------------------------------------

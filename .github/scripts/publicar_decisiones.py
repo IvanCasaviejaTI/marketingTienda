@@ -4,13 +4,17 @@
 Ivan (21/12/2026): «doy OK a producción, confirmo y no se hace nada… vuelve el mismo botón». Hasta hoy la
 decisión (A pruebas, A producción o No) solo se guardaba y la hacía la rutina de los pedidos, una vez por hora y
 solo de día. Ahora la hace este script cada 5 minutos (.github/workflows/publicar-decisiones.yml), con el
-GITHUB_TOKEN del workflow y la cuenta de agente de la plataforma (VIP_API, VIP_EMAIL, VIP_CLAVE). Las reglas son
-las del paso 6 del skill pedidos-de-cambios:
+GITHUB_TOKEN del workflow y la cuenta de agente de la plataforma (VIP_API, VIP_EMAIL, VIP_CLAVE). Desde el
+22/12/2026 también lo que Ivan decide por mail (su palabra clave en la primera línea de la respuesta): las rutinas
+no pueden publicar (su GitHub es de solo lectura), así que la del correo lo pasa a la pizarra (`pedidos.py
+decidir-por-mail`; la plataforma verifica el mail) y acá se hace igual que lo del botón. Las reglas son las del
+paso 6 del skill pedidos-de-cambios:
 
 - **A producción**: el PR abierto, con las pruebas en verde y sin choques con main, se publica (`gh pr merge
   --rebase`). Si es borrador, lo pasa a listo y sigue. Si las pruebas siguen corriendo, espera a la próxima vuelta
-  (hasta 40 minutos). Si están en rojo, choca con main, cambia los workflows, viene de otro repositorio o el PR
-  cambió después de que Ivan decidió (lo nuevo Ivan no lo vio), no lo publica y lo cuenta.
+  (hasta 40 minutos desde que la decisión llegó a la pizarra). Si están en rojo, choca con main, cambia los
+  workflows, viene de otro repositorio o el PR cambió después de lo que vio Ivan (con el botón, cuando lo tocó; por
+  mail, cuando salió el informe que contestó: `decision_corte`), no lo publica y lo cuenta.
 - **A pruebas**: le pone la etiqueta `a-pruebas`, lanza «Armar pruebas» (lo que hace el GITHUB_TOKEN no dispara
   otros workflows) y espera a que entre a la rama `pruebas`.
 - **No**: le saca la etiqueta, cierra el PR con un comentario y lo marca descartado.
@@ -69,8 +73,8 @@ NOTA_CAMBIO = "No se publicó: el PR cambió después de tu decisión. Miralo y 
 NOTA_FORK = "No se publicó: el PR viene de otro repositorio. Ese lo publicás vos en GitHub."
 FALTA_AUTOR = ("Falta el secreto AUTOR_PUBLICA (la cuenta de Ivan a cuyo nombre se publica): sin él no se publica "
                "ningún PR armado por las rutinas. Cargalo con `gh secret set AUTOR_PUBLICA`.")
-COMENTARIO_NO = ("Ivan dijo **No** en la pizarra de la oficina: este cambio no se publica. La rama queda, así se sabe "
-                 "que ya se propuso.")
+COMENTARIO_NO = ("Ivan dijo **No** (en la pizarra de la oficina o contestando el mail): este cambio no se publica. La "
+                 "rama queda, así se sabe que ya se propuso.")
 
 
 # ---------------------------------------------------------------------------
@@ -335,6 +339,22 @@ def minutos_desde(iso: str | None, ahora: datetime) -> float:
     return 0.0 if t is None else (ahora - t).total_seconds() / 60
 
 
+def minutos_esperando(dec: dict, ahora: datetime) -> float:
+    """Cuánto hace que la decisión espera en la pizarra: desde que llegó (`decision_llego`). La palabra clave de un
+    mail (22/12/2026) tiene la hora del mail, que la rutina del correo pasa a la pizarra hasta una hora después (o a
+    la mañana siguiente): los 40 minutos se cuentan desde que llegó, no desde el mail. Sin ese dato (una decisión de
+    antes de la 0125), desde que Ivan decidió (`decision_at`). Nunca desde `actualizado`, que cambia con cualquier
+    cosa que se le toque a la tarjeta y estiraba la espera sin fin (la revisión del 22/12/2026). Pura."""
+    return minutos_desde(dec.get("decision_llego") or dec.get("decision_at"), ahora)
+
+
+def corte(dec: dict) -> str | None:
+    """Hasta dónde vio Ivan el PR: lo que llegó después no se publica. Por mail, cuando salió el informe que contestó
+    (`decision_corte`: lo que vio es el informe, que salió horas antes que su respuesta); con el botón, cuando lo
+    tocó (`decision_at`). Pura."""
+    return dec.get("decision_corte") or dec.get("decision_at")
+
+
 def llego_despues(decision_at: str | None, rollup: list[dict] | None, llegada: str | None) -> bool:
     """Si la cabeza del PR llegó después de que Ivan decidió (la revisión del 21/12/2026: una rutina sube un commit
     mientras las pruebas corren y, sin esto, se publicaba eso, que Ivan nunca vio). Lo más temprano que se sabe de
@@ -389,7 +409,7 @@ def mensaje_del_commit(titulo: str, n: int, commits: list[dict], autor: Autor) -
         primera = (c.get("mensaje") or "").strip().splitlines()
         if primera:
             renglones.append(f"* {primera[0][:120]}")
-    renglones += ["", "Publicado desde la pizarra de la oficina: Ivan tocó «A producción»."]
+    renglones += ["", "Publicado por el publicador: Ivan decidió «A producción» (en la pizarra o por mail)."]
     coautores: dict[str, str] = {}
     for c in commits:
         if c.get("email") and not autor.es_suyo(c):
@@ -437,7 +457,7 @@ def a_produccion(dec: dict, n: int, v: Vuelta) -> Hecha | NoSePudo | Esperar:
     if cambia_workflows(v.gh.archivos(n)):
         return NoSePudo("Este lo publicás vos en GitHub: cambia los workflows y el publicador no tiene permiso para eso.")
     # Se publica lo que Ivan vio: si la cabeza llegó después de su decisión, que lo mire y decida de nuevo.
-    if llego_despues(dec.get("decision_at"), pr.get("statusCheckRollup"), v.gh.llegada(pr["headRefOid"])):
+    if llego_despues(corte(dec), pr.get("statusCheckRollup"), v.gh.llegada(pr["headRefOid"])):
         return NoSePudo(NOTA_CAMBIO)
     if pr.get("isDraft"):
         v.gh.listo(n)
@@ -601,7 +621,7 @@ def procesar(dec: dict, v: Vuelta) -> Hecha | NoSePudo | Esperar:
         r = Esperar(f"GitHub respondió con un error ({_corto(str(e))})")
     except Exception as e:  # noqa: BLE001 — una respuesta rara de GitHub no frena las demás decisiones
         r = Esperar(f"algo falló ({type(e).__name__}: {_corto(str(e), 80)})")
-    if isinstance(r, Esperar) and not r.sin_plazo and minutos_desde(dec.get("decision_at"), v.ahora) > PACIENCIA_MIN:
+    if isinstance(r, Esperar) and not r.sin_plazo and minutos_esperando(dec, v.ahora) > PACIENCIA_MIN:
         return NoSePudo(f"{NO_SE[dec['decision']]}: en {PACIENCIA_MIN} minutos {r.motivo}. Decidí de nuevo en un rato "
                         "o avisale a Claude.")
     return r

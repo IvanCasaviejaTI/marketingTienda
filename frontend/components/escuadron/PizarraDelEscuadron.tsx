@@ -439,6 +439,8 @@ export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminado
                   : t('escuadron.decisionDemorada', 'Tarda más de lo normal.'))
                 : `${seHaceSolo(sigue.decision)}${sigue.decidioVos ? ` ${t('escuadron.teAvisa', 'Te avisa en la campanita.')}` : ''}`}
             </p>
+            {/* Si la decidió contestando el mail, de dónde vino («Ivan, por mail (22/12 10:05)»). */}
+            {sigue.porMail && <p className={`break-words ${CHICO}`}>{sigue.porMail}</p>}
             {sigue.decidioVos && (
               <button type="button" onClick={() => { setCambiandoDecision(c.id); pedirFoco(`decidir-${c.id}-${sigue.decision}`) }} className={ENLACE}>
                 {t('escuadron.cambiarDecision', 'Cambiar mi decisión')}

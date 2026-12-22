@@ -9,7 +9,7 @@
 import {
   avisoEnLaLectura, cajaDeDecision, columnaInicial, comoTermino, conElResaltado, contenidoDeLaTarjeta, decisionDemorada, diaCorto,
   dondeSeVe, enColumnas, enPartes, estaEnPausa, estaTerminada, estadoDeLaTarjeta, hayDecisionPendiente, leTocaAQuienMira, loQueSuma,
-  normalizar, notaDeLoTerminado, parteDe, partesDelPlan, pedidoEnLaBiblioteca, pedidoParaMostrar, queSigueEnLaTarjeta, quienYDonde,
+  normalizar, notaDeLoTerminado, notaDelMail, parteDe, partesDelPlan, pedidoEnLaBiblioteca, pedidoParaMostrar, queSigueEnLaTarjeta, quienYDonde,
   seFueronALaBiblioteca, separarLoConstruye, separarLoPensaron, sinArticulo, sinLaPausaDelPlan, sinNegritas, sinNovedadesDesde,
   sinPrefijoDeEstado, sinRenglonesEnBlanco, soloLosNombres, sumaAlTexto, tituloSinPausa, yaEstaDicho, type ParaQueSigue,
 } from './pizarra'
@@ -159,14 +159,29 @@ const decidida = (minutos: number, extra: Partial<ParaQueSigue> = {}) =>
   pedido('para_ivan', { puede_decidir: true, decision: 'a_produccion', decision_pendiente: true,
     decision_at: new Date(LUNES.getTime() - minutos * 60_000).toISOString(), ...extra })
 igual('recién decidida: «Publicando», sin demora (lo decidió quien mira)', [sigue(decidida(1)), decisionDemorada(decidida(14), LUNES)],
-  [{ tipo: 'publicando', decision: 'a_produccion', demorada: false, decidioVos: true }, false])
+  [{ tipo: 'publicando', decision: 'a_produccion', demorada: false, decidioVos: true, porMail: null }, false])
 igual('…vista por otro: lo decidió Ivan', sigue(decidida(1, { puede_decidir: false })),
-  { tipo: 'publicando', decision: 'a_produccion', demorada: false, decidioVos: false })
+  { tipo: 'publicando', decision: 'a_produccion', demorada: false, decidioVos: false, porMail: null })
 igual('más de 15 minutos sin hacerse: demorada (la tarjeta no promete «en unos minutos»)',
-  [sigue(decidida(16)), decisionDemorada(decidida(90), LUNES)], [{ tipo: 'publicando', decision: 'a_produccion', demorada: true, decidioVos: true }, true])
+  [sigue(decidida(16)), decisionDemorada(decidida(90), LUNES)],
+  [{ tipo: 'publicando', decision: 'a_produccion', demorada: true, decidioVos: true, porMail: null }, true])
 igual('una decisión ya hecha, o sin fecha, nunca está demorada',
   [decisionDemorada(decidida(90, { decision_pendiente: false }), LUNES), decisionDemorada(decidida(90, { decision_at: null }), LUNES)],
   [false, false])
+// Por mail (22/12/2026): `decision_at` es la hora del mail y la rutina del correo la pasa hasta una hora después. La
+// demora se cuenta desde que llegó a la pizarra (la revisión del 22/12/2026: apenas llegaba, decía «está tardando»).
+const porMail = 'Ivan, por mail (21/12 12:59)'
+igual('una decisión por mail de hace una hora que recién llega a la pizarra no está demorada',
+  [sigue(decidida(60, { decision_llego: HACE(0.01), decision_nota: porMail })),
+    decisionDemorada(decidida(60, { decision_llego: HACE(0.01) }), LUNES)],
+  [{ tipo: 'publicando', decision: 'a_produccion', demorada: false, decidioVos: true, porMail }, false])
+igual('…y 16 minutos después de llegar, sí', decisionDemorada(decidida(76, { decision_llego: new Date(LUNES.getTime() - 16 * 60_000).toISOString() }), LUNES), true)
+igual('la nota «Ivan, por mail» se ve mientras se hace, también para los demás (la vieja no)',
+  [sigue(decidida(1, { puede_decidir: false, decision_nota: porMail })),
+    notaDelMail(decidida(1, { decision_nota: porMail })), notaDelMail(decidida(1, { decision_nota: 'vieja' })),
+    notaDelMail(decidida(1, { decision_nota: porMail, decision_pendiente: false })), sigue(decidida(1, { decision_nota: 'vieja' }))],
+  [{ tipo: 'publicando', decision: 'a_produccion', demorada: false, decidioVos: false, porMail }, porMail, '', '',
+    { tipo: 'publicando', decision: 'a_produccion', demorada: false, decidioVos: true, porMail: null }])
 igual('la pizarra se vuelve a leer sola mientras haya alguna decisión sin hacer',
   [hayDecisionPendiente([pedido('en_curso'), decidida(1)]), hayDecisionPendiente([decidida(1, { decision_pendiente: false })]),
     hayDecisionPendiente([pedido('para_ivan', { decision_pendiente: true })]), hayDecisionPendiente([]), hayDecisionPendiente(undefined)],

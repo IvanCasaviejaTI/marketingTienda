@@ -52,6 +52,11 @@ export type ParaQueSigue = {
   puede_decidir?: boolean
   decision?: Decision | null
   decision_at?: string | null
+  /**
+   * Cuándo llegó la decisión a la pizarra (0125). Con el botón, cuando la tocó; por mail, cuando la rutina del correo la
+   * pasó (hasta una hora después del mail, que es `decision_at`). La demora se cuenta desde acá.
+   */
+  decision_llego?: string | null
   decision_pendiente?: boolean
   decision_nota?: string
   /** La última vez que cambió (el servidor lo pone solo en cada cambio). */
@@ -505,9 +510,10 @@ export type QueSigueEnLaTarjeta =
   | { tipo: 'aprobar'; porMail: boolean }
   /**
    * Ivan ya decidió y el publicador lo hace solo, cada 5 minutos. `decidioVos`: lo ve Ivan (puede cambiar su
-   * decisión); los demás ven solo cuándo se hace, o que tarda.
+   * decisión); los demás ven solo cuándo se hace, o que tarda. `porMail`: si la decidió contestando el mail, de dónde
+   * vino («Ivan, por mail (22/12 10:05)», notaDelMail); si no, null.
    */
-  | { tipo: 'publicando'; decision: Decision; demorada: boolean; decidioVos: boolean }
+  | { tipo: 'publicando'; decision: Decision; demorada: boolean; decidioVos: boolean; porMail: string | null }
   /**
    * El plan listo que aprueba quien lo pidió (su nombre de pila, o null si no se sabe). `podesResponder`: quien mira es
    * admin y el servidor lo deja aprobar en su lugar (Ivan, cuando Ana no contesta): los botones quedan a un toque.
@@ -541,7 +547,10 @@ function planDeLaTarjeta(c: ParaQueSigue): { plan: string; loPensaron: string | 
 export function queSigueEnLaTarjeta(c: ParaQueSigue, opciones: { soloTuyos?: boolean; ahora?: Date } = {}): QueSigueEnLaTarjeta | null {
   const { soloTuyos = false, ahora = new Date() } = opciones
   if (c.decision_pendiente && c.decision) {
-    return { tipo: 'publicando', decision: c.decision, demorada: decisionDemorada(c, ahora), decidioVos: !!c.puede_decidir }
+    return {
+      tipo: 'publicando', decision: c.decision, demorada: decisionDemorada(c, ahora), decidioVos: !!c.puede_decidir,
+      porMail: notaDelMail(c) || null,
+    }
   }
   const { plan, quienPauso, loConstruye } = planDeLaTarjeta(c)
   const yaDicho = [plan, c.detalle, c.titulo]
@@ -653,9 +662,25 @@ export function sinNovedadesDesde(actualizado: string | null | undefined, ahora:
   return diaCorto(actualizado, ahora) || null
 }
 
-/** Si la decisión de Ivan lleva más de MINUTOS_DE_DEMORA sin hacerse (el publicador pasa cada 5). Pura. */
-export function decisionDemorada(c: Pick<ParaQueSigue, 'decision' | 'decision_pendiente' | 'decision_at'>, ahora: Date): boolean {
-  const t = Date.parse(c.decision_at ?? '')
+/** La nota que pone la plataforma cuando Ivan decide contestando el mail (escuadron_pizarra.PREFIJO_POR_MAIL). */
+export const PREFIJO_POR_MAIL = 'Ivan, por mail'
+
+/**
+ * Si la decisión pendiente llegó por mail, su nota («Ivan, por mail (22/12 10:05)»): la tarjeta dice de dónde vino
+ * (la revisión del 22/12/2026: quedaba oculta). Si no, ''. Pura.
+ */
+export function notaDelMail(c: Pick<ParaQueSigue, 'decision' | 'decision_pendiente' | 'decision_nota'>): string {
+  const nota = (c.decision_nota ?? '').trim()
+  return c.decision && c.decision_pendiente && nota.startsWith(PREFIJO_POR_MAIL) ? nota : ''
+}
+
+/**
+ * Si la decisión de Ivan lleva más de MINUTOS_DE_DEMORA sin hacerse (el publicador pasa cada 5), contados desde que
+ * llegó a la pizarra: la de un mail tiene la hora del mail, que la rutina del correo pasa hasta una hora después, y
+ * no está demorada apenas llega (la revisión del 22/12/2026). Sin ese dato, desde que Ivan decidió. Pura.
+ */
+export function decisionDemorada(c: Pick<ParaQueSigue, 'decision' | 'decision_pendiente' | 'decision_at' | 'decision_llego'>, ahora: Date): boolean {
+  const t = Date.parse(c.decision_llego || c.decision_at || '')
   return !!c.decision && !!c.decision_pendiente && !Number.isNaN(t) && ahora.getTime() - t > MINUTOS_DE_DEMORA * 60_000
 }
 
