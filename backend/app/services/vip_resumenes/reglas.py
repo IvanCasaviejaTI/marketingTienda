@@ -16,7 +16,8 @@ from app.services.clientes_vip_reglas import SEGMENTOS, clave
 # 2 (etapa 3, 21/12/2026): el perfil de cada cliente en cada mes y el cubo del filtro general.
 # 3 (revisión de la etapa 3, 22/12/2026): el perfil es de los que compraron en los 15 meses (los de la lista) y quien
 # no compró en los 12 tiene igual su canal y su sucursal (de los 15): así los grupos suman el total.
-VERSION = 3
+# 4 (etapa 5, 22/12/2026): los días, el margen por artículo, los estados mes a mes y las oportunidades de cada cliente.
+VERSION = 4
 
 # El tipo de cliente: el grupo con más venta en 12 meses tiene que pasar este peso; si no, «Mixto». (Emilia)
 UMBRAL_TIPO = 0.50
@@ -99,6 +100,62 @@ ACCION_POR_GRUPO = {
 ACCION_POR_CATEGORIA: dict[str, str] = {}
 
 
+# ---------------------------------------------------------------------------
+# La etapa 5 (22/12/2026): días y canal, margen por artículo, oportunidades, ofertas y estados
+# ---------------------------------------------------------------------------
+# Quien pasa lo que falta y dónde se sube (el «Acá va» de cada bloque).
+QUIEN = "Fidelidad"
+# Los tramos del mes (día desde, día hasta; 31 es «hasta fin de mes»).
+TRAMOS = ((1, 5), (6, 10), (11, 15), (16, 20), (21, 25), (26, 31))
+# Un precio por unidad que salta más que esto entre los dos meses: posible cambio de presentación (se marca).
+SALTO_DE_PRECIO = 0.50
+# Los artículos que más sumaron o restaron por precio y por costo.
+TOP_MARGEN = 15
+# Vecinos por perfil de compra: cuántos, y el tamaño de los bloques en que se calcula la distancia.
+VECINOS = 30
+BLOQUE_VECINOS = 256
+# «Compra de menos»: la categoría la compra al menos esta parte de sus parecidos…
+PARTE_PARECIDOS = 0.50
+# …y el cliente no la compró o compró menos que esta parte de la mediana de los parecidos que la compran.
+PARTE_DE_LA_MEDIANA = 0.25
+# El techo: P75 y P90 del gasto mensual de la celda tipo × canal × sucursal (si tiene menos de esto, sube).
+TECHO_MINIMO_CELDA = 30
+TECHO_PERCENTILES = (75, 90)
+# Primera compra en una categoría: ya compraba en al menos estos meses de los 12 anteriores (no es un cliente nuevo).
+MESES_ESTABLECIDO = 6
+# Se vuelve a comprar en los 3 meses siguientes.
+MESES_RETENCION = 3
+# Puentes: mínimo de clientes que entraron con esa subcategoría, lift mínimo y cuántos por categoría.
+PUENTE_MINIMO = 20
+PUENTE_LIFT = 1.3
+TOP_PUENTES = 5
+# «Volver»: la compró en al menos estos meses de T−11..T−3 y nada en T−2..T.
+MESES_PARA_VOLVER = 3
+# La confianza: se prueba hacia atrás desde este mes antes, y una banda con menos de esto usa la tasa del tipo.
+MESES_PRUEBA_ATRAS = 3
+MINIMO_BANDA = 30
+CONFIANZA_ALTA = 0.40
+CONFIANZA_MEDIA = 0.20
+# Estados mes a mes: cuántas matrices mensuales forman P y cuántos meses se prueban hacia atrás.
+MATRICES = 12
+PRUEBA_ESTADOS = 6
+# Oportunidades: se arman para el último mes; quedan el último y los 2 anteriores.
+MESES_OPORTUNIDAD = 3
+
+
+def aca_va(texto: str, falta: str, como: str) -> dict:
+    """Lo que espera un dato: qué falta, quién lo pasa y dónde se sube (la pantalla lo muestra como «Acá va»)."""
+    return {"aca_va": texto, "falta": falta, "quien": QUIEN, "como": como}
+
+
+def huella_de_la_etapa5() -> list:
+    """Los umbrales de la etapa 5 (entran en la huella de todos los meses)."""
+    return [TRAMOS, SALTO_DE_PRECIO, TOP_MARGEN, VECINOS, BLOQUE_VECINOS, PARTE_PARECIDOS, PARTE_DE_LA_MEDIANA,
+            TECHO_MINIMO_CELDA, TECHO_PERCENTILES, MESES_ESTABLECIDO, MESES_RETENCION, PUENTE_MINIMO, PUENTE_LIFT,
+            TOP_PUENTES, MESES_PARA_VOLVER, MESES_PRUEBA_ATRAS, MINIMO_BANDA, CONFIANZA_ALTA, CONFIANZA_MEDIA, MATRICES,
+            PRUEBA_ESTADOS, MESES_OPORTUNIDAD]
+
+
 def grupo_de(clave_categoria: str) -> str:
     """El grupo de una categoría, por su clave (`clientes_vip_reglas.clave`)."""
     if clave_categoria in GRUPO_DE_CATEGORIA:
@@ -136,5 +193,6 @@ def huella_de_reglas() -> str:
              PARECIDO_CODIGO, VENTANA_MESES, MESES_CON_INFORME, RETENCION_CORTES, MAX_MESES_SUBCATEGORIA,
              UMBRAL_ECOMMERCE, QUINTILES, VENTANA_PERFIL,
              sorted(GRUPO_DE_CATEGORIA.items()), [[g, list(p)] for g, p in PALABRAS_GRUPO],
-             sorted(ACCION_POR_GRUPO.items()), sorted(ACCION_POR_CATEGORIA.items()), clave("Prueba Á=b")]
+             sorted(ACCION_POR_GRUPO.items()), sorted(ACCION_POR_CATEGORIA.items()), clave("Prueba Á=b"),
+             huella_de_la_etapa5()]
     return hashlib.sha256(json.dumps(datos, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]

@@ -288,3 +288,115 @@ class VipAccionResultado(Base):
     huella: Mapped[str] = mapped_column(String(32), nullable=False)
     con_riesgo: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     medida_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+# ---------------------------------------------------------------------------
+# La etapa 5 (0125): días y canal, margen por artículo, oportunidades, ofertas, escenarios y estados
+# ---------------------------------------------------------------------------
+
+class VipDiaCanal(Base):
+    """La venta VIP de cada día y canal (0125), sin clientes: el día de la semana de cada canal. La carga la rehace
+    para los meses que trae (como vip_dia)."""
+    __tablename__ = "vip_dia_canal"
+
+    fecha: Mapped[date] = mapped_column(Date, primary_key=True)
+    canal: Mapped[str] = mapped_column(String(20), primary_key=True)  # Tienda Inglesa | E-commerce | Smart | Sin clasificar
+    venta: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    margen: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    tickets: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
+class VipClienteOportunidad(Base):
+    """Lo que se le puede ofrecer a cada cliente en un mes (0125, etapa 5): un gzip en el formato de la etapa 3 (tipo
+    «oportunidad», ver app/services/vip_resumenes/oportunidad.py) con los ids ordenados, las 2 ofertas, la brecha con sus
+    parecidos, el techo estimado y lo que compra de menos. Tiene ids: va en su propia tabla, con seguridad por fila."""
+    __tablename__ = "vip_cliente_oportunidad"
+
+    mes: Mapped[date] = mapped_column(Date, primary_key=True)
+    datos: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)  # siempre gzip
+    huella: Mapped[str] = mapped_column(String(16), nullable=False)
+    version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    corrida_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    clientes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class VipCargaExterna(Base):
+    """Una carga de un dato que no viene en el archivo del mes (0125): el costo por artículo y mes («costos») o el
+    gasto total del cliente contando lo de afuera («billetera», por cliente o por segmento), con su fuente. Va aparte de
+    vip_cargas: el plan, el tablero y la huella leen esa. cargando → lista → (anulada)."""
+    __tablename__ = "vip_cargas_externas"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tipo: Mapped[str] = mapped_column(String(12), nullable=False)       # costos | billetera
+    alcance: Mapped[str] = mapped_column(String(12), nullable=False)    # articulo | cliente | segmento
+    archivo: Mapped[str] = mapped_column(String(255), nullable=False)
+    fuente: Mapped[str] = mapped_column(String(160), nullable=False)
+    meses: Mapped[list] = mapped_column(JSON, nullable=False)           # los meses (costos) o el período (billetera)
+    filas: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    estado: Mapped[str] = mapped_column(String(12), nullable=False, default="cargando")
+    subido_por_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    terminada_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    anulada_por_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    anulada_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    motivo: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
+class VipExternoParte(Base):
+    """Una tanda de una carga externa mientras se sube (0125), en gzip. Se borran al terminar o anular la carga."""
+    __tablename__ = "vip_externo_partes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    carga_id: Mapped[int] = mapped_column(ForeignKey("vip_cargas_externas.id", ondelete="CASCADE"), nullable=False)
+    parte: Mapped[int] = mapped_column(Integer, nullable=False)
+    filas: Mapped[int] = mapped_column(Integer, nullable=False)
+    datos: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+
+class VipCostoMes(Base):
+    """El costo unitario de cada artículo en un mes (0125), de una carga de costos: un gzip de «sku;costo_unitario».
+    Lo lee solo el trabajo aparte. Manda la carga «lista» más nueva de cada mes; quedan las 2 últimas."""
+    __tablename__ = "vip_costo_mes"
+
+    mes: Mapped[date] = mapped_column(Date, primary_key=True)
+    carga_id: Mapped[int] = mapped_column(ForeignKey("vip_cargas_externas.id", ondelete="CASCADE"), primary_key=True)
+    datos: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    filas: Mapped[int] = mapped_column(Integer, nullable=False)
+    bytes: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class VipBilleteraCliente(Base):
+    """El gasto mensual total de un cliente contando lo que gasta afuera (0125), de una fuente externa, por período.
+    Tiene ids: seguridad por fila."""
+    __tablename__ = "vip_billetera_cliente"
+
+    id_cliente: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    periodo: Mapped[date] = mapped_column(Date, primary_key=True)
+    gasto_mensual: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    carga_id: Mapped[int] = mapped_column(ForeignKey("vip_cargas_externas.id", ondelete="CASCADE"), nullable=False)
+
+
+class VipBilleteraSegmento(Base):
+    """El gasto mensual total de un segmento contando lo de afuera (0125), de una fuente externa, por período."""
+    __tablename__ = "vip_billetera_segmento"
+
+    dimension: Mapped[str] = mapped_column(String(20), primary_key=True)  # todos | quintil | tipo | canal | sucursal | estado
+    valor: Mapped[str] = mapped_column(String(120), primary_key=True)
+    periodo: Mapped[date] = mapped_column(Date, primary_key=True)
+    gasto_mensual: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    clientes: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    carga_id: Mapped[int] = mapped_column(ForeignKey("vip_cargas_externas.id", ondelete="CASCADE"), nullable=False)
+
+
+class VipEtapa5Guardada(Base):
+    """Lo que la API de la etapa 5 arma una sola vez (0125): los eventos del Calendario sobre la venta diaria, los
+    escenarios y lo de un grupo del filtro, por versión y clave, hasta que cambian los datos. Igual de confidencial."""
+    __tablename__ = "vip_etapa5_guardada"
+
+    version: Mapped[str] = mapped_column(String(32), primary_key=True)
+    clave: Mapped[str] = mapped_column(String(200), primary_key=True)
+    cuerpo: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)

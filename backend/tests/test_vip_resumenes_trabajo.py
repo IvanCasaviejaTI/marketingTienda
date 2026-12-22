@@ -154,7 +154,7 @@ def test_de_punta_a_punta_y_despues_al_dia(base):
         assert bytes(r["datos"])[:2] == b"\x1f\x8b"
     informe = json.loads(gzip.decompress(_informes(base)["informe:2026-02"][1]))
     assert "1000" not in json.dumps(informe)
-    assert base.compactadas == [["vip_resumen", "vip_cliente_perfil"]]
+    assert base.compactadas == [["vip_resumen", "vip_cliente_perfil", "vip_cliente_oportunidad"]]
     # Etapa 3: el cubo de cada mes (agregado, sin ids, en vip_resumen) y el perfil de cada cliente (con ids, en su
     # propia tabla), en la misma transacción.
     from app.services.vip_resumenes import perfil as pf
@@ -168,6 +168,17 @@ def test_de_punta_a_punta_y_despues_al_dia(base):
                                                                        "WHERE bloque = 'informe'")}
     assert {r["mes"].strftime("%Y-%m"): r["huella"] for r in perfiles} == huellas
     assert list(pf.leer_perfil(bytes(perfiles[-1]["datos"])).ids) == list(range(1000, 1030))
+    # Etapa 5: los estados, los días y el margen de cada mes y las oportunidades del último (agregados, en vip_resumen) y
+    # lo de cada cliente del último mes (con ids, en vip_cliente_oportunidad), en la misma transacción.
+    from app.services.vip_resumenes import oportunidad as op
+
+    assert por["estados"] == 15 and por["dias"] == 15 and por["margen"] == 15 and por["oportunidades"] == 1
+    oport = base.q("SELECT mes, huella, clientes, bytes, datos, version FROM vip_cliente_oportunidad")
+    assert len(oport) == 1 and oport[0]["mes"].strftime("%Y-%m") == "2026-03" and oport[0]["version"] == 4
+    assert oport[0]["huella"] == huellas["2026-03"] and oport[0]["bytes"] == len(oport[0]["datos"])
+    assert list(op.leer(bytes(oport[0]["datos"])).ids) == list(range(1000, 1030))
+    estados = json.loads(gzip.decompress(_informes(base)["estados:2026-03"][1]))
+    assert estados["disponible"] and estados["mes"] == "2026-03"
     # Otra vez sin cambios: no hace nada.
     assert _revisar(base) == "al_dia"
     assert len(base.q("SELECT id FROM vip_resumen_corridas")) == 1
@@ -183,8 +194,11 @@ def test_los_meses_que_ya_no_van_se_borran_con_su_cubo_y_su_perfil(base):
     assert _revisar(base) == "lista"
     perfiles = [r["mes"].strftime("%Y-%m") for r in base.q("SELECT mes FROM vip_cliente_perfil ORDER BY mes")]
     assert perfiles == ["2026-01", "2026-02", "2026-03"]
-    bloques = base.q("SELECT bloque, count(*) AS n FROM vip_resumen WHERE bloque IN ('informe', 'cubo') GROUP BY bloque")
-    assert {r["bloque"]: r["n"] for r in bloques} == {"informe": 3, "cubo": 3}
+    bloques = base.q("SELECT bloque, count(*) AS n FROM vip_resumen WHERE bloque IN ('informe', 'cubo', 'estados', "
+                     "'dias', 'margen') GROUP BY bloque")
+    assert {r["bloque"]: r["n"] for r in bloques} == {"informe": 3, "cubo": 3, "estados": 3, "dias": 3, "margen": 3}
+    # Las oportunidades: las del último mes (quedan las de los últimos 3 meses armados).
+    assert [r["mes"].strftime("%Y-%m") for r in base.q("SELECT mes FROM vip_cliente_oportunidad")] == ["2026-03"]
 
 
 async def _estado(b):

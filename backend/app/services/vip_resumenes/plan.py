@@ -14,7 +14,9 @@ La huella del mes T (`huella_del_mes`) cambia con todo lo que cambia su informe:
 cuentas excluidas, el primer mes con datos (el estado «Nuevo» lo usa) y, para cada mes de T−23 a T, el dueño de
 cada tabla (con su cantidad de partes y la última parte) y todas las cargas, en cualquier estado, que traen ese
 mes. Llega un mes nuevo: cambia solo la suya. Se vuelve a cargar el mes m: cambian m a m+23. Cambia una regla:
-cambian todas.
+cambian todas. Desde la etapa 5, también la carga de costos por artículo que manda en cada mes (vip_costo_mes, la
+«lista» más nueva): subir o anular el costo del mes m cambia m a m+23, como recargar el mes. Sin costos, la huella es la
+de antes.
 """
 from __future__ import annotations
 
@@ -79,9 +81,10 @@ def cargas_por_mes(cargas: list[Carga]) -> dict[int, list[int]]:
 
 
 def huella_del_mes(T: int, dn: dict[str, dict[int, int]], indice: dict, por_mes: dict[int, list[int]],
-                   base: list) -> str:
-    """16 hexadecimales. `base`: [huella de las reglas, excluidos, primer mes]. Es la misma en cualquier proceso
-    (no usa el hash de Python)."""
+                   base: list, costos: dict[int, int] | None = None) -> str:
+    """16 hexadecimales. `base`: [huella de las reglas, excluidos, primer mes]. `costos`: mes → la carga de costos que
+    manda en ese mes (etapa 5). Es la misma en cualquier proceso (no usa el hash de Python)."""
+    costos = costos or {}
     meses = []
     for m in range(T - reglas.VENTANA_MESES + 1, T + 1):
         tablas = []
@@ -90,13 +93,14 @@ def huella_del_mes(T: int, dn: dict[str, dict[int, int]], indice: dict, por_mes:
             tablas.append(None if c is None else [c, *indice[(c, tabla)]])
         c = dn[PM].get(m)
         tablas.append(None if c is None or (c, PRODUCTOS) not in indice else [c, *indice[(c, PRODUCTOS)]])
-        meses.append([m, tablas, por_mes.get(m, [])])
+        meses.append([m, tablas, por_mes.get(m, [])] + ([["costos", costos[m]]] if m in costos else []))
     texto = json.dumps([base, meses], separators=(",", ":"))
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()[:16]
 
 
 def armar_plan(cargas: list[Carga], indice: dict[tuple[int, str], tuple[int, int]], guardadas: dict[int, str],
-               excluidos=(), forzar: bool = False, huella_reglas: str | None = None) -> dict:
+               excluidos=(), forzar: bool = False, huella_reglas: str | None = None,
+               costos: dict[int, int] | None = None) -> dict:
     """Qué hay que rearmar y qué hay que leer para eso.
 
     `guardadas`: mes → huella del informe guardado. Devuelve un dict con:
@@ -120,7 +124,8 @@ def armar_plan(cargas: list[Carga], indice: dict[tuple[int, str], tuple[int, int
     por_mes = cargas_por_mes(cargas)
     desde_informes = ultimo - reglas.MESES_CON_INFORME + 1
     meses = [m for m in con_detalle if m >= desde_informes]
-    huellas = {T: huella_del_mes(T, dn, indice, por_mes, base_huella) for T in meses}
+    costos = {int(m): int(c) for m, c in (costos or {}).items()}
+    huellas = {T: huella_del_mes(T, dn, indice, por_mes, base_huella, costos) for T in meses}
     objetivo = [T for T in meses if forzar or guardadas.get(T) != huellas[T]]
     borrar = sorted(m for m in guardadas if m not in huellas)
     sin_detalle = [m for m in cargados if m not in dn[CMC] and m >= desde_informes]
@@ -148,6 +153,8 @@ def armar_plan(cargas: list[Carga], indice: dict[tuple[int, str], tuple[int, int
         "cortadas": sorted(c.id for c in cargas if c.estado != "lista"
                            and any(base <= mes_abs(m) <= ultimo for m in c.meses)),
         "largas": sorted(c.id for c in listas if len(c.meses) > reglas.MAX_MESES_SUBCATEGORIA),
+        # La carga de costos de cada mes que se lee (etapa 5): el margen de los meses sin la columna en el archivo.
+        "costos": {m: c for m, c in costos.items() if rangos[PM][0] <= m <= rangos[PM][1]},
         "huella": hashlib.sha256(json.dumps(sorted(huellas[T] for T in objetivo)).encode()).hexdigest()[:16],
     })
     return plan
@@ -155,5 +162,11 @@ def armar_plan(cargas: list[Carga], indice: dict[tuple[int, str], tuple[int, int
 
 def para_el_trabajo(plan: dict) -> dict:
     """El plan con las claves en texto (para mandarlo como JSON y para la calidad)."""
-    return {**{k: v for k, v in plan.items() if k not in ("duenos", "fuente", "huellas", "rangos")},
+    return {**{k: v for k, v in plan.items() if k not in ("duenos", "fuente", "huellas", "rangos", "costos")},
             "duenos": {t: {mes_txt(m): c for m, c in sorted(d.items())} for t, d in plan["duenos"].items()}}
+
+
+# La carga de costos que manda en cada mes (etapa 5): la «lista» más nueva (anular la última vuelve a la anterior). La
+# usan el trabajo y la API (la tabla es de la 0125: quien la lee mira antes que exista).
+SQL_COSTOS = ("SELECT c.mes, max(c.carga_id) FROM vip_costo_mes c JOIN vip_cargas_externas e ON e.id = c.carga_id "
+              "WHERE e.estado = 'lista' GROUP BY c.mes")

@@ -13,7 +13,10 @@ importa la configuración, SQLAlchemy ni app.services.clientes_vip: solo numpy, 
 Lee el detalle de a una parte, cada una en su propia sentencia (no frena la compactación de vip_detalle),
 arma los meses que cambiaron y guarda todo en UNA transacción: hasta el commit, la pantalla ve lo anterior
 entero. Desde la etapa 3, también el cubo de cada mes (vip_resumen, «cubo:AAAA-MM») y el perfil de cada cliente
-(vip_cliente_perfil, una fila por mes: con ids, por eso en su propia tabla). Termina con:
+(vip_cliente_perfil, una fila por mes: con ids, por eso en su propia tabla). Desde la etapa 5, los estados mes a mes,
+los días, el margen por artículo y las oportunidades de cada mes («estados:», «dias:», «margen:» y «oportunidades:»,
+agregados) y lo que se le puede ofrecer a cada cliente del último mes (vip_cliente_oportunidad: con ids, en su propia
+tabla; quedan el último mes y los 2 anteriores). Termina con:
   0  bien (la última línea de la salida dice cómo le fue y su pico de memoria);
   1  error;
   97 la base está casi llena (no se escribió nada);
@@ -99,6 +102,56 @@ class FuenteAsyncpg:
 
     def __init__(self, conn):
         self.conn = conn
+        self._tablas: dict[str, bool] = {}
+
+    async def _hay(self, tabla: str) -> bool:
+        """Si la tabla existe (las de la 0125 pueden no estar todavía si la migración corre con el servidor atendiendo)."""
+        if tabla not in self._tablas:
+            self._tablas[tabla] = bool(await self.conn.fetchval("SELECT to_regclass($1) IS NOT NULL", tabla))
+        return self._tablas[tabla]
+
+    # La etapa 5.
+    async def dias(self, desde: date, hasta: date):
+        """(fecha, venta, margen, compras, clientes) de cada día de [desde, hasta)."""
+        filas = await self.conn.fetch("SELECT fecha, venta, margen, tickets, clientes FROM vip_dia WHERE fecha >= $1 "
+                                      "AND fecha < $2 ORDER BY fecha", desde, hasta)
+        return [(f[0], int(f[1]), int(f[2]), int(f[3]), int(f[4])) for f in filas]
+
+    async def dias_canal(self, desde: date, hasta: date):
+        """(fecha, canal, venta, margen, compras) de cada día y canal de [desde, hasta)."""
+        if not await self._hay("vip_dia_canal"):
+            return []
+        filas = await self.conn.fetch("SELECT fecha, canal, venta, margen, tickets FROM vip_dia_canal WHERE fecha >= $1 "
+                                      "AND fecha < $2 ORDER BY fecha, canal", desde, hasta)
+        return [(f[0], f[1], int(f[2]), int(f[3]), int(f[4])) for f in filas]
+
+    async def canal_por_mes(self, meses):
+        """mes → canal → (venta, margen, compras, clientes), de vip_mes_dimension."""
+        filas = await self.conn.fetch("SELECT mes, valor, venta, margen, tickets, clientes FROM vip_mes_dimension "
+                                      "WHERE dimension = 'canal' AND mes = ANY($1::date[])", [_fecha(a) for a in meses])
+        salida: dict[int, dict[str, tuple]] = {}
+        for m, v, ve, mg, tk, cl in filas:
+            salida.setdefault(_abs(m), {})[v] = (int(ve), int(mg), int(tk), int(cl))
+        return salida
+
+    async def margen_por_mes(self, meses):
+        """mes → (venta, margen) del mes, de los totales por categoría (para ver si el margen por artículo suma eso)."""
+        filas = await self.conn.fetch("SELECT mes, sum(venta), sum(margen) FROM vip_mes_dimension WHERE dimension = "
+                                      "'categoria' AND mes = ANY($1::date[]) GROUP BY mes", [_fecha(a) for a in meses])
+        return {_abs(m): (int(v or 0), int(mg or 0)) for m, v, mg in filas}
+
+    async def perfiles(self, meses):
+        """mes → el perfil guardado de ese mes (para los estados de los meses que no se rearman)."""
+        filas = await self.conn.fetch("SELECT mes, datos FROM vip_cliente_perfil WHERE mes = ANY($1::date[])",
+                                      [_fecha(a) for a in meses])
+        return {_abs(m): bytes(d) for m, d in filas}
+
+    async def costos(self, mes: int, carga: int):
+        """El costo por artículo de un mes, de una carga (gzip de «sku;costo_unitario»)."""
+        if not await self._hay("vip_costo_mes"):
+            return None
+        return await self.conn.fetchval("SELECT datos FROM vip_costo_mes WHERE mes = $1 AND carga_id = $2", _fecha(mes),
+                                        carga)
 
     async def partes(self, carga: int, nombre: str):
         filas = await self.conn.fetch("SELECT id, parte, filas FROM vip_detalle WHERE carga_id = $1 AND nombre = $2 "
@@ -141,27 +194,42 @@ async def leer_plan(conn, excluidos, forzar: bool) -> dict:
     indice = {(c, n): (int(p), int(m)) for c, n, p, m in await conn.fetch(
         "SELECT carga_id, nombre, count(*), max(id) FROM vip_detalle GROUP BY carga_id, nombre")}
     guardadas = {_abs(m): h for m, h in await conn.fetch("SELECT mes, huella FROM vip_resumen WHERE bloque = 'informe'")}
-    return pl.armar_plan(cargas, indice, guardadas, excluidos, forzar)
+    costos = {}
+    if await conn.fetchval("SELECT to_regclass('vip_costo_mes') IS NOT NULL"):
+        costos = {_abs(m): int(c) for m, c in await conn.fetch(pl.SQL_COSTOS)}
+    return pl.armar_plan(cargas, indice, guardadas, excluidos, forzar, costos=costos)
 
 
-# Los bloques que van por mes y se rehacen solo en los meses rearmados (el resto se rehace en cada corrida).
-POR_MES = "('informe', 'cubo')"
+# Los bloques que van por mes y se rehacen solo en los meses rearmados (el resto se rehace en cada corrida). Desde la
+# etapa 5, también los estados, los días, el margen y las oportunidades de cada mes.
+BLOQUES_POR_MES = ("informe", "cubo", "estados", "dias", "margen", "oportunidades")
+POR_MES = "(" + ", ".join("'" + b + "'" for b in BLOQUES_POR_MES) + ")"
+
+
+async def _hay_oportunidades(conn) -> bool:
+    return bool(await conn.fetchval("SELECT to_regclass('vip_cliente_oportunidad') IS NOT NULL"))
 
 
 async def borrar_meses(conn, meses: list[date]) -> None:
-    """Lo de esos meses: el informe, el cubo y el perfil de cada cliente (etapa 3)."""
+    """Lo de esos meses: el informe, el cubo, el perfil de cada cliente (etapa 3), los bloques de la etapa 5 y lo que
+    se le puede ofrecer a cada cliente (vip_cliente_oportunidad)."""
     await conn.execute(f"DELETE FROM vip_resumen WHERE bloque IN {POR_MES} AND mes = ANY($1::date[])", meses)
     await conn.execute("DELETE FROM vip_cliente_perfil WHERE mes = ANY($1::date[])", meses)
+    if await _hay_oportunidades(conn):
+        await conn.execute("DELETE FROM vip_cliente_oportunidad WHERE mes = ANY($1::date[])", meses)
 
 
 async def guardar(conn, plan: dict, filas: list, corrida: int | None, base_tope_mb: int, resumen: dict,
-                  med, perfiles: list | None = None) -> None:
+                  med, perfiles: list | None = None, oportunidades: list | None = None) -> None:
     """Todo en una transacción: los informes, los cubos y los perfiles de los meses rearmados, los cortes, el
-    catálogo, el diccionario y la calidad (que se rehacen siempre) y la corrida «lista»."""
+    catálogo, el diccionario y la calidad (que se rehacen siempre), lo de la etapa 5 (los bloques de cada mes y las
+    oportunidades de cada cliente del último mes; quedan las de los últimos reglas.MESES_OPORTUNIDAD meses) y la
+    corrida «lista»."""
     from app.services.vip_resumenes import reglas  # noqa: PLC0415
 
     perfiles = perfiles or []
-    nuevos = sum(len(f[3]) for f in filas) + sum(len(x[1]) for x in perfiles)
+    oportunidades = oportunidades or []
+    nuevos = sum(len(f[3]) for f in filas) + sum(len(x[1]) for x in perfiles) + sum(len(x[1]) for x in oportunidades)
     if base_tope_mb > 0:
         tamano = await conn.fetchval("SELECT pg_database_size(current_database())")
         if tamano + 2 * nuevos > base_tope_mb * 1024 * 1024:
@@ -180,6 +248,15 @@ async def guardar(conn, plan: dict, filas: list, corrida: int | None, base_tope_
                 "INSERT INTO vip_cliente_perfil (mes, datos, huella, version, corrida_id, clientes, bytes, created_at) "
                 "VALUES ($1, $2, $3, $4, $5, $6, $7, now())",
                 [(mes, datos, huella, reglas.VERSION, corrida, n, len(datos)) for mes, datos, huella, n in perfiles])
+        if await _hay_oportunidades(conn):
+            if oportunidades:
+                await conn.executemany(
+                    "INSERT INTO vip_cliente_oportunidad (mes, datos, huella, version, corrida_id, clientes, bytes, "
+                    "created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, now())",
+                    [(mes, datos, huella, reglas.VERSION, corrida, n, len(datos)) for mes, datos, huella, n in oportunidades])
+            if plan.get("ultimo") is not None:
+                await conn.execute("DELETE FROM vip_cliente_oportunidad WHERE mes < $1 OR mes > $2",
+                                   _fecha(plan["ultimo"] - reglas.MESES_OPORTUNIDAD + 1), _fecha(plan["ultimo"]))
         if corrida:
             await conn.execute(
                 "UPDATE vip_resumen_corridas SET estado = 'lista', termino_at = now(), huella = $2, meses = $3::json, "
@@ -219,7 +296,7 @@ async def _hacer(entrada: dict) -> dict:
         r = await calculo.calcular(plan, FuenteAsyncpg(conn), excluidos=excluidos, corrida=corrida or 0,
                                    calculado=ahora, med=med)
         await guardar(conn, plan, r["filas"], corrida, int(entrada.get("base_tope_mb") or 0), r["resumen"], med,
-                      r.get("perfiles"))
+                      r.get("perfiles"), r.get("oportunidades"))
         med.fase("guardado")
         for f in med.fases:
             log.info("vip_resumenes: fase %s, %.2f s de CPU, %s MB", f["fase"], f["cpu_s"], f["rss_mb"])
@@ -229,6 +306,7 @@ async def _hacer(entrada: dict) -> dict:
             log.info("vip_resumenes: al leer: %s", ", ".join(f"{k} {v}" for k, v in avisos.items()))
         return {"resultado": "lista", "meses": r["resumen"]["meses"], "bytes": r["resumen"]["bytes"],
                 "bytes_cubos": r["resumen"].get("bytes_cubos"), "bytes_perfiles": r["resumen"].get("bytes_perfiles"),
+                "bytes_oportunidades": r["resumen"].get("bytes_oportunidades"),
                 "filas": r["resumen"]["filas"], "cpu_s": med.cpu(), "segundos": med.segundos(), "fases": med.fases}
     finally:
         await conn.close()
