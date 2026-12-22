@@ -656,7 +656,8 @@ DESDE_TUS_PEDIDOS = (
     "frase que eso es de la oficina. Sus pedidos, con el plan y cómo van, los ve ahí mismo, en «Tus pedidos»: no le "
     "digas que mire la pizarra ni la biblioteca de la oficina."
 )
-# Lo que dice la pizarra en «Se lo pidieron a …» cuando el pedido no es de una pantalla en particular.
+# La «pantalla» de un pedido que no es de una pantalla en particular (la pizarra la muestra en la línea de la
+# tarjeta, sin el artículo: «Emilia · Oficina del Escuadrón · 21/12»).
 PANTALLA_DE_LA_OFICINA = "La oficina del Escuadrón"
 PANTALLA_DE_TUS_PEDIDOS = "Tus pedidos"
 NO_SE_PUDO_ANOTAR = ("No se pudo anotar en la pizarra (falló la plataforma): decíselo y que lo vuelva a pedir en un "
