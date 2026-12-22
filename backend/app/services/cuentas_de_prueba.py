@@ -9,6 +9,8 @@ cuentas, una por cada manera de ver la plataforma:
 - **Agencia de prueba** (cuenta externa de la agencia "Agencia de prueba"): ve
   solo su tablero y sus tareas, como Publicis.
 - **Local de prueba** (login de sucursal de Redexpres): ve solo "Mi pedido".
+- **Cuenta de pruebas del Escuadrón** (22/12/2026, `CLAVE_ESCUADRON_PRUEBAS`): la misma que se crea en producción
+  para la prueba de la mañana, con los mismos permisos y «Cuenta automática»; con ella se corre «en seco».
 
 Solo existen donde `ENTORNO_DE_PRUEBAS=true`: la copia que levantan los
 agentes cada noche en su nube (con scripts/cuentas_de_prueba.py) o, si algún
@@ -62,6 +64,10 @@ CUENTAS: tuple[Cuenta, ...] = (
     Cuenta("CLAVE_EQUIPO_NOCTURNO", "equipo-nocturno@example.com", "Equipo nocturno", "superadmin"),
     Cuenta("CLAVE_AGENCIA_DE_PRUEBA", "agencia-de-prueba@example.com", "Agencia de prueba", "agencia"),
     Cuenta("CLAVE_LOCAL_DE_PRUEBA", "local-de-prueba@example.com", "Local de prueba", "local"),
+    # La cuenta de pruebas del Escuadrón (22/12/2026): la misma que Ivan crea en producción, con los mismos permisos,
+    # para correr la prueba de la mañana «en seco» contra la copia (skill prueba-de-punta-a-punta).
+    Cuenta("CLAVE_ESCUADRON_PRUEBAS", "escuadron-pruebas@example.com", "Escuadrón · cuenta de pruebas (no asignar)",
+           "pruebas"),
 )
 
 
@@ -84,6 +90,14 @@ def _como_tiene_que_quedar(cuenta: Cuenta, rol_admin: int | None) -> dict:
             role_id=None, permissions=sorted(PERMISOS_DE_EXTERNOS), mundos=[MUNDO_POR_DEFECTO],
             is_superuser=False, es_externo=True, empresa=AGENCIA_DE_PRUEBA,
             calendario_alcance=POR_DEFECTO_EXTERNO,
+        )
+    if cuenta.tipo == "pruebas":
+        # Ni rol ni admin: solo lo que dice salud_plataforma.PERMISOS_DE_LA_CUENTA_DE_PRUEBAS. Los dos mundos (Redexpres
+        # para la cenefa chica) y todo el calendario (solo lo mira).
+        from app.services.salud_plataforma import PERMISOS_DE_LA_CUENTA_DE_PRUEBAS  # noqa: PLC0415
+        return dict(
+            role_id=None, permissions=list(PERMISOS_DE_LA_CUENTA_DE_PRUEBAS), mundos=["tienda_inglesa", "redexpres"],
+            is_superuser=False, es_externo=False, empresa=None, calendario_alcance="todo", clave_fija=True,
         )
     if cuenta.tipo == "local":
         # Los logins de sucursal tienen solo el chat de Don Tino (ver

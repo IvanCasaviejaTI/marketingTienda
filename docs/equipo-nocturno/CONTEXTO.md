@@ -132,6 +132,14 @@ en `.claude/skills/recorrido-humano/criterios.md`.
 - Mejoras inventadas que no le sirven a nadie. Cada propuesta responde a una
   necesidad concreta de alguien que usa la plataforma.
 
+## Cambios recientes que hay que conocer (22/12/2026)
+
+- **El Escuadrón prueba toda la app y sabe qué anda y qué no** (Ivan: «tienen que probar toda la app, como usuarios,
+  como testers, romperla de todas las maneras… y tener la seguridad de qué anda y qué no anda»). El mapa de pruebas
+  (`docs/equipo-nocturno/MAPA_DE_PRUEBAS.md`), la prueba de cada mañana en producción con la cuenta de pruebas del
+  Escuadrón y la IA de verdad, y el panel «Salud de la plataforma» en la oficina (`/escuadron#salud`). Las corridas de
+  cenefas de esa cuenta no cuentan en el informe de producción. Skill `prueba-de-punta-a-punta`.
+
 ## Cambios recientes que hay que conocer (21/12/2026)
 
 - **Planes:** Supabase es lo único gratis. Render (la API, 1 CPU y 2 GB) y

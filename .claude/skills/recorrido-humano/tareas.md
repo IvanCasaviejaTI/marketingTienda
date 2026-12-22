@@ -33,13 +33,18 @@ llegó (o no) a la otra cuenta y cuánto tardó.
 
 ## Por día de la semana (además del ciclo)
 
-| Día | Zona a fondo | Tareas |
+La zona del día es el área del mapa de pruebas de esa noche (la rotación está en el skill
+`prueba-de-punta-a-punta`, *Cada noche: romper un área*; `salud.py area-de-hoy` la dice). Estas son las tareas
+de persona que van con cada una; lo que hay que romper de cada función está en
+`docs/equipo-nocturno/MAPA_DE_PRUEBAS.md`.
+
+| Día | Áreas del mapa | Tareas |
 |---|---|---|
-| Lunes | Calendario | E1, E5, E6, E11 |
-| Martes | Entregas y tablero | A1-A4, E3, E4 |
-| Miércoles | Locales y Redexpres | L1, L2, E7 |
-| Jueves | Materiales, precios, cenefas | E8, E9 |
-| Viernes | Administración, perfil, ayuda, Don Tino | E10, E12, X1, X2 |
+| Lunes | calendario, tareas, tablero (con la agencia), packaging | E1, E3-E6, E11, A1-A4 |
+| Martes | rrss, cenefas, convertidor | E8 |
+| Miércoles | redexpres, finanzas, medios, clientes-vip | L1, L2, E7 |
+| Jueves | precios, listas, productos-ti, competencia | E9 |
+| Viernes | admin, entrada, escuadron, chats, general | E10, E12, X1, X2 |
 
 ## Equipo de promo y marca (cuenta «Equipo nocturno», mundo Tienda Inglesa)
 

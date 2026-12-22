@@ -59,6 +59,7 @@ from app.models.pizarra_escuadron import PizarraEscuadron
 from app.models.proyecto_escuadron import Proyecto, ProyectoEtapa, ProyectoEtapaTarjeta, ProyectoHistorial
 from app.models.perfil_comercial import PerfilComercial
 from app.models.packaging import PackagingSolicitud
+from app.models.salud_plataforma import SaludCorrida, SaludPlataforma
 
 __all__ = [
     "User", "Role", "PlatformConnection", "Platform",
@@ -85,4 +86,5 @@ __all__ = [
     "PackagingSolicitud",
     "Proyecto", "ProyectoEtapa", "ProyectoEtapaTarjeta", "ProyectoHistorial",
     "FichaCadena", "PreferenciaDeAviso",
+    "SaludPlataforma", "SaludCorrida",
 ]

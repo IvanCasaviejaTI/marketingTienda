@@ -25,6 +25,15 @@ juzgar** (ver [criterios.md](criterios.md)).
 3. **Prueba a ciegas** (agente `martina-usuaria`): una usuaria que solo ve
    capturas y toca por coordenadas intenta 2 tareas sin que nadie le diga
    dónde está nada.
+4. **En producción y con la IA de verdad** (skill `prueba-de-punta-a-punta`,
+   desde el 22/12/2026): cada mañana, la cuenta de pruebas del Escuadrón
+   recorre los caminos críticos del mapa de pruebas como una persona y deja
+   qué anda y qué no en el panel «Salud de la plataforma» de la oficina. Las
+   tres capas de arriba son de la copia (la IA simulada): no dicen si algo
+   anda en producción. El barrido de acá contra producción, solo con esa
+   cuenta (`--base https://core-tienda.vercel.app`), nunca con una superadmin.
+   Cada noche, además, se rompe un área distinta del mapa
+   (`docs/equipo-nocturno/MAPA_DE_PRUEBAS.md`) y se anota con `salud.py anotar`.
 
 Conviene correr el barrido **después** de las tareas reales: así las
 pantallas tienen datos y no solo estados vacíos (corré los dos si hay tiempo:

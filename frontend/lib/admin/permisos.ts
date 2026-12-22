@@ -103,6 +103,8 @@ export const SECCIONES: Seccion[] = [
       { nombre: 'Campañas de la competencia (Valentina)', permisos: ['campanas_competencia.leer'] },
       { nombre: 'Precios de la semana (Valentina)', permisos: ['precios_semana.leer'] },
       { nombre: 'Avisar qué está haciendo (cuentas de agente)', permisos: ['escuadron.contar'] },
+      // La cuenta de pruebas del Escuadrón (22/12/2026): anota lo que probó y ve la salud de la plataforma.
+      { nombre: 'Anotar lo que se probó (cuenta de pruebas)', permisos: ['escuadron.probar'] },
     ],
   },
   {

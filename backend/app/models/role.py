@@ -95,6 +95,11 @@ ALL_PERMISSIONS: dict[str, str] = {
     # Lo usan las cuentas de agente (la de Valentina, 0112) para avisar desde
     # la nube qué están haciendo. No viene con ningún rol (SOLO_A_MANO).
     "escuadron.contar":        "Avisar qué está haciendo un integrante del Escuadrón Lechuza (cuentas de agente)",
+    # La cuenta de pruebas del Escuadrón (0125, Ivan 22/12/2026: «tienen que probar toda la app… y tener la
+    # seguridad de qué anda y qué no anda»): anota lo que probó en producción (POST /escuadron/salud/resultados) y
+    # ve el panel «Salud de la plataforma». No viene con ningún rol (SOLO_A_MANO); las corridas de cenefas de
+    # quien lo tiene no cuentan en el informe de producción (services/cenefas/informe.py).
+    "escuadron.probar":        "Anotar lo que se probó de la plataforma (cuenta de pruebas del Escuadrón)",
 
     # Loyalty → Clientes VIP (0091; en el menú y en permisos se agrupa como
     # «Loyalty», Ivan 26/11/2026) — datos confidenciales: no vienen con ningún rol,
@@ -129,7 +134,7 @@ SOLO_A_MANO = frozenset({
     "packaging.pedido.view", "packaging.pedido.create",
     "packaging.tablero.view", "packaging.tablero.manage",
     "campanas_competencia.leer", "precios_semana.leer",
-    "escuadron.contar",
+    "escuadron.contar", "escuadron.probar",
 })
 
 # Lo de Tienda (Ivan, 14/12/2026: «secreto total… nadie puede entrar a la

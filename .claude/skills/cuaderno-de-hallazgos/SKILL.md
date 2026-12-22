@@ -112,6 +112,10 @@ cp $S/recorrido/resumen.md $D/resumen.md
 Máximo ~15 capturas por noche: solo evidencia de hallazgos y el antes/después
 de la mejora. El barrido completo NO se sube (son cientos de imágenes).
 
+Las fallas que ve la prueba de la mañana **en producción** (skill `prueba-de-punta-a-punta`) entran al cuaderno
+**sin capturas** (tienen datos reales y el cuaderno es público): en **Evidencia** va el link al panel,
+`/escuadron#salud`, y la clave de la función del mapa. La captura queda en el Storage privado.
+
 ## Las capturas en el informe a Ivan
 
 El repo es público, así que una imagen subida a la rama del cuaderno se puede

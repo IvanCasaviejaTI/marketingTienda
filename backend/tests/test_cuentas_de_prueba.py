@@ -23,6 +23,7 @@ CLAVES = {
     "CLAVE_EQUIPO_NOCTURNO": "Nocturno-de-prueba-1",
     "CLAVE_AGENCIA_DE_PRUEBA": "Agencia-de-prueba-1",
     "CLAVE_LOCAL_DE_PRUEBA": "Local-de-prueba-1",
+    "CLAVE_ESCUADRON_PRUEBAS": "Pruebas-del-escuadron-1",
 }
 
 
@@ -47,9 +48,11 @@ def test_por_defecto_no_es_el_entorno_de_pruebas():
 
 
 def test_las_claves_salen_de_las_variables():
-    ajustes = SimpleNamespace(CLAVE_EQUIPO_NOCTURNO="a", CLAVE_AGENCIA_DE_PRUEBA="", CLAVE_LOCAL_DE_PRUEBA="c")
+    ajustes = SimpleNamespace(CLAVE_EQUIPO_NOCTURNO="a", CLAVE_AGENCIA_DE_PRUEBA="", CLAVE_LOCAL_DE_PRUEBA="c",
+                              CLAVE_ESCUADRON_PRUEBAS="d")
     assert cp.claves_de(ajustes) == {
         "CLAVE_EQUIPO_NOCTURNO": "a", "CLAVE_AGENCIA_DE_PRUEBA": "", "CLAVE_LOCAL_DE_PRUEBA": "c",
+        "CLAVE_ESCUADRON_PRUEBAS": "d",
     }
 
 
@@ -103,7 +106,7 @@ def test_crea_las_tres_cuentas_como_la_gente_de_verdad():
         from app.models.role import ALL_PERMISSIONS
 
         lineas = await cp.preparar(s, CLAVES)
-        assert [linea.split(":")[1].strip().split(" ")[0] for linea in lineas] == ["creada"] * 3
+        assert [linea.split(":")[1].strip().split(" ")[0] for linea in lineas] == ["creada"] * 4
 
         equipo = await _cuenta(s, "equipo-nocturno@example.com")
         assert equipo.is_superuser and set(equipo.permissions) == set(ALL_PERMISSIONS)
@@ -119,6 +122,14 @@ def test_crea_las_tres_cuentas_como_la_gente_de_verdad():
         local = await _cuenta(s, "local-de-prueba@example.com")
         assert local.mundos == ["redexpres"] and not local.is_superuser
         assert len(await _locales_de(s, local)) == 1
+
+        # La cuenta de pruebas del Escuadrón (22/12/2026): automática, con los permisos justos, sin admin.
+        from app.services.salud_plataforma import PERMISOS_DE_LA_CUENTA_DE_PRUEBAS
+
+        pruebas = await _cuenta(s, "escuadron-pruebas@example.com")
+        assert pruebas.clave_fija and not pruebas.is_superuser and not pruebas.es_externo and pruebas.role_id is None
+        assert pruebas.permissions == list(PERMISOS_DE_LA_CUENTA_DE_PRUEBAS)
+        assert set(pruebas.mundos) == {"tienda_inglesa", "redexpres"}
 
         # Ninguna contraseña en lo que va al log.
         assert not any(c in linea for linea in lineas for c in CLAVES.values())

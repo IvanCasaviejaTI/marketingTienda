@@ -6,6 +6,10 @@ el 24/11/2026: lo marcado como **sospecha** hay que confirmarlo usando la
 pantalla (el recorrido de la noche). Si una pantalla cambia, se actualiza su
 parte acá en el mismo PR.
 
+Lo que hay que **probar** de cada pantalla y función (el camino feliz, los casos borde, cómo romperla, qué crea y
+dónde se puede probar) está en el mapa de pruebas, [MAPA_DE_PRUEBAS.md](../MAPA_DE_PRUEBAS.md), que se genera de
+`backend/app/data/mapa_de_pruebas.json`; qué anda y qué no hoy, en la oficina (`/escuadron#salud`).
+
 | Zona | Archivo | Qué cubre |
 |---|---|---|
 | El hilo de trabajo | [calendario-tareas-entregas.md](calendario-tareas-entregas.md) | Mundos, calendario (mes, lista, equipo), ficha de la acción, tareas = pedidos, plantillas, copiar, Mi agenda, Mis tareas, tablero de entregas y su ficha, campanita, cómo lo ve la agencia. 11 recorridos, con el ciclo completo con la agencia. |
