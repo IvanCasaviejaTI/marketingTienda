@@ -1316,15 +1316,25 @@ El asistente de cenefas y descripciones. Exige `ai.cenefas` en el servidor.
   "Ramiro está leyendo el mailing/la planilla…" (con su cara). Revisión (`ReviewStep`): placa
   por placa con estado, campos Coincide / Distinto / Falta en la placa / Sobra,
   recorte del mailing o tira de la planilla, "Siguiente con problemas",
-  reintentar las que dieron error, "Descargar Excel de correcciones". Las de
-  hoy: un renglón que dice que se borran solas a las 24 horas y la tabla con
+  reintentar las que dieron error, "Descargar Excel de correcciones". Al pie
+  de cada placa, con el lote terminado y solo para quien hizo la validación
+  (o un superadmin): "¿Esta placa está bien?" con "Está bien" / "Está mal" y,
+  si está mal, "¿Qué estaba mal? (opcional)" con "Guardar"; se puede cambiar
+  (22/12/2026, tarjeta #20). La miniatura de una placa marcada lleva una tilde
+  o una cruz en la esquina, y arriba se cuenta "N de M marcadas". Quien solo
+  mira ve "Marcada como «Está mal»: …". Cuando la marca no coincide con
+  Ramiro, o dice qué estaba mal, queda la señal `validacion_corregida` para
+  él (`services/rrss/marcas.py`), que sobrevive al borrado de las 24 horas.
+  Las de hoy: un renglón que dice que se borran solas a las 24 horas y la tabla con
   abrir y borrar, para retomar una si se cerró la pestaña (en el celular la
   tabla se desliza de costado para llegar a "Abrir").
 - **Qué se puede hacer:** `GET /rrss/config`, `POST /rrss/validaciones`
   (fuente + legales, hasta 5 min), `POST /rrss/validaciones/{id}/imagenes` (3
   placas a la vez, con reintentos), `POST /rrss/validaciones/{id}/cerrar`,
   `GET /rrss/validaciones`, `GET /rrss/validaciones/{id}`,
-  `GET /rrss/validaciones/{id}/excel`, `DELETE /rrss/validaciones/{id}`.
+  `GET /rrss/validaciones/{id}/excel`, `DELETE /rrss/validaciones/{id}`,
+  `PUT /rrss/validaciones/{id}/imagenes/{imagen_id}/marca` (`{correcta,
+  que_estaba_mal}`; 403 si no es suya, 400 en una placa con error).
 - **Estados:** sin configuración: "No pude cargar la configuración de la
   pantalla. Recargá la página." (la carga no se dibuja); servidor caído: "El
   servidor no responde…"; error de fuente: "No pude leer el archivo…"; error por

@@ -14,6 +14,7 @@ import { FraseRamiro } from "@/components/rrss/RamiroProgreso";
 import ReviewStep, { type ItemPendiente, type Progreso } from "@/components/rrss/ReviewStep";
 import UploadStep, { esPlanilla, type PlacaLocal } from "@/components/rrss/UploadStep";
 import { conReintentos, esTransitorio, yaNoEsta } from "@/components/rrss/reintentos";
+import { conMarca } from "@/lib/rrss/marca";
 
 const PARALELO = 3; // placas validándose a la vez
 
@@ -319,6 +320,7 @@ export default function ValidacionRrssPage() {
         <ReviewStep
           validacion={validacion} pendientes={pendientes} progreso={progreso}
           onReintentar={progreso ? reintentar : undefined}
+          onMarca={(imagenId, marca) => setValidacion((prev) => (prev ? conMarca(prev, imagenId, marca) : prev))}
         />
       )}
 

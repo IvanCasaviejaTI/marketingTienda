@@ -1066,6 +1066,21 @@
     }
   },
   "rrss": {
+    "marca": {
+      "pregunta": "Is this post right?",
+      "hint": "What you mark helps Ramiro learn. You can change it anytime.",
+      "estaBien": "It's right",
+      "estaMal": "It's wrong",
+      "queEstabaMal": "What was wrong? (optional)",
+      "queEstabaMalEjemplo": "For example: the crossed-out price shouldn't be there",
+      "guardar": "Save",
+      "aprende": "Ramiro will review this to learn from it.",
+      "coincide": "Matches what Ramiro said.",
+      "marcadaBien": "Marked as right",
+      "marcadaMal": "Marked as wrong",
+      "contador": "{{hechas}} of {{total}} marked",
+      "error": "Couldn't save the mark. Try again."
+    },
     "hArchivo": "File",
     "fuente": "Mailing or spreadsheet",
     "fuenteHint": "The mailing PDF ({{mailing}}) or the campaign spreadsheet ({{planilla}})",

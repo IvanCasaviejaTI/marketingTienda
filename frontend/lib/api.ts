@@ -1719,6 +1719,18 @@ export interface RrssImagen {
   error: string | null;
   /** Vista de la placa (data URI). */
   vista: string | null;
+  /** Lo que marcó quien hizo la validación: «Está bien» o «Está mal» (tarjeta #20). null = sin marcar.
+   *  Opcional: un servidor anterior no lo manda. Ver backend/app/services/rrss/marcas.py. */
+  marca?: RrssMarca | null;
+}
+
+/** La marca de la persona en una placa. Si no coincide con lo que dijo Ramiro, o si dice qué estaba
+ *  mal, le queda a Ramiro para aprender (señal validacion_corregida). Se puede cambiar: vale la última. */
+export interface RrssMarca {
+  correcta: boolean;
+  /** Qué estaba mal, si lo dijo (vacío con «Está bien»). */
+  que_estaba_mal: string;
+  cuando: string | null;
 }
 
 export interface RrssAvisoGrupo {
@@ -1809,6 +1821,9 @@ export interface RrssValidacion {
   resumen: RrssResumen | null;
   created_at: string | null;
   usuario: string | null;
+  /** Si quien mira puede marcar las placas: quien la hizo (o un superadmin), con rrss.validate. La misma
+   *  regla que reintentar o borrar. Opcional: un servidor anterior no lo manda. */
+  puede_marcar?: boolean;
   paginas: RrssPagina[];
   imagenes: RrssImagen[];
 }
@@ -1856,6 +1871,10 @@ export const rrssApi = {
   },
   cerrar: (validacionId: number) =>
     api.post<{ resumen: RrssResumen }>(`/rrss/validaciones/${validacionId}/cerrar`),
+  /** «Está bien» o «Está mal» (y qué estaba mal) en una placa. Se puede cambiar: vale la última. */
+  marcar: (validacionId: number, imagenId: number, correcta: boolean, queEstabaMal: string) =>
+    api.put<{ marca: RrssMarca }>(`/rrss/validaciones/${validacionId}/imagenes/${imagenId}/marca`,
+      { correcta, que_estaba_mal: queEstabaMal }),
   listar: () => api.get<RrssValidacionResumen[]>("/rrss/validaciones"),
   obtener: (validacionId: number) => api.get<RrssValidacion>(`/rrss/validaciones/${validacionId}`),
   borrar: (validacionId: number) => api.delete(`/rrss/validaciones/${validacionId}`),

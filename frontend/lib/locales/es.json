@@ -1153,6 +1153,21 @@
     }
   },
   "rrss": {
+    "marca": {
+      "pregunta": "¿Esta placa está bien?",
+      "hint": "Lo que marques le sirve a Ramiro para aprender. Lo podés cambiar cuando quieras.",
+      "estaBien": "Está bien",
+      "estaMal": "Está mal",
+      "queEstabaMal": "¿Qué estaba mal? (opcional)",
+      "queEstabaMalEjemplo": "Por ejemplo: el precio tachado no va",
+      "guardar": "Guardar",
+      "aprende": "Ramiro lo va a revisar para aprender de esto.",
+      "coincide": "Coincide con lo que dijo Ramiro.",
+      "marcadaBien": "Marcada como «Está bien»",
+      "marcadaMal": "Marcada como «Está mal»",
+      "contador": "{{hechas}} de {{total}} marcadas",
+      "error": "No se pudo guardar la marca. Probá de nuevo."
+    },
     "hArchivo": "Archivo",
     "fuente": "Mailing o planilla",
     "fuenteHint": "El PDF del mailing ({{mailing}}) o la planilla de la campaña ({{planilla}})",
