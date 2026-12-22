@@ -26,6 +26,17 @@ def test_el_mail_lleva_el_logo_arriba(monkeypatch):
     assert c.LOGO_URL.startswith("https://") and c.LOGO_URL.endswith("/escuadron/logo-mail.png")
 
 
+def test_el_logo_va_sin_franja_de_color(monkeypatch):
+    # Ivan, 22/12/2026: «¿podrías no ponerle ese fondo marronasi?». El logo va solo, centrado, sobre el fondo
+    # del mail: sin background ni bgcolor (en Outlook era una caja marrón) y en una tabla para Outlook viejo.
+    c = _modulo(monkeypatch)
+    arriba = c._encabezado().lower()
+    assert "background" not in arriba and "bgcolor" not in arriba
+    assert "#2b1a10" not in c.a_html("Hola")
+    assert arriba.startswith("<table") and 'align="center"' in arriba
+    assert 'alt="escuadrón lechuza"' in arriba
+
+
 def test_sin_logo_si_se_apaga(monkeypatch):
     c = _modulo(monkeypatch, logo="")
     assert "<img" not in c.a_html("Hola")
