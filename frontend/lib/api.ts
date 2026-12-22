@@ -2543,7 +2543,7 @@ export const relacionadosApi = {
   // «Buscar pares de una lista de SKUs» (09/12/2026; lib/precios/pares.ts):
   // los productos de Tienda de los SKU pegados y, de a UNO por pedido, sus
   // pares a una lista relacionada (lo que ya se sabe se copia; lo demás se
-  // busca en vivo en las cadenas, sin Doña Tina: dos o tres minutos; el
+  // busca en vivo en las cadenas, sin Valentina: dos o tres minutos; el
   // servidor corta a los 240 s, pares_de_skus.TOPE_PEDIDO_SEG).
   paresProductos: (skus: string[]) =>
     api.post<{ items: ProductoTi[]; no_estan: string[] }>("/relacionados/pares/productos", { skus }, { timeout: 90_000 }),

@@ -17,7 +17,7 @@ así que nunca se busca más de uno a la vez por pedido. Por cada SKU:
    otra de sus relacionadas. Se copian: es al instante.
 2. Si no se sabe nada, se buscan en vivo los gemelos en todas las cadenas con
    la MISMA búsqueda de «Buscar gemelos» (relacionados.buscar_gemelos) y SIN
-   Doña Tina (Ivan la tiene en pausa por el costo).
+   Valentina (Ivan la tiene en pausa por el costo).
 3. De lo que trae, por cadena (`elegir`): confirmado solo lo seguro
    (`es_seguro`); lo dudoso, el mejor candidato «para revisar» (`es_dudoso`,
    con los umbrales de la corrida masiva); lo demás, nada. Sin ningún par, el
@@ -51,11 +51,11 @@ TOPE_SKUS = 500   # SKUs que se pegan de una vez (la pantalla los manda de a uno
 # contestaron las cadenas queda un rato en memoria.
 TOPE_PEDIDO_SEG = 240
 
-# Confirmado sin Doña Tina: desde acá, como «Relacionar con Tienda» sin ella
+# Confirmado sin Valentina: desde acá, como «Relacionar con Tienda» sin ella
 # (relacionados.SUGERIDO_SIN_IA).
 CONFIRMADO_DESDE = rel_svc.SUGERIDO_SIN_IA
 # «Para revisar»: los mismos umbrales de la corrida masiva para mandarle un
-# candidato a Doña Tina (scripts/cruce_masivo.py; la prueba controla que sean
+# candidato a Valentina (scripts/cruce_masivo.py; la prueba controla que sean
 # iguales). Con 70 o más y el nombre parecido, o con el mismo código aunque
 # el tamaño o la marca bajen el puntaje (el código dice que puede ser).
 DUDOSO_DESDE = 70
@@ -63,7 +63,7 @@ DUDOSO_CON_CODIGO_DESDE = 45
 NOMBRE_MINIMO = 60
 
 # Cómo quedó un par en otra lista, si está confirmado (fichas.RANGO, 2 o
-# más): por el código, por Doña Tina, por la huella de la foto o por la
+# más): por el código, por Valentina, por la huella de la foto o por la
 # ficha. «a_mano» no alcanza solo: un parecido de «Mi surtido» entra así y no
 # es el mismo producto (si lo eligió una persona, igual está en la ficha).
 CONFIRMADOS_EN_LISTA = frozenset({"codigo", "ia", "foto", "ficha"})
@@ -108,7 +108,7 @@ def es_seguro(c: dict, ti_nombre: str) -> bool:
 
 def es_dudoso(c: dict) -> bool:
     """Si vale la pena que una persona lo mire («para revisar»): los
-    candidatos que la corrida masiva le manda a Doña Tina
+    candidatos que la corrida masiva le manda a Valentina
     (cruce_masivo.clasificar), menos uno que acá no filtra nadie antes de la
     persona (probado con las cadenas en vivo el 09/12/2026): sin el mismo
     código, el que no dice la marca de Tienda («BOTICA Yerba Mate Clásica»
@@ -141,7 +141,7 @@ def publicacion(c: dict, como: str) -> dict:
 
 def elegir(candidatos: list[dict], ti_nombre: str, *, codigo_unico: bool = True) -> list[dict]:
     """De los candidatos de «Buscar gemelos» (relacionados.buscar_gemelos, sin
-    Doña Tina), uno por cadena: el que dice la ficha; si no, el más seguro
+    Valentina), uno por cadena: el que dice la ficha; si no, el más seguro
     (confirmado, «codigo»); si no, el mejor de los dudosos («revisar»); si no
     hay, ninguno. Si el código de barras de Tienda lo comparten dos productos
     de Tienda (`codigo_unico` falso), el código no confirma nada."""

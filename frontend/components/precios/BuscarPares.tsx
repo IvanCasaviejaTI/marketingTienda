@@ -4,7 +4,7 @@
 // el buscador de productos de Tienda), se ven con su foto, nombre y precio
 // (los que no están en el catálogo, marcados) y «Buscar pares» arma una lista
 // relacionada con sus pares en las otras cadenas. Lo que ya se sabe se copia
-// al instante; lo demás se busca en vivo, sin Doña Tina. De a UN SKU por
+// al instante; lo demás se busca en vivo, sin Valentina. De a UN SKU por
 // pedido, con el avance, Cancelar y Retomar; al final, el resumen y el botón
 // para abrir la lista. La cuenta: lib/precios/pares.ts; el servidor:
 // backend/app/services/pares_de_skus.py.
