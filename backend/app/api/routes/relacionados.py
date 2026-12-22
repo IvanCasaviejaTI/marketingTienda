@@ -626,8 +626,10 @@ async def buscar_pares(
     pedido es su propia transacción: si uno falla, lo de antes queda."""
     from app.services.scraper.live_search import _CADENAS_DEFAULT
 
-    reloj = asyncio.get_running_loop().time
-    limite = reloj() + pares.TOPE_PEDIDO_SEG   # el pedido entero, con su tope
+    # El reloj de la tanda: mientras busca una persona, la tanda está a un lado y no corre.
+    reloj = rel_svc.reloj_de_tanda
+    inicio = reloj()
+    limite = inicio + pares.TOPE_PEDIDO_SEG   # el pedido entero, con su tope de respaldo
     cat = await _catalogo()
     lista = await _lista_de_pares(db, current_user.id, payload)
     sku = productos_ti.normalizar_sku(payload.sku)
@@ -655,12 +657,18 @@ async def buscar_pares(
         await db.commit()
         try:
             try:
-                # Como tanda: con sus turnos (live_search.TANDA_A_LA_VEZ), sin sacárselos a las personas.
-                with rel_svc.como_tanda():
-                    resultado = await asyncio.wait_for(rel_svc.buscar_gemelos(
+                # Como tanda: con sus turnos (live_search.TANDA_A_LA_VEZ), sin sacárselos a las
+                # personas, y con su tiempo: lo que no empezó a tiempo queda como «no contestó».
+                with rel_svc.como_tanda(segundos=inicio + pares.TOPE_BUSQUEDA_SEG - reloj()):
+                    tarea = asyncio.ensure_future(rel_svc.buscar_gemelos(
                         p, list(_CADENAS_DEFAULT), usar_ia=False, cat=cat,
                         ficha=[{"grupo": f.grupo, "codigo": f.codigo, "como": f.como} for f in ficha],
-                    ), timeout=max(1.0, limite - reloj()))
+                    ))
+                try:
+                    resultado = await rel_svc.a_tiempo(tarea, limite, reloj)
+                finally:
+                    if not tarea.done():
+                        tarea.cancel()
             except asyncio.TimeoutError:
                 logger.warning("relacionados: los pares de %s tardaron más de %s s", p.sku, pares.TOPE_PEDIDO_SEG)
                 raise HTTPException(status_code=504,

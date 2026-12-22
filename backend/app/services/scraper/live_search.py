@@ -188,37 +188,85 @@ BUSQUEDAS_A_LA_VEZ = 4
 HILOS_LIVIANA = 5
 # «Buscar pares de una lista de SKUs» (09/12/2026) busca producto tras producto
 # durante horas: de los BUSQUEDAS_A_LA_VEZ turnos, una tanda así usa como mucho
-# TANDA_A_LA_VEZ, y las personas (Buscar precios, «Buscar gemelos» a mano)
-# nunca esperan detrás de ella (ver _Turnos).
+# TANDA_A_LA_VEZ, y cuando busca una persona (Buscar precios, «Buscar gemelos»
+# a mano) se corre a un lado (ver _Turnos).
 TANDA_A_LA_VEZ = 2
+# Entre una búsqueda de una persona y la siguiente hay un hueco de milisegundos
+# (una suelta su turno y la próxima todavía no lo pidió): si la tanda se mete
+# ahí, la persona busca con la mitad de los turnos. Medido el 09/12/2026: un
+# «Buscar gemelos» que solo tardaba 45 s, con una tanda andando tardó 125 s.
+# Por eso la tanda espera este rato después de la última búsqueda de una persona.
+GRACIA_PERSONAS = 2.0
 
 
 class _Turnos:
-    """Los BUSQUEDAS_A_LA_VEZ turnos de todo el proceso, con lugar para las
-    personas: una tanda (`tanda`) tiene como mucho TANDA_A_LA_VEZ a la vez y,
-    si una persona está esperando turno, la tanda no toma el que se libera.
-    Así una persona espera como mucho a que termine una búsqueda que ya estaba
-    andando, nunca a la cola de la tanda."""
+    """Los BUSQUEDAS_A_LA_VEZ turnos de todo el proceso, con las personas
+    primero. Una tanda (`tanda`) tiene como mucho TANDA_A_LA_VEZ a la vez y,
+    mientras una persona busca (y `gracia` segundos después), se corre a un
+    lado: no empieza búsquedas nuevas y las que andaban terminan. Así una
+    persona espera como mucho a que terminen las que ya andaban, nunca a la
+    cola de la tanda, y enseguida tiene todos los turnos. `parada()`: cuánto
+    estuvo la tanda a un lado, para que su reloj no corra mientras tanto
+    (relacionados.reloj_de_tanda)."""
 
-    def __init__(self, total: int, de_tanda: int):
-        self.total, self.de_tanda = total, de_tanda
+    def __init__(self, total: int, de_tanda: int, gracia: float = GRACIA_PERSONAS):
+        self.total, self.de_tanda, self.gracia = total, de_tanda, gracia
         self._cond = threading.Condition()
         self.en_uso = 0            # turnos tomados (de todos)
         self.en_uso_tanda = 0      # de esos, los de una tanda
+        self.personas = 0          # búsquedas de personas, con turno o esperándolo
         self.personas_esperando = 0
+        self._hasta = 0.0          # la tanda sigue a un lado hasta acá (la gracia)
+        self._parada = 0.0         # segundos a un lado, sin contar la vez de ahora
+        self._parada_desde: float | None = None
+
+    def _a_un_lado(self, ahora: float) -> bool:
+        """Si la tanda está a un lado; si ya no, cierra la vez que terminó."""
+        if self.personas or ahora < self._hasta:
+            return True
+        if self._parada_desde is not None:
+            self._parada += self._hasta - self._parada_desde
+            self._parada_desde = None
+        return False
+
+    def parada(self) -> float:
+        with self._cond:
+            ahora = time.monotonic()
+            self._a_un_lado(ahora)
+            return self._parada + (ahora - self._parada_desde if self._parada_desde is not None else 0.0)
+
+    def _sale_una_persona(self) -> None:
+        self.personas -= 1
+        if not self.personas:
+            self._hasta = time.monotonic() + self.gracia
 
     def tomar(self, tanda: bool = False) -> None:
         with self._cond:
             if tanda:
-                while (self.en_uso >= self.total or self.en_uso_tanda >= self.de_tanda
-                       or self.personas_esperando):
-                    self._cond.wait()
+                while True:
+                    ahora = time.monotonic()
+                    if self._a_un_lado(ahora):
+                        # Hasta que salga la última persona, o hasta que pase la gracia.
+                        self._cond.wait(None if self.personas else self._hasta - ahora)
+                    elif self.en_uso >= self.total or self.en_uso_tanda >= self.de_tanda:
+                        self._cond.wait()
+                    else:
+                        break
                 self.en_uso_tanda += 1
             else:
+                ahora = time.monotonic()
+                self._a_un_lado(ahora)
+                if self._parada_desde is None:
+                    self._parada_desde = ahora
+                self.personas += 1
                 self.personas_esperando += 1
                 try:
                     while self.en_uso >= self.total:
                         self._cond.wait()
+                except BaseException:
+                    self._sale_una_persona()
+                    self._cond.notify_all()   # la tanda que esperaba a esta persona sigue
+                    raise
                 finally:
                     self.personas_esperando -= 1
             self.en_uso += 1
@@ -228,6 +276,8 @@ class _Turnos:
             self.en_uso -= 1
             if tanda:
                 self.en_uso_tanda -= 1
+            else:
+                self._sale_una_persona()
             self._cond.notify_all()
 
 

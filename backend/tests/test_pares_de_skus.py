@@ -527,17 +527,18 @@ def test_un_pedido_tiene_tope(cadenas_de_mentira, monkeypatch):
 
 # ── La tanda no les saca los turnos a las personas ───────────────────────────
 
-def test_la_tanda_usa_dos_turnos_y_las_personas_no_esperan_detras(monkeypatch):
+def test_la_tanda_usa_dos_turnos_y_se_corre_cuando_busca_una_persona(monkeypatch):
     """De los 4 turnos de búsqueda del servidor, una tanda de «Buscar pares»
-    usa como mucho 2; las personas entran enseguida en los otros y, si están
-    todos ocupados, el próximo que se libera es de la persona, no de la
-    tanda que espera."""
+    usa como mucho 2. Cuando busca una persona, entra enseguida en los otros,
+    el próximo que se libera es de ella y la tanda no empieza nada nuevo hasta
+    un rato después de que la persona termina (la gracia): así la persona
+    tiene los cuatro. Mientras tanto el reloj de la tanda está parado."""
     import threading
     import time
 
     from app.services.scraper import live_search as ls
 
-    turnos = ls._Turnos(ls.BUSQUEDAS_A_LA_VEZ, ls.TANDA_A_LA_VEZ)
+    turnos = ls._Turnos(ls.BUSQUEDAS_A_LA_VEZ, ls.TANDA_A_LA_VEZ, gracia=0.3)
     monkeypatch.setattr(ls, "_turnos", turnos)
     assert (ls.BUSQUEDAS_A_LA_VEZ, ls.TANDA_A_LA_VEZ) == (4, 2)
     adentro, lock = [], threading.Lock()
@@ -555,7 +556,7 @@ def test_la_tanda_usa_dos_turnos_y_las_personas_no_esperan_detras(monkeypatch):
         return h, soltar
 
     def esperar(condicion):
-        hasta = time.monotonic() + 2
+        hasta = time.monotonic() + 3
         while not condicion() and time.monotonic() < hasta:
             time.sleep(0.01)
         assert condicion()
@@ -563,21 +564,36 @@ def test_la_tanda_usa_dos_turnos_y_las_personas_no_esperan_detras(monkeypatch):
     hilos = [lanzar(f"tanda{n}", True) for n in range(4)]
     esperar(lambda: len(adentro) == 2)
     time.sleep(0.1)
-    assert len(adentro) == 2 and turnos.en_uso_tanda == 2       # las otras dos de la tanda esperan
+    assert len(adentro) == 2 and turnos.en_uso_tanda == 2        # las otras dos de la tanda esperan
+    assert turnos.parada() == 0
     hilos += [lanzar(f"persona{n}", False) for n in range(2)]
-    esperar(lambda: len(adentro) == 4)                           # las personas entran enseguida
+    esperar(lambda: len(adentro) == 4)                            # las personas entran enseguida
     assert sorted(q for q, _ in adentro[2:]) == ["persona0", "persona1"]
     hilos.append(lanzar("persona2", False))
-    esperar(lambda: turnos.personas_esperando == 1)              # los 4 ocupados: espera
-    adentro[0][1].set()                                          # termina una de la tanda...
+    esperar(lambda: turnos.personas_esperando == 1)               # los 4 ocupados: espera
+    adentro[0][1].set()                                           # termina una de la tanda...
     esperar(lambda: len(adentro) == 5)
-    assert adentro[4][0] == "persona2"                           # ...y el turno es de la persona
+    assert adentro[4][0] == "persona2"                            # ...y el turno es de la persona
+    adentro[1][1].set()                                           # termina la otra: queda un turno libre,
+    esperar(lambda: turnos.en_uso_tanda == 0)
+    time.sleep(0.1)
+    assert len(adentro) == 5                                      # pero la tanda no empieza nada
+    for _, soltar in adentro[2:]:                                 # terminan las personas
+        soltar.set()
+    esperar(lambda: turnos.personas == 0)
+    assert turnos.parada() > 0.1                                  # el reloj de la tanda estuvo parado
+    time.sleep(0.05)
+    assert len(adentro) == 5                                      # todavía la gracia
+    esperar(lambda: len(adentro) == 7)                            # y después la tanda sigue
+    assert {q for q, _ in adentro[5:]} == {"tanda2", "tanda3"}
+    parada = turnos.parada()
+    time.sleep(0.1)
+    assert turnos.parada() == parada                              # su reloj vuelve a correr
     for _, soltar in hilos:
         soltar.set()
     for h, _ in hilos:
         h.join(5)
-    assert (turnos.en_uso, turnos.en_uso_tanda, turnos.personas_esperando) == (0, 0, 0)
-    assert len(adentro) == 7
+    assert (turnos.en_uso, turnos.en_uso_tanda, turnos.personas, turnos.personas_esperando) == (0, 0, 0, 0)
 
 
 def test_gemelos_de_la_tanda_de_a_dos_y_la_persona_no_espera(monkeypatch):
@@ -621,6 +637,54 @@ def test_gemelos_de_la_tanda_de_a_dos_y_la_persona_no_espera(monkeypatch):
     # Windows (el reloj salta de a ~15 ms) fallaba a veces por milésimas.
     assert persona < tanda / 2     # no esperó a que terminara la tanda
 
+
+def test_la_tanda_con_tiempo_guarda_lo_que_contesto(monkeypatch):
+    """Con tiempo (como_tanda(segundos)), la búsqueda que no empezó a tiempo
+    no empieza y su cadena queda como «no contestó»; vuelve lo que sí
+    contestó, en vez de cortar todo el pedido (el 504 de un producto con
+    «refresco», 09/12/2026)."""
+    import time
+
+    cat = _catalogo()
+    empezadas = []
+
+    async def buscar(termino, cadena):
+        empezadas.append((termino, cadena))
+        await asyncio.sleep(0.3)
+        return []
+
+    monkeypatch.setattr(r, "buscar_en_una", buscar)
+    cadenas = ["Ta-Ta", "ElDorado", "GDU", "FarmaShop", "Mosca", "DIMM", "Fama", "AMV"]
+
+    async def gemelos(segundos):
+        with r.como_tanda(segundos=segundos):
+            return await r.buscar_gemelos(cat.por_sku["306915"], cadenas, usar_ia=False, cat=cat)
+
+    completa = asyncio.run(gemelos(None))
+    todas = len(empezadas)
+    assert completa["sin_tiempo"] == [] and todas > 8
+    empezadas.clear()
+    t0 = time.monotonic()
+    res = asyncio.run(gemelos(0.45))
+    assert time.monotonic() - t0 < 2.0
+    # De a dos: dos al empezar y dos a los 0,3 s; a los 0,6 s ya no hay tiempo.
+    assert len(empezadas) == 4
+    assert res["sin_tiempo"] and set(res["sin_tiempo"]) | set(res["sin_encontrar"]) == set(cadenas)
+    assert not set(res["sin_tiempo"]) & set(res["sin_encontrar"])
+
+    # Mientras una persona busca (un turno durante 1 s), el reloj de la tanda
+    # se para: con el mismo tiempo empieza bastante más que esas 4.
+    import threading
+
+    from app.services.scraper import live_search as ls
+
+    monkeypatch.setattr(ls, "_turnos", ls._Turnos(ls.BUSQUEDAS_A_LA_VEZ, ls.TANDA_A_LA_VEZ, gracia=0.1))
+    persona = threading.Thread(target=ls._con_turno, args=(threading.Event().wait, (1.0,)))
+    persona.start()
+    empezadas.clear()
+    res = asyncio.run(gemelos(0.45))
+    persona.join(5)
+    assert len(empezadas) >= 8
 
 def test_la_foto_de_la_pagina_primero_en_la_cabeza():
     """La foto de una página se lee en un hilo y el og:image se busca primero

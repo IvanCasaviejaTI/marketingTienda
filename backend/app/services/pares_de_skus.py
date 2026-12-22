@@ -41,15 +41,24 @@ from app.services import fichas, productos_ti
 from app.services import relacionados as rel_svc
 
 TOPE_SKUS = 500   # SKUs que se pegan de una vez (la pantalla los manda de a uno)
-# Tope de cada pedido. La tanda busca con 2 de los 4 turnos de búsqueda del
-# servidor (live_search.TANDA_A_LA_VEZ, para no sacárselos a las personas):
-# un producto con tres frases son unas 60 búsquedas, y medido el 09/12/2026
-# tardaba de 62 a 105 s con 4 turnos, así que con 2, el doble. Un tope corto
-# corta y lo cortado sigue andando y ocupando los turnos del siguiente (con
-# 55 s, de 7 a 26 hilos en cinco seguidos). Si igual se pasa, corta (504) sin
-# guardar nada y la pantalla lo vuelve a probar una vez: lo que ya
-# contestaron las cadenas queda un rato en memoria.
-TOPE_PEDIDO_SEG = 240
+# El tiempo de cada pedido. La tanda busca con 2 de los 4 turnos de búsqueda
+# del servidor (live_search.TANDA_A_LA_VEZ, para no sacárselos a las
+# personas): un producto con tres frases son unas 60 búsquedas, y medido el
+# 09/12/2026 tardaba de 73 a 182 s (de 62 a 105 s con 4 turnos). Uno con
+# frases muy generales («refresco»: cientos de resultados, páginas y páginas
+# en FarmaShop y Botiga), con una persona buscando a la vez, se pasaba de
+# 240 s y se cortaba entero (504), sin guardar nada. Ahora la búsqueda en una
+# cadena que no empezó a los TOPE_BUSQUEDA_SEG no empieza y esa cadena queda
+# como «no contestó» (relacionados.como_tanda): se guarda lo que sí contestó
+# y la pantalla lo cuenta. TOPE_PEDIDO_SEG es el respaldo del pedido entero:
+# lo que empezó a tiempo tiene sus 40 s (relacionados.TOPE_SEGUNDOS), después
+# vienen las fotos y guardar. Los dos, en el reloj de la tanda: mientras
+# busca una persona la tanda está a un lado y su tiempo no corre
+# (relacionados.reloj_de_tanda). Un tope corto corta y lo cortado sigue
+# andando y ocupando los turnos del siguiente (con 55 s, de 7 a 26 hilos en
+# cinco seguidos).
+TOPE_BUSQUEDA_SEG = 200
+TOPE_PEDIDO_SEG = 300
 
 # Confirmado sin Valentina: desde acá, como «Relacionar con Tienda» sin ella
 # (relacionados.SUGERIDO_SIN_IA).
