@@ -120,6 +120,16 @@ export const LUGAR_DE_DON_TINO = 'bottom-[calc(5.75rem+env(safe-area-inset-botto
 export const LUGAR_DEL_AYUDANTE = LUGAR_DE_DON_TINO
 
 /**
+ * Las capas: el botón flotante del ayudante va arriba de la página, y una
+ * ventana (un diálogo con su fondo oscuro) va arriba del ayudante. La prueba
+ * de Clientes VIP (22/12/2026) encontró a Valentina, a 390 px, tapando el
+ * final de «Al registrar, la lista queda guardada…» en la ventana de
+ * registrar una acción y el texto del final de la ficha de un cliente.
+ */
+export const CAPA_DEL_AYUDANTE = 'z-[60]'
+export const CAPA_DE_UNA_VENTANA = 'z-[70]'
+
+/**
  * Lo que deja libre abajo la pantalla (el <main> del layout del dashboard)
  * cuando hay un botón flotante: así lo último de la página se puede correr
  * hasta arriba de él.

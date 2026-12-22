@@ -5,16 +5,23 @@
 // advirtió Valentina: con un control chico, solo se ve un efecto grande). Si la lista cambió desde que esta persona la
 // bajó, lo dice. Al registrar, el servidor rearma la lista con los mismos parámetros que «Bajar lista» (el navegador
 // nunca manda ids) y la deja guardada; el camino que propone es bajar la lista de la acción.
+//
+// Lo que encontró la prueba (22/12/2026): una acción vieja se arma con el mes de antes de su inicio (lo dice), no se
+// registra si la lista es de después del inicio o si un lado queda con menos de 30 (el botón se apaga y dice por qué),
+// avisa si los lados quedan desparejos, si ya hay otra acción a este grupo con los mismos meses (por si es la misma) y,
+// si el grupo ya tuvo otra, que esta lleva un sorteo nuevo. La ventana va arriba del botón de Valentina.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckCircle2, Download, Loader2, TriangleAlert, X } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
-import { aParametros, type Filtro, type Traducir } from "@/lib/clientes-vip/filtro";
+import { CAPA_DE_UNA_VENTANA } from "@/lib/chat/conversacion";
+import { aParametros, mesEn, type Filtro, type Traducir } from "@/lib/clientes-vip/filtro";
 import {
-  avisoDeLaPrevia, faltaEnLaAccion, fechaCorta, ventanasDeAccion, type CanalDeAccion, type PreviaDeAccion,
+  avisoDeLaPrevia, avisosDeLaPrevia, bloqueoDeLaPrevia, faltaEnLaAccion, pesos, tipoDeGrupo, ventanasDeAccion,
+  type CanalDeAccion, type PreviaDeAccion,
 } from "@/lib/clientes-vip/acciones";
-import { numero, plata } from "@/lib/clientes-vip/tipos";
+import { numero } from "@/lib/clientes-vip/tipos";
 import { CamposDeLaAccion, CuandoSeMide, bajarListaDeAccion } from "./Acciones";
 
 const NOTA = "text-slate-500 dark:text-slate-400";
@@ -41,8 +48,9 @@ export default function RegistrarAccion({ grupo, onCerrar, onRegistrada }: {
   const [bajando, setBajando] = useState(false);
   const falta = faltaEnLaAccion(x);
   const v = ventanasDeAccion(x.desde, x.hasta);
-  // La previa depende de cuántos meses mide la acción: se pide de nuevo solo si cambia eso.
-  const pedido = `${grupo.clave}|${grupo.mes}|${v ? v.despues.length : 2}`;
+  // La previa depende del mes de inicio (la lista se arma con el de antes si la pantalla está en uno posterior) y de
+  // los meses con que se mide: se pide de nuevo solo si cambia eso.
+  const pedido = `${grupo.clave}|${grupo.mes}|${v ? `${v.despues[0]}|${v.cierre}` : "-"}`;
 
   useEffect(() => {
     let vigente = true;
@@ -94,12 +102,24 @@ export default function RegistrarAccion({ grupo, onCerrar, onRegistrada }: {
 
   const p = previa?.pedido === pedido ? previa : null;
   const aviso = p?.datos ? avisoDeLaPrevia(t, p.datos) : null;
-  const minimo = p?.datos?.venta && !p.datos.venta.muy_chico && !p.datos.venta.chico && p.datos.venta.minimo_pct !== null
-    ? t("clientesVip.acciones.registrar.minimo", { minimo: plata(p.datos.venta.minimo), pct: numero(p.datos.venta.minimo_pct, 0) })
+  const bloqueo = bloqueoDeLaPrevia(t, idioma, p?.datos);
+  const otros = p?.datos ? avisosDeLaPrevia(t, p.datos) : [];
+  const venta = p?.datos?.venta;
+  const minimo = venta && !venta.muy_chico && !venta.chico && venta.minimo_pct !== null
+    ? t(p?.datos?.para_5 ? "clientesVip.acciones.registrar.minimoConN" : "clientesVip.acciones.registrar.minimo",
+        { minimo: pesos(venta.minimo), pct: numero(venta.minimo_pct, 0), n: numero(p?.datos?.para_5) })
+    : null;
+  // Con la pantalla en un mes posterior al inicio, los grupos que se arman por mes (la frecuencia y los del filtro) se
+  // arman con el mes de antes del inicio: lo dice.
+  const mesDeLaLista = p?.datos?.grupo.mes ?? null;
+  const otroMes = v && mesDeLaLista && (tipoDeGrupo(grupo.clave) === "frecuencia" || grupo.filtro) && grupo.mes >= v.despues[0]
+    && mesDeLaLista !== grupo.mes
+    ? t("clientesVip.acciones.registrar.otroMes", { inicio: mesEn(v.despues[0], idioma), mes: mesEn(mesDeLaLista, idioma) })
     : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/30 p-4" onClick={onCerrar}>
+    // Arriba del botón de Valentina (en el celular tapaba el final de la ventana).
+    <div className={`fixed inset-0 ${CAPA_DE_UNA_VENTANA} flex items-center justify-center bg-slate-900/30 p-4`} onClick={onCerrar}>
       <div role="dialog" aria-modal="true" aria-labelledby="registrar-accion-titulo" onClick={(e) => e.stopPropagation()}
            className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 dark:border-slate-800 dark:bg-slate-900 sm:p-6">
         <div className="flex items-start justify-between gap-3">
@@ -140,18 +160,18 @@ export default function RegistrarAccion({ grupo, onCerrar, onRegistrada }: {
                   <p className="text-slate-800 dark:text-slate-100">
                     {t("clientesVip.acciones.registrar.previa", { r: numero(p.datos.recibirian), c: numero(p.datos.control) })}
                   </p>
+                  {otroMes && <p className={`mt-1 text-xs leading-relaxed ${NOTA}`}>{otroMes}</p>}
                   {minimo && <p className={`mt-1 text-xs leading-relaxed ${NOTA}`}>{minimo}</p>}
-                  {aviso && (
-                    <p className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
-                      <TriangleAlert size={13} className="mt-0.5 shrink-0" aria-hidden /> <span>{aviso}</span>
+                  {bloqueo && (
+                    <p role="alert" className="mt-2 flex items-start gap-1.5 text-xs font-medium leading-relaxed text-red-700 dark:text-red-400">
+                      <TriangleAlert size={13} className="mt-0.5 shrink-0" aria-hidden /> <span>{bloqueo}</span>
                     </p>
                   )}
-                  {p.datos.cambio && (
-                    <p className="mt-2 flex items-start gap-1.5 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
-                      <TriangleAlert size={13} className="mt-0.5 shrink-0" aria-hidden />
-                      <span>{t("clientesVip.acciones.registrar.cambio", { fecha: fechaCorta(p.datos.cambio.cuando), n: numero(p.datos.cambio.clientes) })}</span>
+                  {[...(aviso ? [{ texto: aviso, fuerte: true }] : []), ...otros].map((x) => (
+                    <p key={x.texto} className={`mt-2 flex items-start gap-1.5 text-xs leading-relaxed ${x.fuerte ? "text-amber-900 dark:text-amber-200" : NOTA}`}>
+                      {x.fuerte && <TriangleAlert size={13} className="mt-0.5 shrink-0" aria-hidden />} <span>{x.texto}</span>
                     </p>
-                  )}
+                  ))}
                 </>
               )}
             </div>
@@ -164,7 +184,7 @@ export default function RegistrarAccion({ grupo, onCerrar, onRegistrada }: {
             <p className={`text-xs leading-relaxed ${NOTA}`}>{t("clientesVip.acciones.registrar.aviso")}</p>
             {error && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>}
             <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={registrar} disabled={!!falta || guardando} className="btn-primary px-4 py-2">
+              <button type="button" onClick={registrar} disabled={!!falta || !!bloqueo || guardando} className="btn-primary px-4 py-2">
                 {guardando && <Loader2 size={14} className="animate-spin" aria-hidden />}
                 {t(guardando ? "clientesVip.acciones.registrar.guardando" : "clientesVip.acciones.registrar.guardar")}
               </button>

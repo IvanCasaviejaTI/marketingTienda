@@ -491,7 +491,7 @@ function ClientesVip() {
                     con el de la URL: mientras llega el de otro filtro, el de antes queda a la vista. */}
                 <QueHacemos g={g} informe={informe} prediccion={prediccion} onAbrirCliente={setFicha}
                             filtro={filtroDelInforme(g.filtro)} etapa2={<BloquesQueHacemos v={exp} />}
-                            acciones={acciones.datos}
+                            acciones={acciones.datos} sucursales={sucursalesDelMes}
                             onRegistrar={(grupo, f) => setRegistrando({ ...grupo, mes: g.mes, filtro: f })} />
               </div>
             )}

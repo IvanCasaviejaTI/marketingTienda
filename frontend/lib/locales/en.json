@@ -2383,7 +2383,8 @@
         "faltan": "{{meses}} still to be loaded",
         "lista": "Ready to measure: it's measured automatically in a few minutes",
         "medida": "Measured",
-        "anulada": "Cancelled"
+        "anulada": "Cancelled",
+        "aMedias": "Waiting for all of {{meses}}"
       },
       "cuantos": "{{r}} received it · {{c}} in control",
       "fechas": "From {{desde}} to {{hasta}}",
@@ -2429,16 +2430,19 @@
         "principal": "Sales is the main one; the others help to understand."
       },
       "aviso": {
-        "chico": "Small group: only a large effect can be seen (±{{pct}}% of what they buy or more).",
+        "chico": "Small group: with {{c}} in control only a large effect shows (here, ±{{pct}}% of what they buy or more).",
         "sin_antes": "No earlier months are loaded: the comparison doesn't discount what each customer bought before.",
         "antes_en_parte": "Some earlier months are missing: what each customer bought before is discounted with the ones there are.",
         "dispar": "The groups didn't start out even: before the action they already bought differently. It can happen by chance; the adjustment partly corrects it.",
         "recargado": "A month of the measurement was loaded again and it was measured again (the previous measurement was from {{fecha}}).",
-        "superpuesta": "There was another action to the same group on overlapping dates: the result is for both together.",
-        "riesgoFalta": "Risk is added when the {{mes}} profile is built."
+        "superpuesta": "There was another action to the same group, with the same draw and a measurement month in common: the result is that of both together.",
+        "riesgoFalta": "Risk is added when the {{mes}} profile is built.",
+        "chicoSinPct": "Small group: with {{c}} in control only a large effect shows.",
+        "desparejos": "The two sides came out uneven ({{r}} received it and {{c}} in control; a draw gives close to half and half): the result may carry the effect of an earlier action to the same group.",
+        "riesgoSinDetalle": "{{mes}} was loaded without the product detail: the risk is added when that month's file is loaded again with the detail."
       },
       "medidaEl": "Measured on {{fecha}}, with {{meses}}.",
-      "regla": "Estimate. Those who received it are compared with their control group (the same fixed draw as the list), all of them even if it didn't reach some, discounting what each one bought before. 95% range: if it crosses zero, it can't be said that the action changed anything. Sales is the main one; the others help to understand.",
+      "regla": "Estimate. Those who received it are compared with their control group (the draw of its list: a new one for each action to the same group), all of them even if it didn't reach some, discounting what each one bought before. 95% range: if it crosses zero, it can't be said that the action changed anything. Sales is the main one; the others help to understand.",
       "reglaMeses": "The data is monthly: the start month counts in full and it's measured up to the month after the end, once it's over and loaded. Unusual purchases are capped at the 99th percentile.",
       "enGrupos": "Each action's result against its control group is in «Actions»: register it with «Register action» and it's measured automatically when the month after it ends is loaded.",
       "verAcciones": "See the actions",
@@ -2460,7 +2464,7 @@
         "minimo": "With these groups an effect of ±{{minimo}} per customer per month (±{{pct}}% of what they buy) or more can be seen.",
         "chico": "With {{c}} in control only an effect of ±{{pct}}% or more can be seen; to see one of 5% it would take about {{n}} per group.",
         "chicoSinN": "With {{c}} in control only an effect of ±{{pct}}% or more can be seen.",
-        "muyChico": "With {{c}} in control and {{r}} receiving it, it can't be measured: it needs at least 30 on each side.",
+        "muyChico": "With {{c}} in control and {{r}} receiving it, it cannot be measured, so it is not registered: at least 30 are needed on each side.",
         "cambio": "The list changed since you downloaded it on {{fecha}} (it had {{n}} customers): the one saved is today's. After registering, download the action's list.",
         "aviso": "When registered, the list is saved with its control group. In Salesforce, send the action only to those with 0 in «control».",
         "guardar": "Register",
@@ -2476,17 +2480,31 @@
           "canal": "Choose the channel.",
           "fechas": "The end date can't be before the start date.",
           "largo": "An action lasts up to 92 days: for longer, register it in parts."
-        }
+        },
+        "posteriorAnalisis": "This group's list comes from Valentina's latest analysis, of {{mes}}: from when the action had already started, so those who received it may have changed and it cannot be used to measure it. An action to this group is registered before Valentina publishes the analysis of the month it starts in.",
+        "posteriorDatos": "The list comes from {{mes}} data, from when the action had already started: it cannot be used to measure it.",
+        "otroMes": "The action starts in {{inicio}}: the list is built with {{mes}}, the month before, to measure it with the data from when it started.",
+        "desparejos": "The sides come out uneven ({{r}} receiving it and {{c}} in control): a draw gives close to half and half.",
+        "unaAccion": "“{{nombre}}”, from {{desde}} to {{hasta}}",
+        "otras": "There is already another action to this group measured with the same months: {{nombres}}. If it is the same one, do not register it again.",
+        "sorteoNuevo": "This group already had another action ({{nombres}}): this one gets a new control-group draw, so both sides start even and it does not carry the effect of the earlier one. The group's “Download list” already has this draw.",
+        "cambioSorteo": "Since you downloaded the list on {{fecha}}, another action to this group was registered and the control draw changed: download the list again (or the action's, after registering it) before sending it.",
+        "cambioAccion": "The list changed since you downloaded the one for “{{accion}}” on {{fecha}} (it had {{n}} customers): the one saved is today's. To fix that action, use “Fix” in “Actions”: it registers it again with the same list.",
+        "minimoConN": "With these groups an effect of ±{{minimo}} per customer per month (±{{pct}}% of what they buy) or more will show; to see one of 5% about {{n}} per group would be needed."
       },
       "escenario": {
         "titulo": "With action",
         "texto": "If each of today's groups got an action like the ones already measured (the whole group, no control), it would add up to {{total}} in the month (between {{desde}} and {{hasta}}), with {{n}} measured actions.",
         "textoUna": "If each of today's groups got an action like the one already measured (the whole group, no control), it would add up to {{total}} in the month (between {{desde}} and {{hasta}}), with 1 measured action.",
-        "techo": "It's a ceiling: a customer can be in more than one group.",
+        "techo": "It is a ceiling: a customer can be in more than one group. Only the action types that worked are added.",
         "sinMedidas": "No actions measured yet: the scenario with action shows up when the first one is measured (it's measured automatically when the month after it ends is loaded).",
         "sinTipo": "There are {{n}} measured actions, but for other group types: the scenario shows up when one for these groups is measured.",
         "sinTipoUna": "There is 1 measured action, but for another group type: the scenario shows up when one for these groups is measured.",
-        "porTipo": "{{tipo}}: {{efecto}} per customer per month × {{clientes}} customers"
+        "porTipo": "{{tipo}}: {{efecto}} per customer per month × {{clientes}} customers",
+        "sinEfecto": "The actions measured on these groups did not show an effect that can be claimed (their range crosses zero): the scenario adds nothing.",
+        "muyChicas": "The actions measured on these groups were too small to measure (fewer than 30 on one side): the scenario shows up when a larger one is measured.",
+        "sinSegmento": "There is no measured action to this segment yet: what worked in another one says nothing about this one.",
+        "fuera": "Not added, because their range crosses zero: {{tipos}}."
       },
       "tipo": {
         "riesgo": "High risk",
@@ -2500,8 +2518,17 @@
         "ninguna": "Wasn't in any registered action.",
         "recibio": "Received it",
         "control": "Control (didn't get it)"
-      }
-    }
+      },
+      "segmento": "Segment",
+      "espera": {
+        "antes": "{{mes}} was loaded on {{dia}}, before the month ended (the file has only part of it): it is measured once the whole month is loaded.",
+        "cargando": "The {{mes}} upload did not finish (it was cut off or is still uploading): it is measured when it finishes."
+      },
+      "corregirMedidaTitulo": "Fix the measured action",
+      "corregirMedidaAyuda": "It is already measured: when you save, it is voided and registered again with the fix and the same list (the same customers and the same control, the ones loaded in Salesforce), and it is measured again.",
+      "rendimientoJuntas": "{{n}} were measured together with another one (same draw and same months): they count once."
+    },
+    "estimacion": "Estimate"
   },
   "escuadron": {
     "titulo": "The Squad’s office",

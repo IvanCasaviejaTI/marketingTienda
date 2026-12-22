@@ -7,6 +7,7 @@
 // del 95% y «Estimación», y la regla al pie. Si el grupo era chico para ver un efecto, lo dice. Se baja la lista que
 // quedó guardada (CSV para Salesforce), se corrige mientras no tiene resultado y se anula. La cuenta la hace el servidor
 // cuando se carga el mes siguiente al fin (backend/app/services/clientes_vip_acciones.py): acá se muestra lo guardado.
+// Una ya medida se corrige registrándola de nuevo con la misma lista (/rehacer), no con el grupo de hoy.
 // El escenario «con acción» de la predicción, con lo que rindieron las medidas, está en Gestion.tsx (EscenarioConAccion).
 // Ninguna respuesta trae ids de cliente: solo el CSV de cada acción.
 import { useState, type ReactNode } from "react";
@@ -16,10 +17,11 @@ import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import { mesEn, type Traducir } from "@/lib/clientes-vip/filtro";
 import {
-  CANALES_DE_ACCION, avisosDelResultado, estadoEn, fechaCorta, faltaEnLaAccion, mesesEnPalabras, rangoEn, rendimientoEn,
-  ventanasDeAccion, veredictoEn, type Accion, type AccionesVip, type CanalDeAccion, type Comparacion, type Proporcion,
+  CANALES_DE_ACCION, aMediasEn, avisosDelResultado, conSigno, decimalesDelRango, estadoEn, fechaCorta, faltaEnLaAccion,
+  mesesEnPalabras, pesos, pesosConSigno, rangoEn, rendimientoEn, ventanasDeAccion, veredictoEn, type Accion,
+  type AccionesVip, type CanalDeAccion, type Comparacion, type Proporcion,
 } from "@/lib/clientes-vip/acciones";
-import { numero, plata } from "@/lib/clientes-vip/tipos";
+import { numero } from "@/lib/clientes-vip/tipos";
 import { Estimacion, NoSeFiltra, Seccion } from "./Gestion";
 import { CAJA, TITULO } from "./Piezas";
 
@@ -75,12 +77,14 @@ function Fila({ titulo, r, c, diferencia, nota }: { titulo: ReactNode; r: string
   );
 }
 
-function diferenciaDe(t: Traducir, m: Comparacion | Proporcion, formato: (x: number) => string): ReactNode {
+/** La diferencia con su signo y su rango. `conSignoDe(x)`: la diferencia con «+» o «−»; `formato(x)`: los bordes del
+ *  rango. Los negativos con el signo menos de verdad y el «$» pegado al número (no se corta en el celular). */
+function diferenciaDe(t: Traducir, m: Comparacion | Proporcion, conSignoDe: (x: number) => string,
+                      formato: (x: number) => string): ReactNode {
   if (m.diferencia === null) return "—";
-  const signo = m.diferencia > 0 ? "+" : "";
   return (
     <>
-      <span className="font-medium tabular-nums">{signo}{formato(m.diferencia)}</span>
+      <span className="whitespace-nowrap font-medium tabular-nums">{conSignoDe(m.diferencia)}</span>
       <span className={`block text-xs ${NOTA}`}>{m.desde !== null ? rangoEn(t, m.desde, m.hasta, formato) : t("clientesVip.acciones.veredicto.muyChico")}</span>
     </>
   );
@@ -91,9 +95,19 @@ function Resultado({ a, t, idioma }: { a: Accion; t: Traducir; idioma: string })
   const r = a.resultado!;
   const v = r.venta;
   const avisos = avisosDelResultado(t, idioma, a);
-  const dias = (x: number) => numero(x, 1);
+  // Los días y los puntos, con 2 decimales si con 1 la estimación queda pegada a un borde del rango.
+  const df = decimalesDelRango(r.frecuencia.diferencia, r.frecuencia.desde, r.frecuencia.hasta);
+  const dias = (x: number) => conSigno(x, df);
   const pct = (x: number) => `${numero(x, 1)}%`;
-  const puntos = (x: number) => t("clientesVip.acciones.medidas.puntos", { n: numero(x, 1) });
+  const puntosCon = (m: Proporcion) => {
+    const d = decimalesDelRango(m.diferencia, m.desde, m.hasta);
+    return {
+      signo: (x: number) => t("clientesVip.acciones.medidas.puntos", { n: conSigno(x, d, true) }),
+      rango: (x: number) => t("clientesVip.acciones.medidas.puntos", { n: conSigno(x, d) }),
+    };
+  };
+  const siguieron = puntosCon(r.siguieron);
+  const riesgoP = r.riesgo.falta ? null : puntosCon(r.riesgo);
   const fuerte = v.veredicto === "rindio" ? "text-[#1f5fae] dark:text-[#7db4f0]" : v.veredicto === "menos" ? "text-red-700 dark:text-red-400" : "text-slate-800 dark:text-slate-100";
   return (
     <div className="mt-3 rounded-xl border border-slate-100 p-3 dark:border-slate-800">
@@ -103,7 +117,7 @@ function Resultado({ a, t, idioma }: { a: Accion; t: Traducir; idioma: string })
       </div>
       {v.total && (
         <p className={`mt-1 text-xs ${NOTA}`}>
-          {t("clientesVip.acciones.total", { total: plata(v.total.total), k: numero(r.k), rango: rangoEn(t, v.total.desde, v.total.hasta, plata) })}
+          {t("clientesVip.acciones.total", { total: pesos(v.total.total), k: numero(r.k), rango: rangoEn(t, v.total.desde, v.total.hasta, pesos) })}
         </p>
       )}
       {avisos.length > 0 && (
@@ -127,19 +141,19 @@ function Resultado({ a, t, idioma }: { a: Accion; t: Traducir; idioma: string })
           </div>
           <div className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800">
             <Fila titulo={<strong className="font-semibold">{t("clientesVip.acciones.medidas.venta")}</strong>}
-                  r={plata(v.r)} c={plata(v.c)} diferencia={diferenciaDe(t, v, plata)} />
+                  r={pesos(v.r)} c={pesos(v.c)} diferencia={diferenciaDe(t, v, pesosConSigno, pesos)} />
             <Fila titulo={t("clientesVip.acciones.medidas.frecuencia")} r={numero(r.frecuencia.r, 1)} c={numero(r.frecuencia.c, 1)}
-                  diferencia={diferenciaDe(t, r.frecuencia, dias)} />
+                  diferencia={diferenciaDe(t, r.frecuencia, (x) => conSigno(x, df, true), dias)} />
             <Fila titulo={t("clientesVip.acciones.medidas.siguieron", { mes: mesEn(r.mes, idioma) })}
                   r={r.siguieron.r === null ? "—" : pct(r.siguieron.r)} c={r.siguieron.c === null ? "—" : pct(r.siguieron.c)}
-                  diferencia={diferenciaDe(t, r.siguieron, puntos)} />
-            {r.riesgo.falta ? (
+                  diferencia={diferenciaDe(t, r.siguieron, siguieron.signo, siguieron.rango)} />
+            {r.riesgo.falta || !riesgoP ? (
               <Fila titulo={t("clientesVip.acciones.medidas.riesgo", { mes: mesEn(r.riesgo.mes, idioma) })} r="—" c="—"
-                    diferencia={<span className={`text-xs ${NOTA}`}>{t("clientesVip.acciones.aviso.riesgoFalta", { mes: mesEn(r.riesgo.mes, idioma) })}</span>} />
+                    diferencia={<span className={`text-xs ${NOTA}`}>{t(r.riesgo.falta && r.riesgo.sin_detalle ? "clientesVip.acciones.aviso.riesgoSinDetalle" : "clientesVip.acciones.aviso.riesgoFalta", { mes: mesEn(r.riesgo.mes, idioma) })}</span>} />
             ) : (
               <Fila titulo={t("clientesVip.acciones.medidas.riesgo", { mes: mesEn(r.riesgo.mes, idioma) })}
                     r={r.riesgo.r === null ? "—" : pct(r.riesgo.r)} c={r.riesgo.c === null ? "—" : pct(r.riesgo.c)}
-                    diferencia={diferenciaDe(t, r.riesgo, puntos)}
+                    diferencia={diferenciaDe(t, r.riesgo, riesgoP.signo, riesgoP.rango)}
                     nota={r.riesgo.antes ? t("clientesVip.acciones.medidas.riesgoAntes", {
                       mes: mesEn(r.riesgo.antes.mes, idioma), r: numero(r.riesgo.antes.r, 1), c: numero(r.riesgo.antes.c, 1) }) : undefined} />
             )}
@@ -154,17 +168,21 @@ function Resultado({ a, t, idioma }: { a: Accion; t: Traducir; idioma: string })
   );
 }
 
+/** Corregir lo que se hizo. Si todavía espera, se corrige; si ya está medida, se anula y se registra de nuevo con la
+ *  misma lista (los mismos clientes y el mismo control, los que se cargaron en Salesforce) y se mide otra vez. */
 function Corregir({ a, t, onListo, onCancelar }: { a: Accion; t: Traducir; onListo: () => void; onCancelar: () => void }) {
   const [x, setX] = useState({ nombre: a.nombre, que: a.que, canal: a.canal as CanalDeAccion, desde: a.desde, hasta: a.hasta });
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const falta = faltaEnLaAccion(x);
+  const medida = a.estado === "medida";
   async function guardar() {
     if (falta) return;
     setGuardando(true);
     setError(null);
     try {
-      await clientesVipApi.corregirAccion(a.id, x);
+      if (medida) await clientesVipApi.rehacerAccion(a.id, x);
+      else await clientesVipApi.corregirAccion(a.id, x);
       onListo();
     } catch (e) {
       setError(extractErrorDetail(e, t("clientesVip.acciones.noSeGuardo")));
@@ -173,8 +191,8 @@ function Corregir({ a, t, onListo, onCancelar }: { a: Accion; t: Traducir; onLis
   }
   return (
     <div className="mt-3 space-y-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-      <p className={TITULO}>{t("clientesVip.acciones.corregirTitulo")}</p>
-      <p className={`text-xs ${NOTA}`}>{t("clientesVip.acciones.corregirAyuda")}</p>
+      <p className={TITULO}>{t(medida ? "clientesVip.acciones.corregirMedidaTitulo" : "clientesVip.acciones.corregirTitulo")}</p>
+      <p className={`text-xs leading-relaxed ${NOTA}`}>{t(medida ? "clientesVip.acciones.corregirMedidaAyuda" : "clientesVip.acciones.corregirAyuda")}</p>
       <CamposDeLaAccion valores={x} onCambio={setX} t={t} />
       {falta && <p className="text-xs text-amber-800 dark:text-amber-300">{t(`clientesVip.acciones.registrar.falta.${falta}`)}</p>}
       {error && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{error}</p>}
@@ -313,6 +331,9 @@ function TarjetaDeAccion({ a, onCambio }: { a: Accion; onCambio: () => void }) {
         {" · "}{t("clientesVip.acciones.cuantos", { r: numero(a.recibieron), c: numero(a.control) })}
       </p>
       {a.estado === "esperando" && <CuandoSeMide desde={a.desde} hasta={a.hasta} t={t} idioma={idioma} />}
+      {a.estado === "esperando" && aMediasEn(t, idioma, a.espera).map((x) => (
+        <p key={x} className="mt-1 text-xs leading-relaxed text-amber-900 dark:text-amber-200">{x}</p>
+      ))}
       {a.estado === "anulada" && a.anulada && (
         <p className={`mt-1 text-xs ${NOTA}`}>{t("clientesVip.acciones.anuladaEl", { fecha: fechaCorta(a.anulada.cuando), motivo: a.anulada.motivo ?? "—" })}</p>
       )}
@@ -329,7 +350,7 @@ function TarjetaDeAccion({ a, onCambio }: { a: Accion; onCambio: () => void }) {
             {t("clientesVip.acciones.bajar")}
           </button>
         )}
-        {a.puede_editar && modo === "ver" && (
+        {(a.puede_editar || a.puede_rehacer) && modo === "ver" && (
           <button type="button" onClick={() => setModo("corregir")} className={BOTON}>
             <Pencil size={13} aria-hidden />{t("clientesVip.acciones.corregir")}
           </button>
@@ -378,6 +399,9 @@ export default function Acciones({ datos, error, filtrado, onRecargar }: {
               <div className="min-w-0 text-sm text-slate-700 dark:text-slate-200">
                 <p>{rendimiento}</p>
                 {datos.rendimiento.todas?.distintas && <p className={`mt-1 text-xs ${NOTA}`}>{t("clientesVip.acciones.rendimientoDistintas")}</p>}
+                {!!datos.rendimiento.juntas && (
+                  <p className={`mt-1 text-xs ${NOTA}`}>{t("clientesVip.acciones.rendimientoJuntas", { n: numero(datos.rendimiento.juntas) })}</p>
+                )}
               </div>
               <Estimacion />
             </div>

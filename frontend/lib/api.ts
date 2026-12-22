@@ -3494,6 +3494,10 @@ export const clientesVipApi = {
   /** Corregir lo que se hizo mientras no tiene resultado (la lista no cambia). */
   corregirAccion: (id: number, body: Partial<{ nombre: string; que: string; canal: CanalDeAccionVip; desde: string; hasta: string }>) =>
     api.patch<{ id: number; medida: boolean }>(`/clientes-vip/acciones/${id}`, body, { timeout: 60_000 }),
+  /** Corregir una ya medida: se anula y se registra de nuevo con lo corregido y la MISMA lista (no la del grupo de hoy). */
+  rehacerAccion: (id: number, body: Partial<{ nombre: string; que: string; canal: CanalDeAccionVip; desde: string; hasta: string }>) =>
+    api.post<{ id: number; anulada: number; recibieron: number; control: number; medida: boolean }>(
+      `/clientes-vip/acciones/${id}/rehacer`, body, { timeout: 60_000 }),
   anularAccion: (id: number, motivo: string) =>
     api.post<{ id: number; estado: string }>(`/clientes-vip/acciones/${id}/anular`, { motivo }, { timeout: 30_000 }),
   /** La lista de una acción para Salesforce (CSV: recibió y control), la que quedó guardada al registrar. */
