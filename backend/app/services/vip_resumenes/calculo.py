@@ -216,7 +216,10 @@ class Datos:
     B0: int
     M: int
     nombres: Nombres = field(default_factory=Nombres)
-    avisos_lectura: dict = field(default_factory=lambda: {"meses_raros": 0, "filas_sin_cliente": 0})
+    # partes_camino_seguro: las partes que se leyeron con el módulo csv (comillas, «;» o saltos en un nombre).
+    avisos_lectura: dict = field(default_factory=lambda: {"meses_raros": 0, "filas_sin_cliente": 0,
+                                                          "partes_camino_seguro": 0})
+    lentas: list = field(default_factory=lambda: [0])
 
 
 # ---------------------------------------------------------------------------
@@ -336,7 +339,7 @@ async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor, primer_mes: 
     for carga in usadas:
         async for _parte, crudo, cab in _partes(d, fuente, carga, CMC):
             cols = lector.leer_parte(crudo, _parte == 0, cab, pedidas,
-                                     {"id_cliente": d_cli, "mes": d_mes, "categoria": d_cat})
+                                     {"id_cliente": d_cli, "mes": d_mes, "categoria": d_cat}, lentas=d.lentas)
             del crudo
             for texto, k in list(d_cat.items())[len(crudo_a_cat):]:
                 crudo_a_cat.append(d.nombres.categoria(texto.decode("utf-8", "replace")))
@@ -546,7 +549,7 @@ async def fase_subcategorias(d: Datos, fuente, cm: dict, ca: dict, med: Medidor)
         async for parte, crudo, cab in _partes(d, fuente, carga, CS):
             cols = lector.leer_parte(crudo, parte == 0, cab, pedidas,
                                      {"id_cliente": d_cli, "categoria": d_cat, "subcategoria": d_sub},
-                                     base_mes=B0, cache_meses=cache_meses, raros=raros)
+                                     base_mes=B0, cache_meses=cache_meses, raros=raros, lentas=d.lentas)
             del crudo
             # Los clientes nuevos en el diccionario: a su número en vip_cliente_mes (si no está, la fila no cuenta).
             for texto, k in list(d_cli.items())[len(raw_a_cli):]:
@@ -703,7 +706,7 @@ async def fase_articulos(d: Datos, fuente, med: Medidor) -> dict:
     pedidas = {"sku": "texto", "mes": "texto", "venta": "entero", "unidades": "decimal", "tickets": "entero"}
     for carga in usadas:
         async for parte, crudo, cab in _partes(d, fuente, carga, PM):
-            cols = lector.leer_parte(crudo, parte == 0, cab, pedidas, {"sku": d_sku, "mes": d_mes})
+            cols = lector.leer_parte(crudo, parte == 0, cab, pedidas, {"sku": d_sku, "mes": d_mes}, lentas=d.lentas)
             del crudo
             tabla = _tabla_de_meses(d_mes, carga, fte, B0)
             m = tabla[cols["mes"]]
@@ -930,7 +933,9 @@ def comparacion(cx: Contexto, a: int, c: int, sub_T: np.ndarray, sub_C: np.ndarr
     V, KK, N = ca["V"], ca["KK"], ca["N"]
     K = ca["K"]
     filas_cat = []
+    no_vino = []
     aporte_cat = np.zeros(K, np.int64)
+    con_categorias_C = bool((V[C] != 0).any())
     for k in range(K):
         vt, vc = V[T, k], V[C, k]
         if not (vt or vc or N[T, k] or N[C, k] or KK[T, k] or KK[C, k]):
@@ -938,6 +943,17 @@ def comparacion(cx: Contexto, a: int, c: int, sub_T: np.ndarray, sub_C: np.ndarr
         vc_aj = round(f * vc)
         ap = round(vt) - vc_aj
         aporte_cat[k] = ap
+        # Vino en uno solo de los dos archivos, pesando reglas.PESO_NO_VINO o más de la venta del mes en que vino:
+        # no es venta perdida ni ganada (faltó en el archivo o cambió de nombre). Va aparte, en su propia barra,
+        # como en la etapa 1 (clientes_vip_gestion.faltantes y sin_comparar).
+        falta_en = None
+        if vc > 0 and vt <= 0 and vc_tot > 0 and vc >= reglas.PESO_NO_VINO * vc_tot:
+            falta_en = mes_txt(a)
+        elif vt > 0 and vc <= 0 and con_categorias_C and vt_tot > 0 and vt >= reglas.PESO_NO_VINO * vt_tot:
+            falta_en = mes_txt(c)
+        if falta_en is not None:
+            no_vino.append([_C(k), falta_en, round(vt), round(vc), vc_aj, ap, puntos(ap)])
+            continue
         efectos = lmdi((N[T, k], KK[T, k], vt), (N[C, k], f * KK[C, k], f * vc))
         ef = {x["factor"]: x["efecto"] for x in efectos["factores"]} if efectos else None
         filas_cat.append([
@@ -949,6 +965,7 @@ def comparacion(cx: Contexto, a: int, c: int, sub_T: np.ndarray, sub_C: np.ndarr
             round(vt / KK[T, k]) if KK[T, k] else None, round(vc / KK[C, k]) if KK[C, k] else None,
         ])
     filas_cat.sort(key=lambda x: (x[4], d.nombres.cat_clave[x[0].i]))
+    no_vino.sort(key=lambda x: (-abs(x[5]), d.nombres.cat_clave[x[0].i]))
     diferencia = int(llegada - base - aporte_cat.sum())
 
     # Subcategorías: «exacta» (mismos clientes) si las dos cargas que mandan en cliente_subcategoria son de un mes;
@@ -1103,12 +1120,16 @@ def comparacion(cx: Contexto, a: int, c: int, sub_T: np.ndarray, sub_C: np.ndarr
         "disponible": True, "mes": mes_txt(c), "dias": dias(c), "factor_dias": round(f, 4),
         "total": {"venta": llegada, "venta_comp": round(vc_tot), "base": base, "variacion": delta,
                   "variacion_pct": variacion_pct(vt_tot, f * vc_tot), "diferencia_con_el_total": diferencia,
-                  "parte_disponible": parte_ok},
+                  "no_vino": int(sum(x[5] for x in no_vino)), "parte_disponible": parte_ok},
         "categorias": {"columnas": ["cat", "venta", "venta_comp", "venta_comp_por_dia", "aporte", "puntos", "parte",
                                     "clientes", "clientes_comp", "compras", "compras_comp_por_dia", "ef_clientes",
                                     "ef_compras_por_cliente", "ef_gasto_por_compra", "compras_por_cliente",
                                     "compras_por_cliente_comp", "gasto_por_compra", "gasto_por_compra_comp"],
                        "filas": filas_cat},
+        # Las que vinieron en uno solo de los dos archivos: la cascada las junta en «Vino en un solo archivo»
+        # (base + aportes de `categorias` + no_vino + diferencia = la venta del mes).
+        "no_vino": {"columnas": ["cat", "falta_en", "venta", "venta_comp", "venta_comp_por_dia", "aporte", "puntos"],
+                    "filas": no_vino},
         "subcategorias": subcats,
         "articulos": articulos, "nuevos": nuevos, "dejados": dejados,
         "posibles_cambios_de_codigo": cambios,
@@ -1195,10 +1216,13 @@ def alerta(cx: Contexto, a: int, sub_T, cat_de_sub) -> dict:
             continue
         ahora = int(comp[T, s])
         antes = int(comp[T - 12, s]) if hay_12 else None
-        var = variacion_pct(ahora, antes)
+        # La compran casi todos todos los meses y este mes nadie: no vino en el archivo del mes (o vino con otro
+        # nombre, de categoría o de subcategoría). No es una caída de 100%: no se marca la alerta y se avisa.
+        no_vino = ahora == 0
+        var = None if no_vino else variacion_pct(ahora, antes)
         serie = [int(comp[m, s]) if m >= 0 and hay_cs[m] else None for m in range(T - 23, T + 1)]
         filas.append([_S(s), reg, round(parte, 4), ahora, antes, var, int(r["habituales"][s]) if hay_hab else None,
-                      bool(var is not None and var <= reglas.CAIDA_ALERTA), serie])
+                      bool(var is not None and var <= reglas.CAIDA_ALERTA), serie, no_vino])
     filas.sort(key=lambda x: (-x[2], d.nombres.cat_clave[d.nombres.sub_cat[x[0].i]], d.nombres.sub_clave[x[0].i]))
     filas = filas[:reglas.TOP_ALERTA]
     # Por artículo (parcial: compras, no clientes).
@@ -1223,7 +1247,7 @@ def alerta(cx: Contexto, a: int, sub_T, cat_de_sub) -> dict:
         articulos = {"disponible": False, "motivo": "no disponible: hacen falta los 12 meses con código de artículo"}
     return {"disponible": True, "desde": mes_txt(d.B0 + desde), "serie_desde": mes_txt(a - 23), "base_clientes": base,
             "subcategorias": {"columnas": ["sub", "regulares", "parte", "compradores", "compradores_anio_anterior",
-                                           "variacion_pct", "habituales_sin_compra", "alerta", "serie"],
+                                           "variacion_pct", "habituales_sin_compra", "alerta", "serie", "no_vino"],
                               "filas": filas},
             "articulos": articulos}
 
@@ -1362,6 +1386,10 @@ def informe_del_mes(cx: Contexto, a: int) -> dict:
         salieron = int((~compro_ahora & compro_antes & panel).sum())
     cortadas = [c for c in p.get("cortadas", []) if any(a - 23 <= lector.mes_abs(m) <= a
                                                          for m in p["cargas"][c]["meses"])]
+    al = alerta(cx, a, sub_T, cat_de_sub)
+    # Lo que la compran casi todos y no vino en el archivo del mes (puede haber cambiado de nombre).
+    no_vinieron = [f"{nombres_cat[d.nombres.sub_cat[x[0].i]]} › {nombres_sub[x[0].i]}"
+                   for x in (al["subcategorias"]["filas"] if al.get("disponible") else []) if x[-1]]
     calidad = {
         "cobertura_articulos_pct": cobertura,
         "sin_catalogo": {"articulos": int(sin_cat.sum()), "venta": int(ar["venta"][sin_cat, T].sum()) if ar["hay"][T] else 0},
@@ -1371,6 +1399,7 @@ def informe_del_mes(cx: Contexto, a: int) -> dict:
         "cargas_cortadas": cortadas, "tablas_de_distinta_carga": distintas,
         "diferencia_con_dimension_pct": diferencia_dim,
         "clientes_que_entraron": entraron, "clientes_que_salieron": salieron,
+        "alerta_no_vinieron": no_vinieron,
     }
     panel_n = int(panel_del_mes(cx, a).sum())
     avisos = []
@@ -1381,6 +1410,16 @@ def informe_del_mes(cx: Contexto, a: int) -> dict:
             avisos.append(f"Contra {nombre_mes(lector.mes_abs(comp['mes']))}, las categorías del detalle no suman la venta "
                           f"del mes: la diferencia es de $ {abs(comp['total']['diferencia_con_el_total']):,}".replace(",", ".")
                           + " (barra «Diferencia con el total del mes»).")
+        if comp.get("disponible") and comp["no_vino"]["filas"]:
+            solas = [f"{nombres_cat[x[0].i]} (no vino en el de {nombre_mes(lector.mes_abs(x[1]))})"
+                     for x in comp["no_vino"]["filas"]]
+            avisos.append(f"Contra {nombre_mes(lector.mes_abs(comp['mes']))}, vinieron en un solo archivo (puede ser un "
+                          f"cambio de nombre): {'; '.join(solas[:4])}{' y otras' if len(solas) > 4 else ''}. No se "
+                          "cuentan como venta perdida ni ganada: van aparte en la cascada.")
+    if no_vinieron:
+        avisos.append(f"No vinieron en el archivo de {nombre_mes(a)} (puede ser un cambio de nombre) y casi todos los VIP "
+                      f"las compran todos los meses: {'; '.join(no_vinieron[:4])}{' y otras' if len(no_vinieron) > 4 else ''}."
+                      " No se marcan como alerta.")
     if diferencia_dim is not None and abs(diferencia_dim) > 100 * reglas.DIFERENCIA_MAXIMA:
         avisos.append(f"Las categorías del detalle difieren {abs(diferencia_dim):.1f}% de las del resumen del mes.".replace(".", ","))
     if calidad["otras_en"]:
@@ -1406,7 +1445,7 @@ def informe_del_mes(cx: Contexto, a: int) -> dict:
         "categorias": [], "subcategorias": [],
         "comparaciones": {n: {k: v for k, v in c.items() if k != "reclasificados"} for n, c in comparaciones.items()},
         "tipos": tipos_del_mes(cx, a), "dejadas": dejadas, "descubiertas": descubiertas,
-        "alerta": alerta(cx, a, sub_T, cat_de_sub), "donde": donde(cx, a, cx.cache_cat, cat_de_sub),
+        "alerta": al, "donde": donde(cx, a, cx.cache_cat, cat_de_sub),
         "avisos": avisos, "calidad": calidad,
     }
     _reindexar(inf, d.nombres, nombres_cat, nombres_sub)
@@ -1531,6 +1570,7 @@ async def calcular(plan: dict, fuente, *, excluidos=(), corrida: int = 0, calcul
     for k, blob in catalogos.items():
         filas.append((f"catalogo:{k}", None, "catalogo", blob, plan["huella"]))
     filas.append(("diccionario", None, "diccionario", diccionario, plan["huella"]))
+    d.avisos_lectura["partes_camino_seguro"] = d.lentas[0]
     calidad = {
         "huella": plan["huella"], "version": reglas.VERSION, "calculado": calculado, "corrida": corrida,
         "meses_rearmados": [mes_txt(a) for a in plan["objetivo"]],
@@ -1546,4 +1586,4 @@ async def calcular(plan: dict, fuente, *, excluidos=(), corrida: int = 0, calcul
     return {"filas": filas, "resumen": {"meses": [mes_txt(a) for a in plan["objetivo"]],
                                          "bytes": sum(len(f[3]) for f in filas), "filas": len(filas),
                                          "categorias": K, "subcategorias": S, "articulos": ar["NS"],
-                                         "clientes": int(len(cm["ids"]))}}
+                                         "clientes": int(len(cm["ids"])), "avisos_de_lectura": d.avisos_lectura}}

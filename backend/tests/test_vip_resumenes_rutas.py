@@ -163,6 +163,36 @@ def test_mientras_se_arma_lo_dice_y_un_mes_sin_detalle_tambien(armado):
     _correr_con(armado, prueba, sin_informe=("2026-03",))
 
 
+def test_si_fallo_solo_a_quien_carga_se_le_dice_que_apriete_rearmar(armado):
+    """«Rearmar los bloques» lo ve solo quien tiene el permiso de carga: a la gerencia (solo ver) no se le dice que lo
+    apriete, que busca un botón que no está (y la API le daría 403)."""
+    from app.models.clientes_vip import VipResumenCorrida
+    from app.services.vip_resumenes import servicio
+
+    async def prueba(d):
+        gerente = Cliente(d.http, await _persona(d, "Gerente sin carga", permisos=(vip.PERMISO_VER,)))
+        carga = Cliente(d.http, await _persona(d, "Carga VIP", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        async with d.Sesion() as s:
+            s.add(VipResumenCorrida(estado="fallo", motivo="carga 9", error="no terminó (MemoryError)"))
+            await s.commit()
+        r = (await gerente.get("/clientes-vip/gestion/explicacion?mes=2026-03")).json()
+        assert r["estado"] == "fallo" and "podés apretar" not in r["mensaje"]
+        assert "alguien que carga los archivos" in r["mensaje"]
+        r = (await carga.get("/clientes-vip/gestion/explicacion?mes=2026-03")).json()
+        assert "podés apretar «Rearmar los bloques» en Calidad de los datos" in r["mensaje"]
+        est = (await gerente.get("/clientes-vip/gestion/explicacion/estado")).json()
+        assert est["estado"] == "fallo" and "se puede apretar" not in est["aviso"]
+        assert "quien carga los archivos" in est["aviso"]
+        # Y si quedó para después porque la API estaba alta, lo dice (no «unos minutos»).
+        async with d.Sesion() as s:
+            s.add(VipResumenCorrida(estado="cortada", motivo="revisión",
+                                    error=f"{servicio.API_ALTA} 700 MB (se arman con 600 MB o menos)"))
+            await s.commit()
+        r = (await gerente.get("/clientes-vip/gestion/explicacion?mes=2026-03")).json()
+        assert r["estado"] == "esperando_memoria" and "baje la memoria del servidor" in r["mensaje"]
+    _correr_con(armado, prueba, sin_informe=("2026-03",))
+
+
 def test_bajar_a_articulo_suma_exacto_la_subcategoria(armado):
     from app.models.audit_log import AuditLog
 

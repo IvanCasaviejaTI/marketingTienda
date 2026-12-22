@@ -201,6 +201,10 @@ async def _hacer(entrada: dict) -> dict:
         med.fase("guardado")
         for f in med.fases:
             log.info("vip_resumenes: fase %s, %.2f s de CPU, %s MB", f["fase"], f["cpu_s"], f["rss_mb"])
+        avisos = r["resumen"].get("avisos_de_lectura") or {}
+        if any(avisos.values()):
+            # partes_camino_seguro: las partes con comillas, «;» o saltos en un nombre (se leen con el módulo csv).
+            log.info("vip_resumenes: al leer: %s", ", ".join(f"{k} {v}" for k, v in avisos.items()))
         return {"resultado": "lista", "meses": r["resumen"]["meses"], "bytes": r["resumen"]["bytes"],
                 "filas": r["resumen"]["filas"], "cpu_s": med.cpu(), "segundos": med.segundos(), "fases": med.fases}
     finally:

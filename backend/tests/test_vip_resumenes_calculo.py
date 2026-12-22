@@ -152,9 +152,17 @@ def test_cascada_por_categoria_cierra_con_las_tarjetas(corrida, T, nombre, C):
     t, c = por[por.mes == T], por[por.mes == C]
     vt, vc = t.groupby("cat")["v"].sum(), c.groupby("cat")["v"].sum()
     filas = {_cat(inf, x["cat"]): x for x in _filas(comp["categorias"])}
-    assert set(filas) == set(vt.index) | set(vc.index)
+    solas = {_cat(inf, x["cat"]): x for x in _filas(comp["no_vino"])}
+    assert set(filas) | set(solas) == set(vt.index) | set(vc.index) and not set(filas) & set(solas)
+    # Las que vinieron en un solo archivo, pesando 0,5% o más del mes en que vinieron, van aparte (como en la etapa 1).
+    esperadas = {k: T for k in vc.index if vc[k] > 0 and vt.get(k, 0) <= 0 and vc[k] >= 0.005 * _vt(corrida, C)}
+    esperadas |= {k: C for k in vt.index if vt[k] > 0 and vc.get(k, 0) <= 0 and vt[k] >= 0.005 * _vt(corrida, T)}
+    assert {k: x["falta_en"] for k, x in solas.items()} == esperadas
     base = round(f * _vt(corrida, C))
     assert comp["total"]["base"] == base and comp["total"]["venta"] == _vt(corrida, T)
+    for k, x in solas.items():
+        assert x["venta"] == round(vt.get(k, 0)) and x["venta_comp_por_dia"] == round(f * vc.get(k, 0))
+        assert x["aporte"] == x["venta"] - x["venta_comp_por_dia"]
     for k, x in filas.items():
         assert x["venta"] == round(vt.get(k, 0)) and x["venta_comp"] == round(vc.get(k, 0))
         assert x["venta_comp_por_dia"] == round(f * vc.get(k, 0))
@@ -164,14 +172,68 @@ def test_cascada_por_categoria_cierra_con_las_tarjetas(corrida, T, nombre, C):
         assert x["compras"] == int(t[t.cat == k].tk.sum())
         if x["ef_clientes"] is not None:   # LMDI: los tres efectos suman el aporte, al peso
             assert x["ef_clientes"] + x["ef_compras_por_cliente"] + x["ef_gasto_por_compra"] == x["aporte"]
-    # La cascada cierra exacto: base + aportes + diferencia = la venta del mes (la de las tarjetas de la etapa 1).
+    # La cascada cierra exacto: base + aportes + lo que vino en un solo archivo + diferencia = la venta del mes (la de
+    # las tarjetas de la etapa 1).
     total = comp["total"]
-    assert base + sum(x["aporte"] for x in filas.values()) + total["diferencia_con_el_total"] == total["venta"]
+    assert total["no_vino"] == sum(x["aporte"] for x in solas.values())
+    assert base + sum(x["aporte"] for x in filas.values()) + total["no_vino"] + total["diferencia_con_el_total"] \
+        == total["venta"]
     assert total["diferencia_con_el_total"] == 0        # sin cargas cortadas en estos meses, cierra al peso
-    assert sum(x["puntos"] for x in filas.values()) == pytest.approx(total["variacion_pct"], abs=0.1)
+    assert sum(x["puntos"] for x in [*filas.values(), *solas.values()]) == pytest.approx(total["variacion_pct"], abs=0.1)
     # De la que más restó a la que más sumó.
     aportes = [x["aporte"] for x in _filas(comp["categorias"])]
     assert aportes == sorted(aportes)
+
+
+def _ln(cliente, fecha, ticket, sku, cat, sub, venta) -> dict:
+    """Una línea de ticket inventada."""
+    return {"cliente": cliente, "fecha": fecha, "ticket": ticket, "sku": sku, "producto": f"PRODUCTO {sku}" if sku else "",
+            "categoria": cat, "subcategoria": sub, "marca": "M", "mp": "no", "venta": float(venta), "unidades": 1.0}
+
+
+def test_una_categoria_que_vino_en_un_solo_archivo_va_aparte_como_en_la_etapa_1():
+    """Noviembre 2025: ALMACEN 8.000 y PERFUMERIA 2.000. El archivo de noviembre 2026 la llama «PERFUMERIA Y
+    LIMPIEZA» (2.100) y escribe «Almacén» en una parte (5.200 + 3.100). En «¿Cómo nos fue?» (etapa 1) PERFUMERIA no
+    vino este mes y PERFUMERIA Y LIMPIEZA no vino el año anterior: no son venta perdida ni ganada. La cascada tiene
+    que dar los mismos aportes: no puede decir que lo que más restó fue PERFUMERIA."""
+    from app.services import clientes_vip_gestion as g1
+
+    l25 = [_ln(1, "2025-11-03", "A1", "100", "ALMACEN", "ARROZ", 5000),
+           _ln(1, "2025-11-03", "A1", "400", "PERFUMERIA", "JABONES", 2000),
+           _ln(2, "2025-11-04", "B1", "100", "ALMACEN", "ARROZ", 3000)]
+    l26 = [_ln(1, "2026-11-03", "A2", "100", "ALMACEN", "ARROZ", 5200),
+           _ln(1, "2026-11-03", "A2", "400", "PERFUMERIA Y LIMPIEZA", "JABONES", 2100),
+           _ln(2, "2026-11-04", "B2", "100", "Almacén", "ARROZ", 3100)]
+    r = _correr({1: ("2025-11", ["2025-11"], "lista", l25), 2: ("2026-11", ["2026-11"], "lista", l26)}, sin_dato_mp=())
+    inf = r["informes"]["2026-11"]
+    comp = inf["comparaciones"]["anio_anterior"]
+    filas = {_cat(inf, x["cat"]): x for x in _filas(comp["categorias"])}
+    solas = {_cat(inf, x["cat"]): x for x in _filas(comp["no_vino"])}
+    assert {k: (x["aporte"], x["puntos"]) for k, x in filas.items()} == {"ALMACEN": (300, 3.0)}
+    assert {k: (x["falta_en"], x["aporte"]) for k, x in solas.items()} == {
+        "PERFUMERIA": ("2026-11", -2000), "PERFUMERIA Y LIMPIEZA": ("2025-11", 2100)}
+    total = comp["total"]
+    assert total["no_vino"] == 100
+    assert total["base"] + 300 + total["no_vino"] + total["diferencia_con_el_total"] == total["venta"] == 10_400
+    assert any("vinieron en un solo archivo" in a and "PERFUMERIA" in a for a in inf["avisos"])
+
+    # Lo mismo que la etapa 1 con los mismos datos, por su camino: unir_nombres, faltantes, sin_comparar y aportes.
+    mes, anterior = date(2026, 11, 1), date(2025, 11, 1)
+    f = r["fuente"]
+    por_valor: dict = {}
+    for m, dim in ((mes, f.dim["2026-11"]), (anterior, f.dim["2025-11"])):
+        for valor, venta in dim.items():
+            por_valor.setdefault(valor, {})[m] = g1.Dim(venta, 0, 1, 1)
+    dims = g1.unir_nombres(por_valor)
+    ventas = {m: {v: x[m].venta for v, x in dims.items() if m in x} for m in (mes, anterior)}
+    totales = {m: sum(v for v, _t in f.cm[f"{m:%Y-%m}"].values()) for m in (mes, anterior)}
+    afuera = set(g1.faltantes(ventas, mes, [anterior], totales)) | set(
+        g1.sin_comparar("categoria", ventas, mes, anterior, totales[mes]))
+    quedan = {v: (x[mes].venta if mes in x else 0, x[anterior].venta if anterior in x else 0, 1)
+              for v, x in dims.items() if v not in afuera}
+    etapa1 = {clave(x["valor"]): (x["diferencia"], x["puntos"]) for x in g1.aportes(quedan, totales[anterior])}
+    assert {k: (x["aporte"], x["puntos"]) for k, x in filas.items()} == etapa1
+    assert {clave(v) for v in afuera} == set(solas)
 
 
 def test_la_parte_de_la_variacion_no_se_muestra_si_la_variacion_es_casi_cero(corrida):
@@ -429,9 +491,68 @@ def test_alerta_temprana(corrida):
     assert corrida["informes"]["2025-11"]["alerta"]["disponible"] is False     # faltan meses de la ventana
 
 
+def test_la_alerta_no_marca_una_caida_si_la_subcategoria_no_vino_en_el_archivo():
+    """10 clientes compran ARROZ y FIDEOS todos los meses de diciembre 2025 a noviembre 2026. El archivo de
+    diciembre 2026 trae el arroz en «ALMACEN SECO» (otro nombre): no es una caída de 100% de compradores, no vino
+    con ese nombre. Los fideos los compran 5 de los 10: esa caída sí es de verdad y se marca."""
+    meses = ["2025-12"] + [f"2026-{m:02d}" for m in range(1, 13)]
+    anio, dic = [], []
+    for i, m in enumerate(meses):
+        for c in range(1, 11):
+            lineas = [_ln(c, f"{m}-05", f"t{c}-{i}", "20", "ALMACEN SECO" if m == "2026-12" else "ALMACEN", "ARROZ", 500)]
+            if m != "2026-12" or c <= 5:
+                lineas.append(_ln(c, f"{m}-05", f"t{c}-{i}", "21", "ALMACEN", "FIDEOS", 300))
+            (dic if m == "2026-12" else anio).extend(lineas)
+    r = _correr({1: ("dic 2025 a nov 2026", meses[:-1], "lista", anio), 2: ("dic 2026", ["2026-12"], "lista", dic)},
+                sin_dato_mp=())
+    inf = r["informes"]["2026-12"]
+    al = {_sub(inf, x["sub"]): x for x in _filas(inf["alerta"]["subcategorias"])}
+    arroz = al[("ALMACEN", "ARROZ")]
+    assert (arroz["regulares"], arroz["compradores"], arroz["compradores_anio_anterior"]) == (10, 0, 10)
+    assert arroz["no_vino"] is True and arroz["alerta"] is False and arroz["variacion_pct"] is None
+    fideos = al[("ALMACEN", "FIDEOS")]
+    assert fideos["no_vino"] is False and fideos["variacion_pct"] == -50.0 and fideos["alerta"] is True
+    assert inf["calidad"]["alerta_no_vinieron"] == ["ALMACEN › ARROZ"]
+    assert any(a.startswith("No vinieron en el archivo de diciembre 2026") and "ARROZ" in a for a in inf["avisos"])
+
+
 # ---------------------------------------------------------------------------
 # Dónde compraron y los cortes
 # ---------------------------------------------------------------------------
+
+def test_donde_por_producto_sin_variacion_si_los_3_meses_de_antes_no_dan_positivo(monkeypatch):
+    """Junio a noviembre 2026 (inventado). YERBA: el 30 vende 1.000 todos los meses; el 31 vende 200 en junio,
+    devuelve 600 en julio y vende 300 de septiembre a noviembre (los 3 de antes dan −400). AZUCAR, solo el 40 (los 3
+    de antes dan −300). Con base negativa no hay porcentaje (como la subcategoría en el informe y la etapa 1): antes
+    salía −327,5% y −352,7%, y el signo decía «cayó» cuando la venta pasó de negativa a positiva."""
+    meses = [f"2026-{m:02d}" for m in range(6, 12)]
+    L = [_ln(1, f"{m}-05", f"y30-{i}", "30", "ALMACEN", "YERBA", 1000) for i, m in enumerate(meses)]
+    L += [_ln(2, "2026-06-10", "y31-jun", "31", "ALMACEN", "YERBA", 200),
+          _ln(2, "2026-07-10", "y31-jul", "31", "ALMACEN", "YERBA", -600)]
+    L += [_ln(2, f"{m}-10", f"y31-{i}", "31", "ALMACEN", "YERBA", 300) for i, m in enumerate(meses[3:])]
+    L += [_ln(3, "2026-06-12", "a40-jun", "40", "ALMACEN", "AZUCAR", 100),
+          _ln(3, "2026-07-12", "a40-jul", "40", "ALMACEN", "AZUCAR", -400)]
+    L += [_ln(3, f"{m}-12", f"a40-{i}", "40", "ALMACEN", "AZUCAR", 250) for i, m in enumerate(meses[3:])]
+    f = vi.FuenteEnMemoria({1: ("jun a nov 2026", meses, "lista", L)})
+    p = pl.armar_plan(pl.cargas_de(f.filas_cargas()), f.indice(), {})
+    guardado = {c: datos for c, _m, _b, datos, _h in asyncio.run(calculo.calcular(p, f, calculado=CALCULADO))["filas"]}
+
+    async def traer(_db, claves):
+        return {c: guardado[c] for c in claves if c in guardado}
+    monkeypatch.setattr(lectura, "_traer", traer)
+
+    def productos(sub):
+        x = asyncio.run(lectura.donde(None, date(2026, 11, 1), "ALMACEN", sub))
+        assert x["ventanas"] == {"3m": True, "3m_antes": True}
+        return {y["sku"]: y for y in _filas(x)}
+    yerba, azucar = productos("YERBA"), productos("AZUCAR")
+    assert (yerba["31"]["venta_3m"], yerba["31"]["venta_3m_antes"], yerba["31"]["contra_3m_antes"]) == (900, -400, None)
+    assert (azucar["40"]["venta_3m"], azucar["40"]["venta_3m_antes"], azucar["40"]["contra_3m_antes"]) == (750, -300, None)
+    assert yerba["30"]["contra_3m_antes"] == round(100 * ((3000 / 91) / (3000 / 92) - 1), 1)   # con base positiva, sí
+    # El informe, por subcategoría, ya lo hacía así: AZUCAR (un solo artículo) da lo mismo arriba y abajo.
+    inf = json.loads(gzip.decompress(guardado["informe:2026-11"]))
+    sub = {_sub(inf, x["sub"])[1]: x for x in _filas(inf["donde"])}
+    assert sub["AZUCAR"]["venta_3m_antes"] == -300 and sub["AZUCAR"]["contra_3m_antes"] is None
 
 def test_donde_compraron_no_suma_ventanas_a_medias(corrida):
     temprano = corrida["informes"]["2025-02"]["donde"]

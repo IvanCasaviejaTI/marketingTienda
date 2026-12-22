@@ -254,7 +254,7 @@ export default function ClientesVipPage() {
         <>
           {/* Solo la del mes que se mira: mientras llega otro, sus avisos se leerían como de ese. */}
           {g && viendo && <BandaDeCalidad g={g} onVer={tablero ? () => abrir("detalle-calidad") : undefined} />}
-          {g && viendo && <AvisoDeLaExplicacion v={exp} />}
+          {g && viendo && <AvisoDeLaExplicacion v={exp} puedeRearmar={carga} />}
 
           {g && (
             <nav aria-label="Partes del informe"

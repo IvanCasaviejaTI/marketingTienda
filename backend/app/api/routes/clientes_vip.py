@@ -625,11 +625,17 @@ _MENSAJES = {
                        "unos minutos. Lo de arriba ya está.",
     "pendiente": "Los productos y las subcategorías de {mes} todavía no están armados: se arman solos en unos "
                  "minutos (o en la revisión de cada hora).",
-    "fallo": "No se pudieron armar los productos de {mes}. Ya quedó anotado; también podés apretar Rearmar.",
+    "esperando_memoria": "Los productos y las subcategorías de {mes} esperan a que baje la memoria del servidor: se "
+                         "vuelve a probar en la revisión de cada hora. Lo de arriba ya está.",
+    "fallo": "No se pudieron armar los productos de {mes}. Ya quedó anotado: {rearmar}.",
     "sin_detalle": "{Mes} se cargó sin el detalle de productos y subcategorías: hay que volver a cargar el archivo "
                    "del mes para tenerlos.",
     "fuera": "Los productos y las subcategorías se arman para los últimos {n} meses cargados.",
 }
+# «Rearmar los bloques» lo ve solo quien puede cargar: a los demás no se les dice que lo aprieten.
+_REARMAR = {True: "se vuelven a armar con la próxima carga, o podés apretar «Rearmar los bloques» en Calidad de los "
+                  "datos",
+            False: "se vuelven a armar con la próxima carga, o cuando alguien que carga los archivos apriete «Rearmar»"}
 
 
 async def _mes_cargado(db: AsyncSession, mes) -> bool:
@@ -664,8 +670,9 @@ async def explicacion(request: Request, mes: str = Query(..., max_length=7), db:
     else:
         cual = est["estado"] if est["estado"] != "al_dia" else "pendiente"
     nombre = vip.nombre_mes(elegido)
+    rearmar = _REARMAR[puede_tener(usuario, vip.PERMISO_CARGAR)]
     return {"estado": cual, "mensaje": _MENSAJES[cual].format(mes=nombre, Mes=nombre.capitalize(),
-                                                              n=est["meses_con_informe"]),
+                                                              n=est["meses_con_informe"], rearmar=rearmar),
             "corrida": est["corrida"]}
 
 

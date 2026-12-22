@@ -286,6 +286,9 @@ def test_si_algo_se_rompe_en_el_medio_la_corrida_no_queda_colgada(base, monkeypa
     assert _revisar(base) == "fallo"
     c = base.q("SELECT estado, error FROM vip_resumen_corridas")[0]
     assert c["estado"] == "fallo" and "OSError" in c["error"]
+    # El error lo ven todos (en Calidad de los datos): no manda a apretar un botón que solo ve quien carga.
+    assert "Rearmar" not in c["error"]
+    assert "quien carga los archivos" in asyncio.run(_estado(base))["aviso"]
 
     async def rearmar():
         async with base.servicio._sesion() as db:
@@ -325,9 +328,16 @@ def test_con_la_api_alta_no_se_lanza_y_queda_para_la_proxima_revision(base, monk
     monkeypatch.setattr(base.servicio, "ESPERA_API_MAX_S", 0)
     assert _revisar(base) == "pendiente" and not lanzadas
     c = base.q("SELECT estado, cortes, error FROM vip_resumen_corridas")[0]
-    assert c["estado"] == "cortada" and c["cortes"] == 0 and "próxima revisión" in c["error"]
-    # La revisión siguiente, con la API normal, la arma.
-    monkeypatch.setattr(base.servicio, "API_ALTA_MB", 10**6)
+    assert c["estado"] == "cortada" and c["cortes"] == 0 and c["error"].startswith(base.servicio.API_ALTA)
+    assert "revisión de cada hora" in c["error"]
+    # La pantalla no dice «unos minutos»: dice que espera a que baje la memoria del servidor. Y no queda «falló»:
+    # cada revisión vuelve a probar, y mientras tanto se sigue diciendo lo mismo.
+    est = asyncio.run(_estado(base))
+    assert est["estado"] == "esperando_memoria" and "baje la memoria del servidor" in est["aviso"]
+    assert "unos minutos" not in est["aviso"]
+    assert _revisar(base) == "pendiente" and asyncio.run(_estado(base))["estado"] == "esperando_memoria"
+    # El umbral se cambia por el entorno (VIP_RESUMENES_API_ALTA_MB, sin tocar el código): la revisión la arma.
+    base.ajustes.VIP_RESUMENES_API_ALTA_MB = 10**6
     assert _revisar(base) == "lista" and len(lanzadas) == 1
 
 

@@ -256,6 +256,9 @@ class Settings(BaseSettings):
     # API en reposo más el trabajo quedan por debajo de 512 MB.
     VIP_RESUMENES_AUTO: bool = True
     VIP_RESUMENES_TOPE_MB: int = 250
+    # Si la API pasa esto, el trabajo espera a que baje (y la pantalla lo
+    # dice). Vacío: 600 MB (API_ALTA_MB en servicio.py; se diseña para 1 GB).
+    VIP_RESUMENES_API_ALTA_MB: int | None = None
 
     # Database
     DATABASE_URL: str

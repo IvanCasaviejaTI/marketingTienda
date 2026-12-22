@@ -5,8 +5,9 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
   avisoDelMes, barrasDeCascada, cascadaPorCategoria, cascadaPorSubcategoria, categoriaPorNombre, cierra, claveDeNombre,
-  contraPorDefecto, disponible, filas, fraseDeLaExplicacion, fraseDeLosEfectos, hayQueEsperar, motivo, textoDelAporte,
-  textoPorDia, type Comparacion, type EstadoDeLaExplicacion, type Explicacion,
+  contraElegida, contraEnPalabras, contraPorDefecto, disponible, errorDeLaExplicacion, filas, fraseDeLaExplicacion,
+  fraseDeLosEfectos, hayQueEsperar, motivo, noVinoEnPalabras, pieDeLosArticulos, resumenDeLaAlerta, textoDeLaParte,
+  textoDelAporte, textoPorDia, type Comparacion, type EstadoDeLaExplicacion, type Explicacion,
 } from './explicacion'
 
 let pasaron = 0
@@ -150,6 +151,132 @@ prueba('los avisos mientras se arma, si falló o si quedó de antes', () => {
   assert.equal(hayQueEsperar({ estado: 'pendiente', mensaje: '' }, null), true)
   assert.equal(hayQueEsperar({ estado: 'sin_detalle', mensaje: '' }, null), false)
   assert.equal(hayQueEsperar(informe(), { ...estado, estado: 'al_dia' }), false)
+})
+
+prueba('lo que vino en un solo archivo va en su barra, cierra y no es «lo que más restó»', () => {
+  // Como PERFUMERIA → «PERFUMERIA Y LIMPIEZA» de un año al otro: el servidor las pone aparte (no en categorías).
+  const comp: Comparacion = { ...comparacion(),
+    total: { ...comparacion().total, venta: 980_100, no_vino: 100 },
+    no_vino: { columnas: ['cat', 'falta_en', 'venta', 'venta_comp', 'venta_comp_por_dia', 'aporte', 'puntos'],
+      filas: [[2, '2025-11', 0, 2_000, 2_000, -2_000, -0.2], [1, '2025-10', 2_100, 0, 0, 2_100, 0.21]] } }
+  const inf = informe()
+  inf.comparaciones.mes_anterior = comp
+  const b = cascadaPorCategoria(inf, comp)
+  assert.ok(cierra(b))
+  const aparte = b.find((x) => x.tipo === 'aparte')!
+  assert.equal(aparte.nombre, 'Vino en un solo archivo (2)')
+  assert.equal(aparte.valor, 100)
+  assert.equal(aparte.indice, undefined)   // no se baja: no es una categoría
+  assert.equal(noVinoEnPalabras(inf, comp),
+    '«Vino en un solo archivo»: Bebidas (no vino en el de noviembre 2025: −$ 2.000) y Frescos (no vino en el de octubre ' +
+    '2025: +$ 2.100). Puede ser un cambio de nombre o que faltó en el archivo: no se cuentan como venta perdida ni ganada, ' +
+    'como en «Por categoría».')
+  assert.equal(noVinoEnPalabras(inf, comparacion()), null)
+  assert.equal(cascadaPorCategoria(inf, comparacion()).some((x) => x.tipo === 'aparte'), false)
+})
+
+prueba('la frase de los efectos usa el efecto que va con el aporte, no el más grande para el otro lado', () => {
+  // LMDI con 10% más clientes, 6% menos compras por cliente y 5% menos gasto por compra: cae, aunque el efecto más
+  // grande (clientes) sube.
+  assert.equal(fraseDeLosEfectos('Almacén', { aporte: -100, ef_clientes: 1000, ef_compras_por_cliente: -600, ef_gasto_por_compra: -500 }),
+    'Almacén cae sobre todo porque cada cliente la compró menos veces.')
+  assert.equal(fraseDeLosEfectos('Frescos', { aporte: 100, ef_clientes: -1000, ef_compras_por_cliente: 500, ef_gasto_por_compra: 600 }),
+    'Frescos sube sobre todo porque gastaron más cada vez.')
+  assert.equal(fraseDeLosEfectos('Bebidas', { aporte: 0, ef_clientes: 5, ef_compras_por_cliente: -5, ef_gasto_por_compra: 0 }),
+    'Bebidas quedó igual.')
+})
+
+prueba('la parte de la variación va en las barras y se dice', () => {
+  const comp = comparacion()
+  comp.categorias.filas[0][6] = 250     // Almacén: −50.000 de una variación de −20.000
+  const b = cascadaPorCategoria(informe(), comp)
+  assert.equal(b.find((x) => x.nombre === 'Almacén')!.parte, 250)
+  assert.equal(b.find((x) => x.nombre === 'Frescos')!.parte, null)
+  assert.equal(textoDeLaParte(250, -20_000), '250,0% de la caída')
+  assert.equal(textoDeLaParte(-125, -20_000), '−125,0% de la caída')
+  assert.equal(textoDeLaParte(35.2, 1_000), '35,2% de la suba')
+  assert.equal(textoDeLaParte(null, 1_000), null)
+  const conParte = comparacion()
+  if (!disponible(conParte.subcategorias)) throw new Error('sin subcategorías')
+  conParte.subcategorias.filas = [[0, 100_000, 140_000, -40_000, -4, 200, 5, 6, -20_000, -20_000]]
+  assert.equal(cascadaPorSubcategoria(informe(), conParte, 0)!.find((x) => x.nombre === 'Arroz')!.parte, 200)
+})
+
+prueba('el pie de los artículos no dice «lo mismo que arriba» si la subcategoría es de los mismos clientes', () => {
+  const p = { articulos: 12, resto: -300, total: 1_234 }
+  assert.equal(pieDeLosArticulos({ ...p, subcategoria: 'Arroz', exacta: false }),
+    'El resto (12 artículos): −$ 300. Entre todos: +$ 1.234, lo mismo que suma Arroz arriba.')
+  const exacta = pieDeLosArticulos({ ...p, subcategoria: 'Arroz', exacta: true })
+  assert.ok(!exacta.includes('lo mismo que suma'), exacta)
+  assert.match(exacta, /Arriba, Arroz es de los mismos clientes; los artículos son de todos los VIP del archivo: pueden no sumar lo mismo\.$/)
+  assert.equal(pieDeLosArticulos({ ...p, subcategoria: null, exacta: true }), 'El resto (12 artículos): −$ 300. Entre todos: +$ 1.234.')
+})
+
+prueba('los tipos de cliente siguen la comparación elegida y dicen contra qué mes', () => {
+  const inf = informe()
+  inf.comparaciones.anio_anterior = { ...comparacion(), mes: '2024-11' }
+  assert.equal(contraElegida(inf, null), 'anio_anterior')
+  assert.equal(contraElegida(inf, { mes: '2025-11', contra: 'mes_anterior' }), 'mes_anterior')
+  assert.equal(contraElegida(inf, { mes: '2025-10', contra: 'mes_anterior' }), 'anio_anterior')   // se eligió en otro mes
+  inf.comparaciones.mes_anterior = { disponible: false, motivo: 'x' }
+  assert.equal(contraElegida(inf, { mes: '2025-11', contra: 'mes_anterior' }), 'anio_anterior')   // ya no está
+  assert.equal(contraEnPalabras(inf, 'anio_anterior'), 'contra noviembre 2024 (el mismo mes del año anterior)')
+  assert.equal(contraEnPalabras(inf, 'mes_anterior'), null)
+  assert.equal(contraEnPalabras(informe(), 'mes_anterior'), 'contra octubre 2025 (el mes anterior)')
+})
+
+prueba('si volver a armar un mes falló, lo dice (y no «se está recalculando»)', () => {
+  const estado: EstadoDeLaExplicacion = { estado: 'fallo', version: 1, listos: [], desactualizados: ['2025-11'], pendientes: [],
+    sin_detalle: [], corrida: null, aviso: null }
+  const aviso = avisoDelMes('2025-11', informe(), estado)!
+  assert.match(aviso, /^No se pudo volver a armar este mes: lo de abajo es de la versión anterior/)
+  assert.ok(!aviso.includes('se está recalculando'))
+  assert.equal(hayQueEsperar(informe(), estado), false)
+})
+
+prueba('a quien no puede cargar no se le dice que apriete Rearmar', () => {
+  const fallo = { estado: 'fallo' as const, mensaje: '' }
+  assert.ok(!avisoDelMes('2026-11', fallo, null)!.includes('apretar Rearmar en Calidad'))
+  assert.match(avisoDelMes('2026-11', fallo, null)!, /cuando alguien que carga los archivos apriete «Rearmar»/)
+  assert.match(avisoDelMes('2026-11', fallo, null, true)!, /también se puede apretar Rearmar en Calidad de los datos/)
+  const estado: EstadoDeLaExplicacion = { estado: 'fallo', version: 1, listos: [], desactualizados: ['2025-11'], pendientes: [],
+    sin_detalle: [], corrida: null, aviso: null }
+  assert.ok(!avisoDelMes('2025-11', informe(), estado)!.includes('apretar Rearmar en Calidad'))
+  assert.match(avisoDelMes('2025-11', informe(), estado, true)!, /apretar Rearmar en Calidad de los datos/)
+})
+
+prueba('si espera a que baje la memoria del servidor, lo dice (no «unos minutos») y sigue mirando', () => {
+  const x = { estado: 'esperando_memoria' as const, mensaje: '' }
+  const aviso = avisoDelMes('2026-11', x, null)!
+  assert.match(aviso, /esperan a que baje la memoria del servidor/)
+  assert.ok(!aviso.includes('unos minutos'))
+  assert.equal(hayQueEsperar(x, null), true)
+  const estado: EstadoDeLaExplicacion = { estado: 'esperando_memoria', version: 1, listos: [], desactualizados: ['2025-11'],
+    pendientes: [], sin_detalle: [], corrida: null, aviso: null }
+  assert.match(avisoDelMes('2025-11', informe(), estado)!, /cuando baje la memoria del servidor/)
+})
+
+prueba('si la API todavía no tiene la etapa 2 (o se cayó), lo dice en castellano y vuelve a probar sola', () => {
+  // Vercel publica antes que Render: la API de antes contesta 404 «Not Found»; sin la tabla migrada, 500.
+  for (const e of [{ response: { status: 404, data: { detail: 'Not Found' } } },
+    { response: { status: 500, data: { detail: 'Internal server error' } } }, { response: { status: 502 } }, new Error('Network Error')]) {
+    const r = errorDeLaExplicacion(e)
+    assert.equal(r.reintentar, true)
+    assert.ok(!/Not Found|Internal server error/.test(r.texto), r.texto)
+    assert.match(r.texto, /Se vuelve a probar solo/)
+  }
+  // Un error de verdad (sin permiso, un mes que no está): tal cual y sin insistir.
+  assert.deepEqual(errorDeLaExplicacion({ response: { status: 404, data: { detail: 'No hay datos de ese mes' } } }),
+    { texto: 'No hay datos de ese mes', reintentar: false })
+  assert.equal(errorDeLaExplicacion({ response: { status: 403, data: { detail: 'Permiso requerido: clientes_vip.view' } } }).reintentar, false)
+})
+
+prueba('lo que casi todos compran y no vino en el archivo no cuenta como alerta', () => {
+  assert.equal(resumenDeLaAlerta([{ alerta: true, no_vino: false }, { alerta: false, no_vino: true }, { alerta: false, no_vino: false }]),
+    'Hay 1 con alerta. 1 no vino en el archivo de este mes (puede ser un cambio de nombre): no se marca como alerta.')
+  assert.equal(resumenDeLaAlerta([{ alerta: false, no_vino: true }, { alerta: false, no_vino: true }]),
+    '2 no vinieron en el archivo de este mes (puede ser un cambio de nombre): no se marcan como alerta.')
+  assert.equal(resumenDeLaAlerta([{ alerta: false }]), '')
 })
 
 console.log(`\n${pasaron} pruebas de la etapa 2 pasaron`)

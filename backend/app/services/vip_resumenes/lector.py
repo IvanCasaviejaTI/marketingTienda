@@ -9,7 +9,10 @@ Dos caminos:
   Los separadores se ubican con numpy y los números se arman con numpy, sin un objeto de Python por campo.
   Los textos (id de cliente, categoría, subcategoría, sku) pasan a códigos con un hash de 64 bits (FNV-1a) y
   un diccionario de los textos distintos.
-- Seguro: si hay comillas o alguna línea no tiene la cantidad de campos, la parte se lee con el módulo csv.
+- Seguro: si hay comillas o alguna línea no tiene la cantidad de campos, la parte se lee con el módulo csv, de a
+  una fila y directo a arrays de tipos chicos (nunca la lista de todas las filas: con 150.000 filas eran unos
+  80 MB más por parte, y basta un nombre con comillas, como «TV 50"», para que todas las partes vayan por acá).
+  Quien llama puede contar cuántas partes fueron por este camino (`lentas`).
 
 Las pruebas comparan los dos caminos con las mismas partes (tests/test_vip_resumenes_lector.py).
 
@@ -22,6 +25,7 @@ from __future__ import annotations
 import csv
 import io
 import zlib
+from array import array
 
 import numpy as np
 
@@ -217,21 +221,24 @@ def posiciones(nombres: list[str], pedidas: dict[str, str]) -> list[str | None]:
 
 def leer_parte(crudo: bytes, primera: bool, nombres: list[str], pedidas: dict[str, str],
                dics: dict[str, dict[bytes, int]], base_mes: int = 0, cache_meses: dict | None = None,
-               raros: list[int] | None = None, trozo: int = TROZO) -> dict[str, np.ndarray]:
+               raros: list[int] | None = None, trozo: int = TROZO, lentas: list[int] | None = None) -> dict[str, np.ndarray]:
     """Las columnas `pedidas` ({nombre: tipo}) de una parte ya descomprimida, con la cabecera `nombres` (la de
     la parte 0). Devuelve {nombre: array}. Los textos van a códigos de `dics[nombre]`. `raros[0]` suma los
-    meses que no son AAAA-MM (en una columna "meses"). Por el camino rápido va de a trozos de `trozo` bytes."""
+    meses que no son AAAA-MM (en una columna "meses") y `lentas[0]`, las partes que van por el camino seguro.
+    Por el camino rápido va de a trozos de `trozo` bytes."""
     columnas = posiciones(nombres, pedidas)
     desde = (crudo.index(b"\n") + 1 if b"\n" in crudo else len(crudo)) if primera else 0
     hasta = len(crudo) - 1 if crudo.endswith(b"\n") else len(crudo)
     n = len(columnas)
     cache_meses = cache_meses if cache_meses is not None else {}
     raros = raros if raros is not None else [0]
+    lentas = lentas if lentas is not None else [0]
     nombre_de = {j: nombres[j] for j, t in enumerate(columnas) if t}
     vacio = {"entero": np.int64, "decimal": np.float64, "texto": np.int32, "meses": np.uint64}
     if hasta <= desde:
         return {nombre_de[j]: np.zeros(0, vacio[t]) for j, t in enumerate(columnas) if t}
     if b'"' in crudo or b"\r" in crudo:
+        lentas[0] += 1
         return _leer_lento(crudo[desde:hasta], columnas, nombre_de, dics, base_mes, cache_meses, raros)
     todo = np.frombuffer(crudo, np.uint8)
     piezas: dict[int, list[np.ndarray]] = {j: [] for j, t in enumerate(columnas) if t}
@@ -255,6 +262,7 @@ def leer_parte(crudo: bytes, primera: bool, nombres: list[str], pedidas: dict[st
             a = z + 1
     except CaminoLento:
         raros[0] = raros_antes
+        lentas[0] += 1
         return _leer_lento(crudo[desde:hasta], columnas, nombre_de, dics, base_mes, cache_meses, raros)
     return {nombre_de[j]: (p[0] if len(p) == 1 else np.concatenate(p)) for j, p in piezas.items()}
 
@@ -270,28 +278,37 @@ def _numero(x: str, entero: bool):
         return int(round(v)) if entero else v
 
 
+# Cada tipo de columna, en el camino seguro: el código del array de Python y el tipo de numpy.
+_ARRAYS = {"entero": ("q", np.int64), "decimal": ("d", np.float64), "texto": ("i", np.intc), "meses": ("Q", np.uint64)}
+
+
 def _leer_lento(cuerpo: bytes, columnas, nombre_de, dics, base_mes, cache_meses, raros) -> dict[str, np.ndarray]:
-    filas = list(csv.reader(io.StringIO(cuerpo.decode("utf-8", "replace"), newline=""), delimiter=";", quotechar='"'))
+    """El camino seguro: el módulo csv, de a una fila, directo a un array por columna pedida (8 bytes por número,
+    4 por código). El texto se decodifica de a pedazos (TextIOWrapper), sin una copia entera de la parte."""
     n = len(columnas)
-    salida = {}
-    for j, tipo in enumerate(columnas):
-        if not tipo:
-            continue
-        col = [f[j] if len(f) == n else "" for f in filas]
-        if tipo == "entero":
-            salida[nombre_de[j]] = np.array([_numero(x, True) if x else 0 for x in col], np.int64)
-        elif tipo == "decimal":
-            salida[nombre_de[j]] = np.array([_numero(x, False) if x else 0.0 for x in col], np.float64)
-        elif tipo == "texto":
-            d = dics[nombre_de[j]]
-            salida[nombre_de[j]] = np.array([d.setdefault(x.encode("utf-8"), len(d)) for x in col], np.int32)
-        elif tipo == "meses":
-            v = []
-            for x in col:
+    pedidas = [(j, t) for j, t in enumerate(columnas) if t]
+    cols = {j: array(_ARRAYS[t][0]) for j, t in pedidas}
+    texto = io.TextIOWrapper(io.BytesIO(cuerpo), encoding="utf-8", errors="replace", newline="")
+    for f in csv.reader(texto, delimiter=";", quotechar='"'):
+        entera = len(f) == n
+        for j, tipo in pedidas:
+            x = f[j] if entera else ""
+            if tipo == "entero":
+                cols[j].append(_numero(x, True) if x else 0)
+            elif tipo == "decimal":
+                cols[j].append(_numero(x, False) if x else 0.0)
+            elif tipo == "texto":
+                d = dics[nombre_de[j]]
+                cols[j].append(d.setdefault(x.encode("utf-8"), len(d)))
+            else:
                 t = x.encode("utf-8")
                 m = cache_meses.get(t)
                 if m is None:
                     m = cache_meses[t] = _bits_de_un_texto(t, base_mes, raros)
-                v.append(m)
-            salida[nombre_de[j]] = np.array(v, np.uint64)
+                cols[j].append(m)
+    salida = {}
+    for j, tipo in pedidas:
+        dtype = _ARRAYS[tipo][1]
+        x = np.frombuffer(cols[j], dtype) if len(cols[j]) else np.zeros(0, dtype)
+        salida[nombre_de[j]] = x.astype(np.int32, copy=False) if tipo == "texto" else x
     return salida

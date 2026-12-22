@@ -191,7 +191,10 @@ async def donde(db: AsyncSession, mes: date, categoria: str, subcategoria: str) 
         v, tk, u, _s = cortes[mes].get(cod, (0, 0, 0.0, None))
         v3 = sum(cortes[m].get(cod, (0,))[0] for m in meses[:3]) if hay3 else None
         v3a = sum(cortes[m].get(cod, (0,))[0] for m in meses[3:]) if hay3a else None
-        contra = round(100 * ((v3 / dias3) / (v3a / dias3a) - 1), 1) if v3 is not None and v3a else None
+        # Solo con base positiva (como la subcategoría en el informe y la etapa 1, `variacion_por_dia`): con las
+        # devoluciones, los 3 meses de antes pueden dar 0 o menos, y ahí un porcentaje no dice nada.
+        contra = round(100 * ((v3 / dias3) / (v3a / dias3a) - 1), 1) if v3 is not None and v3a is not None and v3a > 0 \
+            else None
         x = catalogo.get(cod) or [cod, "", "", "", "Sin dato"]
         filas.append([x[1], x[2], x[3], x[4], v, round(100 * v / venta_sub, 1) if venta_sub > 0 else None, tk,
                       round(u, 2), v3, v3a, contra])

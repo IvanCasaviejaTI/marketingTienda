@@ -4,7 +4,7 @@
 // textos de «no disponible»). Sin nada de promociones (Emilia, 21/12/2026: «olvidemos toda la parte asociada
 // a promociones por ahora»).
 import { mesLargo, numero } from './tipos'
-import { plataConSigno, puntos } from './gestion'
+import { enumerar, plataConSigno, puntos } from './gestion'
 
 // ---------------------------------------------------------------------------
 // Lo que llega del servidor
@@ -17,8 +17,13 @@ export type NoDisponible = { disponible: false; motivo: string; mes?: string }
 export type Comparacion = {
   disponible: true; mes: string; dias: number; factor_dias: number
   total: { venta: number; venta_comp: number; base: number; variacion: number; variacion_pct: number | null
-    diferencia_con_el_total: number; parte_disponible?: boolean }
+    diferencia_con_el_total: number; parte_disponible?: boolean
+    /** Lo que suman las categorías que vinieron en un solo archivo (van aparte, como en la etapa 1). */
+    no_vino?: number }
   categorias: Tabla
+  /** Las categorías que vinieron en uno solo de los dos archivos (falta_en: el mes de cuyo archivo faltaron): no
+   *  son venta perdida ni ganada. */
+  no_vino?: Tabla
   subcategorias: (Tabla & { disponible: true; fuente: 'exacta' | 'estimada'; clientes?: string | null
     sin_asignar: Tabla }) | NoDisponible
   articulos: (Tabla & { disponible: true; cobertura_pct: number | null; suman: unknown[][]; restan: unknown[][] }) | NoDisponible
@@ -49,7 +54,7 @@ export type Donde = (Tabla & {
 
 export type Reglas = {
   umbral_tipo: number; meses_regular: number; umbral_alerta: number; caida_alerta: number
-  parte_minima_de_la_variacion: number; grupos: Record<string, string>; palabras_grupo?: Record<string, string[]>
+  parte_minima_de_la_variacion: number; peso_no_vino?: number; grupos: Record<string, string>; palabras_grupo?: Record<string, string[]>
   sin_grupo: string[]; acciones: Record<string, string>; top_articulos?: number; top_nuevos?: number
   top_alerta?: number; parecido_codigo?: number
 }
@@ -59,6 +64,8 @@ export type CalidadDelMes = {
   reclasificados: Record<string, number | null>; categorias_juntadas: string[][]; otras_en: string[]
   cargas_cortadas: number[]; tablas_de_distinta_carga: string[]; diferencia_con_dimension_pct: number | null
   clientes_que_entraron: number | null; clientes_que_salieron: number | null
+  /** «Categoría › Subcategoría» de lo que casi todos compran y no vino en el archivo del mes. */
+  alerta_no_vinieron?: string[]
 }
 
 export type Explicacion = {
@@ -77,7 +84,7 @@ export type Explicacion = {
 
 /** Lo que contesta /gestion/explicacion cuando el mes todavía no está armado. */
 export type ExplicacionEnCamino = {
-  estado: 'armandose' | 'esperando_turno' | 'pendiente' | 'fallo' | 'sin_detalle' | 'fuera'; mensaje: string
+  estado: 'armandose' | 'esperando_turno' | 'pendiente' | 'esperando_memoria' | 'fallo' | 'sin_detalle' | 'fuera'; mensaje: string
   corrida?: Corrida | null
 }
 
@@ -87,7 +94,7 @@ export type Corrida = {
 }
 
 export type EstadoDeLaExplicacion = {
-  estado: 'al_dia' | 'armandose' | 'esperando_turno' | 'pendiente' | 'fallo'; version: number
+  estado: 'al_dia' | 'armandose' | 'esperando_turno' | 'pendiente' | 'esperando_memoria' | 'fallo'; version: number
   listos: string[]; desactualizados: string[]; pendientes: string[]; sin_detalle: string[]
   corrida: Corrida | null; aviso: string | null; meses_con_informe?: number
 }
@@ -158,6 +165,21 @@ export function contraPorDefecto(inf: Explicacion): Contra {
   return disponible(inf.comparaciones.anio_anterior) ? 'anio_anterior' : 'mes_anterior'
 }
 
+/** La comparación de TODOS los bloques de la etapa 2 (la cascada, los tipos de cliente, cómo cambió el tipo): la
+ *  que se eligió con «Contra el año anterior | Contra el mes anterior» para este mes, si está; si no, la de por
+ *  defecto. Pura. */
+export function contraElegida(inf: Explicacion, elegida: { mes: string; contra: Contra } | null | undefined): Contra {
+  return elegida && elegida.mes === inf.mes && disponible(inf.comparaciones[elegida.contra])
+    ? elegida.contra : contraPorDefecto(inf)
+}
+
+/** «contra noviembre 2025 (el mismo mes del año anterior)». Null si esa comparación no está. Pura. */
+export function contraEnPalabras(inf: Explicacion, contra: Contra): string | null {
+  const comp = inf.comparaciones[contra]
+  if (!disponible(comp)) return null
+  return `contra ${mesLargo(comp.mes)} (${contra === 'anio_anterior' ? 'el mismo mes del año anterior' : 'el mes anterior'})`
+}
+
 /** «Comparado por día: octubre tiene 31 días y noviembre 30; lo de octubre se lleva a 30 días (× 0,968)». Null si
  *  los dos meses tienen los mismos días. Pura. */
 export function textoPorDia(inf: Explicacion, comp: Comparacion): string | null {
@@ -175,7 +197,7 @@ export function textoPorDia(inf: Explicacion, comp: Comparacion): string | null 
 
 export type BarraDeCascada = {
   clave: string; nombre: string
-  tipo: 'inicio' | 'aporte' | 'resto' | 'diferencia' | 'fin'
+  tipo: 'inicio' | 'aporte' | 'resto' | 'aparte' | 'diferencia' | 'fin'
   /** Lo que suma o resta (en las de punta, el total). */
   valor: number
   /** Dónde empieza y dónde termina (en pesos). */
@@ -183,15 +205,18 @@ export type BarraDeCascada = {
   /** El índice de la categoría o subcategoría (para bajar), si es una. */
   indice?: number
   puntos?: number | null
+  /** La parte de la variación total (aporte / variación × 100); null si la variación es casi cero. */
+  parte?: number | null
 }
 
 /** Las barras de una cascada: arranca en `inicio`, siguen las `n` de mayor |aporte| (de la que más restó a la que más
- *  sumó), «Resto de …» con las demás, «Diferencia con el total del mes» si hay y termina en `fin`. Cierra siempre:
- *  inicio + barras = fin. Pura. */
+ *  sumó), «Resto de …» con las demás, lo que va `aparte` («Vino en un solo archivo»), «Diferencia con el total del
+ *  mes» si hay y termina en `fin`. Cierra siempre: inicio + barras = fin. Pura. */
 export function barrasDeCascada(p: {
   inicio: { nombre: string; valor: number }; fin: { nombre: string; valor: number }
-  aportes: { clave: string; nombre: string; aporte: number; indice?: number; puntos?: number | null }[]
+  aportes: { clave: string; nombre: string; aporte: number; indice?: number; puntos?: number | null; parte?: number | null }[]
   diferencia?: { nombre: string; valor: number } | null; n?: number; resto?: string
+  aparte?: { nombre: string; valor: number } | null
 }): BarraDeCascada[] {
   const n = p.n ?? 12
   const orden = [...p.aportes].sort((a, b) => Math.abs(b.aporte) - Math.abs(a.aporte) || a.nombre.localeCompare(b.nombre))
@@ -204,11 +229,14 @@ export function barrasDeCascada(p: {
     salida.push({ ...b, desde: acumulado, hasta: acumulado + b.valor })
     acumulado += b.valor
   }
-  for (const a of grandes) sumar({ clave: a.clave, nombre: a.nombre, tipo: 'aporte', valor: a.aporte, indice: a.indice, puntos: a.puntos })
+  for (const a of grandes) {
+    sumar({ clave: a.clave, nombre: a.nombre, tipo: 'aporte', valor: a.aporte, indice: a.indice, puntos: a.puntos, parte: a.parte })
+  }
   if (chicas.length) {
     sumar({ clave: '__resto', nombre: `${p.resto ?? 'Resto de las categorías'} (${chicas.length})`, tipo: 'resto',
       valor: chicas.reduce((s, a) => s + a.aporte, 0) })
   }
+  if (p.aparte) sumar({ clave: '__aparte', nombre: p.aparte.nombre, tipo: 'aparte', valor: p.aparte.valor })
   if (p.diferencia && Math.abs(p.diferencia.valor) >= 1) {
     sumar({ clave: '__diferencia', nombre: p.diferencia.nombre, tipo: 'diferencia', valor: p.diferencia.valor })
   }
@@ -216,15 +244,35 @@ export function barrasDeCascada(p: {
   return salida
 }
 
-/** La cascada por categoría de una comparación, con las barras de punta en la venta de las tarjetas. Pura. */
+/** La cascada por categoría de una comparación, con las barras de punta en la venta de las tarjetas. Las categorías
+ *  que vinieron en un solo archivo van juntas en «Vino en un solo archivo» (no son venta perdida ni ganada, como en
+ *  «Por categoría» de la etapa 1). Pura. */
 export function cascadaPorCategoria(inf: Explicacion, comp: Comparacion, n = 12): BarraDeCascada[] {
-  const cats = filas<{ cat: number; aporte: number; puntos: number | null }>(comp.categorias)
+  const cats = filas<{ cat: number; aporte: number; puntos: number | null; parte: number | null }>(comp.categorias)
+  const solas = comp.no_vino?.filas.length ?? 0
   return barrasDeCascada({
     inicio: { nombre: `Venta de ${mesLargo(comp.mes)}${Math.abs(comp.factor_dias - 1) > 1e-9 ? ' (por día)' : ''}`, valor: comp.total.base },
     fin: { nombre: `Venta de ${mesLargo(inf.mes)}`, valor: comp.total.venta },
-    aportes: cats.map((c) => ({ clave: `c${c.cat}`, nombre: nombreDeCategoria(inf, c.cat), aporte: c.aporte, indice: c.cat, puntos: c.puntos })),
+    aportes: cats.map((c) => ({ clave: `c${c.cat}`, nombre: nombreDeCategoria(inf, c.cat), aporte: c.aporte, indice: c.cat,
+      puntos: c.puntos, parte: c.parte })),
+    aparte: solas ? { nombre: `Vino en un solo archivo (${solas})`, valor: comp.total.no_vino ?? 0 } : null,
     diferencia: { nombre: 'Diferencia con el total del mes', valor: comp.total.diferencia_con_el_total }, n,
   })
+}
+
+/** «Vino en un solo archivo»: cuáles y de qué archivo faltaron. Null si no hay. Pura. */
+export function noVinoEnPalabras(inf: Explicacion, comp: Comparacion): string | null {
+  const solas = comp.no_vino ? filas<{ cat: number; falta_en: string; aporte: number }>(comp.no_vino) : []
+  if (!solas.length) return null
+  const cuales = solas.map((x) => `${nombreDeCategoria(inf, x.cat)} (no vino en el de ${mesLargo(x.falta_en)}: ${plataConSigno(x.aporte)})`)
+  return `«Vino en un solo archivo»: ${enumerar(cuales)}. Puede ser un cambio de nombre o que faltó en el archivo: no se ` +
+    'cuentan como venta perdida ni ganada, como en «Por categoría».'
+}
+
+/** «35,0% de la caída» (aporte sobre la variación total). Null si no se muestra. Pura. */
+export function textoDeLaParte(parte: number | null | undefined, variacion: number): string | null {
+  if (parte === null || parte === undefined || !Number.isFinite(parte)) return null
+  return `${parte < 0 ? '−' : ''}${numero(Math.abs(parte), 1)}% de la ${variacion < 0 ? 'caída' : 'suba'}`
 }
 
 /** La cascada de una categoría por subcategoría, con «Sin asignar». Null si no hay subcategorías. Pura. */
@@ -232,10 +280,11 @@ export function cascadaPorSubcategoria(inf: Explicacion, comp: Comparacion, cat:
   if (!disponible(comp.subcategorias)) return null
   const fila = filas<{ cat: number; venta: number; venta_comp_por_dia: number; aporte: number }>(comp.categorias).find((c) => c.cat === cat)
   if (!fila) return null
-  const subs = filas<{ sub: number; aporte: number; puntos: number | null }>(comp.subcategorias)
+  const subs = filas<{ sub: number; aporte: number; puntos: number | null; parte: number | null }>(comp.subcategorias)
     .filter((s) => inf.subcategorias[s.sub]?.[0] === cat)
   const sin = comp.subcategorias.sin_asignar.filas.find((f) => f[0] === cat)
-  const aportes = subs.map((s) => ({ clave: `s${s.sub}`, nombre: nombreDeSubcategoria(inf, s.sub), aporte: s.aporte, indice: s.sub, puntos: s.puntos }))
+  const aportes = subs.map((s) => ({ clave: `s${s.sub}`, nombre: nombreDeSubcategoria(inf, s.sub), aporte: s.aporte, indice: s.sub,
+    puntos: s.puntos, parte: s.parte }))
   const barras = barrasDeCascada({
     inicio: { nombre: `${nombreDeCategoria(inf, cat)} en ${mesLargo(comp.mes)}`, valor: fila.venta_comp_por_dia },
     fin: { nombre: `${nombreDeCategoria(inf, cat)} en ${mesLargo(inf.mes)}`, valor: fila.venta },
@@ -296,16 +345,20 @@ const QUE_EFECTO_SUBE: Record<string, string> = {
   ef_gasto_por_compra: 'gastaron más cada vez',
 }
 
-/** «Almacén cae sobre todo porque la compraron menos clientes.» Null sin los tres efectos. Pura. */
+/** «Almacén cae sobre todo porque la compraron menos clientes.»: el efecto más grande de los que van para el mismo
+ *  lado que el aporte (siempre hay uno: los tres suman el aporte). Uno más grande que fue para el otro lado no es
+ *  por qué cae o sube. Null sin los tres efectos. Pura. */
 export function fraseDeLosEfectos(nombre: string, f: Record<string, unknown>): string | null {
   const claves = ['ef_clientes', 'ef_compras_por_cliente', 'ef_gasto_por_compra']
   if (claves.some((k) => f[k] === null || f[k] === undefined)) return null
   const aporte = Number(f.aporte)
   if (!aporte) return `${nombre} quedó igual.`
-  const mayor = claves.reduce((a, b) => (Math.abs(Number(f[b])) > Math.abs(Number(f[a])) ? b : a))
+  const conElAporte = claves.filter((k) => Math.sign(Number(f[k])) === Math.sign(aporte))
+  if (!conElAporte.length) return null
+  const mayor = conElAporte.reduce((a, b) => (Math.abs(Number(f[b])) > Math.abs(Number(f[a])) ? b : a))
   return aporte < 0
-    ? `${nombre} cae sobre todo porque ${Number(f[mayor]) < 0 ? QUE_EFECTO[mayor] : QUE_EFECTO_SUBE[mayor]}.`
-    : `${nombre} sube sobre todo porque ${Number(f[mayor]) > 0 ? QUE_EFECTO_SUBE[mayor] : QUE_EFECTO[mayor]}.`
+    ? `${nombre} cae sobre todo porque ${QUE_EFECTO[mayor]}.`
+    : `${nombre} sube sobre todo porque ${QUE_EFECTO_SUBE[mayor]}.`
 }
 
 /** El aporte y los puntos de una barra, para escribirlos al lado. Pura. */
@@ -322,25 +375,91 @@ export function calculadoEl(iso: string | null | undefined): string {
     `${d.toLocaleTimeString('es-UY', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Montevideo' })}`
 }
 
-/** Lo que dice la pantalla mientras el mes se arma, si falló o si quedó de una versión anterior. Null si está al
- *  día. Pura. */
-export function avisoDelMes(mes: string, x: Explicacion | ExplicacionEnCamino | null, estado: EstadoDeLaExplicacion | null): string | null {
+/** Qué hacer si falló: «Rearmar los bloques» lo ve solo quien puede cargar archivos. Pura. */
+function queHacerSiFallo(puedeRearmar: boolean): string {
+  return puedeRearmar
+    ? 'también se puede apretar Rearmar en Calidad de los datos'
+    : 'se vuelven a armar con la próxima carga, o cuando alguien que carga los archivos apriete «Rearmar»'
+}
+
+/** Lo que dice la pantalla mientras el mes se arma, si espera a que baje la memoria del servidor, si falló o si
+ *  quedó de una versión anterior (y si volver a armarlo falló). Null si está al día. Pura. */
+export function avisoDelMes(mes: string, x: Explicacion | ExplicacionEnCamino | null, estado: EstadoDeLaExplicacion | null,
+  puedeRearmar = false): string | null {
   const nombre = mesLargo(mes)
   if (x && !esInforme(x)) {
-    if (x.estado === 'fallo') return `No se pudieron armar los productos de ${nombre}. Ya quedó anotado; también se puede apretar Rearmar en Calidad de los datos.`
+    if (x.estado === 'fallo') return `No se pudieron armar los productos de ${nombre}. Ya quedó anotado: ${queHacerSiFallo(puedeRearmar)}.`
     if (x.estado === 'sin_detalle' || x.estado === 'fuera') return x.mensaje
+    if (x.estado === 'esperando_memoria') {
+      return `Los productos y las subcategorías de ${nombre} esperan a que baje la memoria del servidor: se vuelve a probar ` +
+        'en la revisión de cada hora. Lo de arriba ya está.'
+    }
     return `Los productos y las subcategorías de ${nombre} se están armando (unos minutos). Lo de arriba ya está.`
   }
   if (esInforme(x) && estado && estado.desactualizados.includes(mes)) {
-    return `Este mes se está recalculando: lo de abajo es de la versión anterior (${calculadoEl(x.calculado).toLowerCase()}).`
+    const deAntes = `lo de abajo es de la versión anterior (${calculadoEl(x.calculado).toLowerCase()})`
+    if (estado.estado === 'fallo') {
+      return `No se pudo volver a armar este mes: ${deAntes}. Ya quedó anotado: ${queHacerSiFallo(puedeRearmar)}.`
+    }
+    if (estado.estado === 'esperando_memoria') {
+      return `Este mes se recalcula cuando baje la memoria del servidor (se vuelve a probar cada hora): ${deAntes}.`
+    }
+    return `Este mes se está recalculando: ${deAntes}.`
   }
   return null
 }
 
+const ESPERANDO = ['armandose', 'esperando_turno', 'pendiente', 'esperando_memoria']
+
 /** Si hay que volver a mirar el estado (cada 20 s) mientras se arma. Pura. */
 export function hayQueEsperar(x: Explicacion | ExplicacionEnCamino | null, estado: EstadoDeLaExplicacion | null): boolean {
-  if (x && !esInforme(x)) return ['armandose', 'esperando_turno', 'pendiente'].includes(x.estado)
-  return !!estado && ['armandose', 'esperando_turno', 'pendiente'].includes(estado.estado)
+  if (x && !esInforme(x)) return ESPERANDO.includes(x.estado)
+  return !!estado && ESPERANDO.includes(estado.estado)
+}
+
+/** Qué decir si no se pudo traer el mes, y si se vuelve a probar solo. Sin respuesta (se cortó la conexión), un 5xx
+ *  (por ejemplo, la tabla todavía sin migrar) o la ruta que no existe («Not Found»: Vercel publica antes que Render
+ *  y la API de antes no la tiene): pasa solo y se vuelve a probar. Otro error (sin permiso, un mes que no está): se
+ *  dice tal cual y no se insiste. Pura. */
+export function errorDeLaExplicacion(e: unknown): { texto: string; reintentar: boolean } {
+  const r = (e as { response?: { status?: number; data?: { detail?: unknown } } } | null)?.response
+  const status = r?.status
+  const detalle = r?.data?.detail
+  if (!r || status === undefined || status >= 500 || status === 408 || status === 429 ||
+      (status === 404 && detalle === 'Not Found')) {
+    return {
+      texto: 'Los productos y las subcategorías no están disponibles en este momento (el servidor se está actualizando o ' +
+        'no contestó). Se vuelve a probar solo en unos segundos.',
+      reintentar: true,
+    }
+  }
+  // Como lib/errors.ts (extractErrorDetail): el detalle si es un texto (o el primero de una validación).
+  const texto = typeof detalle === 'string' ? detalle
+    : Array.isArray(detalle) && typeof (detalle[0] as { msg?: unknown })?.msg === 'string' ? String((detalle[0] as { msg: string }).msg) : ''
+  return { texto: texto.trim() || 'No se pudieron traer los productos y las subcategorías.', reintentar: false }
+}
+
+/** El pie al bajar a artículo: «Entre todos: +$ X», y si es lo mismo que la subcategoría de arriba. Con la
+ *  subcategoría «exacta» (los mismos clientes) no lo es: los artículos son de todos los VIP del archivo. Pura. */
+export function pieDeLosArticulos(p: { articulos: number; resto: number; total: number; subcategoria?: string | null
+  exacta: boolean }): string {
+  const entre = `El resto (${numero(p.articulos)} artículos): ${plataConSigno(p.resto)}. Entre todos: ${plataConSigno(p.total)}`
+  if (!p.subcategoria) return `${entre}.`
+  return p.exacta
+    ? `${entre}. Arriba, ${p.subcategoria} es de los mismos clientes; los artículos son de todos los VIP del archivo: pueden no sumar lo mismo.`
+    : `${entre}, lo mismo que suma ${p.subcategoria} arriba.`
+}
+
+/** De la lista de «lo que casi todos compran»: cuántas tienen alerta y cuántas no vinieron en el archivo del mes
+ *  (puede ser un cambio de nombre: no son una caída de 100%). Pura. */
+export function resumenDeLaAlerta(subs: { alerta?: unknown; no_vino?: unknown }[]): string {
+  const alertas = subs.filter((s) => s.alerta).length
+  const noVinieron = subs.filter((s) => s.no_vino).length
+  return [
+    alertas ? `Hay ${alertas} con alerta.` : '',
+    noVinieron === 1 ? '1 no vino en el archivo de este mes (puede ser un cambio de nombre): no se marca como alerta.' : '',
+    noVinieron > 1 ? `${noVinieron} no vinieron en el archivo de este mes (puede ser un cambio de nombre): no se marcan como alerta.` : '',
+  ].filter(Boolean).join(' ')
 }
 
 /** «falta enero 2025» → el texto de «no disponible» tal cual, con mayúscula. Pura. */
