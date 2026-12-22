@@ -83,18 +83,33 @@ def cargas_por_mes(cargas: list[Carga]) -> dict[int, list[int]]:
 def huella_del_mes(T: int, dn: dict[str, dict[int, int]], indice: dict, por_mes: dict[int, list[int]],
                    base: list, costos: dict[int, int] | None = None) -> str:
     """16 hexadecimales. `base`: [huella de las reglas, excluidos, primer mes]. `costos`: mes → la carga de costos que
-    manda en ese mes (etapa 5). Es la misma en cualquier proceso (no usa el hash de Python)."""
+    manda en ese mes (etapa 5): entra solo la de T, la de T−1 y la de T−12 (las de los meses con los que se compara su
+    margen; una carga de costos rearma esos 3 meses, no los 24 siguientes). Es la misma en cualquier proceso (no usa el
+    hash de Python)."""
     costos = costos or {}
     meses = []
     for m in range(T - reglas.VENTANA_MESES + 1, T + 1):
-        tablas = []
-        for tabla in TABLAS:
-            c = dn[tabla].get(m)
-            tablas.append(None if c is None else [c, *indice[(c, tabla)]])
-        c = dn[PM].get(m)
-        tablas.append(None if c is None or (c, PRODUCTOS) not in indice else [c, *indice[(c, PRODUCTOS)]])
-        meses.append([m, tablas, por_mes.get(m, [])] + ([["costos", costos[m]]] if m in costos else []))
+        meses.append([m, _tablas_del_mes(m, dn, indice), por_mes.get(m, [])]
+                     + ([["costos", costos[m]]] if m in costos and m in (T, T - 1, T - 12) else []))
     texto = json.dumps([base, meses], separators=(",", ":"))
+    return hashlib.sha256(texto.encode("utf-8")).hexdigest()[:16]
+
+
+def _tablas_del_mes(m: int, dn: dict[str, dict[int, int]], indice: dict) -> list:
+    tablas = []
+    for tabla in TABLAS:
+        c = dn[tabla].get(m)
+        tablas.append(None if c is None else [c, *indice[(c, tabla)]])
+    c = dn[PM].get(m)
+    tablas.append(None if c is None or (c, PRODUCTOS) not in indice else [c, *indice[(c, PRODUCTOS)]])
+    return tablas
+
+
+def huella_propia(T: int, dn: dict[str, dict[int, int]], indice: dict, por_mes: dict[int, list[int]], base: list) -> str:
+    """La huella de lo de T solo (sus tablas y sus cargas, con las reglas), sin la ventana ni los costos: la de las
+    oportunidades de T (etapa 5), que se arman cuando T es el último mes y se quedan mientras T no se vuelva a cargar
+    (un rearmado por las reglas de siempre, por costos o por otro mes no las borra). 16 hexadecimales."""
+    texto = json.dumps([base, T, _tablas_del_mes(T, dn, indice), por_mes.get(T, [])], separators=(",", ":"))
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()[:16]
 
 
@@ -126,11 +141,12 @@ def armar_plan(cargas: list[Carga], indice: dict[tuple[int, str], tuple[int, int
     meses = [m for m in con_detalle if m >= desde_informes]
     costos = {int(m): int(c) for m, c in (costos or {}).items()}
     huellas = {T: huella_del_mes(T, dn, indice, por_mes, base_huella, costos) for T in meses}
+    propias = {T: huella_propia(T, dn, indice, por_mes, base_huella) for T in meses}
     objetivo = [T for T in meses if forzar or guardadas.get(T) != huellas[T]]
     borrar = sorted(m for m in guardadas if m not in huellas)
     sin_detalle = [m for m in cargados if m not in dn[CMC] and m >= desde_informes]
     plan = {"vacio": False, "ultimo": ultimo, "primero": primero, "meses": meses, "huellas": huellas,
-            "objetivo": objetivo, "borrar": borrar, "sin_detalle": sin_detalle, "duenos": dn,
+            "propias": propias, "objetivo": objetivo, "borrar": borrar, "sin_detalle": sin_detalle, "duenos": dn,
             "al_dia": not objetivo}
     if not objetivo:
         return plan
@@ -162,7 +178,7 @@ def armar_plan(cargas: list[Carga], indice: dict[tuple[int, str], tuple[int, int
 
 def para_el_trabajo(plan: dict) -> dict:
     """El plan con las claves en texto (para mandarlo como JSON y para la calidad)."""
-    return {**{k: v for k, v in plan.items() if k not in ("duenos", "fuente", "huellas", "rangos", "costos")},
+    return {**{k: v for k, v in plan.items() if k not in ("duenos", "fuente", "huellas", "rangos", "costos", "propias")},
             "duenos": {t: {mes_txt(m): c for m, c in sorted(d.items())} for t, d in plan["duenos"].items()}}
 
 

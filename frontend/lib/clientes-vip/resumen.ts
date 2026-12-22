@@ -42,7 +42,11 @@
 // así que una parte de antes sin ella se lee igual). El margen sale de la
 // columna del margen o, si el archivo no la trae, del costo de la línea
 // (margen = venta − costo); sin ninguna de las dos, producto_mes va sin la
-// columna y ese mes queda «sin margen por artículo».
+// columna y ese mes queda «sin margen por artículo». Con el costo: una celda
+// sin costo no es costo 0 (su margen va en 0, como sin margen, y ese artículo
+// en ese mes va con «margen_sabe» = 0: queda sin margen por artículo), y si la
+// columna parece el costo por unidad y no el de la línea, no se usa (se lee de
+// nuevo sin ella: HayQueReleer con `costo: 'no'`).
 // ---------------------------------------------------------------------------
 import {
   adivinarColumnas, clavePorPosicion, clavesDeColumnas, COLUMNAS, esPorPosicion, hayQuePreguntar, IMPRESCINDIBLES,
@@ -162,6 +166,12 @@ export type Resumen = {
   sinDia: number
   /** Si producto_mes lleva el margen de cada artículo (el archivo trae el margen o el costo, y el sku). */
   margenPorArticulo: boolean
+  /** De dónde sale el margen: la columna del margen, el costo de la línea, o ninguna. */
+  margenDe: 'margen' | 'costo' | null
+  /** Con el costo de la línea: las líneas que vinieron sin costo (su margen va en 0 y su artículo, sin margen). */
+  lineasSinCosto: number
+  /** Si la columna del costo no se usó (parece el costo de una unidad): por qué, para decirlo antes de cargar. */
+  costoNoUsado: string | null
 }
 
 /** Las tablas de detalle que van comprimidas a Valentina. */
@@ -192,7 +202,14 @@ type AcumDim = { venta: number; margen: number; unidades: number; tickets: numbe
 /** Lo de un día, o de un día y una categoría. */
 type AcumDia = { venta: number; margen: number; tickets: number }
 type AcumSub = { cliente: number; cat: number; sub: string; meses: number; venta: number; unidades: number }
-type AcumSku = { venta: number; margen: number; unidades: number; tickets: number; ultimoTicket: number }
+type AcumSku = { venta: number; margen: number; unidades: number; tickets: number; ultimoTicket: number; sinCosto: boolean }
+
+/** Cuántas líneas (de 2 unidades o más) hay que ver para decir si «Costo» es el de la línea o el de una unidad. */
+export const LINEAS_PARA_EL_COSTO = 50
+/** El costo de la línea es más que la venta ÷ las unidades; el de una unidad, menos: con 3 de cada 4 así, es por unidad. */
+const COSTO_POR_UNIDAD = 3
+export const COSTO_NO_USADO = 'la columna del costo parece ser el costo de una unidad y no el de la línea: el margen no ' +
+  'se saca de ahí (va como un archivo sin margen)'
 /** Una compra, cuando sus filas no vienen juntas: qué se contó ya de ella. */
 type EstadoDeCompra = { c0: number; c1: number; mp: number; canales: number; sucursales: string[]; skus: Set<string> | null }
 
@@ -400,6 +417,14 @@ export class Resumidor {
   private readonly nCosto: ColumnaDeNumeros
   /** Si el archivo trae el margen (o el costo) de cada línea: producto_mes lleva la columna «margen». */
   private conMargen = false
+  /** Si el margen sale del costo de la línea (no hay columna del margen y la del costo se usa). */
+  private usaCosto = false
+  /** `costo: 'no'`: la columna del costo parece ser por unidad (se supo en una lectura anterior). */
+  private readonly sinUsarCosto: boolean
+  private lineasSinCosto = 0
+  /** Las líneas de 2 unidades o más cuyo costo × unidades pasa la venta (costo de la línea) o no (de una unidad). */
+  private costoDeLinea = 0
+  private costoDeUnidad = 0
   // Las fechas: si el día o el mes va primero en «03/11/2026» (ver ordenDeLaFecha).
   private readonly fechasElegidas: OrdenDeFecha | null
   private mesPrimero: boolean
@@ -438,6 +463,7 @@ export class Resumidor {
     this.nMargen = new ColumnaDeNumeros('margen_neto_sin_iva', d.margen_neto_sin_iva ?? null, this.decimalDelArchivo)
     this.nUnidades = new ColumnaDeNumeros('unidades', d.unidades ?? null, this.decimalDelArchivo)
     this.nCosto = new ColumnaDeNumeros('costo', d.costo ?? null, this.decimalDelArchivo)
+    this.sinUsarCosto = opciones.costo === 'no'
     this.fechasElegidas = opciones.fechas ?? null
     this.mesPrimero = opciones.fechas === 'mes'
     this.desordenado = opciones.desordenado === true
@@ -729,7 +755,8 @@ export class Resumidor {
     this.idx = Object.fromEntries(COLUMNAS.map(c => [c, donde(c)])) as Record<Columna, number>
     this.opc = {}
     for (const o of OPCIONALES) if (donde(o) >= 0) this.opc[o] = donde(o)
-    this.conMargen = this.idx.margen_neto_sin_iva >= 0 || this.opc.costo !== undefined
+    this.usaCosto = this.idx.margen_neto_sin_iva < 0 && this.opc.costo !== undefined && !this.sinUsarCosto
+    this.conMargen = this.idx.margen_neto_sin_iva >= 0 || this.usaCosto
     this.sinTicket = this.idx.id_ticket < 0
     this.sep = sep
     this.firma = claves.join('|')
@@ -824,7 +851,7 @@ export class Resumidor {
   /** Subcategoría por cliente (con los meses en que la compró), producto por mes y el catálogo.
    *  `compra`: la compra entera, si sus filas no vienen juntas (si no, alcanza con idTicket). */
   private sumarDetalle(c: string[], cliente: number, mes: string, ic: number, compra: EstadoDeCompra | null,
-                       venta: number, unidades: number, mp: 0 | 1 | 2, margen = 0) {
+                       venta: number, unidades: number, mp: 0 | 1 | 2, margen = 0, sinCosto = false) {
     const o = this.opc
     if (o.subcategoria !== undefined) {
       const sub = this.unico(((c[o.subcategoria] ?? '').trim() || 'Sin subcategoría').slice(0, 120))
@@ -845,11 +872,12 @@ export class Resumidor {
       const clave = `${sku}|${mes}`
       let k = this.porSkuMes.get(clave)
       if (!k) {
-        k = { venta: 0, margen: 0, unidades: 0, tickets: 0, ultimoTicket: 0 }
+        k = { venta: 0, margen: 0, unidades: 0, tickets: 0, ultimoTicket: 0, sinCosto: false }
         this.porSkuMes.set(clave, k)
       }
       k.venta += venta
       k.margen += margen
+      if (sinCosto) k.sinCosto = true
       k.unidades += unidades
       if (compra) {
         const skus = compra.skus ??= new Set()
@@ -894,12 +922,14 @@ export class Resumidor {
       }
     } else if (nombre === 'producto_mes') {
       // El margen va al final y solo si el archivo lo trae (o trae el costo): sin él, el mes queda sin margen por
-      // artículo (no con margen 0).
-      yield this.conMargen ? 'sku;mes;venta;unidades;tickets;margen' : 'sku;mes;venta;unidades;tickets'
+      // artículo (no con margen 0). Con el costo, «margen_sabe»: 0 si alguna línea de ese artículo vino sin costo.
+      yield this.usaCosto ? 'sku;mes;venta;unidades;tickets;margen;margen_sabe'
+        : this.conMargen ? 'sku;mes;venta;unidades;tickets;margen' : 'sku;mes;venta;unidades;tickets'
       for (const [clave, k] of this.porSkuMes) {
         const [sku, mes] = clave.split('|')
         const fila = `${limpio(sku)};${mes};${Math.round(k.venta)};${Math.round(k.unidades * 100) / 100};${k.tickets}`
-        yield this.conMargen ? `${fila};${Math.round(k.margen)}` : fila
+        yield this.usaCosto ? `${fila};${Math.round(k.margen)};${k.sinCosto ? 0 : 1}`
+          : this.conMargen ? `${fila};${Math.round(k.margen)}` : fila
       }
     } else {
       yield 'sku;producto;categoria;subcategoria;marca;marca_propia'
@@ -1075,11 +1105,26 @@ export class Resumidor {
     const dia = this.diaFecha
     // La venta y el margen antes que las unidades: si dicen el separador decimal, sirve para ellas.
     const venta = this.nVenta.leer(c[i.venta_neta_sin_iva])
-    // Sin la columna del margen y con la del costo (etapa 5): margen = venta − costo.
-    const margen = i.margen_neto_sin_iva < 0 && this.opc.costo !== undefined
-      ? venta - this.nCosto.leer(c[this.opc.costo])
-      : this.nMargen.leer(c[i.margen_neto_sin_iva])
+    // Sin la columna del margen y con la del costo (etapa 5): margen = venta − costo. Una celda sin costo no es costo 0
+    // (el margen saldría igual a la venta): su margen va en 0, como sin margen, y su artículo queda sin margen.
+    let margen: number
+    let costo = 0
+    let sinCosto = false
+    if (this.usaCosto) {
+      const celda = c[this.opc.costo!] ?? ''
+      if (!/\d/.test(celda)) {
+        sinCosto = true
+        margen = 0
+        this.lineasSinCosto++
+      } else {
+        costo = this.nCosto.leer(celda)
+        margen = venta - costo
+      }
+    } else {
+      margen = this.nMargen.leer(c[i.margen_neto_sin_iva])
+    }
     const unidades = this.nUnidades.leer(c[i.unidades])
+    if (this.usaCosto && !sinCosto) this.mirarElCosto(costo, venta, unidades)
     const sucursal = this.unico((c[i.sucursal] ?? '').trim() || 'Sin sucursal')
     const categoria = this.unico(((c[i.categoria] ?? '').trim() || 'Sin categoría').replace(/=/g, '-'))
     const canal = this.canal(c[i.canal] ?? '')
@@ -1155,7 +1200,7 @@ export class Resumidor {
       if (nuevoCanal && enDiaCanal) enDiaCanal.tickets++
       const nuevaMp = !(compra.mp & (1 << mp))
       compra.mp |= 1 << mp
-      this.sumarDetalle(c, cliente, mes, ic, compra, venta, unidades, mp, margen)
+      this.sumarDetalle(c, cliente, mes, ic, compra, venta, unidades, mp, margen, sinCosto)
       this.sumarDim(mes, 'categoria', nombreCat, venta, margen, unidades, nuevaCat)
       this.sumarDim(mes, 'sucursal', sucursal, venta, margen, unidades, nuevaSuc)
       this.sumarDim(mes, 'canal', CANALES[canal], venta, margen, unidades, nuevoCanal)
@@ -1188,7 +1233,7 @@ export class Resumidor {
       a.catTickets[ic]++
       if (enDiaCat) enDiaCat.tickets++
     }
-    this.sumarDetalle(c, cliente, mes, ic, null, venta, unidades, mp, margen)
+    this.sumarDetalle(c, cliente, mes, ic, null, venta, unidades, mp, margen, sinCosto)
 
     this.sumarDim(mes, 'categoria', nombreCat, venta, margen, unidades)
     this.sumarDim(mes, 'sucursal', sucursal, venta, margen, unidades)
@@ -1196,7 +1241,24 @@ export class Resumidor {
     this.sumarDim(mes, 'marca_propia', NOMBRE_MP[mp], venta, margen, unidades)
   }
 
+  /** Si «Costo» es el de la línea o el de una unidad: en las líneas de 2 unidades o más, el de la línea × las unidades
+   *  pasa la venta (con un margen normal) y el de una unidad no. Con 3 de cada 4 como «de una unidad», se lee de nuevo
+   *  sin el costo (el margen del mes saldría mal sin ningún aviso). `alFinal`: con menos líneas, al terminar. */
+  private mirarElCosto(costo: number, venta: number, unidades: number, alFinal = false) {
+    if (!alFinal) {
+      if (!(unidades >= 2) || !(venta > 0) || !(costo > 0)) return
+      if (costo * unidades > venta * 1.05) this.costoDeLinea++
+      else this.costoDeUnidad++
+    }
+    const vistas = this.costoDeLinea + this.costoDeUnidad
+    if ((vistas >= LINEAS_PARA_EL_COSTO || (alFinal && vistas >= 10))
+        && this.costoDeUnidad > COSTO_POR_UNIDAD * this.costoDeLinea) {
+      throw new HayQueReleer({ costo: 'no' }, COSTO_NO_USADO)
+    }
+  }
+
   terminar(): Resumen {
+    if (this.usaCosto) this.mirarElCosto(0, 0, 0, true)
     this.cerrarArchivo()
     // Un archivo corto en el que no apareció ninguna fila con los nombres de las columnas (si ya se
     // leyó otra hoja u otro CSV, lo del final sin nombres se deja, pero se dice).
@@ -1268,6 +1330,9 @@ export class Resumidor {
           : null,
       filasPorMes, desordenado: this.desordenado, dias, diasCategoria, diasCanal, sinDia: this.sinDia,
       margenPorArticulo: this.conMargen && this.opc.sku !== undefined,
+      margenDe: this.usaCosto ? 'costo' : this.conMargen ? 'margen' : null,
+      lineasSinCosto: this.lineasSinCosto,
+      costoNoUsado: this.sinUsarCosto && this.opc.costo !== undefined ? COSTO_NO_USADO : null,
     }
   }
 

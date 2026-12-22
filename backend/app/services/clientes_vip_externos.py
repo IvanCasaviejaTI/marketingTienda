@@ -5,17 +5,20 @@ Lo que espera un dato se construye igual: cada uno tiene su carga, y mientras no
 pasa (el «Acá va»).
 
 - Costos («costos», por artículo): el costo unitario sin IVA de cada artículo en cada mes, para separar precio y costo
-  en el margen cuando el archivo del mes no trae el margen de cada línea. Filas [sku, mes, costo_unitario]. Al terminar,
-  cada mes queda en un gzip (vip_costo_mes) y se rearman los meses afectados (su huella incluye la carga de costos).
-  Manda la carga «lista» más nueva de cada mes; quedan las 2 últimas: anular la última vuelve a la anterior.
+  en el margen cuando el archivo del mes no trae el margen de cada línea. Filas [sku, mes, costo_unitario]. Cada tanda
+  queda en un gzip por mes (vip_costo_mes, con su número de tanda) y, al terminar, se rearman los meses afectados (el
+  mes, el siguiente y el del año siguiente: los que comparan con él). Manda la carga «lista» más nueva de cada mes;
+  quedan las 2 últimas: anular la última vuelve a la anterior.
 - Billetera («billetera», por cliente o por segmento): el gasto mensual total del cliente contando lo que gasta afuera,
   de una fuente externa (una encuesta, un estudio de mercado), con su fuente obligatoria. Por cliente: [id_cliente,
   gasto_mensual, período opcional]; por segmento: [dimensión, valor, gasto_mensual, clientes opcional, período
   opcional]. Terminar reemplaza ese período. No dispara el trabajo: la API la cruza al leer.
 
 Cómo se sube (como la carga del mes): POST /externos (empezar, con el freno de espacio), POST /externos/{id}/filas
-(tandas de 5.000, validadas: van en gzip a vip_externo_partes) y POST /externos/{id}/terminar. Una carga cortada a la
-mitad no pisa nada (todo se escribe al terminar). Nunca un id de cliente en el registro: solo cantidades.
+(tandas de 5.000, validadas, que se escriben ya donde van, con su carga) y POST /externos/{id}/terminar. Una carga
+cortada a la mitad no pisa nada: mientras está «cargando», nadie lee lo suyo, y terminar solo cambia en SQL qué carga
+manda (no trae la carga a Python: la API sigue atendiendo con 1 CPU). Nunca un id de cliente en el registro: solo
+cantidades.
 """
 from __future__ import annotations
 
@@ -25,12 +28,12 @@ import json
 import math
 from datetime import date
 
-from sqlalchemy import delete, select, text
+from sqlalchemy import delete, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.clientes_vip import (
-    VipBilleteraCliente, VipBilleteraSegmento, VipCargaExterna, VipCostoMes, VipExternoParte,
+    VipBilleteraCliente, VipBilleteraSegmento, VipCargaExterna, VipCostoMes,
 )
 from app.services.clientes_vip_reglas import mes_de, nombre_mes
 
@@ -46,6 +49,10 @@ BYTES_POR_FILA = {"costos": 16, "billetera": 80}
 COSTOS_QUE_QUEDAN = 2
 MAX_SKU = 60
 MAX_GASTO = 10**12
+# Lo que entra en las columnas de la base (si no, la tanda pasaba y terminar daba 500): el número de cliente es un
+# BigInteger y la cantidad de clientes de un segmento, un Integer.
+MAX_ID_CLIENTE = 2**63 - 1
+MAX_CLIENTES = 2**31 - 1
 
 
 class NoSePuede(ValueError):
@@ -118,7 +125,7 @@ def fila_de_billetera_cliente(f: list, meses: set[str]) -> tuple[int, str, int]:
         cliente = int(str(f[0]).strip())
     except (TypeError, ValueError):
         raise NoSePuede("un número de cliente no es un número") from None
-    if cliente <= 0:
+    if cliente <= 0 or cliente > MAX_ID_CLIENTE:
         raise NoSePuede("un número de cliente no es válido")
     gasto = _numero(f[1], "el gasto mensual")
     if gasto < 0 or gasto > MAX_GASTO:
@@ -151,6 +158,8 @@ def fila_de_billetera_segmento(f: list, meses: set[str]) -> tuple[str, str, str,
         clientes = int(_numero(f[3], "los clientes"))
         if clientes < 0:
             raise NoSePuede("los clientes no pueden ser negativos")
+        if clientes > MAX_CLIENTES:
+            raise NoSePuede("los clientes de un segmento son demasiados (¿vino otro dato en esa columna?)")
     periodo = f[4] if len(f) == 5 and f[4] not in (None, "") else None
     if periodo is None:
         if len(meses) != 1:
@@ -173,27 +182,6 @@ def leer_filas(carga: VipCargaExterna, filas: list[list]) -> list[tuple]:
     return salida
 
 
-def a_texto(filas: list[tuple]) -> bytes:
-    """Las filas de una tanda, en gzip (una por línea, separadas por «;»; vacío es None)."""
-    lineas = [";".join("" if x is None else (repr(x) if isinstance(x, float) else str(x)) for x in f) for f in filas]
-    return gzip.compress(("\n".join(lineas) + "\n").encode("utf-8"), compresslevel=4, mtime=0)
-
-
-def de_texto(carga: VipCargaExterna, blob: bytes) -> list[tuple]:
-    salida = []
-    for linea in gzip.decompress(blob).decode("utf-8").splitlines():
-        if not linea:
-            continue
-        x = linea.split(";")
-        if carga.tipo == "costos":
-            salida.append((";".join(x[:-2]), x[-2], float(x[-1])))
-        elif carga.alcance == "cliente":
-            salida.append((int(x[0]), x[1], int(x[2])))
-        else:
-            salida.append((x[0], ";".join(x[1:-3]), x[-3], int(x[-2]), int(x[-1]) if x[-1] else None))
-    return salida
-
-
 # ---------------------------------------------------------------------------
 # Lo de la base
 # ---------------------------------------------------------------------------
@@ -203,7 +191,7 @@ async def empezar(db: AsyncSession, usuario_id: int | None, tipo: str, alcance: 
     meses = validar_inicio(tipo, alcance, fuente, meses, hoy)
     carga = VipCargaExterna(tipo=tipo, alcance=alcance, archivo=" ".join(archivo.split())[:255],
                             fuente=" ".join(fuente.split())[:160], meses=meses, subido_por_id=usuario_id,
-                            estado="cargando")
+                            estado="cargando", tandas=0)
     db.add(carga)
     await db.flush()
     return carga
@@ -218,35 +206,23 @@ async def abierta(db: AsyncSession, carga_id: int) -> VipCargaExterna:
     return carga
 
 
-async def subir_tanda(db: AsyncSession, carga: VipCargaExterna, filas: list[list]) -> int:
-    """Valida una tanda y la guarda en gzip hasta terminar. Devuelve las filas que lleva la carga."""
-    leidas = leer_filas(carga, filas)
-    if carga.filas + len(leidas) > MAX_FILAS[carga.tipo]:
-        raise NoSePuede(f"La carga pasa de {MAX_FILAS[carga.tipo]:,} filas".replace(",", "."))
-    parte = await db.scalar(select(VipExternoParte.parte).where(VipExternoParte.carga_id == carga.id)
-                            .order_by(VipExternoParte.parte.desc()).limit(1))
-    db.add(VipExternoParte(carga_id=carga.id, parte=0 if parte is None else parte + 1, filas=len(leidas),
-                           datos=a_texto(leidas)))
-    carga.filas += len(leidas)
-    await db.flush()
-    return carga.filas
+def _texto(filas: list[tuple]) -> bytes:
+    """Las filas, una por línea y separadas por «;» (vacío es None): lo que entra en la huella."""
+    lineas = [";".join("" if x is None else (repr(x) if isinstance(x, float) else str(x)) for x in f) for f in filas]
+    return ("\n".join(lineas) + "\n").encode("utf-8")
 
 
-async def _todas_las_filas(db: AsyncSession, carga: VipCargaExterna) -> list[tuple]:
-    partes = (await db.execute(select(VipExternoParte.datos).where(VipExternoParte.carga_id == carga.id)
-                               .order_by(VipExternoParte.parte))).scalars().all()
-    salida = []
-    for blob in partes:
-        salida.extend(de_texto(carga, bytes(blob)))
-    return salida
+def a_texto(filas: list[tuple]) -> bytes:
+    """Las filas de una tanda, en gzip (una por línea, separadas por «;»; vacío es None)."""
+    return gzip.compress(_texto(filas), compresslevel=4, mtime=0)
 
 
-def huella(filas: list[tuple]) -> str:
-    """Una huella de lo que se cargó (para el registro), sin guardar otra copia."""
-    h = hashlib.sha256()
-    for f in filas:
-        h.update(json.dumps(f, default=str).encode())
-    return h.hexdigest()[:16]
+def seguir_huella(anterior: str | None, filas: list[tuple]) -> str:
+    """La huella de una carga después de una tanda más: la de antes con la de esta tanda (sin guardar otra copia ni
+    volver a leer las tandas al terminar)."""
+    h = hashlib.sha256((anterior or "").encode())
+    h.update(hashlib.sha256(_texto(filas)).digest())
+    return h.hexdigest()
 
 
 def blob_de_costos(costos: dict[str, float]) -> bytes:
@@ -255,50 +231,93 @@ def blob_de_costos(costos: dict[str, float]) -> bytes:
     return gzip.compress(("\n".join(lineas) + "\n").encode("utf-8"), compresslevel=6, mtime=0)
 
 
-async def terminar(db: AsyncSession, carga: VipCargaExterna, ahora) -> dict:
-    """Escribe lo que se subió: los costos de cada mes (vip_costo_mes) o la billetera de cada período (reemplaza ese
-    período). Devuelve las cantidades y la huella (para el registro). NoSePuede si no trae filas."""
-    filas = await _todas_las_filas(db, carga)
-    if not filas:
-        raise NoSePuede("La carga no trae ninguna fila")
-    resumen: dict = {"filas": len(filas), "huella": huella(filas)}
+async def subir_tanda(db: AsyncSession, carga: VipCargaExterna, filas: list[list]) -> int:
+    """Valida una tanda y la escribe ya donde va (sin pasar a la billetera ni al trabajo hasta terminar: la carga está
+    «cargando» y nadie lee lo de una carga así). Los costos van en un gzip por mes y tanda (vip_costo_mes, con su número
+    de tanda); la billetera, como filas con su carga (si un cliente o un segmento viene dos veces, vale la última).
+    Así terminar no tiene que leer ni recorrer nada en Python: cada tanda es de 5.000 filas como mucho. Devuelve las
+    filas que lleva la carga."""
+    leidas = leer_filas(carga, filas)
+    if carga.filas + len(leidas) > MAX_FILAS[carga.tipo]:
+        raise NoSePuede(f"La carga pasa de {MAX_FILAS[carga.tipo]:,} filas".replace(",", "."))
+    parte = carga.tandas or 0
     if carga.tipo == "costos":
         por_mes: dict[str, dict[str, float]] = {}
-        for sku, mes, costo in filas:
+        for sku, mes, costo in leidas:
             por_mes.setdefault(mes, {})[sku] = costo
         for mes, costos in sorted(por_mes.items()):
             blob = blob_de_costos(costos)
-            db.add(VipCostoMes(mes=mes_de(mes), carga_id=carga.id, datos=blob, filas=len(costos), bytes=len(blob)))
-        await db.flush()
-        # Quedan las 2 últimas cargas «lista» de cada mes (la vigente y la anterior); las otras se van.
-        for mes in por_mes:
-            vivas = (await db.execute(text(
-                "SELECT c.carga_id FROM vip_costo_mes c JOIN vip_cargas_externas e ON e.id = c.carga_id "
-                "WHERE c.mes = :m AND (e.estado = 'lista' OR e.id = :c) ORDER BY c.carga_id DESC"),
-                {"m": mes_de(mes), "c": carga.id})).scalars().all()
-            await db.execute(delete(VipCostoMes).where(VipCostoMes.mes == mes_de(mes),
-                                                       VipCostoMes.carga_id.notin_(list(vivas[:COSTOS_QUE_QUEDAN]))))
-        resumen["meses"] = sorted(por_mes)
-        resumen["articulos"] = {m: len(x) for m, x in sorted(por_mes.items())}
+            db.add(VipCostoMes(mes=mes_de(mes), carga_id=carga.id, parte=parte, datos=blob, filas=len(costos),
+                               bytes=len(blob)))
     elif carga.alcance == "cliente":
-        unicos = {(c, p): g for c, p, g in filas}
-        periodos = sorted({p for _c, p in unicos})
-        await db.execute(delete(VipBilleteraCliente).where(VipBilleteraCliente.periodo.in_([mes_de(p) for p in periodos])))
+        unicos = {(c, p): g for c, p, g in leidas}
         valores = [{"id_cliente": c, "periodo": mes_de(p), "gasto_mensual": g, "carga_id": carga.id}
                    for (c, p), g in unicos.items()]
-        for i in range(0, len(valores), 5000):
-            await db.execute(pg_insert(VipBilleteraCliente.__table__), valores[i:i + 5000])
-        resumen["periodos"], resumen["clientes"] = periodos, len({c for c, _p in unicos})
+        q = pg_insert(VipBilleteraCliente.__table__)
+        await db.execute(q.on_conflict_do_update(index_elements=["periodo", "id_cliente", "carga_id"],
+                                                 set_={"gasto_mensual": q.excluded.gasto_mensual}), valores)
     else:
-        unicos = {(d_, v, p): (g, n) for d_, v, p, g, n in filas}
-        periodos = sorted({p for _d, _v, p in unicos})
-        await db.execute(delete(VipBilleteraSegmento).where(VipBilleteraSegmento.periodo.in_([mes_de(p) for p in periodos])))
+        unicos_s = {(d_, v, p): (g, n) for d_, v, p, g, n in leidas}
         valores = [{"dimension": d_, "valor": v, "periodo": mes_de(p), "gasto_mensual": g, "clientes": n,
-                    "carga_id": carga.id} for (d_, v, p), (g, n) in unicos.items()]
-        for i in range(0, len(valores), 5000):
-            await db.execute(pg_insert(VipBilleteraSegmento.__table__), valores[i:i + 5000])
-        resumen["periodos"], resumen["segmentos"] = periodos, len(unicos)
-    await db.execute(delete(VipExternoParte).where(VipExternoParte.carga_id == carga.id))
+                    "carga_id": carga.id} for (d_, v, p), (g, n) in unicos_s.items()]
+        q = pg_insert(VipBilleteraSegmento.__table__)
+        await db.execute(q.on_conflict_do_update(index_elements=["periodo", "dimension", "valor", "carga_id"],
+                                                 set_={"gasto_mensual": q.excluded.gasto_mensual,
+                                                       "clientes": q.excluded.clientes}), valores)
+    carga.huella = seguir_huella(carga.huella, leidas)
+    carga.tandas = parte + 1
+    carga.filas += len(leidas)
+    await db.flush()
+    return carga.filas
+
+
+def huella(filas: list[tuple]) -> str:
+    """La huella de unas filas en una sola tanda (la de una carga entera es la de sus tandas, ver seguir_huella)."""
+    return seguir_huella(None, filas)[:16]
+
+
+# Lo que se cambia en la base al terminar, todo en SQL (nada de la carga pasa por Python).
+_LISTAS = "SELECT id FROM vip_cargas_externas WHERE estado = 'lista' AND tipo = :tipo AND alcance = :alcance"
+_COSTOS_DE_LA_CARGA = "SELECT mes, sum(filas) FROM vip_costo_mes WHERE carga_id = :c GROUP BY mes ORDER BY mes"
+# Quedan las 2 últimas cargas «lista» de cada mes (con esta); las otras «lista» se van. Las que están cargando no se tocan.
+_COSTOS_QUE_SE_VAN = f"""
+DELETE FROM vip_costo_mes v
+WHERE v.mes = ANY(CAST(:meses AS date[])) AND v.carga_id IN ({_LISTAS}) AND v.carga_id NOT IN (
+    SELECT x.carga_id FROM (
+        SELECT DISTINCT c.carga_id, c.mes FROM vip_costo_mes c
+        WHERE c.mes = v.mes AND (c.carga_id = :c OR c.carga_id IN ({_LISTAS}))
+    ) x ORDER BY x.carga_id DESC LIMIT {COSTOS_QUE_QUEDAN})
+"""
+_PERIODOS = {"cliente": "SELECT DISTINCT periodo FROM vip_billetera_cliente WHERE carga_id = :c ORDER BY periodo",
+             "segmento": "SELECT DISTINCT periodo FROM vip_billetera_segmento WHERE carga_id = :c ORDER BY periodo"}
+_CUANTOS = {"cliente": "SELECT count(DISTINCT id_cliente) FROM vip_billetera_cliente WHERE carga_id = :c",
+            "segmento": "SELECT count(*) FROM vip_billetera_segmento WHERE carga_id = :c"}
+# Terminar una billetera reemplaza esos períodos: se van los de las otras cargas «lista».
+_REEMPLAZAR = {
+    "cliente": f"DELETE FROM vip_billetera_cliente WHERE periodo = ANY(CAST(:p AS date[])) AND carga_id IN ({_LISTAS})",
+    "segmento": f"DELETE FROM vip_billetera_segmento WHERE periodo = ANY(CAST(:p AS date[])) AND carga_id IN ({_LISTAS})",
+}
+
+
+async def terminar(db: AsyncSession, carga: VipCargaExterna, ahora) -> dict:
+    """Deja lista lo que se subió: los costos de cada mes (quedan las 2 últimas cargas de cada mes) o la billetera de
+    cada período (reemplaza ese período). Todo en SQL, sin traer la carga a Python: con 3 millones de filas tarda lo
+    mismo que con 10. Devuelve las cantidades y la huella (para el registro). NoSePuede si no trae filas."""
+    if not carga.filas:
+        raise NoSePuede("La carga no trae ninguna fila")
+    resumen: dict = {"filas": carga.filas, "huella": (carga.huella or "")[:16]}
+    params = {"c": carga.id, "tipo": carga.tipo, "alcance": carga.alcance}
+    if carga.tipo == "costos":
+        por_mes = [(m, int(n)) for m, n in (await db.execute(text(_COSTOS_DE_LA_CARGA), {"c": carga.id})).all()]
+        await db.execute(text(_COSTOS_QUE_SE_VAN), {**params, "meses": [m for m, _n in por_mes]})
+        resumen["meses"] = [m.strftime("%Y-%m") for m, _n in por_mes]
+        resumen["articulos"] = {m.strftime("%Y-%m"): n for m, n in por_mes}
+    else:
+        periodos = list((await db.execute(text(_PERIODOS[carga.alcance]), {"c": carga.id})).scalars().all())
+        await db.execute(text(_REEMPLAZAR[carga.alcance]), {**params, "p": periodos})
+        cuantos = int((await db.execute(text(_CUANTOS[carga.alcance]), {"c": carga.id})).scalar() or 0)
+        resumen["periodos"] = [p.strftime("%Y-%m") for p in periodos]
+        resumen["clientes" if carga.alcance == "cliente" else "segmentos"] = cuantos
     carga.estado, carga.terminada_at = "lista", ahora
     if carga.tipo == "billetera":
         carga.meses = resumen["periodos"]
@@ -316,7 +335,6 @@ async def anular(db: AsyncSession, carga_id: int, usuario_id: int | None, motivo
         raise NoSePuede("Esa carga ya está anulada")
     carga.estado, carga.anulada_at, carga.anulada_por_id = "anulada", ahora, usuario_id
     carga.motivo = " ".join(motivo.split())[:300]
-    await db.execute(delete(VipExternoParte).where(VipExternoParte.carga_id == carga.id))
     await db.execute(delete(VipCostoMes).where(VipCostoMes.carga_id == carga.id))
     await db.execute(delete(VipBilleteraCliente).where(VipBilleteraCliente.carga_id == carga.id))
     await db.execute(delete(VipBilleteraSegmento).where(VipBilleteraSegmento.carga_id == carga.id))

@@ -24,7 +24,7 @@ URL = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="Sin TEST_DATABASE_URL: estas pruebas necesitan una base Postgres")
 
 TABLAS = ("vip_resumen", "vip_resumen_corridas", "vip_detalle", "vip_cliente_mes", "vip_mes_dimension", "vip_clientes",
-          "vip_informes", "vip_cargas", "vip_cliente_perfil")
+          "vip_informes", "vip_cargas", "vip_cliente_perfil", "vip_cliente_oportunidad")
 
 
 def _fecha(m: str) -> date:
@@ -175,7 +175,9 @@ def test_de_punta_a_punta_y_despues_al_dia(base):
     assert por["estados"] == 15 and por["dias"] == 15 and por["margen"] == 15 and por["oportunidades"] == 1
     oport = base.q("SELECT mes, huella, clientes, bytes, datos, version FROM vip_cliente_oportunidad")
     assert len(oport) == 1 and oport[0]["mes"].strftime("%Y-%m") == "2026-03" and oport[0]["version"] == 4
-    assert oport[0]["huella"] == huellas["2026-03"] and oport[0]["bytes"] == len(oport[0]["datos"])
+    # Con la huella propia del mes (sin la ventana ni los costos), la misma que su bloque.
+    bloque_o = base.q("SELECT huella FROM vip_resumen WHERE clave = 'oportunidades:2026-03'")[0]["huella"]
+    assert oport[0]["huella"] == bloque_o and oport[0]["bytes"] == len(oport[0]["datos"])
     assert list(op.leer(bytes(oport[0]["datos"])).ids) == list(range(1000, 1030))
     estados = json.loads(gzip.decompress(_informes(base)["estados:2026-03"][1]))
     assert estados["disponible"] and estados["mes"] == "2026-03"
@@ -199,6 +201,33 @@ def test_los_meses_que_ya_no_van_se_borran_con_su_cubo_y_su_perfil(base):
     assert {r["bloque"]: r["n"] for r in bloques} == {"informe": 3, "cubo": 3, "estados": 3, "dias": 3, "margen": 3}
     # Las oportunidades: las del último mes (quedan las de los últimos 3 meses armados).
     assert [r["mes"].strftime("%Y-%m") for r in base.q("SELECT mes FROM vip_cliente_oportunidad")] == ["2026-03"]
+
+
+async def _plan(b):
+    async with b.servicio._sesion() as db:
+        return await b.servicio.leer_plan(db)
+
+
+def test_las_oportunidades_de_los_meses_anteriores_quedan_en_un_rearmado_entero(base):
+    """Revisión: las oportunidades se arman solo para el último mes, pero un rearmado entero (la primera vuelta con
+    reglas nuevas, una carga de costos, «Rearmar») borraba las de los 2 anteriores y no las volvía a armar. Ahora se
+    quedan si su mes no cambió (su huella propia), y se van si cambió."""
+    assert _revisar(base) == "lista"
+    propias = asyncio.run(_plan(base))["propias"]
+    blob = bytes(base.q("SELECT datos FROM vip_cliente_oportunidad")[0]["datos"])
+    bloque = bytes(base.q("SELECT datos FROM vip_resumen WHERE clave = 'oportunidades:2026-03'")[0]["datos"])
+    # Las de febrero (armadas cuando era el último, con su huella) y unas de enero de un enero que después cambió.
+    for mes, huella in (("2026-02", propias[_fecha("2026-02").year * 12 + 1]), ("2026-01", "de otro enero")):
+        base.q("INSERT INTO vip_cliente_oportunidad (mes, datos, huella, version, clientes, bytes) VALUES "
+               "($1, $2, $3, 4, 30, $4)", _fecha(mes), blob, huella, len(blob))
+        base.q("INSERT INTO vip_resumen (clave, mes, bloque, datos, huella, version, bytes) VALUES "
+               "($1, $2, 'oportunidades', $3, $4, 4, $5)", f"oportunidades:{mes}", _fecha(mes), bloque, huella,
+               len(bloque))
+    assert _revisar(base, forzar=True) == "lista"
+    meses = sorted(r["mes"].strftime("%Y-%m") for r in base.q("SELECT mes FROM vip_cliente_oportunidad"))
+    assert meses == ["2026-02", "2026-03"]
+    claves = sorted(r["clave"] for r in base.q("SELECT clave FROM vip_resumen WHERE bloque = 'oportunidades'"))
+    assert claves == ["oportunidades:2026-02", "oportunidades:2026-03"]
 
 
 async def _estado(b):

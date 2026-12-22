@@ -15,12 +15,14 @@ clientes mes a mes. Sin promociones.
 - vip_cargas_externas: las cargas de datos que no vienen en el archivo del mes: el costo por artículo y mes
   («costos») y el gasto total del cliente contando lo de afuera («billetera», por cliente o por segmento), con su
   fuente. Va aparte de vip_cargas a propósito: plan.py, el tablero y la huella leen vip_cargas.
-- vip_externo_partes: las tandas de una carga externa mientras se sube (gzip); se borran al terminar o anular.
-- vip_costo_mes: el costo por artículo de cada mes (un gzip de «sku;costo_unitario» por mes y carga). Lo lee solo el
-  trabajo aparte. Un mes son unos 150 KB (como filas serían unos 30 MB con índice). Quedan las 2 últimas cargas de
-  cada mes: anular la última vuelve a la anterior.
+  Cada tanda se escribe ya donde va, con su carga (la carga lleva la cuenta de las tandas y la huella de todas):
+  terminar solo cambia en SQL qué carga manda, sin traer la carga entera a la API.
+- vip_costo_mes: el costo por artículo de cada mes (un gzip de «sku;costo_unitario» por mes, carga y tanda). Lo lee
+  solo el trabajo aparte. Un mes son unos 150 KB (como filas serían unos 30 MB con índice). Quedan las 2 últimas
+  cargas de cada mes: anular la última vuelve a la anterior.
 - vip_billetera_cliente y vip_billetera_segmento: el gasto mensual total (con lo de afuera) de cada cliente o de cada
-  segmento, por período, de una fuente externa. La de clientes tiene ids: seguridad por fila.
+  segmento, por período y carga, de una fuente externa (se lee solo el de una carga «lista»). La de clientes tiene
+  ids: seguridad por fila.
 - vip_etapa5_guardada: lo que la API arma una vez (los eventos del Calendario sobre la venta diaria, los escenarios y
   lo de un grupo del filtro) hasta que cambian los datos, como vip_gestion_guardada. Tope de 24 cuerpos.
 
@@ -47,8 +49,8 @@ TIPOS = ("costos", "billetera")
 ALCANCES = ("articulo", "cliente", "segmento")
 ESTADOS = ("cargando", "lista", "anulada")
 DIMENSIONES = ("todos", "quintil", "tipo", "canal", "sucursal", "estado")
-TABLAS = ("vip_dia_canal", "vip_cliente_oportunidad", "vip_cargas_externas", "vip_externo_partes", "vip_costo_mes",
-          "vip_billetera_cliente", "vip_billetera_segmento", "vip_etapa5_guardada")
+TABLAS = ("vip_dia_canal", "vip_cliente_oportunidad", "vip_cargas_externas", "vip_costo_mes", "vip_billetera_cliente",
+          "vip_billetera_segmento", "vip_etapa5_guardada")
 
 
 def _lista(valores) -> str:
@@ -85,6 +87,8 @@ def upgrade() -> None:
         sa.Column("fuente", sa.String(160), nullable=False),
         sa.Column("meses", sa.JSON(), nullable=False),
         sa.Column("filas", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("tandas", sa.Integer(), nullable=False, server_default="0"),
+        sa.Column("huella", sa.String(64), nullable=True),
         sa.Column("estado", sa.String(12), nullable=False, server_default="cargando"),
         sa.Column("subido_por_id", sa.Integer(), sa.ForeignKey("users.id", ondelete="SET NULL"), nullable=True),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
@@ -99,19 +103,11 @@ def upgrade() -> None:
                            name="ck_vip_cargas_externas_tipo_alcance"),
     )
     op.create_table(
-        "vip_externo_partes",
-        sa.Column("id", sa.Integer(), primary_key=True),
-        sa.Column("carga_id", sa.Integer(), sa.ForeignKey("vip_cargas_externas.id", ondelete="CASCADE"), nullable=False),
-        sa.Column("parte", sa.Integer(), nullable=False),
-        sa.Column("filas", sa.Integer(), nullable=False),
-        sa.Column("datos", sa.LargeBinary(), nullable=False),
-    )
-    op.create_index("ix_vip_externo_partes_carga", "vip_externo_partes", ["carga_id", "parte"])
-    op.create_table(
         "vip_costo_mes",
         sa.Column("mes", sa.Date(), primary_key=True),
         sa.Column("carga_id", sa.Integer(), sa.ForeignKey("vip_cargas_externas.id", ondelete="CASCADE"),
                   primary_key=True),
+        sa.Column("parte", sa.Integer(), primary_key=True),
         sa.Column("datos", sa.LargeBinary(), nullable=False),
         sa.Column("filas", sa.Integer(), nullable=False),
         sa.Column("bytes", sa.Integer(), nullable=False),
@@ -119,20 +115,23 @@ def upgrade() -> None:
     )
     op.create_table(
         "vip_billetera_cliente",
-        sa.Column("id_cliente", sa.BigInteger(), primary_key=True),
         sa.Column("periodo", sa.Date(), primary_key=True),
+        sa.Column("id_cliente", sa.BigInteger(), primary_key=True),
+        sa.Column("carga_id", sa.Integer(), sa.ForeignKey("vip_cargas_externas.id", ondelete="CASCADE"),
+                  primary_key=True),
         sa.Column("gasto_mensual", sa.BigInteger(), nullable=False),
-        sa.Column("carga_id", sa.Integer(), sa.ForeignKey("vip_cargas_externas.id", ondelete="CASCADE"), nullable=False),
     )
     op.create_index("ix_vip_billetera_cliente_carga", "vip_billetera_cliente", ["carga_id"])
+    op.create_index("ix_vip_billetera_cliente_cliente", "vip_billetera_cliente", ["id_cliente"])
     op.create_table(
         "vip_billetera_segmento",
+        sa.Column("periodo", sa.Date(), primary_key=True),
         sa.Column("dimension", sa.String(20), primary_key=True),
         sa.Column("valor", sa.String(120), primary_key=True),
-        sa.Column("periodo", sa.Date(), primary_key=True),
+        sa.Column("carga_id", sa.Integer(), sa.ForeignKey("vip_cargas_externas.id", ondelete="CASCADE"),
+                  primary_key=True),
         sa.Column("gasto_mensual", sa.BigInteger(), nullable=False),
         sa.Column("clientes", sa.Integer(), nullable=True),
-        sa.Column("carga_id", sa.Integer(), sa.ForeignKey("vip_cargas_externas.id", ondelete="CASCADE"), nullable=False),
         sa.CheckConstraint("dimension IN " + _lista(DIMENSIONES), name="ck_vip_billetera_segmento_dimension"),
     )
     op.create_table(
@@ -160,11 +159,10 @@ def upgrade() -> None:
 def downgrade() -> None:
     op.drop_table("vip_etapa5_guardada")
     op.drop_table("vip_billetera_segmento")
+    op.drop_index("ix_vip_billetera_cliente_cliente", table_name="vip_billetera_cliente")
     op.drop_index("ix_vip_billetera_cliente_carga", table_name="vip_billetera_cliente")
     op.drop_table("vip_billetera_cliente")
     op.drop_table("vip_costo_mes")
-    op.drop_index("ix_vip_externo_partes_carga", table_name="vip_externo_partes")
-    op.drop_table("vip_externo_partes")
     op.drop_table("vip_cargas_externas")
     op.drop_table("vip_cliente_oportunidad")
     op.drop_table("vip_dia_canal")

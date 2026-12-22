@@ -106,6 +106,38 @@ def test_el_bloque_con_dias_y_canal():
     assert b["semana"]["aviso"].startswith("Los 12 meses son 1")
 
 
+def test_el_canal_del_mes_va_una_vez_por_canal():
+    # Revisión: `set(ahora) | set(antes) - set(CANALES)` repetía los canales del mes (el peso sumaba 200%).
+    T = 2026 * 12 + 10
+    canal_mes = {T: {"Tienda Inglesa": (21_435, 4_000, 210, 20), "E-commerce": (9_000, 1_800, 90, 9),
+                     "Otro canal": (100, 10, 1, 1)},
+                 T - 12: {"Tienda Inglesa": (20_000, 3_900, 200, 19), "E-commerce": (6_000, 1_200, 60, 6)}}
+    m = dias_._canal_del_mes(canal_mes, T)
+    nombres = [f["canal"] for f in m["filas"]]
+    assert nombres == ["Tienda Inglesa", "E-commerce", "Otro canal"]
+    assert sum(f["peso"] for f in m["filas"]) == pytest.approx(100, abs=0.2)
+
+
+def test_el_dia_de_la_semana_de_12_meses_compara_los_mismos_meses():
+    # Revisión: ahora solo noviembre 2026 tiene días (a $1.000 por día); el año anterior, noviembre 2025 a $1.000 y
+    # junio 2025 a $500 (alguien lo recargó). Noviembre contra noviembre: 0%, no +38,5%.
+    T = 2026 * 12 + 10
+    dias = [_dia(date(2026, 11, 1) + timedelta(days=k), 1000) for k in range(30)]
+    dias += [_dia(date(2025, 11, 1) + timedelta(days=k), 1000) for k in range(30)]
+    dias += [_dia(date(2025, 6, 1) + timedelta(days=k), 500) for k in range(30)]
+    b = dias_.bloque(T, dias, [], {})
+    doce = b["semana"]["doce_meses"]
+    for f in doce["filas"]:
+        assert f["variacion"] == 0.0 and f["venta_anio_anterior"] == 1000
+    assert b["semana"]["anio_anterior"]["doce_meses"] == 1
+    assert b["semana"]["anio_anterior"]["meses_comparados"] == ["2026-11"]
+    # Con un mes de ahora sin su pareja (octubre 2026 sin octubre 2025), la variación es solo de noviembre.
+    dias += [_dia(date(2026, 10, 1) + timedelta(days=k), 3000) for k in range(31)]
+    b = dias_.bloque(T, dias, [], {})
+    for f in b["semana"]["doce_meses"]["filas"]:
+        assert f["variacion"] == 0.0
+
+
 # ---------------------------------------------------------------------------
 # Escenarios
 # ---------------------------------------------------------------------------
@@ -132,9 +164,13 @@ def test_el_cierre_sin_acciones_a_mano():
     real = sum(serie[date(2026, m, 1)] for m in range(1, 11))
     s = r["sin_acciones"]
     assert s["real"] == real and s["meses_reales"] == 10 and s["meses_proyectados"] == 2
-    e, _n = esc.error_medio(serie, ultimo)
+    e1, _n = esc.error_medio(serie, ultimo, 1)
+    distancias = esc.errores_por_distancia(serie, ultimo, 12)
+    e2 = distancias[1]["error"]
     proy = serie[date(2025, 11, 1)] * tend + serie[date(2025, 12, 1)] * tend
-    assert s["total"] == round(real + proy) and s["desde"] == round(real + proy - e * proy)
+    margen = serie[date(2025, 11, 1)] * tend * distancias[0]["error"] + serie[date(2025, 12, 1)] * tend * e2
+    assert s["total"] == round(real + proy) and s["desde"] == round(real + proy - margen)
+    assert r["error_medio_pct"] == round(100 * distancias[0]["error"], 1) and e2 >= distancias[0]["error"]
     # Sin acciones medidas, lo dice.
     assert r["con_acciones"] is None and r["acciones"]["aviso"] == esc.SIN_ACCIONES
 
@@ -170,6 +206,61 @@ def test_el_cierre_con_acciones_es_efecto_por_alcance_por_mes():
     assert r["acciones"]["alcance_elegido"] and r["acciones"]["suma"] == 500 * 1_000 * 2
 
 
+def _serie_con_ruido(desde: date, meses: int, semilla: int = 4) -> dict[date, int]:
+    import random
+    rnd = random.Random(semilla)
+    salida, nivel = {}, 1_000_000.0
+    for k in range(meses):
+        m = sumar_meses(desde, k)
+        nivel *= 1 + rnd.uniform(-0.04, 0.06)          # una tendencia que cambia mes a mes
+        salida[m] = round(nivel * (1 + 0.1 * math.sin(m.month)))
+    return salida
+
+
+def test_el_rango_crece_con_la_distancia():
+    # Revisión: todo 2027 se proyectaba con la tendencia de oct-dic 2026 y la banda era el error a 1 mes también para
+    # diciembre 2027. Ahora cada mes lleva el error de proyectar a su distancia (y nunca baja al alejarse).
+    serie = _serie_con_ruido(date(2025, 1, 1), 24)
+    r = esc.escenarios(serie, date(2026, 12, 1), None, None, [])
+    anchos = [(f["hasta"] - f["sin_acciones"]) / f["sin_acciones"] for f in r["meses"]]
+    assert all(b >= a - 1e-3 for a, b in zip(anchos, anchos[1:]))
+    assert anchos[11] > anchos[0] * 1.1
+    d = r["error_por_distancia"]
+    assert [x["meses"] for x in d] == list(range(1, 13)) and d[0]["medido"] and not d[11]["medido"]
+    assert r["meses"][11]["distancia"] == 12 and r["meses"][0]["distancia"] == 1
+    # A mano: el error a 3 meses es el promedio de |proyectado − real| ÷ real proyectando a 3 meses.
+    errores = []
+    for mes, real in serie.items():
+        p = esc.por_anio_anterior(serie, mes, 3)
+        if p:
+            errores.append(abs(p - real) / real)
+    assert d[2]["probados"] == len(errores)
+    assert d[2]["error_pct"] == round(100 * max(esc.ERROR_MIN, sum(errores) / len(errores), d[1]["error_pct"] / 100), 1)
+
+
+def test_sin_acciones_no_trae_las_acciones_de_la_tendencia():
+    # Revisión: la tendencia de los últimos 3 meses ya traía el efecto de las acciones de esos meses y «con acciones»
+    # lo sumaba otra vez. Ahora sale de la venta antes de comparar.
+    serie = _serie(date(2025, 1, 1), 22)
+    ultimo = date(2026, 10, 1)
+    acciones = [{"estado": "medida", "desde": "2026-09-03", "recibieron": 600, "grupo": {"tipo": "riesgo"}},
+                {"estado": "medida", "desde": "2026-10-05", "recibieron": 400, "grupo": {"tipo": "riesgo"}}]
+    rend = {"todas": {"efecto": 500.0, "desde": 100.0, "hasta": 900.0, "acciones": 2}, "por_tipo": {}, "medidas": 2}
+    r = esc.escenarios(serie, ultimo, None, rend, acciones)
+    ahora = sum(serie[sumar_meses(ultimo, -k)] for k in range(3))
+    antes = sum(serie[sumar_meses(ultimo, -12 - k)] for k in range(3))
+    assert r["tendencia_con_acciones"] == round(ahora / antes, 4)
+    assert r["tendencia"] == round((ahora - 500 * 1000) / antes, 4)
+    assert r["acciones_en_la_tendencia"]["clientes"] == 1000 and r["acciones_en_la_tendencia"]["venta_sacada"] == 500_000
+    nov = r["meses"][10]
+    assert nov["sin_acciones"] == round(serie[date(2025, 11, 1)] * (ahora - 500_000) / antes)
+    # «Con acciones» suma el efecto una sola vez: sin acciones + efecto × clientes por mes.
+    assert nov["con_acciones"] == nov["sin_acciones"] + round(500 * 1000 / 6)
+    # Sin acciones medidas no se puede sacar: se avisa.
+    r = esc.escenarios(serie, ultimo, None, None, acciones)
+    assert r["tendencia"] == round(ahora / antes, 4) and "ninguna medida" in r["acciones_en_la_tendencia"]["aviso"]
+
+
 def test_un_año_nuevo_es_todo_proyectado_y_sin_datos_no_se_suma():
     serie = _serie(date(2025, 1, 1), 24)            # hasta diciembre 2026: el año es 2027
     r = esc.escenarios(serie, date(2026, 12, 1), None, None, [])
@@ -183,14 +274,13 @@ def test_un_año_nuevo_es_todo_proyectado_y_sin_datos_no_se_suma():
 # El blob de oportunidades y lo que la API arma con él
 # ---------------------------------------------------------------------------
 
-def _blob(ids=(11, 22, 33, 44), conf=(60, 0, 30, 10)) -> bytes:
-    n = len(ids)
+def _blob(ids=(11, 22, 33, 44), conf=(60, 0, 30, 10), sin_prueba: bool = False) -> bytes:
     cal = {t: {"n": 100, "compraron": 30, "tasa": 0.3, "desde_ic": 0.22, "hasta_ic": 0.4, "sin_prueba": False,
                "bandas": [{"banda": f"b{j}", "n": 50, "compraron": 15, "tasa": 0.3, "desde_ic": 0.2, "hasta_ic": 0.43,
                            "usa_tipo": False} for j in range(5)]} for t in op.TIPOS}
     meta = {"mes": "2026-11", "huella": "inventada", "categorias": [["VINOS", "Vinos", "x"], ["QUESOS", "Quesos", "x"]],
             "subcategorias": [[0, "TINTOS", "Tintos"], [1, "DUROS", "Duros"]],
-            "productos": [["111", "Tinto de la casa"], None], "calibracion": cal, "sin_prueba": False,
+            "productos": [["111", "Tinto de la casa"], None], "calibracion": cal, "sin_prueba": sin_prueba,
             "bandas": {"volver": ["3 de 9", "4 o 5", "6 o 7", "8", "9"]}, "tasas_puente": [[0, 1, 0.25]]}
     cols = {"ids": list(ids), "o1_cat": [1, -1, 1, 1], "o1_sub": [1, -1, 1, -1], "o1_tipo": [0, op.SIN, 1, 2],
             "o1_banda": [2, op.SIN, 0, 1], "o1_conf": list(conf), "o1_valor": [1000, 0, 500, 300],
@@ -230,15 +320,102 @@ def test_las_ofertas_de_un_grupo_y_el_porque():
     a = e5.agregar_ofertas(o, [0, 1, 2, 3])
     assert a["clientes"] == 4 and a["con_oferta"] == 3 and a["por_tipo"] == {"compra_de_menos": 1, "puente": 1, "volver": 2}
     quesos = next(c for c in a["categorias"] if c["clave"] == "QUESOS")
-    # Quesos: el 11 (0,6 × 1.000), el 33 (0,3 × 500, por el puente) y el 44 (0,1 × 300); el rango, con 0,2 de la banda.
-    assert quesos["esperado"] == round(0.6 * 1000 + 0.3 * 500 + 0.1 * 300)
-    assert quesos["desde"] == round(0.2 * 1000 + 0.2 * 500 + 0.2 * 300)
+    # Quesos: el 11 (0,6 × 1.000), el 33 (0,3 × 500, por el puente) y el 44 (0,1 × 300). El valor es lo que sumarían
+    # por mes si la compran; «sin oferta», lo que se espera que pase sin ofrecer nada (confianza × valor).
+    assert quesos["valor_mensual"] == 1000 + 500 + 300
+    assert quesos["sin_oferta"] == round(0.6 * 1000 + 0.3 * 500 + 0.1 * 300)
+    assert quesos["sin_oferta_desde"] == round(0.2 * 1000 + 0.2 * 500 + 0.2 * 300)
     assert quesos["como_primera"] == 3 and quesos["confianza_media"] == 33.3 and quesos["nivel"] == "Media"
-    assert a["esperado"] == sum(c["esperado"] for c in a["categorias"])
+    assert quesos["clientes"] == 3 and quesos["sin_medir"] == 0 and "esperado" not in quesos
+    assert a["sin_oferta"] == sum(c["sin_oferta"] for c in a["categorias"]) and "NO lo que suma" in a["regla_valor"]
     assert e5.por_que(o.ofertas(2)[0], o, 2) == ("Compró Tintos el mes pasado: de los que la compran, el 25.0% empieza "
-                                                  "con Quesos en los 3 meses siguientes.")
+                                                  "con Quesos en los 3 meses siguientes (sus parecidos gastan $ 500 por "
+                                                  "mes en Quesos).")
     assert e5.por_que(o.ofertas(0)[0], o, 0).startswith("Compra Quesos el 70% de sus parecidos")
+    assert "le faltan unos $ 1.000 por mes" in e5.por_que(o.ofertas(0)[0], o, 0)
     assert "(4 o 5)" in e5.por_que(o.ofertas(3)[0], o, 3)
+
+
+def test_sin_la_prueba_hacia_atras_la_confianza_no_esta_medida():
+    # Revisión: sin la prueba hacia atrás, la «confianza» era el número crudo (la parte de los parecidos, ≥ 50% por
+    # construcción) y salía «Alta». Ahora no hay probabilidad medida: tasa None, sin nivel y fuera de «sin oferta».
+    o = op.leer(_blob(sin_prueba=True))
+    for i in range(len(o)):
+        for of in o.ofertas(i):
+            assert of["confianza"]["tasa"] is None and not of["confianza"]["medida"] and of["confianza"]["sin_prueba"]
+            assert op.nivel(of["confianza"]["tasa"]) is None
+    a = e5.agregar_ofertas(o, [0, 1, 2, 3])
+    assert a["sin_oferta"] is None and a["sin_medir"] == 4 and a["valor_mensual"] == 2000
+    assert all(c["nivel"] is None and c["confianza_media"] is None for c in a["categorias"])
+    # Con la prueba, una oferta de un tipo que no tuvo casos tampoco está medida (SIN_MEDIR en el blob).
+    o = op.leer(_blob(conf=(op.SIN_MEDIR, 0, 30, 10)))
+    assert o.ofertas(0)[0]["confianza"]["tasa"] is None and o.ofertas(2)[0]["confianza"]["tasa"] == 0.3
+
+
+def test_las_celdas_de_menos_de_10_clientes_van_sin_montos():
+    filas = [{"categoria": "A", "clientes": 30, "brecha": 900, "desde": 800, "hasta": 1000},
+             {"categoria": "B", "clientes": 4, "brecha": 50, "desde": 40, "hasta": 60}]
+    x = e5.tapar_compran_de_menos({"filas": filas, "total": 950, "desde": 840, "hasta": 1060, "clientes": 34})
+    assert x["filas"][1] == {"categoria": "B", "clientes": 4, "brecha": None, "desde": None, "hasta": None,
+                             "pocos_clientes": True}
+    # El total, de las que se ven (si no, la que falta sale restando).
+    assert x["total"] == 900 and x["desde"] == 800 and x["aviso_pocos"] and filas[1]["brecha"] == 50
+    j = e5.tapar_en_juego({"filas": [{"estado": "Estable", "clientes": 4, "gasto_mensual": 55_294, "venta_en_juego": 900},
+                                     {"estado": "Creciendo", "clientes": 40, "gasto_mensual": 9, "venta_en_juego": 100}],
+                           "total": 1000})
+    assert j["filas"][0]["gasto_mensual"] is None and j["filas"][0]["venta_en_juego"] is None and j["total"] == 100
+    of = e5.tapar_ofertas({"categorias": [{"categoria": "Q", "como_primera": 1, "como_segunda": 0, "clientes": 1,
+                                           "valor_mensual": 974, "sin_oferta": 397, "sin_oferta_desde": 1,
+                                           "sin_oferta_hasta": 2}],
+                           "subcategorias": [{"subcategoria": "D", "clientes": 1, "valor_mensual": 974}],
+                           "valor_mensual": 974, "sin_oferta": 397})
+    assert of["categorias"][0]["sin_oferta"] is None and of["subcategorias"][0]["valor_mensual"] is None
+    assert of["valor_mensual"] is None and of["sin_oferta"] is None
+    m = e5.tapar_matriz({"clientes": [[3, 40], [0, 12]], "delta_venta": [[-900, 5000], [0, 70]]})
+    assert m["delta_venta"] == [[None, 5000], [0, 70]]
+    p = e5.tapar_primeras([{"categoria": "A", "entradas": 3, "gasto_primer_mes": 1200},
+                           {"categoria": "B", "entradas": 30, "gasto_primer_mes": 900}])
+    assert p[0]["gasto_primer_mes"] is None and p[1]["gasto_primer_mes"] == 900
+
+
+def _perfil_de(n: int, semilla: int = 3) -> pf.Perfil:
+    import random
+    rnd = random.Random(semilla)
+    ids = sorted(rnd.sample(range(5_000_000, 6_000_000), n))
+    return pf.leer_perfil(pf.armar_perfil("2026-11", ["Carrasco", "Pocitos", "Centro"], True, {
+        "ids": ids, "sucursal": [rnd.choice([-1, 0, 1, 2]) for _ in ids], "canal": [rnd.choice([0, 1, 2]) for _ in ids],
+        "estado": [rnd.randrange(7) for _ in ids], "quintil": [rnd.randrange(6) for _ in ids],
+        "tipo": [rnd.randrange(len(reglas.TIPOS)) for _ in ids], "online": [0] * n,
+        "venta_12m": [rnd.randrange(10_000, 900_000) for _ in ids]}))
+
+
+def test_los_segmentos_de_la_billetera_son_los_de_comparar_cliente_por_cliente():
+    # Revisión: cada fila del archivo recorría todos los clientes con dos _slug por par (1,5 s con 46 segmentos y
+    # 10.000 clientes). Ahora se agrupa una vez por código; da lo mismo que comparar uno por uno.
+    perfil = _perfil_de(500)
+    sel = list(range(0, 500, 2))
+    gasto = lambda i: perfil.venta_12m[i] / 12  # noqa: E731
+    g = e5.grupos_por_segmento(perfil, sel, gasto)
+    segmentos = [("quintil", "q5"), ("quintil", "Q1"), ("canal", "ECOMMERCE"), ("canal", "Salón"), ("tipo", reglas.TIPOS[0]),
+                 ("estado", "En riesgo"), ("sucursal", "pocitos"), ("todos", "Todos"), ("quintil", "Sin compras en 12 meses")]
+    for d, v in segmentos:
+        a_mano = [i for i in sel if d == "todos" or e5._coincide(d, v, e5._valor_de(perfil, i, d))]
+        x = (g.get(d) or {}).get(e5._clave_segmento(d, v)) or [0, 0.0]
+        assert x[0] == len(a_mano), (d, v)
+        assert x[1] == pytest.approx(sum(gasto(i) for i in a_mano)), (d, v)
+
+
+def test_el_margen_de_una_categoria_es_su_cascada():
+    # Revisión: con &categoria=, los efectos y el total eran los del mes entero.
+    comp = {"disponible": True, "mes": "2025-11", "total": 1000, "efectos": [{"efecto": "precio", "pesos": 700}],
+            "indice_cantidades": {"laspeyres": 1.1}, "cobertura_pct": 99.0, "saltos_de_precio": {"cantidad": 3},
+            "por_precio": [["1", "a", "VINOS", 5], ["2", "b", "QUESOS", 9]], "por_costo": [],
+            "categorias": [{"categoria": "VINOS", "total": 120, "precio": 100, "costo": -30, "volumen": 40, "mezcla": 5,
+                            "nuevos": 10, "dejados": -5, "sin_unidades": 0, "margen": 600, "margen_antes": 480}]}
+    c = e5.margen_de_una_categoria(comp, comp["categorias"][0])
+    assert c["total"] == 120 and sum(e["pesos"] for e in c["efectos"]) == 120
+    assert [e["efecto"] for e in c["efectos"]] == list(e5.EFECTOS) and c["por_precio"] == [["1", "a", "VINOS", 5]]
+    assert "indice_cantidades" not in c and "saltos_de_precio" not in c and "cobertura_pct" not in c
 
 
 def test_compran_de_menos_y_techo_de_un_grupo():
@@ -315,6 +492,12 @@ def test_las_filas_de_costos_y_de_billetera():
     assert ext.fila_de_billetera_segmento(["todos", "", 100], {"2026-11"})[1] == "Todos"
     with pytest.raises(ext.NoSePuede, match="la dimensión va"):
         ext.fila_de_billetera_segmento(["edad", "40", 100], {"2026-11"})
+    # Revisión: lo que no entra en la columna de la base se frena en la tanda (antes pasaba y terminar daba 500).
+    with pytest.raises(ext.NoSePuede, match="cliente no es válido"):
+        ext.fila_de_billetera_cliente([2**63, 1500], {"2026-11"})
+    assert ext.fila_de_billetera_cliente([2**63 - 1, 1500], {"2026-11"})[0] == 2**63 - 1
+    with pytest.raises(ext.NoSePuede, match="demasiados"):
+        ext.fila_de_billetera_segmento(["todos", "Todos", 100, 3_000_000_000], {"2026-11"})
 
 
 def test_empezar_una_carga_pide_fuente_y_meses_que_ya_pasaron():
@@ -328,13 +511,13 @@ def test_empezar_una_carga_pide_fuente_y_meses_que_ya_pasaron():
             ext.validar_inicio(*args, hoy)
 
 
-def test_las_tandas_van_y_vuelven_en_gzip():
-    class C:
-        tipo, alcance = "billetera", "segmento"
-    filas = [("quintil", "Q5; alto", "2026-11", 9000, None), ("todos", "Todos", "2026-11", 100, 30)]
-    assert ext.de_texto(C, ext.a_texto(filas)) == filas
-    C.tipo, C.alcance = "costos", "articulo"
-    assert ext.de_texto(C, ext.a_texto([("A1", "2026-11", 12.25)])) == [("A1", "2026-11", 12.25)]
+def test_la_huella_se_lleva_tanda_por_tanda():
+    # Terminar ya no relee la carga: la huella se arma con cada tanda (la de antes con la de la tanda).
+    t1 = [("quintil", "Q5; alto", "2026-11", 9000, None)]
+    t2 = [("todos", "Todos", "2026-11", 100, 30)]
+    h = ext.seguir_huella(ext.seguir_huella(None, t1), t2)
+    assert h == ext.seguir_huella(ext.seguir_huella(None, t1), t2) and len(h) == 64
+    assert h != ext.seguir_huella(ext.seguir_huella(None, t2), t1) and len(ext.huella(t1)) == 16
     blob = ext.blob_de_costos({"B": 2.0, "A": 1.123456})
     import gzip
     assert gzip.decompress(blob).decode() == "A;1.1235\nB;2\n"

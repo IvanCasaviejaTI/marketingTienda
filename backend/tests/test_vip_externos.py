@@ -11,7 +11,6 @@ from __future__ import annotations
 import gzip
 import json
 import os
-from datetime import date
 
 import pytest
 
@@ -25,7 +24,7 @@ _con_base = pytest.mark.skipif(not URL, reason="Sin TEST_DATABASE_URL: estas pru
 if URL:
     from sqlalchemy import select, text
     from test_tablero_agencia_api import Cliente, _persona, correr
-    from test_vip_etapa5_rutas import corrida, ids_inventados, sembrar, sin_ids
+    from test_vip_etapa5_rutas import corrida, sembrar, sin_ids
 
 
 @pytest.fixture
@@ -72,17 +71,18 @@ def test_una_carga_de_costos_entera_y_que_se_rearme(entorno):
         emi = Cliente(d.http, await _persona(d, "Emi Costos", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
         filas = _costos_del_ultimo_mes()
         r = await _subir(emi, {"tipo": "costos", "alcance": "articulo", "archivo": "costos inventados.xlsx",
-                               "fuente": "Sistema de costos (inventado)", "meses": ["2026-09", "2026-10"]}, filas, tanda=7)
+                               "fuente": "Sistema de costos (inventado)", "meses": ["2026-09", "2026-10"]}, filas, tanda=5)
         assert r["estado"] == "lista" and r["filas"] == len(filas) and r["rearma"] and r["meses"] == ["2026-09", "2026-10"]
         assert entorno.relanzado == [f"costos {r['id']}"]
         async with d.Sesion() as s:
-            blob = (await s.execute(text("SELECT datos FROM vip_costo_mes WHERE mes = '2026-10-01'"))).scalar()
+            blobs = (await s.execute(text("SELECT datos FROM vip_costo_mes WHERE mes = '2026-10-01' ORDER BY parte"))).scalars().all()
             costos = await servicio.costos_por_mes(s)
-            partes = (await s.execute(text("SELECT count(*) FROM vip_externo_partes"))).scalar()
             a = (await s.execute(select(AuditLog).where(AuditLog.action == "clientes_vip.externo.terminar"))).scalars().all()[-1]
-        lineas = gzip.decompress(bytes(blob)).decode().splitlines()
-        assert len(lineas) == sum(1 for f in filas if f[1] == "2026-10") and lineas[0].count(";") == 1
-        assert costos == {vi.mes_abs("2026-09"): r["id"], vi.mes_abs("2026-10"): r["id"]} and partes == 0
+        # Cada tanda quedó en su gzip por mes (el trabajo las lee todas, en orden).
+        lineas = [ln for b in blobs for ln in gzip.decompress(bytes(b)).decode().splitlines()]
+        assert len(lineas) == sum(1 for f in filas if f[1] == "2026-10") and lineas[0].count(";") == 1 and len(blobs) > 1
+        assert costos == {vi.mes_abs("2026-09"): r["id"], vi.mes_abs("2026-10"): r["id"]}
+        assert r["articulos"] == {"2026-09": sum(1 for f in filas if f[1] == "2026-09"), "2026-10": len(lineas)}
         assert a.details["filas"] == len(filas) and len(a.details["huella"]) == 16 and a.details["tipo"] == "costos"
         # La lista, sin datos.
         lista = (await emi.get("/clientes-vip/externos")).json()
@@ -176,6 +176,106 @@ def test_la_billetera_por_cliente_en_las_oportunidades_y_en_la_ficha(entorno):
         await emi.post(f"/clientes-vip/externos/{c['id']}/anular", json={"motivo": "Era otra encuesta"})
         b = (await emi.get("/clientes-vip/oportunidades")).json()["billetera"]
         assert not b["disponible"] and b["aca_va"].startswith("Acá va")
+    correr(prueba)
+
+
+@_con_base
+def test_las_tandas_se_escriben_al_subir_y_terminar_es_solo_sql(entorno):
+    # Revisión: terminar traía la carga entera a la API (hasta 3 millones de filas, ~1 GB y más de un minuto con la API
+    # sin contestar). Ahora cada tanda se escribe al subir, con su carga, y nadie la lee hasta que la carga está lista.
+    from app.services import clientes_vip_externos as ext
+
+    async def prueba(d):
+        await sembrar(d)
+        emi = Cliente(d.http, await _persona(d, "Emi Tandas", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        r, *_x = corrida()
+        from app.services.vip_resumenes import oportunidad as op
+        o = op.leer(r["oportunidades"][0][1])
+        gasto = {o.ids[i]: o.gasto[i] for i in range(len(o))}
+        filas = vi.billetera_cliente(list(gasto)[:120], gasto)
+        cuerpo = {"tipo": "billetera", "alcance": "cliente", "archivo": "encuesta.csv", "fuente": "Encuesta (inventada)",
+                  "meses": ["2026-10"], "filas": len(filas)}
+        carga = (await emi.post("/clientes-vip/externos", json=cuerpo)).json()["id"]
+        for i in range(0, len(filas), 50):
+            assert (await emi.post(f"/clientes-vip/externos/{carga}/filas", json={"filas": filas[i:i + 50]})).status_code == 200
+        async with d.Sesion() as s:
+            n = (await s.execute(text("SELECT count(*) FROM vip_billetera_cliente WHERE carga_id = :c"), {"c": carga})).scalar()
+        assert n == 120
+        # Mientras está cargando, nadie la lee.
+        assert not (await emi.get("/clientes-vip/oportunidades")).json()["billetera"]["disponible"]
+
+        async def no(*_a, **_k):
+            raise AssertionError("terminar no relee las tandas")
+        entorno.setattr(ext, "leer_filas", no)
+        t = await emi.post(f"/clientes-vip/externos/{carga}/terminar")
+        assert t.status_code == 200, t.text
+        assert t.json()["clientes"] == 120 and t.json()["periodos"] == ["2026-10"] and len(t.json()["huella"]) == 16
+        b = (await emi.get("/clientes-vip/oportunidades")).json()["billetera"]
+        assert b["disponible"] and b["por_cliente"]["clientes_con_dato"] == 120
+        # Otra carga del mismo período la reemplaza al terminar (antes, las dos se leen por separado).
+        otra = (await emi.post("/clientes-vip/externos", json=cuerpo)).json()["id"]
+        entorno.undo()
+        entorno.setattr(e5, "_HAY", {"vista": True})
+        assert (await emi.post(f"/clientes-vip/externos/{otra}/filas", json={"filas": filas[:30]})).status_code == 200
+        assert (await emi.get("/clientes-vip/oportunidades")).json()["billetera"]["por_cliente"]["clientes_con_dato"] == 120
+        assert (await emi.post(f"/clientes-vip/externos/{otra}/terminar")).status_code == 200
+        b = (await emi.get("/clientes-vip/oportunidades")).json()["billetera"]
+        assert b["por_cliente"]["clientes_con_dato"] == 30
+        async with d.Sesion() as s:
+            quedan = (await s.execute(text("SELECT DISTINCT carga_id FROM vip_billetera_cliente"))).scalars().all()
+        assert quedan == [otra]
+    correr(prueba)
+
+
+@_con_base
+def test_lo_que_no_entra_en_la_base_se_frena_en_la_tanda(entorno):
+    # Revisión: «clientes» de 3.000 millones o un número de cliente de más de 2^63−1 pasaban la tanda y terminar daba
+    # 500 (con la carga trabada en «cargando»). Ahora la tanda da 400 con el motivo.
+    async def prueba(d):
+        emi = Cliente(d.http, await _persona(d, "Emi Topes", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        seg = (await emi.post("/clientes-vip/externos", json={"tipo": "billetera", "alcance": "segmento", "archivo": "x",
+                                                               "fuente": "Estudio", "meses": ["2026-09"], "filas": 1})).json()
+        r = await emi.post(f"/clientes-vip/externos/{seg['id']}/filas", json={"filas": [["todos", "Todos", 100, 3_000_000_000]]})
+        assert r.status_code == 400 and "demasiados" in r.json()["detail"]
+        cli = (await emi.post("/clientes-vip/externos", json={"tipo": "billetera", "alcance": "cliente", "archivo": "x",
+                                                               "fuente": "Encuesta", "meses": ["2026-09"], "filas": 1})).json()
+        r = await emi.post(f"/clientes-vip/externos/{cli['id']}/filas", json={"filas": [[2**63, 100]]})
+        assert r.status_code == 400 and "no es válido" in r.json()["detail"]
+    correr(prueba)
+
+
+@_con_base
+def test_la_billetera_por_segmento_de_un_grupo_sin_montos_chicos(entorno):
+    # Revisión: con un grupo del filtro, un segmento de 1 cliente daba su mediana de SOW y su gasto mensual.
+    async def prueba(d):
+        await sembrar(d)
+        emi = Cliente(d.http, await _persona(d, "Emi Chicos", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        r, *_x = corrida()
+        from app.services.vip_resumenes import oportunidad as op
+        o = op.leer(r["oportunidades"][0][1])
+        gasto = {o.ids[i]: o.gasto[i] for i in range(len(o))}
+        await _subir(emi, {"tipo": "billetera", "alcance": "cliente", "archivo": "encuesta.csv",
+                           "fuente": "Encuesta 2026 (inventada)", "meses": ["2026-10"]},
+                     vi.billetera_cliente(list(gasto), gasto))
+        await _subir(emi, {"tipo": "billetera", "alcance": "segmento", "archivo": "estudio.xlsx",
+                           "fuente": "Estudio (inventado)", "meses": ["2026-10"]},
+                     [["estado", e, 90_000, 5] for e in ("Creciendo", "Estable", "Nuevo", "Bajando", "En riesgo", "Perdido")])
+        vistos = 0
+        for filtro in ({"quintil": 5}, {"quintil": 5, "canal": "ecommerce"}, {"quintil": 1}):
+            g = (await emi.get("/clientes-vip/oportunidades", params=filtro)).json()
+            if g.get("grupo_chico"):
+                continue
+            b = g["billetera"]
+            for d_, valores in b["por_cliente"]["por_segmento"].items():
+                for v in valores:
+                    if v["clientes"] < 10:
+                        vistos += 1
+                        assert v["mediana"] is None and v["p25"] is None and v.get("pocos_clientes"), (filtro, d_, v)
+            for f in b["por_segmento"]["filas"]:
+                if 0 < f["clientes_vip"] < 10:
+                    vistos += 1
+                    assert f["gasto_vip_mensual"] is None and f["sow"] is None and f["gasto_afuera"] is None, f
+        assert vistos, "los datos inventados tienen que tener segmentos chicos para que la prueba diga algo"
     correr(prueba)
 
 

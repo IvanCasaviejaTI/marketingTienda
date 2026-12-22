@@ -34,7 +34,8 @@ SIN_FILTRAR = ("La venta por día viene sin clientes (solo los totales de cada d
 REGLAS = {
     "semana": ("La venta promedio por día de cada día de la semana. El índice es 100 × ese promedio ÷ el promedio de "
                "todos los días del período: 120 es un 20% más que un día promedio. El rango es el del 95% de la media "
-               "(t de Student sobre los días). «Contra el año anterior» compara con los mismos meses un año antes."),
+               "(t de Student sobre los días). «Contra el año anterior» compara con los mismos meses un año antes: en los "
+               "12 meses, solo los meses que tienen los días de los dos años."),
     "dia_del_mes": ("Cada día se divide por el promedio de su mismo día de la semana en su mes: así no pesa si cae en "
                     "sábado ni si el mes vendió más. Después se promedia por día del mes (y por tramos) sobre los 12 "
                     "meses: 110 es que ese día se vende un 10% más que lo normal para su día de la semana. El rango es "
@@ -128,15 +129,19 @@ def por_dia_de_semana(dias: list[tuple]) -> dict | None:
     return {"dias": len(dias), "venta_por_dia": round(total), "filas": filas}
 
 
-def _contra(ahora: dict | None, antes: dict | None) -> None:
-    """Le pone a cada día de la semana de `ahora` la variación contra el mismo día de `antes`."""
+def _contra(ahora: dict | None, antes: dict | None, pareja: dict | None = None) -> None:
+    """Le pone a cada día de la semana de `ahora` la variación contra el mismo día de `antes`. `pareja`: lo de ahora
+    solo en los meses que tienen su mismo mes del año anterior (la variación se mide entre esos meses); sin `pareja`,
+    los meses de `ahora` son todos pareja."""
     if not ahora:
         return
     previo = {f["dia"]: f for f in (antes or {}).get("filas", [])}
+    par = {f["dia"]: f for f in (pareja or ahora).get("filas", [])}
     for f in ahora["filas"]:
         p = previo.get(f["dia"])
+        q = par.get(f["dia"]) or {}
         f["venta_anio_anterior"] = p["venta"] if p else None
-        f["variacion"] = variacion(f["venta"], p["venta"] if p else None)
+        f["variacion"] = variacion(q.get("venta"), p["venta"] if p else None)
         f["indice_anio_anterior"] = p["indice"] if p else None
 
 
@@ -199,7 +204,8 @@ def _canal_del_mes(canal_mes: dict[int, dict[str, tuple]], T: int) -> dict:
                              COMO_CANAL)
     tot, tot_a = sum(x[0] for x in ahora.values()), sum(x[0] for x in antes.values())
     filas = []
-    for c in [*CANALES, *sorted(set(ahora) | set(antes) - set(CANALES))]:
+    # Los 4 de siempre y, después, los que no son ninguno de ellos (cada canal una vez).
+    for c in [*CANALES, *sorted((set(ahora) | set(antes)) - set(CANALES))]:
         if c not in ahora and c not in antes:
             continue
         v, va = (ahora.get(c) or (0,))[0], (antes.get(c) or (0,))[0]
@@ -218,8 +224,9 @@ def bloque(T: int, dias: list[tuple], dias_canal: list[tuple], canal_mes: dict[i
     canal → (venta, margen, compras, clientes) de T y T−12. Pura."""
     por_mes = _del_mes(dias)
     doce = [m for m in range(T - 11, T + 1)]
-    doce_antes = [m for m in range(T - 23, T - 11)]
     con_dias = [m for m in doce if por_mes.get(m)]
+    # Contra el año anterior, los mismos meses: cada mes con días que tiene su mismo mes del año anterior con días.
+    pares = [m for m in con_dias if por_mes.get(m - 12)]
     faltan = [mes_txt(m) for m in doce if not por_mes.get(m)]
     salida: dict = {"v": 1, "version": reglas.VERSION, "mes": mes_txt(T), "sin_filtrar": True, "aviso": SIN_FILTRAR,
                     "reglas": REGLAS, "meses_con_dias": [mes_txt(m) for m in con_dias], "meses_sin_dias": faltan}
@@ -228,11 +235,13 @@ def bloque(T: int, dias: list[tuple], dias_canal: list[tuple], canal_mes: dict[i
         mes = por_dia_de_semana(por_mes[T])
         _contra(mes, por_dia_de_semana(por_mes.get(T - 12, [])))
         doce_m = por_dia_de_semana([d for m in con_dias for d in por_mes[m]])
-        _contra(doce_m, por_dia_de_semana([d for m in doce_antes if por_mes.get(m) for d in por_mes[m]]))
+        antes_m = por_dia_de_semana([d for m in pares for d in por_mes[m - 12]])
+        _contra(doce_m, antes_m, None if len(pares) == len(con_dias) else
+                por_dia_de_semana([d for m in pares for d in por_mes[m]]))
         salida["semana"] = {
             "disponible": True, "mes": mes, "doce_meses": doce_m, "meses_en_doce": len(con_dias),
-            "anio_anterior": {"mes": bool(por_mes.get(T - 12)),
-                              "doce_meses": sum(1 for m in doce_antes if por_mes.get(m))},
+            "anio_anterior": {"mes": bool(por_mes.get(T - 12)), "doce_meses": len(pares),
+                              "meses_comparados": [mes_txt(m) for m in pares]},
             "aviso": (None if not faltan else f"Los 12 meses son {len(con_dias)}: faltan los días de "
                       f"{', '.join(nombre_mes(m) for m in doce if not por_mes.get(m))[:300]}."),
         }
