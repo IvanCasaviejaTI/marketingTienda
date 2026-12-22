@@ -97,6 +97,25 @@ def test_los_estados_contra_la_fuerza_bruta():
     del vt
 
 
+def test_los_meses_sin_historia_no_entran_en_P_y_con_pocas_matrices_no_hay_rango():
+    # Revisión: con 1 matriz el rango P10–P90 tenía ancho cero, y las transiciones de los primeros meses (sin los 6 meses
+    # que necesita el estado) entraban en P.
+    por_mes = _estados_inventados(20)
+    b = e5.bloque_estados(101, por_mes)                 # 2 meses: una sola matriz
+    assert b["P"]["matrices"] == 1
+    assert all(e["desde"] is None and e["hasta"] is None for e in b["esperado"]["estados"])
+    assert "Sin rango" in b["esperado"]["aviso"]
+    # Con `desde` (el primer mes cargado + 6), las de antes no entran; la del mes se muestra igual, con su aviso.
+    b = e5.bloque_estados(110, por_mes, desde=106)
+    assert b["P"]["desde"] == "0008-11" and b["P"]["matrices"] == 5 and b["matriz"]["aviso"] is None
+    assert b["esperado"]["estados"][0]["desde"] is not None
+    assert all(p["mes"] >= "0008-11" for p in b["prueba_hacia_atras"]["meses"])
+    corta = e5.bloque_estados(103, por_mes, desde=106)
+    assert corta["P"] is None and corta["esperado"] is None and corta["en_juego"] is None
+    assert corta["matriz"]["aviso"].startswith("Con menos de 6 meses") and corta["matriz"]["clientes"]
+    assert "6 de historia" in corta["motivo"]
+
+
 def test_sin_el_mes_anterior_no_hay_estados():
     por_mes = _estados_inventados(3)
     b = e5.bloque_estados(100, por_mes)
@@ -273,6 +292,21 @@ def test_compra_de_menos_a_mano():
     assert (0, 0) not in pares
 
 
+def test_un_cliente_nuevo_se_compara_por_mes_de_los_meses_que_lleva():
+    # Revisión: un cliente que entró hace 2 meses y gasta $1.500 por mes en una categoría figuraba con $250 (÷ 12) y
+    # «compraba de menos» que sus parecidos, que gastan $1.500 por mes durante 12 meses.
+    V = np.array([[3000, 0], [18000, 600], [18000, 0], [18000, 600]], np.float32)
+    NB = np.array([[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]], np.int32)
+    meses = np.array([2, 12, 12, 12])
+    p, med = e5.contra_parecidos(V, NB, meses=meses)
+    assert med[0, 0] == pytest.approx(1500)
+    pos, cat, *_r = e5.compra_de_menos(V, p, med, meses=meses)
+    assert (0, 0) not in set(zip(pos.tolist(), cat.tolist()))
+    p12, med12 = e5.contra_parecidos(V, NB)
+    pos, cat, *_r = e5.compra_de_menos(V, p12, med12)
+    assert (0, 0) in set(zip(pos.tolist(), cat.tolist()))       # ÷ 12: 250 por mes, menos de un cuarto de 1.500
+
+
 def test_el_techo_a_mano():
     gasto = np.arange(1, 101, dtype=float)                    # 100 clientes, de 1 a 100
     tipo = np.array([0] * 60 + [1] * 40)
@@ -322,6 +356,49 @@ def test_las_primeras_compras_a_fuerza_bruta():
         volvieron = sum(1 for c, m in medibles if any(int(B[c, k]) >> x_ & 1 for x_ in range(m + 1, m + 4)))
         assert x["entradas"] == len(evk) and x["vuelven"]["medidos"] == len(medibles)
         assert x["vuelven"]["vuelven"] == volvieron
+
+
+def test_las_entradas_por_mes_son_de_los_meses_que_se_midieron():
+    # Revisión: los meses sin sus 12 anteriores no se miden, pero contaban como 0 en el promedio (÷ 12).
+    B, activos = _bits_inventados(M=24)
+    T, hay = 20, np.ones(24, bool)                    # de T−11 = 9 a 20: solo se miden de 12 a 20 (9 meses)
+    ev = e5.primeras_compras(B, activos, T, hay)
+    assert ev["medidos"] == list(range(12, 21))
+    bloque = e5.bloque_primeras(ev, B, np.ones(len(ev["cli"])), T, B.shape[1], [f"C{k}" for k in range(B.shape[1])])
+    for x in bloque:
+        k = int(x["categoria"][1:])
+        por_mes = [int(((ev["mes"] == m) & (ev["cat"] == k)).sum()) for m in range(12, 21)]
+        assert x["por_mes"]["meses"] == 9 and x["por_mes"]["promedio"] == round(sum(por_mes) / 9, 1)
+        assert x["por_mes"]["minimo"] == min(por_mes)
+    # Un mes sin cargar adentro de la ventana tampoco cuenta.
+    hay[15] = False
+    ev = e5.primeras_compras(B, activos, 23, hay)
+    assert ev["medidos"] == [12, 13, 14]                # de 15 a 23, el 15 está en sus 12 anteriores
+
+
+def test_los_puentes_de_la_prueba_hacia_atras_son_los_que_se_sabian_entonces():
+    # Revisión: la prueba hacia atrás de los puentes usaba los puentes y las tasas armados con los meses que después
+    # medía. Ahora, en la misma pasada, se cuentan aparte los de Tb−11..Tb: son los mismos que contar con T = Tb.
+    B, activos = _bits_inventados(NC=150, K=4, M=24)
+    hay = np.ones(24, bool)
+    rnd = np.random.default_rng(2)
+    sub_cat = np.array([0, 0, 1, 1, 2, 3])
+    cli_de, sub_de, bits_de = [], [], []
+    for c in range(150):
+        for s in range(6):
+            b = sum(1 << m for m in range(24) if rnd.random() < 0.3)
+            if b:
+                cli_de.append(c), sub_de.append(s), bits_de.append(b)
+    pares = (np.array(cli_de, np.int32), np.array(sub_de, np.int32), np.array(bits_de, np.uint32))
+    T, Tb = 23, 20
+    ev = e5.primeras_compras(B, activos, T, hay, desde=Tb - 11)
+    cp = e5.contar_puentes(ev, B, activos, pares, 6, 4, T, hay, sub_cat, atras=Tb)
+    solo_b = e5.contar_puentes(e5.primeras_compras(B, activos, Tb, hay), B, activos, pares, 6, 4, Tb, hay, sub_cat)
+    for k in ("ent", "base", "n_ent", "n_base"):
+        assert (cp["atras"][k] == solo_b[k]).all(), k
+    solo = e5.contar_puentes(e5.primeras_compras(B, activos, T, hay), B, activos, pares, 6, 4, T, hay, sub_cat)
+    for k in ("ent", "base", "n_ent", "n_base"):
+        assert (cp[k] == solo[k]).all(), k
 
 
 def test_los_puentes_a_fuerza_bruta():
@@ -394,22 +471,29 @@ CATEGORIAS = {"ALMACEN": ["ARROZ", "FIDEOS"], "BEBIDAS": ["AGUAS", "GASEOSAS"], 
               "QUESOS": ["DUROS", "BLANDOS"], "FIAMBRERIA": ["JAMON", "SALAMES"], "LIMPIEZA": ["JABONES", "LAVANDINA"]}
 
 
-def lineas_con_un_puente(semilla: int = 21) -> list[dict]:
+NUEVOS = [8_401_337 + 13 * k for k in range(12)]       # clientes inventados que empiezan en septiembre 2026
+
+
+def lineas_con_un_puente(semilla: int = 21, puente_desde: int = 0, nuevos: tuple = ()) -> list[dict]:
     """22 meses de 400 clientes inventados. Plantado: quien compró vino tinto un mes y no compraba quesos empieza con
-    quesos al mes siguiente el 35% de las veces (la base, 1%); los regulares de fiambrería dejan de venir en el último
-    trimestre uno de cada tres."""
+    quesos al mes siguiente el 35% de las veces (la base, 1%; con `puente_desde`, solo desde ese mes); los regulares de
+    fiambrería dejan de venir en el último trimestre uno de cada tres. `nuevos`: clientes que empiezan a comprar 2 meses
+    antes del último (gastan como los demás, pero solo esos 2 meses)."""
     rnd = random.Random(semilla)
     lineas = []
-    quesos = {i: rnd.random() < 0.3 for i in IDS}
-    tinto_antes = {i: False for i in IDS}
+    todos = list(IDS) + list(nuevos)
+    quesos = {i: rnd.random() < 0.3 for i in todos}
+    tinto_antes = {i: False for i in todos}
     for im, mes in enumerate(MESES):
-        for n, i in enumerate(IDS):
+        for n, i in enumerate(todos):
+            if i in nuevos and im < len(MESES) - 2:
+                continue
             cats = ["ALMACEN"]
             if rnd.random() < 0.8:
                 cats.append("BEBIDAS")
             if rnd.random() < 0.35:
                 cats.append("VINOS")
-            if not quesos[i] and (rnd.random() < (0.35 if tinto_antes[i] else 0.01)):
+            if not quesos[i] and (rnd.random() < (0.35 if tinto_antes[i] and im >= puente_desde else 0.01)):
                 quesos[i] = True
             if quesos[i] and rnd.random() < 0.8:
                 cats.append("QUESOS")
@@ -440,6 +524,52 @@ def corrida():
     bloques = {clave: json.loads(gzip.decompress(datos)) for clave, _m, b, datos, _h in r["filas"]
                if b in ("estados", "dias", "margen", "oportunidades")}
     return r, bloques, lineas
+
+
+@pytest.fixture(scope="module")
+def corrida_revision():
+    """Los mismos clientes inventados con lo que encontró la revisión: el puente de tinto a quesos solo en los últimos 3
+    meses (después del mes de la prueba hacia atrás), 12 clientes que empiezan en septiembre 2026 y un artículo de
+    octubre con alguna línea sin costo (margen_sabe = 0)."""
+    lineas = lineas_con_un_puente(puente_desde=len(MESES) - 3, nuevos=tuple(NUEVOS))
+    cargas = {1: ("inventada", MESES, "lista", lineas)}
+    f = vi.FuenteEnMemoria(cargas, por_parte=5000, con_margen=(1,), dias=True,
+                           sin_costo=frozenset({("QUEDUR", "2026-10")}))
+    p = pl.armar_plan(pl.cargas_de(f.filas_cargas()), f.indice(), {})
+    r = asyncio.run(calculo.calcular(p, f, corrida=1, calculado="2026-12-22T10:00:00-03:00"))
+    bloques = {clave: json.loads(gzip.decompress(datos)) for clave, _m, b, datos, _h in r["filas"]
+               if b in ("margen", "oportunidades")}
+    return r, bloques, lineas
+
+
+def test_la_prueba_hacia_atras_de_los_puentes_no_ve_el_futuro(corrida_revision):
+    # Revisión: los puentes y sus tasas de la prueba hacia atrás salían de los mismos meses que después se medían. Con
+    # un puente que aparece recién después del mes de la prueba, la prueba no tiene ningún puente con qué medir.
+    _r, bloques, _l = corrida_revision
+    o = bloques["oportunidades:2026-10"]
+    quesos = next(x for x in o["puentes"] if x["clave"] == "QUESOS")
+    assert any(p["clave"] == "TINTOS" for p in quesos["puentes"])          # el puente de hoy está
+    assert o["ofertas"]["calibracion"]["puente"]["n"] == 0                 # pero en Tb no se sabía
+
+
+def test_un_cliente_nuevo_no_se_compara_con_12_meses_que_no_tuvo(corrida_revision):
+    r, bloques, lineas = corrida_revision
+    o = op.leer(r["oportunidades"][0][1])
+    b = bloques["oportunidades:2026-10"]
+    for i in NUEVOS:
+        venta = sum(ln["venta"] for ln in lineas if ln["cliente"] == i)
+        assert abs(o.gasto[o.posicion(i)] - venta / 2) <= 1                # su gasto mensual, de 2 meses (no ÷ 12)
+    nuevos = {o.posicion(i) for i in NUEVOS} - {None}
+    assert len(nuevos) == len(NUEVOS) and not nuevos & set(o.m_pos)        # ninguno «compra de menos»
+    assert b["compran_de_menos"]["nuevos_sin_comparar"] == len(NUEVOS)
+
+
+def test_un_articulo_con_una_linea_sin_costo_queda_sin_margen(corrida_revision):
+    _r, bloques, _l = corrida_revision
+    c = bloques["margen:2026-10"]["comparaciones"]["mes_anterior"]
+    assert c["disponible"] and c["articulos"]["sin_margen"] >= 1
+    assert all(a[0] != "QUEDUR" for a in c["por_precio"] + c["por_costo"])
+    assert sum(e["pesos"] for e in c["efectos"]) == c["total"]
 
 
 def test_la_corrida_arma_los_bloques_de_cada_mes(corrida):
@@ -543,13 +673,39 @@ def test_sin_la_columna_del_margen_va_el_costo_y_si_no_aca_va():
     mes_ant = oct26["comparaciones"]["mes_anterior"]
     assert not mes_ant["disponible"] and mes_ant["quien"] == "Fidelidad" and mes_ant["sin_margen"] == ["2026-09"]
     assert b["margen:2026-09"]["comparaciones"]["anio_anterior"]["aca_va"].startswith("Acá va")
+    # Revisión: el archivo de septiembre traía el margen (está en el de cada categoría): no falta ningún dato, hay que
+    # volver a cargar el mismo archivo.
+    assert mes_ant["volver_a_cargar"] == ["2026-09"] and mes_ant["como"] == calculo.COMO_RECARGAR
+    assert "volver a cargar el mismo archivo" in mes_ant["aca_va"]
+    # Revisión: un mes que nunca se cargó no «se cargó sin código de artículo».
+    jun = b["margen:2025-06"]["comparaciones"]["anio_anterior"]
+    assert jun["motivo"] == "no disponible: no hay datos de junio 2024 (el primer mes cargado es enero 2025)"
+    assert "sin código" not in b["margen:2025-01"]["comparaciones"]["mes_anterior"]["motivo"]
 
 
-def test_la_huella_cambia_con_los_costos_del_mes_y_los_23_siguientes():
+def test_la_huella_cambia_con_los_costos_del_mes_el_siguiente_y_el_del_anio_siguiente():
+    # Revisión: una carga de costos rearmaba los 24 meses de la ventana; el costo de un mes solo entra en su margen y en
+    # el de los meses que se comparan con él (el siguiente y el mismo del año siguiente).
     cargas = [pl.Carga(1, tuple(MESES), "lista")]
     indice = {(1, t): (1, 1) for t in (pl.CMC, pl.CS, pl.PM, pl.PRODUCTOS)}
-    sin = pl.armar_plan(cargas, indice, {})["huellas"]
-    con = pl.armar_plan(cargas, indice, {}, costos={vi.mes_abs("2025-06"): 4})["huellas"]
+    p_sin = pl.armar_plan(cargas, indice, {})
+    p_con = pl.armar_plan(cargas, indice, {}, costos={vi.mes_abs("2025-06"): 4})
+    sin, con = p_sin["huellas"], p_con["huellas"]
     cambiaron = sorted(m for m in sin if sin[m] != con[m])
-    assert cambiaron == [m for m in sorted(sin) if m >= vi.mes_abs("2025-06")]
+    m = vi.mes_abs("2025-06")
+    assert cambiaron == [m, m + 1, m + 12]
     assert pl.armar_plan(cargas, indice, {}, costos={})["huellas"] == sin
+    # La huella propia de cada mes (la de sus oportunidades) no cambia con los costos.
+    assert p_sin["propias"] == p_con["propias"] and len(set(p_sin["propias"].values())) == len(MESES)
+
+
+def test_los_costos_de_un_mes_de_a_tandas():
+    # Revisión: el margen de los costos se armaba línea por línea con un np.clip por artículo. Ahora va de una vez; si
+    # un sku viene dos veces vale el último, y los que no son un número o no son de ningún artículo no entran.
+    d_sku = {b"A1": 0, b"B2": 1, b"C3": 2}
+    t1 = gzip.compress(b"A1;10.5\nB2;3\nZZ;9\n")
+    t2 = gzip.compress(b"A1;11\nC3;nan\nB2;x\n")
+    ks, cs = calculo.costos_del_mes([t1, t2], d_sku)
+    assert dict(zip(ks.tolist(), cs.tolist())) == {0: 11.0}
+    ks, cs = calculo.costos_del_mes([gzip.compress(b"B2;3\nA1;2.25\n")], d_sku)
+    assert dict(zip(ks.tolist(), cs.tolist())) == {0: 2.25, 1: 3.0}

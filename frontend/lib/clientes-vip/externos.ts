@@ -73,7 +73,7 @@ const OPCIONALES: Record<TipoExterno, CampoExterno[]> = {
 }
 
 export type MotivoExterno = 'sinSku' | 'skuRaro' | 'mesIlegible' | 'mesFuturo' | 'costoNegativo' | 'sinUnidades'
-  | 'clienteNoNumero' | 'gastoNoNumero' | 'dimensionRara' | 'sinValor' | 'filaVacia'
+  | 'sinCosto' | 'clienteNoNumero' | 'gastoNoNumero' | 'dimensionRara' | 'sinValor' | 'filaVacia'
 
 export type ResultadoExterno = {
   tipo: TipoExterno
@@ -217,10 +217,13 @@ export class LectorExterno {
       if (sku.length > MAX_SKU || /[;"\n\r]/.test(sku)) return this.descartar('skuRaro', sku)
       const mes = this.mes(c, true)
       if (mes === false || mes === null) return
+      // Una celda de costo vacía (o sin un número) no es costo 0: ese artículo saldría con margen 100%. No entra.
       let costo: number
       if (i.costo_unitario !== undefined) {
+        if (!/\d/.test(celda('costo_unitario'))) return this.descartar('sinCosto', celda('costo_unitario'))
         costo = numero(celda('costo_unitario'))
       } else {
+        if (!/\d/.test(celda('costo_total'))) return this.descartar('sinCosto', celda('costo_total'))
         const unidades = numero(celda('unidades'))
         if (!(unidades > 0)) return this.descartar('sinUnidades', celda('unidades'))
         costo = numero(celda('costo_total')) / unidades

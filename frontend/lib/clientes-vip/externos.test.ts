@@ -51,6 +51,16 @@ prueba('costos con costo unitario, separados por punto y coma y con coma decimal
   assert.deepEqual(r.columnas, { sku: 'Código artículo', mes: 'Mes', costo_unitario: 'Costo unitario s/IVA' })
 })
 
+prueba('un costo vacío no es costo 0: la fila no entra y se dice', () => {
+  // Revisión: numero('') es 0 y esos artículos entraban con costo 0 (margen 100%).
+  const r = leerTextoExterno('sku;mes;costo unitario\nA1;2026-11;10\nA2;2026-11;\nA3;2026-11;n/d\n', 'costos', HOY)
+  assert.deepEqual(r.filas, [['A1', '2026-11', 10]])
+  assert.deepEqual(r.motivos, { sinCosto: 2 })
+  const t = leerTextoExterno('sku,fecha,costo total,unidades\nA1,2026-10-03,,8\nA2,2026-10-04,16,8\n', 'costos', HOY)
+  assert.deepEqual(t.filas, [['A2', '2026-10', 2]])
+  assert.deepEqual(t.motivos, { sinCosto: 1 })
+})
+
 prueba('costos con costo total y unidades: el unitario es total ÷ unidades', () => {
   const r = leerTextoExterno('sku,fecha,costo total,unidades\nA1,2026-10-03,100,8\nA2,2026-10-04,50,0\n', 'costos', HOY)
   assert.deepEqual(r.filas, [['A1', '2026-10', 12.5]])

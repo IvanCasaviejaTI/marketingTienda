@@ -38,6 +38,8 @@ export type Ajustes = {
   desordenado?: boolean
   /** La codificación de cada CSV (por su nombre; '' es el archivo suelto) que no era UTF-8. */
   codificacion?: Record<string, string>
+  /** La columna del costo no es el costo de la línea (parece el de una unidad): no se usa para el margen. */
+  costo?: 'no'
 }
 
 /**

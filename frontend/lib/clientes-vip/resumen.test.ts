@@ -443,19 +443,68 @@ prueba('sin el margen ni el costo, producto_mes va sin la columna del margen', (
   assert.deepEqual([...r.lineasDeDetalle('producto_mes')], ['sku;mes;venta;unidades;tickets', '77;2026-11;100;1;1'])
 })
 
+// Quien carga dijo «No la tengo» para el margen; el costo de la línea quedó elegido.
+const CON_COSTO = {
+  id_cliente: 'nro_cliente', id_ticket: 'ticket', fecha: 'fecha', sucursal: 'local', canal: 'canal', sku: 'sku',
+  categoria: 'rubro', unidades: 'cantidad', venta_neta_sin_iva: 'venta_neta', costo: 'costo_neto_sin_iva' }
+const CABECERA_COSTO = 'Nro. cliente;Ticket;Fecha;Local;Canal;SKU;Rubro;Cantidad;Venta neta;Costo neto s/IVA\n'
+
 prueba('con el costo y sin el margen, el margen es la venta menos el costo', () => {
-  const r = new Resumidor(HOY_DIC)
-  r.agregarTexto('Nro. cliente;Ticket;Fecha;Local;Canal;SKU;Rubro;Cantidad;Venta neta;Costo neto s/IVA\n'
+  // Sin el margen, se pregunta (como en la etapa 1), aunque esté el costo.
+  assert.throws(() => { const x = new Resumidor(HOY_DIC); x.agregarTexto(CABECERA_COSTO + '1;1;2026-11-03;A;Salón;77;ALMACEN;2;100,50;60,25\n'); x.terminar() },
+    (e: unknown) => e instanceof HayQueElegirColumnas)
+  const r = new Resumidor(HOY_DIC, { mapa: CON_COSTO })
+  r.agregarTexto(CABECERA_COSTO
                  + '1;1;2026-11-03;A;Salón;77;ALMACEN;2;100,50;60,25\n'
                  + '1;1;2026-11-03;A;Salón;78;ALMACEN;1;40;30\n')
   const res = r.terminar()
   assert.equal(res.lectura?.mapa.costo, 'costo_neto_sin_iva')
   assert.equal(res.margenPorArticulo, true)
+  assert.equal(res.margenDe, 'costo')
   // [cliente, mes, venta, margen, ...]: (100,50 − 60,25) + (40 − 30) = 50,25.
   assert.equal(res.filas[0][3], 50)
   const prod = [...r.lineasDeDetalle('producto_mes')]
-  assert.deepEqual(prod, ['sku;mes;venta;unidades;tickets;margen', '77;2026-11;101;2;1;40', '78;2026-11;40;1;1;10'])
+  assert.deepEqual(prod, ['sku;mes;venta;unidades;tickets;margen;margen_sabe', '77;2026-11;101;2;1;40;1', '78;2026-11;40;1;1;10;1'])
   assert.deepEqual(res.dias, [['2026-11-03', 141, 50, 1, 1]])
+})
+
+prueba('una celda de costo vacía no es costo 0: esa línea va sin margen y su artículo queda sin margen', () => {
+  // Revisión: leer('') es 0 y la línea quedaba con margen = venta (100%), marcada como sabida.
+  const r = new Resumidor(HOY_DIC, { mapa: CON_COSTO })
+  r.agregarTexto(CABECERA_COSTO
+                 + '1;1;2026-11-03;A;Salón;77;ALMACEN;1;100;60\n'
+                 + '1;1;2026-11-03;A;Salón;78;ALMACEN;1;40;\n'
+                 + '2;2;2026-11-04;A;Salón;78;ALMACEN;1;50;n/d\n')
+  const res = r.terminar()
+  assert.equal(res.lineasSinCosto, 2)
+  assert.equal(res.filas.find(f => f[0] === 1)?.[3], 40)          // 100 − 60, y la de 40 sin costo en 0
+  const prod = [...r.lineasDeDetalle('producto_mes')]
+  assert.deepEqual(prod, ['sku;mes;venta;unidades;tickets;margen;margen_sabe', '77;2026-11;100;1;1;40;1', '78;2026-11;90;2;2;0;0'])
+  const cat = res.dimensiones.find(d => d.dimension === 'categoria' && d.valor === 'ALMACEN')
+  assert.equal(cat?.margen, 40)
+})
+
+prueba('un «Costo» que parece de una unidad no se usa: se lee de nuevo sin él', () => {
+  // Revisión: si el archivo trae el costo de una unidad, el margen del mes salía mal sin ningún aviso.
+  let texto = CABECERA_COSTO
+  for (let k = 0; k < 60; k++) texto += `${k + 1};${k + 1};2026-11-03;A;Salón;${70 + (k % 5)};ALMACEN;3;300;70\n`
+  const r = new Resumidor(HOY_DIC, { mapa: CON_COSTO })
+  assert.throws(() => { r.agregarTexto(texto); r.terminar() },
+    (e: unknown) => e instanceof HayQueReleer && (e as HayQueReleer).ajustes.costo === 'no')
+  const otra = new Resumidor(HOY_DIC, { mapa: CON_COSTO, costo: 'no' })
+  otra.agregarTexto(texto)
+  const res = otra.terminar()
+  assert.equal(res.margenPorArticulo, false)
+  assert.equal(res.margenDe, null)
+  assert.match(res.costoNoUsado ?? '', /costo de una unidad/)
+  assert.equal(res.filas[0][3], 0)
+  assert.equal([...otra.lineasDeDetalle('producto_mes')][0], 'sku;mes;venta;unidades;tickets')
+  // El costo de la línea (× las unidades pasa la venta) sí se usa.
+  let linea = CABECERA_COSTO
+  for (let k = 0; k < 60; k++) linea += `${k + 1};${k + 1};2026-11-03;A;Salón;77;ALMACEN;3;300;210\n`
+  const bien = new Resumidor(HOY_DIC, { mapa: CON_COSTO })
+  bien.agregarTexto(linea)
+  assert.equal(bien.terminar().margenDe, 'costo')
 })
 
 console.log(`resumen de Clientes VIP: ${pasaron} pruebas en verde`)

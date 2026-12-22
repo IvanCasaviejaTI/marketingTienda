@@ -364,9 +364,9 @@ export function adivinarColumnas(nombres: readonly string[]): Adivinanza {
     else if (m.conIva) dudas[campo] = 'conIva'
     else if (m.dudosa) dudas[campo] = 'dudosa'
   }
-  // Con el costo de la línea, el margen no falta (margen = venta − costo).
-  return { mapa, faltan: COLUMNAS.filter(c => !mapa[c] && !(c === 'margen_neto_sin_iva' && mapa.costo)), dudas,
-           reconocidas: mejor.size }
+  // El margen falta aunque esté la columna del costo: se le pregunta a quien carga como siempre (el costo puede ser
+  // el de una unidad, y el margen del mes es el del tablero). Si dice «No la tengo», el costo de la línea va sugerido.
+  return { mapa, faltan: COLUMNAS.filter(c => !mapa[c]), dudas, reconocidas: mejor.size }
 }
 
 /** Si hay que preguntarle a quien carga: falta un dato de COLUMNAS o hay dudas. */

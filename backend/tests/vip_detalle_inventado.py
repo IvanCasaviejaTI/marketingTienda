@@ -257,14 +257,15 @@ class FuenteEnMemoria:
     `perfiles`: mes absoluto → el perfil guardado de ese mes."""
 
     def __init__(self, cargas: dict, por_parte: int = 40, sin_dato_mp: tuple[int, ...] = (), con_margen: tuple[int, ...] = (),
-                 dias: bool = False):
+                 dias: bool = False, sin_costo: frozenset = frozenset()):
         self.cargas = cargas
         self.detalle: dict[int, tuple[int, str, int, int, bytes]] = {}
         self.costos_guardados: dict[tuple[int, int], bytes] = {}
         self.perfiles_guardados: dict[int, bytes] = {}
         n = 0
         for cid, (_a, _m, _e, lineas) in cargas.items():
-            de_la_carga = tablas_con_margen(lineas) if cid in con_margen else tablas(lineas, sin_dato_mp=cid in sin_dato_mp)
+            de_la_carga = (tablas_con_margen(lineas, sin_costo) if cid in con_margen else
+                           tablas(lineas, sin_dato_mp=cid in sin_dato_mp))
             for nombre, filas in de_la_carga.items():
                 for parte, f, datos in partes(filas, por_parte):
                     n += 1
@@ -395,9 +396,10 @@ def canal_de_linea(ln: dict) -> str:
     return "E-commerce" if ln["cliente"] % 4 == 0 else "Tienda Inglesa"
 
 
-def tablas_con_margen(lineas: list[dict]) -> dict[str, list[str]]:
+def tablas_con_margen(lineas: list[dict], sin_costo: frozenset = frozenset()) -> dict[str, list[str]]:
     """Las tablas de `tablas` con la columna «margen» al final de producto_mes (como la arma el navegador desde la
-    etapa 5)."""
+    etapa 5). `sin_costo`: (sku, mes) que vinieron con alguna línea sin costo: su margen va en 0 y, al final, la columna
+    «margen_sabe» en 0 (como cuando el navegador saca el margen del costo de la línea)."""
     out = tablas(lineas)
     margen: dict[str, float] = {}
     for ln in lineas:
@@ -405,11 +407,15 @@ def tablas_con_margen(lineas: list[dict]) -> dict[str, list[str]]:
         if sku:
             clave = f"{sku}|{ln['fecha'][:7]}"
             margen[clave] = margen.get(clave, 0.0) + margen_de_linea(ln)
-    filas = [out["producto_mes"][0] + ";margen"]
+    filas = [out["producto_mes"][0] + (";margen;margen_sabe" if sin_costo else ";margen")]
     for f in out["producto_mes"][1:]:
         sku, mes = f.split(";")[0], f.split(";")[1]
         sku = sku[1:-1].replace('""', '"') if sku.startswith('"') else sku
-        filas.append(f"{f};{round(margen[f'{sku}|{mes}'])}")
+        if sin_costo:
+            no = (sku, mes) in sin_costo
+            filas.append(f"{f};{0 if no else round(margen[f'{sku}|{mes}'])};{0 if no else 1}")
+        else:
+            filas.append(f"{f};{round(margen[f'{sku}|{mes}'])}")
     out["producto_mes"] = filas
     return out
 

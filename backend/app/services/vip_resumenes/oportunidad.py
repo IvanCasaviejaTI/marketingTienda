@@ -22,6 +22,7 @@ from app.services.vip_resumenes import perfil as pf
 TIPOS = ("compra_de_menos", "puente", "volver")
 COMPRA_DE_MENOS, PUENTE, VOLVER = 0, 1, 2
 SIN = 255          # sin oferta (tipo y banda)
+SIN_MEDIR = 255    # la confianza (en %) de una oferta sin la prueba hacia atrás: no hay probabilidad medida
 SIN_CAT = -1
 
 COLUMNAS = (("ids", "q"),
@@ -113,11 +114,14 @@ class Oportunidades:
             k, s = getattr(self, p + "_cat")[i], getattr(self, p + "_sub")[i]
             cal = self.confianza(tipo, banda) or {}
             sin_prueba = bool(self.meta.get("sin_prueba"))
-            # La confianza de la oferta (la de su tipo y banda; sin la prueba hacia atrás, la parte de sus parecidos, la
-            # tasa del puente o los meses que la compró) y, con la prueba, su rango de Wilson.
-            confianza = {"tasa": getattr(self, p + "_conf")[i] / 100,
-                         "desde": None if sin_prueba else cal.get("desde"), "hasta": None if sin_prueba else cal.get("hasta"),
-                         "usa_tipo": cal.get("usa_tipo"), "n": cal.get("n"), "sin_prueba": sin_prueba}
+            # La confianza de la oferta: la de su tipo y banda en la prueba hacia atrás, con su rango de Wilson. Sin esa
+            # prueba (o si su tipo no tuvo casos), no hay probabilidad medida: tasa None («Sin medir», sin nivel).
+            c = getattr(self, p + "_conf")[i]
+            medida = not sin_prueba and c != SIN_MEDIR
+            confianza = {"tasa": c / 100 if medida else None,
+                         "desde": cal.get("desde") if medida else None, "hasta": cal.get("hasta") if medida else None,
+                         "usa_tipo": cal.get("usa_tipo") if medida else None, "n": cal.get("n"),
+                         "sin_prueba": sin_prueba, "medida": medida}
             salida.append({"tipo": TIPOS[tipo], "tipo_cod": tipo, "banda": banda, "categoria": self.categoria(k),
                            "cat": k, "sub": s, "subcategoria": self.subcategoria(s),
                            "valor": getattr(self, p + "_valor")[i], "confianza": confianza})
@@ -141,7 +145,8 @@ def leer(blob: bytes) -> Oportunidades:
 
 
 def nivel(tasa: float | None) -> str | None:
-    """Alta (40% o más), Media (20 a 40%) o Baja (menos de 20%)."""
+    """Alta (40% o más), Media (20 a 40%) o Baja (menos de 20%): la probabilidad medida en la prueba hacia atrás. Sin
+    ella (None: «Sin medir»), ningún nivel."""
     from app.services.vip_resumenes import reglas  # noqa: PLC0415
 
     if tasa is None:

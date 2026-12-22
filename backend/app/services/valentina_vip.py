@@ -190,11 +190,13 @@ HERRAMIENTAS = [
             "por canal, y los eventos del Calendario sobre la venta diaria), margen (cuánto de la variación del margen "
             "es precio, costo, volumen y mezcla), oportunidades (cuánto compran de menos contra sus parecidos, el techo "
             "estimado, cuánto gastan afuera si hay dato, la primera compra en una categoría y los productos puente), "
-            "ofertas (la próxima mejor oferta: qué categoría o producto ofrecer, a cuántos, con qué confianza y el $ "
-            "esperado; no es una promoción), escenarios (el cierre del año con y sin las acciones) o estados (de qué "
-            "estado a qué estado pasan los clientes y lo que se espera del mes que viene). Con el filtro general "
+            "ofertas (la próxima mejor oferta: qué categoría o producto ofrecer, a cuántos, con qué confianza medida, "
+            "cuánto sumarían por mes si la compran y cuánto se espera que compren sin ofrecerles nada, que NO es lo que "
+            "suma ofrecerla; no es una promoción), escenarios (el cierre del año con y sin las acciones) o estados (de "
+            "qué estado a qué estado pasan los clientes y lo que se espera del mes que viene). Con el filtro general "
             "(oportunidades, ofertas y estados; días, margen y escenarios son de todos). Solo totales, nunca un "
-            "cliente; con menos de 10 clientes, solo cuántos son. Lo estimado es una estimación: decilo."
+            "cliente; un grupo o una parte de un grupo (un estado, una categoría, un segmento) con menos de 10 "
+            "clientes va sin montos, solo cuántos son. Lo estimado es una estimación: decilo."
         ),
         "input_schema": {"type": "object", "properties": {
             "que": {"type": "string", "enum": ["dias", "margen", "oportunidades", "ofertas", "escenarios", "estados"]},

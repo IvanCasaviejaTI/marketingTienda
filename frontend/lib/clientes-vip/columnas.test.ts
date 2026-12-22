@@ -346,8 +346,10 @@ prueba('el costo de la línea, opcional y solo con nombres exactos (etapa 5)', (
   const a = adivinarColumnas(['id cliente', 'fecha', 'venta', 'costo'])
   assert.equal(a.mapa.costo, 'costo')
   assert.equal(a.dudas.costo, undefined)
-  // Con el costo, el margen no falta (sale de la venta menos el costo); sin él, sí.
-  assert.ok(!a.faltan.includes('margen_neto_sin_iva'))
+  // Revisión: el margen sigue faltando aunque esté el costo (se le pregunta a quien carga, como en la etapa 1): el
+  // costo puede ser el de una unidad y el margen del mes es el del tablero.
+  assert.ok(a.faltan.includes('margen_neto_sin_iva'))
+  assert.equal(hayQuePreguntar(a), true)
   assert.ok(adivinarColumnas(['id cliente', 'fecha', 'venta']).faltan.includes('margen_neto_sin_iva'))
   assert.deepEqual(nombresRepetidos(), [])
 })

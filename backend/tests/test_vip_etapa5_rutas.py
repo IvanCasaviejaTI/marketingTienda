@@ -248,7 +248,10 @@ def test_las_ofertas_y_su_lista_registrada(entorno):
         emi, caro, *_ = await personas(d)
         r = (await caro.get("/clientes-vip/ofertas")).json()
         assert r["con_oferta"] > 0 and r["categorias"] and r["estimacion"] and r["calibracion"]["volver"]["n"] > 0
-        assert r["esperado"] == sum(c["esperado"] for c in r["categorias"])
+        # El valor (lo que sumarían si la compran) y «sin oferta» (lo que pasaría sin hacer nada), no un «esperado».
+        assert r["sin_oferta"] == sum(c["sin_oferta"] for c in r["categorias"] if c["sin_oferta"] is not None)
+        assert all(c["sin_oferta"] <= c["valor_mensual"] for c in r["categorias"] if c["sin_oferta"] is not None)
+        assert "esperado" not in r and "NO lo que suma" in r["regla_valor"]
         assert {c["nivel"] for c in r["categorias"]} <= {"Alta", "Media", "Baja"}
         sin_ids(json.dumps(r))
         g = (await caro.get("/clientes-vip/ofertas", params={"canal": "ecommerce"})).json()
@@ -265,6 +268,65 @@ def test_las_ofertas_y_su_lista_registrada(entorno):
         assert a.details["clientes"] == len(lineas) - 1 and len(a.details["huella"]) == 16
         assert a.details["filtro"] == "canal=ecommerce"
         sin_ids(json.dumps(a.details))
+    correr(prueba)
+
+
+@_con_base
+def test_las_oportunidades_de_los_2_meses_anteriores_dicen_por_que_no_estan(entorno):
+    # Revisión: después de un rearmado entero, las de los 2 meses anteriores no estaban y el motivo decía «se arma solo
+    # en unos minutos» (no se arman nunca) o «se cargó sin el detalle».
+    from app.services.vip_resumenes import servicio
+
+    async def estado(_db):
+        return {"pendientes": [], "desactualizados": [], "sin_detalle": [], "estado": "al_dia", "meses_con_informe": 24,
+                "listos": [f"2026-{m:02d}" for m in range(1, 11)]}
+
+    async def prueba(d):
+        await sembrar(d)
+        entorno.setattr(servicio, "estado", estado)
+        emi, *_ = await personas(d)
+        for ruta, params in (("/clientes-vip/oportunidades", {}), ("/clientes-vip/oportunidades", {"quintil": 5}),
+                             ("/clientes-vip/ofertas", {})):
+            r = await emi.get(ruta, params={"mes": "2026-09", **params})
+            assert r.status_code == 409, (ruta, r.text)
+            assert "no se armaron" in r.json()["detail"] and "unos minutos" not in r.json()["detail"], r.text
+            assert "octubre 2026" in r.json()["detail"]
+    correr(prueba)
+
+
+@_con_base
+def test_valentina_no_recibe_montos_de_partes_de_menos_de_10(entorno):
+    # Revisión: el tope de 10 se miraba solo para el grupo entero; lo de cada estado, categoría o segmento del grupo
+    # llegaba con montos aunque fuera de 1 cliente (17 casos en 4 filtros con los clientes inventados).
+    import json as json_
+    from app.services import valentina_vip as vv
+
+    async def prueba(d):
+        await sembrar(d)
+
+        async def anotar(_accion, _que):
+            pass
+        hallado = []
+        async with d.Sesion() as s:
+            for filtro in ({}, {"quintil": 5}, {"quintil": 4}, {"quintil": 5, "canal": "ecommerce"}, {"canal": "ecommerce"}):
+                for que in ("estados", "oportunidades", "ofertas"):
+                    r = json_.loads(await vv._herramienta(s, "etapa5", {"que": que, **filtro}, anotar, {}, None, [ULTIMO]))
+                    if r.get("grupo_chico") or "no_esta" in r:
+                        continue
+                    if que == "estados":
+                        for f in (r.get("en_juego") or {}).get("filas") or []:
+                            if 0 < f["clientes"] < 10:
+                                hallado.append((filtro, que, f["gasto_mensual"], f["venta_en_juego"]))
+                    if que == "oportunidades":
+                        for f in r["compran_de_menos"]["categorias"]:
+                            if 0 < f["clientes"] < 10:
+                                hallado.append((filtro, que, f["brecha"], f["desde"], f["hasta"]))
+                    if que == "ofertas":
+                        for f in r["categorias"]:
+                            if 0 < f["como_primera"] + f["como_segunda"] < 10:
+                                hallado.append((filtro, que, f.get("valor_mensual", f.get("esperado")), f.get("sin_oferta")))
+        assert hallado, "los datos inventados tienen que tener partes chicas para que la prueba diga algo"
+        assert all(x is None for h in hallado for x in h[2:]), hallado
     correr(prueba)
 
 
@@ -291,6 +353,39 @@ def test_la_ficha_de_un_cliente_registrada(entorno):
         assert a[-1].resource_id == str(cliente)
         otro = (await emi.get("/clientes-vip/clientes/999/etapa5")).json()
         assert otro["oportunidades"]["en_la_lista"] is False
+    correr(prueba)
+
+
+@_con_base
+def test_la_ficha_no_vuelve_a_bajar_el_blob_ni_los_perfiles(entorno):
+    # Revisión: cada ficha bajaba y descomprimía el blob entero del mes (~0,8 MB) sin la caché de los grupos y leía los
+    # 13 perfiles enteros (~2 MB por ficha). Ahora la segunda ficha sale de lo ya leído.
+    from app.services.vip_resumenes import oportunidad as op
+    from app.services.vip_resumenes import perfil as pf
+
+    async def prueba(d):
+        await sembrar(d)
+        entorno.setattr(e5, "_BLOBS", {})
+        entorno.setattr(e5, "_ESTADOS_DEL_MES", {}, raising=False)
+        emi, *_ = await personas(d)
+        leidos = {"blob": 0, "perfil": 0}
+        leer_blob, leer_perfil = op.leer, pf.leer_perfil
+
+        def contar_blob(b):
+            leidos["blob"] += 1
+            return leer_blob(b)
+
+        def contar_perfil(b):
+            leidos["perfil"] += 1
+            return leer_perfil(b)
+        entorno.setattr(op, "leer", contar_blob)
+        entorno.setattr(pf, "leer_perfil", contar_perfil)
+        ids = ids_inventados()
+        a = (await emi.get(f"/clientes-vip/clientes/{ids[0]}/etapa5")).json()
+        antes = dict(leidos)
+        b = (await emi.get(f"/clientes-vip/clientes/{ids[1]}/etapa5")).json()
+        assert a["oportunidades"]["en_la_lista"] and b["oportunidades"]["en_la_lista"] and len(b["estados"]) == 13
+        assert leidos == antes, (antes, leidos)
     correr(prueba)
 
 

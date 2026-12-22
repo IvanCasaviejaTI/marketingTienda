@@ -335,6 +335,9 @@ class VipCargaExterna(Base):
     fuente: Mapped[str] = mapped_column(String(160), nullable=False)
     meses: Mapped[list] = mapped_column(JSON, nullable=False)           # los meses (costos) o el período (billetera)
     filas: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # Las tandas subidas y la huella de todas (la de la anterior con la de cada tanda): terminar no relee nada.
+    tandas: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    huella: Mapped[str | None] = mapped_column(String(64), nullable=True)
     estado: Mapped[str] = mapped_column(String(12), nullable=False, default="cargando")
     subido_por_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
@@ -344,24 +347,15 @@ class VipCargaExterna(Base):
     motivo: Mapped[str | None] = mapped_column(String(300), nullable=True)
 
 
-class VipExternoParte(Base):
-    """Una tanda de una carga externa mientras se sube (0125), en gzip. Se borran al terminar o anular la carga."""
-    __tablename__ = "vip_externo_partes"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    carga_id: Mapped[int] = mapped_column(ForeignKey("vip_cargas_externas.id", ondelete="CASCADE"), nullable=False)
-    parte: Mapped[int] = mapped_column(Integer, nullable=False)
-    filas: Mapped[int] = mapped_column(Integer, nullable=False)
-    datos: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
-
-
 class VipCostoMes(Base):
-    """El costo unitario de cada artículo en un mes (0125), de una carga de costos: un gzip de «sku;costo_unitario».
-    Lo lee solo el trabajo aparte. Manda la carga «lista» más nueva de cada mes; quedan las 2 últimas."""
+    """El costo unitario de cada artículo en un mes (0125), de una tanda de una carga de costos: un gzip de
+    «sku;costo_unitario» por mes y tanda. Lo lee solo el trabajo aparte (todas las tandas del mes, en orden). Manda la
+    carga «lista» más nueva de cada mes; quedan las 2 últimas."""
     __tablename__ = "vip_costo_mes"
 
     mes: Mapped[date] = mapped_column(Date, primary_key=True)
     carga_id: Mapped[int] = mapped_column(ForeignKey("vip_cargas_externas.id", ondelete="CASCADE"), primary_key=True)
+    parte: Mapped[int] = mapped_column(Integer, primary_key=True)
     datos: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     filas: Mapped[int] = mapped_column(Integer, nullable=False)
     bytes: Mapped[int] = mapped_column(Integer, nullable=False)
@@ -369,26 +363,26 @@ class VipCostoMes(Base):
 
 
 class VipBilleteraCliente(Base):
-    """El gasto mensual total de un cliente contando lo que gasta afuera (0125), de una fuente externa, por período.
-    Tiene ids: seguridad por fila."""
+    """El gasto mensual total de un cliente contando lo que gasta afuera (0125), de una fuente externa, por período y
+    carga (cada tanda se escribe con su carga; se lee solo la de una carga «lista»). Tiene ids: seguridad por fila."""
     __tablename__ = "vip_billetera_cliente"
 
-    id_cliente: Mapped[int] = mapped_column(BigInteger, primary_key=True)
     periodo: Mapped[date] = mapped_column(Date, primary_key=True)
+    id_cliente: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    carga_id: Mapped[int] = mapped_column(ForeignKey("vip_cargas_externas.id", ondelete="CASCADE"), primary_key=True)
     gasto_mensual: Mapped[int] = mapped_column(BigInteger, nullable=False)
-    carga_id: Mapped[int] = mapped_column(ForeignKey("vip_cargas_externas.id", ondelete="CASCADE"), nullable=False)
 
 
 class VipBilleteraSegmento(Base):
     """El gasto mensual total de un segmento contando lo de afuera (0125), de una fuente externa, por período."""
     __tablename__ = "vip_billetera_segmento"
 
+    periodo: Mapped[date] = mapped_column(Date, primary_key=True)
     dimension: Mapped[str] = mapped_column(String(20), primary_key=True)  # todos | quintil | tipo | canal | sucursal | estado
     valor: Mapped[str] = mapped_column(String(120), primary_key=True)
-    periodo: Mapped[date] = mapped_column(Date, primary_key=True)
+    carga_id: Mapped[int] = mapped_column(ForeignKey("vip_cargas_externas.id", ondelete="CASCADE"), primary_key=True)
     gasto_mensual: Mapped[int] = mapped_column(BigInteger, nullable=False)
     clientes: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    carga_id: Mapped[int] = mapped_column(ForeignKey("vip_cargas_externas.id", ondelete="CASCADE"), nullable=False)
 
 
 class VipEtapa5Guardada(Base):

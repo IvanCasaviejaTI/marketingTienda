@@ -147,11 +147,12 @@ class FuenteAsyncpg:
         return {_abs(m): bytes(d) for m, d in filas}
 
     async def costos(self, mes: int, carga: int):
-        """El costo por artículo de un mes, de una carga (gzip de «sku;costo_unitario»)."""
+        """El costo por artículo de un mes, de una carga: sus tandas en orden (cada una, gzip de «sku;costo_unitario»)."""
         if not await self._hay("vip_costo_mes"):
             return None
-        return await self.conn.fetchval("SELECT datos FROM vip_costo_mes WHERE mes = $1 AND carga_id = $2", _fecha(mes),
-                                        carga)
+        filas = await self.conn.fetch("SELECT datos FROM vip_costo_mes WHERE mes = $1 AND carga_id = $2 ORDER BY parte",
+                                      _fecha(mes), carga)
+        return [bytes(f[0]) for f in filas]
 
     async def partes(self, carga: int, nombre: str):
         filas = await self.conn.fetch("SELECT id, parte, filas FROM vip_detalle WHERE carga_id = $1 AND nombre = $2 "
@@ -204,19 +205,30 @@ async def leer_plan(conn, excluidos, forzar: bool) -> dict:
 # etapa 5, también los estados, los días, el margen y las oportunidades de cada mes.
 BLOQUES_POR_MES = ("informe", "cubo", "estados", "dias", "margen", "oportunidades")
 POR_MES = "(" + ", ".join("'" + b + "'" for b in BLOQUES_POR_MES) + ")"
+# Las oportunidades se arman solo para el último mes: las de los 2 anteriores no se rehacen en un rearmado, así que
+# se borran aparte (solo si su mes cambió: ver borrar_meses).
+SIN_OPORTUNIDADES = "(" + ", ".join("'" + b + "'" for b in BLOQUES_POR_MES if b != "oportunidades") + ")"
 
 
 async def _hay_oportunidades(conn) -> bool:
     return bool(await conn.fetchval("SELECT to_regclass('vip_cliente_oportunidad') IS NOT NULL"))
 
 
-async def borrar_meses(conn, meses: list[date]) -> None:
+async def borrar_meses(conn, meses: list[date], conservar: dict[date, str] | None = None) -> None:
     """Lo de esos meses: el informe, el cubo, el perfil de cada cliente (etapa 3), los bloques de la etapa 5 y lo que
-    se le puede ofrecer a cada cliente (vip_cliente_oportunidad)."""
-    await conn.execute(f"DELETE FROM vip_resumen WHERE bloque IN {POR_MES} AND mes = ANY($1::date[])", meses)
+    se le puede ofrecer a cada cliente (vip_cliente_oportunidad). `conservar`: mes → su huella propia (plan.huella_propia):
+    las oportunidades de esos meses (el bloque y las de cada cliente) se quedan si son de esa misma huella. Se arman
+    solo cuando el mes es el último cargado: un rearmado entero (las reglas de siempre, una carga de costos o la recarga
+    de otro mes) no las vuelve a armar, así que si el mes no cambió no se tocan."""
+    conservar = conservar or {}
+    c_meses, c_huellas = list(conservar), [conservar[m] for m in conservar]
+    await conn.execute(f"DELETE FROM vip_resumen WHERE bloque IN {SIN_OPORTUNIDADES} AND mes = ANY($1::date[])", meses)
+    await conn.execute("DELETE FROM vip_resumen WHERE bloque = 'oportunidades' AND mes = ANY($1::date[]) AND (mes, huella) "
+                       "NOT IN (SELECT * FROM unnest($2::date[], $3::text[]))", meses, c_meses, c_huellas)
     await conn.execute("DELETE FROM vip_cliente_perfil WHERE mes = ANY($1::date[])", meses)
     if await _hay_oportunidades(conn):
-        await conn.execute("DELETE FROM vip_cliente_oportunidad WHERE mes = ANY($1::date[])", meses)
+        await conn.execute("DELETE FROM vip_cliente_oportunidad WHERE mes = ANY($1::date[]) AND (mes, huella) NOT IN "
+                           "(SELECT * FROM unnest($2::date[], $3::text[]))", meses, c_meses, c_huellas)
 
 
 async def guardar(conn, plan: dict, filas: list, corrida: int | None, base_tope_mb: int, resumen: dict,
@@ -235,8 +247,11 @@ async def guardar(conn, plan: dict, filas: list, corrida: int | None, base_tope_
         if tamano + 2 * nuevos > base_tope_mb * 1024 * 1024:
             raise SinLugar(f"la base ocupa {tamano / 2**20:.0f} MB y el tope es {base_tope_mb} MB")
     meses = [_fecha(a) for a in plan["objetivo"]] + [_fecha(a) for a in plan.get("borrar", [])]
+    # Las oportunidades de los meses rearmados que no son el último: se quedan si su mes no cambió.
+    propias = plan.get("propias") or {}
+    conservar = {_fecha(a): propias[a] for a in plan["objetivo"] if a != plan.get("ultimo") and a in propias}
     async with conn.transaction():
-        await borrar_meses(conn, meses)
+        await borrar_meses(conn, meses, conservar)
         await conn.execute(f"DELETE FROM vip_resumen WHERE bloque NOT IN {POR_MES}")
         await conn.executemany(
             "INSERT INTO vip_resumen (clave, mes, bloque, datos, huella, version, corrida_id, bytes, created_at) "
@@ -254,9 +269,13 @@ async def guardar(conn, plan: dict, filas: list, corrida: int | None, base_tope_
                     "INSERT INTO vip_cliente_oportunidad (mes, datos, huella, version, corrida_id, clientes, bytes, "
                     "created_at) VALUES ($1, $2, $3, $4, $5, $6, $7, now())",
                     [(mes, datos, huella, reglas.VERSION, corrida, n, len(datos)) for mes, datos, huella, n in oportunidades])
-            if plan.get("ultimo") is not None:
-                await conn.execute("DELETE FROM vip_cliente_oportunidad WHERE mes < $1 OR mes > $2",
-                                   _fecha(plan["ultimo"] - reglas.MESES_OPORTUNIDAD + 1), _fecha(plan["ultimo"]))
+        if plan.get("ultimo") is not None:
+            desde, hasta = _fecha(plan["ultimo"] - reglas.MESES_OPORTUNIDAD + 1), _fecha(plan["ultimo"])
+            if await _hay_oportunidades(conn):
+                await conn.execute("DELETE FROM vip_cliente_oportunidad WHERE mes < $1 OR mes > $2", desde, hasta)
+            # Y su bloque: las oportunidades de un mes van con las de cada cliente (las dos o ninguna).
+            await conn.execute("DELETE FROM vip_resumen WHERE bloque = 'oportunidades' AND (mes < $1 OR mes > $2)",
+                               desde, hasta)
         if corrida:
             await conn.execute(
                 "UPDATE vip_resumen_corridas SET estado = 'lista', termino_at = now(), huella = $2, meses = $3::json, "
