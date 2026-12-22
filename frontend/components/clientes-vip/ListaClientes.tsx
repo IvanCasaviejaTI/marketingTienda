@@ -10,7 +10,11 @@
 // principal, canal, estado, quintil de gasto y tipo) y cada cliente muestra su
 // quintil de gasto y su canal principal, en la lista y en la ficha (Carolina).
 // Se leen del perfil que arma el trabajo: no se recalculan acá.
+//
+// Etapa 4 (22/12/2026): la ficha dice en qué acciones de Fidelidad estuvo el cliente y de qué lado (recibió o
+// control), en vez del «Acá va» del registro de acciones.
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { Loader2, Search, X } from "lucide-react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { clientesVipApi } from "@/lib/api";
@@ -21,6 +25,8 @@ import { QUE_ES, mesCorto, mesLargo, mesesEntre, numero, plata, variacion } from
 import {
   ESTADOS, canalDeLaFicha, claveDelFiltro, esVacio, quintilEnPalabras, type Filtro, type InfoDelFiltro,
 } from "@/lib/clientes-vip/filtro";
+import { fechaCorta, type AccionDelCliente } from "@/lib/clientes-vip/acciones";
+import type { Traducir } from "@/lib/clientes-vip/filtro";
 import { AcaVaEnLinea, Estimacion } from "./Gestion";
 import { CAJA, Cambio, PuntoSegmento, TITULO } from "./Piezas";
 
@@ -237,6 +243,7 @@ export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
 }) {
   const [datos, setDatos] = useState<{
     cliente: ClienteVip | null; perfil?: PerfilDelCliente | null; valentina: LoQueVeValentina | null; meses: MesDeCliente[]
+    acciones?: AccionDelCliente[]
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -334,9 +341,11 @@ export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
                 </ul>
               </div>
             )}
+            {/* Un servidor de antes no manda las acciones: entonces no va el bloque. */}
+            {datos.acciones && <AccionesDelCliente acciones={datos.acciones} />}
             <p className="mt-5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-              <AcaVaEnLinea />los 10 artículos que más compra (llegan con el detalle de productos que ya se carga), su sexo y edad
-              (falta el sexo y la fecha de nacimiento; los sube Fidelidad, tarjeta #14) y las acciones que recibió (con el registro de acciones de Salesforce).
+              <AcaVaEnLinea />los 10 artículos que más compra (llegan con el detalle de productos que ya se carga) y su sexo y edad
+              (falta el sexo y la fecha de nacimiento; los sube Fidelidad, tarjeta #14).
             </p>
           </>
         )}
@@ -345,6 +354,34 @@ export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
   );
 }
 
+
+/** Las acciones de Fidelidad en las que estuvo (etapa 4): cuál, cuándo y de qué lado. */
+function AccionesDelCliente({ acciones }: { acciones: AccionDelCliente[] }) {
+  const { t: t0 } = useTranslation();
+  const t = t0 as unknown as Traducir;
+  return (
+    <div className="mt-5">
+      <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">{t("clientesVip.acciones.ficha.titulo")}</p>
+      {acciones.length ? (
+        <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+          {acciones.map((a) => (
+            <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-1.5">
+              <span className="min-w-0 break-words text-slate-700 dark:text-slate-300">
+                {a.nombre}
+                <span className="text-xs text-slate-500 dark:text-slate-400"> · {t(`clientesVip.acciones.canal.${a.canal}`)} · {t("clientesVip.acciones.fechas", { desde: fechaCorta(a.desde), hasta: fechaCorta(a.hasta) })}</span>
+              </span>
+              <span className={`whitespace-nowrap text-xs ${a.control ? "text-slate-500 dark:text-slate-400" : "font-medium text-slate-800 dark:text-slate-100"}`}>
+                {t(a.control ? "clientesVip.acciones.ficha.control" : "clientesVip.acciones.ficha.recibio")}
+              </span>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-slate-500 dark:text-slate-400">{t("clientesVip.acciones.ficha.ninguna")}</p>
+      )}
+    </div>
+  );
+}
 
 /** El estado, el puntaje y la probabilidad: qué mide cada uno, en una línea, y leídos juntos. */
 function ComoLeerElRiesgo({ c, v, queMideElRiesgo }: { c: ClienteVip; v: LoQueVeValentina | null; queMideElRiesgo?: string }) {

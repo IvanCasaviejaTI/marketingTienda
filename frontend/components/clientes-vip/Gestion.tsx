@@ -7,6 +7,10 @@
 // que dice qué falta y quién lo pasa, sin inventar números (uno por dato que
 // falta). Lo estimado lleva la etiqueta «Estimación».
 //
+// Etapa 4 (22/12/2026): cada grupo para accionar (y el grupo del filtro, en sus
+// predicciones) tiene «Registrar acción», y la Predicción muestra el escenario
+// con acción con lo que rindieron las acciones medidas (antes, dos «Acá va»).
+//
 // Los gráficos siguen el método de dataviz: un solo eje, colores en orden fijo
 // y validados en claro y oscuro (azul este año y naranja el anterior; azul lo
 // que suma y rojo lo que resta), leyenda, tooltip, y cada valor también
@@ -15,7 +19,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import { CartesianGrid, ErrorBar, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CheckCircle2, ChevronDown, ChevronUp, Download, FilterX, Loader2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, ClipboardPlus, Download, FilterX, Loader2, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { clientesVipApi } from "@/lib/api";
 import type { Aporte, Efectos, Eventos, Expuesto, Factor, Gestion, Grupo, PrediccionesDelGrupo, PuntoAnual, Reparto } from "@/lib/clientes-vip/gestion";
@@ -27,6 +31,7 @@ import {
   queLoExplica, resumenDelGrupo, seccionDelInforme, serieAnual, titular, variacionDelMes,
 } from "@/lib/clientes-vip/gestion";
 import type { Prediccion } from "@/lib/clientes-vip/tipos";
+import { escenarioConAccion, escenarioEn, type AccionesVip } from "@/lib/clientes-vip/acciones";
 import { ejeDePlata, mesCorto, mesLargo, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
 import { CAJA, Cambio, TITULO } from "./Piezas";
 
@@ -64,6 +69,64 @@ export function Estimacion({ texto = "Estimación" }: { texto?: string }) {
     <span className="inline-flex shrink-0 items-center rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-800 dark:border-amber-600/60 dark:bg-amber-900/30 dark:text-amber-300">
       {texto}
     </span>
+  );
+}
+
+/** Para registrar una acción a un grupo (etapa 4): la clave y el nombre del grupo, cuántos son y el filtro con que se
+ *  arma (el mismo que «Bajar lista»). */
+export type GrupoAAccionar = { clave: string; nombre: string; clientes: number | null }
+export type AlRegistrar = (grupo: GrupoAAccionar, filtro: Filtro | null) => void
+
+/** El escenario «con acción» de la predicción (etapa 4): lo que sumaría mandarle a cada grupo una acción como las que
+ *  ya se midieron (al grupo entero, sin control), como techo. Si todavía no hay ninguna medida, lo dice. */
+export function EscenarioConAccion({ grupos, acciones }: {
+  grupos: { clave: string; clientes: number | null }[]; acciones: AccionesVip | null | undefined
+}) {
+  const { t: t0 } = useTranslation();
+  const t = t0 as unknown as Traducir;
+  if (!acciones || acciones.preparando) return null;
+  const e = escenarioConAccion(grupos, acciones.rendimiento);
+  return (
+    <div className="mt-3 rounded-xl border border-slate-100 p-3 dark:border-slate-800">
+      <div className="flex items-start justify-between gap-3">
+        <p className={`text-xs ${NOTA}`}>{t("clientesVip.acciones.escenario.titulo")}</p>
+        {e.estado === "listo" && <Estimacion />}
+      </div>
+      {e.estado === "listo" && (
+        <p className="mt-0.5 text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100">{plata(e.total)}</p>
+      )}
+      <p className={`mt-0.5 text-xs leading-relaxed ${NOTA}`}>{escenarioEn(t, e)}</p>
+      {e.estado === "listo" && (
+        <>
+          <ul className={`mt-1 space-y-0.5 text-xs ${NOTA}`}>
+            {e.porTipo.map((x) => (
+              <li key={x.tipo}>{t("clientesVip.acciones.escenario.porTipo", {
+                tipo: t(`clientesVip.acciones.tipo.${x.tipo}`), efecto: plata(x.efecto), clientes: numero(x.clientes) })}</li>
+            ))}
+          </ul>
+          <p className={`mt-1 text-xs ${NOTA}`}>{t("clientesVip.acciones.escenario.techo")}</p>
+        </>
+      )}
+      {e.estado !== "listo" && acciones.acciones.length > 0 && (
+        <a href="#acciones" className="mt-1 inline-block text-xs font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">
+          {t("clientesVip.acciones.verAcciones")}
+        </a>
+      )}
+    </div>
+  );
+}
+
+/** El botón «Registrar acción» de un grupo. */
+function BotonRegistrar({ onClick, nombre }: { onClick: () => void; nombre: string }) {
+  const { t: t0 } = useTranslation();
+  const t = t0 as unknown as Traducir;
+  return (
+    <button type="button" onClick={onClick} title={t("clientesVip.acciones.registrar.botonTitulo")}
+            aria-label={`${t("clientesVip.acciones.registrar.boton")}: ${nombre}`}
+            className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+      <ClipboardPlus size={13} aria-hidden />
+      {t("clientesVip.acciones.registrar.boton")}
+    </button>
   );
 }
 
@@ -931,7 +994,7 @@ function accionPorEstado(segmento: string): string {
   return "Un beneficio en lo que más compra.";
 }
 
-export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, filtro = null }: {
+export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, filtro = null, acciones = null, onRegistrar }: {
   g: Gestion
   /** La etapa 2: lo que casi todos los VIP compran todos los meses y las categorías dejadas y descubiertas. */
   etapa2?: ReactNode
@@ -940,6 +1003,10 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
   onAbrirCliente: (id: number) => void
   /** El filtro general (etapa 3): las listas se bajan con él y la predicción es la del grupo. */
   filtro?: Filtro | null
+  /** Las acciones (etapa 4): lo que rindieron las medidas arma el escenario «con acción» de la predicción. */
+  acciones?: AccionesVip | null
+  /** Registrar una acción a un grupo (etapa 4): abre el diálogo. */
+  onRegistrar?: AlRegistrar
 }) {
   // Lo que escribió Valentina es de todos los VIP: con el filtro no va (no es del grupo).
   const queHaria = informe && !g.filtro ? seccionDelInforme(informe.analisis, "Qué haría") : null;
@@ -975,7 +1042,7 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
           )}
         </Tarjeta>
 
-        {g.predicciones ? <PrediccionesDelGrupoTarjeta g={g} p={g.predicciones} filtro={filtro} /> : (
+        {g.predicciones ? <PrediccionesDelGrupoTarjeta g={g} p={g.predicciones} filtro={filtro} acciones={acciones} onRegistrar={onRegistrar} /> : (
         <Tarjeta titulo="Predicción" estimacion
                  sub={prediccion.suya?.venta ? "De Valentina, con su margen de error. Sin acciones: la tendencia de hoy." : "Cálculo rápido de la plataforma: Valentina todavía no analizó este mes."}>
           {p?.venta ? (
@@ -1011,9 +1078,8 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
                   </p>
                 </div>
               )}
-              <p className={`mt-3 text-xs leading-relaxed ${NOTA}`}>
-                <AcaVaEnLinea />el escenario con acción: cuánto se recuperaría con las acciones de los grupos, según lo que rindieron las anteriores. Falta el registro de acciones de Salesforce.
-              </p>
+              {/* Etapa 4: el escenario con acción, con lo que rindieron las acciones medidas (antes, «Acá va»). */}
+              <EscenarioConAccion grupos={g.grupos} acciones={acciones} />
             </>
           ) : (
             <p className="text-sm text-slate-500">Hace falta al menos un mes cargado.</p>
@@ -1057,7 +1123,7 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
         </Tarjeta>
         )}
 
-        <GruposParaAccionar g={g} filtro={filtro} />
+        <GruposParaAccionar g={g} filtro={filtro} onRegistrar={onRegistrar} />
 
         {etapa2}
 
@@ -1090,7 +1156,9 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
 
 /** Las predicciones de un grupo del filtro general (etapa 3, Emilia): la probabilidad de abandono, la venta esperada
  *  y la próxima categoría, y la lista para Salesforce (con la columna del grupo de control). Todo es estimación. */
-function PrediccionesDelGrupoTarjeta({ g, p, filtro }: { g: Gestion; p: PrediccionesDelGrupo; filtro: Filtro | null }) {
+function PrediccionesDelGrupoTarjeta({ g, p, filtro, acciones, onRegistrar }: {
+  g: Gestion; p: PrediccionesDelGrupo; filtro: Filtro | null; acciones?: AccionesVip | null; onRegistrar?: AlRegistrar
+}) {
   const { t: t0 } = useTranslation();
   const t = t0 as unknown as Traducir;
   const [bajando, setBajando] = useState(false);
@@ -1171,21 +1239,30 @@ function PrediccionesDelGrupoTarjeta({ g, p, filtro }: { g: Gestion; p: Predicci
           {bajando ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Download size={14} aria-hidden />}
           {t("clientesVip.filtro.predicciones.bajar")}
         </button>
+        {/* Sin el filtro (un servidor de antes no lo manda), el segmento no se puede armar: no va. */}
+        {onRegistrar && p.de > 0 && filtro && (
+          <BotonRegistrar nombre={textoDelGrupo(t, g.filtro)}
+                          onClick={() => onRegistrar({ clave: "segmento", nombre: `Segmento ${textoDelGrupo(t, g.filtro)}`, clientes: p.de }, filtro)} />
+        )}
         <span className={`text-xs ${NOTA}`}>{t("clientesVip.filtro.predicciones.queTrae", { n: numero(p.de) })}</span>
       </div>
       {error && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">{error}</p>}
+      {/* Etapa 4: si se le manda una acción al segmento entero, con lo que rindieron las de su tipo. */}
+      <EscenarioConAccion grupos={[{ clave: "segmento", clientes: p.de }]} acciones={acciones} />
     </Tarjeta>
   );
 }
 
 const DE_CATEGORIA = (clave: string) => clave.startsWith("dejaron:") || clave.startsWith("descubrieron:");
 
-function FilasDeGrupos({ grupos, bajando, onBajar }: { grupos: Grupo[]; bajando: string | null; onBajar: (gr: Grupo) => void }) {
+function FilasDeGrupos({ grupos, bajando, onBajar, onRegistrar }: {
+  grupos: Grupo[]; bajando: string | null; onBajar: (gr: Grupo) => void; onRegistrar?: (gr: Grupo) => void
+}) {
   return (
     <>
       {grupos.map((gr) => (
         <div key={gr.clave} role="row"
-             className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 py-3 md:grid-cols-[minmax(0,1.3fr)_5.5rem_7.5rem_minmax(0,1fr)_7.5rem] md:items-start">
+             className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-4 gap-y-2 py-3 md:grid-cols-[minmax(0,1.3fr)_5.5rem_7.5rem_minmax(0,1fr)_9rem] md:items-start">
           <div role="cell" className="min-w-0">
             <p className="font-medium text-slate-800 dark:text-slate-200">{gr.nombre}</p>
             {/* La regla, debajo de los grupos fijos; la de las categorías va una sola vez, al pie. */}
@@ -1205,7 +1282,7 @@ function FilasDeGrupos({ grupos, bajando, onBajar }: { grupos: Grupo[]; bajando:
           <p role="cell" className="col-span-2 text-xs leading-snug text-slate-600 dark:text-slate-300 md:col-span-1 md:text-sm">
             {gr.accion}
           </p>
-          <div role="cell" className="col-span-2 md:col-span-1 md:text-right">
+          <div role="cell" className="col-span-2 flex flex-wrap gap-1.5 md:col-span-1 md:flex-col md:items-end">
             {gr.clientes ? (
               <button type="button" onClick={() => onBajar(gr)} disabled={bajando !== null} title="Bajar la lista para Salesforce"
                       aria-label={`Bajar la lista de ${gr.nombre}`}
@@ -1214,6 +1291,8 @@ function FilasDeGrupos({ grupos, bajando, onBajar }: { grupos: Grupo[]; bajando:
                 Bajar lista
               </button>
             ) : null}
+            {/* Etapa 4: registrar la acción que se le hace a este grupo, con su grupo de control. */}
+            {gr.clientes && onRegistrar ? <BotonRegistrar nombre={gr.nombre} onClick={() => onRegistrar(gr)} /> : null}
           </div>
         </div>
       ))}
@@ -1239,7 +1318,9 @@ async function bajarLista(clave: string, mes: string, filtro: Filtro | null): Pr
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-function GruposParaAccionar({ g, filtro = null }: { g: Gestion; filtro?: Filtro | null }) {
+function GruposParaAccionar({ g, filtro = null, onRegistrar }: { g: Gestion; filtro?: Filtro | null; onRegistrar?: AlRegistrar }) {
+  const { t: t0 } = useTranslation();
+  const t = t0 as unknown as Traducir;
   const [todos, setTodos] = useState<{ dejaron: boolean; descubrieron: boolean }>({ dejaron: false, descubrieron: false });
   const [bajando, setBajando] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1263,11 +1344,17 @@ function GruposParaAccionar({ g, filtro = null }: { g: Gestion; filtro?: Filtro 
     }
   }
 
+  // Registrar una acción a un grupo: con el filtro, la lista es la del grupo con el filtro (como «Bajar lista»).
+  const registrar = onRegistrar
+    ? (gr: Grupo) => onRegistrar({ clave: gr.clave, nombre: g.filtro ? `${gr.nombre} (${g.filtro.texto})` : gr.nombre, clientes: gr.clientes },
+                                 g.filtro ? filtro : null)
+    : undefined;
+
   // `relative`: el «Lista» solo para lectores de pantalla (sr-only) es absoluto; sin un padre posicionado se escapaba
   // del <main> que corre y estiraba la página entera (revisión final del 21/12/2026: la notebook se corría y quedaba
   // en blanco al bajar hasta el final).
   const encabezado = (titulo: string, juego: string) => (
-    <div role="row" className={`relative hidden grid-cols-[minmax(0,1.3fr)_5.5rem_7.5rem_minmax(0,1fr)_7.5rem] gap-4 pb-2 pt-1 text-xs md:grid ${NOTA}`}>
+    <div role="row" className={`relative hidden grid-cols-[minmax(0,1.3fr)_5.5rem_7.5rem_minmax(0,1fr)_9rem] gap-4 pb-2 pt-1 text-xs md:grid ${NOTA}`}>
       <span role="columnheader">{titulo}</span>
       <span role="columnheader" className="text-right">Clientes</span>
       <span role="columnheader" className="text-right">{juego}</span>
@@ -1289,7 +1376,8 @@ function GruposParaAccionar({ g, filtro = null }: { g: Gestion; filtro?: Filtro 
       <div role="table" aria-label="Grupos para accionar" className="text-sm">
         {encabezado("Grupo", "Venta en juego")}
         <div className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800 md:border-t-0">
-          <FilasDeGrupos grupos={[...fijos, ...(todos.dejaron ? dejaron : dejaron.slice(0, 4))]} bajando={bajando} onBajar={bajar} />
+          <FilasDeGrupos grupos={[...fijos, ...(todos.dejaron ? dejaron : dejaron.slice(0, 4))]} bajando={bajando} onBajar={bajar}
+                         onRegistrar={registrar} />
         </div>
       </div>
       {verMas(dejaron, "dejaron", "categorías dejadas")}
@@ -1303,7 +1391,8 @@ function GruposParaAccionar({ g, filtro = null }: { g: Gestion; filtro?: Filtro 
         <div role="table" aria-label="Categorías que descubrieron" className="mt-5 text-sm">
           {encabezado("Categorías que descubrieron", "Venta ganada")}
           <div className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800 md:border-t-0">
-            <FilasDeGrupos grupos={todos.descubrieron ? descubrieron : descubrieron.slice(0, 4)} bajando={bajando} onBajar={bajar} />
+            <FilasDeGrupos grupos={todos.descubrieron ? descubrieron : descubrieron.slice(0, 4)} bajando={bajando} onBajar={bajar}
+                           onRegistrar={registrar} />
           </div>
         </div>
       )}
@@ -1326,7 +1415,11 @@ function GruposParaAccionar({ g, filtro = null }: { g: Gestion; filtro?: Filtro 
           Cada lista trae el id de cliente, el grupo y la columna «control»: 1 para los que no reciben la acción (más o menos la mitad: cada cliente cae siempre del mismo lado, por un sorteo fijo con su número), 0 para el resto.
           Al mes siguiente se compara cuánto compraron unos y otros: así se sabe si la acción rindió. Queda anotado quién bajó cada lista.
         </p>
-        <p><AcaVaEnLinea />el resultado de cada acción contra su grupo de control: falta el registro de acciones de Salesforce (a quién se le mandó qué y cuándo).</p>
+        {/* Etapa 4: el resultado de cada acción ya está (antes, «Acá va»). */}
+        <p>
+          {t("clientesVip.acciones.enGrupos")}{" "}
+          <a href="#acciones" className="font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">{t("clientesVip.acciones.verAcciones")}</a>
+        </p>
       </div>
     </Tarjeta>
   );
