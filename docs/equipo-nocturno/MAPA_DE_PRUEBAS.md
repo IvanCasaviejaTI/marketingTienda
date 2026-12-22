@@ -3549,17 +3549,18 @@ Noche: viernes.
   - Un plan que no está listo (403); el de otro sin ser admin (404); comentario de 2 o 1.001 (422); doble clic; dos pestañas.
 - **Datos:** crea Estado y avisos. · se limpia: Nada.
 
-### La decisión de Ivan (A pruebas, A producción, No)
+### La decisión de Ivan (A pruebas, A producción, No), con el botón o por mail
 
 `escuadron.decision` · crítica alta · funcion · sin IA · solo en la copia
 
-- **API:** `POST /api/v1/escuadron/pizarra/{id}/decision`
+- **API:** `POST /api/v1/escuadron/pizarra/{id}/decision` · `POST /api/v1/escuadron/pizarra/decision-por-mail`
 - **Quién:** Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente
-- **Permiso:** Solo Ivan, con el cambio hecho
-- **Qué hace:** El publicador de GitHub lo hace cada 5 minutos y la tarjeta pasa sola a la biblioteca.
+- **Permiso:** Botón: solo Ivan, con el cambio hecho. Por mail: solo la cuenta de agente de las rutinas (el servidor verifica en Resend que el mail sea de Ivan)
+- **Qué hace:** El publicador de GitHub lo hace cada 5 minutos y la tarjeta pasa sola a la biblioteca. Desde el 22/12/2026 la palabra clave de Ivan por mail vale lo mismo que el botón: la pasa la rutina del correo y el servidor mira que el mail sea de Ivan, reciente, no un reenvío, con la palabra sola en la primera línea y sobre ese PR.
 - **Camino feliz:** No se puede probar con la cuenta de pruebas (solo Ivan): revisión manual de que tras un «A producción» la tarjeta pasa a la biblioteca en menos de 10 minutos.
 - **Cómo intentar romperla:**
   - Otra cuenta (403); sin PR (403); decisión inventada (422); cambiarla mientras el publicador trabaja.
+  - Por mail: un reenvío, un mail viejo, una palabra que no está sola en la primera línea, otro PR o un mail de otra persona (422 con el motivo y queda en el AuditLog); el mismo mail dos veces (nueva: false); sin la clave de Resend (503).
 - **Datos:** crea La decisión. · se limpia: Nada.
 
 ### Pedidos que llegan por mail (las rutinas)

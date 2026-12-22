@@ -95,7 +95,7 @@ ALL_PERMISSIONS: dict[str, str] = {
     # Lo usan las cuentas de agente (la de Valentina, 0112) para avisar desde
     # la nube qué están haciendo. No viene con ningún rol (SOLO_A_MANO).
     "escuadron.contar":        "Avisar qué está haciendo un integrante del Escuadrón Lechuza (cuentas de agente)",
-    # La cuenta de pruebas del Escuadrón (0125, Ivan 22/12/2026: «tienen que probar toda la app… y tener la
+    # La cuenta de pruebas del Escuadrón (0126, Ivan 22/12/2026: «tienen que probar toda la app… y tener la
     # seguridad de qué anda y qué no anda»): anota lo que probó en producción (POST /escuadron/salud/resultados) y
     # ve el panel «Salud de la plataforma». No viene con ningún rol (SOLO_A_MANO); las corridas de cenefas de
     # quien lo tiene no cuentan en el informe de producción (services/cenefas/informe.py).
