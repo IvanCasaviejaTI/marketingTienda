@@ -807,6 +807,89 @@ def _de_a_pocas(nombre: str, cuantas: int) -> asyncio.Semaphore:
     return del_loop[nombre]
 
 
+# Un lugar de FOTOS_A_LA_VEZ se ocupa solo mientras se baja o se achica algo,
+# nunca mientras se espera (22/12/2026). Antes, una foto de Cover que esperaba
+# el turno de su servidor, o la que esperaba después de un corte (hasta 3
+# esperas de 1 a 8 s), tenía tomado su lugar: con dos así, las fotos de las
+# demás cadenas («Buscar gemelos», la revisión de pares) quedaban paradas hasta
+# unos 24 s aunque su servidor estuviera libre.
+class _Lugar:
+    __slots__ = ("semaforo", "tarea", "tomado")
+
+    def __init__(self, semaforo: asyncio.Semaphore, tarea: asyncio.Task | None):
+        self.semaforo, self.tarea, self.tomado = semaforo, tarea, True
+
+
+_lugar_de_foto: contextvars.ContextVar[_Lugar | None] = contextvars.ContextVar("lugar_de_foto", default=None)
+
+
+@contextlib.asynccontextmanager
+async def _un_lugar_de_foto():
+    """Uno de los FOTOS_A_LA_VEZ lugares de todo el servidor, para bajar y
+    achicar una foto (o la página de donde sale)."""
+    semaforo = _de_a_pocas("fotos", FOTOS_A_LA_VEZ)
+    await semaforo.acquire()
+    lugar = _Lugar(semaforo, asyncio.current_task())
+    token = _lugar_de_foto.set(lugar)
+    try:
+        yield
+    finally:
+        _lugar_de_foto.reset(token)
+        if lugar.tomado:
+            semaforo.release()
+
+
+@contextlib.asynccontextmanager
+async def _sin_el_lugar():
+    """Suelta el lugar de FOTOS_A_LA_VEZ de esta tarea mientras espera, y lo
+    vuelve a tomar antes de seguir. Si se cancela esperando, no lo vuelve a
+    tomar (_un_lugar_de_foto ve que no lo tiene). Sin lugar tomado, o en otra
+    tarea que heredó el contexto, no hace nada."""
+    lugar = _lugar_de_foto.get()
+    if lugar is None or not lugar.tomado or lugar.tarea is not asyncio.current_task():
+        yield
+        return
+    lugar.semaforo.release()
+    lugar.tomado = False
+    cancelada = False
+    try:
+        yield
+    except asyncio.CancelledError:
+        cancelada = True
+        raise
+    finally:
+        if not cancelada:
+            await lugar.semaforo.acquire()
+            lugar.tomado = True
+
+
+@contextlib.asynccontextmanager
+async def _con_turno(url: str):
+    """El turno del servidor de `url` (_turno). Si está libre se toma enseguida;
+    si hay que esperarlo, se espera sin ocupar un lugar de FOTOS_A_LA_VEZ."""
+    turno = _turno(url)
+    tomado = False
+    try:
+        if turno.locked():
+            async with _sin_el_lugar():
+                await turno.acquire()
+                tomado = True
+        else:
+            await turno.acquire()
+            tomado = True
+        yield
+    finally:
+        if tomado:
+            turno.release()
+
+
+async def _esperar_el_corte(r) -> None:
+    """La espera después de un corte (_espera_429), sin ocupar un lugar de
+    FOTOS_A_LA_VEZ: mientras tanto se bajan las fotos de las demás cadenas."""
+    async with _sin_el_lugar():
+        await asyncio.sleep(_espera_429(r.cabeceras.get("retry-after")))
+
+
 def _espera_429(retry_after: str | None) -> float:
     """Cuánto esperar después de un 429: lo que pide el servidor, entre 1 y 8
     segundos; si no dice, 5 (Cloudflare, el de FarmaShop, corta por ráfaga y
@@ -843,13 +926,13 @@ async def _bajar(url: str, tope: int, agente: str | None = None, json_cuerpo: di
             r = await _de_a_uno(url, pedir, DE_A_UNO[host])
         else:
             for intento in range(2):
-                async with _turno(url):
+                async with _con_turno(url):
                     r = await pedir()
                 # Con «cf-mitigated» es el desafío anti-robots de Cloudflare, no
                 # un «esperá un poco»: insistir no sirve.
                 if r.estado != 429 or intento or r.cabeceras.get("cf-mitigated"):
                     break
-                await asyncio.sleep(_espera_429(r.cabeceras.get("retry-after")))
+                await _esperar_el_corte(r)
         if r.estado != 200:
             log.info("relacionados: %s contestó %s", url[:120], r.estado)
             return None
@@ -862,14 +945,14 @@ async def _bajar(url: str, tope: int, agente: str | None = None, json_cuerpo: di
 async def _de_a_uno(url: str, pedir: Callable[[], Awaitable], cortes: frozenset[int]):
     """Un pedido a un servidor de DE_A_UNO, con el turno tomado de punta a
     punta: si corta, se espera y se prueba de nuevo, y mientras tanto nadie
-    más le pide nada."""
-    async with _turno(url):
+    más le pide nada (pero las fotos de las demás cadenas sí se bajan)."""
+    async with _con_turno(url):
         for _ in range(INTENTOS_DE_A_UNO - 1):
             r = await pedir()
             if r.estado not in cortes or r.cabeceras.get("cf-mitigated"):
                 return r
             log.info("relacionados: %s cortó (%s); se espera y se prueba de nuevo", url[:120], r.estado)
-            await asyncio.sleep(_espera_429(r.cabeceras.get("retry-after")))
+            await _esperar_el_corte(r)
         return await pedir()
 
 
@@ -988,7 +1071,7 @@ async def _foto_del_buscador_de_tata(sku: str | None) -> str | None:
         return None
     busqueda = live_search._tata_search_url(str(sku), region)
     try:
-        async with _turno(busqueda):
+        async with _con_turno(busqueda):
             datos = await asyncio.to_thread(live_search._tata_get, busqueda)
         for e in datos["data"]["search"]["products"]["edges"]:
             nodo = e.get("node") or {}
@@ -1047,7 +1130,7 @@ async def foto_de_publicacion(url: str, sku: str | None = None, nombre: str | No
     guardada = _cache_fotos.get(url)
     if guardada and ahora - guardada[0] < _VIGENCIA_FOTO_SEG:
         return guardada[1]
-    async with _de_a_pocas("fotos", FOTOS_A_LA_VEZ):
+    async with _un_lugar_de_foto():
         foto = await _buscar_foto_de_publicacion(url, sku, nombre)
     _cache_fotos[url] = (ahora, foto)
     _cache_fotos.move_to_end(url)
@@ -1076,6 +1159,10 @@ async def _buscar_foto_de_publicacion(url: str, sku: str | None, nombre: str | N
         pagina = await _bajar(url, 2_500_000)
         if pagina:
             foto = await asyncio.to_thread(_foto_de_la_pagina, pagina, sku)
+        # Que la página (hasta 2,5 MB) no siga en memoria si hay que esperar
+        # el turno del buscador de Ta-Ta: esa espera no ocupa un lugar de
+        # FOTOS_A_LA_VEZ (_con_turno).
+        del pagina
         if not foto and host == _HOST_TATA:
             foto = await _foto_del_buscador_de_tata(sku)
     if foto and foto.startswith("//"):
@@ -1185,7 +1272,7 @@ async def miniatura_de(url: str | None, agente: str | None = None) -> bytes | No
     """La foto bajada y achicada (_miniatura), de a FOTOS_A_LA_VEZ."""
     if not _es_link_web(url):
         return None
-    async with _de_a_pocas("fotos", FOTOS_A_LA_VEZ):
+    async with _un_lugar_de_foto():
         datos = await _bajar(url, 4_000_000, agente)
         return await asyncio.to_thread(_miniatura, datos) if datos else None
 

@@ -49,10 +49,19 @@ class Red:
         self.a_la_vez: dict[str, int] = {}
         self._ahora_en_total = 0
         self.a_la_vez_en_total = 0
+        self._despues_de: dict[str, str] = {}
+        self._llego: dict[str, asyncio.Event] = {}
 
     def contesta(self, url: str, *respuestas: tuple) -> None:
         """Cada respuesta: (estado, cuerpo) o (estado, cuerpo, cabeceras)."""
         self.respuestas[url] = list(respuestas)
+
+    def contesta_cuando_llegue(self, url: str, otra: str) -> None:
+        """Los pedidos a `url` quedan abiertos hasta que llega uno a `otra`."""
+        self._despues_de[url] = otra
+
+    def _evento(self, url: str) -> asyncio.Event:
+        return self._llego.setdefault(url, asyncio.Event())
 
     def a(self, url: str) -> list[str]:
         return [u for u, _ in self.pedidos if u == url]
@@ -60,6 +69,7 @@ class Red:
     async def manejar(self, pedido: httpx.Request) -> httpx.Response:
         url, host = str(pedido.url), pedido.url.host
         self.pedidos.append((url, pedido.headers.get("user-agent")))
+        self._evento(url).set()
         self._ahora[host] = self._ahora.get(host, 0) + 1
         self.a_la_vez[host] = max(self.a_la_vez.get(host, 0), self._ahora[host])
         self._ahora_en_total += 1
@@ -73,6 +83,8 @@ class Red:
             # espera más corta en cuanto el loop se despierta (al volver un
             # hilo): duraba menos de 1 ms y los pedidos casi nunca coincidían.
             await asyncio.sleep(0)
+            if url in self._despues_de:
+                await self._evento(self._despues_de[url]).wait()
             cola = self.respuestas.get(url)
             if not cola:
                 return httpx.Response(404, text="no existe")
@@ -213,10 +225,11 @@ def test_cover_un_link_que_no_es_de_un_producto_se_mira_como_siempre(red):
 # (_turno: Electrohogar y Cover de a uno, las demás de a POR_SERVIDOR) y el
 # de todo el servidor (FOTOS_A_LA_VEZ, del 09/12/2026, posterior a la primera
 # prueba). Medidos juntos, que dos de Stienda coincidieran dependía de quién
-# tenía los dos lugares de FOTOS_A_LA_VEZ en ese momento (los toman también
-# las de Cover y Electrohogar que esperan su turno), o sea de cuánto tardaba
-# cada hilo que lee lo que contestó el servidor: la prueba fallaba sola, en
-# Windows 8 de cada 10 veces (22/12/2026).
+# tenía los dos lugares de FOTOS_A_LA_VEZ en ese momento (hasta el 22/12/2026
+# los tomaban también las de Cover y Electrohogar que esperaban su turno, y
+# ahora los toman las que se están bajando), o sea de cuánto tardaba cada hilo
+# que lee lo que contestó el servidor: la prueba fallaba sola, en Windows 8 de
+# cada 10 veces (22/12/2026).
 
 def _doce_publicaciones(red: Red) -> list[tuple[str, str | None]]:
     """Cuatro de Cover Company, cuatro de Electrohogar (con su número) y cuatro
@@ -287,6 +300,102 @@ def test_mientras_se_espera_por_un_corte_nadie_mas_le_pide_nada(red):
 
     assert all(asyncio.run(las_dos()))
     assert [u for u, _ in red.pedidos] == [uno + ".js", uno + ".js", otro + ".js"]
+
+
+# ── Lo que espera no ocupa un lugar de FOTOS_A_LA_VEZ ───────────────────────
+#
+# Hasta el 22/12/2026, una foto de Cover que esperaba su turno, o la espera
+# después de un corte (hasta 3, de 1 a 8 s), tenía tomado su lugar: con dos
+# así, las fotos de las demás cadenas quedaban paradas hasta unos 24 s aunque
+# su servidor estuviera libre.
+
+STIENDA = "https://www.stienda.uy/catalogo/parlante"
+OTRA_DE_COVER = "https://covercompany.com.uy/products/funda-iphone-16"
+
+
+def test_mientras_cover_espera_su_turno_las_demas_cadenas_se_bajan(red):
+    """La primera de Cover no termina hasta que llega el pedido a Stienda. Si
+    la segunda, que espera el turno de Cover, tuviera tomado el otro lugar,
+    Stienda no llegaría nunca: las tres quedarían esperándose (el tope de 10 s
+    es para que entonces falle en vez de quedar trabada; si anda, no se usa)."""
+    red.contesta(LINK_COVER + ".js", (200, {"featured_image": FOTO_COVER}))
+    red.contesta(OTRA_DE_COVER + ".js", (200, {"featured_image": "//covercompany.com.uy/cdn/funda.jpg"}))
+    red.contesta(STIENDA, (200, _pagina("https://www.stienda.uy/fotos/parlante.jpg")))
+    red.contesta_cuando_llegue(LINK_COVER + ".js", STIENDA)
+
+    async def las_tres():
+        return await asyncio.wait_for(asyncio.gather(
+            r.foto_de_publicacion(LINK_COVER), r.foto_de_publicacion(OTRA_DE_COVER),
+            r.foto_de_publicacion(STIENDA),
+        ), 10)
+
+    assert all(asyncio.run(las_tres()))
+    pedidos = [u for u, _ in red.pedidos]
+    assert sorted(pedidos) == sorted([LINK_COVER + ".js", OTRA_DE_COVER + ".js", STIENDA])
+    assert pedidos.index(STIENDA) < pedidos.index(OTRA_DE_COVER + ".js")
+    assert red.a_la_vez["covercompany.com.uy"] == 1
+    assert red.a_la_vez_en_total <= r.FOTOS_A_LA_VEZ
+
+
+def test_mientras_cover_espera_despues_de_un_corte_las_demas_cadenas_se_bajan(red, monkeypatch):
+    """Con un solo lugar: Cover corta y, mientras espera para probar de nuevo,
+    se baja la de Stienda. Antes Stienda esperaba a que Cover terminara."""
+    monkeypatch.setattr(r, "FOTOS_A_LA_VEZ", 1)
+    red.contesta(LINK_COVER + ".js", (429, "local_rate_limited"), (200, {"featured_image": FOTO_COVER}))
+    red.contesta(STIENDA, (200, _pagina("https://www.stienda.uy/fotos/parlante.jpg")))
+
+    async def las_dos():
+        return await asyncio.gather(r.foto_de_publicacion(LINK_COVER), r.foto_de_publicacion(STIENDA))
+
+    assert all(asyncio.run(las_dos()))
+    assert [u for u, _ in red.pedidos] == [LINK_COVER + ".js", STIENDA, LINK_COVER + ".js"]
+    assert red.a_la_vez_en_total == 1
+
+
+def _esperar_el_turno_y_cancelar(monkeypatch, cancelar_con_el_turno: bool) -> tuple[int, bool]:
+    """Una foto de Cover espera su turno (lo tiene otro) y se cancela: antes de
+    tenerlo, o ya con el turno y esperando volver a tomar su lugar. Devuelve
+    cuántos lugares de FOTOS_A_LA_VEZ quedan libres al final y si el turno de
+    Cover quedó tomado."""
+    monkeypatch.setattr(r, "_semaforos", {})
+    monkeypatch.setattr(r, "FOTOS_A_LA_VEZ", 1)
+
+    async def probar():
+        turno = r._turno(LINK_COVER)
+        lugares = r._de_a_pocas("fotos", r.FOTOS_A_LA_VEZ)
+        await turno.acquire()  # lo tiene otra foto de Cover
+
+        async def una_foto():
+            async with r._un_lugar_de_foto():
+                async with r._con_turno(LINK_COVER):
+                    await asyncio.Event().wait()  # no termina: se la cancela antes
+
+        tarea = asyncio.create_task(una_foto())
+        await asyncio.sleep(0)
+        assert not lugares.locked()  # espera el turno sin ocupar su lugar
+        if cancelar_con_el_turno:
+            await lugares.acquire()  # otra foto toma el lugar
+            turno.release()          # y la primera de Cover termina
+            for _ in range(3):
+                await asyncio.sleep(0)
+            assert turno.locked() and not tarea.done()  # tiene el turno y espera su lugar
+        tarea.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await tarea
+        if cancelar_con_el_turno:
+            lugares.release()
+        else:
+            turno.release()
+        return lugares._value, turno.locked()
+
+    return asyncio.run(probar())
+
+
+@pytest.mark.parametrize("cancelar_con_el_turno", [False, True])
+def test_si_se_cancela_mientras_espera_no_se_pierde_ni_el_lugar_ni_el_turno(monkeypatch, cancelar_con_el_turno):
+    """Si un pedido se cancela (se cerró la pantalla) mientras espera, su
+    lugar no se cuenta dos veces ni se pierde, y el turno de Cover queda libre."""
+    assert _esperar_el_turno_y_cancelar(monkeypatch, cancelar_con_el_turno) == (1, False)
 
 
 # ── Ta-Ta ────────────────────────────────────────────────────────────────────
