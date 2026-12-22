@@ -122,7 +122,7 @@ export default function EditorDePerfil({ perfil, opciones, onCerrar, onGuardado 
           onChange={e => setQuienSoy(e.target.value)} className="input w-full text-sm"
           placeholder={t('miCompetencia.contalePista', 'Ej.: Soy comercial de Bebidas. Negocio con Coca-Cola, Pepsi y las cerveceras. Me importa saber cuándo Disco o Ta-Ta hacen 2x1 en refrescos…')} />
         <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[11px] text-slate-500 dark:text-slate-400">{quienSoy.length}/{MAX_QUIEN_SOY}</span>
+          <span className="text-xs text-slate-600 dark:text-slate-300">{quienSoy.length}/{MAX_QUIEN_SOY}</span>
           <button type="button" onClick={sugerir} disabled={sugiriendo || quienSoy.trim().length < 3} aria-busy={sugiriendo}
             className="btn-secondary min-h-[40px] text-sm disabled:opacity-60">
             {sugiriendo ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Sparkles size={14} aria-hidden />}

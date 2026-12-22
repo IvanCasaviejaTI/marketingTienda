@@ -1,7 +1,7 @@
 'use client'
 
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
+import { Trans, useTranslation } from 'react-i18next'
 import { usePathname } from 'next/navigation'
 import {
   AlignLeft, ChevronDown, Download, ExternalLink, FileArchive, Images, Link2,
@@ -27,7 +27,7 @@ import { useVistaEntregas, type ModoEntregas } from '@/store/entregas'
 import { useAvisos } from '@/store/avisos'
 import { useCatalogoDeTipos } from '@/store/tiposDeTarea'
 import { detalleSinPedido, pedidoDesdeTexto, pedidoEnLista } from '@/lib/calendario/tipos-de-tarea'
-import { defColumna, quienLaHaceTexto } from '@/lib/calendario/tablero'
+import { botonDestacadoAlEsperar, defColumna, etiquetaDelTurno, quienLaHaceTexto } from '@/lib/calendario/tablero'
 import { llevarALaVista } from '@/lib/scroll'
 import { useDialogo } from '../useDialogo'
 import { AYUDA, BotonAdjuntar, ListaDeAdjuntos, useAdjuntar } from '../Adjuntos'
@@ -379,14 +379,20 @@ function Encabezado({ detalle, usuarioId, modo, onSumar, sePuedeCerrar, onCerrar
           <h2 id="entregas-titulo" className="text-2xl font-semibold text-slate-900 dark:text-slate-100">Entregas</h2>
         )}
       </div>
-      <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto sm:flex-nowrap">
-        {detalle && modo === 'ver' && <EstadoCompacto detalle={detalle} usuarioId={usuarioId} onSumar={onSumar} />}
-        {sePuedeCerrar && (
-          <button ref={cerrarRef} type="button" onClick={onCerrar} className="boton-icono -mr-2 -mt-1 rounded" aria-label="Cerrar las entregas" title="Cerrar (Esc)">
-            <X className="h-5 w-5" />
-          </button>
-        )}
-      </div>
+      {/* En el teléfono la ✕ va arriba, al lado del título, y el turno con
+          sus botones en la fila de abajo: con «Le toca al equipo» y dos
+          botones, la ✕ caía sola a una tercera fila (revisión del 15/12/2026).
+          En pantalla grande, todo en la esquina como siempre. */}
+      {detalle && modo === 'ver' && (
+        <div className="order-last flex w-full min-w-0 items-center justify-end sm:order-none sm:w-auto">
+          <EstadoCompacto detalle={detalle} usuarioId={usuarioId} onSumar={onSumar} />
+        </div>
+      )}
+      {sePuedeCerrar && (
+        <button ref={cerrarRef} type="button" onClick={onCerrar} className="boton-icono -mr-2 -mt-1 shrink-0 rounded" aria-label="Cerrar las entregas" title="Cerrar (Esc)">
+          <X className="h-5 w-5" />
+        </button>
+      )}
     </header>
   )
 }
@@ -453,6 +459,7 @@ function Resumen({ detalle, puedeConfigurar, onRecargar, enviosTocados, sumandoA
   onAbrirEnvio: (versionId: string, abierto: boolean) => void
   onVerEnvio: (versionId: string) => void
 }) {
+  const { t } = useTranslation()
   const setModo = useVistaEntregas(s => s.setModo)
   const envios = enviosPorFecha(detalle.fases)
   const versionActual = versionEnCurso(detalle)
@@ -460,18 +467,40 @@ function Resumen({ detalle, puedeConfigurar, onRecargar, enviosTocados, sumandoA
   // cambiar, arriba de todo (H-123, 07/12/2026). Antes había que bajar hasta
   // el historial y abrir el envío. El equipo no lo ve acá: lo pidió él.
   const pidieronCambiar = detalle.puedo.entregar ? loQueTePidieronCambiar(detalle) : null
+  // Mandó y espera la revisión: qué hace cada botón de arriba (H-154,
+  // 15/12/2026). La agencia a la que le faltó una pieza tocaba «Mandar otro»
+  // y armaba una versión nueva que el equipo revisaba de cero.
+  const esperaLaRevision = detalle.puedo.entregar && detalle.resumen.momento === 'revision'
+  // «Sumar archivos» se abre abajo de todo lo demás: en el teléfono no se
+  // veía y parecía que el botón no hacía nada (H-154). Se trae a la vista
+  // moviendo solo la caja que se desliza, nunca con scrollIntoView (H-149:
+  // corre la hoja fija del teléfono y la deja desacomodada).
+  const sumarRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!sumandoArchivos) return
+    // Un cuadro después: que el bloque ya esté pintado y tenga su lugar.
+    const cuadro = requestAnimationFrame(() => llevarALaVista(sumarRef.current, { bloque: 'start' }))
+    return () => cancelAnimationFrame(cuadro)
+  }, [sumandoArchivos])
   return (
     <div className="min-w-0 flex-1 overflow-y-auto overscroll-contain">
       {/* Cada parte en su recuadro (Bloque, 02/12/2026): ya se separan por
           el borde, no hace falta tanto aire entre una y otra. */}
       <div className="space-y-4 px-4 py-5 sm:px-6 sm:py-6 lg:space-y-6">
+        {esperaLaRevision && (
+          <p className={`text-sm ${TEXTO_SUAVE}`}>
+            <Trans i18nKey="calendario.entrega.sumarOMandar" components={{ strong: <strong className={TEXTO} /> }} />
+          </p>
+        )}
         {pidieronCambiar && <LoQueTePidieronCambiar pedido={pidieronCambiar} />}
         <Pedido detalle={detalle} onEditar={puedeConfigurar ? () => setModo('configurar') : undefined} />
         <Archivos detalle={detalle} onRecargar={onRecargar} />
         {sumandoArchivos && versionActual && detalle.puedo.sumar && (
-          <Bloque tono="archivos" icono={<Paperclip />} titulo="Sumar archivos">
-            <SumarArchivos detalle={detalle} version={versionActual} onListo={onListoSumar} onCancelar={onCancelarSumar} />
-          </Bloque>
+          <div ref={sumarRef}>
+            <Bloque tono="archivos" icono={<Paperclip />} titulo={t('calendario.entrega.sumarArchivos')}>
+              <SumarArchivos detalle={detalle} version={versionActual} onListo={onListoSumar} onCancelar={onCancelarSumar} />
+            </Bloque>
+          </div>
         )}
         {envios.length > 0 && <Historial detalle={detalle} envios={envios} tocados={enviosTocados} onAbrir={onAbrirEnvio} onRecargar={onRecargar} />}
 
@@ -493,6 +522,7 @@ function EstadoCompacto({ detalle, usuarioId, onSumar }: {
   usuarioId: number | null
   onSumar: () => void
 }) {
+  const { t } = useTranslation()
   const setModo = useVistaEntregas(s => s.setModo)
   const { resumen, tarea, puedo } = detalle
   const nombreDe = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'alguien'
@@ -506,9 +536,11 @@ function EstadoCompacto({ detalle, usuarioId, onSumar }: {
   const mandar = paso.accion === 'entregar' && puedo.entregar
   const mandaOtro = puedo.entregar && resumen.momento === 'revision'
   const revisar = puedo.decidir && resumen.momento === 'revision'
-  const estado = paso.aQuien === 'vos' ? 'Te toca a ti'
-    : paso.aQuien === 'otro' ? 'En espera'
-      : resumen.momento === 'aprobada' ? 'Finalizada' : 'Sin asignar'
+  // La agencia que mandó y espera ve «Le toca al equipo», no «En espera» (H-158).
+  const estado = t(`calendario.turno.${etiquetaDelTurno(paso.aQuien, resumen.momento, puedo.entregar)}`)
+  // Mientras espera, «Mandar otro» va secundario: «Sumar archivos» se
+  // destaca solo si al envío le faltaron piezas (H-154).
+  const sumarDestacado = botonDestacadoAlEsperar(enCurso?.faltan) === 'sumar'
 
   return (
     <div className="flex max-w-full flex-wrap items-center justify-end gap-1.5">
@@ -525,11 +557,13 @@ function EstadoCompacto({ detalle, usuarioId, onSumar }: {
           {resumen.momento === 'cambios' ? 'Volver a mandar' : 'Entregar'}
         </Boton>
       )}
-      {mandaOtro && (
-        <Boton variante="primario" onClick={() => setModo('entregar')} className="min-h-9 px-2.5 text-xs">Mandar otro</Boton>
-      )}
       {mandaOtro && puedo.sumar && (
-        <Boton onClick={onSumar} className="min-h-9 px-2.5 text-xs">Sumar archivos</Boton>
+        <Boton variante={sumarDestacado ? 'primario' : 'secundario'} onClick={onSumar} className="min-h-9 px-2.5 text-xs">
+          {t('calendario.entrega.sumarArchivos')}
+        </Boton>
+      )}
+      {mandaOtro && (
+        <Boton onClick={() => setModo('entregar')} className="min-h-9 px-2.5 text-xs">{t('calendario.entrega.mandarOtro')}</Boton>
       )}
       {revisar && (
         <Boton variante={puedo.comoRespaldo ? 'secundario' : 'primario'} onClick={() => setModo('revisar')} className="min-h-9 px-2.5 text-xs">

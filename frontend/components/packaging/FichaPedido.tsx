@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useTranslation } from 'react-i18next'
 import { AlignLeft, ArrowRight, Check, ListChecks, Package, Pencil, X } from 'lucide-react'
 import { Aviso, Bloque, Boton, LINEA, PANEL, TEXTO, TEXTO_SUAVE } from '@/components/calendario/entregas/ui'
 import { CamposDelPedido } from './CamposDelPedido'
@@ -145,10 +146,13 @@ function Encabezado({ solicitud, usuarioId, puedeGestionar, ocupado, onMover, on
 }) {
   const etapa = columnaPackaging(solicitud.estado)
   const siguiente = etapaSiguiente(solicitud.estado)
+  const { t } = useTranslation()
   const turno = aQuienLeToca(solicitud, usuarioId)
-  const estado = turno?.aMi ? 'Te toca a ti'
-    : solicitud.estado === 'finalizados' ? 'Finalizado'
-      : solicitud.asignado_a ? 'En espera' : 'Sin asignar'
+  // Las mismas palabras que la tarjeta del calendario (H-158); «Finalizado»
+  // en masculino porque es un pedido.
+  const estado = t(`calendario.turno.${turno?.aMi ? 'teToca'
+    : solicitud.estado === 'finalizados' ? 'finalizado'
+      : solicitud.asignado_a ? 'enEspera' : 'sinAsignar'}`)
   const entro = fechaCortaPackaging(solicitud.created_at)
   return (
     <header className="flex shrink-0 flex-wrap items-start gap-3 border-b border-slate-300 px-4 pb-4 pt-4 dark:border-slate-700 sm:flex-nowrap sm:px-6 sm:pt-5">

@@ -177,6 +177,15 @@ export function rutaEnMundo(pathname: string, mundo: string): boolean {
 
 const MI_PEDIDO = '/redexpres/mi-pedido'
 
+/** Si «Mi competencia» es lo suyo (H-159): la cuenta de un comercial (0114)
+ *  con el permiso. Entra ahí (inicioDe) y la tiene arriba en el menú, junto al
+ *  calendario, no al fondo de Herramientas. Un admin con el permiso pero sin
+ *  ser comercial la sigue teniendo en Herramientas. */
+export function competenciaArriba(user: CurrentUser | null | undefined): boolean {
+  if (!user || user.es_externo || !user.es_comercial) return false
+  return user.is_superuser || (user.permissions ?? []).includes('mi_competencia.view')
+}
+
 /** A dónde va la persona al entrar: una cuenta externa (la agencia), a su
  *  trabajo (lib/externos.ts); al calendario si lo puede ver; si no, a su
  *  tablero o a sus tareas (cada una con su casilla desde el 03/12/2026); un
@@ -189,7 +198,7 @@ export function inicioDe(user: CurrentUser | null | undefined, mundo?: string | 
   if (user?.es_externo) return INICIO_DE_EXTERNOS
   const tiene = (permiso: string) => !!user && (user.is_superuser || (user.permissions ?? []).includes(permiso))
   // La cuenta de un comercial (0114) entra a lo suyo: Mi competencia.
-  if (user?.es_comercial && tiene('mi_competencia.view')) return '/mi-competencia'
+  if (competenciaArriba(user)) return '/mi-competencia'
   if (tiene('calendario.view') && veCalendario(user)) return '/calendario'
   // Quien no ve el calendario (sin la casilla, o con el alcance "No lo ve",
   // 0070) entra a su tablero; si tampoco lo tiene, a sus tareas.
