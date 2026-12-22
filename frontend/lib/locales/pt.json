@@ -1066,6 +1066,21 @@
     }
   },
   "rrss": {
+    "marca": {
+      "pregunta": "Esta peça está certa?",
+      "hint": "O que você marcar ajuda o Ramiro a aprender. Dá para mudar quando quiser.",
+      "estaBien": "Está certa",
+      "estaMal": "Está errada",
+      "queEstabaMal": "O que estava errado? (opcional)",
+      "queEstabaMalEjemplo": "Por exemplo: o preço riscado não vai",
+      "guardar": "Salvar",
+      "aprende": "O Ramiro vai revisar isto para aprender.",
+      "coincide": "Coincide com o que o Ramiro disse.",
+      "marcadaBien": "Marcada como certa",
+      "marcadaMal": "Marcada como errada",
+      "contador": "{{hechas}} de {{total}} marcadas",
+      "error": "Não foi possível salvar a marcação. Tente de novo."
+    },
     "hArchivo": "Arquivo",
     "fuente": "Mailing ou planilha",
     "fuenteHint": "O PDF do mailing ({{mailing}}) ou a planilha da campanha ({{planilla}})",

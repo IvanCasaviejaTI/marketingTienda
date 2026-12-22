@@ -18,6 +18,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Resp
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from app.core.config import settings
 from app.core.database import get_db
@@ -27,8 +28,10 @@ from app.core.rate_limit import limiter
 from app.core.uploads import read_limited
 from app.models.rrss_validacion import RrssValidacion, RrssValidacionImagen, RrssValidacionPagina
 from app.models.user import User
+from app.services import agentes
 from app.services.ai_usage_service import log_ai_usage
-from app.services.rrss import archivos, comparador, correccion, excel, imagenes, lectura_ia, planilla, validador
+from app.services.rrss import (archivos, comparador, correccion, excel, imagenes, lectura_ia, marcas, planilla,
+                               validador)
 from app.services.rrss.hilos import en_hilo
 
 logger = logging.getLogger(__name__)
@@ -76,6 +79,8 @@ def _imagen_a_dict(i: RrssValidacionImagen) -> dict:
         "id": i.id, "orden": i.orden, "nombre_archivo": i.nombre_archivo,
         "ancho": i.ancho, "alto": i.alto, "formato": i.formato, "estado": i.estado,
         **i.resultado,
+        # La marca de la persona, sin quién la marcó ni su señal (ver marcas.py).
+        "marca": marcas.publica(i.resultado.get("marca")),
         "vista": imagenes.data_uri(i.vista) if i.vista else None,
     }
 
@@ -88,7 +93,13 @@ async def _paginas(db: AsyncSession, validacion_id: int) -> list[RrssValidacionP
     return list(res.scalars())
 
 
-async def _detalle(db: AsyncSession, v: RrssValidacion) -> dict:
+def _puede_marcar(v: RrssValidacion, usuario: User | None) -> bool:
+    """Quién marca las placas «Está bien» o «Está mal»: quien puede modificar la validación (la misma
+    regla que reintentar o borrar). Los demás la miran."""
+    return usuario is not None and puede_tener(usuario, "rrss.validate") and _es_suya(v.creado_por_id, usuario)
+
+
+async def _detalle(db: AsyncSession, v: RrssValidacion, usuario: User | None = None) -> dict:
     res = await db.execute(
         select(RrssValidacionImagen).where(RrssValidacionImagen.validacion_id == v.id)
         .order_by(RrssValidacionImagen.orden, RrssValidacionImagen.id)
@@ -99,6 +110,7 @@ async def _detalle(db: AsyncSession, v: RrssValidacion) -> dict:
         "config": v.config, "mailing": v.mailing, "resumen": v.resumen,
         "created_at": v.created_at.isoformat() if v.created_at else None,
         "usuario": autor.full_name if autor else None,
+        "puede_marcar": _puede_marcar(v, usuario),
         "paginas": [
             {"numero": p.numero, "ancho": p.ancho, "alto": p.alto, "imagen": imagenes.data_uri(p.imagen)}
             for p in await _paginas(db, v.id)
@@ -247,7 +259,7 @@ async def crear_validacion(
         )
     await db.commit()
     await db.refresh(v)
-    return await _detalle(db, v)
+    return await _detalle(db, v, current_user)
 
 
 @router.post("/validaciones/{validacion_id}/imagenes")
@@ -455,10 +467,60 @@ async def listar_validaciones(
 @router.get("/validaciones/{validacion_id}")
 async def get_validacion(
     validacion_id: int,
-    _: User = Depends(require_permission("rrss.view")),
+    current_user: User = Depends(require_permission("rrss.view")),
     db: AsyncSession = Depends(get_db),
 ):
-    return await _detalle(db, await _get_validacion_or_404(db, validacion_id))
+    return await _detalle(db, await _get_validacion_or_404(db, validacion_id), current_user)
+
+
+class MarcaDePlaca(BaseModel):
+    correcta: bool
+    que_estaba_mal: str = Field("", max_length=marcas.MAX_QUE_ESTABA_MAL)
+
+
+@router.put("/validaciones/{validacion_id}/imagenes/{imagen_id}/marca")
+@limiter.limit("60/minute")
+async def marcar_placa(
+    request: Request,
+    validacion_id: int,
+    imagen_id: int,
+    body: MarcaDePlaca,
+    current_user: User = Depends(require_permission("rrss.validate")),
+    db: AsyncSession = Depends(get_db),
+):
+    """La persona dice si la placa está bien o mal y, si está mal, qué estaba mal (tarjeta #20). Se puede
+    cambiar: vale la última. Si no es lo que dijo Ramiro, o si dice qué estaba mal, queda como señal
+    validacion_corregida para él, que sobrevive al borrado de la validación (ver rrss/marcas.py)."""
+    v = await _get_validacion_or_404(db, validacion_id)
+    _exigir_dueno(v, current_user)
+    # FOR UPDATE: dos marcas seguidas de la misma placa no pisan la señal de la otra. Sin la vista: no hace falta.
+    img = await db.scalar(
+        select(RrssValidacionImagen).options(defer(RrssValidacionImagen.vista))
+        .where(RrssValidacionImagen.id == imagen_id, RrssValidacionImagen.validacion_id == v.id)
+        .with_for_update()
+    )
+    if img is None:
+        raise HTTPException(status_code=404, detail="Esa placa ya no está en la validación")
+    if not marcas.se_puede_marcar(img.estado):
+        raise HTTPException(status_code=400, detail="Esta placa no se pudo validar: no hay nada que marcar")
+    texto = "" if body.correcta else marcas.limpiar(body.que_estaba_mal)
+    antes = (img.resultado or {}).get("marca")
+    if antes and bool(antes.get("correcta")) == body.correcta and (antes.get("que_estaba_mal") or "") == texto:
+        return {"marca": marcas.publica(antes)}  # la misma marca: no cambia nada ni se anota de nuevo
+    detalle = marcas.detalle(
+        mailing=v.mailing or {}, nombre_mailing=v.nombre_mailing, nombre_archivo=img.nombre_archivo,
+        formato=img.formato, estado=img.estado, resultado=img.resultado or {}, correcta=body.correcta,
+        que_estaba_mal=texto, antes=antes,
+    )
+    senal_id = await agentes.senal_que_cambia(
+        db, (antes or {}).get("senal_id"), marcas.AMBITO, marcas.TIPO, detalle, current_user.id,
+        marcas.ensena(img.estado, body.correcta, texto),
+    )
+    marca = marcas.nueva(body.correcta, texto, current_user.id, senal_id)
+    # Reasignar el dict entero: una mutación adentro del JSONB no se detecta como cambio.
+    img.resultado = {**(img.resultado or {}), "marca": marca}
+    await db.commit()
+    return {"marca": marcas.publica(marca)}
 
 
 def _nombre_para_descarga(texto: str) -> str:

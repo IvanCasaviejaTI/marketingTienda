@@ -194,7 +194,8 @@ TIPOS_DE_SENAL = (
     "columna_corregida",      # Cenefas: cambió una columna que el agente había reconocido
     "mecanica_corregida",     # Cenefas: eligió otra mecánica (familia) que la que sugirió el agente
     "factura_corregida",      # Finanzas: corrigió un campo leído de una factura
-    "validacion_corregida",   # RRSS: dio por buena (o por mala) una placa que el agente vio distinto
+    "validacion_corregida",   # RRSS: marcó una placa «Está bien» o «Está mal» distinto que el agente, o dijo
+                              # qué estaba mal (rrss/marcas.py; se cambia con senal_que_cambia)
     "mas_de_esto", "no_me_interesa",  # Mi competencia
     "comentario",         # lo que alguien le dijo en el chat y vale la pena recordar
 )
@@ -230,6 +231,36 @@ async def senal(ambito: str, tipo: str, detalle: dict | None = None, user_id: in
             await db.commit()
     except Exception as exc:
         logger.warning("agentes: no se pudo anotar la señal %s/%s (%s)", ambito, tipo, type(exc).__name__)
+
+
+async def senal_que_cambia(db, anterior: int | None, ambito: str, tipo: str, detalle: dict,
+                           user_id: int | None, ensena: bool) -> int | None:
+    """Una señal sobre algo que la persona puede volver a marcar (la marca de una placa de RRSS, 22/12/2026):
+    vale la última. Va en la sesión del pedido y sin commit, porque la marca y su señal se guardan juntas.
+
+    - Si la anterior todavía no se revisó, se reemplaza, o se borra si la marca nueva ya no enseña nada.
+    - Si ya se revisó, queda como está (es parte de lo que se aprendió) y se anota otra, aunque la nueva
+      no enseñe nada: así el agente se entera de que la persona cambió de idea y puede retirar la nota.
+
+    Devuelve el id de la señal que queda (None si no queda ninguna)."""
+    if tipo not in TIPOS_DE_SENAL or ambito not in POR_AMBITO:
+        return None
+    from app.models.agente_senal import AgenteSenal
+    previa = await db.get(AgenteSenal, anterior) if anterior else None
+    if previa is not None and not previa.revisada:
+        if not ensena:
+            await db.delete(previa)
+            return None
+        previa.detalle = _recortar(detalle)
+        previa.user_id = user_id
+        return previa.id
+    if previa is None and not ensena:
+        return None
+    nueva = AgenteSenal(agente=POR_AMBITO[ambito].agente, ambito=ambito, tipo=tipo, detalle=_recortar(detalle),
+                        user_id=user_id)
+    db.add(nueva)
+    await db.flush()
+    return nueva.id
 
 
 # ---------------------------------------------------------------------------

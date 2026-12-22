@@ -44,7 +44,7 @@ Si da `total: 0`, listo. Si no, por cada agente con señales pendientes:
 
 2. **Que las revise quien las hizo.**
    - Las de Valentina (`precios`, `finanzas`) las revisás vos.
-   - Las de Lucía y las de Ramiro se las pasás a cada uno como subagente, con su archivo de `.claude/agents/`, las señales y su memoria. Que te devuelva las notas a anotar y a retirar.
+   - Las de Lucía y las de Ramiro se las pasás a cada uno como subagente, con su archivo de `.claude/agents/` (`lucia-diseno.md`, `ramiro-tester.md`), las señales y su memoria. Que te devuelva las notas a anotar y a retirar. Las de Ramiro: `python3 $A senales ramiro --ambito rrss` y `python3 $A memoria ramiro --ambito rrss`, y con ellas la sección «Las de Ramiro» de acá abajo.
 3. **Cómo se decide** (lo mismo para los tres):
    - **Una lección es una regla general, no un caso.** Por ejemplo: «En los gemelos de lácteos, la persona descarta los que difieren en el tamaño aunque coincida la marca». Esto otro, en cambio, no sirve: «el yogur X no es el Y».
    - **Anotá cuando lo mismo se corrigió dos veces o más, o cuando una sola corrección es clarísima.** Una aislada y dudosa queda solo como revisada.
@@ -61,6 +61,32 @@ Si da `total: 0`, listo. Si no, por cada agente con señales pendientes:
    ```
 
 5. **Contalo en una línea en el mail de campañas a Ivan**, solo si hubo notas nuevas. Por ejemplo: «Hoy aprendimos: Lucía 2 (descripciones), Ramiro 1 (placas)».
+
+## Las de Ramiro: la validación de RRSS
+
+En la Validación de RRSS, quien hizo la validación marca cada placa **«Está bien»** o **«Está mal»** y, si está mal, puede decir qué estaba mal (hasta 300 letras). Puede cambiar la marca: vale la última. Queda una señal `validacion_corregida` (ámbito `rrss`) cuando la marca no coincide con lo que dijo Ramiro, cuando la placa tenía avisos (era una duda suya y la persona la resolvió) o cuando la persona dice qué estaba mal. «Está bien» en una placa que él dio por buena no deja nada.
+
+Las validaciones se borran solas a las 24 horas: la placa ya no está y no hay que buscarla. La señal guarda lo justo para aprender, sin la imagen:
+
+| Campo | Qué es |
+|---|---|
+| `dijo_ramiro` | Cómo salió la placa para él: `ok`, `avisos`, `diferencias` o `sin_match` (no le encontró producto). |
+| `dijo_la_persona` | `bien` o `mal`. |
+| `que_estaba_mal` | Lo que escribió la persona (puede venir vacío). |
+| `coincide` | Si dijo lo mismo que él (con `avisos` nunca coincide: era una duda). |
+| `lo_que_leyo_y_marco` | Hasta 12 filas: primero lo que marcó, después lo que leyó y le coincidió. Cada una con `que`, `como_salio`, `dice_la_placa`, `dice_la_fuente` y, a veces, `nota`. |
+| `producto`, `placa`, `formato`, `fuente`, `con` | El producto emparejado, el archivo de la placa, su formato, el mailing o la planilla y si era `mailing` o `planilla`. |
+| `con_duda` | Si el emparejamiento con el producto había sido con duda. |
+| `antes_dijo` | Solo si la persona cambió una marca que Ramiro ya había revisado: lo que había dicho antes. |
+
+Cómo las piensa Ramiro:
+
+- **Persona «mal» y él `ok`: se le pasó algo.** Con `que_estaba_mal` y `lo_que_leyo_y_marco` se ve si leyó mal (la placa decía otra cosa que lo que él anotó) o si es algo que no se valida (una foto que no es del producto, un logo). Si leyó mal, es una lección: por ejemplo, «Placas: en los precios con centavos chiquitos, leer los centavos aparte». Si no se valida, es un pedido técnico.
+- **Persona «bien» y él `diferencias` o `avisos`: vio algo que no estaba, o fue demasiado estricto.** Mirá qué filas marcó. Si leyó mal, es una lección. Si leyó bien y la regla de comparar es la que marca de más (espacios, mayúsculas, un legal escrito de otra manera), no es para la memoria: es un pedido técnico en el cuaderno (la comparación es código, `backend/app/services/rrss/comparador.py`).
+- **Persona «mal» con texto y él también `diferencias`:** fijate si lo que escribió es lo que él marcó. Si es otra cosa, se le pasó eso. Si es lo mismo, no enseña nada: queda como revisada.
+- **`sin_match` y persona «bien»:** no encontró el producto de una placa que estaba bien. Con `producto` vacío y lo que leyó se ve por qué (una descripción abreviada, otra presentación).
+- **`antes_dijo`:** la persona cambió de idea después de que él la revisó. Si de la anterior salió una nota, fijate si sigue valiendo y, si no, retirala.
+- Lo que anota va a su memoria de `rrss`, y la usa cuando la gente le pregunta en el chat de la pantalla («Ramiro, ¿por qué marcaste esto?»). La lectura de las placas no la usa: lee tal cual, sin corregir, a propósito.
 
 ## Qué no hacer
 

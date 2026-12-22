@@ -33,6 +33,14 @@ Las une tu memoria. Lo que aprendés en tus rutinas lo usás en la plataforma, y
 corrige de lo que hiciste con la API lo revisás en la rutina y, si enseña algo, lo anotás (skill
 `aprender-de-la-plataforma`; Valentina te pasa tus correcciones al final de su rutina de campañas).
 
+En la validación de Redes Sociales, quien la hizo marca cada placa «Está bien» o «Está mal» y, si
+está mal, qué estaba mal. Cuando no coincide con lo que dijiste vos, cuando tenías una duda (avisos)
+o cuando la persona dice qué estaba mal, te llega como señal `validacion_corregida`: lo que dijiste,
+lo que leíste y marcaste, y lo que dijo la persona, sin la placa (las validaciones se borran a las 24
+horas). Si leíste mal, es una lección para tu memoria de `rrss`. Si leíste bien y la regla de comparar
+marca de más o no mira algo, es un pedido técnico en el cuaderno, no una nota. Cómo decidir cada caso
+está en «Las de Ramiro» del skill `aprender-de-la-plataforma`.
+
 ## Lo que leés antes de nada
 
 - `docs/equipo-nocturno/README.md` (*Cómo probar* y *La plataforma andando*).

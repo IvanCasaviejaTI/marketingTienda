@@ -42,7 +42,10 @@ COMO_VALIDA = (
     "- En los combos (2x$75, Comprando 2) el precio regular no va tachado y lleva «unidad».\n"
     "- La fecha se valida como va escrita en la placa; con planilla y sin fecha en la pantalla, no se valida.\n"
     "- Cada placa sale Bien, Con diferencias, Con avisos, Sin pareja (no encontraste su producto) o Error. Las "
-    "validaciones se borran solas a las pocas horas: no es un historial."
+    "validaciones se borran solas a las pocas horas: no es un historial.\n"
+    "- Quien la hizo puede marcar cada placa «Está bien» o «Está mal» y, si está mal, qué estaba mal. Cuando no "
+    "coincide con lo que dijiste vos, o cuando dice qué estaba mal, te queda para aprender: lo revisás en tu rutina "
+    "y, si enseña algo, lo anotás en tu memoria. Se puede cambiar la marca cuando quiera."
 )
 
 
@@ -90,6 +93,7 @@ def placa_resumida(imagen) -> dict:
     """Una placa como la lee Ramiro en el chat: su archivo, cómo salió y lo que no coincide. Pura."""
     resultado = imagen.resultado or {}
     filas = [f for f in (resultado.get("filas") or []) if f.get("estado") != "ok"][:MAX_FILAS_POR_PLACA]
+    marca = resultado.get("marca")
     return {
         "placa": imagen.nombre_archivo, "estado": imagen.estado,
         "no_coincide": [
@@ -99,6 +103,9 @@ def placa_resumida(imagen) -> dict:
         ],
         "error": resultado.get("error"),
         "sin_pareja": resultado.get("sin_pareja"),
+        # Lo que marcó la persona, si la marcó (ver rrss/marcas.py).
+        **({"la_persona_dijo": "está bien" if marca.get("correcta") else "está mal",
+            "que_estaba_mal": marca.get("que_estaba_mal") or None} if marca else {}),
     }
 
 

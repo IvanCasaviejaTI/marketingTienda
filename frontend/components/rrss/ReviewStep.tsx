@@ -1,10 +1,12 @@
 "use client";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AlertTriangle, ArrowLeft, ArrowRight, Check, ChevronDown, FileSpreadsheet, Loader2, Radio, SkipForward } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, ChevronDown, FileSpreadsheet, Loader2, Radio, SkipForward, X } from "lucide-react";
 import { clsx } from "clsx";
-import type { RrssFila, RrssGrupo, RrssImagen, RrssPagina, RrssValidacion } from "@/lib/api";
+import type { RrssFila, RrssGrupo, RrssImagen, RrssMarca, RrssPagina, RrssValidacion } from "@/lib/api";
+import { marcadas, seMarca } from "@/lib/rrss/marca";
 import DescargarExcel from "./DescargarExcel";
+import MarcaDeLaPlaca from "./MarcaDeLaPlaca";
 import RamiroBadge from "./RamiroBadge";
 import { BarraRamiro, FraseRamiro } from "./RamiroProgreso";
 import { diferenciar, ESTILO_ESTADO, etiquetaImagen, filasConProblema, ordenFormato } from "./rrssUtils";
@@ -28,6 +30,8 @@ interface Props {
   progreso: Progreso | null;
   /** Retoma lo que quedó cortado o con error. Solo existe en una sesión en vivo, no al volver a abrirla de «Las de hoy». */
   onReintentar?: () => void;
+  /** La persona marcó una placa «Está bien» o «Está mal» (ver MarcaDeLaPlaca). */
+  onMarca?: (imagenId: number, marca: RrssMarca) => void;
 }
 
 type Seleccion = { tipo: "imagen"; id: number } | { tipo: "pendiente"; orden: number } | null;
@@ -333,13 +337,15 @@ function FilaProblema({ fila, fuente }: { fila: RrssFila; fuente: string }) {
 // ── Panel comparativo de una placa ─────────────────────────────────────────
 
 function PanelPlaca({
-  v, img, anterior, siguiente, siguienteConProblema,
+  v, img, anterior, siguiente, siguienteConProblema, onMarca,
 }: {
   v: RrssValidacion;
   img: RrssImagen;
   anterior: (() => void) | null;
   siguiente: (() => void) | null;
   siguienteConProblema: (() => void) | null;
+  /** Solo si quien mira puede marcar y el lote ya terminó (al cerrar, el estado de una placa puede cambiar). */
+  onMarca: ((imagenId: number, marca: RrssMarca) => void) | null;
 }) {
   const { t } = useTranslation();
   const [verOk, setVerOk] = useState(false);
@@ -446,6 +452,22 @@ function PanelPlaca({
           ))}
         </div>
       )}
+
+      {/* «Está bien» o «Está mal»: lo que dice la persona, para que Ramiro aprenda (tarjeta #20). */}
+      {onMarca && seMarca(img.estado) && img.id > 0 ? (
+        <MarcaDeLaPlaca validacionId={v.id} img={img} onMarca={(m) => onMarca(img.id, m)} />
+      ) : img.marca ? (
+        // Quien solo mira ve lo que marcó quien la hizo.
+        <p className="flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/40 rounded-xl px-3 py-2">
+          {img.marca.correcta
+            ? <Check size={14} className="text-emerald-600 dark:text-emerald-400 mt-px shrink-0" />
+            : <X size={14} className="text-red-600 dark:text-red-400 mt-px shrink-0" />}
+          <span className="break-words">
+            {img.marca.correcta ? t("rrss.marca.marcadaBien") : t("rrss.marca.marcadaMal")}
+            {!img.marca.correcta && img.marca.que_estaba_mal ? `: ${img.marca.que_estaba_mal}` : ""}
+          </span>
+        </p>
+      ) : null}
     </div>
   );
 }
@@ -482,16 +504,26 @@ function armarGrupos(v: RrssValidacion): GrupoLocal[] {
   return [...porClave.values()];
 }
 
-function Miniatura({ src, estado, activa, onClick, etiqueta }: {
+function Miniatura({ src, estado, activa, onClick, etiqueta, marca }: {
   src: string | null; estado: keyof typeof ESTILO_ESTADO; activa: boolean; onClick: () => void; etiqueta: string;
+  /** La marca de la persona, si la marcó: se ve en la esquina para saber cuáles ya revisó. */
+  marca?: RrssMarca | null;
 }) {
+  const { t } = useTranslation();
+  const titulo = marca ? `${etiqueta} · ${t(marca.correcta ? "rrss.marca.marcadaBien" : "rrss.marca.marcadaMal")}` : etiqueta;
   return (
-    <button onClick={onClick} title={etiqueta}
+    <button onClick={onClick} title={titulo}
       className={clsx("relative rounded-lg overflow-hidden border-2 transition-all bg-slate-100 dark:bg-slate-800 shrink-0",
         activa ? "border-brand-500 ring-2 ring-brand-500/30" : "border-transparent hover:border-slate-300 dark:hover:border-slate-600")}>
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {src ? <img src={src} alt="" className="h-20 w-auto object-contain" /> : <div className="h-20 w-14" />}
       <span className={clsx("absolute top-1 left-1 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-slate-900", ESTILO_ESTADO[estado].punto)} />
+      {marca && (
+        <span aria-hidden className={clsx("absolute top-1 right-1 w-4 h-4 rounded-full flex items-center justify-center ring-2 ring-white dark:ring-slate-900 text-white",
+          marca.correcta ? "bg-emerald-700" : "bg-red-600")}>
+          {marca.correcta ? <Check size={10} strokeWidth={3} /> : <X size={10} strokeWidth={3} />}
+        </span>
+      )}
       <span className="absolute bottom-0 inset-x-0 text-[9px] font-semibold text-white bg-black/55 text-center py-px">{etiqueta}</span>
     </button>
   );
@@ -499,7 +531,7 @@ function Miniatura({ src, estado, activa, onClick, etiqueta }: {
 
 // ── Componente principal ───────────────────────────────────────────────────
 
-export default function ReviewStep({ validacion: v, pendientes, progreso, onReintentar }: Props) {
+export default function ReviewStep({ validacion: v, pendientes, progreso, onReintentar, onMarca }: Props) {
   const { t } = useTranslation();
   // `elegida` es lo que la persona clickeó; sin nada elegido la selección la decide el
   // momento: en vivo, acompaña a la placa que acaba de terminar; ya terminado (o
@@ -534,6 +566,10 @@ export default function ReviewStep({ validacion: v, pendientes, progreso, onRein
   const siguienteProblema = pos >= 0 ? porOrden.slice(pos + 1).find(conProblema) ?? porOrden.find((i, k) => k < pos && conProblema(i)) : undefined;
 
   const cuenta = (e: RrssImagen["estado"]) => v.imagenes.filter((i) => i.estado === e).length;
+  // Marcar «Está bien» o «Está mal»: quien la hizo, con el lote ya terminado (al cerrar, el estado de una
+  // placa puede cambiar y la marca tiene que ser sobre el definitivo).
+  const marcar = v.puede_marcar && !enVivo && onMarca ? onMarca : null;
+  const yaMarcadas = marcadas(v.imagenes);
   const resumen = v.resumen;
   const sinPlaca = resumen?.productos_sin_placa ?? [];
   // Cuándo hay Excel. No alcanza con "hay placas para corregir": a una campaña
@@ -609,6 +645,9 @@ export default function ReviewStep({ validacion: v, pendientes, progreso, onRein
               <span key={e} className={ESTILO_ESTADO[e].badge}>{cuenta(e)} · {t(`rrss.estado.${e}`)}</span>
             ))}
             {pendientes.length > 0 && <span className="badge-slate">{pendientes.length} · {t("rrss.estado.pendiente")}</span>}
+            {marcar && yaMarcadas.hechas > 0 && (
+              <span className="badge-slate">{t("rrss.marca.contador", { hechas: yaMarcadas.hechas, total: yaMarcadas.total })}</span>
+            )}
             {!enVivo && hayParaCorregir && <DescargarExcel validacionId={v.id} nombreMailing={v.nombre_mailing} />}
             {onReintentar && (pausada || (!enVivo && cuenta("error") > 0)) && (
               <button onClick={onReintentar} className="btn-primary text-xs">
@@ -754,7 +793,7 @@ export default function ReviewStep({ validacion: v, pendientes, progreso, onRein
                 </p>
                 <div className="flex gap-1.5 flex-wrap">
                   {g.imagenes.map((img) => (
-                    <Miniatura key={img.id} src={img.vista} estado={img.estado}
+                    <Miniatura key={img.id} src={img.vista} estado={img.estado} marca={img.marca}
                       activa={seleccion?.tipo === "imagen" && seleccion.id === img.id}
                       etiqueta={img.formato} onClick={() => setElegida({ tipo: "imagen", id: img.id })} />
                   ))}
@@ -792,6 +831,7 @@ export default function ReviewStep({ validacion: v, pendientes, progreso, onRein
               anterior={pos > 0 ? () => ir(porOrden[pos - 1]) : null}
               siguiente={pos < porOrden.length - 1 ? () => ir(porOrden[pos + 1]) : null}
               siguienteConProblema={siguienteProblema ? () => ir(siguienteProblema) : null}
+              onMarca={marcar}
             />
           ) : pendienteActual ? (
             <div className="card p-5 grid grid-cols-1 md:grid-cols-2 gap-6 items-start">
