@@ -75,6 +75,8 @@ export type ClienteVip = {
  *  sucursal principal y el estado de ese mes. La lista y la ficha lo leen tal cual (no se recalcula). */
 export type PerfilDelCliente = {
   mes: string; sucursal: string | null; canal: 'Salón' | 'Ecommerce' | null; online_pct: number | null
+  /** Si el archivo de ese mes trae la venta online de cada cliente (sin eso, el canal va «Acá va»). */
+  hay_canal?: boolean
   estado: string; quintil: number | null; tipo: string; venta_12m: number
 }
 

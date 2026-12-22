@@ -6,24 +6,29 @@
 // calcula. El filtro vive en la URL (lo pone la página): «Copiar link» comparte lo que se ve.
 //
 // La misma fila sirve para el grupo B de «Comparar» (sin «Copiar link»). Las listas cerradas y los textos:
-// lib/clientes-vip/filtro.ts.
+// lib/clientes-vip/filtro.ts; los nombres, en el idioma de la pantalla (clientesVip.filtro.valor).
+//
+// Cómo se acomoda (revisión del 22/12/2026): arriba, el título con «Limpiar» y «Copiar link» a la derecha; abajo, los
+// cinco desplegables y «Sexo y edad». En la notebook (1366 con el menú abierto) los seis entran en una fila; en el
+// celular van de a dos, con el quintil y el tipo a lo ancho (sus nombres son los más largos), y el título y el
+// «Acá va» se ven también ahí.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Filter, Link2, Loader2, X } from "lucide-react";
 import {
-  CANALES, ESTADOS, QUINTILES, TIPOS, claveDeSucursal, esVacio, quintilEnPalabras, sucursalYOtro, type Canal, type Filtro,
+  CANALES, ESTADOS, QUINTILES, SIN_FILTRO, TIPOS, claveDeSucursal, esVacio, nombreDelValor, quintilEn, sucursalYOtro,
+  type Canal, type Filtro,
 } from "@/lib/clientes-vip/filtro";
 import { CAJA } from "./Piezas";
 
 const NOTA = "text-slate-500 dark:text-slate-400";
-// En el celular, tres por fila (dos filas sin scroll de costado); desde sm, en una fila que se envuelve.
 const CONTROL = "w-full min-w-0 truncate rounded-lg border bg-white px-2 py-1.5 text-[13px] sm:w-auto sm:max-w-[14rem] sm:text-sm dark:bg-slate-900";
 const ELEGIDO = "border-[#2a78d6] text-slate-900 dark:border-[#5ea2ee] dark:text-slate-100";
 const SIN_ELEGIR = "border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300";
 
 export default function FiltroGeneral({
   filtro, onCambio, sucursales, hayCanal = true, sobre, aviso = null, cargando = false, etiqueta, conLink = true,
-  onLimpiar, textoLimpiar, id = "filtro-general",
+  onLimpiar, textoLimpiar, id = "filtro-general", ignorados = [],
 }: {
   filtro: Filtro
   onCambio: (f: Filtro) => void
@@ -31,9 +36,9 @@ export default function FiltroGeneral({
   sucursales: string[] | null
   /** Si el archivo del mes trae la venta online de cada cliente: sin eso, el canal va con «Acá va». */
   hayCanal?: boolean
-  /** «Sobre N de M clientes VIP (x%), como estaban en…» (el del servidor); null mientras se calcula. */
+  /** «Sobre N de M clientes VIP (x%), como estaban en…»; null mientras se calcula. */
   sobre: string | null
-  /** En un mes viejo: el estado de la lista y de la ficha es el de hoy. */
+  /** Lo que hay que saber para leer el grupo (su estado, un mes viejo). */
   aviso?: string | null
   cargando?: boolean
   etiqueta?: string
@@ -43,6 +48,8 @@ export default function FiltroGeneral({
   onLimpiar?: () => void
   textoLimpiar?: string
   id?: string
+  /** Lo que traía el link y no existe («quintil=9»): se saca del filtro y se dice. */
+  ignorados?: string[]
 }) {
   const { t } = useTranslation();
   const [copiado, setCopiado] = useState<"si" | "no" | null>(null);
@@ -64,15 +71,33 @@ export default function FiltroGeneral({
     setTimeout(() => setCopiado(null), 2500);
   }
 
-  const clase = (elegido: boolean) => `${CONTROL} ${elegido ? ELEGIDO : SIN_ELEGIR}`;
+  const clase = (elegido: boolean, ancho = "") => `${CONTROL} ${ancho} ${elegido ? ELEGIDO : SIN_ELEGIR}`;
+  const nombre = etiqueta ?? t("clientesVip.filtro.etiqueta");
   return (
-    <section id={id} aria-label={etiqueta ?? t("clientesVip.filtro.etiqueta")} className={`${CAJA} scroll-mt-20 px-3 py-3 sm:px-4`}>
-      <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center">
-        <span className="hidden items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200 sm:flex">
-          <Filter size={14} aria-hidden /> {etiqueta ?? t("clientesVip.filtro.etiqueta")}
+    <section id={id} aria-label={nombre} className={`${CAJA} scroll-mt-20 px-3 py-3 sm:px-4`}>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+        <span className="flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">
+          <Filter size={14} aria-hidden /> {nombre}
         </span>
+        <span className="flex flex-wrap items-center justify-end gap-2">
+          {(!vacio || onLimpiar) && (
+            <button type="button" onClick={onLimpiar ?? (() => onCambio(SIN_FILTRO))}
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+              <X size={13} aria-hidden /> {textoLimpiar ?? t("clientesVip.filtro.limpiar")}
+            </button>
+          )}
+          {conLink && (
+            <button type="button" onClick={copiar}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+              {copiado === "si" ? <Check size={13} aria-hidden /> : <Link2 size={13} aria-hidden />}
+              {copiado === "si" ? t("clientesVip.filtro.copiado") : t("clientesVip.filtro.copiar")}
+            </button>
+          )}
+        </span>
+      </div>
+      <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
         <select value={sucursalElegida ?? ""} onChange={(e) => poner("sucursal", e.target.value || null)}
-                aria-label={t("clientesVip.filtro.sucursal")} title={t("clientesVip.filtro.sucursal")}
+                aria-label={t("clientesVip.filtro.sucursal")} title={sucursales || filtro.sucursal ? t("clientesVip.filtro.sucursal") : t("clientesVip.filtro.sinSucursales")}
                 disabled={!sucursales && !filtro.sucursal} className={clase(!!filtro.sucursal)}>
           <option value="">{t("clientesVip.filtro.sucursalTodas")}</option>
           {fuera && <option value={filtro.sucursal!}>{filtro.sucursal}</option>}
@@ -82,52 +107,45 @@ export default function FiltroGeneral({
                 aria-label={t("clientesVip.filtro.canal")} title={hayCanal ? t("clientesVip.filtro.canal") : t("clientesVip.filtro.sinCanal")}
                 disabled={!hayCanal && !filtro.canal} className={clase(!!filtro.canal)}>
           <option value="">{t("clientesVip.filtro.canalTodos")}</option>
-          {(Object.keys(CANALES) as Canal[]).map((c) => <option key={c} value={c}>{CANALES[c]}</option>)}
+          {(Object.keys(CANALES) as Canal[]).map((c) => <option key={c} value={c}>{nombreDelValor(t, "canal", c)}</option>)}
         </select>
         <select value={filtro.estado ?? ""} onChange={(e) => poner("estado", e.target.value || null)}
                 aria-label={t("clientesVip.filtro.estado")} title={t("clientesVip.filtro.estado")} className={clase(!!filtro.estado)}>
           <option value="">{t("clientesVip.filtro.estadoTodos")}</option>
-          {Object.entries(ESTADOS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+          {Object.keys(ESTADOS).map((k) => <option key={k} value={k}>{nombreDelValor(t, "estado", k)}</option>)}
         </select>
-        <select value={filtro.quintil ?? ""} onChange={(e) => poner("quintil", e.target.value ? Number(e.target.value) : null)}
-                aria-label={t("clientesVip.filtro.quintil")} title={t("clientesVip.filtro.quintil")} className={clase(!!filtro.quintil)}>
-          <option value="">{t("clientesVip.filtro.quintilTodos")}</option>
-          {QUINTILES.map((q) => <option key={q} value={q}>{quintilEnPalabras(q)}</option>)}
-        </select>
-        <select value={filtro.tipo ?? ""} onChange={(e) => poner("tipo", e.target.value || null)}
-                aria-label={t("clientesVip.filtro.tipo")} title={t("clientesVip.filtro.tipo")} className={clase(!!filtro.tipo)}>
-          <option value="">{t("clientesVip.filtro.tipoTodos")}</option>
-          {Object.entries(TIPOS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
-        </select>
-        {/* Sexo y edad: el lugar está, apagado, hasta que Fidelidad suba los datos (tarjeta #14). */}
+        {/* Sexo y edad: el lugar está, apagado, hasta que Fidelidad suba los datos (tarjeta #14). En el celular también
+            se ve el «Acá va» (antes quedaba un recuadro que no decía que faltaba el dato). */}
         <span title={t("clientesVip.filtro.acaVaSexoYEdad")} aria-disabled="true"
-              className="flex min-w-0 items-center justify-center gap-1 truncate rounded-lg border border-dashed border-slate-300 px-2 py-1.5 text-[13px] text-slate-500 dark:border-slate-600 dark:text-slate-400 sm:text-sm">
+              className="flex min-w-0 items-center justify-center gap-1 rounded-lg border border-dashed border-slate-300 px-2 py-1.5 text-[13px] text-slate-500 dark:border-slate-600 dark:text-slate-400 sm:order-last sm:text-sm">
           <span className="truncate">{t("clientesVip.filtro.sexoYEdad")}</span>
-          <span className="hidden shrink-0 rounded-full border border-dashed border-slate-300 px-1.5 text-[10px] font-semibold uppercase tracking-wide dark:border-slate-600 sm:inline">
+          <span className="shrink-0 rounded-full border border-dashed border-slate-300 px-1.5 text-[10px] font-semibold uppercase tracking-wide dark:border-slate-600">
             {t("clientesVip.filtro.acaVa")}
           </span>
         </span>
-        <span className="col-span-3 flex flex-wrap items-center justify-end gap-2 sm:col-span-1 sm:ml-auto">
-          {(!vacio || onLimpiar) && (
-            <button type="button" onClick={onLimpiar ?? (() => onCambio({ sucursal: null, canal: null, estado: null, quintil: null, tipo: null }))}
-                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
-              <X size={13} aria-hidden /> {textoLimpiar ?? t("clientesVip.filtro.limpiar")}
-            </button>
-          )}
-          {conLink && (
-            <button type="button" onClick={copiar}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
-              {copiado === "si" ? <Check size={13} aria-hidden /> : <Link2 size={13} aria-hidden />}
-              {copiado === "si" ? t("clientesVip.filtro.copiado") : t("clientesVip.filtro.copiar")}
-            </button>
-          )}
-        </span>
+        <select value={filtro.quintil ?? ""} onChange={(e) => poner("quintil", e.target.value !== "" ? Number(e.target.value) : null)}
+                aria-label={t("clientesVip.filtro.quintil")} title={t("clientesVip.filtro.quintil")}
+                className={clase(filtro.quintil !== null, "col-span-2")}>
+          <option value="">{t("clientesVip.filtro.quintilTodos")}</option>
+          {QUINTILES.map((q) => <option key={q} value={q}>{quintilEn(t, q)}</option>)}
+        </select>
+        <select value={filtro.tipo ?? ""} onChange={(e) => poner("tipo", e.target.value || null)}
+                aria-label={t("clientesVip.filtro.tipo")} title={t("clientesVip.filtro.tipo")}
+                className={clase(!!filtro.tipo, "col-span-2")}>
+          <option value="">{t("clientesVip.filtro.tipoTodos")}</option>
+          {Object.keys(TIPOS).map((k) => <option key={k} value={k}>{nombreDelValor(t, "tipo", k)}</option>)}
+        </select>
       </div>
       <div className="mt-2 space-y-0.5 text-xs leading-relaxed">
         <p role="status" aria-live="polite" className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
           {cargando && <Loader2 size={12} className="animate-spin" aria-hidden />}
           {sobre ?? t("clientesVip.filtro.calculando")}
         </p>
+        {ignorados.length > 0 && (
+          <p role="alert" className="text-amber-800 dark:text-amber-300">
+            {t(ignorados.length === 1 ? "clientesVip.filtro.ignorado" : "clientesVip.filtro.ignorados", { cuales: ignorados.join(", ") })}
+          </p>
+        )}
         {aviso && <p className={NOTA}>{aviso}</p>}
         {sucursalYOtro(filtro) && <p className={NOTA}>{t("clientesVip.filtro.sucursalYOtro")}</p>}
         {!hayCanal && <p className={NOTA}>{t("clientesVip.filtro.sinCanal")}</p>}

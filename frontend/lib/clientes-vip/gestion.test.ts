@@ -449,4 +449,29 @@ prueba('lo que vendieron los VIP los días de una acción, contra lo esperado', 
     'FRUTAS Y VERDURAS: $ 90.000 por día contra $ 75.000 esperados (+20,0%; +$ 30.000 en 2 días). Pesó 9,0% de la venta VIP esos días; los otros, 7,5%.')
 })
 
+prueba('con filtro, la frase principal nombra al grupo (copiada sola, no parece de todos)', () => {
+  const g = gestion({ filtro: { clave: 'canal=ecommerce;quintil=5', texto: 'Ecommerce · Q5 (el 20% que más gasta)',
+                                mes_del_perfil: '2026-11', clientes: 31, de: 600, sobre: '' } })
+  assert.match(titular(g), /^En noviembre 2026 los clientes VIP del grupo Ecommerce · Q5 \(el 20% que más gasta\) \(31\) compraron /)
+  assert.match(titular(gestion()), /^En noviembre 2026 los clientes VIP compraron /)
+})
+
+prueba('si el grupo no había comprado el año anterior, no dice que faltan los datos', () => {
+  // Los «Nuevo»: el año anterior está cargado (hay_anterior), pero el grupo no compraba (venta 0, sin variación).
+  const base = gestion()
+  const g = gestion({
+    filtro: { clave: 'estado=nuevo', texto: 'Nuevo', mes_del_perfil: '2026-11', clientes: 73, de: 600, sobre: '' },
+    resumen: { ...base.resumen, venta: { ahora: 996_647, antes: 0, diferencia: 996_647, variacion: null },
+               clientes: { ahora: 73, antes: 0, variacion: null } },
+  })
+  assert.equal(titular(g), 'En noviembre 2026 los clientes VIP del grupo Nuevo (73) compraron $ 996.647. En noviembre 2025 ' +
+               'esos clientes no habían comprado: no hay variación para comparar.')
+  assert.match(comoNosFue(g), /En noviembre 2025 no habían comprado: no hay variación\.$/)
+  assert.ok(!/No hay datos|Falta el año anterior/.test(titular(g) + comoNosFue(g)))
+  // Sin el año anterior cargado, sí: faltan los datos.
+  const sin = gestion({ hay_anterior: false, resumen: { ...g.resumen } })
+  assert.match(titular(sin), /No hay datos de noviembre 2025 para comparar\.$/)
+  assert.match(comoNosFue(sin), /Falta el año anterior para comparar\.$/)
+})
+
 console.log(`gestion: ${pasaron} pruebas OK`)

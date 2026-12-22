@@ -244,12 +244,29 @@ function mesSinAnio(mes: string): string {
 // Las frases: el titular, las tres respuestas y la que abre cada parte
 // ---------------------------------------------------------------------------
 
+/** Quiénes compraron, en la frase: «los clientes VIP» o, con el filtro, «los clientes VIP del grupo Ecommerce · Q5 (el
+ *  20% que más gasta) (31)». Así la frase, copiada sola (por ejemplo a un mail), no parece de todos. */
+function quienesCompraron(g: Gestion): string {
+  return g.filtro ? `los clientes VIP del grupo ${g.filtro.texto} (${numero(g.filtro.clientes)})` : 'los clientes VIP'
+}
+
+/** El año anterior está cargado pero el grupo no había comprado (por ejemplo, los «Nuevo»): la variación no existe,
+ *  pero no faltan los datos. */
+function noHabianComprado(g: Gestion): boolean {
+  return g.hay_anterior && g.resumen.venta.antes === 0
+}
+
 /** La frase de arriba de todo. */
 export function titular(g: Gestion): string {
   const v = g.resumen.venta
   const a = g.resumen.acumulado
-  const base = `En ${mesLargo(g.mes)} los clientes VIP compraron ${plata(v.ahora)}`
-  if (v.variacion === null) return `${base}. No hay datos de ${mesLargo(g.anterior)} para comparar.`
+  const base = `En ${mesLargo(g.mes)} ${quienesCompraron(g)} compraron ${plata(v.ahora)}`
+  if (v.variacion === null) {
+    if (noHabianComprado(g)) {
+      return `${base}. En ${mesLargo(g.anterior)} ${g.filtro ? 'esos clientes' : 'los clientes VIP'} no habían comprado: no hay variación para comparar.`
+    }
+    return `${base}. No hay datos de ${mesLargo(g.anterior)} para comparar.`
+  }
   const cuanto = Math.abs(v.variacion) < 0.05 ? 'lo mismo que' : `${numero(Math.abs(v.variacion), 1)}% ${v.variacion > 0 ? 'más' : 'menos'} que`
   let frase = `${base}, ${cuanto} en ${mesLargo(g.anterior)}`
   if (a.variacion !== null && a.meses > 1) {
@@ -270,7 +287,10 @@ export function puntosDelMargen(m: Gestion['resumen']['margen']): number | null 
 export function comoNosFue(g: Gestion): string {
   const { venta, clientes, margen } = g.resumen
   if (venta.variacion === null) {
-    return `Vendimos ${plata(venta.ahora)} a ${numero(clientes.ahora)} clientes activos. Falta el año anterior para comparar.`
+    const falta = noHabianComprado(g)
+      ? `En ${mesLargo(g.anterior)} no habían comprado: no hay variación.`
+      : 'Falta el año anterior para comparar.'
+    return `Vendimos ${plata(venta.ahora)} a ${numero(clientes.ahora)} clientes activos. ${falta}`
   }
   const partes = [`La venta ${cambio(venta.variacion)} (${plataConSigno(venta.diferencia)}) contra ${mesLargo(g.anterior)}`]
   if (clientes.variacion !== null) partes.push(`compraron ${numero(clientes.ahora)} clientes (${porcentaje(clientes.variacion)})`)

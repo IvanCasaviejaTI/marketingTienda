@@ -2147,8 +2147,59 @@
         "queTrae": "Os {{n}} clientes, com a coluna «control».",
         "control": "A lista traz o id do cliente, o grupo e a coluna «control»: 1 para os que não recebem a ação (mais ou menos a metade, por um sorteio fixo com a chave do grupo e o número), 0 para o resto. Fica registrado quem baixou, com o filtro.",
         "totalAparte": "A previsão da venda total e quanto acertou, sem filtro.",
-        "noSeBajo": "Não deu para baixar a lista. Tente de novo."
-      }
+        "noSeBajo": "Não deu para baixar a lista. Tente de novo.",
+        "esperadaNoSuma": "A previsão da venda total (sem filtro) é feita de outra forma, então a soma dos grupos não dá essa previsão."
+      },
+      "valor": {
+        "todos": "Todos os clientes VIP",
+        "canal": {
+          "salon": "Loja física",
+          "ecommerce": "Ecommerce"
+        },
+        "estado": {
+          "creciendo": "Crescendo",
+          "estable": "Estável",
+          "nuevo": "Novo",
+          "bajando": "Caindo",
+          "en_riesgo": "Em risco",
+          "perdido": "Perdido",
+          "sin_datos": "Sem dados"
+        },
+        "tipo": {
+          "frescos": "Frescos",
+          "rotiseria": "Rotisseria",
+          "almacen_y_limpieza": "Mercearia e limpeza",
+          "electro_y_no_alimentos": "Eletro e não alimentos",
+          "mixto": "Misto",
+          "sin_compras": "Sem compras"
+        },
+        "quintil": {
+          "5": "Q5 (os 20% que mais gastam)",
+          "1": "Q1 (os 20% que menos gastam)",
+          "0": "Sem compras em 12 meses",
+          "otro": "Q{{q}}"
+        },
+        "sinDato": {
+          "sinCompras15": "Sem compras em 15 meses",
+          "sinSucursal": "Sem loja",
+          "sinDatos15": "Sem dados nos últimos 15 meses"
+        }
+      },
+      "sobre": "Sobre {{n}} de {{de}} clientes VIP ({{pct}}%), como estavam em {{mes}}",
+      "avisoEstado": {
+        "perdido": "Atenção: «Perdido» é não comprar há 3 meses ou mais: a venda do grupo no mês é 0 pela definição (contra o ano anterior dá −100%).",
+        "en_riesgo": "Atenção: «Em risco» é não ter comprado no último mês (ou nos dois últimos) ou cair mais de 40%: o grupo quase não compra no mês pela definição, então cai contra o ano anterior.",
+        "nuevo": "Atenção: «Novo» é a primeira compra nos últimos 3 meses: um ano antes o grupo não comprava, então não há variação contra o ano anterior.",
+        "creciendo": "Atenção: «Crescendo» cresce pela definição (os últimos 3 meses contra os 3 anteriores).",
+        "bajando": "Atenção: «Caindo» cai pela definição (os últimos 3 meses contra os 3 anteriores)."
+      },
+      "avisoMesViejo": "O grupo é de como estavam os clientes em {{mes}}; o estado da lista e da ficha é o de hoje.",
+      "ignorado": "O link trazia {{cuales}}, que não existe: tirei do filtro.",
+      "ignorados": "O link trazia {{cuales}}, que não existem: tirei do filtro.",
+      "noSePuedeTitulo": "Esse filtro não pode ser usado neste mês",
+      "sinGrupo": "Sem grupo: {{motivo}}",
+      "servidorViejo": "O filtro ainda não está no servidor (está sendo publicado): tente em alguns minutos ou tire o filtro.",
+      "servidorViejoSinFiltro": "Esta parte ainda não está no servidor (está sendo publicada): tente em alguns minutos."
     },
     "comparar": {
       "titulo": "Comparar dois grupos",
@@ -2157,9 +2208,9 @@
       "grupoA": "A",
       "grupoB": "B",
       "aEsElFiltro": "O grupo A é o filtro de cima. O B se escolhe aqui.",
-      "bPorDefecto": "Por padrão, B é o contrário do primeiro corte (Ecommerce contra Loja física) ou, se A não tem canal, todos os VIP.",
+      "bPorDefecto": "Por padrão, B é o canal contrário ao de A (Ecommerce contra Loja física) ou, se A não tem canal, todos os VIP.",
       "volverAlDeSiempre": "Voltar ao padrão",
-      "elegirAlgo": "Escolha um corte em cima (o grupo A) ou aqui (o grupo B) para comparar.",
+      "elegirAlgo": "Sem filtro em cima, A são todos os VIP: escolha o grupo B aqui, ou compare os dois canais.",
       "iguales": "Os dois grupos são o mesmo: mude o B.",
       "comparando": "Comparando…",
       "medida": "Medida",
@@ -2178,7 +2229,10 @@
       "sinRiesgoAntes": "Falta o perfil de um ano atrás: o risco vai sem a sua mudança.",
       "esperadaSoloUltimo": "A venda esperada é a do mês que vem: aparece com o último mês carregado.",
       "porDia": "O de um ano atrás é levado aos dias deste mês (× {{factor}}).",
-      "sinDato": "sem dado"
+      "sinDato": "sem dado",
+      "elegirAlgoSinCanal": "Sem filtro em cima, A são todos os VIP: escolha o grupo B aqui.",
+      "compararCanales": "Comparar Ecommerce contra Loja física",
+      "noSeCalculo": "Não foi possível calcular: o motivo está abaixo."
     },
     "perfil": {
       "titulo": "Perfil",

@@ -2147,8 +2147,59 @@
         "queTrae": "The {{n}} customers, with the “control” column.",
         "control": "The list has the customer id, the group and the “control” column: 1 for those who don't get the action (about half, by a fixed draw with the group key and their number), 0 for the rest. Who downloaded it is logged, with the filter.",
         "totalAparte": "The total sales prediction and how accurate it was, without the filter.",
-        "noSeBajo": "Couldn't download the list. Try again."
-      }
+        "noSeBajo": "Couldn't download the list. Try again.",
+        "esperadaNoSuma": "The total sales forecast (without a filter) is built another way, so the groups don't add up to it."
+      },
+      "valor": {
+        "todos": "All VIP customers",
+        "canal": {
+          "salon": "In-store",
+          "ecommerce": "Ecommerce"
+        },
+        "estado": {
+          "creciendo": "Growing",
+          "estable": "Stable",
+          "nuevo": "New",
+          "bajando": "Declining",
+          "en_riesgo": "At risk",
+          "perdido": "Lost",
+          "sin_datos": "No data"
+        },
+        "tipo": {
+          "frescos": "Fresh food",
+          "rotiseria": "Deli",
+          "almacen_y_limpieza": "Grocery and cleaning",
+          "electro_y_no_alimentos": "Electronics and non-food",
+          "mixto": "Mixed",
+          "sin_compras": "No purchases"
+        },
+        "quintil": {
+          "5": "Q5 (top 20% spenders)",
+          "1": "Q1 (bottom 20% spenders)",
+          "0": "No purchases in 12 months",
+          "otro": "Q{{q}}"
+        },
+        "sinDato": {
+          "sinCompras15": "No purchases in 15 months",
+          "sinSucursal": "No store",
+          "sinDatos15": "No data in the last 15 months"
+        }
+      },
+      "sobre": "Based on {{n}} of {{de}} VIP customers ({{pct}}%), as they were in {{mes}}",
+      "avisoEstado": {
+        "perdido": "Note: «Lost» means no purchase in 3 months or more, so the group's sales for the month are 0 by definition (−100% against the year before).",
+        "en_riesgo": "Note: «At risk» means not buying last month (or the last two) or dropping more than 40%, so the group barely buys that month by definition and falls against the year before.",
+        "nuevo": "Note: «New» means a first purchase in the last 3 months: a year before the group wasn't buying, so there's no change to compare.",
+        "creciendo": "Note: «Growing» grows by definition (its last 3 months against the 3 before).",
+        "bajando": "Note: «Declining» declines by definition (its last 3 months against the 3 before)."
+      },
+      "avisoMesViejo": "The group is how customers were in {{mes}}; the status in the list and the customer card is today's.",
+      "ignorado": "The link had {{cuales}}, which doesn't exist: I took it out of the filter.",
+      "ignorados": "The link had {{cuales}}, which don't exist: I took them out of the filter.",
+      "noSePuedeTitulo": "That filter can't be used for this month",
+      "sinGrupo": "No group: {{motivo}}",
+      "servidorViejo": "The filter isn't on the server yet (it's being published): try again in a few minutes or remove the filter.",
+      "servidorViejoSinFiltro": "This part isn't on the server yet (it's being published): try again in a few minutes."
     },
     "comparar": {
       "titulo": "Compare two groups",
@@ -2157,9 +2208,9 @@
       "grupoA": "A",
       "grupoB": "B",
       "aEsElFiltro": "Group A is the filter above. B is chosen here.",
-      "bPorDefecto": "By default, B is the opposite of the first cut (Ecommerce vs. In-store) or, if A has no channel, all VIPs.",
+      "bPorDefecto": "By default, B is the opposite channel to A's (Ecommerce vs. In-store) or, if A has no channel, all VIPs.",
       "volverAlDeSiempre": "Back to the default",
-      "elegirAlgo": "Choose a cut above (group A) or here (group B) to compare.",
+      "elegirAlgo": "With no filter above, A is all VIPs: choose group B here, or compare the two channels.",
       "iguales": "Both groups are the same: change B.",
       "comparando": "Comparing…",
       "medida": "Measure",
@@ -2178,7 +2229,10 @@
       "sinRiesgoAntes": "The profile from a year ago is missing: risk goes without its change.",
       "esperadaSoloUltimo": "Expected sales are next month's: they show with the last loaded month.",
       "porDia": "A year ago is scaled to this month's days (× {{factor}}).",
-      "sinDato": "no data"
+      "sinDato": "no data",
+      "elegirAlgoSinCanal": "With no filter above, A is all VIPs: choose group B here.",
+      "compararCanales": "Compare Ecommerce vs. In-store",
+      "noSeCalculo": "Couldn't be calculated: the reason is below."
     },
     "perfil": {
       "titulo": "Profile",

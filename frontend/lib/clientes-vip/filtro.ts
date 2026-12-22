@@ -11,7 +11,7 @@
 // devuelve /gestion/perfil y /gestion/comparar también está tipado acá. Puro: se prueba con npm run
 // test:clientes-vip (filtro.test.ts).
 // ---------------------------------------------------------------------------
-import { mesLargo, numero } from './tipos'
+import { mesLargo, numero, type PerfilDelCliente } from './tipos'
 
 export const DIMENSIONES = ['sucursal', 'canal', 'estado', 'quintil', 'tipo'] as const
 export type Dimension = (typeof DIMENSIONES)[number]
@@ -30,8 +30,9 @@ export const TIPOS: Record<string, string> = {
   electro_y_no_alimentos: 'Electro y no alimentos', mixto: 'Mixto', sin_compras: 'Sin compras',
 }
 
-/** Del más alto al más bajo: Q5 es el 20% que más gasta. */
-export const QUINTILES = [5, 4, 3, 2, 1] as const
+/** Del más alto al más bajo: Q5 es el 20% que más gasta. El 0: los que no compraron en 12 meses («Sin compras en 12
+ *  meses»), que también se elige (si no, quedaban fuera de todo grupo de quintil y los quintiles no sumaban el total). */
+export const QUINTILES = [5, 4, 3, 2, 1, 0] as const
 
 /** El largo máximo de una sucursal en el link (el mismo tope del servidor). */
 export const MAX_SUCURSAL = 80
@@ -46,8 +47,11 @@ export const SIN_FILTRO: Filtro = { sucursal: null, canal: null, estado: null, q
 export type InfoDelFiltro = {
   clave: string; parametros?: Record<string, string>; texto: string; mes_del_perfil: string
   clientes: number; de: number; sobre: string
-  /** En un mes viejo: el grupo es de cómo estaban ese mes, pero el estado de la lista y de la ficha es el de hoy. */
+  /** En un mes viejo: el grupo es de cómo estaban ese mes, pero el estado de la lista y de la ficha es el de hoy. Con
+   *  un estado, lo que ese estado ya dice de su venta. */
   aviso?: string | null
+  /** Si el grupo es de un mes que no es el último (para armar el aviso en otro idioma). */
+  mes_viejo?: boolean
 }
 
 // ---------------------------------------------------------------------------
@@ -92,6 +96,16 @@ export function leerFiltro(params: Parametros, prefijo = ''): Filtro {
     quintil: Number.isInteger(q) && (QUINTILES as readonly number[]).includes(q) ? q : null,
     tipo: t && t in TIPOS ? t : null,
   }
+}
+
+/** Los valores del link que no existen y que `leerFiltro` saca («quintil=9», «canal=telefono»), para decirlo: si no,
+ *  la pantalla mostraba todos los VIP sin avisar y el link seguía diciendo quintil=9. Pura. */
+export function ignoradosDelLink(params: Parametros, prefijo = ''): string[] {
+  const leido = leerFiltro(params, prefijo)
+  return DIMENSIONES.flatMap((d) => {
+    const x = params.get(prefijo + d)
+    return x !== null && x.trim() !== '' && leido[d] === null ? [`${prefijo}${d}=${x.trim()}`] : []
+  })
 }
 
 export function esVacio(f: Filtro): boolean {
@@ -159,8 +173,9 @@ export function mesDelLink(texto: string | null): string | null {
 // Los textos
 // ---------------------------------------------------------------------------
 
-/** «Q5 (el 20% que más gasta)», «Q1 (el 20% que menos gasta)», «Q3». Pura. */
+/** «Q5 (el 20% que más gasta)», «Q1 (el 20% que menos gasta)», «Q3»; el 0, «Sin compras en 12 meses». Pura. */
 export function quintilEnPalabras(q: number): string {
+  if (q === 0) return 'Sin compras en 12 meses'
   return `Q${q}${q === 5 ? ' (el 20% que más gasta)' : q === 1 ? ' (el 20% que menos gasta)' : ''}`
 }
 
@@ -169,7 +184,7 @@ export function quintilEnPalabras(q: number): string {
 export function textoDelFiltro(f: Filtro, sucursales: string[] = []): string {
   const partes: string[] = []
   if (f.canal) partes.push(CANALES[f.canal])
-  if (f.quintil) partes.push(quintilEnPalabras(f.quintil))
+  if (f.quintil !== null) partes.push(quintilEnPalabras(f.quintil))
   if (f.estado) partes.push(ESTADOS[f.estado] ?? f.estado)
   if (f.sucursal) {
     const k = claveDeSucursal(f.sucursal)
@@ -187,12 +202,147 @@ export function sobreCuantos(n: number, total: number, mes: string | null, filtr
   return `Sobre ${numero(n)} de ${numero(total)} clientes VIP (${pct}%)${mes ? `, como estaban en ${mesLargo(mes)}` : ''}`
 }
 
-/** El grupo B por defecto de «Comparar»: el contrario del primer corte (Ecommerce contra Salón, con los demás cortes
- *  iguales). Si A no tiene canal, B son todos los VIP (el grupo contra el total). Pura. */
-export function grupoBPorDefecto(a: Filtro): Filtro {
-  if (a.canal) return { ...a, canal: a.canal === 'ecommerce' ? 'salon' : 'ecommerce' }
-  if (esVacio(a)) return { ...SIN_FILTRO, canal: 'salon' }
+/** El grupo B por defecto de «Comparar»: el canal contrario al de A (Ecommerce contra Salón, con los demás cortes
+ *  iguales). Si A no tiene canal (o el mes no trae el canal: `hayCanal` falso), B son todos los VIP (el grupo contra
+ *  el total). Sin filtro arriba, A ya son todos: B también, y no se compara nada hasta que alguien elija (antes B era
+ *  Salón y se comparaba todos contra Salón, que comparten todos los de Salón; y en un mes sin canal, daba error sin
+ *  que nadie eligiera nada). Pura. */
+export function grupoBPorDefecto(a: Filtro, hayCanal = true): Filtro {
+  if (a.canal && hayCanal) return { ...a, canal: a.canal === 'ecommerce' ? 'salon' : 'ecommerce' }
   return SIN_FILTRO
+}
+
+/** Lo que dice la fila del grupo B de «Comparar» sobre cuántos se calcula: vacío si no se compara, null mientras se
+ *  calcula y, si falló, que no se pudo (el motivo va abajo): antes se quedaba «Calculando…» para siempre. Pura. */
+export function sobreDelGrupoB(x: { nada: boolean; iguales: boolean; alDia: boolean; sobre: string | null; error: string | null },
+                               noSeCalculo: string): string | null {
+  if (x.nada || x.iguales) return ''
+  if (!x.alDia) return null
+  if (x.sobre) return x.sobre
+  return x.error ? noSeCalculo : null
+}
+
+/** El filtro del informe que está a la vista (el que mandó el servidor), no el de la URL: mientras llega el de otro
+ *  filtro, el de antes queda a la vista y sus listas para Salesforce tienen que bajarse con su filtro. Pura. */
+export function filtroDelInforme(info: { parametros?: Record<string, string> } | null | undefined): Filtro | null {
+  if (!info?.parametros) return null
+  const f = leerFiltro(new URLSearchParams(info.parametros))
+  return esVacio(f) ? null : f
+}
+
+/** El nombre del archivo de una lista para Salesforce, si el navegador no deja leer el que manda el servidor: con el
+ *  grupo, el filtro y el mes (antes todas bajaban como «vip_grupo.csv»). Pura. */
+export function nombreDeLaLista(clave: string, mes: string, filtro: Filtro | null): string {
+  const parte = (x: string) => corto(x).slice(0, 60)
+  const conFiltro = filtro && !esVacio(filtro) ? `_${parte(claveDelFiltro(filtro))}` : ''
+  return `vip_grupo_${parte(clave) || 'lista'}${conFiltro}_${mes}.csv`
+}
+
+/** El resumen de un desplegable del Detalle: sin filtro, los clientes VIP; con filtro, los del grupo sobre el total
+ *  (antes decía el total aunque adentro todo fuera del grupo). Pura. */
+export function resumenDeClientes(total: number, info: InfoDelFiltro | null | undefined, hay: boolean): string {
+  if (!hay) return `${numero(total)} clientes`
+  return info ? `${numero(info.clientes)} de ${numero(info.de)} clientes (el grupo)` : 'los del grupo'
+}
+
+/** Si un error de la etapa 3 (el perfil, comparar) es de un servidor de antes, que todavía no tiene la ruta (Vercel
+ *  publica antes que Render): un 404 «Not Found» de FastAPI. Pura. */
+export function esServidorViejo(e: unknown): boolean {
+  const r = (e as { response?: { status?: number; data?: { detail?: unknown } } } | null)?.response
+  return r?.status === 404 && r.data?.detail === 'Not Found'
+}
+
+/** El código de un error de axios (400, 404, 409…), o null. Pura. */
+export function estadoDelError(e: unknown): number | null {
+  return (e as { response?: { status?: number } } | null)?.response?.status ?? null
+}
+
+// ---------------------------------------------------------------------------
+// Los textos en el idioma de la pantalla (revisión del 22/12/2026: en inglés y portugués quedaba mezclado con lo que
+// manda el servidor, que va en castellano). Se arman con las claves de clientesVip.filtro (es, en y pt) a partir de
+// los números y los valores cortos; en castellano dan lo mismo que el servidor.
+// ---------------------------------------------------------------------------
+
+export type Traducir = (clave: string, valores?: Record<string, unknown>) => string
+
+/** «Salón», «En riesgo», «Almacén y limpieza»… en el idioma de la pantalla. Pura. */
+export function nombreDelValor(t: Traducir, dim: 'canal' | 'estado' | 'tipo', valor: string): string {
+  return t(`clientesVip.filtro.valor.${dim}.${valor}`)
+}
+
+/** «Q5 (el 20% que más gasta)», «Q3», «Sin compras en 12 meses», en el idioma de la pantalla. Pura. */
+export function quintilEn(t: Traducir, q: number): string {
+  return q === 0 || q === 1 || q === 5 ? t(`clientesVip.filtro.valor.quintil.${q}`) : t('clientesVip.filtro.valor.quintil.otro', { q })
+}
+
+/** El filtro en palabras, como `textoDelFiltro`, en el idioma de la pantalla. Pura. */
+export function textoDelFiltroEn(t: Traducir, f: Filtro, sucursales: string[] = []): string {
+  const partes: string[] = []
+  if (f.canal) partes.push(nombreDelValor(t, 'canal', f.canal))
+  if (f.quintil !== null) partes.push(quintilEn(t, f.quintil))
+  if (f.estado) partes.push(nombreDelValor(t, 'estado', f.estado))
+  if (f.sucursal) {
+    const k = claveDeSucursal(f.sucursal)
+    partes.push(sucursales.find((s) => claveDeSucursal(s) === k) ?? f.sucursal)
+  }
+  if (f.tipo) partes.push(nombreDelValor(t, 'tipo', f.tipo))
+  return partes.join(' · ') || t('clientesVip.filtro.valor.todos')
+}
+
+/** El texto de un grupo que mandó el servidor, en el idioma de la pantalla (de sus parámetros); si no los trae (un
+ *  servidor de antes), el texto como vino. Pura. */
+export function textoDelGrupo(t: Traducir, info: { texto: string; parametros?: Record<string, string> } | null | undefined,
+                              sucursales: string[] = []): string {
+  if (!info) return ''
+  if (!info.parametros) return info.texto
+  return textoDelFiltroEn(t, leerFiltro(new URLSearchParams(info.parametros)), sucursales)
+}
+
+/** «noviembre 2026» en castellano (como el resto de la pantalla); «November 2026», «novembro de 2026». Pura. */
+export function mesEn(mes: string, idioma: string | undefined): string {
+  if (!idioma || idioma.startsWith('es')) return mesLargo(mes)
+  const [a, m] = mes.split('-').map(Number)
+  return new Intl.DateTimeFormat(idioma, { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(Date.UTC(a, m - 1, 15)))
+}
+
+/** «Sobre N de M clientes VIP (x%), como estaban en <mes>» (o «Sobre los M clientes VIP» sin filtro), armado con los
+ *  números que manda el servidor, en el idioma de la pantalla. En castellano, el mismo texto que `sobre_cuantos`. */
+export function sobreEn(t: Traducir, idioma: string | undefined,
+                        info: { clientes: number; de: number; mes_del_perfil: string; sobre?: string }, filtrado: boolean): string {
+  if (!filtrado) return t('clientesVip.filtro.sobreTodos', { n: numero(info.de) })
+  const pct = info.de ? numero((100 * info.clientes) / info.de, 1) : '0'
+  return t('clientesVip.filtro.sobre', { n: numero(info.clientes), de: numero(info.de), pct, mes: mesEn(info.mes_del_perfil, idioma) })
+}
+
+/** Los avisos del grupo en el idioma de la pantalla: lo que ya dice su estado (por cómo se define) y, en un mes viejo,
+ *  que el estado de la lista es el de hoy. Un servidor de antes (sin `mes_viejo`): su aviso como vino. Pura. */
+export function avisosDelGrupo(t: Traducir, idioma: string | undefined, info: InfoDelFiltro | null | undefined): string | null {
+  if (!info) return null
+  if (info.mes_viejo === undefined) return info.aviso ?? null
+  const partes: string[] = []
+  const estado = info.parametros?.estado
+  if (estado && ['perdido', 'en_riesgo', 'nuevo', 'creciendo', 'bajando'].includes(estado)) {
+    partes.push(t(`clientesVip.filtro.avisoEstado.${estado}`))
+  }
+  if (info.mes_viejo) partes.push(t('clientesVip.filtro.avisoMesViejo', { mes: mesEn(info.mes_del_perfil, idioma) }))
+  return partes.join(' ') || null
+}
+
+// Las etiquetas que manda el servidor en el Perfil (en castellano) y su clave.
+const DEL_SERVIDOR: Record<string, string> = {
+  'Salón': 'canal.salon', 'Ecommerce': 'canal.ecommerce',
+  ...Object.fromEntries(Object.entries(ESTADOS).map(([k, n]) => [n, `estado.${k}`])),
+  'Sin datos': 'estado.sin_datos',
+  ...Object.fromEntries(Object.entries(TIPOS).map(([k, n]) => [n, `tipo.${k}`])),
+  'Sin compras en 12 meses': 'quintil.0', 'Sin compras en 15 meses': 'sinDato.sinCompras15',
+  'Sin sucursal': 'sinDato.sinSucursal', 'Sin datos en los últimos 15 meses': 'sinDato.sinDatos15',
+}
+
+/** Una etiqueta del Perfil que manda el servidor («Salón», «En riesgo», «Sin compras en 12 meses»…) en el idioma de la
+ *  pantalla; lo que no es de una lista cerrada (una sucursal, «Q4») queda como vino. Pura. */
+export function etiquetaEn(t: Traducir, valor: string): string {
+  const clave = DEL_SERVIDOR[valor]
+  return clave ? t(`clientesVip.filtro.valor.${clave}`) : valor
 }
 
 /** El filtro que deja Valentina en el chat (etapa 3: con sucursal, canal, estado, quintil y tipo; un servidor de
@@ -271,4 +421,14 @@ export function indicadoresDeLaSerie(serie: { mes: string; venta: number; margen
     venta_ecommerce: 0, venta_smart: 0, venta_marca_propia: 0,
     ticket_promedio: s.tickets ? s.venta / s.tickets : 0, frecuencia: s.clientes ? s.tickets / s.clientes : 0,
   }))
+}
+
+/** El canal principal en la ficha y en la lista: «Ecommerce (80% online)». Sin la venta online en el archivo, el
+ *  «Acá va» (no «0% online», que se lee como de Salón); quien no compró en 15 meses, eso. Sin perfil (un servidor de
+ *  antes), la parte online como antes. Pura. */
+export function canalDeLaFicha(p: PerfilDelCliente | null | undefined, parteEcommerce: number): string {
+  if (!p) return `${numero(parteEcommerce)}% online`
+  if (p.hay_canal === false) return 'Acá va: el archivo no trae la venta online de cada cliente (lo pasa Fidelidad)'
+  if (!p.canal) return 'Sin compras en 15 meses'
+  return `${p.canal}${p.online_pct !== null ? ` (${numero(p.online_pct)}% online)` : ''}`
 }

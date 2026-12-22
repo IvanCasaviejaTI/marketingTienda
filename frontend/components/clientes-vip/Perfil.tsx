@@ -6,11 +6,16 @@
 //
 // Una sola medida por barra (los clientes, en el azul de los datos), con el número escrito al lado: el ancho es
 // relativo al valor más grande de la tarjeta. La venta de 12 meses va escrita, sin barra.
+//
+// Lo que manda el servidor (los valores, «sobre cuántos», el mes) va en el idioma de la pantalla (revisión del
+// 22/12/2026). Si el perfil del mes todavía se arma (409), se dice sin rojo: no es un error de nadie.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
-import { anchos, esAcaVa, type PerfilVip, type Reparto } from "@/lib/clientes-vip/filtro";
-import { mesLargo, numero, plata } from "@/lib/clientes-vip/tipos";
+import {
+  anchos, esAcaVa, etiquetaEn, mesEn, sobreEn, textoDelGrupo, type PerfilVip, type Reparto, type Traducir,
+} from "@/lib/clientes-vip/filtro";
+import { numero, plata } from "@/lib/clientes-vip/tipos";
 import { AcaVa, Seccion, Tarjeta } from "./Gestion";
 
 const NOTA = "text-slate-500 dark:text-slate-400";
@@ -23,7 +28,8 @@ function RepartoTarjeta({ titulo, r, primeros, acaVa }: {
   /** Lo que falta si el reparto viene con «Acá va». */
   acaVa?: { falta: string; quien: string }
 }) {
-  const { t } = useTranslation();
+  const { t: t0 } = useTranslation();
+  const t = t0 as unknown as Traducir;
   const [todas, setTodas] = useState(false);
   if (esAcaVa(r)) {
     return <AcaVa titulo={titulo} falta={acaVa?.falta ?? r.aca_va} quien={acaVa?.quien} />;
@@ -33,16 +39,17 @@ function RepartoTarjeta({ titulo, r, primeros, acaVa }: {
   return (
     <Tarjeta titulo={titulo}
              sub={t("clientesVip.perfil.conDato", { n: numero(r.con_dato), de: numero(r.de) })}
-             pie={r.sin_dato.clientes > 0 ? t("clientesVip.perfil.sinDato", { etiqueta: r.sin_dato.etiqueta, n: numero(r.sin_dato.clientes) }) : undefined}>
+             pie={r.sin_dato.clientes > 0 ? t("clientesVip.perfil.sinDato", { etiqueta: etiquetaEn(t, r.sin_dato.etiqueta), n: numero(r.sin_dato.clientes) }) : undefined}>
       {visibles.length ? (
         <ul className="space-y-2.5" aria-label={titulo}>
           {visibles.map((v, i) => {
             const pct = v.pct === null ? "—" : numero(v.pct, 1);
-            const ayuda = t("clientesVip.perfil.fila", { valor: v.valor, n: numero(v.clientes), pct, plata: plata(v.venta_12m) });
+            const valor = etiquetaEn(t, v.valor);
+            const ayuda = t("clientesVip.perfil.fila", { valor, n: numero(v.clientes), pct, plata: plata(v.venta_12m) });
             return (
               <li key={v.valor} title={ayuda} aria-label={ayuda} className="text-sm">
                 <div className="flex items-baseline justify-between gap-3">
-                  <span className="min-w-0 break-words text-slate-700 dark:text-slate-200">{v.valor}</span>
+                  <span className="min-w-0 break-words text-slate-700 dark:text-slate-200">{valor}</span>
                   <span className="whitespace-nowrap tabular-nums text-slate-700 dark:text-slate-200">
                     {t("clientesVip.perfil.clientes", { n: numero(v.clientes), pct })}
                   </span>
@@ -69,26 +76,30 @@ function RepartoTarjeta({ titulo, r, primeros, acaVa }: {
   );
 }
 
-export default function Perfil({ datos, cargando, error, filtrado }: {
+export default function Perfil({ datos, cargando, error, filtrado, espera = false }: {
   /** El perfil del mes y del filtro de ahora (null mientras llega o si falló). */
   datos: PerfilVip | null
   cargando: boolean
   error: string | null
   filtrado: boolean
+  /** El error es que el perfil del mes todavía se arma (409): va sin rojo. */
+  espera?: boolean
 }) {
-  const { t } = useTranslation();
+  const { t: t0, i18n } = useTranslation();
+  const t = t0 as unknown as Traducir;
   const p = datos?.perfil;
   const frase = datos
     ? t("clientesVip.perfil.frase", {
-        quienes: filtrado ? t("clientesVip.perfil.grupo", { texto: datos.filtro.texto }) : t("clientesVip.perfil.todos"),
-        mes: mesLargo(datos.mes),
+        quienes: filtrado ? t("clientesVip.perfil.grupo", { texto: textoDelGrupo(t, datos.filtro, datos.sucursales) }) : t("clientesVip.perfil.todos"),
+        mes: mesEn(datos.mes, i18n.language),
       })
     : null;
+  const colorDelError = espera ? "text-amber-800 dark:text-amber-300" : "text-red-700 dark:text-red-400";
   return (
     <Seccion id="perfil" titulo={t("clientesVip.perfil.titulo")} frase={frase}>
-      {datos && <p className="-mt-2 text-xs font-medium text-slate-600 dark:text-slate-300">{datos.filtro.sobre}</p>}
+      {datos && <p className="-mt-2 text-xs font-medium text-slate-600 dark:text-slate-300">{sobreEn(t, i18n.language, datos.filtro, filtrado)}</p>}
       {!datos && (
-        <p className={`flex items-center gap-2 text-sm ${error ? "text-red-700 dark:text-red-400" : NOTA}`} role={error ? "alert" : "status"}>
+        <p className={`flex items-center gap-2 text-sm ${error ? colorDelError : NOTA}`} role={error ? (espera ? "status" : "alert") : "status"}>
           {!error && <Loader2 size={14} className="animate-spin" aria-hidden />}
           {error ?? t("clientesVip.perfil.trayendo")}
         </p>

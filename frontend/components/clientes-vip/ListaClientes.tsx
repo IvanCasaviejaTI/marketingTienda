@@ -18,7 +18,9 @@ import { extractErrorDetail } from "@/lib/errors";
 import type { ClienteVip, LoQueVeValentina, MesDeCliente, PerfilDelCliente } from "@/lib/clientes-vip/tipos";
 import { QUE_MIDE_EL_ESTADO, QUE_MIDE_LA_PROBABILIDAD, lecturaDelRiesgo } from "@/lib/clientes-vip/gestion";
 import { QUE_ES, mesCorto, mesLargo, mesesEntre, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
-import { ESTADOS, claveDelFiltro, esVacio, quintilEnPalabras, type Filtro, type InfoDelFiltro } from "@/lib/clientes-vip/filtro";
+import {
+  ESTADOS, canalDeLaFicha, claveDelFiltro, esVacio, quintilEnPalabras, type Filtro, type InfoDelFiltro,
+} from "@/lib/clientes-vip/filtro";
 import { AcaVaEnLinea, Estimacion } from "./Gestion";
 import { CAJA, Cambio, PuntoSegmento, TITULO } from "./Piezas";
 
@@ -296,7 +298,8 @@ export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
                 <div>
                   <dt className="text-xs text-slate-500">Canal principal</dt>
                   <dd className="font-medium">
-                    {p?.canal ? `${p.canal}${p.online_pct !== null ? ` (${numero(p.online_pct)}% online)` : ""}` : `${c.parte_ecommerce}% online`}
+                    {/* Sin el canal en el archivo, «Acá va»; sin compras en 15 meses, eso (antes, «0% online», que se lee como Salón). */}
+                    {canalDeLaFicha(p, c.parte_ecommerce)}
                   </dd>
                 </div>
                 <div><dt className="text-xs text-slate-500">Tipo de cliente</dt><dd className="font-medium">{p?.tipo ?? "—"}</dd></div>
