@@ -1,7 +1,8 @@
 "use client";
-import { useState, useRef, useEffect, ChangeEvent } from "react";
+import { useState, useRef, useEffect, useId, ChangeEvent } from "react";
 import { ChevronDown, Check, Pencil, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
+import { useTranslation } from "react-i18next";
 
 // Campos de formulario compartidos por las pantallas de cenefas. Vivían
 // dentro de RedExpresPanel y los importaban desde ahí otros paneles, lo que
@@ -69,13 +70,19 @@ export function FileDropField({
 }
 
 export function ComboField({
-  label, value, onChange, storageKey,
+  label, value, onChange, storageKey, placeholder, ayuda,
 }: {
   label: string;
   value: string;
   onChange: (v: string) => void;
   storageKey: string;
+  placeholder?: string;
+  /** Una línea debajo del campo que dice qué pasa con lo que se escribe. */
+  ayuda?: string;
 }) {
+  const { t } = useTranslation();
+  const inputId = useId();
+  const ayudaId = `${inputId}-ayuda`;
   const [options, setOptions] = useState<string[]>([]);
   const [open,       setOpen]       = useState(false);
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
@@ -109,7 +116,7 @@ export function ComboField({
     const v = value.trim();
     if (!v || options.includes(v)) return;
     persist([...options, v]);
-    toast.success("Opción guardada");
+    toast.success(t("cenefas.combo.guardada"));
   }
 
   function handleDelete(idx: number) {
@@ -128,11 +135,14 @@ export function ComboField({
 
   return (
     <div ref={ref} className="relative flex flex-col gap-1.5">
-      <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{label}</span>
-      <div className="flex gap-1 items-stretch">
+      <label htmlFor={inputId} className="text-sm font-medium text-slate-700 dark:text-slate-300">{label}</label>
+      <div className="flex flex-wrap gap-1 items-stretch">
         <input
+          id={inputId}
           className="input text-sm flex-1 min-w-0"
           value={value}
+          placeholder={placeholder}
+          aria-describedby={ayuda ? ayudaId : undefined}
           onChange={(e) => onChange(e.target.value)}
           onFocus={() => setOpen(true)}
         />
@@ -140,25 +150,33 @@ export function ComboField({
           <button
             type="button"
             onClick={handleSaveCurrent}
-            className="shrink-0 px-2.5 text-xs rounded-lg border border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100 transition-colors"
+            className="order-last basis-full py-2 sm:order-none sm:basis-auto sm:py-0 shrink-0 px-2.5 text-xs rounded-lg border border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100 dark:border-brand-800 dark:bg-brand-950/40 dark:text-brand-300 dark:hover:bg-brand-900/40 transition-colors"
           >
-            Guardar
+            {/* Guardar es solo para tenerla a mano la próxima vez: lo escrito
+                se usa igual aunque no se guarde (H-115). En el celular baja a
+                su propia línea para no dejar el campo angosto. */}
+            {t("cenefas.combo.guardar")}
           </button>
         )}
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
+          aria-label={t("cenefas.combo.verGuardadas")}
+          aria-expanded={open}
           className="shrink-0 px-2 border border-slate-200 dark:border-slate-700 rounded-lg bg-white dark:bg-slate-900 text-slate-400 hover:text-slate-600 dark:hover:text-slate-300 transition-colors"
         >
           <ChevronDown size={13} className={`transition-transform ${open ? "rotate-180" : ""}`} />
         </button>
       </div>
+      {ayuda && (
+        <p id={ayudaId} className="text-xs text-slate-500 dark:text-slate-400">{ayuda}</p>
+      )}
 
       {open && (
         <div className="absolute top-full left-0 right-0 z-50 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg max-h-52 overflow-y-auto">
           {options.length === 0 ? (
-            <p className="px-3 py-3 text-xs text-slate-400 text-center">
-              Sin opciones guardadas — escribí un valor y hacé clic en &quot;Guardar&quot;.
+            <p className="px-3 py-3 text-xs text-slate-500 dark:text-slate-400 text-center">
+              {t("cenefas.combo.sinOpciones")}
             </p>
           ) : options.map((opt, idx) => (
             <div

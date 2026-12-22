@@ -395,8 +395,15 @@
     "excelHint": ".xlsx / .xlsm",
     "pptxLabel": "Base PPTX template",
     "pptxHint": ".pptx",
-    "vigencia": "Validity *",
-    "vigenciaPlaceholder": "e.g. 5/28/2026 to 6/3/2026",
+    "vigencia": "Validity (optional)",
+    "vigenciaPlaceholder": "E.g.: Valid from 12/18 to 12/24",
+    "vigenciaAyuda": "If you type it, it goes on every shelf tag even if the Excel has a different one. Leave it empty to use the one in the Excel or in the design.",
+    "combo": {
+      "sinOpciones": "You haven't saved any yet. What you type is used anyway; «Save for next time» just keeps it handy.",
+      "guardar": "Save for next time",
+      "guardada": "Saved for next time",
+      "verGuardadas": "See saved ones"
+    },
     "aclaracion": "Disclaimer",
     "alcohol": "Alcohol notice",
     "generate": "Generate and download PPTX",
@@ -534,7 +541,10 @@
       "otraPlantilla": "Another template",
       "maxPlantillas": "Up to {{n}} templates per Excel",
       "faltaEmparejar": "Load at least one Excel and pick its templates.",
-      "seVanAGenerar": "{{n}} shelf tags will be generated from {{excels}} Excel file(s).",
+      "seVanAGenerar_one": "1 shelf tag file (1 template) will be generated from {{excels}}.",
+      "seVanAGenerar_other": "{{count}} shelf tag files (one per template) will be generated from {{excels}}.",
+      "cantidadExcels_one": "1 Excel file",
+      "cantidadExcels_other": "{{count}} Excel files",
       "preparando": "Preparing...",
       "procesando": "Processing...",
       "volver": "Back to upload",
@@ -543,7 +553,8 @@
       "productos": "{{n}} products",
       "anterior": "Previous",
       "siguiente": "Next",
-      "generarTodas": "Generate all {{n}}",
+      "generarTodas_one": "Generate the shelf tag",
+      "generarTodas_other": "Generate all {{count}}",
       "descargarZip": "Download ZIP ({{n}})",
       "generando": "Generating {{n}} shelf tags...",
       "conError": "{{n}} failed",
@@ -580,6 +591,10 @@
     },
     "conocimiento": {
       "link": "What it learned"
+    },
+    "historial": {
+      "problemas": "Issues",
+      "descargar": "Download"
     }
   },
   "admin": {
@@ -1438,6 +1453,8 @@
     "viewChart": "View chart",
     "downloadExcel": "Download Excel",
     "cheapest": "Cheapest",
+    "cheapestMismoTamano": "Cheapest in {{tamano}}",
+    "valentinaMensajeNuevo": "Valentina has a new message",
     "at": "at",
     "noResultsFor": "No results for",
     "noResultsHint": "Try fewer words, e.g: \"saman rice\" instead of \"saman parboiled rice 5kg\"",

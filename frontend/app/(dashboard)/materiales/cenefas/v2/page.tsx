@@ -219,8 +219,11 @@ export default function EditorPage() {
 
   if (!allowed) return null;
 
+  // El margen negativo tapa el padding del <main> del layout (px-3 / sm:px-5 /
+  // lg:px-6): con -m-8 fijo, en el celular el editor se salía 20 px por lado
+  // (Ramiro, 17/12/2026). La notebook (lg) queda con el -m-8 de siempre.
   return (
-    <div className="flex flex-col h-[calc(100vh-2rem)] -m-8 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-card bg-white dark:bg-slate-900">
+    <div className="flex flex-col h-[calc(100vh-2rem)] -m-3 sm:-m-5 lg:-m-8 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-700 shadow-card bg-white dark:bg-slate-900">
 
       {/* Modal de referencia de variables */}
       {varModalOpen && (
@@ -250,20 +253,23 @@ export default function EditorPage() {
       )}
 
       {/* ── Barra superior ── */}
-      <header className="flex items-center gap-3 px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex-shrink-0">
+      {/* En el celular los botones bajan a una segunda línea y miden 44 px
+          para el dedo; los contadores se esconden (H-027, 17/12/2026). */}
+      <header className="relative z-10 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex-shrink-0">
         <a
           href="/materiales/cenefas"
-          className="p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          aria-label="Volver a cenefas"
+          className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 flex items-center justify-center p-1.5 rounded-lg text-slate-400 dark:text-slate-500 hover:text-slate-600 dark:hover:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
         >
           <ChevronLeft size={16} />
         </a>
 
         {/* Nombre editable */}
-        <div className="flex-1 min-w-0">
+        <div className="grow min-w-0 basis-[calc(100%-56px)] sm:basis-0 flex items-center">
           {nameEditing ? (
             <input
               autoFocus
-              className="text-sm font-semibold text-slate-800 dark:text-slate-100 bg-transparent border-b border-brand-400 focus:outline-none w-64"
+              className="text-sm font-semibold text-slate-800 dark:text-slate-100 bg-transparent border-b border-brand-400 focus:outline-none w-full sm:w-64"
               value={template.name}
               onChange={(e) => setTemplateName(e.target.value)}
               onBlur={() => setNameEditing(false)}
@@ -272,20 +278,21 @@ export default function EditorPage() {
           ) : (
             <button
               onClick={() => setNameEditing(true)}
-              className="text-sm font-semibold text-slate-800 dark:text-slate-200 hover:text-brand-600 transition-colors"
+              className="min-w-0 truncate text-sm font-semibold text-slate-800 dark:text-slate-200 hover:text-brand-600 transition-colors"
+              title={template.name}
             >
               {template.name}
             </button>
           )}
           {isDirty && (
-            <span className="ml-2 text-[10px] text-amber-500 font-medium">● Sin guardar</span>
+            <span className="ml-2 shrink-0 text-[10px] text-amber-500 font-medium">● Sin guardar</span>
           )}
         </div>
 
         {/* Selector de formatos — oculto (el diseño siempre viene en A4) */}
 
         {/* Stats */}
-        <div className="flex items-center gap-3 text-xs text-slate-400 dark:text-slate-500 border-l border-slate-100 dark:border-slate-800 pl-3">
+        <div className="hidden sm:flex items-center gap-3 text-xs text-slate-400 dark:text-slate-500 border-l border-slate-100 dark:border-slate-800 pl-3">
           <span>{template.components.length} comp.</span>
           <span>{template.rules.length} reglas</span>
           <span>{template.variables.length} vars</span>
@@ -294,7 +301,7 @@ export default function EditorPage() {
         {/* Referencia de variables */}
         <button
           onClick={() => setVarModalOpen(true)}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-brand-300 dark:border-brand-800 bg-brand-50 dark:bg-brand-950/40 text-brand-700 dark:text-brand-400 hover:bg-brand-100 dark:hover:bg-brand-950/70 hover:border-brand-400 dark:hover:border-brand-700 transition-all"
+          className="min-h-[44px] sm:min-h-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-brand-300 dark:border-brand-800 bg-brand-50 dark:bg-brand-950/40 text-brand-700 dark:text-brand-400 hover:bg-brand-100 dark:hover:bg-brand-950/70 hover:border-brand-400 dark:hover:border-brand-700 transition-all"
         >
           <BookOpen size={13} />
           Guía de variables
@@ -304,7 +311,7 @@ export default function EditorPage() {
         <div className="relative" ref={tmplMenuRef}>
           <button
             onClick={() => setShowTmplMenu((v) => !v)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-600 hover:text-slate-800 dark:hover:text-slate-200 transition-all"
+            className="min-h-[44px] sm:min-h-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400 hover:border-slate-300 dark:hover:border-slate-600 hover:text-slate-800 dark:hover:text-slate-200 transition-all"
           >
             {loadingTmpl ? <Loader2 size={13} className="animate-spin" /> : <FolderOpen size={13} />}
             Cargar
@@ -391,7 +398,7 @@ export default function EditorPage() {
           <button
             onClick={handleGenerate}
             disabled={generating}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500 hover:bg-emerald-600 text-white transition-all disabled:opacity-60"
+            className="min-h-[44px] sm:min-h-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-emerald-500 hover:bg-emerald-600 text-white transition-all disabled:opacity-60"
           >
             {generating
               ? <Loader2 size={13} className="animate-spin" />
@@ -405,7 +412,7 @@ export default function EditorPage() {
         <button
           onClick={handleSave}
           disabled={saving || !isDirty}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
+          className={`min-h-[44px] sm:min-h-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
             isDirty
               ? "bg-brand-600 hover:bg-brand-700 text-white"
               : "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-default"
@@ -454,7 +461,9 @@ export default function EditorPage() {
 
         {/* Canvas central */}
         {showImport && !templateId ? (
-          <main className="flex-1 flex items-center justify-center bg-slate-100 dark:bg-slate-950 p-8">
+          // En el celular el panel es más alto que la pantalla: centrado se salía
+          // por arriba y tapaba la barra; arriba y con scroll se lee entero.
+          <main className="flex-1 flex items-start sm:items-center justify-center overflow-auto bg-slate-100 dark:bg-slate-950 p-4 sm:p-8">
             <ImportPanel onDismiss={() => setShowImport(false)} />
           </main>
         ) : (

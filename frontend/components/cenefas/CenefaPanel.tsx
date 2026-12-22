@@ -158,7 +158,9 @@ export default function CenefaPanel({ category, categoryLabel, excelInicial }: C
   }
 
   return (
-    <div className="grid grid-cols-2 gap-6 items-start">
+    // Una columna hasta lg: en el celular las dos columnas dejaban el campo de
+    // vigencia sin ancho al lado de «Guardar para la próxima» (17/12/2026).
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
       {/* Izquierda: cada Excel con sus plantillas */}
       <div className="flex flex-col gap-5">
         <div className="card p-6 space-y-4">
@@ -263,6 +265,8 @@ export default function CenefaPanel({ category, categoryLabel, excelInicial }: C
             value={vigencia}
             onChange={setVigencia}
             storageKey={`cenefas.vigencia.${category}`}
+            placeholder={t("cenefas.vigenciaPlaceholder")}
+            ayuda={t("cenefas.vigenciaAyuda")}
           />
 
           {/* Legales apagados por defecto: muchas plantillas ya los traen
@@ -329,7 +333,12 @@ export default function CenefaPanel({ category, categoryLabel, excelInicial }: C
         <div className="card p-5 space-y-3">
           <p className="text-sm text-slate-600 dark:text-slate-300">
             {totalCenefas > 0
-              ? t("cenefas.lote.seVanAGenerar", { n: totalCenefas, excels: emparejadas.length })
+              // Cuenta pares Excel×plantilla (un archivo cada uno), no productos:
+              // el texto dice «archivos» para no prometer «2 cenefas» con 40 filas (H-112).
+              ? t("cenefas.lote.seVanAGenerar", {
+                  count: totalCenefas,
+                  excels: t("cenefas.lote.cantidadExcels", { count: emparejadas.length }),
+                })
               : t("cenefas.lote.faltaEmparejar")}
           </p>
           <button
