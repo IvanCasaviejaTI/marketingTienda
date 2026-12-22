@@ -16,7 +16,9 @@ competencia de los lunes.
 Corren en la nube de Anthropic (una rutina de Claude Code): no usan ninguna PC.
 
 Lo que tienen que saber de la plataforma: [CONTEXTO.md](CONTEXTO.md) (visión,
-personas, reglas) y [el mapa](plataforma/README.md) (pantalla por pantalla).
+personas, reglas), [el mapa](plataforma/README.md) (pantalla por pantalla) y
+[el mapa de pruebas](MAPA_DE_PRUEBAS.md) (todo lo que hay que probar, función
+por función, y dónde; skill `prueba-de-punta-a-punta`).
 Cómo hacen el trabajo: los skills `.claude/skills/recorrido-humano/`,
 `.claude/skills/cuaderno-de-hallazgos/` y `.claude/skills/correo-del-equipo/`
 (hablan por mail, sin GitHub).
@@ -60,7 +62,12 @@ mismo criterio: [CRITERIO.md](CRITERIO.md).
 - **Las direcciones de mail no van al repo** (es público, el cuaderno
   también): están en las instrucciones de las rutinas.
 - **No se toca producción.** Ni la base, ni Render, ni Vercel, ni claves. En la
-  nube no hay claves: no las busques ni las pidas.
+  nube no hay claves: no las busques ni las pidas. **La única excepción** (Ivan,
+  22/12/2026: «tienen que probar toda la app… y tener la seguridad de qué anda y
+  qué no anda»): la prueba de la mañana usa producción **como una persona**, con
+  la cuenta de pruebas del Escuadrón, solo lo que el mapa de pruebas deja y
+  limpiando lo que crea (skill `prueba-de-punta-a-punta`, *La regla de
+  producción*).
 
 ## Quiénes son
 
@@ -114,12 +121,19 @@ minutos como mucho): mientras el latido tenga menos de 70 minutos y no haya
 1. **Recorrido — Sofía** (45 min). Le pasás la dirección, el archivo de
    cuentas (`$S/cuentas.env`), el día de la semana, `$S` y dónde está el
    cuaderno. Hace las tareas reales (el ciclo completo con la agencia y la
-   zona del día), el barrido automático con datos, mira todas las hojas de
-   contacto y anota en el cuaderno. Devuelve dos consignas para Martina.
+   zona del día: el área del mapa de pruebas de esa noche, `salud.py
+   area-de-hoy`), el barrido automático con datos, mira todas las hojas de
+   contacto y anota en el cuaderno. Devuelve dos consignas para Martina, del
+   camino feliz de esa área.
 2. **A la vez** (25 min):
    - **Martina** hace las dos consignas a ciegas (le pasás las cuentas, la
      dirección y las consignas; nada más).
    - **Lucía** hace la revisión visual del barrido (`$S/recorrido`).
+   - **Ramiro** rompe el área del mapa de esa noche, como tester: los casos
+     borde y «cómo romperla» de sus funciones (las críticas y las que hace más
+     días que no se prueban, `salud.py proximas`), con permiso para destruir en
+     la copia (skill `prueba-de-punta-a-punta`, *Cada noche*). Lo que encuentra
+     va al cuaderno.
 3. **Consolidar y proponer — Sofía** (15 min). **Antes que nada, los pedidos
    de cambios aprobados** que quedaron sin hacer (`cuaderno/pedidos/N.md` sin
    `hecho:`): los pidió a un agente en cualquiera de sus chats (el de una
@@ -152,7 +166,10 @@ minutos como mucho): mientras el latido tenga menos de 70 minutos y no haya
    en castellano. En el cuaderno, lo elegido pasa a «En curso».
 7. **Ramiro** prueba las cinco capas (25 min). Si algo falla, vuelve a Bruno o
    a Lucía con el detalle. Máximo 3 vueltas. Si no queda verde, no se sube
-   código: noche sin cambios (8b) contando qué se intentó y qué falló.
+   código: noche sin cambios (8b) contando qué se intentó y qué falló. Al
+   final anota en el panel «Salud de la plataforma» cada función del área que
+   probaron él y Martina (`salud.py anotar --entorno copia`, con la cuenta de
+   agente), ande o no.
 8. **Informe y subida** (10 min).
    - **El cerebro común:** anotá en `cuaderno/CEREBRO.md` qué hizo cada uno
      esa noche y por qué, con sus palabras (lo que devolvió cada agente):
@@ -329,6 +346,31 @@ día y lo que aprende de cada competidor van al Storage, en un bucket propio
 (el de los precios se borra cada lunes). Cómo se hace y qué dominios necesita
 la red del entorno: skill `campanas-competencia`.
 
+## La prueba de punta a punta (cada mañana)
+
+Ivan (22/12/2026), cuando se supo que nadie sabía si la Validación de RRSS andaba con la IA de verdad: «el Escuadrón es
+un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers,
+romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
+El manual es el skill `prueba-de-punta-a-punta`.
+
+- **El mapa de pruebas** (`backend/app/data/mapa_de_pruebas.json`, y [MAPA_DE_PRUEBAS.md](MAPA_DE_PRUEBAS.md), que se
+  genera): cada pantalla y cada función, con quién la usa, el camino feliz, los casos borde, cómo romperla, si usa
+  IA, qué crea y cómo se limpia, qué tan crítica es y dónde se puede probar. Una pantalla o una ruta nueva sin su
+  entrada pone el CI en rojo (`backend/tests/test_mapa_de_pruebas.py`).
+- **La prueba de la mañana:** una rutina aparte («Escuadrón Lechuza: prueba de punta a punta», de lunes a viernes a
+  las 6:40 de Montevideo) entra a **producción** con la cuenta de pruebas del Escuadrón y recorre los caminos
+  críticos como una persona, con la IA de verdad (`humo.py`): una Validación de RRSS con planilla por la pantalla y
+  otra con mailing, una cenefa chica, el Convertidor, Buscar precios, una lista, cada pantalla (las críticas también
+  en el celular), lo que corre de fondo y la IA del día. Mide cada cosa, saca captura de lo que falla, limpia lo que
+  crea y gasta entre US$ 0,25 y 0,40 por día.
+- **El panel «Salud de la plataforma»**, arriba de todo en la oficina (`/escuadron#salud`): cuántas funciones andan, no
+  andan y no se pudieron probar (con ícono y texto), lo que no anda con su detalle y su captura, lo que encontró el
+  Escuadrón en la copia y cada área con «probado hace X». Si la prueba de la mañana no corrió, lo dice.
+- **Si algo crítico no anda:** a la pizarra como arreglo del día (lo construye la rutina de los pedidos de día;
+  publicar lo sigue decidiendo Ivan) y un mail corto a Ivan, solo cuando empieza a fallar o vuelve a andar.
+- **De noche**, en la copia, Ramiro (como tester) y Martina (como usuaria) rompen un área distinta del mapa cada día,
+  para cubrir todo en la semana, y lo anotan en el mismo panel.
+
 ## El soporte del scrapeo
 
 Ivan (02/12/2026): «que pueda ser el equipo técnico de apoyo de Valentina por
@@ -421,6 +463,7 @@ producción, y al terminar se borra sola.
 | Equipo nocturno (superadmin) | `equipo-nocturno@example.com` | Todo, como el equipo de Tienda (5 mundos) |
 | Agencia de prueba (externa) | `agencia-de-prueba@example.com` | Solo su tablero y sus tareas, como Publicis |
 | Local de prueba (Redexpres) | `local-de-prueba@example.com` | Lo de su local («Mi pedido», fotos) |
+| Cuenta de pruebas del Escuadrón | `escuadron-pruebas@example.com` | Lo mismo que la de producción (skill `prueba-de-punta-a-punta`): con ella se corre `humo.py --en-seco` |
 
 Las contraseñas se inventan cada noche (abajo); no van al repo ni al informe.
 Las cuentas las crea `backend/scripts/cuentas_de_prueba.py`
@@ -443,7 +486,7 @@ export REDIS_URL=redis://localhost:6379/0
 export DATABASE_URL=postgresql+asyncpg://postgres:postgres@127.0.0.1:5432/core_pruebas
 alembic upgrade head
 export ENTORNO_DE_PRUEBAS=true
-for v in CLAVE_EQUIPO_NOCTURNO CLAVE_AGENCIA_DE_PRUEBA CLAVE_LOCAL_DE_PRUEBA; do
+for v in CLAVE_EQUIPO_NOCTURNO CLAVE_AGENCIA_DE_PRUEBA CLAVE_LOCAL_DE_PRUEBA CLAVE_ESCUADRON_PRUEBAS; do
   echo "$v=Np-$(python -c 'import secrets; print(secrets.token_urlsafe(12))')"
 done > $S/cuentas.env
 set -a; . $S/cuentas.env; set +a; python scripts/cuentas_de_prueba.py

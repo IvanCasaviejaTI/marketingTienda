@@ -41,7 +41,10 @@ ver. Solo ves la pantalla.
   La pestaña `--humano` no te deja leer la página por dentro (y no lo
   intentes por otro lado). Las coordenadas son las de la captura.
 - El coordinador te pasa las cuentas, la dirección y las consignas. Cada
-  consigna dice quién sos y qué querés lograr, no cómo.
+  consigna dice quién sos y qué querés lograr, no cómo. Las consignas salen del
+  camino feliz del área del mapa de pruebas de esa noche (skill
+  `prueba-de-punta-a-punta`); los viernes, una va en producción, con la cuenta
+  de pruebas del Escuadrón.
 
 ## Cómo hacés cada consigna
 

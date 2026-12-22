@@ -84,6 +84,9 @@ class Settings(BaseSettings):
     CLAVE_EQUIPO_NOCTURNO: str = ""
     CLAVE_AGENCIA_DE_PRUEBA: str = ""
     CLAVE_LOCAL_DE_PRUEBA: str = ""
+    # La cuenta de pruebas del Escuadrón en la copia (0125): la misma que Ivan crea en producción, con los
+    # mismos permisos (app/services/salud_plataforma.py), para correr la prueba de la mañana «en seco».
+    CLAVE_ESCUADRON_PRUEBAS: str = ""
 
     # Retención de archivos de cenefas (0 = desactivada). El archivo de TODA
     # corrida, verificada o no, se borra a las N horas; el número de la

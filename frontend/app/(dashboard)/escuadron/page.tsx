@@ -34,6 +34,7 @@ import OficinaPixel from "@/components/escuadron/OficinaPixel";
 import PizarraDelEscuadron from "@/components/escuadron/PizarraDelEscuadron";
 import ProyectosDelEscuadron from "@/components/escuadron/ProyectosDelEscuadron";
 import QuienesPuedenPedir from "@/components/escuadron/QuienesPuedenPedir";
+import SaludDeLaPlataforma from "@/components/escuadron/SaludDeLaPlataforma";
 import RetratoPixel from "@/components/escuadron/RetratoPixel";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { escuadronApi, type IntegranteEnLaOficina, type LaOficina, type ParaPedir } from "@/lib/api";
@@ -385,6 +386,9 @@ function LaOficinaDelEscuadron() {
           </button>
         </div>
       </header>
+
+      {/* Qué anda y qué no de la plataforma, arriba de todo (22/12/2026): Ivan lo ve sin preguntar. */}
+      <SaludDeLaPlataforma />
 
       <section
         aria-label={t("escuadron.laOficina", "La oficina")}
