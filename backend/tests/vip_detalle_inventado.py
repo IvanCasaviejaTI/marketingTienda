@@ -8,6 +8,8 @@
   sigue «lista», un febrero incompleto que pisa otra carga, «Almacén» con tilde, el pollo que pasa a rotisería,
   una carga cortada).
 - `FuenteEnMemoria`: lo que el trabajo lee de la base, sin base (para las pruebas del cálculo).
+- La etapa 5 (abajo): el margen de cada línea (venta × una tasa por categoría ± un ruido fijo), el canal de cada línea,
+  la venta por día y por día y canal, el costo por artículo y mes y la billetera por cliente y por segmento.
 
 Una línea: dict con cliente (int), fecha ('AAAA-MM-DD'), ticket, sku ('' si no tiene), producto, categoria,
 subcategoria, marca, mp ('si' | 'no' | ''), venta, unidades.
@@ -249,14 +251,21 @@ def ecommerce_inventado(cli: int, venta: int) -> int:
 
 
 class FuenteEnMemoria:
-    """Lo que el trabajo lee de la base, en memoria: vip_cargas, vip_detalle, vip_cliente_mes y vip_mes_dimension."""
+    """Lo que el trabajo lee de la base, en memoria: vip_cargas, vip_detalle, vip_cliente_mes y vip_mes_dimension. Con
+    `con_margen`, esas cargas traen la columna «margen» en producto_mes (etapa 5); `dias` pone la venta por día y por
+    día y canal de cada mes (de la última carga que lo trae); `costos`: (mes absoluto, carga) → gzip de costos;
+    `perfiles`: mes absoluto → el perfil guardado de ese mes."""
 
-    def __init__(self, cargas: dict, por_parte: int = 40, sin_dato_mp: tuple[int, ...] = ()):
+    def __init__(self, cargas: dict, por_parte: int = 40, sin_dato_mp: tuple[int, ...] = (), con_margen: tuple[int, ...] = (),
+                 dias: bool = False):
         self.cargas = cargas
         self.detalle: dict[int, tuple[int, str, int, int, bytes]] = {}
+        self.costos_guardados: dict[tuple[int, int], bytes] = {}
+        self.perfiles_guardados: dict[int, bytes] = {}
         n = 0
         for cid, (_a, _m, _e, lineas) in cargas.items():
-            for nombre, filas in tablas(lineas, sin_dato_mp=cid in sin_dato_mp).items():
+            de_la_carga = tablas_con_margen(lineas) if cid in con_margen else tablas(lineas, sin_dato_mp=cid in sin_dato_mp)
+            for nombre, filas in de_la_carga.items():
                 for parte, f, datos in partes(filas, por_parte):
                     n += 1
                     self.detalle[n] = (cid, nombre, parte, f, datos)
@@ -271,6 +280,32 @@ class FuenteEnMemoria:
                 d[cat] = d.get(cat, 0.0) + ln["venta"]
             for m in meses:
                 self.dim[m] = {c: round(v) for c, v in por.get(m, {}).items()}
+        # La etapa 5: la venta por día y por día y canal, la del mes por canal y el margen del mes, de cada mes según la
+        # última carga que lo trae.
+        self.dias_l: list[tuple] = []
+        self.canal_l: list[tuple] = []
+        self.canal_mes: dict[int, dict[str, tuple]] = {}
+        self.margen_mes: dict[int, tuple[int, int]] = {}
+        dueno: dict[str, int] = {}
+        for cid in sorted(cargas):
+            for m in cargas[cid][1]:
+                dueno[m] = cid
+        for m, cid in sorted(dueno.items()):
+            lineas = [ln for ln in cargas[cid][3] if ln["fecha"][:7] == m]
+            if dias:
+                d, c = dias_de(lineas)
+                self.dias_l += d
+                self.canal_l += c
+            por_c: dict[str, list] = {}
+            for ln in lineas:
+                x = por_c.setdefault(canal_de_linea(ln), [0.0, 0.0, set(), set()])
+                x[0] += ln["venta"]
+                x[1] += margen_de_linea(ln)
+                x[2].add((ln["cliente"], ln["ticket"]))
+                x[3].add(ln["cliente"])
+            self.canal_mes[mes_abs(m)] = {c: (round(v), round(mg), len(t), len(cl)) for c, (v, mg, t, cl) in por_c.items()}
+            self.margen_mes[mes_abs(m)] = (round(sum(ln["venta"] for ln in lineas)),
+                                           round(sum(margen_de_linea(ln) for ln in lineas)))
 
     # Lo que usa el plan.
     def filas_cargas(self):
@@ -314,3 +349,110 @@ class FuenteEnMemoria:
 
     async def primer_mes(self):
         return min(mes_abs(m) for m in self.cm) if self.cm else None
+
+    # La etapa 5.
+    async def dias(self, desde: date, hasta: date):
+        return [x for x in self.dias_l if desde <= x[0] < hasta]
+
+    async def dias_canal(self, desde: date, hasta: date):
+        return [x for x in self.canal_l if desde <= x[0] < hasta]
+
+    async def canal_por_mes(self, meses):
+        return {a: dict(self.canal_mes.get(a, {})) for a in meses if a in self.canal_mes}
+
+    async def margen_por_mes(self, meses):
+        return {a: self.margen_mes[a] for a in meses if a in self.margen_mes}
+
+    async def perfiles(self, meses):
+        return {a: self.perfiles_guardados[a] for a in meses if a in self.perfiles_guardados}
+
+    async def costos(self, mes: int, carga: int):
+        return self.costos_guardados.get((mes, carga))
+
+
+# ---------------------------------------------------------------------------
+# La etapa 5: margen por línea, días por canal, costos por artículo y billetera (todo INVENTADO)
+# ---------------------------------------------------------------------------
+
+# La tasa de margen de cada categoría (inventada) y un ruido fijo por sku: así el margen de cada línea es venta × tasa
+# ± algo, siempre el mismo para la misma línea.
+TASA_MARGEN = {"ALMACEN": 0.22, "Almacén": 0.22, "CARNICERIA": 0.18, "ROTISERIA": 0.30, "ELECTRO": 0.12,
+               "BEBIDAS": 0.25, "LIMPIEZA; HOGAR": 0.27}
+CANALES_DIA = ("Tienda Inglesa", "E-commerce", "Smart", "Sin clasificar")
+
+
+def margen_de_linea(ln: dict) -> float:
+    """El margen inventado de una línea: venta × la tasa de su categoría ± un ruido fijo por sku y mes."""
+    tasa = TASA_MARGEN.get(ln["categoria"], 0.2)
+    ruido = ((sum(map(ord, ln["sku"] or "x")) * 7 + int(ln["fecha"][5:7]) * 3) % 9 - 4) / 100
+    return round(ln["venta"] * (tasa + ruido))
+
+
+def canal_de_linea(ln: dict) -> str:
+    """El canal inventado de una línea: por cliente (uno de cada cuatro compra online; el 1003, en Smart)."""
+    if ln["cliente"] == 1003:
+        return "Smart"
+    return "E-commerce" if ln["cliente"] % 4 == 0 else "Tienda Inglesa"
+
+
+def tablas_con_margen(lineas: list[dict]) -> dict[str, list[str]]:
+    """Las tablas de `tablas` con la columna «margen» al final de producto_mes (como la arma el navegador desde la
+    etapa 5)."""
+    out = tablas(lineas)
+    margen: dict[str, float] = {}
+    for ln in lineas:
+        sku = ln["sku"].strip()
+        if sku:
+            clave = f"{sku}|{ln['fecha'][:7]}"
+            margen[clave] = margen.get(clave, 0.0) + margen_de_linea(ln)
+    filas = [out["producto_mes"][0] + ";margen"]
+    for f in out["producto_mes"][1:]:
+        sku, mes = f.split(";")[0], f.split(";")[1]
+        sku = sku[1:-1].replace('""', '"') if sku.startswith('"') else sku
+        filas.append(f"{f};{round(margen[f'{sku}|{mes}'])}")
+    out["producto_mes"] = filas
+    return out
+
+
+def dias_de(lineas: list[dict]) -> tuple[list[tuple], list[tuple]]:
+    """vip_dia y vip_dia_canal de unas líneas: (fecha, venta, margen, compras, clientes) y (fecha, canal, venta,
+    margen, compras)."""
+    por_dia: dict[str, list] = {}
+    por_canal: dict[tuple[str, str], list] = {}
+    for ln in lineas:
+        x = por_dia.setdefault(ln["fecha"], [0.0, 0.0, set(), set()])
+        x[0] += ln["venta"]
+        x[1] += margen_de_linea(ln)
+        x[2].add((ln["cliente"], ln["ticket"]))
+        x[3].add(ln["cliente"])
+        c = por_canal.setdefault((ln["fecha"], canal_de_linea(ln)), [0.0, 0.0, set()])
+        c[0] += ln["venta"]
+        c[1] += margen_de_linea(ln)
+        c[2].add((ln["cliente"], ln["ticket"]))
+    dias = [(date.fromisoformat(f), round(v), round(m), len(t), len(cl)) for f, (v, m, t, cl) in sorted(por_dia.items())]
+    canal = [(date.fromisoformat(f), c, round(v), round(m), len(t)) for (f, c), (v, m, t) in sorted(por_canal.items())]
+    return dias, canal
+
+
+def costos_de(lineas: list[dict]) -> dict[str, dict[str, float]]:
+    """El costo unitario inventado de cada sku en cada mes: (venta − margen) ÷ unidades de sus líneas."""
+    acum: dict[tuple[str, str], list[float]] = {}
+    for ln in lineas:
+        if not ln["sku"]:
+            continue
+        x = acum.setdefault((ln["fecha"][:7], ln["sku"]), [0.0, 0.0])
+        x[0] += ln["venta"] - margen_de_linea(ln)
+        x[1] += ln["unidades"]
+    salida: dict[str, dict[str, float]] = {}
+    for (mes, sku), (costo, unidades) in acum.items():
+        if unidades > 0 and costo > 0:
+            salida.setdefault(mes, {})[sku] = round(costo / unidades, 4)
+    return salida
+
+
+def billetera_cliente(clientes, gasto_vip: dict[int, float]) -> list[list]:
+    """[id_cliente, gasto_mensual] inventado: el gasto VIP mensual × un factor fijo por cliente (de 1,2 a 3)."""
+    return [[c, round(gasto_vip.get(c, 1000) * (1.2 + (c % 10) / 5.5))] for c in clientes]
+
+
+BILLETERA_SEGMENTO = [["todos", "Todos", 150_000, 30], ["quintil", "Q5", 400_000, 6], ["canal", "Ecommerce", 120_000, 8]]

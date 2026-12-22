@@ -86,6 +86,10 @@ def meses_de_carga(textos: list[str], hoy: date) -> list[date]:
 # días son unas 365 filas y, con 40 categorías, unas 15.000: entran en el cierre de la carga.
 DIAS_POR_CARGA = 36 * 31
 DIAS_CATEGORIA_POR_CARGA = 36 * 31 * 64
+# La venta por día y canal (etapa 5, 0125): [fecha, canal, venta, margen, compras], como la arma el navegador
+# (`diasCanal` en frontend/lib/clientes-vip/resumen.ts). Los canales son los de la carga del mes.
+CANALES_DIA = ("Tienda Inglesa", "E-commerce", "Smart", "Sin clasificar")
+DIAS_CANAL_POR_CARGA = 36 * 31 * len(CANALES_DIA)
 
 
 def _fecha_de_la_carga(texto, meses: dict[str, date]) -> date:
@@ -114,6 +118,17 @@ def fila_de_dia_categoria(f: list, meses: dict[str, date]) -> dict:
     if not categoria:
         raise ValueError("falta la categoría de un día")
     return {"fecha": _fecha_de_la_carga(f[0], meses), "categoria": categoria, "venta": entero(f[2], -2**62, 2**62),
+            "margen": entero(f[3], -2**62, 2**62), "tickets": entero(f[4], 0)}
+
+
+def fila_de_dia_canal(f: list, meses: dict[str, date]) -> dict:
+    """[fecha, canal, venta, margen, compras] → la fila de vip_dia_canal (etapa 5). ValueError con el motivo. Pura."""
+    if len(f) != 5:
+        raise ValueError("cada día y canal tiene 5 datos")
+    canal = str(f[1] or "").strip()
+    if canal not in CANALES_DIA:
+        raise ValueError(f"el canal {canal[:30]!r} no es uno de " + ", ".join(CANALES_DIA))
+    return {"fecha": _fecha_de_la_carga(f[0], meses), "canal": canal, "venta": entero(f[2], -2**62, 2**62),
             "margen": entero(f[3], -2**62, 2**62), "tickets": entero(f[4], 0)}
 
 

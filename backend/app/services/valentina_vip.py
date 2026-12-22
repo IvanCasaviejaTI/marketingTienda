@@ -22,6 +22,10 @@ filtro general, `buscar_clientes` devuelve cuántos son y no las filas de cada u
 Etapa 4 (22/12/2026): contesta «¿cómo rindió la acción X?» con `acciones_y_resultados` (las acciones de
 Fidelidad con su grupo de control y su resultado): solo totales, y sin montos si un lado tiene menos de 10.
 
+Etapa 5 (22/12/2026): contesta sobre los días de la semana, el margen, las oportunidades, las ofertas, los escenarios
+del cierre del año y los estados mes a mes con `etapa5` (clientes_vip_etapa5.resumen_para_valentina): solo totales,
+nunca un cliente, y con un grupo de menos de 10, solo cuántos son (lo cumple la herramienta, no solo la consigna).
+
 El cliente de la API sale de `ia_cliente.cliente_anthropic()`, como el de Don Tino: así el entorno de
 pruebas (scripts/servidor_ia_simulada.py y servidor_de_pruebas.py) lo simula y no sale a la API real
 con la clave de mentira.
@@ -180,6 +184,23 @@ HERRAMIENTAS = [
         "input_schema": {"type": "object", "properties": {**_DIMENSIONES, "mes": _MES}},
     },
     {
+        "name": "etapa5",
+        "description": (
+            "Lo de la etapa 5 de Clientes VIP, en totales. `que`: dias (la venta por día de la semana, por día del mes y "
+            "por canal, y los eventos del Calendario sobre la venta diaria), margen (cuánto de la variación del margen "
+            "es precio, costo, volumen y mezcla), oportunidades (cuánto compran de menos contra sus parecidos, el techo "
+            "estimado, cuánto gastan afuera si hay dato, la primera compra en una categoría y los productos puente), "
+            "ofertas (la próxima mejor oferta: qué categoría o producto ofrecer, a cuántos, con qué confianza y el $ "
+            "esperado; no es una promoción), escenarios (el cierre del año con y sin las acciones) o estados (de qué "
+            "estado a qué estado pasan los clientes y lo que se espera del mes que viene). Con el filtro general "
+            "(oportunidades, ofertas y estados; días, margen y escenarios son de todos). Solo totales, nunca un "
+            "cliente; con menos de 10 clientes, solo cuántos son. Lo estimado es una estimación: decilo."
+        ),
+        "input_schema": {"type": "object", "properties": {
+            "que": {"type": "string", "enum": ["dias", "margen", "oportunidades", "ofertas", "escenarios", "estados"]},
+            **_DIMENSIONES, "mes": _MES}, "required": ["que"]},
+    },
+    {
         "name": "acciones_y_resultados",
         "description": (
             "Las acciones que registró Fidelidad (un mail, un cupón, una llamada… a un grupo, con su grupo de control) "
@@ -214,7 +235,10 @@ def sistema(tablero: dict, notas: list[dict]) -> str:
         "(aunque el nombre de la acción diga una categoría, un canal o un grupo: no es como_viene_un_grupo y no le "
         "cambies el filtro a la pantalla) y "
         "contá el resultado de la venta con su rango, que es una estimación y, si el grupo era chico, que solo se "
-        "vería un efecto grande; nunca datos de un cliente. Contestá corto, en castellano rioplatense.",
+        "vería un efecto grande; nunca datos de un cliente. Para el día de la semana, el margen (precio, costo, volumen "
+        "y mezcla), lo que compran de menos, el techo, la primera compra, los puentes, qué ofrecerle a un grupo, el "
+        "cierre del año con y sin acciones o los estados mes a mes, usá etapa5 (solo totales; lo que es una estimación, "
+        "decilo; nada de promociones). Contestá corto, en castellano rioplatense.",
         agentes.TONO,
         REGLA_DE_SOPORTE,
     ]
@@ -314,6 +338,24 @@ async def _herramienta(db, nombre: str, entrada: dict, anotar: Callable[[str, st
         datos = await clientes_vip_acciones.resumen_para_valentina(db, buscar)
         await anotar("clientes_vip.valentina.acciones", (buscar or "todas")[:60])
         return json.dumps(datos, ensure_ascii=False, default=str)
+    if nombre == "etapa5":
+        # Etapa 5: solo totales y, con un grupo de menos de 10, solo cuántos son (lo cumple la herramienta).
+        from app.services import clientes_vip_etapa5 as e5  # noqa: PLC0415
+
+        que = str(entrada.get("que") or "")
+        if que not in e5.SECCIONES:
+            return json.dumps({"error": "que va dias, margen, oportunidades, ofertas, escenarios o estados"},
+                              ensure_ascii=False)
+        pedido = filtro_valido(entrada, meses)
+        if entrada.get("mes") and not pedido["mes"]:
+            return json.dumps({"error": f"Ese mes no está cargado. Hay de {meses[0]} a {meses[-1]}."
+                               if meses else "Ese mes no está cargado."}, ensure_ascii=False)
+        if not await e5.hay_tablas(db):
+            return json.dumps({"error": e5.PREPARANDO}, ensure_ascii=False)
+        general = filtro_general(pedido)
+        datos = await e5.resumen_para_valentina(db, vip.mes_de(pedido["mes"]) if pedido["mes"] else None, general, (que,))
+        await anotar("clientes_vip.valentina.etapa5", f"{que}:{general.clave() or 'todos'}"[:60])
+        return json.dumps(datos["secciones"][que], ensure_ascii=False, default=str)[:12000]
     if nombre == "mostrar_en_la_lista":
         filtro.clear()
         filtro.update(filtro_valido(entrada, meses))

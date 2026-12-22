@@ -85,6 +85,7 @@ pip install -q pandas numpy scipy statsmodels scikit-learn matplotlib 2>/dev/nul
 | `numeros.json`, `tablero.json` | el resumen del último mes y lo que muestra la pantalla |
 | `memoria.json` | lo que aprendiste |
 | `acciones.json` | las acciones de Fidelidad con su grupo de control y cómo rindió cada una (solo totales): en el informe, contá el resultado de la venta con su rango, que es una estimación, y si el grupo era chico para ver un efecto; trae hasta 10 vigentes (primero las medidas; las anuladas solo se cuentan): si `nota` dice que hay más, pedí la que falta con `acciones --buscar` |
+| `etapa5.json` | la etapa 5 en totales (nunca un cliente): el día de la semana, el día del mes y el canal; cuánto de la variación del margen es precio, costo, volumen y mezcla (o el «Acá va» si falta el margen por artículo); lo que compran de menos contra sus parecidos, el techo estimado, cuánto gastan afuera si alguien cargó la billetera, la primera compra en una categoría y los puentes; la próxima mejor oferta (qué ofrecer, no una promoción); el cierre del año con y sin acciones; y de qué estado a qué estado pasan. Lo estimado es estimación: decilo así. También `python3 vip_api.py etapa5 --mes AAAA-MM` |
 
 Cada carga trae sus meses (`detalle/indice.json`). Si dos cargas tienen el mismo
 mes, vale la más nueva. Montos en pesos sin IVA.

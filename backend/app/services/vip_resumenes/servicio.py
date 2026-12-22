@@ -85,7 +85,26 @@ async def leer_plan(db: AsyncSession, forzar: bool = False) -> dict:
         "SELECT carga_id, nombre, count(*), max(id) FROM vip_detalle GROUP BY carga_id, nombre"))).all()}
     guardadas = {_abs(m): h for m, h in (await db.execute(text(
         "SELECT mes, huella FROM vip_resumen WHERE bloque = 'informe'"))).all()}
-    return pl.armar_plan(cargas, indice, guardadas, EXCLUIDOS, forzar)
+    return pl.armar_plan(cargas, indice, guardadas, EXCLUIDOS, forzar, costos=await costos_por_mes(db))
+
+
+_HAY_COSTOS = {"vista": False}
+
+
+async def costos_por_mes(db: AsyncSession) -> dict[int, int]:
+    """La carga de costos que manda en cada mes (etapa 5). Vacío si la tabla todavía no está (la 0125 corriendo con el
+    servidor ya atendiendo): en un punto de guardado solo hasta verla una vez."""
+    sql = text(pl.SQL_COSTOS)
+    if _HAY_COSTOS["vista"]:
+        filas = (await db.execute(sql)).all()
+    else:
+        try:
+            async with db.begin_nested():
+                filas = (await db.execute(sql)).all()
+        except SQLAlchemyError:
+            return {}
+        _HAY_COSTOS["vista"] = True
+    return {_abs(m): int(c) for m, c in filas}
 
 
 async def _ultima(db: AsyncSession) -> VipResumenCorrida | None:
@@ -170,8 +189,8 @@ async def pedir(corrida_id: int, forzar: bool = False) -> str:
             # Cada corrida reescribe los cortes, el catálogo, los informes y los perfiles que rearmó: se devuelve ese lugar.
             from app.services.espacio import compactar_en_segundo_plano  # noqa: PLC0415
 
-            tarea = asyncio.get_running_loop().create_task(compactar_en_segundo_plano(["vip_resumen",
-                                                                                       "vip_cliente_perfil"]))
+            tarea = asyncio.get_running_loop().create_task(compactar_en_segundo_plano(
+                ["vip_resumen", "vip_cliente_perfil", "vip_cliente_oportunidad"]))
             _tareas.add(tarea)
             tarea.add_done_callback(_tareas.discard)
         return estado
@@ -263,8 +282,8 @@ async def _revisar_una_vez(motivo: str, forzar: bool, corrida_id: int | None, do
             plan = await leer_plan(db, forzar)
             if plan.get("borrar") and (plan["vacio"] or not plan["objetivo"]):
                 meses_viejos = {"meses": [date(a // 12, a % 12 + 1, 1) for a in plan["borrar"]]}
-                await db.execute(text("DELETE FROM vip_resumen WHERE bloque IN ('informe', 'cubo') AND mes = ANY(:meses)"),
-                                 meses_viejos)
+                await db.execute(text("DELETE FROM vip_resumen WHERE bloque IN ('informe', 'cubo', 'estados', 'dias', "
+                                      "'margen', 'oportunidades') AND mes = ANY(:meses)"), meses_viejos)
                 await _borrar_perfiles(db, meses_viejos)
                 await db.commit()
             if plan["vacio"] or not plan["objetivo"]:
@@ -302,12 +321,14 @@ async def _revisar_una_vez(motivo: str, forzar: bool, corrida_id: int | None, do
 
 
 async def _borrar_perfiles(db: AsyncSession, params: dict) -> None:
-    """Los perfiles de la etapa 3 de esos meses (la tabla es de la 0123: mientras la migración corre, no está)."""
-    try:
-        async with db.begin_nested():
-            await db.execute(text("DELETE FROM vip_cliente_perfil WHERE mes = ANY(:meses)"), params)
-    except SQLAlchemyError as exc:
-        logger.warning("vip_resumenes: no se pudieron borrar los perfiles viejos (%s)", type(exc).__name__)
+    """Los perfiles de la etapa 3 de esos meses y las oportunidades de la etapa 5 (las tablas son de la 0123 y la 0125:
+    mientras la migración corre, no están)."""
+    for tabla in ("vip_cliente_perfil", "vip_cliente_oportunidad"):
+        try:
+            async with db.begin_nested():
+                await db.execute(text(f"DELETE FROM {tabla} WHERE mes = ANY(:meses)"), params)
+        except SQLAlchemyError as exc:
+            logger.warning("vip_resumenes: no se pudo borrar lo viejo de %s (%s)", tabla, type(exc).__name__)
 
 
 _HAY_PERFILES = {"vista": False}

@@ -73,6 +73,8 @@ TABLAS_COMPACTABLES = frozenset({
     # La etapa 2 de Clientes VIP: cada corrida reescribe los cortes, el catálogo y los informes que rearma (y, desde
     # la etapa 3, el perfil de cada cliente de esos meses).
     "vip_resumen", "vip_cliente_perfil",
+    # La etapa 5: lo que se le puede ofrecer a cada cliente (se reescribe con cada corrida que rearma el último mes).
+    "vip_cliente_oportunidad",
 })
 
 

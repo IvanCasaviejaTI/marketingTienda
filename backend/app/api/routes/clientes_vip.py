@@ -26,8 +26,9 @@
   PATCH /clientes-vip/memoria/{id}         — corregir o retirar una nota
   POST /clientes-vip/cargas                — empezar una carga (los meses que trae el archivo)
   POST /clientes-vip/cargas/{id}/filas     — una tanda del resumen (hasta 5.000 filas)
-  POST /clientes-vip/cargas/{id}/terminar  — los totales del mes (y de cada día, desde la 0121); rehace la
-                                             foto de cada cliente (y después compacta lo que reemplazó)
+  POST /clientes-vip/cargas/{id}/terminar  — los totales del mes (y de cada día, desde la 0121, y de cada día y
+                                             canal, desde la 0125); rehace la foto de cada cliente (y después
+                                             compacta lo que reemplazó)
   POST /clientes-vip/cargas/{id}/detalle   — una parte (gzip) del detalle para Valentina
   GET  /clientes-vip/detalle               — qué detalle hay (por carga y tabla)
   GET  /clientes-vip/detalle/{carga}/{tabla} — bajarlo (gzip)
@@ -59,6 +60,7 @@ from fastapi.responses import JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, delete, func, or_, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.alcance import URUGUAY as _UY, hoy_en_uruguay
@@ -68,7 +70,7 @@ from app.core.rate_limit import limiter
 from app.core.externos import puede_tener
 from app.models.clientes_vip import (
     VipAccion, VipAccionResultado, VipCarga, VipCliente, VipClienteMes, VipClienteValentina, VipDetalle, VipDia,
-    VipDiaCategoria, VipInforme, VipMesDimension,
+    VipDiaCanal, VipDiaCategoria, VipInforme, VipMesDimension,
 )
 from app.models.audit_log import AuditLog
 from app.models.user import User
@@ -671,6 +673,9 @@ class Cierre(BaseModel):
     dias: list[list[int | float | str | None]] = Field(default_factory=list, max_length=vip.DIAS_POR_CARGA)
     dias_categoria: list[list[int | float | str | None]] = Field(default_factory=list,
                                                                  max_length=vip.DIAS_CATEGORIA_POR_CARGA)
+    # La venta por día y canal (etapa 5, 0125): [fecha, canal, venta, margen, compras]. Una pantalla de antes no la
+    # manda: esos meses quedan sin el día de la semana por canal («Acá va»).
+    dias_canal: list[list[int | float | str | None]] = Field(default_factory=list, max_length=vip.DIAS_CANAL_POR_CARGA)
 
 
 @router.post("/cargas/{carga_id}/terminar")
@@ -688,6 +693,7 @@ async def terminar_carga(carga_id: int, body: Cierre, tareas: BackgroundTasks, d
     try:
         dias = {f["fecha"]: f for f in (vip.fila_de_dia(x, meses) for x in body.dias)}
         dias_cat = {(f["fecha"], f["categoria"]): f for f in (vip.fila_de_dia_categoria(x, meses) for x in body.dias_categoria)}
+        dias_canal = {(f["fecha"], f["canal"]): f for f in (vip.fila_de_dia_canal(x, meses) for x in body.dias_canal)}
     except (ValueError, TypeError) as exc:
         raise HTTPException(400, f"Un total de un día no se pudo leer: {exc}") from exc
     # Las tablas en las que esta carga reemplazó lo que ya había: Postgres
@@ -724,6 +730,9 @@ async def terminar_carga(carga_id: int, body: Cierre, tareas: BackgroundTasks, d
                                                    for m in meses.values()))))
         if filas:
             await db.execute(pg_insert(tabla.__table__), filas)
+    # Y la de cada día y canal (etapa 5). La tabla es de la 0125: mientras la migración corre con el servidor
+    # atendiendo, la carga sigue sin ella (en un punto de guardado hasta verla una vez).
+    await _rehacer_dias_canal(db, list(meses.values()), list(dias_canal.values()))
     # La foto de cada cliente se rehace entera: si había una, queda reemplazada.
     if await db.scalar(select(VipCliente.id_cliente).limit(1)) is not None:
         reemplazadas.add("vip_clientes")
@@ -749,6 +758,30 @@ async def terminar_carga(carga_id: int, body: Cierre, tareas: BackgroundTasks, d
     tareas.add_task(resumenes_vip.despues_de_una_carga, f"carga {carga.id}")
     # El informe lo escribe Valentina desde la nube: en su próxima vuelta ve la carga nueva.
     return {"id": carga.id, "clientes": clientes, "filas": carga.filas, "segmentos": segmentos}
+
+
+_HAY_DIA_CANAL = {"vista": False}
+
+
+async def _rehacer_dias_canal(db: AsyncSession, meses: list[date], filas: list[dict]) -> None:
+    """vip_dia_canal de los meses de la carga: se borra lo de esos meses y se pone lo que trae (si no trae, quedan sin
+    días por canal: no se mezclan con los de otro archivo)."""
+    async def hacer():
+        await db.execute(delete(VipDiaCanal).where(or_(*(and_(VipDiaCanal.fecha >= m, VipDiaCanal.fecha < vip.sumar_meses(m, 1))
+                                                         for m in meses))))
+        if filas:
+            await db.execute(pg_insert(VipDiaCanal.__table__), filas)
+    if _HAY_DIA_CANAL["vista"]:
+        await hacer()
+        return
+    try:
+        async with db.begin_nested():
+            await hacer()
+    except SQLAlchemyError as exc:
+        logger.warning("clientes_vip: todavía no está la venta por día y canal (%s): la carga sigue sin ella",
+                       type(exc).__name__)
+        return
+    _HAY_DIA_CANAL["vista"] = True
 
 
 # ---------------------------------------------------------------------------
