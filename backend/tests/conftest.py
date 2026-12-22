@@ -25,6 +25,9 @@ os.environ.setdefault("ENCRYPTION_KEY", "Y2q_vIGd2FgQ4CqY3Fh3du3ZehOWmx4pVHPfpJC
 # La etapa 2 de Clientes VIP no se arma sola después de cada carga en las pruebas (lanzaría un proceso aparte
 # en medio de las de la etapa 1): las suyas la prenden a mano (tests/test_vip_resumenes_trabajo.py).
 os.environ.setdefault("VIP_RESUMENES_AUTO", "false")
+# Lo mismo con las acciones de Clientes VIP (etapa 4): no se miden solas después de cada carga (abrirían otra conexión
+# a la base); las suyas las prenden a mano (tests/test_vip_acciones_rutas.py).
+os.environ.setdefault("VIP_ACCIONES_AUTO", "false")
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 

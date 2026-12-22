@@ -32,6 +32,14 @@
   GET  /clientes-vip/detalle               — qué detalle hay (por carga y tabla)
   GET  /clientes-vip/detalle/{carga}/{tabla} — bajarlo (gzip)
   POST /clientes-vip/valentina/clientes    — lo que Valentina predice de cada cliente (tandas)
+  GET  /clientes-vip/acciones              — las acciones de Fidelidad con su resultado (etapa 4), sin ids
+  GET  /clientes-vip/acciones/resumen      — lo mismo para Valentina: solo totales, sin montos con menos de 10
+  GET  /clientes-vip/acciones/previa?clave=… — antes de registrar: cuántos reciben, cuántos de control y el efecto
+                                             mínimo que se va a poder ver (los mismos parámetros que /gestion/grupo)
+  POST /clientes-vip/acciones              — registrar una acción desde un grupo (la lista la rearma el servidor)
+  PATCH /clientes-vip/acciones/{id}        — corregirla mientras no tiene resultado
+  POST /clientes-vip/acciones/{id}/anular  — anularla, con el motivo
+  GET  /clientes-vip/acciones/{id}/lista   — su lista para Salesforce (CSV: recibió y control), anotada
 
 Ver app/services/clientes_vip.py. Ver: `clientes_vip.view`. Cargar, publicar
 y escribir la memoria: `clientes_vip.cargar` (y ver). Valentina (la
@@ -43,7 +51,7 @@ import gzip
 import hashlib
 import json
 import logging
-from datetime import datetime, time
+from datetime import date, datetime, time
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.encoders import jsonable_encoder
@@ -59,12 +67,13 @@ from app.core.deps import client_ip, require_permission
 from app.core.rate_limit import limiter
 from app.core.externos import puede_tener
 from app.models.clientes_vip import (
-    VipCarga, VipCliente, VipClienteMes, VipClienteValentina, VipDetalle, VipDia, VipDiaCategoria, VipInforme,
-    VipMesDimension,
+    VipAccion, VipAccionResultado, VipCarga, VipCliente, VipClienteMes, VipClienteValentina, VipDetalle, VipDia,
+    VipDiaCategoria, VipInforme, VipMesDimension,
 )
 from app.models.audit_log import AuditLog
 from app.models.user import User
 from app.services import clientes_vip as vip
+from app.services import clientes_vip_acciones as acciones_vip
 from app.services import clientes_vip_filtro as filtro_vip
 from app.services import clientes_vip_gestion as gestion_vip
 from app.services.vip_resumenes import lectura as lectura_vip
@@ -327,6 +336,8 @@ async def cliente(id_cliente: int, request: Request, db: AsyncSession = Depends(
         "cliente": _fila_cliente(c) if c else None,
         "perfil": perfil.de(id_cliente) if perfil is not None else None,
         "valentina": _fila_valentina(suya) if suya else None,
+        # Etapa 4: las acciones (no anuladas) en las que estuvo y de qué lado (recibió o control).
+        "acciones": await acciones_vip.acciones_del_cliente(db, id_cliente),
         "meses": [
             {"mes": m.mes.strftime("%Y-%m"), "venta": m.venta, "margen": m.margen, "unidades": m.unidades,
              "tickets": m.tickets, "dias": m.dias, "venta_ecommerce": m.venta_ecommerce,
@@ -726,6 +737,10 @@ async def terminar_carga(carga_id: int, body: Cierre, tareas: BackgroundTasks, d
     await db.commit()
     if reemplazadas:
         tareas.add_task(compactar_en_segundo_plano, sorted(reemplazadas), xid)
+    # Las acciones (etapa 4) que quedaron listas para medir o cuyo mes se recargó: después de compactar, una consulta
+    # agregada por acción y en su propia sesión (la respuesta no espera).
+    if acciones_vip.automatico():
+        tareas.add_task(acciones_vip.medir_pendientes, f"carga {carga.id}")
     # La etapa 2 (productos y subcategorías): se agenda el trabajo aparte y se vuelve enseguida. Va después de
     # compactar, así no se pisan.
     tareas.add_task(resumenes_vip.despues_de_una_carga, f"carga {carga.id}")
@@ -915,6 +930,200 @@ async def donde_por_producto(request: Request, mes: str = Query(..., max_length=
     await _anotar_acceso(db, usuario, request, "clientes_vip.donde.ver", f"{mes}/{categoria}",
                          {"subcategoria": subcategoria})
     return datos
+
+
+# ---------------------------------------------------------------------------
+# Las acciones con su grupo de control (etapa 4, 22/12/2026, Carolina y Emilia: «Registrar cada acción con su grupo de
+# control y que la plataforma mida el resultado al mes siguiente»). Se miden solas (después de cada carga, cuando el
+# trabajo de la etapa 2 arma el perfil y cada hora): la API sirve lo guardado. Ver app/services/clientes_vip_acciones.py.
+# ---------------------------------------------------------------------------
+
+_FILTRO_DEL_CUERPO = frozenset(filtro_vip.DIMENSIONES) | frozenset(filtro_vip.FALTAN)
+_PREPARANDO = "La sección de acciones se está preparando: probá de nuevo en unos minutos."
+
+
+class AccionNueva(BaseModel):
+    nombre: str = Field(..., min_length=3, max_length=120)
+    que: str = Field(..., min_length=3, max_length=600)       # qué se mandó o qué se ofreció
+    canal: str = Field(..., max_length=12)                    # mail | sms | llamada | cupon | otro
+    desde: date
+    hasta: date
+    # El grupo, con los mismos parámetros que «Bajar lista» (/gestion/grupo): el servidor rearma la lista.
+    clave: str = Field(..., min_length=3, max_length=140)
+    mes: str | None = Field(None, max_length=7)
+    filtro: dict[str, str | int | None] = Field(default_factory=dict)
+
+
+class AccionCorregida(BaseModel):
+    nombre: str | None = Field(None, min_length=3, max_length=120)
+    que: str | None = Field(None, min_length=3, max_length=600)
+    canal: str | None = Field(None, max_length=12)
+    desde: date | None = None
+    hasta: date | None = None
+
+
+class Anulacion(BaseModel):
+    motivo: str = Field(..., min_length=3, max_length=300)
+
+
+def _filtro_del_cuerpo(valores: dict) -> filtro_vip.Filtro:
+    if len(valores) > len(_FILTRO_DEL_CUERPO) or any(k not in _FILTRO_DEL_CUERPO for k in valores):
+        raise HTTPException(400, "El filtro va con sucursal, canal, estado, quintil y tipo")
+    if any(v is not None and len(str(v)) > filtro_vip.MAX_SUCURSAL for v in valores.values()):
+        raise HTTPException(400, "Un valor del filtro es demasiado largo")
+    try:
+        return filtro_vip.leer_filtro({k: v for k, v in valores.items() if v is not None})
+    except filtro_vip.FiltroInvalido as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+async def _con_tablas(db: AsyncSession) -> None:
+    if not await acciones_vip.hay_tablas(db):
+        raise HTTPException(503, _PREPARANDO)
+
+
+@router.get("/acciones")
+async def acciones(tareas: BackgroundTasks, db: AsyncSession = Depends(get_db),
+                   usuario: User = Depends(require_permission(vip.PERMISO_VER))):
+    """La sección «Acciones»: cada acción con lo que se hizo, el grupo, cuántos recibieron y cuántos de control, el
+    estado (esperando el mes, medida o anulada) y su resultado («Estimación», con la regla), y lo que rindieron todas
+    juntas para el escenario «con acción» de la predicción. Sin ningún id. Si alguna ya se puede medir y todavía no
+    tiene resultado, la mide después de responder."""
+    datos = await acciones_vip.listar(db, usuario.id, puede_tener(usuario, vip.PERMISO_CARGAR))
+    if datos.get("hay_para_medir") and acciones_vip.automatico():
+        tareas.add_task(acciones_vip.medir_pendientes, "al mirar las acciones")
+    return datos
+
+
+@router.get("/acciones/resumen")
+async def acciones_resumen(buscar: str | None = Query(None, max_length=80), db: AsyncSession = Depends(get_db),
+                           _: User = Depends(require_permission(vip.PERMISO_VER))):
+    """Lo mismo para Valentina (su cuenta de agente, vip_api.py acciones): hasta 10, solo totales y sin montos si un
+    lado tiene menos de 10 clientes."""
+    return await acciones_vip.resumen_para_valentina(db, buscar)
+
+
+@router.get("/acciones/previa")
+async def acciones_previa(request: Request, clave: str = Query(..., min_length=3, max_length=140),
+                          mes: str | None = Query(None, max_length=7), desde: date | None = None,
+                          hasta: date | None = None, db: AsyncSession = Depends(get_db),
+                          usuario: User = Depends(require_permission(vip.PERMISO_VER))):
+    """Antes de registrar: cuántos recibirían y cuántos son de control, y el efecto mínimo que se va a poder ver con
+    esos grupos (con los últimos meses cargados de esa lista), con el aviso si el grupo es chico. Los mismos parámetros
+    que /gestion/grupo, y las fechas de la acción (para saber cuántos meses mide). Sin ids."""
+    filtro = _filtro(request)
+    try:
+        datos = await acciones_vip.previa(db, usuario.id, clave, _mes_pedido(mes), filtro, desde, hasta)
+    except filtro_vip.FiltroInvalido as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except filtro_vip.SinPerfil as exc:
+        raise _sin_perfil(exc) from exc
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    await _anotar_acceso(db, usuario, request, "clientes_vip.accion.previa", clave,
+                         {"filtro": datos["grupo"]["filtro"] or None, "clientes": datos["recibirian"] + datos["control"]})
+    return datos
+
+
+@router.post("/acciones", status_code=201)
+@limiter.limit("30/hour")
+async def registrar_accion(request: Request, body: AccionNueva, db: AsyncSession = Depends(get_db),
+                           usuario: User = Depends(require_permission(vip.PERMISO_VER))):
+    """Registra una acción: qué se hizo, quién y la lista del grupo con su grupo de control, congelada (el servidor
+    la rearma como «Bajar lista»; el navegador nunca manda ids). Si su mes ya está cargado, la mide en el acto."""
+    await _con_tablas(db)
+    filtro = _filtro_del_cuerpo(body.filtro)
+    q = acciones_vip.QueSeHizo(nombre=" ".join(body.nombre.split()), que=body.que.strip(), canal=body.canal,
+                               desde=body.desde, hasta=body.hasta)
+    try:
+        a = await acciones_vip.registrar(db, usuario.id, q, body.clave, _mes_pedido(body.mes), filtro)
+    except acciones_vip.NoSePuede as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except filtro_vip.FiltroInvalido as exc:
+        raise HTTPException(400, str(exc)) from exc
+    except filtro_vip.SinPerfil as exc:
+        raise _sin_perfil(exc) from exc
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+    medida = await acciones_vip.medir_si_se_puede(db, a)
+    # Queda anotado con qué grupo, cuántos y la huella de la lista (sin copiar los números de cliente).
+    await _anotar_acceso(db, usuario, request, "clientes_vip.accion.registrar", str(a.id),
+                         {"grupo": a.grupo_clave, "filtro": a.filtro or None, "clientes": a.recibieron + a.control,
+                          "control": a.control, "huella": a.huella_lista, "medida": medida})
+    return {"id": a.id, "recibieron": a.recibieron, "control": a.control, "huella": a.huella_lista, "medida": medida}
+
+
+async def _accion_de(db: AsyncSession, accion_id: int, usuario: User) -> VipAccion:
+    """La acción, si la puede tocar: quien la registró o quien carga los archivos."""
+    await _con_tablas(db)
+    a = await db.get(VipAccion, accion_id)
+    if a is None:
+        raise HTTPException(404, "Esa acción no existe")
+    if a.creada_por_id != usuario.id and not puede_tener(usuario, vip.PERMISO_CARGAR):
+        raise HTTPException(403, "Solo la puede cambiar quien la registró o quien carga los archivos")
+    if a.anulada_at is not None:
+        raise HTTPException(409, "Esa acción está anulada")
+    return a
+
+
+@router.patch("/acciones/{accion_id}")
+async def corregir_accion(accion_id: int, body: AccionCorregida, request: Request, db: AsyncSession = Depends(get_db),
+                          usuario: User = Depends(require_permission(vip.PERMISO_VER))):
+    """Corregir lo que se hizo (nombre, qué, canal y fechas) mientras no tiene resultado. La lista no cambia. 409 si
+    ya está medida (para corregirla, se anula y se registra de nuevo)."""
+    a = await _accion_de(db, accion_id, usuario)
+    if await db.scalar(select(VipAccionResultado.accion_id).where(VipAccionResultado.accion_id == a.id)) is not None:
+        raise HTTPException(409, "Esa acción ya está medida: para corregirla, anulala y registrala de nuevo")
+    cambios = body.model_dump(exclude_none=True)
+    q = acciones_vip.QueSeHizo(nombre=" ".join(cambios.get("nombre", a.nombre).split()),
+                               que=cambios.get("que", a.que).strip(), canal=cambios.get("canal", a.canal),
+                               desde=cambios.get("desde", a.desde), hasta=cambios.get("hasta", a.hasta))
+    try:
+        acciones_vip.validar(q)
+    except acciones_vip.NoSePuede as exc:
+        raise HTTPException(400, str(exc)) from exc
+    a.nombre, a.que, a.canal, a.desde, a.hasta = q.nombre, q.que, q.canal, q.desde, q.hasta
+    a.editada_por_id, a.editada_at = usuario.id, acciones_vip.ahora()
+    await db.flush()
+    medida = await acciones_vip.medir_si_se_puede(db, a)
+    await _anotar_acceso(db, usuario, request, "clientes_vip.accion.corregir", str(a.id),
+                         {"campos": sorted(cambios), "medida": medida})
+    return {"id": a.id, "medida": medida}
+
+
+@router.post("/acciones/{accion_id}/anular")
+async def anular_accion(accion_id: int, body: Anulacion, request: Request, db: AsyncSession = Depends(get_db),
+                        usuario: User = Depends(require_permission(vip.PERMISO_VER))):
+    """Anular una acción (medida o no), con el motivo: queda en la lista como anulada y no entra en lo que rindieron
+    las acciones."""
+    a = await _accion_de(db, accion_id, usuario)
+    a.anulada_at, a.anulada_por_id, a.motivo_anulacion = acciones_vip.ahora(), usuario.id, body.motivo.strip()
+    await _anotar_acceso(db, usuario, request, "clientes_vip.accion.anular", str(a.id))
+    return {"id": a.id, "estado": "anulada"}
+
+
+@router.get("/acciones/{accion_id}/lista")
+async def lista_de_la_accion(accion_id: int, request: Request, db: AsyncSession = Depends(get_db),
+                             usuario: User = Depends(require_permission(vip.PERMISO_VER))):
+    """La lista de una acción para Salesforce, como la de un grupo: id de cliente, el grupo (el nombre de la acción) y
+    la columna «control» (1: no se le manda). Es la que quedó guardada al registrar. Queda anotado quién la bajó, con su
+    huella."""
+    await _con_tablas(db)
+    fila = (await db.execute(select(VipAccion.nombre, VipAccion.lista, VipAccion.huella_lista, VipAccion.anulada_at)
+                             .where(VipAccion.id == accion_id))).first()
+    if fila is None:
+        raise HTTPException(404, "Esa acción no existe")
+    nombre, blob, huella, anulada = fila
+    if anulada is not None:
+        raise HTTPException(409, "Esa acción está anulada: su lista ya no se baja")
+    ids, marcas = acciones_vip.leer_lista(blob)
+    await _anotar_acceso(db, usuario, request, "clientes_vip.accion.bajar", str(accion_id),
+                         {"clientes": len(ids), "control": sum(marcas), "huella": huella})
+    archivo = acciones_vip.nombre_de_archivo(accion_id, nombre)
+    return StreamingResponse(acciones_vip.csv_de_la_accion(nombre, ids, marcas), media_type="text/csv; charset=utf-8",
+                             headers={"Content-Disposition": f'attachment; filename="{archivo}"',
+                                      "Access-Control-Expose-Headers": "Content-Disposition",
+                                      "Cache-Control": "no-store"})
 
 
 # ---------------------------------------------------------------------------

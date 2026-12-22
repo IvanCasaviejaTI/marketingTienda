@@ -259,6 +259,11 @@ class Settings(BaseSettings):
     # Si la API pasa esto, el trabajo espera a que baje (y la pantalla lo
     # dice). Vacío: 600 MB (API_ALTA_MB en servicio.py; se diseña para 1 GB).
     VIP_RESUMENES_API_ALTA_MB: int | None = None
+    # Clientes VIP, etapa 4 (22/12/2026): las acciones se miden solas después
+    # de cada carga, cuando el trabajo de la etapa 2 arma el perfil y en la
+    # revisión de cada hora (app/services/clientes_vip_acciones.py). Apagado:
+    # se miden solo al registrarlas o editarlas.
+    VIP_ACCIONES_AUTO: bool = True
 
     # Database
     DATABASE_URL: str

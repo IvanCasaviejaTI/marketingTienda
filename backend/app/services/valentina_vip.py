@@ -19,6 +19,9 @@ Lo de «nunca datos de un cliente» de un grupo lo cumplen las herramientas, no 
 filtro general, `buscar_clientes` devuelve cuántos son y no las filas de cada uno (revisión del
 22/12/2026).
 
+Etapa 4 (22/12/2026): contesta «¿cómo rindió la acción X?» con `acciones_y_resultados` (las acciones de
+Fidelidad con su grupo de control y su resultado): solo totales, y sin montos si un lado tiene menos de 10.
+
 El cliente de la API sale de `ia_cliente.cliente_anthropic()`, como el de Don Tino: así el entorno de
 pruebas (scripts/servidor_ia_simulada.py y servidor_de_pruebas.py) lo simula y no sale a la API real
 con la clave de mentira.
@@ -176,6 +179,19 @@ HERRAMIENTAS = [
         ),
         "input_schema": {"type": "object", "properties": {**_DIMENSIONES, "mes": _MES}},
     },
+    {
+        "name": "acciones_y_resultados",
+        "description": (
+            "Las acciones que registró Fidelidad (un mail, un cupón, una llamada… a un grupo, con su grupo de control) "
+            "y cómo rindió cada una: la venta por cliente por mes de los que recibieron contra el control, con su "
+            "rango del 95% (una estimación), si el grupo era chico para ver un efecto, la frecuencia, si siguieron "
+            "comprando y el riesgo; o en qué está la que todavía no se midió. Y lo que rindieron todas juntas. Solo "
+            "totales (nunca un cliente); sin montos si un lado tiene menos de 10. Hasta 10 acciones: con buscar, las "
+            "que tienen eso en el nombre o en el grupo. Para «¿cómo rindió la acción X?»."
+        ),
+        "input_schema": {"type": "object", "properties": {
+            "buscar": {"type": "string", "description": "Parte del nombre de la acción o del grupo"}}},
+    },
 ]
 
 
@@ -194,7 +210,9 @@ def sistema(tablero: dict, notas: list[dict]) -> str:
         "sucursal principal o tipo), usá como_viene_un_grupo: de un grupo contestás con totales y porcentajes, sin "
         "nombrar ni dar el número de ningún cliente ni datos de uno solo; si el grupo es chico (menos de 10), solo "
         "cuántos son. «El quintil más alto» es el 5 (el 20% que más gasta). Sexo y edad todavía no están: los sube "
-        "Fidelidad. Contestá corto, en castellano rioplatense.",
+        "Fidelidad. Si te preguntan cómo rindió una acción («¿cómo rindió la acción X?»), usá acciones_y_resultados y "
+        "contá el resultado de la venta con su rango, que es una estimación y, si el grupo era chico, que solo se "
+        "vería un efecto grande; nunca datos de un cliente. Contestá corto, en castellano rioplatense.",
         agentes.TONO,
         REGLA_DE_SOPORTE,
     ]
@@ -285,6 +303,14 @@ async def _herramienta(db, nombre: str, entrada: dict, anotar: Callable[[str, st
         await anotar("clientes_vip.valentina.grupo", general.clave()[:60] or "todos")
         filtro.clear()
         filtro.update({**pedido, "buscar": "", "orden": pedido["orden"]})
+        return json.dumps(datos, ensure_ascii=False, default=str)
+    if nombre == "acciones_y_resultados":
+        # Etapa 4: solo totales y sin montos con menos de 10 de un lado (lo cumple la herramienta, no solo la consigna).
+        from app.services import clientes_vip_acciones  # noqa: PLC0415
+
+        buscar = " ".join(str(entrada.get("buscar") or "").split())[:80] or None
+        datos = await clientes_vip_acciones.resumen_para_valentina(db, buscar)
+        await anotar("clientes_vip.valentina.acciones", (buscar or "todas")[:60])
         return json.dumps(datos, ensure_ascii=False, default=str)
     if nombre == "mostrar_en_la_lista":
         filtro.clear()

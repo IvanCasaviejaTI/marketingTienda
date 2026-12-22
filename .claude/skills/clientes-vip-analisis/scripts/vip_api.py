@@ -11,6 +11,7 @@ las pone la rutina en variables de entorno; no van en el repo (es público).
     python3 vip_api.py estado                          # último mes cargado, último informe, cargas
     python3 vip_api.py bajar $S/vip                    # todo para analizar (CSV, detalle .gz, números, memoria)
     python3 vip_api.py memoria                         # lo que aprendió (JSON)
+    python3 vip_api.py acciones [--buscar "cupón"]     # las acciones de Fidelidad y cómo rindieron (solo totales)
     python3 vip_api.py anotar --tema "..." --texto "..." --fuente "mail de Ivan del 26/11"
     python3 vip_api.py retirar 12                      # una nota que dejó de valer (queda en el historial)
     python3 vip_api.py publicar --mes 2026-10 --informe informe.md --prediccion prediccion.json
@@ -38,6 +39,7 @@ import json
 import os
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -141,6 +143,7 @@ def bajar(destino: str) -> None:
     (d / "numeros.json").write_text(json.dumps(_pedir("GET", "/clientes-vip/numeros"), ensure_ascii=False, indent=1), encoding="utf-8")
     (d / "tablero.json").write_text(json.dumps(_pedir("GET", "/clientes-vip/tablero"), ensure_ascii=False, indent=1), encoding="utf-8")
     (d / "memoria.json").write_text(json.dumps(_pedir("GET", "/clientes-vip/memoria"), ensure_ascii=False, indent=1), encoding="utf-8")
+    (d / "acciones.json").write_text(json.dumps(acciones(), ensure_ascii=False, indent=1), encoding="utf-8")
     indice = _pedir("GET", "/clientes-vip/detalle")
     (d / "detalle" / "indice.json").write_text(json.dumps(indice, ensure_ascii=False, indent=1), encoding="utf-8")
     for x in indice:
@@ -148,7 +151,20 @@ def bajar(destino: str) -> None:
         (d / "detalle" / nombre).write_bytes(
             _pedir("GET", f"/clientes-vip/detalle/{x['carga_id']}/{x['nombre']}", crudo=True, timeout=600))
     print(f"Listo en {d}: clientes_mes.csv, dimensiones.csv, clientes.csv, numeros.json, tablero.json, "
-          f"memoria.json y {len(indice)} archivos de detalle (ver detalle/indice.json: qué meses trae cada carga).")
+          f"memoria.json, acciones.json y {len(indice)} archivos de detalle (ver detalle/indice.json: qué meses trae "
+          "cada carga).")
+
+
+def acciones(buscar: str | None = None) -> dict:
+    """Las acciones de Fidelidad con su grupo de control y cómo rindió cada una (etapa 4): solo totales, hasta 10, y
+    sin montos si un lado tiene menos de 10 clientes. Si la plataforma todavía no la tiene, lo dice y sigue."""
+    ruta = "/clientes-vip/acciones/resumen"
+    if buscar:
+        ruta += "?" + urllib.parse.urlencode({"buscar": buscar})
+    try:
+        return _pedir("GET", ruta)
+    except SystemExit as e:
+        return {"acciones": [], "nota": f"No se pudieron traer las acciones: {e}"}
 
 
 def publicar(mes: str, informe: str, prediccion: str | None, autor: str) -> dict:
@@ -213,6 +229,7 @@ def main() -> None:
     sub.add_parser("estado")
     b = sub.add_parser("bajar"); b.add_argument("destino")
     sub.add_parser("memoria")
+    ac = sub.add_parser("acciones"); ac.add_argument("--buscar")
     a = sub.add_parser("anotar"); a.add_argument("--tema", required=True); a.add_argument("--texto", required=True)
     a.add_argument("--fuente", default="")
     r = sub.add_parser("retirar"); r.add_argument("id", type=int)
@@ -232,6 +249,8 @@ def main() -> None:
         bajar(args.destino)
     elif args.cmd == "memoria":
         print(json.dumps(_pedir("GET", "/clientes-vip/memoria"), ensure_ascii=False, indent=1))
+    elif args.cmd == "acciones":
+        print(json.dumps(acciones(args.buscar), ensure_ascii=False, indent=1))
     elif args.cmd == "anotar":
         print(json.dumps(_pedir("POST", "/clientes-vip/memoria", {"tema": args.tema, "texto": args.texto,
                                                                    "fuente": args.fuente}), ensure_ascii=False))
