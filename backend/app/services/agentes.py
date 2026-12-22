@@ -192,6 +192,7 @@ TIPOS_DE_SENAL = (
     "descripcion_corregida",  # Cenefas: cambió a mano una descripción que había escrito el agente
     "categoria_corregida",    # Cenefas: cambió un grupo de categorías
     "columna_corregida",      # Cenefas: cambió una columna que el agente había reconocido
+    "mecanica_corregida",     # Cenefas: eligió otra mecánica (familia) que la que sugirió el agente
     "factura_corregida",      # Finanzas: corrigió un campo leído de una factura
     "validacion_corregida",   # RRSS: dio por buena (o por mala) una placa que el agente vio distinto
     "mas_de_esto", "no_me_interesa",  # Mi competencia

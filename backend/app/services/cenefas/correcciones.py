@@ -1,7 +1,8 @@
 """Lo que la gente le corrige a Lucía en el Convertidor, para que aprenda.
 
 Lucía propone (la descripción de un SKU, un grupo de variantes con su cartel,
-qué es una columna que el Convertidor no reconoce) y una persona decide. Cuando
+qué es una columna que el Convertidor no reconoce, la mecánica de un OFERTADET
+nuevo) y una persona decide. Cuando
 lo que se guarda no es lo que ella propuso, eso enseña algo: las rutas lo anotan
 como señal (agentes.senal, tabla agente_senales) recién después de guardar, y
 Lucía lo revisa en su rutina; si vale la pena, lo vuelve una nota de su memoria.
@@ -67,3 +68,21 @@ def columna_corregida(header_norm: str, sugerido: str | None, campo: str | None)
     if (sugerido or None) == (campo or None):
         return None
     return {"columna": header_norm, "antes": sugerido or NINGUNO, "despues": campo or NINGUNO}
+
+
+def mecanica_corregida(
+    ofertadet: str, sugerida: str | None, elegida: str, ejemplos: list[str] | None = None,
+) -> dict | None:
+    """La persona confirmó un OFERTADET con otra mecánica (familia) de la que sugirió Lucía.
+
+    None si no había sugerencia de Lucía o si la aceptó tal cual: lo aceptado ya
+    queda como mecánica aprendida y anotarlo solo haría ruido. «oferta» son hasta
+    tres ejemplos de la columna OFERTA, que es lo que explica la mecánica. Pura."""
+    antes, despues = _texto(sugerida), _texto(elegida)
+    if not antes or not despues or antes == despues:
+        return None
+    detalle = {"ofertadet": _texto(ofertadet), "antes": antes, "despues": despues}
+    oferta = [o for o in (_texto(e) for e in (ejemplos or [])) if o][:3]
+    if oferta:
+        detalle["oferta"] = " | ".join(oferta)
+    return detalle

@@ -779,6 +779,8 @@ export interface SugerenciaMecanica {
   /** combo | mxn | segunda | sin_mecanica */
   familia: string;
   motivo: string;
+  /** Lo que trae la columna OFERTA en esas filas (vuelve con la confirmación). */
+  ejemplos_oferta?: string[];
 }
 
 export interface MecanicaAprendida {
@@ -1368,9 +1370,14 @@ export const convertidorApi = {
   sugerirMecanicaIA: (rows: { ofertaDet: string; oferta: string }[]) =>
     api.post<SugerirMecanicaIAResponse>(
       "/tools/cenefas/convertidor/mecanica/sugerir-ia", { rows }),
-  /** Guarda las confirmaciones. Ese OFERTADET no vuelve a pasar por IA nunca. */
+  /** Guarda las confirmaciones. Ese OFERTADET no vuelve a pasar por IA nunca.
+   * Con `sugerida`: si la persona eligió otra familia, el backend se lo anota a
+   * Lucía para que aprenda (mecanica_corregida). */
   confirmarAliasMecanica: (
-    mecanicas: { ofertadet_norm: string; ofertadet_display: string; familia: string }[]
+    mecanicas: {
+      ofertadet_norm: string; ofertadet_display: string; familia: string;
+      sugerida?: string; ejemplos_oferta?: string[];
+    }[]
   ) =>
     api.post<{ guardados: number }>(
       "/tools/cenefas/convertidor/mecanica/confirmar-alias", { mecanicas }),

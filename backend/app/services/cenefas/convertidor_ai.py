@@ -1306,9 +1306,13 @@ async def sugerir_familia_mecanica(candidatos: list[dict], db, user_id: int) -> 
 
     recorte = candidatos[:_ROWS_MAX_PER_REQUEST]
     errores: list[str] = []
+    # Lo que Lucía aprendió de las mecánicas que le corrigieron (mecanica_corregida, que ella
+    # revisa y vuelve memoria), igual que en las descripciones: va al final, las familias mandan.
+    memoria = await agentes.memoria(db, "cenefas")
+    sistema = f"{_MECANICA_SYSTEM_PROMPT}\n\n{memoria}" if memoria else _MECANICA_SYSTEM_PROMPT
     try:
         content, in_tok, out_tok = await _ask_claude(
-            _MECANICA_SYSTEM_PROMPT, _build_mecanica_prompt(recorte), max_tokens=2000)
+            sistema, _build_mecanica_prompt(recorte), max_tokens=2000)
         await log_ai_usage(db, user_id, "convertidor_mecanica", *_ASK_CLAUDE_META, in_tok, out_tok)
         parsed = json.loads(_strip_json_fence(content)).get("mecanicas", {})
     except Exception as exc:
@@ -1328,6 +1332,8 @@ async def sugerir_familia_mecanica(candidatos: list[dict], db, user_id: int) -> 
             "ofertadet_display": c["ofertadet_display"],
             "familia":           familia,
             "motivo":            str(item.get("motivo") or "")[:300],
+            # Vuelven con la confirmación: si la corrigen, es lo que explica la corrección.
+            "ejemplos_oferta":   list(c.get("ejemplos_oferta") or [])[:6],
         })
     return {"sugerencias": sugerencias, "errores": errores}
 

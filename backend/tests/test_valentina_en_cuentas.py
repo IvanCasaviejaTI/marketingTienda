@@ -333,3 +333,13 @@ def test_el_chat_no_lee_las_cuentas_sin_el_permiso(monkeypatch):
     primero = _ClienteSimulado.pedidos[0]
     assert leidas == [] and "LAS CUENTAS AHORA (las de la pantalla" not in primero["system"]
     assert "listar_cuentas" not in [h["name"] for h in primero["tools"]]
+
+
+def test_el_alias_viejo_del_chat_de_finanzas_ya_no_esta():
+    """Pedido #21 (22/12/2026): «/facturacion/dogti/consultar» era el alias de antes de Valentina.
+    El front publicado usa «/facturacion/chat/consultar» desde el 21/12: el viejo se borró."""
+    from app.api.routes import facturacion
+
+    rutas = {r.path for r in facturacion.router.routes}
+    assert not any(p.endswith("/dogti/consultar") for p in rutas)
+    assert any(p.endswith("/chat/consultar") for p in rutas)
