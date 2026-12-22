@@ -18,6 +18,11 @@
  * IA… repetís dos veces qué se va a hacer en cada tarjeta… ¿por qué está esta tarea en la columna izquierda si está
  * pendiente?»): tres columnas, «Te toca a vos», «En curso» y «A desarrollar», con lo que nos pidieron y el plan
  * juntos; en cada tarjeta, un solo bloque con qué se va a hacer y, abajo, qué sigue solo si es algo concreto.
+ *
+ * Lo que encontró la prueba del 22/12/2026: «Te toca a vos» es solo lo que quien mira tiene que hacer (Ivan decide lo
+ * listo; quien lo pidió aprueba su plan: el de Ana no es de Ivan aunque pueda aprobarlo), lo aprobado que espera su
+ * turno está «A desarrollar» y no «En curso», y nada se dice dos veces: una nota o una parte del plan que cuenta lo
+ * que ya está escrito no va (loQueSuma, yaEstaDicho).
  */
 
 import { fechaCorta } from './archivo'
@@ -41,6 +46,8 @@ export type ParaQueSigue = {
   plan?: string
   respuesta?: string
   puede_responder?: boolean
+  /** Si lo pidió quien mira (el servidor lo dice; un servidor viejo no lo manda: entonces vale puede_responder). */
+  es_tuyo?: boolean
   llego_por_correo?: boolean
   puede_decidir?: boolean
   decision?: Decision | null
@@ -102,6 +109,18 @@ export function separarLoPensaron(plan: string | null | undefined): { plan: stri
     return { plan: [...renglones.slice(0, i), ...renglones.slice(i + 1)].join('\n').trim(), loPensaron: quienes }
   }
   return { plan: texto, loPensaron: null }
+}
+
+/**
+ * Quiénes lo pensaron, solo los nombres: «Sofía (qué necesita), Tomás (técnico y riesgos)» → ['Sofía', 'Tomás']. Lo
+ * que va entre paréntesis (el oficio de cada uno) se repetía igual en todas las tarjetas y ocupaba dos renglones (la
+ * revisión del 22/12/2026). Pura.
+ */
+export function soloLosNombres(loPensaron: string | null | undefined): string[] {
+  let texto = loPensaron ?? ''
+  // Los paréntesis, también los de adentro de otros.
+  for (let antes = ''; antes !== texto;) { antes = texto; texto = texto.replace(/\([^()]*\)/g, '') }
+  return texto.split(/\s*(?:,|;|\s+y\s+|\s+e\s+)\s*/).map(n => n.replace(/[«»"“”*_`.]/g, '').trim()).filter(Boolean)
 }
 
 // ---------------------------------------------------------------------------
@@ -191,23 +210,124 @@ export function partesDelPlan(plan: string | null | undefined): PartesDelPlan {
   }
 }
 
+// ---------------------------------------------------------------------------
+// Lo que ya está dicho (la revisión del 22/12/2026: «Lo que entendimos» repetía el título, «Dónde se va a ver» la
+// línea de la tarjeta y la nota del Escuadrón volvía a contar el plan con un «Paso 6» adelante)
+// ---------------------------------------------------------------------------
+
+/** Las palabras que no dicen nada solas (sin tildes, como las deja normalizar). */
+const VACIAS = new Set(('el la los las lo le les un una unos unas uno de del al a en y e o u ni que con por para se su sus '
+  + 'es son era fue ser esta estan este esto eso ese esa estos estas esos esas cada mas muy ya no si sin como cuando '
+  + 'donde hay sobre entre hasta desde tambien pero porque mismo misma mismos mismas otro otra otros otras todo toda '
+  + 'todos todas nos me te mi tu ha han va van hace hacen dos tres').split(' '))
+
 /**
- * Si una nota (la respuesta del Escuadrón, la nota de la decisión) suma algo: no está vacía ni ya dicha en el plan, el
- * detalle o el título (comparados sin tildes, puntuación ni mayúsculas). Pura.
+ * Las palabras que cuentan de un texto: sin tildes ni mayúsculas, sin las vacías, los números siempre y cortadas a 5
+ * letras (así «acciones» y «acción», o «publica» y «publicada», son la misma). Pura.
+ */
+function palabrasQueCuentan(texto: string | null | undefined): string[] {
+  return normalizar(texto).split(' ')
+    .filter(p => /^\d+$/.test(p) || (p.length >= 3 && !VACIAS.has(p)))
+    .map(p => (/^\d+$/.test(p) || p.length <= 5 ? p : p.slice(0, 5)))
+}
+
+/**
+ * Si un texto ya está dicho en otros: al menos `umbral` de sus palabras (0,75: tres de cada cuatro) ya están. Un texto
+ * sin palabras que cuenten no suma nada: está dicho. Pura.
+ */
+export function yaEstaDicho(texto: string | null | undefined, yaDicho: ReadonlyArray<string | null | undefined>, umbral = 0.75): boolean {
+  const suyas = palabrasQueCuentan(texto)
+  if (!suyas.length) return true
+  const dichas = new Set(yaDicho.flatMap(palabrasQueCuentan))
+  return suyas.filter(p => dichas.has(p)).length / suyas.length >= umbral
+}
+
+/** Una frase de una nota y con qué terminaba («.», «:», «?» o nada). */
+type Frase = { texto: string; fin: string }
+
+/** Una nota en frases: corta después de «. », «? », «! », «… » y «: » (no adentro de un link: «https://»). Pura. */
+function enFrases(nota: string): Frase[] {
+  const frases: Frase[] = []
+  const corte = /([.!?…]+|:)\s+/g
+  let desde = 0
+  for (let m = corte.exec(nota); m; m = corte.exec(nota)) {
+    frases.push({ texto: nota.slice(desde, m.index).trim(), fin: m[1] })
+    desde = m.index + m[0].length
+  }
+  const ultima = nota.slice(desde).trim()
+  const fin = /[.!?…:]+$/.exec(ultima)?.[0] ?? ''
+  if (ultima) frases.push({ texto: ultima.slice(0, ultima.length - fin.length).trim(), fin })
+  // «1. Un filtro»: el número solo no es una frase, va con la que sigue.
+  const juntas: Frase[] = []
+  for (const f of frases) {
+    const anterior = juntas[juntas.length - 1]
+    if (anterior && /^[#(]?\d+[)]?$/.test(anterior.texto)) juntas[juntas.length - 1] = { texto: `${anterior.texto}${anterior.fin} ${f.texto}`, fin: f.fin }
+    else if (f.texto) juntas.push(f)
+  }
+  return juntas
+}
+
+const conMayuscula = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+
+/**
+ * Lo que una nota (la respuesta del Escuadrón, la nota de la decisión) suma a lo que ya dice la tarjeta (el plan, el
+ * detalle, el título): las frases que no están ya dichas (yaEstaDicho, con 0,6). «Paso 6 de la fila: la carga del
+ * sexo y la fecha de nacimiento, tramos, ficha y filtro. Arranca después del registro de acciones.», con un plan que
+ * ya cuenta la carga, queda en «Paso 6 de la fila. Arranca después del registro de acciones.». null si no suma nada.
+ * Pura.
+ */
+export function loQueSuma(nota: string | null | undefined, ...yaDicho: Array<string | null | undefined>): string | null {
+  const frases = enFrases((nota ?? '').trim())
+  const quedan = frases.map(f => (yaEstaDicho(f.texto, yaDicho, 0.6) ? null : f))
+  if (!quedan.some(Boolean)) return null
+  const partes: string[] = []
+  quedan.forEach((f, i) => {
+    if (!f) return
+    // Si lo que seguía a los dos puntos no va, la frase cierra con punto.
+    const fin = f.fin === ':' && !quedan[i + 1] ? '.' : f.fin || '.'
+    const despuesDePunto = partes.length === 0 || /[.!?…]$/.test(partes[partes.length - 1])
+    partes.push(`${despuesDePunto ? conMayuscula(f.texto) : f.texto}${fin}`)
+  })
+  return partes.join(' ')
+}
+
+/**
+ * Si una nota suma algo a lo que ya dice la tarjeta (loQueSuma). Pura.
  */
 export function sumaAlTexto(nota: string | null | undefined, ...yaDicho: Array<string | null | undefined>): boolean {
-  const n = normalizar(nota)
-  if (!n) return false
-  return !yaDicho.some(t => normalizar(t).includes(n))
+  return loQueSuma(nota, ...yaDicho) !== null
 }
 
 /** El estado al principio de una nota, que la tarjeta ya dice («Publicado: ya está…», «En pausa: lo pidió…»). */
 const PREFIJO_DE_ESTADO = /^\s*(?:en pausa|a desarrollar|anotado|aprobado|en curso|para ivan|plan listo|publicado|hecho|descartado)\s*[:.]\s*/i
 
-/** La nota sin el estado del principio, con mayúscula («Publicado: ya está…» → «Ya está…»). Pura. */
+/**
+ * Lo que entre paréntesis habla de Render o de Vercel (el publicador: «(Render y Vercel tardan unos minutos)»): quien
+ * lee la pizarra no sabe qué es (la revisión del 22/12/2026).
+ */
+const JERGA_DEL_PUBLICADOR = /\s*\([^()]*\b(?:render|vercel)\b[^()]*\)/gi
+
+/** La nota sin el estado del principio ni la jerga del publicador, con mayúscula («Publicado: ya está…» → «Ya está…»). Pura. */
 export function sinPrefijoDeEstado(nota: string | null | undefined): string {
-  const sin = (nota ?? '').trim().replace(PREFIJO_DE_ESTADO, '').trim()
-  return sin.charAt(0).toUpperCase() + sin.slice(1)
+  const sin = (nota ?? '').trim().replace(PREFIJO_DE_ESTADO, '').replace(JERGA_DEL_PUBLICADOR, '').trim()
+  return conMayuscula(sin)
+}
+
+/**
+ * Las notas del publicador que solo repiten cómo terminó (NOTA_PUBLICADO, NOTA_YA_PUBLICADO y NOTA_DESCARTADO, en
+ * .github/scripts/publicar_decisiones.py), ya sin el estado del principio: en lo terminado no van, lo dice el estado.
+ */
+const NOTAS_QUE_REPITEN_EL_ESTADO = new Set(['ya esta en la plataforma', 'ya estaba publicado', 'no se publica'])
+
+/**
+ * La nota de algo terminado, si dice algo más que cómo terminó («Publicado: ya está en la plataforma (Render y Vercel
+ * tardan unos minutos).» no: lo dice el estado). Sin el estado del principio ni la jerga del publicador. null si no.
+ * Pura.
+ */
+export function notaDeLoTerminado(nota: string | null | undefined): string | null {
+  const limpia = sinPrefijoDeEstado(nota)
+  if (!normalizar(limpia) || NOTAS_QUE_REPITEN_EL_ESTADO.has(normalizar(limpia))) return null
+  return limpia
 }
 
 // ---------------------------------------------------------------------------
@@ -215,7 +335,7 @@ export function sinPrefijoDeEstado(nota: string | null | undefined): string {
 // ---------------------------------------------------------------------------
 
 type ConDecision = Pick<ParaQueSigue, 'estado' | 'decision' | 'decision_pendiente' | 'puede_decidir' | 'puede_responder'
-  | 'respuesta' | 'titulo'>
+  | 'respuesta' | 'titulo' | 'es_tuyo'>
 
 /** Ivan ya decidió y el publicador todavía no lo hizo («Publicando…»). Pura. */
 function publicando(c: ConDecision): boolean {
@@ -237,6 +357,25 @@ export function estaEnPausa(c: ConDecision): boolean {
 /** El título sin el «(en pausa)» del final: lo dice el estado. Pura. */
 export function tituloSinPausa(titulo: string): string {
   return titulo.replace(TITULO_EN_PAUSA, '').trim() || titulo
+}
+
+/** «lo pidió Emilia», «por pedido de Emilia», «a pedido de Emilia»: quién pidió la pausa. */
+const QUIEN_PAUSO = /(?:[Ll]o pidi[oó]|(?:[Pp]or|[Aa]) pedido de)\s+([A-ZÁÉÍÓÚÑ][a-záéíóúñü]+)/u
+
+/**
+ * Las frases del principio del plan que cuentan que está en pausa («En pausa por pedido de Emilia (21/12).»): con la
+ * tarjeta en pausa lo dice el estado, y quién la pidió va una vez, abajo (la revisión del 22/12/2026: #17 decía tres
+ * veces que estaba en pausa). Devuelve el plan sin esas frases y quién la pidió, si lo dicen. Pura.
+ */
+export function sinLaPausaDelPlan(plan: string): { plan: string; quien: string | null } {
+  let resto = plan.trim()
+  let quien: string | null = null
+  for (let m = /^en pausa\b[^.\n]*(?:\.\s*|\n+|$)/i.exec(resto); m; m = /^en pausa\b[^.\n]*(?:\.\s*|\n+|$)/i.exec(resto)) {
+    quien = quien ?? QUIEN_PAUSO.exec(m[0])?.[1] ?? null
+    resto = resto.slice(m[0].length).trim()
+    if (!m[0]) break
+  }
+  return { plan: resto, quien }
 }
 
 /**
@@ -276,17 +415,30 @@ export function sinArticulo(nombre: string): string {
 }
 
 /**
+ * Lo que el servidor guarda como «pantalla» cuando el pedido no es de una pantalla (PANTALLA_DE_LA_OFICINA y
+ * PANTALLA_DE_TUS_PEDIDOS, en backend/app/services/escuadron.py): no es dónde se va a ver, es desde dónde se pidió.
+ * En la línea confundía (la revisión del 22/12/2026: «Ana · Tus pedidos · 22/12», y Ivan leía que eran los suyos).
+ */
+const NO_SON_PANTALLAS = new Set(['la oficina del escuadron', 'tus pedidos'])
+
+/**
  * Dónde se va a ver, para la línea de la tarjeta: el nombre de la pantalla sin el artículo («Clientes VIP»,
  * «Precios»). `nombreDe` da el nombre de una ruta (la pantalla le pasa el de lib/acceso.ts, requisitoDe); si la ruta
- * no se conoce, va la ruta tal cual («/rrss»). Si no es una ruta (el servidor pone «La oficina del Escuadrón» o «Tus
- * pedidos»), el nombre sin el artículo. Pura.
+ * no se conoce, su primera parte dicha como nombre («/rrss» → «RRSS», «/algo-nuevo» → «Algo nuevo»), nunca la ruta
+ * cruda. Desde dónde se pidió («La oficina del Escuadrón», «Tus pedidos») no es una pantalla: null. Pura.
  */
 export function dondeSeVe(pantalla: string | null | undefined, nombreDe?: (ruta: string) => string | null | undefined): string | null {
   const p = (pantalla ?? '').trim()
-  if (!p) return null
+  if (!p || NO_SON_PANTALLAS.has(normalizar(p))) return null
   if (!p.startsWith('/')) return sinArticulo(p)
-  const nombre = nombreDe?.(p.split(/[?#]/)[0])
-  return nombre ? sinArticulo(nombre) : p
+  const ruta = p.split(/[?#]/)[0]
+  const nombre = nombreDe?.(ruta)
+  if (nombre) return sinArticulo(nombre)
+  const primera = ruta.split('/').find(Boolean)
+  if (!primera) return null
+  const palabras = decodeURIComponent(primera).replace(/[-_]+/g, ' ').trim()
+  // Una sigla corta va en mayúsculas («rrss», «vip»); si no, con mayúscula al principio.
+  return /^[a-z]{2,4}$/i.test(palabras) ? palabras.toUpperCase() : conMayuscula(palabras)
 }
 
 /** Lo que va en la línea de quién y dónde («Emilia · Clientes VIP · 21/12 · lo construye Claude con Ivan»). */
@@ -296,26 +448,43 @@ export type QuienYDonde = {
   /** El nombre de pila de quien lo pidió; null en «Tus pedidos» (lo pidió quien mira) o si el servidor no lo manda. */
   quien: string | null
   donde: string | null
-  /** El día que se pidió. */
+  /**
+   * El día que se pidió. Lo del plan grande no lo lleva: es el día en que se anotó en la pizarra, no cuándo se pidió,
+   * y chocaba con la nota («21/12» arriba y «Quedó olvidado desde el 15/12» abajo).
+   */
   cuando: string
-  /** Quién lo construye, si el plan lo dice (`lo_construye: Claude con Ivan`), sin lo que va entre paréntesis. */
+  /**
+   * Quién lo construye, si el plan lo dice (`lo_construye: Claude con Ivan`), sin lo que va entre paréntesis. Solo
+   * mientras falta construirlo (anotado, plan listo, aprobado o en curso, y no en pausa): después ya no dice nada. Si
+   * quien lo pidió es uno de los que lo construyen, sin su nombre (va adelante): «Ivan · … · lo construye con Claude».
+   */
   loConstruye: string | null
+  /** Si `loConstruye` es «con quién» lo construye quien lo pidió («lo construye con Claude»). */
+  conQuienLoPidio: boolean
 }
 
 /** La línea de quién y dónde de una tarjeta: cada dato una sola vez. Pura. */
-export function quienYDonde(c: Pick<ParaQueSigue, 'lado' | 'quien' | 'pantalla' | 'creado' | 'plan'>, opciones: {
+export function quienYDonde(c: Pick<ParaQueSigue, 'lado' | 'quien' | 'pantalla' | 'creado' | 'plan'> & Partial<ConDecision>, opciones: {
   soloTuyos?: boolean
   ahora?: Date
   nombreDe?: (ruta: string) => string | null | undefined
 } = {}): QuienYDonde {
   const { soloTuyos = false, ahora = new Date(), nombreDe } = opciones
-  const loConstruye = separarLoConstruye(c.plan).loConstruye?.replace(/\s*\([^)]*\)\s*$/, '').trim() || null
+  const quien = soloTuyos ? null : nombreDePila(c.quien) || null
+  const estado = c.estado ? estadoDeLaTarjeta(c as ConDecision) : 'anotado'
+  const falta = ['anotado', 'plan_listo', 'aprobado', 'en_curso'].includes(estado)
+  let loConstruye = falta ? separarLoConstruye(c.plan).loConstruye?.replace(/\s*\([^)]*\)\s*$/, '').trim() || null : null
+  let conQuienLoPidio = false
+  const dePila = quien?.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const con = loConstruye && dePila ? new RegExp(`^(.+?)\\s+con\\s+${dePila}$`, 'i').exec(loConstruye) : null
+  if (con) { loConstruye = con[1]; conQuienLoPidio = true }
   return {
     delPlan: c.lado === 'plan',
-    quien: soloTuyos ? null : nombreDePila(c.quien) || null,
+    quien,
     donde: dondeSeVe(c.pantalla, nombreDe),
-    cuando: diaCorto(c.creado, ahora),
+    cuando: c.lado === 'plan' ? '' : diaCorto(c.creado, ahora),
     loConstruye,
+    conQuienLoPidio,
   }
 }
 
@@ -332,19 +501,39 @@ export function quienYDonde(c: Pick<ParaQueSigue, 'lado' | 'quien' | 'pantalla' 
 export type QueSigueEnLaTarjeta =
   /** Ivan, con el cambio listo: los botones. Arriba, lo que contó el Escuadrón si suma («Listo y probado…»). */
   | { tipo: 'decidir'; notas: string[] }
-  /** Quien lo pidió (o un admin), con el plan listo: «Me parece bien» o «Quiero cambiar algo». */
+  /** Quien lo pidió, con el plan listo: «Me parece bien» o «Quiero cambiar algo». */
   | { tipo: 'aprobar'; porMail: boolean }
-  /** Ivan ya decidió y el publicador lo hace solo, cada 5 minutos. */
+  /**
+   * Ivan ya decidió y el publicador lo hace solo, cada 5 minutos. `decidioVos`: lo ve Ivan (puede cambiar su
+   * decisión); los demás ven solo cuándo se hace, o que tarda.
+   */
   | { tipo: 'publicando'; decision: Decision; demorada: boolean; decidioVos: boolean }
-  /** El plan listo que aprueba otra persona (su nombre de pila, o null si no se sabe). */
-  | { tipo: 'esperaAprobacion'; quien: string | null }
-  /** Lo que quien lo pidió quiere cambiar del plan (en «Tus pedidos», «Pediste cambiar»). */
+  /**
+   * El plan listo que aprueba quien lo pidió (su nombre de pila, o null si no se sabe). `podesResponder`: quien mira es
+   * admin y el servidor lo deja aprobar en su lugar (Ivan, cuando Ana no contesta): los botones quedan a un toque.
+   */
+  | { tipo: 'esperaAprobacion'; quien: string | null; podesResponder: boolean }
+  /** En pausa: quién la pidió (si se sabe) y lo que suma la respuesta del Escuadrón. */
+  | { tipo: 'enPausa'; quien: string | null; nota: string | null }
+  /** Lo que quien lo pidió quiere cambiar del plan (en «Tus pedidos», «Pediste cambiar») y que el plan se rehace. */
   | { tipo: 'pidioCambiar'; que: string; vos: boolean }
   /** La nota concreta del Escuadrón («Paso 4 de la fila: …») y, si hace días que no cambia, desde cuándo. */
   | { tipo: 'nota'; nota: string; desde: string | null }
   | { tipo: 'sinNovedades'; desde: string }
   /** Solo en «Tus pedidos»: el pedido anotado, sin plan todavía. */
   | { tipo: 'armaElPlan' }
+
+/**
+ * El plan de una tarjeta, para comparar: sin el renglón `lo_construye`, sin «Lo pensaron» y, si está en pausa, sin
+ * las frases que lo cuentan (sinLaPausaDelPlan). Pura.
+ */
+function planDeLaTarjeta(c: ParaQueSigue): { plan: string; loPensaron: string | null; quienPauso: string | null; loConstruye: string | null } {
+  const { plan: sinMarca, loConstruye } = separarLoConstruye(c.plan)
+  const { plan, loPensaron } = separarLoPensaron(sinMarca)
+  if (!estaEnPausa(c)) return { plan, loPensaron, quienPauso: null, loConstruye }
+  const sinPausa = sinLaPausaDelPlan(plan)
+  return { plan: sinPausa.plan, loPensaron, quienPauso: sinPausa.quien, loConstruye }
+}
 
 /**
  * Qué sigue con una tarjeta, o null si no hay nada concreto que decir (el estado y la columna ya lo dicen). Pura.
@@ -354,31 +543,37 @@ export function queSigueEnLaTarjeta(c: ParaQueSigue, opciones: { soloTuyos?: boo
   if (c.decision_pendiente && c.decision) {
     return { tipo: 'publicando', decision: c.decision, demorada: decisionDemorada(c, ahora), decidioVos: !!c.puede_decidir }
   }
-  const { plan: sinMarca, loConstruye } = separarLoConstruye(c.plan)
-  const plan = separarLoPensaron(sinMarca).plan
+  const { plan, quienPauso, loConstruye } = planDeLaTarjeta(c)
   const yaDicho = [plan, c.detalle, c.titulo]
-  const queSuma = (nota: string | null | undefined): string | null => {
-    const limpia = sinPrefijoDeEstado(nota)
-    return limpia && sumaAlTexto(limpia, ...yaDicho) ? limpia : null
-  }
+  const queSuma = (nota: string | null | undefined): string | null => loQueSuma(sinPrefijoDeEstado(nota), ...yaDicho)
   const nota = (texto: string | null | undefined, desde: string | null = null): QueSigueEnLaTarjeta | null => {
     const n = queSuma(texto)
     return n ? { tipo: 'nota', nota: n, desde } : null
   }
 
-  // Terminado («Tus pedidos»): la nota de la decisión, sin el estado que ya dice la tarjeta.
-  if (estaTerminada(c)) return nota(c.decision_nota)
+  // Terminado («Tus pedidos»): la nota de la decisión, si dice algo más que cómo terminó.
+  if (estaTerminada(c)) {
+    const n = notaDeLoTerminado(c.decision_nota)
+    return n ? nota(n) : null
+  }
   if (c.estado === 'para_ivan') {
+    // Lo que contó el Escuadrón es para quien decide («Con «A producción» se publica.»): los demás ven el estado.
+    if (!c.puede_decidir) return null
     const notas = [c.respuesta, c.decision_nota].map(queSuma)
       .filter((n, i, todas): n is string => !!n && todas.indexOf(n) === i)
-    if (c.puede_decidir) return { tipo: 'decidir', notas }
-    return notas.length ? { tipo: 'nota', nota: notas.join(' '), desde: null } : null
+    return { tipo: 'decidir', notas }
   }
-  // En pausa lo dice el estado; la respuesta («En pausa: lo pidió Emilia.»), una vez y solo si el plan no lo cuenta.
-  if (estaEnPausa(c)) return /\bpausa\b/.test(normalizar(plan)) ? null : nota(c.respuesta)
+  // En pausa lo dice el estado; abajo, una vez, quién la pidió y lo que sume la respuesta («En pausa: lo pidió Emilia.»).
+  if (estaEnPausa(c)) {
+    const respuesta = sinPrefijoDeEstado(c.respuesta)
+    const quien = quienPauso ?? QUIEN_PAUSO.exec(respuesta)?.[1] ?? null
+    const resto = respuesta.replace(QUIEN_PAUSO, '').replace(/^[\s.,;:]+|[\s,;:]+$/g, '')
+    const n = loQueSuma(resto, ...yaDicho)
+    return quien || n ? { tipo: 'enPausa', quien, nota: n } : null
+  }
   if (c.estado === 'plan_listo') {
-    if (c.puede_responder) return { tipo: 'aprobar', porMail: !!c.llego_por_correo }
-    return { tipo: 'esperaAprobacion', quien: soloTuyos ? null : nombreDePila(c.quien) || null }
+    if (c.puede_responder && c.es_tuyo !== false) return { tipo: 'aprobar', porMail: !!c.llego_por_correo }
+    return { tipo: 'esperaAprobacion', quien: soloTuyos ? null : nombreDePila(c.quien) || null, podesResponder: !!c.puede_responder }
   }
   if (c.estado === 'aprobado' || c.estado === 'en_curso') {
     const desde = sinNovedadesDesde(c.actualizado, ahora)
@@ -387,11 +582,65 @@ export function queSigueEnLaTarjeta(c: ParaQueSigue, opciones: { soloTuyos?: boo
   if (c.estado === 'anotado') {
     const que = (c.respuesta ?? '').trim()
     // Lo que quien lo pidió quiere cambiar del plan (lo de Claude con Ivan no tiene ese circuito: es una nota).
-    if (c.es_pedido_de_cambio && que && !loConstruye) return { tipo: 'pidioCambiar', que, vos: soloTuyos }
+    if (c.es_pedido_de_cambio && que && !loConstruye && plan.trim()) return { tipo: 'pidioCambiar', que, vos: soloTuyos }
     if (que) return nota(que)
     if (soloTuyos && c.es_pedido_de_cambio && !plan.trim()) return { tipo: 'armaElPlan' }
   }
   return null
+}
+
+// ---------------------------------------------------------------------------
+// Qué se va a hacer, una vez (la revisión del 22/12/2026)
+// ---------------------------------------------------------------------------
+
+/** Lo que muestra el cuerpo de una tarjeta, cada cosa una vez. */
+export type ContenidoDeLaTarjeta = {
+  /** Qué se va a hacer: lo principal del plan o, sin plan (o con el plan a cambiar), el detalle del pedido. */
+  principal: string
+  /** Las demás partes del plan que suman algo, en orden («Ver todo»). */
+  resto: SeccionDelPlan[]
+  /** El pedido, cuando hay plan y no lo cuenta («Ver todo»). */
+  loQueSePidio: string
+  /** El plan que quien lo pidió quiere cambiar («Ver todo»): mientras llega el nuevo, lo principal es el pedido. */
+  planAnterior: string
+  /** «Lo que tenés que decidir», arriba de los botones de quien aprueba (sale del resto). */
+  pregunta: string | null
+  /** Quiénes lo pensaron, solo los nombres. */
+  loPensaron: string[]
+}
+
+const LO_QUE_TENES_QUE_DECIDIR = 'lo que tenes que decidir'
+
+/**
+ * El cuerpo de una tarjeta, cada cosa una vez: lo principal del plan (o el detalle) y, para «Ver todo», solo las
+ * partes del plan que no repiten el título, lo principal o la línea de quién y dónde (`enLaLinea`: «Dónde se va a ver:
+ * en Cenefas» no va si la línea dice «Cenefas» y el punto 1 «arriba de la lista»). Lo que hay que decidir para
+ * aprobar va arriba de los botones; con el plan a cambiar, lo principal es el pedido y el plan viejo queda en «Ver
+ * todo». Pura.
+ */
+export function contenidoDeLaTarjeta(c: ParaQueSigue, sigue: QueSigueEnLaTarjeta | null,
+  enLaLinea: ReadonlyArray<string | null | undefined> = []): ContenidoDeLaTarjeta {
+  const { plan, loPensaron } = planDeLaTarjeta(c)
+  const detalle = (c.detalle ?? '').trim()
+  const titulo = estaEnPausa(c) ? tituloSinPausa(c.titulo ?? '') : (c.titulo ?? '')
+  const nombres = soloLosNombres(loPensaron)
+  const partes = partesDelPlan(plan)
+  if (sigue?.tipo === 'pidioCambiar' && detalle) {
+    return { principal: detalle, resto: [], loQueSePidio: '', planAnterior: sinNegritas(plan).trim(), pregunta: null, loPensaron: [] }
+  }
+  const principal = partes.principal || detalle
+  const yaDicho = [titulo, principal, ...enLaLinea]
+  let pregunta: string | null = null
+  const resto = partes.resto.filter(s => {
+    if (!s.texto) return false
+    if (sigue?.tipo === 'aprobar' && pregunta === null && s.titulo && normalizar(s.titulo).startsWith(LO_QUE_TENES_QUE_DECIDIR)) {
+      pregunta = s.texto
+      return false
+    }
+    return !yaEstaDicho(s.texto, yaDicho)
+  })
+  const loQueSePidio = partes.principal && !partes.entendimos && !yaEstaDicho(detalle, [titulo, principal]) ? detalle : ''
+  return { principal, resto, loQueSePidio, planAnterior: '', pregunta, loPensaron: nombres }
 }
 
 /**
@@ -457,17 +706,20 @@ export function sinRenglonesEnBlanco(texto: string): string {
 // ---------------------------------------------------------------------------
 
 /** Las columnas, en el orden en que se ven: lo que le toca a quien mira, lo que se está haciendo y lo que falta (lo
- * anotado, lo que está en pausa y los planes que aprueba otra persona). */
+ * aprobado que espera su turno, los planes que aprueba otra persona, lo anotado y lo que está en pausa). */
 export type ParteDeLaPizarra = 'teToca' | 'enCurso' | 'aDesarrollar'
 export const PARTES: readonly ParteDeLaPizarra[] = ['teToca', 'enCurso', 'aDesarrollar']
 
 /**
- * Si le toca hacer algo a quien mira: decidir (Ivan, con el cambio listo) o aprobar el plan (quien lo pidió, o un
- * admin). El servidor dice quién puede (puede_decidir, puede_responder). Pura.
+ * Si le toca hacer algo a quien mira: decidir (Ivan, con el cambio listo) o aprobar su plan (quien lo pidió). El
+ * servidor dice quién puede (puede_decidir, puede_responder) y si lo pidió quien mira (es_tuyo): un admin también
+ * puede aprobar el plan de otro, pero el circuito es plan → OK de quien lo pidió → construir → Ivan decide, así que
+ * el de Ana no es de Ivan (la revisión del 22/12/2026: «Te toca a vos» de Ivan traía los planes de Ana y de Emilia).
+ * Un servidor que no manda es_tuyo: vale puede_responder. Pura.
  */
 export function leTocaAQuienMira(c: ConDecision): boolean {
   if (publicando(c)) return false
-  return (c.estado === 'para_ivan' && !!c.puede_decidir) || (c.estado === 'plan_listo' && !!c.puede_responder)
+  return (c.estado === 'para_ivan' && !!c.puede_decidir) || (c.estado === 'plan_listo' && !!c.puede_responder && c.es_tuyo !== false)
 }
 
 /**
@@ -479,32 +731,28 @@ export function estaTerminada(c: ConDecision): boolean {
 }
 
 /**
- * En qué columna va. «Te toca a vos»: listo para que Ivan decida, y el plan listo que le toca aprobar a quien mira.
- * «En curso»: aprobado, construyéndose o publicándose (Ivan ya decidió: no le toca). «A desarrollar»: anotado, en
- * pausa (Ivan, 22/12/2026: «¿por qué está esta tarea en la columna izquierda si está pendiente?») o con el plan listo
- * esperando que lo apruebe otra persona. null si terminó (va a la biblioteca). Un estado nuevo va a «A desarrollar»,
- * para que no se pierda. Pura.
+ * En qué columna va. «Te toca a vos»: solo lo que tiene que hacer quien mira (leTocaAQuienMira). «En curso»: lo que
+ * se está construyendo, lo listo que espera la decisión de Ivan (visto por otro: no le toca) y lo que se está
+ * publicando (Ivan ya decidió). «A desarrollar»: lo aprobado que espera su turno (la revisión del 22/12/2026: «Paso 4
+ * de la fila» no se está haciendo), el plan listo que aprueba otra persona, lo anotado y lo que está en pausa (Ivan,
+ * 22/12/2026: «¿por qué está esta tarea en la columna izquierda si está pendiente?»). null si terminó (va a la
+ * biblioteca). Un estado nuevo va a «A desarrollar», para que no se pierda. Pura.
  */
 export function parteDe(c: ConDecision): ParteDeLaPizarra | null {
   if (estaTerminada(c)) return null
+  if (leTocaAQuienMira(c)) return 'teToca'
   if (publicando(c)) return 'enCurso'
   if (estaEnPausa(c)) return 'aDesarrollar'
-  switch (c.estado) {
-    case 'para_ivan': return 'teToca'
-    case 'plan_listo': return c.puede_responder ? 'teToca' : 'aDesarrollar'
-    case 'aprobado':
-    case 'en_curso': return 'enCurso'
-    default: return 'aDesarrollar'
-  }
+  return c.estado === 'en_curso' || c.estado === 'para_ivan' ? 'enCurso' : 'aDesarrollar'
 }
 
-/** El orden adentro de cada columna: lo que le toca a quien mira primero; lo que se publica, lo que está en curso y lo
- * aprobado; el plan listo, lo anotado y, al final, lo que está en pausa. */
+/** El orden adentro de cada columna. «En curso»: lo que se publica, lo que espera a Ivan y lo que se construye. «A
+ * desarrollar»: lo aprobado (es lo que sigue), el plan listo de otra persona, lo anotado y, al final, la pausa. */
 function rangoEnLaParte(c: ConDecision, parte: ParteDeLaPizarra): number {
-  if (parte === 'teToca') return leTocaAQuienMira(c) ? 0 : 1
-  if (parte === 'enCurso') return publicando(c) ? 0 : c.estado === 'en_curso' ? 1 : 2
-  if (estaEnPausa(c)) return 2
-  return c.estado === 'plan_listo' ? 0 : 1
+  if (parte === 'teToca') return 0
+  if (parte === 'enCurso') return publicando(c) ? 0 : c.estado === 'para_ivan' ? 1 : 2
+  if (estaEnPausa(c)) return 3
+  return c.estado === 'aprobado' ? 0 : c.estado === 'plan_listo' ? 1 : 2
 }
 
 type EnUnaColumna = ConDecision & { lado?: string }
@@ -529,6 +777,17 @@ export function enColumnas<T extends EnUnaColumna>(pedido: readonly T[] | null |
 /** Una sola lista en sus partes, sin las vacías («Tus pedidos»): el mismo reparto y orden que las columnas. Pura. */
 export function enPartes<T extends EnUnaColumna>(cosas: readonly T[] | null | undefined): { parte: ParteDeLaPizarra; cosas: T[] }[] {
   return enColumnas(cosas, []).filter(g => g.cosas.length > 0)
+}
+
+/**
+ * La columna que se ve primero en el celular, donde va una por vez (la revisión del 22/12/2026: una abajo de la otra,
+ * «A desarrollar» quedaba a cinco pantallas): la del pedido del aviso, si está; si no, la primera que tiene algo; si
+ * no hay nada, «Te toca a vos». Pura.
+ */
+export function columnaInicial(columnas: ReadonlyArray<{ parte: ParteDeLaPizarra; cosas: ReadonlyArray<{ id: number; lado?: string }> }>,
+  pedido?: number | null): ParteDeLaPizarra {
+  const delAviso = pedido ? columnas.find(g => g.cosas.some(c => c.id === pedido && c.lado !== 'plan')) : undefined
+  return delAviso?.parte ?? columnas.find(g => g.cosas.length > 0)?.parte ?? 'teToca'
 }
 
 export type ComoTermino = 'publicado' | 'hecho' | 'descartado'

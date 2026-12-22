@@ -1,9 +1,10 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { ArrowLeft, ExternalLink, GitCommitHorizontal, GitPullRequest, Library, Mail, Search, X } from 'lucide-react'
+import { ArrowLeft, ExternalLink, GitCommitHorizontal, GitPullRequest, Mail, Search, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import PedidosTerminados from '@/components/escuadron/PedidosTerminados'
 import RetratoPixel from '@/components/escuadron/RetratoPixel'
@@ -236,18 +237,20 @@ export default function ArchivoDelEscuadron({ onCerrar, terminados: enTerminados
 
   const quedan = faltan(pagina?.total ?? 0, items.length)
 
-  return (
-    <div className="fixed inset-0 z-[40] flex items-end justify-center bg-slate-900/40 animate-fade-in md:items-center md:p-6" onMouseDown={e => { if (e.target === e.currentTarget) onCerrar() }}>
+  // Directo en el body y sobre el menú (z-50), como la pizarra: ahora que es ancha, adentro de la página el menú le
+  // tapaba el costado izquierdo.
+  return createPortal(
+    <div className="fixed inset-0 z-[60] flex items-end justify-center bg-slate-900/40 animate-fade-in md:items-center md:p-6" onMouseDown={e => { if (e.target === e.currentTarget) onCerrar() }}>
+      {/* Del tamaño de la pizarra, que la abre desde su pie (la revisión del 22/12/2026: de la pizarra casi de pantalla
+          entera se pasaba a un diálogo de 600 px). El tope va en el estilo: la hoja de estilos pasa los px a rem. */}
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby="titulo-del-archivo"
-        className="flex h-[92vh] w-full flex-col overflow-hidden rounded-t-2xl border border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-2xl dark:border-slate-700 dark:bg-slate-900 md:h-[min(46rem,calc(100vh-3rem))] md:max-w-3xl md:rounded-2xl md:pb-0"
+        style={{ maxWidth: 1100 }}
+        className="flex h-[92vh] w-full flex-col overflow-hidden rounded-t-lg border border-slate-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-xl dark:border-slate-700 dark:bg-slate-900 md:h-[90vh] md:w-[calc(100vw-48px)] md:rounded-lg md:pb-0"
       >
         <div className="flex shrink-0 items-center gap-3 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
-            <Library size={20} aria-hidden />
-          </span>
           <div className="min-w-0 flex-1">
             <h2 id="titulo-del-archivo" className="text-base font-semibold text-slate-900 dark:text-slate-100">
               {t('escuadron.archivoTitulo', 'El archivo del Escuadrón')}
@@ -348,7 +351,7 @@ export default function ArchivoDelEscuadron({ onCerrar, terminados: enTerminados
             </div>
 
             {enLosTerminados ? (
-              <div ref={cuerpoRef} className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+              <div ref={cuerpoRef} className="min-h-0 flex-1 overflow-y-auto bg-slate-50 px-4 py-4 dark:bg-slate-950">
                 <PedidosTerminados q={q} resaltar={resaltar} onTotal={setTotalTerminados} />
               </div>
             ) : (
@@ -387,6 +390,7 @@ export default function ArchivoDelEscuadron({ onCerrar, terminados: enTerminados
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
