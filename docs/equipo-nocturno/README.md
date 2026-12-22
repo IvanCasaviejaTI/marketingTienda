@@ -168,8 +168,9 @@ minutos como mucho): mientras el latido tenga menos de 70 minutos y no haya
    a Lucía con el detalle. Máximo 3 vueltas. Si no queda verde, no se sube
    código: noche sin cambios (8b) contando qué se intentó y qué falló. Al
    final anota en el panel «Salud de la plataforma» cada función del área que
-   probaron él y Martina (`salud.py anotar --entorno copia`, con la cuenta de
-   agente), ande o no.
+   probaron él y Martina, ande o no, todo junto en una sola entrada
+   (`salud.py anotar --archivo noche.json --entorno copia`, con la cuenta de
+   agente, que anota solo en la copia).
 8. **Informe y subida** (10 min).
    - **El cerebro común:** anotá en `cuaderno/CEREBRO.md` qué hizo cada uno
      esa noche y por qué, con sus palabras (lo que devolvió cada agente):
@@ -354,18 +355,22 @@ romperla de todas las maneras, probar cada rincón de la aplicación y tener la 
 El manual es el skill `prueba-de-punta-a-punta`.
 
 - **El mapa de pruebas** (`backend/app/data/mapa_de_pruebas.json`, y [MAPA_DE_PRUEBAS.md](MAPA_DE_PRUEBAS.md), que se
-  genera): cada pantalla y cada función, con quién la usa, el camino feliz, los casos borde, cómo romperla, si usa
-  IA, qué crea y cómo se limpia, qué tan crítica es y dónde se puede probar. Una pantalla o una ruta nueva sin su
-  entrada pone el CI en rojo (`backend/tests/test_mapa_de_pruebas.py`).
+  genera): cada pantalla, cada función y cada trabajo de fondo del servidor, con quién la usa, el camino feliz, los
+  casos borde, cómo romperla, si usa IA, qué crea y cómo se limpia, qué tan crítica es y dónde se puede probar. Una
+  pantalla, una ruta o un trabajo de fondo nuevo sin su entrada pone el CI en rojo
+  (`backend/tests/test_mapa_de_pruebas.py`).
 - **La prueba de la mañana:** una rutina aparte («Escuadrón Lechuza: prueba de punta a punta», de lunes a viernes a
   las 6:40 de Montevideo) entra a **producción** con la cuenta de pruebas del Escuadrón y recorre los caminos
-  críticos como una persona, con la IA de verdad (`humo.py`): una Validación de RRSS con planilla por la pantalla y
-  otra con mailing, una cenefa chica, el Convertidor, Buscar precios, una lista, cada pantalla (las críticas también
-  en el celular), lo que corre de fondo y la IA del día. Mide cada cosa, saca captura de lo que falla, limpia lo que
-  crea y gasta entre US$ 0,25 y 0,40 por día.
+  críticos como una persona, con la IA de verdad (`humo.py`, en seis fases de menos de 8 minutos): una Validación de
+  RRSS con planilla por la pantalla y otra con mailing, una cenefa chica, el Convertidor, Buscar precios, «Solo este
+  producto» y «Comparar con Tienda», una lista, cada pantalla (las críticas también en el celular), lo que corre de
+  fondo y la IA del día. Mide cada cosa, saca captura de lo que falla, limpia lo que crea (aunque se corte) y gasta
+  entre US$ 0,25 y 0,45 por día.
 - **El panel «Salud de la plataforma»**, arriba de todo en la oficina (`/escuadron#salud`): cuántas funciones andan, no
-  andan y no se pudieron probar (con ícono y texto), lo que no anda con su detalle y su captura, lo que encontró el
-  Escuadrón en la copia y cada área con «probado hace X». Si la prueba de la mañana no corrió, lo dice.
+  andan, no se pudieron probar, hay que volver a probar y nunca se probaron (con ícono y texto), lo que no anda con su
+  detalle y su captura, lo que encontró el Escuadrón en la copia y cada área con «probado hace X» (lo que solo se
+  prueba de noche, en la copia, cuenta). Si la prueba de la mañana no corrió, lo dice, y «todo anda» solo aparece si
+  en las últimas 24 horas se probó algo en producción.
 - **Si algo crítico no anda:** a la pizarra como arreglo del día (lo construye la rutina de los pedidos de día;
   publicar lo sigue decidiendo Ivan) y un mail corto a Ivan, solo cuando empieza a fallar o vuelve a andar.
 - **De noche**, en la copia, Ramiro (como tester) y Martina (como usuaria) rompen un área distinta del mapa cada día,

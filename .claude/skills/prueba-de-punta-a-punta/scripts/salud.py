@@ -7,12 +7,18 @@ probar y dejar en la pizarra lo que no anda (skill prueba-de-punta-a-punta).
     python salud.py proximas [--area rrss] [--n 15]     # las que hace más días que no se prueban (las críticas primero)
     python salud.py anotar --clave tablero.mover --estado no_anda --error "…" [--detalle …] [--captura x.jpg] \\
         [--origen exploratoria] [--entorno copia] [--quien ramiro] [--ms 1200]
+    python salud.py anotar --archivo noche.json [--quien ramiro]   # varias de una vez: entra una sola vez
     python salud.py falla --clave rrss.validar-planilla --error "…"    # «No anda: …» en la pizarra (arreglo del día)
     python salud.py volvio --fila 123                   # la fila de la pizarra de esa falla pasa a «hecho»
 
-Entra con la cuenta de agente de las rutinas (VIP_API, VIP_EMAIL y VIP_CLAVE), que tiene escuadron.contar. Con
---cuenta pruebas usa la de pruebas (ESCUADRON_PRUEBAS_EMAIL y ESCUADRON_PRUEBAS_CLAVE): ve y anota, pero no escribe en
-la pizarra. Las capturas de producción nunca van al cuaderno ni al repo: van con --captura al Storage privado.
+Entra con la cuenta de agente de las rutinas (VIP_API, VIP_EMAIL y VIP_CLAVE), que tiene escuadron.contar y anota
+solo lo que se probó en la copia. Lo de producción (--entorno produccion) lo anota la cuenta de pruebas
+(ESCUADRON_PRUEBAS_EMAIL y ESCUADRON_PRUEBAS_CLAVE): el servidor no deja que otra lo haga, y salud.py la elige sola.
+Las capturas de producción nunca van al cuaderno ni al repo: van con --captura al Storage privado.
+
+El archivo de --archivo es una lista JSON: [{"clave": "tablero.mover", "estado": "no_anda", "error": "…", "detalle":
+"…", "captura": "x.jpg", "ms": 1200}, …]. Se anota todo en una corrida, entrando una sola vez (el login tiene un tope
+de 10 por minuto y la cuenta se bloquea al quinto error).
 """
 from __future__ import annotations
 
@@ -29,6 +35,9 @@ sys.path.insert(0, str(AQUI))
 
 import registro as R  # noqa: E402
 from plataforma import Plataforma, tapar  # noqa: E402
+
+# Los orígenes que se anotan a mano o de noche: «humo» es solo la prueba de la mañana (humo.py).
+ORIGENES_A_MANO = ("exploratoria", "noche", "manual")
 
 MAPA = AQUI.parents[3] / "backend" / "app" / "data" / "mapa_de_pruebas.json"
 # Uruguay no tiene horario de verano desde 2015 (y así no hace falta tzdata en una PC con Windows).
@@ -74,7 +83,7 @@ def cmd_ver(a) -> int:
     pl = _cuenta(a.cuenta)
     r = pl.get("/escuadron/salud")
     if not r.ok:
-        raise SystemExit(f"/escuadron/salud contestó {r.status}")
+        raise SystemExit(f"/escuadron/salud: {r.que_paso()}")
     d = r.datos
     s = d["resumen"]
     print(f"🟢 {s['anda']} andan · 🔴 {s['no_anda']} no andan · ⚪ {s['no_se_pudo']} no se pudieron probar · "
@@ -118,26 +127,66 @@ def cmd_proximas(a) -> int:
     return 0
 
 
+def resultados_a_anotar(filas: list[dict], claves_del_mapa: set[str], ahora: dt.datetime) -> list[dict]:
+    """Lo que se va a anotar, controlado: cada clave en el mapa, una sola vez, con un estado válido. Las capturas se
+    leen aparte. Pura."""
+    vistas, out = set(), []
+    for f in filas:
+        clave = str(f.get("clave") or "").strip()
+        if clave not in claves_del_mapa:
+            raise SystemExit(f"{clave or '(sin clave)'} no está en el mapa de pruebas")
+        if clave in vistas:
+            raise SystemExit(f"{clave} está dos veces: va una sola por corrida")
+        if f.get("estado") not in ("anda", "no_anda", "no_se_pudo"):
+            raise SystemExit(f"{clave}: el estado es anda, no_anda o no_se_pudo")
+        vistas.add(clave)
+        r = {"clave": clave, "estado": f["estado"], "probado_at": ahora.isoformat()}
+        for campo in ("error", "detalle", "url", "ms"):
+            if f.get(campo) not in (None, ""):
+                r[campo] = f[campo]
+        if f.get("captura"):
+            r["captura"] = f["captura"]
+        out.append(r)
+    return out
+
+
 def cmd_anotar(a) -> int:
     claves = {f["clave"] for f in mapa()["funciones"]}
-    if a.clave not in claves:
-        raise SystemExit(f"{a.clave} no está en el mapa de pruebas")
-    pl = _cuenta(a.cuenta)
     ahora = dt.datetime.now(dt.timezone.utc)
-    resultado = {"clave": a.clave, "estado": a.estado, "probado_at": ahora.isoformat()}
-    for campo in ("error", "detalle", "url"):
-        if getattr(a, campo):
-            resultado[campo] = getattr(a, campo)
-    if a.ms is not None:
-        resultado["ms"] = a.ms
-    if a.captura:
-        resultado["evidencia"] = base64.b64encode(Path(a.captura).read_bytes()).decode()
+    if a.archivo:
+        filas = json.loads(Path(a.archivo).read_text(encoding="utf-8"))
+    elif a.clave and a.estado:
+        filas = [{"clave": a.clave, "estado": a.estado, "error": a.error, "detalle": a.detalle, "url": a.url,
+                  "ms": a.ms, "captura": a.captura}]
+    else:
+        raise SystemExit("Falta --clave y --estado, o --archivo")
+    resultados = resultados_a_anotar(filas, claves, ahora)
+    # Lo de producción lo anota la cuenta de pruebas (el servidor no deja que la de agente lo haga).
+    pl = _cuenta("pruebas" if a.entorno == "produccion" else a.cuenta)
+    for r in resultados:
+        captura = r.pop("captura", None)
+        if captura:
+            r["evidencia"] = base64.b64encode(Path(captura).read_bytes()).decode()
     corrida = {"id": a.corrida or f"{a.origen}-{a.entorno}-{ahora:%Y-%m-%dT%H%M%SZ}"[:64], "origen": a.origen,
-               "entorno": a.entorno, "empezo_at": ahora.isoformat(), "termino_at": ahora.isoformat(), "quien": a.quien}
-    r = pl.post("/escuadron/salud/resultados", json_={"corrida": corrida, "resultados": [resultado]})
-    if not r.ok:
-        raise SystemExit(f"No se anotó ({r.status}): {tapar(r.detalle(), pl.secretos())[:300]}")
-    print(json.dumps({k: r.datos.get(k) for k in ("nuevas_fallas", "siguen", "volvieron")}, ensure_ascii=False))
+               "entorno": a.entorno, "empezo_at": ahora.isoformat(), "quien": a.quien}
+    junto = {"nuevas_fallas": [], "siguen": [], "volvieron": []}
+    # De a 10 capturas por pedido, como pide el servidor; la última cierra la corrida.
+    tandas, actual = [], []
+    for r in resultados:
+        if actual and ("evidencia" in r and sum("evidencia" in x for x in actual) >= 10 or len(actual) >= 400):
+            tandas.append(actual)
+            actual = []
+        actual.append(r)
+    tandas.append(actual)
+    for n, tanda in enumerate(tandas):
+        if n == len(tandas) - 1:
+            corrida["termino_at"] = dt.datetime.now(dt.timezone.utc).isoformat()
+        r = pl.post("/escuadron/salud/resultados", json_={"corrida": corrida, "resultados": tanda})
+        if not r.ok:
+            raise SystemExit(f"No se anotó: {tapar(r.que_paso(), pl.secretos())[:300]}")
+        for k in junto:
+            junto[k] += (r.datos or {}).get(k) or []
+    print(json.dumps({"anotadas": len(resultados), **junto}, ensure_ascii=False))
     return 0
 
 
@@ -178,14 +227,15 @@ def main() -> int:
     p.add_argument("--area")
     p.add_argument("--n", type=int, default=15)
     n = sub.add_parser("anotar")
-    n.add_argument("--clave", required=True)
-    n.add_argument("--estado", required=True, choices=("anda", "no_anda", "no_se_pudo"))
+    n.add_argument("--clave")
+    n.add_argument("--estado", choices=("anda", "no_anda", "no_se_pudo"))
+    n.add_argument("--archivo", help="una lista JSON de resultados (varias funciones, un solo login)")
     n.add_argument("--error")
     n.add_argument("--detalle")
     n.add_argument("--url")
     n.add_argument("--ms", type=int)
     n.add_argument("--captura")
-    n.add_argument("--origen", default="exploratoria", choices=("humo", "exploratoria", "noche", "manual"))
+    n.add_argument("--origen", default="exploratoria", choices=ORIGENES_A_MANO)
     n.add_argument("--entorno", default="copia", choices=("produccion", "copia"))
     n.add_argument("--quien", default="ramiro")
     n.add_argument("--corrida")

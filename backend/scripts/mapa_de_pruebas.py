@@ -10,8 +10,8 @@ es la fuente única; el Markdown se genera.
     python scripts/mapa_de_pruebas.py --md          # escribe docs/equipo-nocturno/MAPA_DE_PRUEBAS.md
     python scripts/mapa_de_pruebas.py --verificar   # qué pantalla o ruta de la API falta en el mapa (importa la app)
 
-Lo controla backend/tests/test_mapa_de_pruebas.py: si mañana sale una pantalla o una ruta nueva sin su entrada, el
-CI se pone en rojo. Solo biblioteca estándar (salvo --verificar, que importa la app).
+Lo controla backend/tests/test_mapa_de_pruebas.py: si mañana sale una pantalla, una ruta o un trabajo de fondo nuevo
+sin su entrada, el CI se pone en rojo. Solo biblioteca estándar (salvo --verificar, que importa la app).
 """
 from __future__ import annotations
 
@@ -34,10 +34,29 @@ CAMPOS = ("clave", "area", "tipo", "pantalla", "ruta", "api", "quien", "permiso"
           "casos_borde", "como_romperla", "usa_ia", "critica", "datos", "donde", "humo", "umbral_ms", "ia_rotacion")
 CLAVE = re.compile(r"^[a-z0-9-]+\.[a-z0-9-]+$")
 METODO_Y_RUTA = re.compile(r"^(GET|POST|PUT|PATCH|DELETE) (/\S*)$")
+TRABAJO = re.compile(r"^run_\w+$")
+MAIN = BACKEND / "app" / "main.py"
 
 # Rutas de la API que a propósito no van en el mapa, cada una con su motivo. Hoy no hay ninguna: si hace falta una,
 # va acá con el porqué (y el test lo controla).
 RUTAS_SIN_ENTRADA: dict[str, str] = {}
+
+# Rutas de ramas que estaban abiertas cuando entró el mapa (22/12/2026): así, si entran después, su CI no se pone en
+# rojo por algo que no sabían. Cuentan como cubiertas (existan o no). Cuando una entra, la noche de su área le escribe
+# su entrada en el mapa y la saca de acá (el test no lo puede exigir sin poner en rojo a esa misma rama).
+RUTAS_POR_LLEGAR: dict[str, str] = {
+    **{f"{m} /api/v1/escuadron/{r}": "feat/escuadron-proactivo (#252): el uso de cada agente"
+       for m, r in (("GET", "uso"), ("GET", "uso/contactos"))},
+    **{f"{m} /api/v1/escuadron/proyectos{r}": "feat/cronograma-de-proyectos: el cronograma de la oficina"
+       for m, r in (("GET", ""), ("POST", ""), ("PATCH", "/{}"), ("POST", "/{}/etapas"), ("GET", "/etapas/{}"),
+                    ("PATCH", "/etapas/{}"), ("PUT", "/etapas/{}/tarjetas"), ("POST", "/cargar"))},
+    **{f"{m} /api/v1/clientes-vip/{r}": "feat/vip-etapa6: Clientes VIP, etapa 6"
+       for m, r in (("GET", "etapa6/estado"), ("GET", "etapa6/resumen"), ("GET", "otras-cargas"), ("POST", "otras-cargas"),
+                    ("POST", "otras-cargas/{}/filas"), ("POST", "otras-cargas/{}/terminar"), ("GET", "tienda/peso"),
+                    ("GET", "tienda/seleccion"), ("GET", "tienda/seleccion/lista"), ("PUT", "tienda/regla"),
+                    ("GET", "loyalty/resumen"), ("GET", "marca-propia/estado"), ("GET", "salesforce/estado"),
+                    ("POST", "salesforce/sincronizar"), ("GET", "gestion/grupo/composicion"))},
+}
 
 
 def cargar(ruta: pathlib.Path = MAPA) -> dict:
@@ -64,6 +83,22 @@ def rutas_de_la_app(app) -> list[str]:
                 for metodo in sorted(set(r.methods) - {"HEAD", "OPTIONS"}):
                     yield f"{metodo} {prefijo}{r.path}"
     return sorted(set(recorrer(app.routes)))
+
+
+def trabajos_de_fondo(main: pathlib.Path = MAIN) -> list[str]:
+    """Los trabajos de fondo que arranca el servidor (cada `asyncio.create_task(run_…(…))` de app/main.py): la
+    curaduría de Lucía, el archivado de tarjetas, las purgas, mantener despierto… No tienen pantalla ni ruta, así que
+    sin esto no se verían si dejan de correr."""
+    return sorted(set(re.findall(r"create_task\(\s*(run_\w+)\(", main.read_text(encoding="utf-8"))))
+
+
+def trabajos_sin_entrada(mapa: dict, trabajos: list[str]) -> list[str]:
+    """Los trabajos de fondo sin una entrada que los nombre (en `trabajos`), y los que el mapa nombra y ya no
+    arrancan. Pura."""
+    nombrados = {t for f in mapa["funciones"] for t in f.get("trabajos") or []}
+    malos = [f"{t}: ningún trabajo de fondo del mapa lo nombra" for t in trabajos if t not in nombrados]
+    malos += [f"{t}: el mapa lo nombra y app/main.py no lo arranca" for t in sorted(nombrados - set(trabajos))]
+    return malos
 
 
 def pantallas_del_front(raiz: pathlib.Path = RAIZ) -> list[str]:
@@ -111,6 +146,13 @@ def problemas(mapa: dict) -> list[str]:
             malos.append(f"{clave}: usa_ia tiene que ser true o false")
         if not f["como_romperla"]:
             malos.append(f"{clave}: falta cómo intentar romperla")
+        if not f["casos_borde"] or not all(str(x).strip() for x in f["casos_borde"]):
+            malos.append(f"{clave}: faltan los casos borde")
+        for t in f.get("trabajos") or []:
+            if not TRABAJO.match(str(t)):
+                malos.append(f"{clave}: trabajo de fondo mal escrito: {t!r}")
+        if f.get("trabajos") and f["tipo"] != "fondo":
+            malos.append(f"{clave}: solo una entrada de tipo fondo nombra trabajos")
         if not isinstance(f["datos"], dict) or not {"crea", "limpieza"} <= set(f["datos"]):
             malos.append(f"{clave}: datos tiene que traer crea y limpieza")
         for a in f["api"]:
@@ -145,7 +187,7 @@ def rutas_sin_entrada(mapa: dict, rutas: list[str]) -> list[str]:
     existen. Pura."""
     cubiertas = {normalizar(a) for f in mapa["funciones"] for a in f["api"]}
     existen = {normalizar(r) for r in rutas}
-    sin_motivo = {normalizar(r) for r in RUTAS_SIN_ENTRADA}
+    sin_motivo = {normalizar(r) for r in RUTAS_SIN_ENTRADA} | {normalizar(r) for r in RUTAS_POR_LLEGAR}
     malos = [f"{r}: ninguna entrada del mapa la nombra" for r in rutas
              if normalizar(r) not in cubiertas and normalizar(r) not in sin_motivo]
     malos += [f"{r}: el mapa la nombra y no existe en la API" for r in sorted(cubiertas - existen)]
@@ -211,6 +253,8 @@ def a_markdown(mapa: dict) -> str:
                 o.append(f"- **Dónde:** `{f['ruta']}`")
             if f["api"]:
                 o.append("- **API:** " + " · ".join(f"`{x}`" for x in f["api"]))
+            if f.get("trabajos"):
+                o.append("- **Trabajo de fondo:** " + " · ".join(f"`{x}`" for x in f["trabajos"]) + " (app/main.py)")
             o.append(f"- **Quién:** {f['quien']}")
             o.append(f"- **Permiso:** {f['permiso']}")
             o.append(f"- **Qué hace:** {f['que_hace']}")
@@ -242,6 +286,7 @@ def main() -> int:
         from app.main import app  # noqa: PLC0415
         malos += pantallas_sin_entrada(mapa, pantallas_del_front())
         malos += rutas_sin_entrada(mapa, rutas_de_la_app(app))
+        malos += trabajos_sin_entrada(mapa, trabajos_de_fondo())
     for m in malos:
         print("-", m)
     if not (a.md or a.verificar):

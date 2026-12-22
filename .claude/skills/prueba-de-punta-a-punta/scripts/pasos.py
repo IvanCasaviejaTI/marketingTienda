@@ -3,14 +3,15 @@ comprobar lo que no se ve y para limpiar.
 
 Cada paso recibe el Contexto y devuelve una lista de resultados ({clave, estado, ms, error, detalle, avisos, url,
 captura}). Un paso que no puede correr (sin permiso, sin navegador, sin IA en este servidor, porque falló otro) lo
-dice con «no_se_pudo» y su motivo: nunca cuenta como que anda.
+dice con «no_se_pudo» y su motivo: nunca cuenta como que anda. Y nada da «anda» sin comprobar lo que tiene que salir:
+un 200 de la IA con «errores», una respuesta de «No pude…» o un pedido que la pantalla no hizo son «no anda».
 
 Reglas de producción (skill prueba-de-punta-a-punta): solo la cuenta de pruebas; lo que se crea lleva «ESCUADRÓN
-PRUEBA» y se borra; nada de «Salió bien», confirmar alias, avisos ni mails a personas; lo justo de IA.
+PRUEBA», se anota para limpiar ANTES de crearlo (así, si algo se corta, la fase de cierre lo encuentra y lo borra) y
+se borra; nada de «Salió bien», confirmar alias, avisos ni mails a personas; lo justo de IA.
 """
 from __future__ import annotations
 
-import csv
 import datetime as dt
 import io
 import json
@@ -21,6 +22,7 @@ import time
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Callable
 
 AQUI = Path(__file__).resolve().parent
 RAIZ = AQUI.parents[3]
@@ -31,12 +33,20 @@ import registro as R  # noqa: E402
 from plataforma import CuentaNoAutomatica, EntradaFallida, Plataforma, SinCuenta, tapar  # noqa: E402
 
 PLACAS = RAIZ / "backend" / "evals" / "ejemplos" / "ramiro_rrss"
+MONTEVIDEO = dt.timezone(dt.timedelta(hours=-3))
 # La pantalla rota de Next o un error que se le ve a la persona.
 ROTA = re.compile(r"Algo salió mal|Something went wrong|Application error|Unhandled Runtime Error|Error: ", re.I)
 SIN_ACCESO = re.compile(r"no ten[eé]s (acceso|permiso)|sin permiso|no est[aá]s autorizad|tu cuenta no entra|"
                         r"no (es|son) de (redexpres|tienda)|no tenés un local|es la de los locales", re.I)
 CRITICAS_EN_EL_CELULAR = ("/redes-sociales/validacion", "/materiales/cenefas", "/materiales/convertidor", "/precios",
                           "/calendario", "/entregas", "/redexpres/mi-pedido")
+# Lo que contesta la IA cuando no pudo (Don Tino, Valentina, Ramiro): un 200 con esto es «no anda».
+NO_PUDO = re.compile(r"^\W*(no pude|no pudo|no se pudo|hubo un (error|problema)|perd[oó]n,? no)|reformul", re.I)
+# Al abrir una pantalla, un 4xx de nuestra API es una falla (un pedido mal armado o una ruta que ya no está), salvo:
+# 401 (se renueva el pase), 403 (una parte de la pantalla que pide otro permiso: aviso), 429 (aviso) y el 404 de una
+# imagen o una foto que ya no existe (las tarjetas viejas).
+CUATRO_QUE_AVISAN = (401, 403, 429)
+IMAGEN_QUE_YA_NO_ESTA = re.compile(r"/(imagen|imagenes|foto|fotos|thumbnail|miniatura|banner)(/|$|\?)", re.I)
 
 
 class Cortar(Exception):
@@ -57,12 +67,29 @@ class Contexto:
     estado: dict = field(default_factory=dict)
     navegador: "Navegador | None" = None
     sello: str = ""
+    # Lo que pasa de una fase a otra (los productos de la búsqueda): humo.py lo guarda en informe.json.
+    compartido: dict = field(default_factory=dict)
+    # Lo creado que falta borrar: [{tipo, id, nombre}]. Se anota ANTES de crear y se saca al borrar.
+    por_limpiar: list = field(default_factory=list)
+    # humo.py lo pone para guardar informe.json apenas cambia lo de limpiar (por si cortan el proceso).
+    al_cambiar: Callable[[], None] | None = None
 
     def nav(self) -> "Navegador | None":
+        """El navegador, ya con la sesión de la cuenta (entra por el formulario la primera vez, una sola vez por fase).
+        Si no pudo entrar por la pantalla: Cortar (sin sesión, ninguna pantalla se puede probar)."""
         if self.sin_navegador:
             return None
         if self.navegador is None:
             self.navegador = Navegador(self.web, self.salida, self.plataforma)
+        if self.navegador.estado_sesion is None:
+            if self.estado.get("pantalla_sin_entrar"):
+                raise Cortar(self.estado["pantalla_sin_entrar"])
+            try:
+                self.navegador.entrar(self.plataforma.email, self.plataforma.clave)
+            except Exception as e:  # noqa: BLE001
+                self.estado["pantalla_sin_entrar"] = ("No se pudo entrar por la pantalla: "
+                                                      + tapar(str(e), self.plataforma.secretos())[:300])
+                raise Cortar(self.estado["pantalla_sin_entrar"]) from e
         return self.navegador
 
     @property
@@ -75,6 +102,37 @@ class Contexto:
             return []
         propios = set(self.yo.get("permissions") or [])
         return [p for p in permisos if p not in propios]
+
+    def queda(self) -> float:
+        """Los segundos que le quedan al paso en curso (mucho, si no hay tope)."""
+        q = self.plataforma.queda()
+        return 3600.0 if q is None else q
+
+    def ms(self, maximo_ms: int, reserva_s: float = 0) -> int:
+        """Para una espera en la pantalla: lo que pide, o lo que le queda al paso (menos la reserva), lo que sea menos."""
+        return int(max(1000, min(maximo_ms, (self.queda() - reserva_s) * 1000)))
+
+    def para_limpiar(self, tipo: str, nombre: str, id_=None) -> dict:
+        item = {"tipo": tipo, "nombre": nombre, "id": id_}
+        self.por_limpiar.append(item)
+        self._avisar()
+        return item
+
+    def con_id(self, item: dict, id_) -> None:
+        item["id"] = id_
+        self._avisar()
+
+    def limpiado(self, item: dict) -> None:
+        if item in self.por_limpiar:
+            self.por_limpiar.remove(item)
+        self._avisar()
+
+    def _avisar(self) -> None:
+        if self.al_cambiar is not None:
+            try:
+                self.al_cambiar()
+            except Exception:  # noqa: BLE001  (guardar no puede cortar la prueba)
+                pass
 
 
 def res(clave: str, estado: str, ms: int | None = None, error: str | None = None, detalle: str | None = None,
@@ -106,6 +164,18 @@ def _umbral(ctx: Contexto, clave: str) -> int | None:
     for f in ctx.mapa["funciones"]:
         if f["clave"] == clave:
             return f.get("umbral_ms")
+    return None
+
+
+def respuesta_mala(texto: str, temas: tuple[str, ...] = (), minimo: int = 40) -> str | None:
+    """Si lo que contestó la IA no sirve: vacío, muy corto, un «No pude…» o que no habla de lo que se preguntó. Pura."""
+    texto = (texto or "").strip()
+    if len(texto) < minimo:
+        return f"contestó {len(texto)} caracteres" if texto else "contestó vacío"
+    if NO_PUDO.search(texto[:160]):
+        return "contestó que no pudo: «" + texto[:120] + "»"
+    if temas and not any(t in texto.lower() for t in temas):
+        return "contestó algo que no tiene que ver (no nombra " + " ni ".join(f"«{t}»" for t in temas[:3]) + ")"
     return None
 
 
@@ -213,10 +283,9 @@ def _texto(p) -> str:
 
 def paso_servidor(ctx: Contexto) -> list[dict]:
     t0 = time.monotonic()
-    try:
-        r = ctx.plataforma.health()
-    except Exception as e:  # noqa: BLE001
-        ctx.estado["caido"] = f"El servidor no contesta: {type(e).__name__}"
+    r = ctx.plataforma.health()
+    if r.status == 0:
+        ctx.estado["caido"] = f"El servidor no contesta: {r.que_paso()}"
         return [res("general.salud", "no_anda", _ms(t0), error=ctx.estado["caido"])]
     d = r.datos if isinstance(r.datos, dict) else {}
     ctx.estado["commit"] = d.get("commit")
@@ -241,32 +310,32 @@ def paso_entrar(ctx: Contexto) -> list[dict]:
         ctx.estado["resultados_de_corte"] = out
         raise Cortar("No se pudo entrar con la cuenta de pruebas (no se reintenta, para no bloquearla).") from e
     ms_api = _ms(t0)
-    malos = R.permisos_peligrosos(yo.get("permissions") or [], bool(yo.get("is_superuser")))
-    if malos and not ctx.en_seco:
-        raise Cortar("La cuenta de pruebas tiene permisos que no puede tener (" + ", ".join(malos[:8]) +
-                     "): la prueba no corre. Sacáselos en Administración.")
+    de_mas = R.permisos_de_mas(yo.get("permissions") or [], bool(yo.get("is_superuser")))
+    if de_mas:
+        raise Cortar("La cuenta de pruebas tiene permisos que no puede tener (" + ", ".join(de_mas[:8]) +
+                     "): la prueba no corre. Tiene que tener exactamente los de la lista del skill; sacáselos en "
+                     "Administración.")
     avisos = []
     # Los avisos por mail de la cuenta de pruebas, apagados (no hay nadie del otro lado).
     if yo.get("avisos_por_mail", True):
         r = ctx.plataforma.pedir("PATCH", "/auth/me/preferencias", json_={"avisosPorMail": False})
         out.append(res("entrada.avisos-por-mail", "anda" if r.ok else "no_anda", r.ms,
-                       error=None if r.ok else f"{r.status}: {r.detalle()[:200]}"))
+                       error=None if r.ok else r.que_paso()[:200]))
     else:
         out.append(res("entrada.avisos-por-mail", "anda", detalle="ya estaban apagados"))
     t1 = time.monotonic()
     out.append(res("entrada.sesion", "anda" if ctx.plataforma.renovar() else "no_anda", _ms(t1),
                    error=None, detalle="el pase se renovó con /auth/refresh"))
-    nav = ctx.nav()
-    if nav is None:
+    if ctx.sin_navegador:
         out.append(res("entrada.entrar", "anda", ms_api, detalle="por la API", avisos=["sin navegador: solo por la API"]))
         return out
     try:
-        ms = nav.entrar(ctx.plataforma.email, ctx.plataforma.clave)
+        nav = ctx.nav()  # entra por el formulario, como una persona
+        ms = nav.ms_entrar
         avisos += _lento(ms, 4000)
         out.append(res("entrada.entrar", "anda", ms, detalle="por la pantalla y por la API", avisos=avisos))
-    except Exception as e:  # noqa: BLE001
-        out.append(res("entrada.entrar", "no_anda", ms_api,
-                       error="Por la API entra, pero por la pantalla no: " + tapar(str(e), ctx.plataforma.secretos())[:300]))
+    except Cortar as e:
+        out.append(res("entrada.entrar", "no_anda", ms_api, error="Por la API entra, pero por la pantalla no: " + str(e)))
     return out
 
 
@@ -293,12 +362,66 @@ def _abrir(nav: Navegador, page, ruta: str, ms_max: int = 60000) -> dict:
     registro = nav.mirar(page)
     t0 = time.monotonic()
     resp = page.goto(nav.web + ruta, wait_until="domcontentloaded", timeout=ms_max)
-    quieta = nav.calma(page)
+    quieta = nav.calma(page, min(15000, ms_max))
     ms = _ms(t0)
     final = page.url.replace(nav.web, "").split("?")[0].split("#")[0] or "/"
     texto = _texto(page)
     return {"status": resp.status if resp else None, "ms": ms, "final": final, "quieta": quieta, "texto": texto,
             **registro}
+
+
+def cuatro_de_la_pantalla(red: list[tuple[int, str, str]]) -> tuple[list[str], list[str]]:
+    """De los pedidos con 4xx al abrir una pantalla: (los que son una falla, los que son un aviso). Pura."""
+    fallas, avisos = [], []
+    for s, m, u in red:
+        if not 400 <= s < 500:
+            continue
+        texto = f"{s} {m} {u}"
+        if s in CUATRO_QUE_AVISAN or (s == 404 and IMAGEN_QUE_YA_NO_ESTA.search(u)):
+            if s != 401:
+                avisos.append(texto)
+        else:
+            fallas.append(texto)
+    return fallas, avisos
+
+
+def veredicto_de_pantalla(ruta: str, acceso: list[str], puede: bool, motivo: str, v: dict) -> tuple[str, str | None,
+                                                                                                    list[str]]:
+    """Qué dice lo que se vio al abrir una pantalla: (estado, el problema, los avisos). Pura."""
+    sin_acceso = bool(SIN_ACCESO.search(v["texto"]))
+    # La raíz manda a /login (y el login, con sesión, se queda): llegar es terminar en una pantalla de verdad.
+    llego = v["final"].rstrip("/") == ruta.rstrip("/") or ruta == "/"
+    if not puede:
+        # Una pantalla de los locales le explica a quien no es local que es de los locales: eso no es «entrar». Las
+        # de superusuario mandan a otra pantalla: si se quedó adentro y muestra algo, entró sin permiso.
+        if llego and not sin_acceso and len(v["texto"].strip()) > 80 and "local" not in acceso:
+            return "no_anda", f"La cuenta de pruebas entró sin permiso ({motivo}): revisar los permisos", []
+        return "no_se_pudo", f"No se pudo probar adentro: {motivo} (a propósito). Se comprobó que no deja entrar.", []
+    avisos: list[str] = []
+    cinco = [f"{s} {m} {u}" for s, m, u in v["red"] if s >= 500]
+    cuatro, cuatro_avisos = cuatro_de_la_pantalla(v["red"])
+    if cuatro_avisos:
+        avisos.append("pedidos con 4xx: " + "; ".join(cuatro_avisos[:3]))
+    errores = list(v["excepciones"]) + cinco
+    if v["status"] and v["status"] >= 400:
+        problema = f"la página contestó {v['status']}"
+    elif errores:
+        problema = "errores: " + "; ".join(errores[:3])
+    elif cuatro:
+        problema = "pedidos a la API con error: " + "; ".join(cuatro[:3])
+    elif ROTA.search(v["texto"]):
+        problema = "la pantalla dice que algo salió mal"
+    elif sin_acceso:
+        problema = "dice «No tenés acceso» y la cuenta tiene el permiso"
+    elif not llego:
+        problema = f"terminó en {v['final']} en lugar de {ruta}"
+    elif not v["quieta"]:
+        problema = "a los 15 s seguía girando"
+    elif len(v["texto"].strip()) < 20:
+        problema = "la pantalla quedó vacía"
+    else:
+        problema = None
+    return ("no_anda" if problema else "anda"), problema, avisos
 
 
 def paso_pantallas(ctx: Contexto) -> list[dict]:
@@ -307,13 +430,18 @@ def paso_pantallas(ctx: Contexto) -> list[dict]:
     if nav is None:
         return todas(claves, "no_se_pudo", "sin navegador en la nube (se probó solo por la API)")
     por = {f["clave"]: f for f in ctx.mapa["funciones"]}
-    out = []
+    # Se van dejando en el Contexto: si la fase se corta en el medio, lo ya visto no se pierde.
+    out: list[dict] = ctx.estado.setdefault("parciales", [])
     contextos = {}
     try:
         from chequeos import MEDIDAS_JS  # noqa: PLC0415
     except Exception:  # noqa: BLE001
         MEDIDAS_JS = None
-    for clave in claves:
+    for n, clave in enumerate(claves):
+        if ctx.queda() < 12:
+            out += todas(claves[n:], "no_se_pudo", "no llegó: el paso de las pantallas se quedó sin tiempo (las "
+                                                   "anteriores tardaron; mirá las que dicen «lento» o «seguía girando»)")
+            break
         f = por[clave]
         ruta = f["ruta"]
         publica = "publica" in f["acceso"]
@@ -326,62 +454,33 @@ def paso_pantallas(ctx: Contexto) -> list[dict]:
         resultado = None
         for intento in range(2):
             try:
-                v = _abrir(nav, page, ruta)
+                v = _abrir(nav, page, ruta, ctx.ms(60000))
             except Exception as e:  # noqa: BLE001
                 resultado = res(clave, "no_anda", error=f"No abrió: {type(e).__name__}: {str(e)[:200]}", url=ruta,
                                 captura=nav.captura(page, f"{clave}-no-abrio"))
                 continue
-            sin_acceso = bool(SIN_ACCESO.search(v["texto"]))
-            # La raíz manda a /login (y el login, con sesión, se queda): llegar es terminar en una pantalla de verdad.
-            llego = v["final"].rstrip("/") == ruta.rstrip("/") or ruta == "/"
-            cinco = [r for r in v["red"] if r[0] >= 500]
-            errores = [m for m in v["excepciones"]] + [f"{s} {m} {u}" for s, m, u in cinco]
-            avisos = _lento(v["ms"], f.get("umbral_ms"))
-            cuatro = [f"{s} {m} {u}" for s, m, u in v["red"] if 400 <= s < 500 and s not in (401,)]
-            if cuatro and puede:
-                avisos.append("pedidos con 4xx: " + "; ".join(cuatro[:3]))
-            if not puede:
-                # Una pantalla de los locales le explica a quien no es local que es de los locales: eso no es «entrar».
-                if (llego and not sin_acceso and len(v["texto"].strip()) > 80 and "superusuario" not in motivo
-                        and "local" not in f["acceso"]):
-                    resultado = res(clave, "no_anda", v["ms"], url=ruta,
-                                    error=f"La cuenta de pruebas entró sin permiso ({motivo}): revisar los permisos",
-                                    captura=nav.captura(page, clave))
-                else:
-                    resultado = res(clave, "no_se_pudo", v["ms"], url=ruta,
-                                    error=f"No se pudo probar adentro: {motivo} (a propósito). Se comprobó que no deja entrar.")
-                break
-            if v["status"] and v["status"] >= 400:
-                problema = f"la página contestó {v['status']}"
-            elif errores:
-                problema = "errores: " + "; ".join(errores[:3])
-            elif ROTA.search(v["texto"]) and "Error: " not in ruta:
-                problema = "la pantalla dice que algo salió mal"
-            elif sin_acceso:
-                problema = "dice «No tenés acceso» y la cuenta tiene el permiso"
-            elif not llego:
-                problema = f"terminó en {v['final']} en lugar de {ruta}"
-            elif not v["quieta"]:
-                problema = "a los 15 s seguía girando"
-            elif len(v["texto"].strip()) < 20:
-                problema = "la pantalla quedó vacía"
-            else:
-                problema = None
-            if problema is None:
-                if ruta in CRITICAS_EN_EL_CELULAR and MEDIDAS_JS:
+            estado, problema, avisos = veredicto_de_pantalla(ruta, f["acceso"], puede, motivo, v)
+            if estado == "anda":
+                avisos += _lento(v["ms"], f.get("umbral_ms"))
+                if ruta in CRITICAS_EN_EL_CELULAR and MEDIDAS_JS and ctx.queda() > 30:
                     avisos += _en_el_celular(nav, mundo, ruta, MEDIDAS_JS)
                 resultado = res(clave, "anda", v["ms"], avisos=avisos, url=ruta)
+                break
+            if estado == "no_se_pudo":
+                resultado = res(clave, "no_se_pudo", v["ms"], url=ruta, error=problema)
                 break
             resultado = res(clave, "no_anda", v["ms"], error=problema, url=ruta, avisos=avisos,
                             detalle=("consola: " + "; ".join(v["consola"][:4])) if v["consola"] else None,
                             captura=nav.captura(page, clave))
-            if intento == 0:
-                resultado["avisos"] = resultado["avisos"] + ["falló una vez y se reintentó"]
+            if not puede or ctx.queda() < 20:
+                break  # entrar sin permiso no se arregla reintentando
+        if resultado is not None and intento == 1:
+            resultado["avisos"] = resultado["avisos"] + ["falló una vez y se reintentó"]
         page.close()
         out.append(resultado)
     for c in contextos.values():
         c.close()
-    return out
+    return list(out)
 
 
 def _en_el_celular(nav: Navegador, mundo: str, ruta: str, medidas_js: str) -> list[str]:
@@ -410,7 +509,7 @@ def paso_link_vencido(ctx: Contexto) -> list[dict]:
     out = []
     try:
         p = c.new_page()
-        v = _abrir(nav, p, "/reset-password")
+        v = _abrir(nav, p, "/reset-password", ctx.ms(30000))
         tiene_tarjeta = re.search(r"venci|expir|ya no sirve|ped[ií] otro", v["texto"], re.I)
         link = p.locator("a[href*='forgot-password']").count() > 0
         if tiene_tarjeta and link:
@@ -420,7 +519,7 @@ def paso_link_vencido(ctx: Contexto) -> list[dict]:
                            error="Sin token no muestra la tarjeta de «el link venció» con «Pedir otro link»",
                            captura=nav.captura(p, "restablecer")))
         p = c.new_page()
-        v = _abrir(nav, p, "/forgot-password")
+        v = _abrir(nav, p, "/forgot-password", ctx.ms(30000))
         if p.locator("input[type=email], input[name=email]").count() > 0 and not ROTA.search(v["texto"]):
             out.append(res("entrada.olvide", "anda", v["ms"], url="/forgot-password",
                            detalle="Se abrió el formulario sin mandar nada (no gasta mails)."))
@@ -471,12 +570,28 @@ def revisar_rrss(validacion: dict, con_planilla: bool) -> tuple[list[str], list[
     return problemas, visto
 
 
-def _limpiar_rrss(ctx: Contexto, vid: int) -> tuple[bool, str]:
-    r = ctx.plataforma.delete(f"/rrss/validaciones/{vid}")
-    if r.status not in (200, 204, 404):
-        return False, f"DELETE contestó {r.status}"
-    g = ctx.plataforma.get(f"/rrss/validaciones/{vid}")
-    return (g.status == 404), (f"después de borrarla, GET contestó {g.status}" if g.status != 404 else "")
+def _validaciones_con_nombre(ctx: Contexto, nombre: str) -> list[dict]:
+    v = ctx.plataforma.get("/rrss/validaciones", timeout=30)
+    lista = v.datos if v.ok and isinstance(v.datos, list) else []
+    return [x for x in lista if str(x.get("nombre_mailing") or "") == nombre]
+
+
+def _limpiar_rrss(ctx: Contexto, item: dict) -> tuple[bool, str]:
+    """Borra la validación de la prueba (por su número o, si no se llegó a leer, por su nombre) y comprueba que ya no
+    está. Si quedó, sigue anotada para la fase de cierre."""
+    ids = [item["id"]] if item.get("id") else [x["id"] for x in _validaciones_con_nombre(ctx, item["nombre"])]
+    if not ids:
+        # Si el servidor todavía no la terminó de crear, no aparece: la busca de nuevo el cierre.
+        return False, "no la encontré para borrarla (puede que el servidor la cree después): la busca el cierre"
+    for vid in ids:
+        r = ctx.plataforma.delete(f"/rrss/validaciones/{vid}", timeout=30)
+        if r.status not in (200, 204, 404):
+            return False, f"DELETE {r.que_paso()}"
+        g = ctx.plataforma.get(f"/rrss/validaciones/{vid}", timeout=30)
+        if g.status != 404:
+            return False, f"después de borrarla, GET contestó {g.status or g.que_paso()}"
+    ctx.limpiado(item)
+    return True, ""
 
 
 def paso_rrss_planilla(ctx: Contexto) -> list[dict]:
@@ -491,14 +606,15 @@ def paso_rrss_planilla(ctx: Contexto) -> list[dict]:
     out: dict[str, dict] = {}
     c = nav.contexto(mundo="tienda_inglesa")
     p = c.new_page()
-    vid = None
+    nombre_csv = f"{R.PREFIJO_ARCHIVO}-{ctx.sello}.csv"
+    item = None
     try:
         registro = nav.mirar(p)
-        creada = {}
+        creada: dict = {}
         p.on("response", lambda r: creada.setdefault("r", r) if r.request.method == "POST"
              and re.search(r"/rrss/validaciones$", r.url) else None)
         t0 = time.monotonic()
-        p.goto(nav.web + "/redes-sociales/validacion", wait_until="domcontentloaded", timeout=60000)
+        p.goto(nav.web + "/redes-sociales/validacion", wait_until="domcontentloaded", timeout=ctx.ms(60000))
         nav.calma(p)
         entradas = p.locator("input[type=file]")
         if entradas.count() < 2:
@@ -518,7 +634,6 @@ def paso_rrss_planilla(ctx: Contexto) -> list[dict]:
             out["rrss.cargar-placas"] = res("rrss.cargar-placas", "no_anda", error="No aparece «Validar placas (2)»",
                                             captura=nav.captura(p, "rrss-placas"))
             raise Cortar("sin placas")
-        nombre_csv = f"{R.PREFIJO.replace(' ', '-')}-{ctx.sello}.csv"
         p.locator("input[type=file]:not([multiple])").last.set_input_files(
             {"name": nombre_csv, "mimeType": "text/csv", "buffer": CSV_RRSS.encode("utf-8")})
         try:
@@ -528,12 +643,21 @@ def paso_rrss_planilla(ctx: Contexto) -> list[dict]:
             out["rrss.cargar-fuente"] = res("rrss.cargar-fuente", "no_anda", error="La planilla no aparece cargada",
                                             captura=nav.captura(p, "rrss-fuente"))
             raise Cortar("sin fuente")
+        # Se anota para limpiar ANTES de crearla: si algo se corta, el cierre la busca por el nombre y la borra.
+        item = ctx.para_limpiar("rrss", nombre_csv)
         t1 = time.monotonic()
         boton.click()
         listo = re.compile(r"Listo: \d+ placas? revisadas?")
         fallo = re.compile(r"no pude|no se pudo|pausad|error del servidor|IA no est", re.I)
         fin = None
-        while time.monotonic() - t1 < 200:
+        # Hasta 200 s, pero dejando 60 s del paso para el Excel, «Las de hoy» y borrarla.
+        espera = min(200.0, ctx.queda() - 60)
+        while time.monotonic() - t1 < espera:
+            if "r" in creada and not item.get("id"):
+                try:
+                    ctx.con_id(item, (creada["r"].json() or {}).get("id"))
+                except Exception:  # noqa: BLE001
+                    pass
             texto = _texto(p)
             if listo.search(texto):
                 fin = "listo"
@@ -547,11 +671,12 @@ def paso_rrss_planilla(ctx: Contexto) -> list[dict]:
             p.wait_for_timeout(1500)
         ms = _ms(t1)
         r = creada.get("r")
-        if r is not None:
+        if r is not None and not item.get("id"):
             try:
-                vid = (r.json() or {}).get("id")
+                ctx.con_id(item, (r.json() or {}).get("id"))
             except Exception:  # noqa: BLE001
-                vid = None
+                pass
+        vid = item.get("id")
         if fin != "listo":
             status = r.status if r is not None else None
             cap = nav.captura(p, "rrss-validar")
@@ -560,14 +685,15 @@ def paso_rrss_planilla(ctx: Contexto) -> list[dict]:
                                                    error=f"en seco: sin la IA de verdad en este servidor ({status})")
             else:
                 out["rrss.validar-planilla"] = res("rrss.validar-planilla", "no_anda", ms, captura=cap,
-                                                   error=f"No terminó: {fin or 'tardó más de 200 s'}",
+                                                   error=f"No terminó: {fin or f'tardó más de {espera:.0f} s'}",
                                                    detalle=tapar(_texto(p)[-600:]))
             raise Cortar("no terminó")
         out["rrss.validar-planilla"] = res("rrss.validar-planilla", "anda", ms, avisos=_lento(ms, paso.umbral_ms))
         # Lo que dijo Ramiro, campo por campo, por la API.
         g = ctx.plataforma.get(f"/rrss/validaciones/{vid}") if vid else None
         if g is None or not g.ok:
-            out["rrss.revisar-placas"] = res("rrss.revisar-placas", "no_anda", error="No se pudo leer la validación")
+            out["rrss.revisar-placas"] = res("rrss.revisar-placas", "no_anda",
+                                             error="No se pudo leer la validación" + (f" ({g.que_paso()})" if g else ""))
         else:
             problemas, visto = revisar_rrss(g.datos, con_planilla=True)
             tiempos = [i.get("tiempos_ms", {}).get("total") for i in g.datos.get("imagenes") or []]
@@ -601,7 +727,7 @@ def paso_rrss_planilla(ctx: Contexto) -> list[dict]:
                                           error=None if sin_placa else "no avisa del arroz, que no tiene placa")
         # El Excel de correcciones, como lo baja una persona.
         try:
-            with p.expect_download(timeout=120000) as descarga:
+            with p.expect_download(timeout=ctx.ms(90000, reserva_s=30)) as descarga:
                 p.get_by_role("button", name=re.compile("Descargar Excel de correcciones")).click()
             from openpyxl import load_workbook  # noqa: PLC0415
 
@@ -622,7 +748,7 @@ def paso_rrss_planilla(ctx: Contexto) -> list[dict]:
             # Desde la revisión se vuelve con «Nueva validación», y ahí está la pestaña «Las de hoy».
             p.get_by_role("button", name=re.compile(r"Nueva validación")).first.click(timeout=10000)
             p.get_by_role("button", name=re.compile(r"Las de hoy")).first.click(timeout=10000)
-            p.get_by_text(nombre_csv, exact=False).first.wait_for(timeout=15000)
+            p.get_by_text(nombre_csv, exact=False).first.wait_for(timeout=ctx.ms(15000, reserva_s=15))
             out["rrss.las-de-hoy"] = res("rrss.las-de-hoy", "anda")
         except Exception:  # noqa: BLE001
             out["rrss.las-de-hoy"] = res("rrss.las-de-hoy", "no_anda", error="La validación no aparece en «Las de hoy»",
@@ -637,11 +763,18 @@ def paso_rrss_planilla(ctx: Contexto) -> list[dict]:
                                                     error=f"{type(e).__name__}: {str(e)[:300]}",
                                                     captura=nav.captura(p, "rrss-error")))
     finally:
-        if vid:
-            ok, motivo = _limpiar_rrss(ctx, vid)
-            out["rrss.borrar"] = res("rrss.borrar", "anda" if ok else "no_anda", error=motivo or None)
-            if not ok:
-                ctx.estado.setdefault("restos", []).append(f"validación de RRSS {vid}")
+        if item is not None:
+            # Lo que haya creado, aunque el paso se haya cortado: por el número o por el nombre.
+            if not item.get("id") and "r" in creada:
+                try:
+                    ctx.con_id(item, (creada["r"].json() or {}).get("id"))
+                except Exception:  # noqa: BLE001
+                    pass
+            ok, motivo = _limpiar_rrss(ctx, item)
+            # Sin el número y sin encontrarla por el nombre, puede que el servidor todavía no la haya creado: no es
+            # que «borrar» no ande (queda anotada y la busca el cierre).
+            if ok or item.get("id"):
+                out["rrss.borrar"] = res("rrss.borrar", "anda" if ok else "no_anda", error=motivo or None)
         c.close()
     faltan = [k for k in claves if k not in out]
     return list(out.values()) + todas(faltan, "no_se_pudo", "dependía de un paso anterior que no anduvo")
@@ -655,31 +788,37 @@ def paso_rrss_mailing(ctx: Contexto) -> list[dict]:
         return todas(claves, "no_se_pudo", f"falta el permiso {', '.join(falta)}")
     pl = ctx.plataforma
     out: dict[str, dict] = {}
-    vid = None
+    nombre = f"{R.PREFIJO_ARCHIVO}-mailing-{ctx.sello}.png"
+    # Se anota ANTES: si el cliente corta por tiempo, el servidor la crea igual y hay que encontrarla por el nombre.
+    item = ctx.para_limpiar("rrss", nombre)
     try:
         r = pl.post("/rrss/validaciones", form={"legal_alcohol": "", "fecha": ""},
-                    archivos=[("mailing", f"{R.PREFIJO.replace(' ', '-')}-mailing-{ctx.sello}.png",
-                               _placa("01-precio-simple"), "image/png")], timeout=320)
+                    archivos=[("mailing", nombre, _placa("01-precio-simple"), "image/png")],
+                    timeout=int(max(10, ctx.queda() - 50)))
         if not r.ok:
             if sin_ia_aca(ctx, r):
-                return todas(claves, "no_se_pudo", f"en seco: sin la IA de verdad en este servidor ({r.status})")
+                out.update({c: res(c, "no_se_pudo", error=f"en seco: sin la IA de verdad en este servidor ({r.status})")
+                            for c in claves if c != "rrss.borrar"})
+                raise Cortar("en seco")
             out["rrss.validar-mailing"] = res("rrss.validar-mailing", "no_anda", r.ms,
-                                              error=f"{r.status}: {tapar(r.detalle())[:300]}")
+                                              error=tapar(r.que_paso())[:300])
             raise Cortar("no abrió")
-        vid = r.datos.get("id")
+        ctx.con_id(item, r.datos.get("id"))
+        vid = item["id"]
         out["rrss.validar-mailing"] = res("rrss.validar-mailing", "anda", r.ms, avisos=_lento(r.ms, 60000),
                                           detalle=f"{len((r.datos.get('mailing') or {}).get('productos') or [])} productos leídos")
         i = pl.post(f"/rrss/validaciones/{vid}/imagenes", form={"orden": "0"},
-                    archivos=[("archivo", "yerba.png", _placa("01-precio-simple"), "image/png")], timeout=320)
+                    archivos=[("archivo", "yerba.png", _placa("01-precio-simple"), "image/png")],
+                    timeout=int(max(10, ctx.queda() - 15)))
         if not i.ok:
-            out["rrss.revisar-placas"] = res("rrss.revisar-placas", "no_anda", i.ms, error=f"{i.status}: {i.detalle()[:300]}")
+            out["rrss.revisar-placas"] = res("rrss.revisar-placas", "no_anda", i.ms, error=tapar(i.que_paso())[:300])
             raise Cortar("placa")
-        c = pl.post(f"/rrss/validaciones/{vid}/cerrar")
-        out["rrss.cerrar"] = res("rrss.cerrar", "anda" if c.ok else "no_anda", c.ms,
-                                 error=None if c.ok else f"{c.status}: {c.detalle()[:200]}")
+        cerrada = pl.post(f"/rrss/validaciones/{vid}/cerrar")
+        out["rrss.cerrar"] = res("rrss.cerrar", "anda" if cerrada.ok else "no_anda", cerrada.ms,
+                                 error=None if cerrada.ok else cerrada.que_paso()[:200])
         g = pl.get(f"/rrss/validaciones/{vid}")
         out["rrss.abrir-una"] = res("rrss.abrir-una", "anda" if g.ok else "no_anda", g.ms,
-                                    error=None if g.ok else f"{g.status}", avisos=_lento(g.ms, 5000))
+                                    error=None if g.ok else g.que_paso()[:200], avisos=_lento(g.ms, 5000))
         if g.ok:
             problemas, visto = revisar_rrss(g.datos, con_planilla=False)
             out["rrss.revisar-placas"] = res("rrss.revisar-placas", "no_anda" if problemas else "anda", i.ms,
@@ -687,11 +826,9 @@ def paso_rrss_mailing(ctx: Contexto) -> list[dict]:
     except Cortar:
         pass
     finally:
-        if vid:
-            ok, motivo = _limpiar_rrss(ctx, vid)
+        ok, motivo = _limpiar_rrss(ctx, item)
+        if ok or item.get("id"):
             out["rrss.borrar"] = res("rrss.borrar", "anda" if ok else "no_anda", error=motivo or None)
-            if not ok:
-                ctx.estado.setdefault("restos", []).append(f"validación de RRSS {vid}")
     faltan = [k for k in claves if k not in out]
     return list(out.values()) + todas(faltan, "no_se_pudo", "dependía de un paso anterior que no anduvo")
 
@@ -733,6 +870,11 @@ def excel_de_cenefa(plantilla: bytes) -> tuple[bytes, list[str]]:
     return salida.getvalue(), [productos[0]["descripcion"], str(productos[0]["precio"])]
 
 
+# La corrida de la cenefa de cada mañana queda escrita en el detalle de cenefas.bajar («corrida <id>»): al otro día,
+# lo de fondo la busca para ver que la retención borró su archivo.
+CORRIDA_EN_EL_DETALLE = re.compile(r"corrida ([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})")
+
+
 def paso_cenefa_chica(ctx: Contexto) -> list[dict]:
     paso = R.paso("cenefa-chica")
     claves = list(paso.cubre)
@@ -744,7 +886,8 @@ def paso_cenefa_chica(ctx: Contexto) -> list[dict]:
     try:
         t = pl.get("/tools/cenefas/template", params={"destino": "redexpres"})
         if not t.ok or not t.crudo.startswith(b"PK"):
-            out["cenefas.plantilla-excel"] = res("cenefas.plantilla-excel", "no_anda", t.ms, error=f"{t.status}")
+            out["cenefas.plantilla-excel"] = res("cenefas.plantilla-excel", "no_anda", t.ms,
+                                                 error=t.que_paso()[:200] if not t.ok else "no es un Excel")
             raise Cortar("plantilla")
         excel, esperado = excel_de_cenefa(t.crudo)
         out["cenefas.plantilla-excel"] = res("cenefas.plantilla-excel", "anda", t.ms)
@@ -754,13 +897,13 @@ def paso_cenefa_chica(ctx: Contexto) -> list[dict]:
             out["cenefas.cargar-excel-y-plantillas"] = res(
                 "cenefas.cargar-excel-y-plantillas", "no_se_pudo" if ctx.en_seco else "no_anda", lista.ms,
                 error="No hay plantillas de Redexpres en este entorno" if ctx.en_seco else
-                f"No hay plantillas de Redexpres ({lista.status})")
+                f"No hay plantillas de Redexpres ({lista.que_paso()[:120]})")
             raise Cortar("sin plantillas")
         elegida = next((x for x in plantillas if "a4" in str(x.get("name") or x.get("nombre") or "").lower()), plantillas[0])
         tid = elegida.get("id")
         out["cenefas.cargar-excel-y-plantillas"] = res("cenefas.cargar-excel-y-plantillas", "anda", lista.ms,
                                                        detalle=f"plantilla {elegida.get('name') or elegida.get('nombre')}")
-        nombre = f"{R.PREFIJO.replace(' ', '-')}-{ctx.sello}.xlsx"
+        nombre = f"{R.PREFIJO_ARCHIVO}-{ctx.sello}.xlsx"
         t0 = time.monotonic()
         lote = pl.post("/tools/cenefas/v2/lotes", form={
             "pares_json": json.dumps([{"excel": nombre, "templates": [tid]}]),
@@ -769,20 +912,22 @@ def paso_cenefa_chica(ctx: Contexto) -> list[dict]:
                       "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")], timeout=120)
         if not lote.ok:
             out["cenefas.generar-lote"] = res("cenefas.generar-lote", "no_anda", lote.ms,
-                                              error=f"{lote.status}: {lote.detalle()[:300]}")
+                                              error=tapar(lote.que_paso())[:300])
             raise Cortar("lote")
         lid = lote.datos["lote_id"]
-        estado = None
-        while time.monotonic() - t0 < 120:
+        estado, g = None, None
+        while time.monotonic() - t0 < min(120.0, ctx.queda() - 75):
             g = pl.get(f"/tools/cenefas/v2/lotes/{lid}")
             estado = (g.datos or {}).get("status") if g.ok else None
             if estado in ("preview", "error", "parcial", "done"):
                 break
             time.sleep(2.5)
         ms = _ms(t0)
-        if estado != "preview":
-            out["cenefas.generar-lote"] = res("cenefas.generar-lote", "no_anda", ms, error=f"El lote quedó {estado}",
-                                              detalle=json.dumps((g.datos or {}).get("cenefas", [])[:1], ensure_ascii=False)[:600])
+        if estado != "preview" or g is None:
+            out["cenefas.generar-lote"] = res("cenefas.generar-lote", "no_anda", ms,
+                                              error=f"El lote quedó {estado or 'sin contestar'} a los {ms / 1000:.0f} s",
+                                              detalle=json.dumps(((g and g.datos) or {}).get("cenefas", [])[:1],
+                                                                 ensure_ascii=False)[:600])
             raise Cortar("preview")
         out["cenefas.generar-lote"] = res("cenefas.generar-lote", "anda", ms, avisos=_lento(ms, 60000))
         cenefa = (g.datos.get("cenefas") or [{}])[0]
@@ -795,10 +940,10 @@ def paso_cenefa_chica(ctx: Contexto) -> list[dict]:
             "cenefas.revisar-lote", "anda" if bien else "no_anda", j.ms,
             detalle=f"{resumen.get('total')} cenefas, {resumen.get('with_warnings', 0)} con avisos"
                     + (f"; variables sin columna: {', '.join(map(str, faltan_vars[:5]))}" if faltan_vars else ""),
-            error=None if bien else f"la revisión dice {resumen or 'nada'} ({j.status})")
+            error=None if bien else f"la revisión dice {resumen or 'nada'} ({j.status or j.que_paso()})")
         t1 = time.monotonic()
         cf = pl.post(f"/tools/cenefas/v2/lotes/{lid}/confirm", json_={})
-        while cf.ok and time.monotonic() - t1 < 180:
+        while cf.ok and time.monotonic() - t1 < min(180.0, ctx.queda() - 25):
             g = pl.get(f"/tools/cenefas/v2/lotes/{lid}")
             estado = (g.datos or {}).get("status") if g.ok else None
             if estado in ("done", "error", "parcial"):
@@ -806,7 +951,8 @@ def paso_cenefa_chica(ctx: Contexto) -> list[dict]:
             time.sleep(3)
         ms = _ms(t1)
         if estado != "done":
-            out["cenefas.confirmar"] = res("cenefas.confirmar", "no_anda", ms, error=f"Confirmado, quedó {estado}")
+            out["cenefas.confirmar"] = res("cenefas.confirmar", "no_anda", ms,
+                                           error=f"Confirmado, quedó {estado}" if cf.ok else cf.que_paso()[:200])
             raise Cortar("confirmar")
         out["cenefas.confirmar"] = res("cenefas.confirmar", "anda", ms, avisos=_lento(ms, 120000))
         b = pl.get(f"/tools/cenefas/v2/jobs/{jid}/download", timeout=120)
@@ -821,7 +967,9 @@ def paso_cenefa_chica(ctx: Contexto) -> list[dict]:
         faltan = [e for e in esperado if e.split(" ")[0] not in textos]
         bien = b.ok and zip_ok and not faltan
         out["cenefas.bajar"] = res("cenefas.bajar", "anda" if bien else "no_anda", b.ms,
-                                   error=None if bien else (f"el PPTX no trae {', '.join(faltan)}" if b.ok else f"{b.status}"))
+                                   detalle=f"corrida {jid}",
+                                   error=None if bien else (f"el PPTX no trae {', '.join(faltan)}" if b.ok
+                                                            else b.que_paso()[:200]))
     except Cortar:
         pass
     faltan = [k for k in claves if k not in out]
@@ -857,14 +1005,14 @@ def paso_convertidor(ctx: Contexto) -> list[dict]:
     pl = ctx.plataforma
     out: dict[str, dict] = {}
     excel = listado_de_gestion()
-    nombre = f"{R.PREFIJO.replace(' ', '-')}-{ctx.sello}.xlsx"
+    nombre = f"{R.PREFIJO_ARCHIVO}-{ctx.sello}.xlsx"
     nav = ctx.nav()
     if nav is not None:
         c = nav.contexto(mundo="tienda_inglesa")
         p = c.new_page()
         try:
             t0 = time.monotonic()
-            p.goto(nav.web + "/materiales/convertidor", wait_until="domcontentloaded", timeout=60000)
+            p.goto(nav.web + "/materiales/convertidor", wait_until="domcontentloaded", timeout=ctx.ms(60000, 60))
             nav.calma(p)
             entrada = p.locator("input[type=file]").first
             entrada.set_input_files({"name": nombre, "mimeType": XLSX, "buffer": excel})
@@ -886,7 +1034,7 @@ def paso_convertidor(ctx: Contexto) -> list[dict]:
         col = pl.post("/tools/cenefas/convertidor/columnas", archivos=[("excel", nombre, excel, XLSX)])
         reconoce = col.ok and "codigo" in json.dumps(col.datos, ensure_ascii=False).lower()
         out["convertidor.columnas"] = res("convertidor.columnas", "anda" if reconoce else "no_anda", col.ms,
-                                          error=None if reconoce else f"{col.status}: {col.detalle()[:200]}")
+                                          error=None if reconoce else col.que_paso()[:200])
         pv = pl.post("/tools/cenefas/convertidor/preview", form={"mapeo_json": "{}"}, archivos=[("excel", nombre, excel, XLSX)])
         filas = (pv.datos or {}).get("rows") or [] if pv.ok else []
         primera = filas[0] if filas else {}
@@ -895,8 +1043,8 @@ def paso_convertidor(ctx: Contexto) -> list[dict]:
         out["convertidor.preview"] = res(
             "convertidor.preview", "anda" if bien else "no_anda", pv.ms,
             detalle=f"{len(filas)} filas; la yerba: oferta {precios[0]}, regular {precios[1]}, «{primera.get('mecanica')}»",
-            error=None if bien else f"{pv.status}: {len(filas)} filas (esperaba 3) y la yerba con oferta {precios[0]} "
-                                    f"y regular {precios[1]} (esperaba 189 y 229)")
+            error=None if bien else f"{pv.status or pv.que_paso()}: {len(filas)} filas (esperaba 3) y la yerba con "
+                                    f"oferta {precios[0]} y regular {precios[1]} (esperaba 189 y 229)")
         if not filas:
             raise Cortar("sin filas")
         if ctx.tiene("ai.cenefas"):
@@ -904,7 +1052,7 @@ def paso_convertidor(ctx: Contexto) -> list[dict]:
         else:
             pedido = [{"row_id": f.get("row_id", n), "codigo": str(f.get("codigo")),
                        "nombreArticulo": f.get("nombreArticulo", "")} for n, f in enumerate(filas[:2])]
-            d = pl.post("/tools/cenefas/convertidor/descripciones/generar-ia", json_={"rows": pedido}, timeout=120)
+            d = pl.post("/tools/cenefas/convertidor/descripciones/generar-ia", json_={"rows": pedido}, timeout=90)
             if sin_ia_aca(ctx, d):
                 out["convertidor.descripciones-ia"] = res("convertidor.descripciones-ia", "no_se_pudo", d.ms,
                                                           error=f"en seco: sin la IA de verdad ({d.status})")
@@ -918,7 +1066,7 @@ def paso_convertidor(ctx: Contexto) -> list[dict]:
                     # Un 200 con todas las filas fallidas (la IA caída) también es «no anda».
                     out["convertidor.descripciones-ia"] = res(
                         "convertidor.descripciones-ia", "anda" if bien else "no_anda", d.ms, avisos=_lento(d.ms, 30000),
-                        error=None if bien else f"{d.status}: {(d.detalle() or texto)[:200] or 'no propuso descripciones'}",
+                        error=None if bien else ((d.que_paso() if not d.ok else texto)[:200] or "no propuso descripciones"),
                         detalle="No se aprobaron (no se guardó nada en el Diccionario).")
         ex = pl.post("/tools/cenefas/convertidor/export", json_={"rows": filas})
         bien = False
@@ -930,8 +1078,8 @@ def paso_convertidor(ctx: Contexto) -> list[dict]:
             # Las columnas sin datos no salen: alcanza con las de siempre y las 3 filas.
             bien = ws.max_row - 1 == 3 and {"codigo", "descripcion", "mecanica", "precioOferta"} <= set(encabezados)
         out["convertidor.export"] = res("convertidor.export", "anda" if bien else "no_anda", ex.ms,
-                                        error=None if bien else f"{ex.status}: el Excel no trae las 3 filas con código, "
-                                                                "descripción, mecánica y precio de oferta")
+                                        error=None if bien else f"{ex.status or ex.que_paso()}: el Excel no trae las 3 "
+                                                                "filas con código, descripción, mecánica y precio de oferta")
     except Cortar:
         pass
     faltan = [k for k in claves if k not in out]
@@ -940,9 +1088,47 @@ def paso_convertidor(ctx: Contexto) -> list[dict]:
 
 # --------------------------------------------------------------------------- Buscar precios
 
-# Los nombres como los conoce el servidor (live_search._CADENAS_TODAS): «ElDorado», sin espacio.
+# Los nombres como los conoce el servidor (live_search._CADENAS_TODAS): «ElDorado», sin espacio. En la pantalla, el
+# panel «Fuentes» los muestra como «Ta-Ta» y «El Dorado».
 CADENAS_DE_LA_PRUEBA = "Ta-Ta,ElDorado"
+ETIQUETAS_DE_LA_PRUEBA = ("Ta-Ta", "El Dorado")
 TERMINO = "leche entera 1 l"
+
+
+def cadenas_del_pedido(url: str) -> list[str]:
+    """Las cadenas que pidió la pantalla en la URL del stream. Pura."""
+    from urllib.parse import parse_qs, urlparse  # noqa: PLC0415
+
+    valor = (parse_qs(urlparse(url).query).get("cadenas") or [""])[0]
+    return sorted(c for c in valor.split(",") if c)
+
+
+def _elegir_fuentes(p, etiquetas: tuple[str, ...]) -> str | None:
+    """Como una persona: abre «Fuentes», deja prendidas solo esas cadenas y lo cierra. Devuelve el problema o None."""
+    boton = p.get_by_role("button", name=re.compile(r"^\s*Fuentes"))
+    if boton.count() == 0:
+        return "no aparece el botón «Fuentes»"
+    boton.first.click()
+    panel = p.get_by_text("Qué cadenas consultar", exact=False).first
+    try:
+        panel.wait_for(timeout=5000)
+    except Exception:  # noqa: BLE001
+        return "el botón «Fuentes» no abre el panel de las cadenas"
+    caja = panel.locator("xpath=ancestor::div[contains(@class,'absolute')][1]")
+    chips = caja.locator("button")
+    for n in range(chips.count()):
+        chip = chips.nth(n)
+        nombre = (chip.inner_text() or "").strip()
+        if not nombre or nombre.lower().startswith(("restablecer", "reset")):
+            continue
+        prendida = chip.locator("svg").count() > 0
+        if prendida != (nombre in etiquetas):
+            chip.click()
+    boton.first.click()  # se cierra con el mismo botón
+    texto = boton.first.inner_text()
+    if not re.search(rf"\({len(etiquetas)}/\d+\)", texto):
+        return f"después de elegir {len(etiquetas)} cadenas, el botón dice «{texto.strip()}»"
+    return None
 
 
 def paso_buscar_precios(ctx: Contexto) -> list[dict]:
@@ -957,14 +1143,21 @@ def paso_buscar_precios(ctx: Contexto) -> list[dict]:
     bien = cot.ok and (d.get("compra") or 0) > 0 and (d.get("venta") or 0) >= (d.get("compra") or 0)
     out["precios.cotizacion"] = res("precios.cotizacion", "anda" if bien else "no_anda", cot.ms,
                                     detalle=f"compra {d.get('compra')}, venta {d.get('venta')}, del {d.get('fecha')}",
-                                    error=None if bien else f"{cot.status}: {cot.detalle()[:200]}")
+                                    error=None if bien else cot.que_paso()[:200])
     # La búsqueda por la API (el respaldo: separa «cambió la pantalla» de «no anda»).
-    eventos, status, ms = pl.stream("/precios/buscar-vivo-stream", {"q": TERMINO, "cadenas": CADENAS_DE_LA_PRUEBA})
+    eventos, status, ms, red = pl.stream("/precios/buscar-vivo-stream", {"q": TERMINO, "cadenas": CADENAS_DE_LA_PRUEBA},
+                                         timeout=int(min(150, max(10, ctx.queda() - 90))))
     fin = next((e for e in eventos if e.get("done")), None)
     contestaron = [e for e in eventos if e.get("cadena") and e.get("items")]
     items = [i for e in eventos if e.get("cadena") for i in (e.get("items") or [])]
     ctx.estado["items_de_la_busqueda"] = items
-    if status != 200 or fin is None:
+    # Para los pasos de otras fases (las listas, «Solo este producto», la IA del jueves): pocos y sin lo pesado.
+    ctx.compartido["items_de_la_busqueda"] = [{k: v for k, v in i.items() if not isinstance(v, (dict, list))}
+                                              for i in items[:20]]
+    if status == 0:
+        out["precios.buscar"] = res("precios.buscar", "no_anda", ms,
+                                    error=f"El stream se cortó: {red} ({len(contestaron)} cadenas habían contestado)")
+    elif status != 200 or fin is None:
         out["precios.buscar"] = res("precios.buscar", "no_anda", ms, error=f"El stream contestó {status} y no terminó")
     elif fin.get("error"):
         out["precios.buscar"] = res("precios.buscar", "no_anda", ms, error=f"Terminó con error: {fin.get('error')}")
@@ -984,40 +1177,51 @@ def paso_buscar_precios(ctx: Contexto) -> list[dict]:
         return list(out.values()) + todas(ui, "no_se_pudo", "sin navegador en la nube (la búsqueda por la API sí)")
     c = nav.contexto(mundo="tienda_inglesa")
     p = c.new_page()
+    pedidas: dict = {}
     try:
-        # Como una persona, pero solo en dos cadenas (para no cargar a las 20 ni gastar de más).
+        # Las cadenas se eligen en «Fuentes», como una persona. Si la pantalla igual pide otras, el pedido se corrige
+        # a las dos (para no consultar las 20 ni gastar de más) y «Fuentes» queda en «no anda».
         def solo_dos(route):
             url = route.request.url
+            pedidas.setdefault("cadenas", cadenas_del_pedido(url))
+            if pedidas["cadenas"] == sorted(CADENAS_DE_LA_PRUEBA.split(",")):
+                route.continue_()
+                return
             url = re.sub(r"([?&])cadenas=[^&]*", "", url)
-            route.continue_(url=url + ("&" if "?" in url else "?") + "cadenas=" + CADENAS_DE_LA_PRUEBA.replace(" ", "%20"))
+            route.continue_(url=url + ("&" if "?" in url else "?") + "cadenas=" + CADENAS_DE_LA_PRUEBA)
         p.route("**/precios/buscar-vivo-stream*", solo_dos)
         t0 = time.monotonic()
-        p.goto(nav.web + "/precios", wait_until="domcontentloaded", timeout=60000)
+        p.goto(nav.web + "/precios", wait_until="domcontentloaded", timeout=ctx.ms(60000, 60))
         nav.calma(p)
         out["precios.pantalla"] = res("precios.pantalla", "anda", _ms(t0))
+        problema_fuentes = _elegir_fuentes(p, ETIQUETAS_DE_LA_PRUEBA)
         caja = p.locator("form input").first
         caja.fill(TERMINO)
         t1 = time.monotonic()
         with p.expect_response(lambda r: "buscar-vivo-stream" in r.url, timeout=30000):
             caja.press("Enter")
-        p.wait_for_function("() => !document.querySelector('form input')?.disabled", timeout=150000)
+        if problema_fuentes is None and pedidas.get("cadenas") != sorted(CADENAS_DE_LA_PRUEBA.split(",")):
+            problema_fuentes = ("se eligieron Ta-Ta y El Dorado en «Fuentes» y la búsqueda pidió "
+                                + (", ".join(pedidas.get("cadenas") or []) or "todas"))
+        out["precios.fuentes"] = res("precios.fuentes", "no_anda" if problema_fuentes else "anda", _ms(t1),
+                                     error=problema_fuentes,
+                                     detalle=None if problema_fuentes else "se eligieron dos cadenas en «Fuentes» y la "
+                                                                           "búsqueda salió solo a esas",
+                                     captura=nav.captura(p, "precios-fuentes") if problema_fuentes else None)
+        p.wait_for_function("() => !document.querySelector('form input')?.disabled", timeout=ctx.ms(150000, 40))
         # Después del stream, Valentina filtra por relevancia («está revisando los resultados uno por uno») y recién
         # ahí aparece el modal de los totales por marca.
         dialogo = p.locator("[role=dialog]")
-        while time.monotonic() - t1 < 150 and dialogo.count() == 0 and re.search(r"revisando los resultados", _texto(p)):
+        while ctx.queda() > 40 and dialogo.count() == 0 and re.search(r"revisando los resultados", _texto(p)):
             p.wait_for_timeout(1500)
         p.wait_for_timeout(800)
         if re.search(r"revisando los resultados", _texto(p)) and dialogo.count() == 0:
             motivo = ("en seco: el filtro de Valentina con la IA simulada no termina" if ctx.en_seco
-                      else "Valentina quedó «revisando los resultados» más de 150 s")
+                      else f"Valentina quedó «revisando los resultados» más de {_ms(t1) / 1000:.0f} s")
             cap = nav.captura(p, "precios-revisando")
             for k in ("precios.totales-por-marca", "precios.filtros", "precios.orden-y-mas-barato", "precios.excel"):
                 out[k] = res(k, "no_se_pudo" if ctx.en_seco else "no_anda", error=motivo, captura=cap)
-            out["precios.fuentes"] = res("precios.fuentes", "anda", _ms(t1),
-                                         detalle="la búsqueda salió solo a las dos cadenas pedidas")
             raise Cortar("precios sin terminar")
-        out["precios.fuentes"] = res("precios.fuentes", "anda", _ms(t1),
-                                     detalle="la búsqueda salió solo a las dos cadenas pedidas")
         # El modal de totales por marca, si aparece, se confirma como lo haría una persona.
         dialogo = p.locator("[role=dialog]")
         if dialogo.count() > 0:
@@ -1037,7 +1241,7 @@ def paso_buscar_precios(ctx: Contexto) -> list[dict]:
         out["precios.orden-y-mas-barato"] = res("precios.orden-y-mas-barato", "anda" if barato else "no_anda",
                                                 error=None if barato else "No aparece el renglón «Más barato»")
         try:
-            with p.expect_download(timeout=60000) as descarga:
+            with p.expect_download(timeout=ctx.ms(60000, 5)) as descarga:
                 p.get_by_role("button", name=re.compile(r"Excel", re.I)).first.click()
             from openpyxl import load_workbook  # noqa: PLC0415
 
@@ -1061,6 +1265,74 @@ def paso_buscar_precios(ctx: Contexto) -> list[dict]:
     return list(out.values())
 
 
+def _items(ctx: Contexto) -> list[dict]:
+    return ctx.estado.get("items_de_la_busqueda") or ctx.compartido.get("items_de_la_busqueda") or []
+
+
+def veredicto_solo_este(d: dict, cadenas: list[str]) -> tuple[str | None, list[str]]:
+    """«Solo este producto»: el problema (o None) y los avisos. Pura."""
+    if not isinstance(d, dict) or not isinstance(d.get("coincidencias"), list):
+        return "la respuesta no trae las coincidencias", []
+    no_respondieron = d.get("no_respondieron") or []
+    if len(no_respondieron) >= len(cadenas):
+        return "no respondió ninguna de las cadenas", []
+    avisos = []
+    if not d["coincidencias"]:
+        avisos.append("no encontró el mismo producto en la otra cadena")
+    return None, avisos
+
+
+def veredicto_equivalente(d: dict, buscado: str) -> str | None:
+    """«Comparar con Tienda Inglesa»: el problema (o None). Pura."""
+    if not isinstance(d, dict):
+        return "la respuesta no es un objeto"
+    producto = d.get("producto")
+    if not producto:
+        return f"no encontró «{buscado[:60]}» en el catálogo de Tienda Inglesa (ia: {d.get('ia')})"
+    nombre = str(producto.get("nombre") or producto.get("descripcion") or "").lower()
+    if "leche" in buscado.lower() and "leche" not in nombre:
+        return f"para «{buscado[:60]}» propuso «{nombre[:60]}»"
+    if not (producto.get("precio") or producto.get("precio_actual") or producto.get("sku") or producto.get("codigo")):
+        return "el producto de Tienda vino sin precio ni código"
+    return None
+
+
+def paso_solo_este(ctx: Contexto) -> list[dict]:
+    claves = ["precios.solo-este", "precios.comparar-con-tienda"]
+    items = _items(ctx)
+    if not items:
+        return todas(claves, "no_se_pudo", "la búsqueda de precios no trajo productos")
+    leche = next((i for i in items if "leche" in str(i.get("nombre") or "").lower()), items[0])
+    cadenas = CADENAS_DE_LA_PRUEBA.split(",")
+    out = []
+    if ctx.tiene("precios.search"):
+        out.append(res("precios.solo-este", "no_se_pudo", error="falta el permiso precios.search"))
+    else:
+        r = ctx.plataforma.post("/precios/mismo-producto", json_={"producto": leche, "candidatos": items[:20],
+                                                                  "cadenas": cadenas}, timeout=90)
+        if not r.ok:
+            out.append(res("precios.solo-este", "no_anda", r.ms, error=tapar(r.que_paso())[:300]))
+        else:
+            problema, avisos = veredicto_solo_este(r.datos, cadenas)
+            out.append(res("precios.solo-este", "no_anda" if problema else "anda", r.ms, error=problema,
+                           avisos=avisos + _lento(r.ms, _umbral(ctx, "precios.solo-este")),
+                           detalle=f"{len((r.datos or {}).get('coincidencias') or [])} coincidencias de «{leche.get('nombre')}»"))
+    if ctx.tiene("precios.productos_ti"):
+        out.append(res("precios.comparar-con-tienda", "no_se_pudo", error="falta el permiso precios.productos_ti"))
+    else:
+        buscado = str(leche.get("nombre") or TERMINO)[:400]
+        r = ctx.plataforma.post("/precios/equivalente-ti", json_={"nombre": buscado, "codigos": []}, timeout=60)
+        if not r.ok:
+            out.append(res("precios.comparar-con-tienda", "no_anda", r.ms, error=tapar(r.que_paso())[:300]))
+        else:
+            problema = veredicto_equivalente(r.datos, buscado)
+            producto = (r.datos or {}).get("producto") or {}
+            out.append(res("precios.comparar-con-tienda", "no_anda" if problema else "anda", r.ms, error=problema,
+                           avisos=_lento(r.ms, _umbral(ctx, "precios.comparar-con-tienda")),
+                           detalle=f"«{buscado[:60]}» → «{producto.get('nombre')}» (por {(r.datos or {}).get('como')})"))
+    return out
+
+
 # --------------------------------------------------------------------------- Listas
 
 def paso_listas(ctx: Contexto) -> list[dict]:
@@ -1070,60 +1342,60 @@ def paso_listas(ctx: Contexto) -> list[dict]:
         return todas(claves, "no_se_pudo", "falta el permiso precios.listas")
     pl = ctx.plataforma
     out: dict[str, dict] = {}
-    items = ctx.estado.get("items_de_la_busqueda") or []
-    item = next((i for i in items if i.get("precio") and i.get("url")), None)
-    if item is None:
-        return todas(claves, "no_se_pudo", "la búsqueda de precios no trajo un producto para seguir")
+    item = next((i for i in _items(ctx) if i.get("precio") and i.get("url")), None)
     nombre = f"{R.PREFIJO} {ctx.hoy:%d/%m} {ctx.sello[-4:]}"
-    lid = None
-    try:
-        t0 = time.monotonic()
-        nueva = pl.post("/watchlist", json_={"nombre": nombre})
-        if not nueva.ok:
-            out["precios.estrella"] = res("precios.estrella", "no_anda", nueva.ms, error=f"{nueva.status}: {nueva.detalle()[:200]}")
-            raise Cortar("lista")
-        lid = nueva.datos.get("id")
-        cuerpo = {k: item.get(k) for k in ("tienda", "sku", "nombre", "url", "precio", "moneda", "sucursal_id",
-                                           "sucursal_nombre", "precio_lista") if item.get(k) is not None}
-        cuerpo.setdefault("moneda", "$")
-        cuerpo["termino_busqueda"] = TERMINO
-        a = pl.post(f"/watchlist/{lid}/items", json_=cuerpo)
-        out["precios.estrella"] = res("precios.estrella", "anda" if a.ok else "no_anda", _ms(t0),
-                                      error=None if a.ok else f"{a.status}: {a.detalle()[:200]}")
-        g = pl.get(f"/watchlist/{lid}")
-        tiene = g.ok and len((g.datos or {}).get("items") or []) == 1
-        avisos = []
-        nav = ctx.nav()
-        if nav is not None and tiene:
-            c = nav.contexto(mundo="tienda_inglesa")
-            p = c.new_page()
-            try:
-                p.goto(nav.web + f"/precios/listas?lista={lid}", wait_until="domcontentloaded", timeout=60000)
-                nav.calma(p)
-                if nombre not in _texto(p):
-                    avisos.append("la lista no se ve en /precios/listas")
-            finally:
-                c.close()
-        out["listas.pantalla"] = res("listas.pantalla", "anda" if tiene and not avisos else "no_anda", g.ms,
-                                     error=None if tiene and not avisos else ("; ".join(avisos) or "la lista no trae el producto"))
-    except Cortar:
-        pass
-    finally:
-        if lid:
-            b = pl.delete(f"/watchlist/{lid}")
+    if item is None:
+        out.update({c: res(c, "no_se_pudo", error="la búsqueda de precios no trajo un producto para seguir")
+                    for c in ("precios.estrella", "listas.pantalla", "listas.borrar")})
+    else:
+        limpiar = ctx.para_limpiar("lista", nombre)
+        try:
+            t0 = time.monotonic()
+            nueva = pl.post("/watchlist", json_={"nombre": nombre})
+            if not nueva.ok:
+                out["precios.estrella"] = res("precios.estrella", "no_anda", nueva.ms, error=nueva.que_paso()[:200])
+                raise Cortar("lista")
+            ctx.con_id(limpiar, nueva.datos.get("id"))
+            lid = limpiar["id"]
+            cuerpo = {k: item.get(k) for k in ("tienda", "sku", "nombre", "url", "precio", "moneda", "sucursal_id",
+                                               "sucursal_nombre", "precio_lista") if item.get(k) is not None}
+            cuerpo.setdefault("moneda", "$")
+            cuerpo["termino_busqueda"] = TERMINO
+            a = pl.post(f"/watchlist/{lid}/items", json_=cuerpo)
+            out["precios.estrella"] = res("precios.estrella", "anda" if a.ok else "no_anda", _ms(t0),
+                                          error=None if a.ok else a.que_paso()[:200])
             g = pl.get(f"/watchlist/{lid}")
-            ok = b.status in (200, 204) and g.status == 404
-            out["listas.borrar"] = res("listas.borrar", "anda" if ok else "no_anda", b.ms,
-                                       error=None if ok else f"DELETE {b.status}, después GET {g.status}")
-            if not ok:
-                ctx.estado.setdefault("restos", []).append(f"lista {lid}")
+            tiene = g.ok and len((g.datos or {}).get("items") or []) == 1
+            avisos = []
+            nav = ctx.nav()
+            if nav is not None and tiene:
+                c = nav.contexto(mundo="tienda_inglesa")
+                p = c.new_page()
+                try:
+                    p.goto(nav.web + f"/precios/listas?lista={lid}", wait_until="domcontentloaded",
+                           timeout=ctx.ms(60000, 15))
+                    nav.calma(p)
+                    if nombre not in _texto(p):
+                        avisos.append("la lista no se ve en /precios/listas")
+                finally:
+                    c.close()
+            out["listas.pantalla"] = res("listas.pantalla", "anda" if tiene and not avisos else "no_anda", g.ms,
+                                         error=None if tiene and not avisos else ("; ".join(avisos) or "la lista no trae el producto"))
+        except Cortar:
+            pass
+        finally:
+            ok, motivo = _limpiar_lista(ctx, limpiar)
+            if limpiar.get("id") or not ok:
+                out["listas.borrar"] = res("listas.borrar", "anda" if ok else "no_anda", error=motivo or None)
     # La lista fija: el chequeo diario de las 7 corrió hace menos de 26 horas.
     listas = pl.get("/watchlist", params={"livianas": "true"})
     fija = None
     if listas.ok:
         todas_ = listas.datos if isinstance(listas.datos, list) else (listas.datos or {}).get("listas", [])
         fija = next((x for x in todas_ if x.get("nombre") == R.LISTA_FIJA), None)
-    if fija is None:
+    if not listas.ok:
+        out["listas.chequeo-diario"] = res("listas.chequeo-diario", "no_anda", listas.ms, error=listas.que_paso()[:200])
+    elif fija is None:
         out["listas.chequeo-diario"] = res("listas.chequeo-diario", "no_se_pudo",
                                            error=f"falta la lista fija «{R.LISTA_FIJA}» de la cuenta de pruebas "
                                                  "(la crea la primera corrida con --preparar)")
@@ -1143,6 +1415,23 @@ def paso_listas(ctx: Contexto) -> list[dict]:
     return list(out.values()) + todas(faltan, "no_se_pudo", "dependía de un paso anterior que no anduvo")
 
 
+def _listas_con_nombre(ctx: Contexto, nombre: str) -> list[dict]:
+    r = ctx.plataforma.get("/watchlist", params={"livianas": "true"}, timeout=30)
+    lista = r.datos if r.ok and isinstance(r.datos, list) else (r.datos or {}).get("listas", []) if r.ok else []
+    return [x for x in lista if x.get("nombre") == nombre]
+
+
+def _limpiar_lista(ctx: Contexto, item: dict) -> tuple[bool, str]:
+    ids = [item["id"]] if item.get("id") else [x["id"] for x in _listas_con_nombre(ctx, item["nombre"])]
+    for lid in ids:
+        b = ctx.plataforma.delete(f"/watchlist/{lid}", timeout=30)
+        g = ctx.plataforma.get(f"/watchlist/{lid}", timeout=30)
+        if not (b.status in (200, 204, 404) and g.status == 404):
+            return False, f"DELETE {b.status or b.que_paso()}, después GET {g.status or g.que_paso()}"
+    ctx.limpiado(item)
+    return True, ""
+
+
 def crear_lista_fija(ctx: Contexto) -> str:
     """La lista fija de 1 producto de la cuenta de pruebas (para mirar el chequeo diario). Solo con --preparar."""
     pl = ctx.plataforma
@@ -1150,7 +1439,7 @@ def crear_lista_fija(ctx: Contexto) -> str:
     todas_ = listas.datos if isinstance(listas.datos, list) else (listas.datos or {}).get("listas", []) if listas.ok else []
     if any(x.get("nombre") == R.LISTA_FIJA for x in todas_):
         return "La lista fija ya estaba."
-    eventos, status, _ = pl.stream("/precios/buscar-vivo-stream", {"q": "yerba 1 kg", "cadenas": "Ta-Ta"})
+    eventos, _, _, _ = pl.stream("/precios/buscar-vivo-stream", {"q": "yerba 1 kg", "cadenas": "Ta-Ta"})
     item = next((i for e in eventos if e.get("cadena") for i in (e.get("items") or []) if i.get("precio")), None)
     if item is None:
         return "No se pudo crear la lista fija: la búsqueda no trajo un producto."
@@ -1166,6 +1455,51 @@ def crear_lista_fija(ctx: Contexto) -> str:
 
 # --------------------------------------------------------------------------- lo de fondo
 
+def dia_habil_anterior(dia: dt.date) -> dt.date:
+    d = dia - dt.timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= dt.timedelta(days=1)
+    return d
+
+
+def que_corrida_de_campanas_mirar(ahora_local: dt.datetime) -> tuple[dt.date | None, bool]:
+    """Qué día de campañas tiene que estar terminado: el de hoy si ya son más de las 7:45 de un día hábil (la corrida
+    arranca 7:30); si no, la del día hábil anterior. (día, es_hoy). Pura."""
+    hoy = ahora_local.date()
+    if hoy.weekday() < 5 and (ahora_local.hour, ahora_local.minute) >= (7, 45):
+        return hoy, True
+    return dia_habil_anterior(hoy), False
+
+
+def veredicto_campanas(d: dict, es_hoy: bool) -> tuple[str, str | None]:
+    """El estado de la corrida de campañas (services/campanas_competencia.py: «terminada», «fallo», «corriendo»,
+    «esperando» o «sin corrida») como resultado: (estado, el problema). Pura."""
+    estado = (d or {}).get("estado")
+    if estado == "terminada":
+        return "anda", None
+    if estado == "fallo":
+        return "no_anda", f"la corrida falló: {(d.get('error') or 'sin motivo')[:200]}"
+    if estado in ("corriendo", "esperando") and es_hoy:
+        return "no_se_pudo", f"la de hoy está «{estado}» todavía (se mira de nuevo mañana)"
+    if estado in ("corriendo", "esperando"):
+        return "no_anda", f"la del día hábil anterior quedó «{estado}»"
+    return "no_anda", f"no hubo corrida ({estado or 'sin estado'})"
+
+
+def veredicto_retencion(detalle_de_ayer: str | None, probado_at: str | None, ahora: dt.datetime,
+                        horas_de_retencion: int = 24) -> tuple[str | None, str | None]:
+    """Qué corrida de cenefas de la prueba mirar para ver que la retención borró su archivo: (id de la corrida, el
+    motivo si no se puede mirar). Pura."""
+    m = CORRIDA_EN_EL_DETALLE.search(detalle_de_ayer or "")
+    if not m or not probado_at:
+        return None, "todavía no hay una corrida de cenefas de la prueba anotada para mirar"
+    cuando = dt.datetime.fromisoformat(probado_at.replace("Z", "+00:00"))
+    if ahora - cuando < dt.timedelta(hours=horas_de_retencion + 1):
+        return None, f"la última corrida de la prueba es de hace {(ahora - cuando).total_seconds() / 3600:.0f} h: la " \
+                     f"retención borra a las {horas_de_retencion} h"
+    return m.group(1), None
+
+
 def paso_fondo(ctx: Contexto) -> list[dict]:
     pl = ctx.plataforma
     out = []
@@ -1176,7 +1510,7 @@ def paso_fondo(ctx: Contexto) -> list[dict]:
             return None
         r = pl.get(ruta, params=params)
         if not r.ok:
-            out.append(res(clave, "no_anda", r.ms, error=f"{ruta} contestó {r.status}: {tapar(r.detalle())[:200]}"))
+            out.append(res(clave, "no_anda", r.ms, error=f"{ruta}: {tapar(r.que_paso())[:200]}"))
             return None
         problema = chequeo(r) if chequeo else None
         out.append(res(clave, "no_anda" if problema else "anda", r.ms, error=problema, avisos=_lento(r.ms, 8000)))
@@ -1201,21 +1535,28 @@ def paso_fondo(ctx: Contexto) -> list[dict]:
 
     simple("rrss.purga", "/rrss/validaciones", chequeo=sin_viejas, permiso="rrss.view")
 
-    def corridas_de_ayer(r):
-        lista = r.datos if isinstance(r.datos, list) else (r.datos or {}).get("jobs", [])
-        propias = [j for j in lista if j.get("status") == "done" and str(j.get("excel_nombre") or "").startswith(
-            R.PREFIJO.replace(" ", "-"))]
-        ahora = dt.datetime.now(dt.timezone.utc)
-        for j in propias:
-            creada = j.get("created_at")
-            if creada and ahora - dt.datetime.fromisoformat(creada.replace("Z", "+00:00")) > dt.timedelta(hours=25):
-                d = pl.get(f"/tools/cenefas/v2/jobs/{j.get('id')}/download")
-                if d.status != 410:
-                    return f"la corrida de prueba de ayer se baja todavía ({d.status}): la purga no corrió"
-                return None
-        return None
-
-    simple("cenefas.retencion", "/tools/cenefas/v2/jobs", chequeo=corridas_de_ayer, permiso="cenefas.view")
+    # La retención de cenefas: la corrida de la prueba de ayer (su número quedó en el detalle de cenefas.bajar, en
+    # el panel) ya no se tiene que poder bajar.
+    if ctx.tiene("cenefas.view"):
+        out.append(res("cenefas.retencion", "no_se_pudo", error="falta el permiso cenefas.view"))
+    else:
+        panel = pl.get("/escuadron/salud")
+        bajar = next((f for f in ((panel.datos or {}).get("funciones") or []) if f.get("clave") == "cenefas.bajar"),
+                     None) if panel.ok else None
+        previo = ((bajar or {}).get(ctx.entorno) or {}) if ctx.entorno in ("produccion", "copia") else {}
+        jid, motivo = veredicto_retencion(previo.get("detalle"), previo.get("probado_at"), dt.datetime.now(dt.timezone.utc))
+        if not panel.ok:
+            out.append(res("cenefas.retencion", "no_se_pudo", panel.ms, error=f"no se pudo leer el panel: {panel.que_paso()[:120]}"))
+        elif jid is None:
+            out.append(res("cenefas.retencion", "no_se_pudo", error=motivo))
+        else:
+            d = pl.get(f"/tools/cenefas/v2/jobs/{jid}/download", timeout=60)
+            if d.status in (404, 410):
+                out.append(res("cenefas.retencion", "anda", d.ms, detalle=f"la corrida {jid} ya no se baja ({d.status})"))
+            else:
+                out.append(res("cenefas.retencion", "no_anda", d.ms,
+                               error=f"la corrida de prueba {jid}, de hace más de 24 h, se baja todavía "
+                                     f"({d.status or d.que_paso()}): la purga no corrió"))
 
     def dia_habil(r):
         d = r.datos or {}
@@ -1236,7 +1577,7 @@ def paso_fondo(ctx: Contexto) -> list[dict]:
 
     def competencia(r):
         d = r.datos or {}
-        if d.get("sin_corrida") and ctx.hoy.weekday() < 5 and dt.datetime.now().hour >= 9 and not ctx.en_seco:
+        if d.get("sin_corrida") and ctx.hoy.weekday() < 5 and dt.datetime.now(MONTEVIDEO).hour >= 9 and not ctx.en_seco:
             return "Mi competencia no tiene la corrida de hoy"
         return None
 
@@ -1253,27 +1594,26 @@ def paso_fondo(ctx: Contexto) -> list[dict]:
     simple("productos-ti.ficha-excel", "/fichas/resumen",
            chequeo=lambda r: None if ctx.en_seco or ((r.datos or {}).get("skus") or 0) > 1000 else "la ficha tiene muy pocos SKU",
            permiso="precios.productos_ti")
+    # Las campañas: a las 6:40 la de hoy todavía no arrancó (corre 7:30), así que se mira la del día hábil anterior.
     if ctx.agente is None:
         out.append(res("competencia.campanas-estado", "no_se_pudo", error="sin la cuenta de agente (VIP_*) en esta corrida"))
     else:
-        r = ctx.agente.get("/campanas/estado", params={"fecha": ctx.hoy.isoformat()})
-        if ctx.hoy.weekday() >= 5:
-            out.append(res("competencia.campanas-estado", "no_se_pudo", error="hoy no hay corrida (fin de semana)"))
-        elif r.ok:
+        dia, es_hoy = que_corrida_de_campanas_mirar(dt.datetime.now(MONTEVIDEO))
+        r = ctx.agente.get("/campanas/estado", params={"fecha": dia.isoformat()})
+        if r.ok:
+            estado, problema = veredicto_campanas(r.datos or {}, es_hoy)
             d = r.datos or {}
-            bien = d.get("estado") in ("termino", "terminado", "ok", "lista") or d.get("termino")
-            out.append(res("competencia.campanas-estado", "anda" if bien else "no_anda", r.ms,
-                           detalle=json.dumps(d, ensure_ascii=False)[:300],
-                           error=None if bien else "la corrida de campañas de hoy no terminó"))
+            out.append(res("competencia.campanas-estado", estado, r.ms, error=problema,
+                           detalle=f"la del {dia:%d/%m}: {d.get('estado')}" + (f", terminó {d.get('fin')}" if d.get("fin") else "")))
         else:
-            out.append(res("competencia.campanas-estado", "no_anda", r.ms, error=f"{r.status}"))
+            out.append(res("competencia.campanas-estado", "no_anda", r.ms, error=r.que_paso()[:200]))
     return out
 
 
 # --------------------------------------------------------------------------- la IA del día
 
 def _ia(ctx: Contexto, clave: str, permisos: tuple[str, ...], metodo: str, ruta: str, cuerpo: dict,
-        bien, timeout: int = 120) -> dict:
+        bien, timeout: int = 90) -> dict:
     falta = ctx.tiene(*permisos)
     if falta:
         return res(clave, "no_se_pudo", error=f"falta el permiso {', '.join(falta)}")
@@ -1281,7 +1621,7 @@ def _ia(ctx: Contexto, clave: str, permisos: tuple[str, ...], metodo: str, ruta:
     if sin_ia_aca(ctx, r):
         return res(clave, "no_se_pudo", r.ms, error=f"en seco: sin la IA de verdad ({r.status})")
     if not r.ok:
-        return res(clave, "no_anda", r.ms, error=f"{r.status}: {tapar(r.detalle())[:300]}")
+        return res(clave, "no_anda", r.ms, error=tapar(r.que_paso())[:300])
     problema = bien(r.datos)
     return res(clave, "no_anda" if problema else "anda", r.ms, error=problema, avisos=_lento(r.ms, _umbral(ctx, clave)))
 
@@ -1290,14 +1630,24 @@ def _texto_de(d) -> str:
     return json.dumps(d, ensure_ascii=False).lower()
 
 
+def veredicto_perfil(d: dict) -> str | None:
+    """Mi competencia: lo que sugirió la IA para un comercial de bebidas. Pura."""
+    if not isinstance(d, dict):
+        return "la respuesta no es un objeto"
+    if d.get("con_ia") is False:
+        return "no usó la IA (la sugerencia salió de las palabras del texto: la IA falló)"
+    if "beb" not in _texto_de(d.get("secciones") or d):
+        return "no sugirió Bebidas"
+    return None
+
+
 def paso_ia_lunes(ctx: Contexto) -> list[dict]:
     return [
         _ia(ctx, "competencia.perfil", ("mi_competencia.view",), "POST", "/mi-competencia/perfil/sugerir",
-            {"quien_soy": "Soy comercial de bebidas, sigo Coca-Cola y Pepsi en Ta-Ta y Disco"},
-            lambda d: None if "beb" in _texto_de(d) else "no sugirió Bebidas"),
+            {"quien_soy": "Soy comercial de bebidas, sigo Coca-Cola y Pepsi en Ta-Ta y Disco"}, veredicto_perfil),
         _ia(ctx, "chats.don-tino", ("ai.don_tino",), "POST", "/chat/message",
             {"message": "¿Cómo cargo una tarea en el calendario?", "history": []},
-            lambda d: None if len(str((d or {}).get("reply") or "")) > 40 else "contestó vacío"),
+            lambda d: respuesta_mala(str((d or {}).get("reply") or ""), ("calendario", "tarea"))),
     ]
 
 
@@ -1305,70 +1655,118 @@ def paso_ia_martes(ctx: Contexto) -> list[dict]:
     return [
         _ia(ctx, "rrss.ramiro", ("rrss.view",), "POST", "/rrss/ramiro/hablar",
             {"mensaje": "¿Qué revisás de una placa antes de publicarla?", "historial": []},
-            lambda d: None if len(_texto_de(d)) > 60 else "contestó vacío"),
+            lambda d: respuesta_mala(str((d or {}).get("respuesta") or ""), ("precio", "legal", "placa", "vigencia"))),
         _ia(ctx, "listas.valentina", ("ai.precios", "precios.listas"), "POST", "/precios/valentina/hablar",
             {"pantalla": "listas", "mensaje": "¿Qué listas tengo y qué cambió hoy?", "historial": []},
-            lambda d: None if len(_texto_de(d)) > 40 else "contestó vacío"),
+            lambda d: respuesta_mala(str((d or {}).get("respuesta") or ""), ("lista",))),
     ]
 
 
+def veredicto_columnas_ia(d: dict, columna: str) -> tuple[str | None, list[str]]:
+    """Lucía con las columnas: tiene que proponer un campo para la columna nueva, sin errores. Pura."""
+    if not isinstance(d, dict):
+        return "la respuesta no es un objeto", []
+    if d.get("errores"):
+        return "la IA falló: " + "; ".join(map(str, d["errores"]))[:200], []
+    sug = next((s for s in d.get("sugerencias") or [] if s.get("header_display") == columna), None)
+    if sug is None:
+        if any(a.get("header_display") == columna for a in d.get("ya_aprendidas") or []):
+            return "la columna ya estaba aprendida: no se llamó a la IA (cambiá el nombre de la columna de la prueba)", []
+        return f"no propuso nada para «{columna}»", []
+    if sug.get("campo") is None:
+        return f"dijo que «{columna}» no es ninguno de los campos", []
+    return None, ([] if sug.get("campo") == "precio" else [f"propuso «{sug.get('campo')}» para el precio de oferta"])
+
+
+def veredicto_mecanica_ia(d: dict, det: str) -> tuple[str | None, list[str]]:
+    """Lucía con la mecánica: tiene que proponer una familia para el OFERTADET nuevo, sin errores. Pura."""
+    if not isinstance(d, dict):
+        return "la respuesta no es un objeto", []
+    if d.get("errores"):
+        return "la IA falló: " + "; ".join(map(str, d["errores"]))[:200], []
+    sug = next((s for s in d.get("sugerencias") or [] if s.get("ofertadet_display") == det), None)
+    if sug is None:
+        if d.get("ya_aprendidas"):
+            return "la mecánica ya estaba aprendida: no se llamó a la IA", []
+        return f"no propuso nada para «{det}»", []
+    return None, ([] if sug.get("familia") == "mxn" else [f"propuso «{sug.get('familia')}» para un lleva 4 paga 3"])
+
+
 def paso_ia_miercoles(ctx: Contexto) -> list[dict]:
-    out = []
-    falta = ctx.tiene("ai.cenefas")
-    if falta:
-        return todas(["convertidor.columnas-ia", "convertidor.mecanica-ia"], "no_se_pudo", "falta el permiso ai.cenefas")
+    claves = ["convertidor.columnas-ia", "convertidor.mecanica-ia"]
+    if ctx.tiene("ai.cenefas"):
+        return todas(claves, "no_se_pudo", "falta el permiso ai.cenefas")
     from openpyxl import Workbook  # noqa: PLC0415
 
+    # Nombres nuevos cada día (con el sello): así nunca están aprendidos y la IA se llama de verdad. No se confirma
+    # nada, así que no aprende nada.
+    columna = f"PVP OFERTA ESC {ctx.sello}"
+    det = f"LLEVA 4 PAGA 3 ESC {ctx.sello}"
     wb = Workbook()
     ws = wb.active
-    ws.append(["CODIGO", "NOMBRE ARTICULO", "PVP OFERTA ESPECIAL"])
+    ws.append(["CODIGO", "NOMBRE ARTICULO", columna])
     ws.append(["9990001", "YERBA PRUEBA 1KG", 189])
+    ws.append(["9990002", "ACEITE PRUEBA 900ML", 219])
     salida = io.BytesIO()
     wb.save(salida)
+    out = []
     r = ctx.plataforma.post("/tools/cenefas/convertidor/columnas/sugerir-ia",
-                            archivos=[("excel", "columnas.xlsx", salida.getvalue(), XLSX)], timeout=120)
+                            archivos=[("excel", "columnas.xlsx", salida.getvalue(), XLSX)], timeout=90)
     if sin_ia_aca(ctx, r):
-        out.append(res("convertidor.columnas-ia", "no_se_pudo", r.ms, error=f"en seco: sin la IA de verdad ({r.status})"))
+        out.append(res(claves[0], "no_se_pudo", r.ms, error=f"en seco: sin la IA de verdad ({r.status})"))
+    elif not r.ok:
+        out.append(res(claves[0], "no_anda", r.ms, error=tapar(r.que_paso())[:300]))
     else:
-        out.append(res("convertidor.columnas-ia", "anda" if r.ok else "no_anda", r.ms,
-                       error=None if r.ok else f"{r.status}: {r.detalle()[:200]}", detalle="Sin confirmar (no aprende nada)."))
-    out.append(_ia(ctx, "convertidor.mecanica-ia", ("ai.cenefas",), "POST", "/tools/cenefas/convertidor/mecanica/sugerir-ia",
-                   {"rows": [{"ofertaDet": "LLEVA 4 PAGA 3 ESPECIAL", "oferta": ""}]},
-                   lambda d: None if d else "no propuso nada"))
+        problema, avisos = veredicto_columnas_ia(r.datos, columna)
+        out.append(res(claves[0], "no_anda" if problema else "anda", r.ms, error=problema, avisos=avisos,
+                       detalle="Sin confirmar (no aprende nada)."))
+    r = ctx.plataforma.post("/tools/cenefas/convertidor/mecanica/sugerir-ia",
+                            json_={"rows": [{"ofertaDet": det, "oferta": "Llevá 4, pagá 3"}]}, timeout=90)
+    if sin_ia_aca(ctx, r):
+        out.append(res(claves[1], "no_se_pudo", r.ms, error=f"en seco: sin la IA de verdad ({r.status})"))
+    elif not r.ok:
+        out.append(res(claves[1], "no_anda", r.ms, error=tapar(r.que_paso())[:300]))
+    else:
+        problema, avisos = veredicto_mecanica_ia(r.datos, det)
+        out.append(res(claves[1], "no_anda" if problema else "anda", r.ms, error=problema, avisos=avisos,
+                       detalle="Sin confirmar (no aprende nada)."))
     return out
 
 
 def paso_ia_jueves(ctx: Contexto) -> list[dict]:
-    items = ctx.estado.get("items_de_la_busqueda") or []
-    claves = ["precios.valentina", "precios.solo-este", "precios.comparar-con-tienda"]
+    items = _items(ctx)
     if not items:
-        return todas(claves, "no_se_pudo", "la búsqueda de precios no trajo productos")
-    pocos = items[:20]
-    out = [_ia(ctx, "precios.valentina", ("ai.precios",), "POST", "/precios/ia/consultar",
-               {"termino": TERMINO, "items": pocos, "mensaje": "¿Cuál es el más barato?", "cadenas": CADENAS_DE_LA_PRUEBA.split(",")},
-               lambda d: None if len(_texto_de(d)) > 40 else "contestó vacío")]
-    out.append(_ia(ctx, "precios.solo-este", ("precios.search",), "POST", "/precios/mismo-producto",
-                   {"producto": pocos[0], "candidatos": pocos, "cadenas": CADENAS_DE_LA_PRUEBA.split(",")},
-                   lambda d: None if d else "no trajo nada", timeout=90))
-    out.append(_ia(ctx, "precios.comparar-con-tienda", ("precios.productos_ti",), "POST", "/precios/equivalente-ti",
-                   {"nombre": str(pocos[0].get("nombre") or TERMINO)[:400], "codigos": []},
-                   lambda d: None, timeout=90))
-    return out
+        return [res("precios.valentina", "no_se_pudo", error="la búsqueda de precios no trajo productos")]
+
+    def bien(d):
+        d = d or {}
+        if d.get("tipo") == "seleccion":
+            return None if d.get("mantener") else "devolvió una selección vacía"
+        return respuesta_mala(str(d.get("respuesta") or ""), ("$", "barat", "precio"), minimo=20)
+
+    return [_ia(ctx, "precios.valentina", ("ai.precios",), "POST", "/precios/ia/consultar",
+                {"termino": TERMINO, "items": items[:20], "mensaje": "¿Cuál es el más barato?",
+                 "cadenas": CADENAS_DE_LA_PRUEBA.split(",")}, bien)]
 
 
 # --------------------------------------------------------------------------- limpiar
 
 def paso_limpiar(ctx: Contexto) -> list[dict]:
-    """Borra lo que la cuenta dejó con el prefijo de la prueba hace más de 30 minutos (validaciones y listas)."""
+    """Borra lo que quedó anotado para limpiar en las fases anteriores (aunque sea de hace un minuto) y, además, lo
+    que la cuenta dejó con el prefijo de la prueba hace más de 30 minutos (de una corrida anterior que se cortó)."""
     pl = ctx.plataforma
     yo = ctx.yo.get("id")
     ahora = dt.datetime.now(dt.timezone.utc)
     borradas = []
+    for item in list(ctx.por_limpiar):
+        ok, _ = (_limpiar_rrss if item["tipo"] == "rrss" else _limpiar_lista)(ctx, item)
+        if ok:
+            borradas.append(f"{'validación' if item['tipo'] == 'rrss' else 'lista'} {item.get('id') or item['nombre']}")
     v = pl.get("/rrss/validaciones")
     for x in (v.datos if v.ok and isinstance(v.datos, list) else []):
         nombre = str(x.get("nombre_mailing") or "")
         creada = x.get("created_at")
-        if nombre.startswith(R.PREFIJO.replace(" ", "-")) and x.get("puede_borrar") and creada and \
+        if nombre.startswith(R.PREFIJO_ARCHIVO) and x.get("puede_borrar") and creada and \
                 ahora - dt.datetime.fromisoformat(creada.replace("Z", "+00:00")) > dt.timedelta(minutes=30):
             if pl.delete(f"/rrss/validaciones/{x['id']}").status in (200, 204, 404):
                 borradas.append(f"validación {x['id']}")
@@ -1389,14 +1787,15 @@ PASOS = {
     "link-vencido": paso_link_vencido,
     "rrss-planilla": paso_rrss_planilla,
     "rrss-mailing": paso_rrss_mailing,
+    "buscar-precios": paso_buscar_precios,
+    "solo-este": paso_solo_este,
+    "listas": paso_listas,
     "cenefa-chica": paso_cenefa_chica,
     "convertidor": paso_convertidor,
-    "buscar-precios": paso_buscar_precios,
-    "listas": paso_listas,
-    "fondo": paso_fondo,
     "ia-lunes": paso_ia_lunes,
     "ia-martes": paso_ia_martes,
     "ia-miercoles": paso_ia_miercoles,
     "ia-jueves": paso_ia_jueves,
     "limpiar": paso_limpiar,
+    "fondo": paso_fondo,
 }

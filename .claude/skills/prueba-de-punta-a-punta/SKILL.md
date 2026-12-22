@@ -1,6 +1,6 @@
 ---
 name: prueba-de-punta-a-punta
-description: El oficio del Escuadrón Lechuza para saber qué anda y qué no de Core Tienda — cada mañana, la prueba de humo en producción con la cuenta de pruebas y la IA de verdad (Validación de RRSS, una cenefa, el Convertidor, Buscar precios, las listas y cada pantalla), y cada noche, en la copia, una sesión para romper un área distinta del mapa de pruebas, como usuarios (Martina) y como testers (Ramiro). Qué hacer cuando algo falla (pizarra, mail corto a Ivan, arreglo en el día) y cómo mantener el mapa al día. Usalo en la rutina «Escuadrón Lechuza: prueba de punta a punta», en el paso 2 de la noche y cada vez que sale una pantalla o una ruta nueva.
+description: El oficio del Escuadrón Lechuza para saber qué anda y qué no de Core Tienda — cada mañana, la prueba de humo en producción con la cuenta de pruebas y la IA de verdad (Validación de RRSS, una cenefa, el Convertidor, Buscar precios, «Solo este producto», las listas y cada pantalla), y cada noche, en la copia, una sesión para romper un área distinta del mapa de pruebas, como usuarios (Martina) y como testers (Ramiro). Qué hacer cuando algo falla (pizarra, mail corto a Ivan, arreglo en el día) y cómo mantener el mapa al día. Usalo en la rutina «Escuadrón Lechuza: prueba de punta a punta», en el paso 2 de la noche y cada vez que sale una pantalla, una ruta o un trabajo de fondo nuevo.
 ---
 
 # La prueba de punta a punta
@@ -14,28 +14,37 @@ producción con la IA de verdad. Desde entonces hay tres piezas:
 
 | Pieza | Dónde | Para qué |
 |---|---|---|
-| **El mapa de pruebas** | `backend/app/data/mapa_de_pruebas.json` (y `docs/equipo-nocturno/MAPA_DE_PRUEBAS.md`, que se genera) | Todo lo que hay que probar: cada pantalla y cada función, con quién la usa, el camino feliz, los casos borde, cómo romperla, si usa IA, qué crea y cómo se limpia, qué tan crítica es y **dónde se puede probar** (`produccion`, `solo_lectura_en_produccion` o `solo_copia`). |
+| **El mapa de pruebas** | `backend/app/data/mapa_de_pruebas.json` (y `docs/equipo-nocturno/MAPA_DE_PRUEBAS.md`, que se genera) | Todo lo que hay que probar: cada pantalla, cada función y cada trabajo de fondo del servidor, con quién la usa, el camino feliz, los casos borde, cómo romperla, si usa IA, qué crea y cómo se limpia, qué tan crítica es y **dónde se puede probar** (`produccion`, `solo_lectura_en_produccion` o `solo_copia`). |
 | **La prueba de la mañana** | `scripts/humo.py` (con `registro.py`, `pasos.py` y `plataforma.py`) | Producción, la IA de verdad, como una persona, cada día hábil. |
-| **El panel «Salud de la plataforma»** | `/escuadron#salud` (GET y POST `/escuadron/salud`) | Qué anda, qué no y qué no se pudo probar, desde cuándo, con la captura. Ivan lo ve sin preguntar. |
+| **El panel «Salud de la plataforma»** | `/escuadron#salud` (GET y POST `/escuadron/salud`) | Qué anda, qué no, qué no se pudo probar y qué hay que volver a probar, desde cuándo, con la captura. Ivan lo ve sin preguntar. |
 
 ## La regla de producción
 
 Producción se toca **solo así**:
 
 - Con la **cuenta de pruebas del Escuadrón** (`ESCUADRON_PRUEBAS_EMAIL` y `ESCUADRON_PRUEBAS_CLAVE`, en las variables
-  de la rutina; nunca en el repo, en un mail ni en el cuaderno). Es una «Cuenta automática» sin admin, sin Clientes
-  VIP, sin la oficina, sin pedir cambios y sin nada de editar o borrar. Si `/auth/me` le muestra un permiso de más,
-  `humo.py` no corre.
+  de la rutina; nunca en el repo, en un mail ni en el cuaderno). Es una «Cuenta automática» sin rol y con
+  **exactamente** los permisos de `registro.PERMISOS_DE_LA_CUENTA` (la misma lista está en el servidor): si `/auth/me`
+  le muestra **uno solo** que no esté ahí (admin, Clientes VIP, la oficina, pedir cambios, editar o borrar, el
+  Diccionario compartido, tareas del calendario, la Triada…), `humo.py` no corre. Es la única cuenta que anota lo de
+  producción en el panel: el servidor no deja que la de agente lo haga.
 - **Por la pantalla, como una persona** (Playwright), y con la API para comprobar lo que no se ve y para limpiar.
 - **Solo lo que el mapa deja** (`donde`): nada `solo_copia`; lo `solo_lectura_en_produccion`, solo mirando.
-- **Limpiando lo que crea**: todo lleva «ESCUADRÓN PRUEBA» y se borra (las validaciones de RRSS, las listas). Las
-  corridas de cenefas no se pueden borrar: el informe de producción no cuenta las de la cuenta de pruebas.
-- **Nunca**: «Salió bien» en una cenefa, confirmar alias del Convertidor, mandar avisos o mails a personas, abrir un mes
-  de Redexpres, confirmar facturas, logout (invalida los pases de la cuenta), archivos enormes, 429 a propósito,
-  bloquear la cuenta, `/campanas/correr` ni `/precios-semana/correr`.
+- **Limpiando lo que crea**: todo lleva «ESCUADRÓN PRUEBA», **se anota para limpiar antes de crearlo** (en
+  `informe.json`, por su nombre) y se borra (las validaciones de RRSS, las listas). Si algo se corta, la fase de
+  cierre lo encuentra por el nombre y lo borra. Las corridas de cenefas no se pueden borrar: el informe de producción
+  no cuenta las que tienen el Excel «ESCUADRÓN-PRUEBA-…» (por el nombre, no por quién la hizo).
+- **Nunca**: «Salió bien» en una cenefa, confirmar alias del Convertidor, marcar placas de RRSS (le enseña a Ramiro),
+  mandar avisos o mails a personas, abrir un mes de Redexpres, confirmar facturas, logout (invalida los pases de la
+  cuenta), archivos enormes, 429 a propósito, bloquear la cuenta, `/campanas/correr` ni `/precios-semana/correr`.
+- **El login se intenta una sola vez por día** con la misma cuenta y clave: si falla (401, 403 o 429), queda una marca
+  en la carpeta temporal (sin la clave) y ni las otras fases ni `salud.py` vuelven a intentar (al quinto error la
+  cuenta se bloquea 15 minutos y el contador no vuelve a cero hasta que entre bien). Se arregla la clave en la rutina,
+  no se insiste.
 - **Las capturas de producción tienen datos reales**: van solo al Storage privado (bucket «salud-plataforma») por el
-  POST de resultados. Nunca al cuaderno, al repo, a un artefacto de GitHub ni a un mail.
-- **Lo justo de IA**: la prueba diaria gasta entre US$ 0,25 y 0,40 (se ve en el panel y en Administración → Uso de IA,
+  POST de resultados. Nunca al cuaderno, al repo, a un artefacto de GitHub ni a un mail. Cuando la función vuelve a
+  andar se borran, y lo de más de 30 días se borra solo al terminar cada corrida.
+- **Lo justo de IA**: la prueba diaria gasta entre US$ 0,25 y 0,45 (se ve en el panel y en Administración → Uso de IA,
   a nombre de la cuenta de pruebas). Lo que paga IA no se reintenta.
 
 ## Cada mañana (la rutina, de lunes a viernes a las 6:40 de Montevideo)
@@ -43,53 +52,80 @@ Producción se toca **solo así**:
 ```bash
 K=.claude/skills/prueba-de-punta-a-punta/scripts
 pip install -q playwright pillow openpyxl python-pptx && python -m playwright install chromium
-python $K/humo.py --fase preparar  --salida $S/humo     # el servidor y entrar (1 a 2 min)
-python $K/humo.py --fase pantallas --salida $S/humo     # cada pantalla, y las críticas en el celular (unos 4 min)
-python $K/humo.py --fase flujos    --salida $S/humo     # RRSS, cenefa, Convertidor, precios, listas, fondo, IA del día
-python $K/humo.py --fase cierre    --salida $S/humo --publicar   # limpia y publica en el panel (una sola vez)
+python $K/humo.py --fase preparar   --salida $S/humo     # el servidor y entrar (1 a 2 min)
+python $K/humo.py --fase pantallas  --salida $S/humo     # cada pantalla, y las críticas en el celular (4 a 6 min)
+python $K/humo.py --fase rrss       --salida $S/humo     # RRSS con planilla y con mailing, la IA de verdad (3 a 4 min)
+python $K/humo.py --fase precios    --salida $S/humo     # Buscar precios, «Solo este producto», Comparar con Tienda, una lista
+python $K/humo.py --fase materiales --salida $S/humo     # la cenefa chica, el Convertidor y la IA del día
+python $K/humo.py --fase cierre     --salida $S/humo --publicar   # limpia, lo de fondo, y publica (una sola vez)
 cat $S/humo/informe.md
 ```
 
-- Cada fase entra en menos de 8 minutos (el Bash de la rutina corta a los 10). Las fases se juntan en
-  `$S/humo/informe.json`; se publica **una sola vez**, con la de cierre (si no, una falla contaría dos veces).
-- Los lunes, antes de los flujos, mirá con la cuenta de agente `GET /precios-semana/estado`: si el scrapeo de los lunes
-  sigue corriendo, esperá hasta 20 minutos (no se pisan en Render).
-- La primera vez (o si cambió el entorno): `python $K/humo.py --preparar` comprueba que llega a la web, a la API y que
-  arranca Chromium, y crea la lista fija de la cuenta («ESCUADRÓN PRUEBA · fija, no borrar», para mirar el chequeo
-  diario de las listas). Si no llega a la web desde la nube: `--sin-navegador` (las pantallas quedan en gris con el
-  motivo) y un solo mail a Ivan diciendo qué dominio falta.
-- Repetir un paso: `--solo rrss-planilla` (cualquier día). Contra la plataforma local o la copia: `--en-seco` (usa la
-  cuenta de la copia, `escuadron-pruebas@example.com` con `CLAVE_ESCUADRON_PRUEBAS`, y nunca corre contra
-  producción).
+- **Cada fase entra en 8 minutos** (el Bash de la rutina corta a los 10): cada paso tiene su tope (`tope_s` en
+  `registro.py`; pasado, los pedidos cortan solos y la pantalla deja de esperar) y la suma de los topes de cada fase
+  no pasa de 8 minutos (lo controla `backend/tests/test_prueba_de_humo.py`). Si igual una fase pasa los 9 minutos, el
+  guardián de `humo.py` guarda lo que hay, marca el paso en curso como «no anda: se cortó» y sale con código 3: no
+  se pierde nada, y lo que había creado lo borra el cierre.
+- **`informe.json` se guarda después de cada paso** (y lo que hay que limpiar, apenas cambia). Las fases se juntan ahí;
+  lo que una fase necesita de otra (los productos de la búsqueda para «Solo este producto», las listas y la IA del
+  jueves) también pasa por ahí. Se publica **una sola vez**, con la de cierre (si no, una falla contaría dos veces).
+- Una **conexión cortada o un tope pasado** es «no anda» con el motivo («no contestó en 120 s», «se cortó la
+  conexión»), no «no se pudo probar»: si la IA se cuelga leyendo el mailing, es rojo y se avisa. «No se pudo probar»
+  queda para lo que de verdad no se probó (sin cuenta, sin permiso, sin navegador, porque falló un paso anterior).
+- Los lunes, antes de `--fase rrss`, mirá con la cuenta de agente `GET /precios-semana/estado`: si el scrapeo de los
+  lunes sigue corriendo, esperá hasta 20 minutos (no se pisan en Render).
+- La primera vez (o si cambió el entorno): `python $K/humo.py --preparar` comprueba que llega a la web, a la API, que
+  arranca Chromium y que la cuenta tiene exactamente sus permisos, y crea la lista fija de la cuenta («ESCUADRÓN
+  PRUEBA · fija, no borrar», para mirar el chequeo diario de las listas). Si no llega a la web desde la nube:
+  `--sin-navegador` (las pantallas quedan en gris con el motivo) y un solo mail a Ivan diciendo qué dominio falta.
+- **Repetir un paso**: `--solo rrss-planilla` (cualquier día). Va aparte (`repaso.json` y `repaso.md`, nunca pisa el
+  informe de la mañana) y, con `--publicar`, se anota como corrida «manual» (no es la prueba de la mañana: no apaga el
+  cartel de «no corrió»). Contra la plataforma local o la copia: `--en-seco` (usa la cuenta de la copia,
+  `escuadron-pruebas@example.com` con `CLAVE_ESCUADRON_PRUEBAS`, y nunca corre contra producción).
 
 **Qué significa cada estado** (en `informe.md` y en el panel):
 
-- 🟢 **anda**: pasaron todas las comprobaciones.
-- 🔴 **no anda**: falló una comprobación, hubo un 5xx, una excepción en la pantalla, se pasó el tiempo o quedó girando.
+- 🟢 **anda**: pasaron todas las comprobaciones. Nada da verde sin comprobar lo que tiene que salir: un 200 de la IA
+  con «errores», una respuesta que empieza con «No pude…», una columna o mecánica que ya estaba aprendida (no llamó a
+  la IA) o un 4xx de la API al abrir una pantalla son 🔴.
+- 🔴 **no anda**: falló una comprobación, hubo un 5xx o un 4xx de nuestra API (salvo 401, 403 de una parte que pide
+  otro permiso, 429 y la foto que ya no está, que son avisos), una excepción en la pantalla, no contestó a tiempo, se
+  cortó o quedó girando. Si después **no se pudo volver a probar**, sigue en rojo (con desde cuándo y sus fallas
+  seguidas) y un aviso de por qué esa vez no se probó.
 - ⚪ **no se pudo probar**: siempre con su motivo («falta el permiso X», «sin navegador», «dependía de Y», «en seco: sin
   la IA de verdad»). **Nunca cuenta como que anda.** Las pantallas que la cuenta no puede abrir a propósito (Clientes
-  VIP, Administración, las de superusuario) quedan grises y se comprueba que digan «No tenés acceso»; si la cuenta
-  entra, es 🔴 (un agujero de permisos).
+  VIP, Administración, las de superusuario, el Diccionario) quedan grises y se comprueba que no dejen entrar; si la
+  cuenta entra (también en las de superusuario), es 🔴 (un agujero de permisos).
+- 🕒 **hay que volver a probar**: anduvo, pero hace demasiado (más de un día hábil lo que se prueba todos los días; más
+  de 8 días lo que se prueba una vez por semana; 14 si se usa poco). No cuenta como que anda.
 - Los **avisos** no cambian el color: «lento», «falló una vez y se reintentó», «en el celular se sale de costado».
 
 Los pasos de cada día (`registro.py`): servidor, entrar, pantallas, link vencido, **RRSS con planilla por la pantalla**
 (las placas 01 y 02 de `backend/evals/ejemplos/ramiro_rrss` como yerba y aceite y un CSV de 3 filas: la yerba con el
 precio bien, el aceite con diferencias, «1 producto sin placa», el Excel con la fila del aceite y su imagen, «Las de hoy»
-y borrarla), **RRSS con mailing por la API**, una **cenefa chica** de Redexpres (preview, confirmar con «No guardar» y
-el PPTX con el precio), el **Convertidor** (3 filas, Lucía propone 2 descripciones sin aprobarlas, el Excel), **Buscar
-precios** en Ta-Ta y El Dorado por la pantalla (los chips, el modal de marcas, «Más barato», el Excel), una **lista**
-(crear, ver, borrar y la fija), **lo de fondo** (la purga de RRSS y de cenefas, la cotización, Mi competencia, el
-auto-sync, la guía, la campanita, el soporte de cadenas) y **la IA del día**:
+y borrarla), **RRSS con mailing por la API**, **Buscar precios** en Ta-Ta y El Dorado por la pantalla (elegidas en el
+panel «Fuentes», como una persona; los chips, el modal de marcas, «Más barato», el Excel), **«Solo este producto» y
+«Comparar con Tienda Inglesa»** (se usan todos los días: se prueban todos los días), una **lista** (crear, ver, borrar
+y la fija), una **cenefa chica** de Redexpres (preview, confirmar con «No guardar» y el PPTX con el precio), el
+**Convertidor** (3 filas, Lucía propone 2 descripciones sin aprobarlas, el Excel), **lo de fondo** (la purga de RRSS,
+la retención de cenefas con la corrida de la prueba de ayer, la cotización, Mi competencia, las campañas del día hábil
+que ya tenía que terminar, el auto-sync, la guía, la campanita, el soporte de cadenas) y **la IA del día**:
 
 | Día | La IA de verdad |
 |---|---|
-| Lunes | Mi competencia (sugerir el perfil) y Don Tino |
+| Lunes | Mi competencia (sugerir el perfil: tiene que usar la IA) y Don Tino (que conteste del calendario) |
 | Martes | Ramiro (una pregunta) y Valentina en Listas |
-| Miércoles | Lucía con las columnas y la mecánica (sin confirmar) |
-| Jueves | Valentina en Precios, «Solo este producto» y «Comparar con Tienda Inglesa» |
-| Viernes | Martina a ciegas en producción: una consigna del flujo más crítico de la semana (hoy, RRSS), con la cuenta de pruebas; lo que vea lo anota con `salud.py anotar --entorno produccion --origen manual --quien martina` |
+| Miércoles | Lucía con las columnas y la mecánica (con nombres nuevos cada día, así la IA se llama de verdad; sin confirmar) |
+| Jueves | Valentina en Precios |
+| Viernes | Martina a ciegas en producción: una consigna del flujo más crítico de la semana (hoy, RRSS), con la cuenta de pruebas; lo que vea lo anota con `salud.py anotar --entorno produccion --origen manual --quien martina` (salud.py usa sola la cuenta de pruebas para lo de producción) |
 
-Al publicar, en la oficina queda la entrega de Ramiro «Prueba de la mañana: N andan, M no» con el link a `#salud`.
+Las campañas: a las 6:40 la corrida de hoy todavía no arrancó (corre 7:30), así que se mira la del **día hábil
+anterior**, que tiene que estar «terminada»; corrida más tarde con `--solo fondo`, después de las 7:45, se mira la de
+hoy.
+
+Al publicar, en la oficina queda la entrega de Ramiro «Prueba de la mañana: N andan, M no» con el link a `#salud`, y
+el propio panel queda probado: `humo.py` mira que muestre la corrida que acaba de publicar y lo anota
+(`escuadron.salud`).
 
 ## Cuando algo no anda
 
@@ -111,8 +147,8 @@ Al publicar, en la oficina queda la entrega de Ramiro «Prueba de la mañana: N 
    noche, y al cuaderno (skill `cuaderno-de-hallazgos`) **sin capturas de producción**: el link al panel. Sin mail.
 4. **Cuando vuelve a andar**: `python $K/salud.py volvio --fila <id>` (la fila de la pizarra pasa a «hecho») y, si hubo
    mail, una línea en el mismo hilo.
-5. **Si la prueba no pudo correr** (la cuenta no entra, no es automática, no llega a la web): un solo mail a Ivan con
-   qué falta. Nunca reintentes la clave: al quinto error la cuenta se bloquea 15 minutos.
+5. **Si la prueba no pudo correr** (la cuenta no entra, no es automática, tiene un permiso de más, no llega a la web):
+   un solo mail a Ivan con qué falta. Nunca reintentes la clave.
 
 ## Cada noche: romper un área (en la copia)
 
@@ -133,25 +169,42 @@ python $K/salud.py area-de-hoy          # las áreas de esta noche
 python $K/salud.py proximas --n 15      # de esas, las que hace más días que no se prueban (las críticas primero)
 ```
 
-- Primero las críticas «alta» del área; después las de `proximas`. La cobertura de 7 días del panel dice qué faltó.
+- Primero las críticas «alta» del área; después las de `proximas`. Las entradas de tipo **fondo** (los trabajos del
+  servidor: la curaduría de Lucía, el archivado de tarjetas, las purgas, mantener despierto, los resúmenes VIP…) se
+  prueban mirando su efecto (el camino feliz de cada una).
 - **Martina, como usuaria** (agente `martina-usuaria`, biblioteca `biblioteca-martina`): 2 consignas del camino feliz
   del área, una en el celular, a ciegas.
 - **Ramiro, como tester** (agente `ramiro-tester`, biblioteca `biblioteca-ramiro`): los casos borde y «cómo romperla» de
   cada función del mapa; los permisos por la API con las cuentas de la copia y cuentas creadas en su `/admin`.
-- Los dos anotan cada función que probaron, ande o no:
-  `python $K/salud.py anotar --clave <clave> --estado <anda|no_anda|no_se_pudo> --error "…" --entorno copia --origen exploratoria --quien <ramiro|martina> [--captura x.jpg]`
-  (la cuenta de agente, `VIP_*`). Lo que encuentran va además al cuaderno, con su captura (de la copia, sí).
+- Los dos anotan **todo lo que probaron de una vez** (una sola entrada: el login tiene un tope de 10 por minuto y la
+  cuenta se bloquea al quinto error):
+
+  ```bash
+  # noche.json: [{"clave": "tablero.mover", "estado": "no_anda", "error": "…", "captura": "x.jpg"}, …]
+  python $K/salud.py anotar --archivo noche.json --entorno copia --origen exploratoria --quien ramiro
+  ```
+
+  (la cuenta de agente, `VIP_*`, que anota solo en la copia; `--clave … --estado …` para una suelta). Lo de la copia
+  cuenta en el panel: lo que solo se prueba de noche deja de estar «sin probar». Lo que encuentran va además al
+  cuaderno, con su captura (de la copia, sí).
 - Lo que conviene volver a mirar en producción va a `cuaderno/salud/manana.txt` (una clave por renglón): la rutina
-  de la mañana, después del cierre, corre los pasos que lo cubren con `humo.py --repetir manana.txt --publicar` y lo
-  vacía.
+  de la mañana, después del cierre, corre los pasos que lo cubren con `humo.py --repetir manana.txt --publicar` (va
+  aparte, como «manual») y lo vacía.
 - **Cada caso que encontró algo se vuelve un paso** (o una comprobación de un paso) en `pasos.py`: así la prueba de
   la mañana crece con lo que se rompió.
 
 ## Mantener el mapa
 
-- **Toda pantalla o ruta nueva lleva su entrada en el mismo PR**: `backend/tests/test_mapa_de_pruebas.py` se pone en
-  rojo si falta (cada `page.tsx`, cada ruta de la API) o si el mapa nombra algo que ya no existe.
+- **Toda pantalla, ruta o trabajo de fondo nuevo lleva su entrada en el mismo PR**: `backend/tests/test_mapa_de_pruebas.py`
+  se pone en rojo si falta (cada `page.tsx`, cada ruta de la API, cada `asyncio.create_task(run_…)` de
+  `app/main.py`, que va en `trabajos` de una entrada de tipo `fondo`), si el mapa nombra algo que ya no existe o si
+  una entrada no tiene sus casos borde.
+- `RUTAS_POR_LLEGAR` (en `backend/scripts/mapa_de_pruebas.py`) tiene las rutas de las ramas que estaban abiertas
+  cuando entró el mapa (el uso del Escuadrón, el cronograma de proyectos, Clientes VIP etapa 6): cuentan como
+  cubiertas para que esos PR no se pongan en rojo. Cuando una entra, la noche de su área le escribe su entrada y la
+  saca de ahí.
 - Si cambia el camino feliz de un paso diario, se toca `pasos.py` (y su prueba en `backend/tests/test_prueba_de_humo.py`).
+  Si un paso nuevo hace pasar una fase de 8 minutos, va en otra fase (la prueba lo controla).
 - Después de tocar el JSON: `python backend/scripts/mapa_de_pruebas.py --md` (el Markdown lo controla la misma prueba).
 - **Las claves no se renombran nunca** (son la historia del panel). Si una función desaparece, su entrada se borra.
 - Los campos de cada entrada están en el propio JSON; `humo` dice qué paso de la mañana la cubre y tiene que coincidir
@@ -159,15 +212,12 @@ python $K/salud.py proximas --n 15      # de esas, las que hace más días que n
 
 ## Costos y tiempos
 
-| | Tiempo | IA de la plataforma |
+| Fase | Tiempo (tope) | IA de la plataforma |
 |---|---|---|
-| Preparar | 1 a 2 min | — |
-| Pantallas (41, y 7 en el celular) | unos 4 min | — |
-| RRSS con planilla, por la pantalla | unos 2 min | unos US$ 0,07 |
-| RRSS con mailing, por la API | 1,5 min | unos US$ 0,10 |
-| Cenefa chica | 2 a 3 min | — |
-| Convertidor | 1,5 min | unos US$ 0,01 |
-| Buscar precios (2 cadenas) | hasta 2 min | unos US$ 0,02 |
-| Listas y lo de fondo | 1 min | — |
-| La IA del día | 1 min | US$ 0,02 a 0,15 |
-| **Total** | **13 a 15 min** | **US$ 0,25 a 0,40 por día** |
+| Preparar | 1 a 2 min (3,5) | — |
+| Pantallas (42, y 7 en el celular) | 4 a 6 min (8) | — |
+| RRSS (planilla por la pantalla y mailing por la API) | 3 a 4 min (8) | unos US$ 0,17 |
+| Precios (buscar en 2 cadenas, «Solo este», Comparar con Tienda, una lista) | 3 a 4 min (8) | unos US$ 0,04 |
+| Materiales (cenefa chica, Convertidor y la IA del día) | 3 a 5 min (8) | US$ 0,03 a 0,16 |
+| Cierre (limpiar, lo de fondo, publicar) | 1 a 2 min (5,5) | — |
+| **Total** | **15 a 23 min** | **US$ 0,25 a 0,45 por día** |

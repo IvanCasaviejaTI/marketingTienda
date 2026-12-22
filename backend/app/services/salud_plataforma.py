@@ -7,11 +7,20 @@ probar cada rincón de la aplicación y tener la seguridad de qué anda y qué n
   crítica es. Una clave que no está en el mapa no se anota (422).
 - Cada resultado es «anda», «no_anda» o «no_se_pudo» (siempre con su motivo: no se pudo probar nunca cuenta como
   que anda). Se guarda el último por (clave, entorno) con desde cuándo está así, las fallas seguidas y los últimos 20.
+  Un «no se pudo probar» no borra un «no anda»: sigue en rojo, con desde cuándo y sus fallas seguidas, y un aviso de
+  que esa vez no se pudo volver a probar.
+- Lo que muestra el panel de cada función es su resultado «actual»: el de producción si no anda o si está al día; si
+  no, el más nuevo entre producción y la copia (la sesión de cada noche). Así cuenta también lo que solo se prueba en
+  la copia. Está vencido si hace demasiado que no se prueba: más de un día hábil lo que la prueba de la mañana prueba
+  todos los días; más de 8 días lo que se prueba una vez por semana (la IA del día, la noche de su área); 14 si se usa
+  poco.
 - `anotar` devuelve qué cambió (lo que empezó a fallar, lo que sigue fallando y lo que volvió a andar): la rutina
   avisa solo de eso, una vez.
 - La captura de una falla va al Storage privado (bucket «salud-plataforma», con la clave de los precios PRECIOS_S3_*),
   nunca a la base ni al repo (tiene datos reales). Se guardan las últimas 3 por clave y nada de más de 30 días. Sin
   la clave del Storage, en el servidor desplegado no se guardan («sin_storage»); en una PC, en una carpeta temporal.
+  Cuando una función vuelve a andar se borran sus capturas, y al terminar cada corrida se borra todo lo de más de 30
+  días (aunque nadie haya vuelto a guardar una captura de esa función).
 - El gasto de IA de una corrida sale de ai_usage_logs: lo que gastó quien publica entre que empezó y que terminó.
 
 Las fechas que se muestran («probado hace X», «hoy», si hoy es día hábil) son de Montevideo.
@@ -49,11 +58,12 @@ ENTORNOS = ("produccion", "copia")
 ORIGENES = ("humo", "exploratoria", "noche", "manual")
 
 # La cuenta de pruebas del Escuadrón: lo que Ivan le tilda en Administración (y lo que tiene la de la copia, ver
-# cuentas_de_prueba.py). La prueba de la mañana se niega a correr si la cuenta tiene más: nada de admin, de Clientes
-# VIP, de la oficina, de pedir cambios ni de editar o borrar (es una cuenta con la clave en las rutinas).
+# cuentas_de_prueba.py). La prueba de la mañana se niega a correr si la cuenta tiene uno solo que no esté acá: nada de
+# admin, de Clientes VIP, de la oficina, de pedir cambios, de editar o borrar, ni el Diccionario compartido de cenefas
+# (es una cuenta con la clave en las rutinas).
 PERMISOS_DE_LA_CUENTA_DE_PRUEBAS = (
     "rrss.view", "rrss.validate",
-    "cenefas.view", "cenefas.convertidor.view", "cenefas.generate", "cenefas.diccionario", "ai.cenefas",
+    "cenefas.view", "cenefas.convertidor.view", "cenefas.generate", "ai.cenefas",
     "precios.search", "ai.precios", "precios.listas", "precios.productos_ti",
     "mi_competencia.view", "ai.don_tino",
     "calendario.view", "tareas.view", "tablero.view", "colocacion.view",
@@ -118,15 +128,32 @@ def dias_habiles_entre(desde: date, hasta: date) -> int:
     return n
 
 
-def vencida(critica: str, probado_at: datetime | None, ahora: datetime) -> bool:
-    """Si hace demasiado que no se prueba: más de 1 día hábil una crítica, 7 días una media y 14 una baja. Nunca
-    probada también está vencida. Pura."""
+def frecuencia(funcion: dict) -> str:
+    """Cada cuánto se prueba en producción: «diaria» si la cubre un paso de todos los días de la prueba de la mañana
+    (su `humo`, sin día de IA), «semanal» si no (la IA del día o la noche de su área, en la copia). Pura."""
+    return "diaria" if funcion.get("humo") and not funcion.get("ia_rotacion") else "semanal"
+
+
+def vencida(critica: str, probado_at: datetime | None, ahora: datetime, frecuencia: str = "diaria") -> bool:
+    """Si hace demasiado que no se prueba: lo de todos los días, más de 1 día hábil; lo de una vez por semana, más de
+    8 días (14 si se usa poco). Nunca probada también está vencida. Pura."""
     if probado_at is None:
         return True
-    if critica == "alta":
+    if frecuencia == "diaria":
         return dias_habiles_entre(a_montevideo(probado_at).date(), a_montevideo(ahora).date()) > 1
-    tope = {"media": 7, "baja": 14}.get(critica, 14)
-    return ahora - probado_at > timedelta(days=tope)
+    return ahora - probado_at > timedelta(days=14 if critica == "baja" else 8)
+
+
+def actual(produccion: dict | None, copia: dict | None) -> tuple[dict | None, str | None]:
+    """El resultado que cuenta de una función, y de qué entorno. Producción manda si no anda o si está al día; si no,
+    el mejor de los dos: al día antes que vencido, probado antes que «no se pudo», y el más nuevo. Pura."""
+    if produccion and (produccion["estado"] == "no_anda" or (produccion["estado"] == "anda" and not produccion["vencida"])):
+        return produccion, "produccion"
+    candidatos = [(r, e) for r, e in ((produccion, "produccion"), (copia, "copia")) if r]
+    if not candidatos:
+        return None, None
+    return max(candidatos, key=lambda x: (not x[0]["vencida"], x[0]["estado"] != "no_se_pudo",
+                                          x[0].get("probado_at") or ""))
 
 
 def falta_la_de_la_manana(ultima: datetime | None, ahora: datetime) -> bool:
@@ -164,6 +191,17 @@ def aplicar(fila: dict | None, r: Resultado) -> tuple[dict, str | None]:
     «sigue» (seguía sin andar), «volvio» (no andaba y ahora anda) o None. `fila` es lo que había (o None). Pura."""
     antes = (fila or {}).get("estado")
     nueva = dict(fila or {})
+    if r.estado == "no_se_pudo" and antes == "no_anda":
+        # No se pudo volver a probar algo que no andaba: sigue en rojo (con desde cuándo y sus fallas seguidas), con un
+        # aviso de por qué esta vez no se probó. Solo se suma al historial.
+        motivo = recortar(f"{r.probado_at.astimezone(MONTEVIDEO):%d/%m %H:%M}: no se pudo volver a probar"
+                          + (f" ({r.error})" if r.error else ""), 200)
+        nueva["avisos"] = [motivo] + [a for a in ((fila or {}).get("avisos") or [])
+                                      if "no se pudo volver a probar" not in str(a)][: AVISOS_MAX - 1]
+        historial = list((fila or {}).get("historial") or [])
+        historial.append({"at": r.probado_at.isoformat(), "estado": r.estado, "ms": r.ms})
+        nueva["historial"] = historial[-HISTORIAL_MAX:]
+        return nueva, None
     nueva.update(
         estado=r.estado, probado_at=r.probado_at, ms=r.ms, error=recortar(r.error, ERROR_MAX),
         detalle=recortar(r.detalle, DETALLE_MAX), avisos=[recortar(a, 200) for a in (r.avisos or [])[:AVISOS_MAX] if a],
@@ -186,10 +224,20 @@ def aplicar(fila: dict | None, r: Resultado) -> tuple[dict, str | None]:
     return nueva, cambio
 
 
+MOSTRADOS = ("no_anda", "no_se_pudo", "nunca", "vencida", "anda")
+
+
+def mostrado(act: dict | None) -> str:
+    """Cómo se muestra una función: su estado actual, «vencida» si anduvo pero hace mucho, o «nunca». Pura."""
+    if act is None:
+        return "nunca"
+    return "vencida" if act["estado"] == "anda" and act["vencida"] else act["estado"]
+
+
 def peor(estados) -> str:
-    """El peor estado de un área: no anda, después no se pudo, después nunca probada y por último anda. Pura."""
+    """El peor estado de un área: no anda, no se pudo, nunca probada, vencida y por último anda. Pura."""
     estados = set(estados)
-    for e in ("no_anda", "no_se_pudo", "nunca", "anda"):
+    for e in MOSTRADOS:
         if e in estados:
             return e
     return "nunca"
@@ -290,6 +338,32 @@ def evidencias_a_borrar(claves: list[str], ahora: datetime) -> list[str]:
     return sorted(sobran)
 
 
+def borrar_evidencias(alm, entorno: str, clave: str) -> int:
+    """Sincrónico: todas las capturas de una función (volvió a andar: ya no se muestran). Devuelve cuántas."""
+    n = 0
+    for c in alm.listar(f"{entorno}/{clave}/"):
+        alm.borrar(c)
+        n += 1
+    return n
+
+
+def purgar_evidencias(alm, ahora: datetime) -> int:
+    """Sincrónico: todo lo de más de 30 días del bucket, de cualquier función. Devuelve cuántas borró."""
+    n = 0
+    for entorno in ENTORNOS:
+        claves = alm.listar(f"{entorno}/")
+        limite = ahora - timedelta(days=EVIDENCIA_DIAS)
+        for c in claves:
+            try:
+                cuando = datetime.strptime(c.rsplit("/", 1)[-1][:15], "%Y%m%dT%H%M%S").replace(tzinfo=timezone.utc)
+            except ValueError:
+                continue
+            if cuando < limite:
+                alm.borrar(c)
+                n += 1
+    return n
+
+
 def guardar_evidencia(alm, entorno: str, clave: str, datos: bytes, cuando: datetime) -> str:
     """Sincrónico (boto3): va en un hilo. Guarda la captura y borra las que sobran de esa función."""
     nombre = clave_de_evidencia(entorno, clave, cuando)
@@ -325,8 +399,10 @@ async def costo_ia(db: AsyncSession, user_id: int, desde: datetime, hasta: datet
 
 
 async def anotar(db: AsyncSession, usuario_id: int, corrida: dict, resultados: list[Resultado],
-                 evidencias: dict[str, bytes], alm=None) -> dict:
-    """Guarda una corrida y sus resultados. `evidencias` = {clave: JPEG ya preparado}. No hace commit."""
+                 evidencias: dict[str, bytes], alm=None, alm_para_limpiar=None) -> dict:
+    """Guarda una corrida y sus resultados. `evidencias` = {clave: JPEG ya preparado}. `alm_para_limpiar`: el
+    Storage, para borrar las capturas de lo que volvió a andar y, al terminar la corrida, lo de más de 30 días (si es
+    None, no se limpia nada). No hace commit."""
     import anyio  # noqa: PLC0415
 
     ahora = datetime.now(timezone.utc)
@@ -349,6 +425,7 @@ async def anotar(db: AsyncSession, usuario_id: int, corrida: dict, resultados: l
 
     cambios: dict[str, list[str]] = {"nuevas_fallas": [], "siguen": [], "volvieron": []}
     guardadas, sin_storage = 0, False
+    a_borrar: list[str] = []
     for r in resultados:
         fila = existentes.get(r.clave)
         nueva, cambio = aplicar(_a_dict(fila), r)
@@ -364,6 +441,8 @@ async def anotar(db: AsyncSession, usuario_id: int, corrida: dict, resultados: l
         fila.corrida = corrida["id"]
         fila.probado_por_id = usuario_id
         if r.estado == "anda":
+            if fila.evidencia:
+                a_borrar.append(r.clave)
             fila.evidencia = None
         if r.clave in evidencias:
             if alm is None:
@@ -391,11 +470,21 @@ async def anotar(db: AsyncSession, usuario_id: int, corrida: dict, resultados: l
         costo = await costo_ia(db, usuario_id, fila_corrida.empezo_at, fila_corrida.termino_at)
         fila_corrida.costo_ia_usd = costo
     await db.flush()
+    borradas = 0
+    if alm_para_limpiar is not None:
+        # Lo de producción tiene datos reales: no se guarda más de lo que hace falta.
+        try:
+            for clave in a_borrar:
+                borradas += await anyio.to_thread.run_sync(borrar_evidencias, alm_para_limpiar, entorno, clave)
+            if corrida.get("termino_at") is not None:
+                borradas += await anyio.to_thread.run_sync(purgar_evidencias, alm_para_limpiar, ahora)
+        except Exception:  # noqa: BLE001  (limpiar no puede hacer perder lo anotado)
+            logger.warning("salud: no se pudieron borrar capturas viejas")
     return {
         "corrida": corrida_a_json(fila_corrida),
         "anotadas": len(resultados),
         **cambios,
-        "evidencias": {"guardadas": guardadas, "sin_storage": sin_storage},
+        "evidencias": {"guardadas": guardadas, "sin_storage": sin_storage, "borradas": borradas},
         "costo_ia_usd": float(costo) if costo is not None else None,
         "ahora": ahora.isoformat(),
     }
@@ -416,14 +505,14 @@ def corrida_a_json(c: SaludCorrida | None) -> dict | None:
     }
 
 
-def _resultado_a_json(f: SaludPlataforma | None, critica: str, ahora: datetime) -> dict | None:
+def _resultado_a_json(f: SaludPlataforma | None, critica: str, ahora: datetime, frec: str = "diaria") -> dict | None:
     if f is None:
         return None
     return {
         "estado": f.estado, "desde_at": _iso(f.desde_at), "probado_at": _iso(f.probado_at), "ms": f.ms,
         "avisos": f.avisos or [], "error": f.error, "detalle": f.detalle, "evidencia": bool(f.evidencia),
         "url": f.url, "origen": f.origen, "quien": f.quien, "fallas_seguidas": f.fallas_seguidas,
-        "ultima_vez_anduvo_at": _iso(f.ultima_vez_anduvo_at), "vencida": vencida(critica, f.probado_at, ahora),
+        "ultima_vez_anduvo_at": _iso(f.ultima_vez_anduvo_at), "vencida": vencida(critica, f.probado_at, ahora, frec),
         "historial": (f.historial or [])[-HISTORIAL_MAX:],
     }
 
@@ -448,37 +537,48 @@ async def resumen(db: AsyncSession, ahora: datetime | None = None) -> dict:
     manana = corridas.get("humo-produccion")
     empezo_manana = datetime.fromisoformat(manana["empezo_at"]) if manana else None
 
+    # Cada estado mostrado («vencidas» son las que anduvieron hace mucho: no cuentan como que andan). Suman el total.
     funciones_json, cuentas = [], {"anda": 0, "no_anda": 0, "no_se_pudo": 0, "nunca": 0, "vencidas": 0}
     probadas_7 = 0
+    # Cuántas se probaron en producción en las últimas 26 horas (sin eso, «todo anda» no dice nada).
+    hoy_en_produccion = 0
     por_area: dict[str, list[str]] = {}
     for f in m["funciones"]:
-        prod = _resultado_a_json(por.get((f["clave"], "produccion")), f["critica"], ahora)
-        copia = _resultado_a_json(por.get((f["clave"], "copia")), f["critica"], ahora)
-        estado = prod["estado"] if prod else "nunca"
-        cuentas[estado] += 1
-        if prod is None or prod["vencida"]:
-            cuentas["vencidas"] += 1
+        frec = frecuencia(f)
+        prod = _resultado_a_json(por.get((f["clave"], "produccion")), f["critica"], ahora, frec)
+        # La copia se prueba de noche, un área por noche: una vez por semana.
+        copia = _resultado_a_json(por.get((f["clave"], "copia")), f["critica"], ahora, "semanal")
+        act, entorno_actual = actual(prod, copia)
+        estado = mostrado(act)
+        cuentas["vencidas" if estado == "vencida" else estado] += 1
         fechas = [x.probado_at for x in (por.get((f["clave"], e)) for e in ENTORNOS) if x is not None]
         if fechas and ahora - max(fechas) <= timedelta(days=7):
             probadas_7 += 1
+        fila_prod = por.get((f["clave"], "produccion"))
+        if fila_prod is not None and ahora - fila_prod.probado_at <= timedelta(hours=SIN_LA_DE_LA_MANANA_HORAS):
+            hoy_en_produccion += 1
         por_area.setdefault(f["area"], []).append(estado)
         funciones_json.append({
             "clave": f["clave"], "area": f["area"], "nombre": f["pantalla"], "ruta": f.get("ruta"),
             "tipo": f["tipo"], "critica": f["critica"], "usa_ia": f["usa_ia"], "donde": f["donde"],
-            "produccion": prod, "copia": copia,
+            "frecuencia": frec, "produccion": prod, "copia": copia,
+            "actual": None if act is None else {
+                "entorno": entorno_actual, "estado": act["estado"], "vencida": act["vencida"],
+                "probado_at": act["probado_at"],
+            },
         })
     areas = []
     for a in m["areas"]:
         estados = por_area.get(a["clave"], [])
         areas.append({
             "clave": a["clave"], "nombre": a["nombre"], "noche": a["noche"], "peor": peor(estados),
-            **{e: estados.count(e) for e in ("anda", "no_anda", "no_se_pudo", "nunca")},
+            **{e: estados.count(e) for e in MOSTRADOS},
         })
     return {
         "ahora": ahora.isoformat(),
         "corridas": corridas,
         "falta_la_de_la_manana": falta_la_de_la_manana(empezo_manana, ahora),
-        "resumen": {**cuentas, "total": len(m["funciones"]),
+        "resumen": {**cuentas, "total": len(m["funciones"]), "probadas_en_produccion_hoy": hoy_en_produccion,
                     "cobertura_7_dias": {"probadas": probadas_7, "total": len(m["funciones"])}},
         "areas": areas,
         "funciones": funciones_json,

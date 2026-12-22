@@ -1,12 +1,15 @@
 """La salud de la plataforma (0126): qué anda y qué no, función por función (22/12/2026).
 
 Se fija:
-- lo puro: cómo cambia una función con cada resultado (desde cuándo, fallas seguidas, historial, qué cambió), cuándo
-  está vencida, cuándo no corrió la prueba de la mañana y qué capturas sobran;
+- lo puro: cómo cambia una función con cada resultado (desde cuándo, fallas seguidas, historial, qué cambió; un «no se
+  pudo probar» no borra un «no anda»), cuándo está vencida según cada cuánto se prueba, cuál es su resultado actual
+  (producción o la copia), cuándo no corrió la prueba de la mañana y qué capturas sobran;
 - que una captura se vuelve a guardar como JPEG chico y que lo que no es una imagen no entra;
-- contra Postgres (TEST_DATABASE_URL): quién ve y quién anota, el 422 de una clave que no está en el mapa, las
+- contra Postgres (TEST_DATABASE_URL): quién ve y quién anota (lo de producción, solo la cuenta de pruebas), el 422
+  de una clave que no está en el mapa, las
   transiciones de una corrida a otra (nueva falla, sigue, volvió), las cuentas de la corrida, el gasto de IA de
-  ai_usage_logs, la captura (en una carpeta, sin el Storage) y que solo la ve quien entra a la oficina.
+  ai_usage_logs, la captura (en una carpeta, sin el Storage), que solo la ve quien entra a la oficina y que se borra
+  cuando la función vuelve a andar (y lo de más de 30 días, al terminar una corrida).
 """
 import asyncio
 import base64
@@ -54,12 +57,27 @@ def test_una_funcion_que_empieza_a_fallar_sigue_y_vuelve():
 
 def test_no_se_pudo_nunca_cuenta_como_que_anda_ni_como_falla():
     t0 = datetime(2026, 12, 22, 9, 40, tzinfo=UTC)
-    fila, _ = S.aplicar(None, _r("no_anda", t0))
-    fila, cambio = S.aplicar(fila, _r("no_se_pudo", t0 + timedelta(hours=1), error="falta el permiso rrss.validate"))
-    assert cambio is None and fila["fallas_seguidas"] == 0 and fila.get("ultima_vez_anduvo_at") is None
-    # Después de un «no se pudo», volver a fallar es una falla nueva (se avisa de nuevo).
+    fila, _ = S.aplicar(None, _r("anda", t0))
+    fila, cambio = S.aplicar(fila, _r("no_se_pudo", t0 + timedelta(hours=1), error="sin navegador"))
+    assert cambio is None and fila["estado"] == "no_se_pudo" and fila["fallas_seguidas"] == 0
+    # Después de un «no se pudo» que venía de «anda», fallar es una falla nueva (se avisa).
     _, cambio = S.aplicar(fila, _r("no_anda", t0 + timedelta(hours=2)))
     assert cambio == "nueva_falla"
+
+
+def test_no_se_pudo_probar_no_borra_un_no_anda():
+    """RRSS no andaba ayer y hoy la prueba no pudo correr (Render reiniciando): sigue en rojo, desde ayer, con sus
+    fallas seguidas y un aviso de que hoy no se pudo volver a probar. No desaparece de «Lo que no anda»."""
+    t0 = datetime(2026, 12, 21, 9, 40, tzinfo=UTC)
+    fila, _ = S.aplicar(None, _r("no_anda", t0, error="502 al validar"))
+    fila, cambio = S.aplicar(fila, _r("no_se_pudo", t0 + timedelta(days=1), error="sin navegador en la nube"))
+    assert cambio is None and fila["estado"] == "no_anda" and fila["desde_at"] == t0 and fila["fallas_seguidas"] == 1
+    assert fila["error"] == "502 al validar" and fila["probado_at"] == t0
+    assert "no se pudo volver a probar" in fila["avisos"][0] and "sin navegador" in fila["avisos"][0]
+    assert [h["estado"] for h in fila["historial"]] == ["no_anda", "no_se_pudo"]
+    # Al otro día vuelve a fallar: sigue (no es una falla nueva) y suma.
+    fila, cambio = S.aplicar(fila, _r("no_anda", t0 + timedelta(days=2)))
+    assert cambio == "sigue" and fila["fallas_seguidas"] == 2 and fila["desde_at"] == t0
 
 
 def test_el_historial_guarda_los_ultimos_20_y_recorta_lo_largo():
@@ -73,14 +91,45 @@ def test_el_historial_guarda_los_ultimos_20_y_recorta_lo_largo():
     assert len(fila["avisos"]) == S.AVISOS_MAX
 
 
-def test_vencida_segun_que_tan_critica_es():
+def test_vencida_segun_cada_cuanto_se_prueba():
     lunes = datetime(2026, 12, 21, 12, tzinfo=UTC)  # lunes 21/12, 9 de Montevideo
-    assert not S.vencida("alta", lunes - timedelta(days=3), lunes)  # el viernes: un día hábil
-    assert S.vencida("alta", lunes - timedelta(days=4), lunes)      # el jueves: dos días hábiles
-    assert not S.vencida("media", lunes - timedelta(days=6), lunes)
-    assert S.vencida("media", lunes - timedelta(days=8), lunes)
-    assert not S.vencida("baja", lunes - timedelta(days=13), lunes)
-    assert S.vencida("baja", None, lunes)
+    # Lo que la prueba de la mañana prueba todos los días: más de un día hábil.
+    assert not S.vencida("alta", lunes - timedelta(days=3), lunes, "diaria")  # el viernes: un día hábil
+    assert S.vencida("alta", lunes - timedelta(days=4), lunes, "diaria")      # el jueves: dos días hábiles
+    assert S.vencida("baja", lunes - timedelta(days=4), lunes, "diaria")
+    # Lo que se prueba una vez por semana (la IA del día, la noche de su área): más de 8 días (14 si se usa poco).
+    assert not S.vencida("alta", lunes - timedelta(days=6), lunes, "semanal")
+    assert S.vencida("media", lunes - timedelta(days=9), lunes, "semanal")
+    assert not S.vencida("baja", lunes - timedelta(days=13), lunes, "semanal")
+    assert S.vencida("baja", None, lunes, "semanal")
+
+
+def test_cada_cuanto_se_prueba_cada_funcion():
+    assert S.frecuencia({"humo": ["rrss-planilla"], "ia_rotacion": None}) == "diaria"
+    assert S.frecuencia({"humo": ["ia-martes"], "ia_rotacion": "martes"}) == "semanal"
+    assert S.frecuencia({"humo": [], "ia_rotacion": None}) == "semanal"
+    funciones = S.funciones()
+    assert S.frecuencia(funciones["precios.solo-este"]) == "diaria"
+    assert S.frecuencia(funciones["tablero.mover"]) == "semanal"
+
+
+def _res(estado, probado_at="2026-12-22T09:40:00+00:00", vencida=False):
+    return {"estado": estado, "probado_at": probado_at, "vencida": vencida}
+
+
+def test_el_resultado_actual_junta_produccion_y_la_copia():
+    # Producción manda si no anda, o si anda y está al día.
+    assert S.actual(_res("no_anda"), _res("anda", "2026-12-23T03:00:00+00:00")) == (_res("no_anda"), "produccion")
+    assert S.actual(_res("anda"), _res("no_anda", "2026-12-23T03:00:00+00:00"))[1] == "produccion"
+    # Lo que solo se prueba en la copia cuenta (antes quedaba «sin probar» para siempre).
+    assert S.actual(None, _res("anda")) == (_res("anda"), "copia")
+    # Gris «a propósito» en producción y probado en la copia: la copia dice más.
+    assert S.actual(_res("no_se_pudo"), _res("anda", "2026-12-22T03:00:00+00:00"))[1] == "copia"
+    # Una verde vieja de producción y una al día de la copia: la de la copia.
+    assert S.actual(_res("anda", vencida=True), _res("anda", "2026-12-20T03:00:00+00:00"))[1] == "copia"
+    assert S.actual(None, None) == (None, None)
+    assert S.mostrado(None) == "nunca" and S.mostrado(_res("anda", vencida=True)) == "vencida"
+    assert S.mostrado(_res("no_anda", vencida=True)) == "no_anda"
 
 
 def test_cuando_falta_la_prueba_de_la_manana():
@@ -128,7 +177,20 @@ def test_la_captura_se_vuelve_a_guardar_como_jpeg_y_lo_que_no_es_imagen_no_entra
 def test_peor_estado_de_un_area():
     assert S.peor(["anda", "no_se_pudo", "anda"]) == "no_se_pudo"
     assert S.peor(["anda", "no_anda", "nunca"]) == "no_anda"
+    assert S.peor(["anda", "vencida"]) == "vencida"
+    assert S.peor(["vencida", "nunca"]) == "nunca"
     assert S.peor([]) == "nunca"
+
+
+def test_las_capturas_viejas_se_borran_aunque_no_llegue_una_nueva(tmp_path):
+    alm = S._Carpeta(tmp_path)
+    ahora = datetime(2026, 12, 22, tzinfo=UTC)
+    alm.guardar("produccion/finanzas.tablero/20261101T094000.jpg", b"x")   # de hace más de 30 días, sin otra nueva
+    alm.guardar("produccion/rrss.excel/20261221T094000.jpg", b"x")
+    alm.guardar("copia/tablero.mover/20261020T030000.jpg", b"x")
+    assert S.purgar_evidencias(alm, ahora) == 2
+    assert alm.listar("produccion/") == ["produccion/rrss.excel/20261221T094000.jpg"] and alm.listar("copia/") == []
+    assert S.borrar_evidencias(alm, "produccion", "rrss.excel") == 1 and alm.listar("produccion/") == []
 
 
 # --------------------------------------------------------------------------- contra la base
@@ -218,7 +280,16 @@ def test_quien_ve_y_quien_anota():
         cuerpo = {"corrida": _corrida("humo-prueba-permisos"), "resultados": [{"clave": "general.salud", "estado": "anda"}]}
         assert (await http.post(f"{API}/escuadron/salud/resultados", json=cuerpo, headers=cab["oficina"])).status_code == 403
         assert (await http.post(f"{API}/escuadron/salud/resultados", json=cuerpo, headers=cab["comun"])).status_code == 403
-        assert (await http.post(f"{API}/escuadron/salud/resultados", json=cuerpo, headers=cab["agente"])).status_code == 200
+        # Lo de producción lo anota solo la cuenta de pruebas: la de agente (la de la noche) no puede pisar la mañana.
+        r = await http.post(f"{API}/escuadron/salud/resultados", json=cuerpo, headers=cab["agente"])
+        assert r.status_code == 403 and "cuenta de pruebas" in r.json()["detail"]
+        assert (await http.post(f"{API}/escuadron/salud/resultados", json=cuerpo, headers=cab["pruebas"])).status_code == 200
+        noche = {"corrida": _corrida("noche-prueba-permisos", entorno="copia", origen="exploratoria"),
+                 "resultados": [{"clave": "tablero.mover", "estado": "anda"}]}
+        assert (await http.post(f"{API}/escuadron/salud/resultados", json=noche, headers=cab["agente"])).status_code == 200
+        # Ni haciéndose pasar por la prueba de la mañana en la copia.
+        noche["corrida"] = _corrida("humo-copia-agente", entorno="copia", origen="humo")
+        assert (await http.post(f"{API}/escuadron/salud/resultados", json=noche, headers=cab["agente"])).status_code == 403
         # Sin Authorization (solo la cookie no alcanza para escribir).
         assert (await http.post(f"{API}/escuadron/salud/resultados", json=cuerpo)).status_code == 401
 
@@ -270,7 +341,7 @@ def test_de_una_corrida_a_otra_dice_que_empezo_a_fallar_que_sigue_y_que_volvio(t
         assert r.status_code == 200, r.text
         d = r.json()
         assert d["nuevas_fallas"] == ["cenefas.generar-lote"] and d["siguen"] == [] and d["volvieron"] == []
-        assert d["evidencias"] == {"guardadas": 1, "sin_storage": False}
+        assert d["evidencias"]["guardadas"] == 1 and d["evidencias"]["sin_storage"] is False
         assert d["corrida"]["andan"] == 1 and d["corrida"]["no_andan"] == 1 and d["corrida"]["no_se_pudo"] == 1
         assert d["costo_ia_usd"] == pytest.approx(0.0712)
 
@@ -281,8 +352,14 @@ def test_de_una_corrida_a_otra_dice_que_empezo_a_fallar_que_sigue_y_que_volvio(t
         d = r.json()
         assert d["nuevas_fallas"] == ["rrss.validar-planilla"] and d["siguen"] == ["cenefas.generar-lote"]
 
+        assert list((tmp_path / "produccion" / "cenefas.generar-lote").glob("*.jpg"))
+        vieja = tmp_path / "produccion" / "finanzas.tablero" / "20251101T094000.jpg"
+        vieja.parent.mkdir(parents=True)
+        vieja.write_bytes(b"x")
         r = await publicar("humo-dia-3", [{"clave": "cenefas.generar-lote", "estado": "anda", "ms": 30000}])
         assert r.json()["volvieron"] == ["cenefas.generar-lote"]
+        # Volvió a andar: su captura (con datos reales) se borra; y al terminar la corrida, lo de más de 30 días.
+        assert not list((tmp_path / "produccion" / "cenefas.generar-lote").glob("*.jpg")) and not vieja.exists()
 
         # El panel
         r = await http.get(f"{API}/escuadron/salud", headers=cab["oficina"])
@@ -293,8 +370,12 @@ def test_de_una_corrida_a_otra_dice_que_empezo_a_fallar_que_sigue_y_que_volvio(t
         assert rrss["estado"] == "no_anda" and rrss["fallas_seguidas"] == 1
         assert por["cenefas.generar-lote"]["produccion"]["estado"] == "anda"
         assert por["clientes-vip.pantalla"]["produccion"]["estado"] == "no_se_pudo"
-        assert por["general.salud"]["produccion"] is None
+        assert por["general.salud"]["produccion"] is None and por["general.salud"]["actual"] is None
+        assert por["rrss.validar-planilla"]["actual"]["entorno"] == "produccion"
         assert p["resumen"]["no_anda"] >= 1 and p["resumen"]["nunca"] >= 200
+        assert p["resumen"]["probadas_en_produccion_hoy"] == 3
+        r = p["resumen"]
+        assert r["anda"] + r["no_anda"] + r["no_se_pudo"] + r["nunca"] + r["vencidas"] == r["total"]
         assert p["resumen"]["cobertura_7_dias"]["probadas"] == 3
         rrss_area = next(a for a in p["areas"] if a["clave"] == "rrss")
         assert rrss_area["peor"] == "no_anda"
@@ -323,10 +404,15 @@ def test_sin_storage_en_el_servidor_desplegado_no_se_guarda_la_captura(monkeypat
         r = await http.post(f"{API}/escuadron/salud/resultados", headers=cab["agente"], json={
             "corrida": _corrida("noche-copia-1", entorno="copia", origen="exploratoria"),
             "resultados": [{"clave": "tablero.mover", "estado": "no_anda", "evidencia": _jpeg()}]})
-        assert r.status_code == 200 and r.json()["evidencias"] == {"guardadas": 0, "sin_storage": True}
+        assert r.status_code == 200 and r.json()["evidencias"]["guardadas"] == 0
+        assert r.json()["evidencias"]["sin_storage"] is True
         p = (await http.get(f"{API}/escuadron/salud", headers=cab["oficina"])).json()
         tablero = next(f for f in p["funciones"] if f["clave"] == "tablero.mover")
         assert tablero["produccion"] is None and tablero["copia"]["estado"] == "no_anda"
+        # Lo que solo se probó en la copia cuenta en el panel (no queda «sin probar»).
+        assert tablero["actual"] == {"entorno": "copia", "estado": "no_anda", "vencida": False,
+                                     "probado_at": tablero["copia"]["probado_at"]}
+        assert next(a for a in p["areas"] if a["clave"] == "tablero")["peor"] == "no_anda"
         assert p["corridas"]["exploratoria-copia"]["id"] == "noche-copia-1"
 
     asyncio.run(_correr(prueba))
