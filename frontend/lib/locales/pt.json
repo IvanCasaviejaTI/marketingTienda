@@ -1076,6 +1076,7 @@
       "guardar": "Salvar",
       "aprende": "O Ramiro vai revisar isto para aprender.",
       "coincide": "Coincide com o que o Ramiro disse.",
+      "delLote": "A verificação das adaptações é do lote inteiro, não do que o Ramiro leu nesta peça.",
       "marcadaBien": "Marcada como certa",
       "marcadaMal": "Marcada como errada",
       "contador": "{{hechas}} de {{total}} marcadas",

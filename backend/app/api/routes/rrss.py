@@ -95,7 +95,8 @@ async def _paginas(db: AsyncSession, validacion_id: int) -> list[RrssValidacionP
 
 def _puede_marcar(v: RrssValidacion, usuario: User | None) -> bool:
     """Quién marca las placas «Está bien» o «Está mal»: quien puede modificar la validación (la misma
-    regla que reintentar o borrar). Los demás la miran."""
+    regla que reintentar o borrar). Los demás la miran. Cuándo: con el lote terminado (`estado`
+    «completada»); eso lo mira aparte la pantalla, porque este dato viaja al crear la validación."""
     return usuario is not None and puede_tener(usuario, "rrss.validate") and _es_suya(v.creado_por_id, usuario)
 
 
@@ -379,9 +380,13 @@ async def cerrar_validacion(
     que solo se ve mirando el conjunto (formatos que faltan, CTA mezclados)."""
     v = await _get_validacion_or_404(db, validacion_id)
     _exigir_dueno(v, current_user)
+    # FOR UPDATE: una marca que llega mientras se cierra espera, y no se pisa al reescribir el resultado.
+    # Sin la vista: acá no se usa.
     res = await db.execute(
-        select(RrssValidacionImagen).where(RrssValidacionImagen.validacion_id == v.id)
+        select(RrssValidacionImagen).options(defer(RrssValidacionImagen.vista))
+        .where(RrssValidacionImagen.validacion_id == v.id)
         .order_by(RrssValidacionImagen.orden, RrssValidacionImagen.id)
+        .with_for_update()
     )
     filas = list(res.scalars())
     leidas = [
@@ -399,26 +404,44 @@ async def cerrar_validacion(
     # recalcula su estado. Así la pantalla y el Excel lo muestran donde
     # muestran todo lo demás, y una placa "ok" de un producto al que le falta
     # una adaptación deja de estar "ok". Regla fija, ver rrss_reglas.json.
-    por_id = {i.id: i for i in filas}
+    avisos_de = {}
     for grupo in chequeos.get("grupos", []):
         de_placa = [a for a in grupo.get("avisos", []) if a.get("tipo") in comparador._AVISOS_DEL_LOTE_EN_LA_PLACA]
-        if not de_placa:
-            continue
         for img_id in grupo.get("imagenes", []):
-            img = por_id.get(img_id)
-            if img is None or img.estado == "error":
-                continue
-            nuevas = comparador.aplicar_avisos_del_lote(img.resultado.get("filas") or [], de_placa)
-            idx = (img.resultado.get("match") or {}).get("indice")
-            # Reasignar el dict entero: una mutación adentro del JSONB no se
-            # detecta como cambio y no se guardaría.
-            img.resultado = {**img.resultado, "filas": nuevas}
-            img.estado = comparador.estado_de_la_placa(nuevas, idx)
+            avisos_de[img_id] = de_placa
+    for img in filas:
+        if img.estado == "error":
+            continue
+        viejas = img.resultado.get("filas") or []
+        de_placa = avisos_de.get(img.id, [])
+        # También la que ya tenía el aviso de un cierre anterior y ahora no le toca (al reintentar una
+        # placa que había fallado, su producto puede completar las adaptaciones): si no, le quedaba.
+        if not de_placa and not any(f.get("grupo") == comparador.GRUPO_DEL_LOTE for f in viejas):
+            continue
+        nuevas = comparador.aplicar_avisos_del_lote(viejas, de_placa)
+        idx = (img.resultado.get("match") or {}).get("indice")
+        # Reasignar el dict entero: una mutación adentro del JSONB no se
+        # detecta como cambio y no se guardaría.
+        img.resultado = {**img.resultado, "filas": nuevas}
+        img.estado = comparador.estado_de_la_placa(nuevas, idx)
 
     v.resumen = validador.resumir_lote([i.estado for i in filas], chequeos)
     v.estado = "completada"
+    # Cómo quedó cada placa, para que la pantalla en vivo muestre el estado definitivo sin volver a
+    # pedir todo (las vistas y los recortes pesan): solo el estado y las filas del lote, que son las
+    # únicas que cambian al cerrar. Antes una placa seguía «Bien» en la pantalla y en el servidor
+    # estaba «Con diferencias» (22/12/2026).
+    respuesta = {
+        "resumen": v.resumen,
+        "placas": [
+            {"id": i.id, "estado": i.estado,
+             "filas_del_lote": [f for f in (i.resultado.get("filas") or [])
+                                if f.get("grupo") == comparador.GRUPO_DEL_LOTE]}
+            for i in filas if i.estado != "error"
+        ],
+    }
     await db.commit()
-    return {"resumen": v.resumen}
+    return respuesta
 
 
 @router.get("/validaciones")
@@ -490,9 +513,14 @@ async def marcar_placa(
 ):
     """La persona dice si la placa está bien o mal y, si está mal, qué estaba mal (tarjeta #20). Se puede
     cambiar: vale la última. Si no es lo que dijo Ramiro, o si dice qué estaba mal, queda como señal
-    validacion_corregida para él, que sobrevive al borrado de la validación (ver rrss/marcas.py)."""
+    validacion_corregida para él, que sobrevive al borrado de la validación (ver rrss/marcas.py).
+
+    Solo con el lote terminado: al cerrarlo, la regla de las adaptaciones puede cambiar el estado de la
+    placa, y la marca tiene que ser sobre el definitivo."""
     v = await _get_validacion_or_404(db, validacion_id)
     _exigir_dueno(v, current_user)
+    if v.estado != "completada":
+        raise HTTPException(status_code=400, detail="Esta validación todavía no terminó: las placas se marcan al final")
     # FOR UPDATE: dos marcas seguidas de la misma placa no pisan la señal de la otra. Sin la vista: no hace falta.
     img = await db.scalar(
         select(RrssValidacionImagen).options(defer(RrssValidacionImagen.vista))
@@ -504,19 +532,24 @@ async def marcar_placa(
     if not marcas.se_puede_marcar(img.estado):
         raise HTTPException(status_code=400, detail="Esta placa no se pudo validar: no hay nada que marcar")
     texto = "" if body.correcta else marcas.limpiar(body.que_estaba_mal)
-    antes = (img.resultado or {}).get("marca")
+    resultado = img.resultado or {}
+    antes = resultado.get("marca")
     if antes and bool(antes.get("correcta")) == body.correcta and (antes.get("que_estaba_mal") or "") == texto:
         return {"marca": marcas.publica(antes)}  # la misma marca: no cambia nada ni se anota de nuevo
+    # Lo que Ramiro ya revisó de esta placa: con eso se decide si la marca nueva le tiene que llegar.
+    anterior = (antes or {}).get("senal_id")
+    revisada = await agentes.senal_revisada(db, anterior)
+    sabe = marcas.lo_que_sabe_ramiro(antes, revisada)
+    hace_falta = marcas.hace_falta_senal(marcas.lo_que_leyo(img.estado, resultado), body.correcta, texto, sabe)
     detalle = marcas.detalle(
         mailing=v.mailing or {}, nombre_mailing=v.nombre_mailing, nombre_archivo=img.nombre_archivo,
-        formato=img.formato, estado=img.estado, resultado=img.resultado or {}, correcta=body.correcta,
-        que_estaba_mal=texto, antes=antes,
-    )
+        formato=img.formato, estado=img.estado, resultado=resultado, correcta=body.correcta,
+        que_estaba_mal=texto, sabe=sabe,
+    ) if hace_falta else None
     senal_id = await agentes.senal_que_cambia(
-        db, (antes or {}).get("senal_id"), marcas.AMBITO, marcas.TIPO, detalle, current_user.id,
-        marcas.ensena(img.estado, body.correcta, texto),
+        db, anterior if revisada is False else None, marcas.AMBITO, marcas.TIPO, detalle, current_user.id,
     )
-    marca = marcas.nueva(body.correcta, texto, current_user.id, senal_id)
+    marca = marcas.nueva(body.correcta, texto, current_user.id, senal_id, sabe)
     # Reasignar el dict entero: una mutación adentro del JSONB no se detecta como cambio.
     img.resultado = {**(img.resultado or {}), "marca": marca}
     await db.commit()

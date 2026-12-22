@@ -1,6 +1,11 @@
-// Pruebas de la marca de la persona en las placas de RRSS (lib/rrss/marca.ts).
+// Pruebas de la marca de la persona en las placas de RRSS (lib/rrss/marca.ts) y de lo que cambia en la
+// pantalla al cerrar el lote (lib/rrss/cierre.ts).
 // npm run test:rrss
-import { conMarca, dijoRamiro, hayCambio, limpiar, marcadas, MAX_QUE_ESTABA_MAL, queLeDeja, seMarca, type Marca } from './marca'
+import { conElCierre } from './cierre'
+import {
+  conMarca, dijoRamiro, hayCambio, limpiar, loQueLeyoRamiro, marcadas, MAX_QUE_ESTABA_MAL, puedeMarcarAhora, queLeDeja,
+  seMarca, tieneReglaDelLote, type Marca,
+} from './marca'
 
 let fallas = 0
 function igual(nombre: string, obtenido: unknown, esperado: unknown) {
@@ -32,6 +37,62 @@ igual('…diciendo qué estaba mal: aprende', queLeDeja('diferencias', malConTex
 igual('…con solo espacios no cuenta', queLeDeja('diferencias', { ...mal, que_estaba_mal: '   ' }), 'coincide')
 igual('con avisos siempre aprende', [queLeDeja('avisos', bien), queLeDeja('avisos', mal)], ['aprende', 'aprende'])
 igual('sin pareja y «Está bien»: aprende', queLeDeja('sin_match', bien), 'aprende')
+
+console.log('Lo que leyó Ramiro, sin la regla del lote (lo mismo que marcas.lo_que_leyo del servidor)')
+const leida = { grupo: 'producto', severidad: null }
+const distinta = { grupo: 'producto', severidad: 'error' as const }
+const duda = { grupo: 'producto', severidad: 'aviso' as const }
+const faltan = { grupo: 'lote', severidad: 'error' as const }
+const sobran = { grupo: 'lote', severidad: 'aviso' as const }
+igual('leída bien, pero al producto le faltan adaptaciones: él dijo bien',
+  loQueLeyoRamiro({ estado: 'diferencias', filas: [leida, faltan] }), 'ok')
+igual('…o le sobran', loQueLeyoRamiro({ estado: 'avisos', filas: [leida, sobran] }), 'ok')
+igual('lo que sí marcó cuenta', loQueLeyoRamiro({ estado: 'diferencias', filas: [distinta, faltan] }), 'diferencias')
+igual('su duda también', loQueLeyoRamiro({ estado: 'diferencias', filas: [duda, faltan] }), 'avisos')
+igual('sin pareja y error no dependen del lote',
+  [loQueLeyoRamiro({ estado: 'sin_match', filas: [] }), loQueLeyoRamiro({ estado: 'error' })], ['sin_match', 'error'])
+igual('«Está bien» en la de las adaptaciones coincide con él (antes decía que aprendía algo falso del lote)',
+  queLeDeja(loQueLeyoRamiro({ estado: 'diferencias', filas: [leida, faltan] }), bien), 'coincide')
+igual('se avisa que lo de las adaptaciones es del lote', [tieneReglaDelLote({ filas: [leida, faltan] }),
+  tieneReglaDelLote({ filas: [leida] }), tieneReglaDelLote({})], [true, false, false])
+
+console.log('Cuándo se puede marcar (con el lote terminado)')
+const suya = { puede_marcar: true, estado: 'completada' }
+igual('terminada y suya, recién abierta o recién cerrada', [puedeMarcarAhora(suya, null), puedeMarcarAhora(suya, 'listo')],
+  [true, true])
+igual('mientras valida o cierra, no', [puedeMarcarAhora(suya, 'validando'), puedeMarcarAhora(suya, 'cerrando')],
+  [false, false])
+igual('en pausa, no: falta cerrar y el estado puede cambiar', puedeMarcarAhora(suya, 'pausada'), false)
+igual('abierta de «Las de hoy» sin cerrar, no', puedeMarcarAhora({ puede_marcar: true, estado: 'en_proceso' }, null), false)
+igual('si no es suya, no', [puedeMarcarAhora({ puede_marcar: false, estado: 'completada' }, null),
+  puedeMarcarAhora({ estado: 'completada' }, null)], [false, false])
+
+console.log('Al cerrar el lote, la pantalla muestra cómo quedó cada placa')
+const enVivo = {
+  id: 9,
+  estado: 'en_proceso',
+  resumen: null as { total: number } | null,
+  imagenes: [
+    { id: 1, estado: 'ok', filas: [{ campo: 'precio', grupo: 'producto' }] },
+    { id: 2, estado: 'diferencias', filas: [{ campo: 'precio', grupo: 'producto' }, { campo: 'adaptaciones', grupo: 'lote' }] },
+    { id: 3, estado: 'error', filas: [] as { campo: string; grupo: string }[] },
+  ],
+}
+const cerrada = conElCierre(enVivo, {
+  resumen: { total: 3 },
+  placas: [
+    { id: 1, estado: 'diferencias', filas_del_lote: [{ campo: 'adaptaciones', grupo: 'lote' }] },
+    { id: 2, estado: 'ok', filas_del_lote: [] },
+  ],
+})
+igual('la que se veía «Bien» pasa a «Con diferencias», con la fila del lote',
+  cerrada.imagenes[0], { id: 1, estado: 'diferencias', filas: [{ campo: 'precio', grupo: 'producto' }, { campo: 'adaptaciones', grupo: 'lote' }] })
+igual('la del cierre anterior pierde el aviso que ya no le toca', cerrada.imagenes[1],
+  { id: 2, estado: 'ok', filas: [{ campo: 'precio', grupo: 'producto' }] })
+igual('la que no nombra el servidor no se toca', cerrada.imagenes[2] === enVivo.imagenes[2], true)
+igual('queda terminada y con el resumen', [cerrada.estado, cerrada.resumen], ['completada', { total: 3 }])
+const viejo = conElCierre(enVivo, { resumen: { total: 3 } })
+igual('un servidor anterior (sin placas) deja las placas como estaban', viejo.imagenes, enVivo.imagenes)
 
 console.log('Cuándo se guarda')
 igual('la primera marca, siempre', hayCambio(null, true, ''), true)

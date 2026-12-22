@@ -904,6 +904,10 @@ def campos_leidos(placa: dict) -> dict:
 # de la placa. Los otros avisos del lote (formato que falta, repetida) ya
 # tienen su lugar en el resumen y no se duplican.
 _AVISOS_DEL_LOTE_EN_LA_PLACA = {"faltan_adaptaciones", "sobran_adaptaciones"}
+# El grupo de esas filas. No son algo que Ramiro leyó en la placa: las escribe
+# una regla fija sobre el conjunto. La marca de la persona no las cuenta como
+# suyas (services/rrss/marcas.py).
+GRUPO_DEL_LOTE = "lote"
 
 
 def aplicar_avisos_del_lote(filas: list[dict], avisos: list[dict]) -> list[dict]:
@@ -916,7 +920,7 @@ def aplicar_avisos_del_lote(filas: list[dict], avisos: list[dict]) -> list[dict]
             continue
         severidad = a.get("severidad") or "aviso"
         salida.append(_fila(
-            "adaptaciones", "Adaptaciones del producto", "lote",
+            "adaptaciones", "Adaptaciones del producto", GRUPO_DEL_LOTE,
             a.get("texto") or "", None,
             "distinto" if severidad == "error" else "revisar", severidad,
             "Regla fija: cada producto destacado sale en las adaptaciones que marca app/data/rrss_reglas.json.",

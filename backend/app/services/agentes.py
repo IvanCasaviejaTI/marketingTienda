@@ -195,7 +195,8 @@ TIPOS_DE_SENAL = (
     "mecanica_corregida",     # Cenefas: eligió otra mecánica (familia) que la que sugirió el agente
     "factura_corregida",      # Finanzas: corrigió un campo leído de una factura
     "validacion_corregida",   # RRSS: marcó una placa «Está bien» o «Está mal» distinto que el agente, o dijo
-                              # qué estaba mal (rrss/marcas.py; se cambia con senal_que_cambia)
+                              # qué estaba mal, o cambió una marca que el agente ya había revisado
+                              # (rrss/marcas.py; se anota con senal_que_cambia)
     "mas_de_esto", "no_me_interesa",  # Mi competencia
     "comentario",         # lo que alguien le dijo en el chat y vale la pena recordar
 )
@@ -233,28 +234,38 @@ async def senal(ambito: str, tipo: str, detalle: dict | None = None, user_id: in
         logger.warning("agentes: no se pudo anotar la señal %s/%s (%s)", ambito, tipo, type(exc).__name__)
 
 
-async def senal_que_cambia(db, anterior: int | None, ambito: str, tipo: str, detalle: dict,
-                           user_id: int | None, ensena: bool) -> int | None:
+async def senal_revisada(db, sid: int | None) -> bool | None:
+    """Si el agente ya revisó esa señal: True o False, o None si no hay o ya no está. La traba hasta el
+    commit (FOR UPDATE): si la rutina la está marcando revisada en ese momento, se espera a que termine y
+    se ve cómo quedó; si llega después, ya no la encuentra (ver /agentes/{agente}/senales/revisadas)."""
+    if not sid:
+        return None
+    from app.models.agente_senal import AgenteSenal
+    s = await db.get(AgenteSenal, sid, with_for_update=True)
+    return None if s is None else bool(s.revisada)
+
+
+async def senal_que_cambia(db, pendiente: int | None, ambito: str, tipo: str, detalle: dict | None,
+                           user_id: int | None) -> int | None:
     """Una señal sobre algo que la persona puede volver a marcar (la marca de una placa de RRSS, 22/12/2026):
     vale la última. Va en la sesión del pedido y sin commit, porque la marca y su señal se guardan juntas.
 
-    - Si la anterior todavía no se revisó, se reemplaza, o se borra si la marca nueva ya no enseña nada.
-    - Si ya se revisó, queda como está (es parte de lo que se aprendió) y se anota otra, aunque la nueva
-      no enseñe nada: así el agente se entera de que la persona cambió de idea y puede retirar la nota.
+    `pendiente` es la señal que dejó la marca anterior, si el agente todavía no la revisó (una revisada
+    no se toca: es parte de lo que se aprendió). Se borra, y si `detalle` no es None se anota una nueva.
+    Una señal no se cambia nunca en el lugar: si la rutina la bajó y la persona cambió la marca antes de
+    que la marque revisada, la nueva no queda revisada sin que nadie la vea; la vieja ya no está, y la
+    rutina se entera al marcarla. Cuándo hace falta una señal lo decide quien llama (para RRSS,
+    rrss/marcas.hace_falta_senal).
 
-    Devuelve el id de la señal que queda (None si no queda ninguna)."""
+    Devuelve el id de la señal nueva (None si no queda ninguna)."""
     if tipo not in TIPOS_DE_SENAL or ambito not in POR_AMBITO:
         return None
     from app.models.agente_senal import AgenteSenal
-    previa = await db.get(AgenteSenal, anterior) if anterior else None
-    if previa is not None and not previa.revisada:
-        if not ensena:
+    if pendiente:
+        previa = await db.get(AgenteSenal, pendiente, with_for_update=True)
+        if previa is not None and not previa.revisada:
             await db.delete(previa)
-            return None
-        previa.detalle = _recortar(detalle)
-        previa.user_id = user_id
-        return previa.id
-    if previa is None and not ensena:
+    if detalle is None:
         return None
     nueva = AgenteSenal(agente=POR_AMBITO[ambito].agente, ambito=ambito, tipo=tipo, detalle=_recortar(detalle),
                         user_id=user_id)

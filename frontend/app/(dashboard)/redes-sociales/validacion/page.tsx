@@ -14,6 +14,7 @@ import { FraseRamiro } from "@/components/rrss/RamiroProgreso";
 import ReviewStep, { type ItemPendiente, type Progreso } from "@/components/rrss/ReviewStep";
 import UploadStep, { esPlanilla, type PlacaLocal } from "@/components/rrss/UploadStep";
 import { conReintentos, esTransitorio, yaNoEsta } from "@/components/rrss/reintentos";
+import { conElCierre } from "@/lib/rrss/cierre";
 import { conMarca } from "@/lib/rrss/marca";
 
 const PARALELO = 3; // placas validándose a la vez
@@ -144,7 +145,8 @@ export default function ValidacionRrssPage() {
     setProgreso({ fase: "cerrando", hechas: total, total });
     try {
       const { data } = await conReintentos(() => rrssApi.cerrar(validacionId));
-      setValidacion((prev) => (prev ? { ...prev, resumen: data.resumen, estado: "completada" } : prev));
+      // Al cerrar, la regla de las adaptaciones puede cambiar el estado de una placa: se muestra el definitivo.
+      setValidacion((prev) => (prev ? conElCierre(prev, data) : prev));
       setProgreso({ fase: "listo", hechas: total, total });
     } catch (e) {
       if (yaNoEsta(e)) {

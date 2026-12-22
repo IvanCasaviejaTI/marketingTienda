@@ -8,7 +8,7 @@ import { Check, Loader2, X } from "lucide-react";
 import { clsx } from "clsx";
 import { toast } from "sonner";
 import { rrssApi, type RrssImagen, type RrssMarca } from "@/lib/api";
-import { hayCambio, limpiar, MAX_QUE_ESTABA_MAL, queLeDeja } from "@/lib/rrss/marca";
+import { hayCambio, limpiar, loQueLeyoRamiro, MAX_QUE_ESTABA_MAL, queLeDeja, tieneReglaDelLote } from "@/lib/rrss/marca";
 import { yaNoEsta } from "./reintentos";
 
 function mensajeDeError(e: unknown, porDefecto: string): string {
@@ -25,7 +25,9 @@ export default function MarcaDeLaPlaca({ validacionId, img, onMarca }: {
   const marca = img.marca ?? null;
   const [texto, setTexto] = useState(marca?.que_estaba_mal ?? "");
   const [guardando, setGuardando] = useState<"bien" | "mal" | "texto" | null>(null);
-  const deja = queLeDeja(img.estado, marca);
+  // Contra lo que leyó Ramiro, no contra el estado de la pantalla: la regla del lote no la leyó él.
+  const deja = queLeDeja(loQueLeyoRamiro(img), marca);
+  const delLote = tieneReglaDelLote(img);
   const idTexto = `que-estaba-mal-${img.id}`;
 
   async function guardar(correcta: boolean, que: string, cual: "bien" | "mal" | "texto") {
@@ -103,12 +105,14 @@ export default function MarcaDeLaPlaca({ validacionId, img, onMarca }: {
         </form>
       )}
 
-      {/* Que se note para qué sirve: si le queda a Ramiro o si coincidió con él. */}
+      {/* Que se note para qué sirve: si le queda a Ramiro o si coincidió con él. Si la placa salió «Con
+          diferencias» solo por las adaptaciones, se aclara: eso es del lote, no de lo que leyó él. */}
       {deja !== "nada" && (
         <p role="status" className={clsx("text-xs", deja === "aprende"
           ? "text-violet-700 dark:text-violet-300"
           : "text-slate-500 dark:text-slate-400")}>
           {deja === "aprende" ? t("rrss.marca.aprende") : t("rrss.marca.coincide")}
+          {delLote && <span className="block mt-0.5 text-slate-500 dark:text-slate-400">{t("rrss.marca.delLote")}</span>}
         </p>
       )}
     </section>
