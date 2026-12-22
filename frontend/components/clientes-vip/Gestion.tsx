@@ -15,11 +15,13 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import { CartesianGrid, ErrorBar, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CheckCircle2, ChevronDown, ChevronUp, Download, Loader2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, Download, FilterX, Loader2, TriangleAlert } from "lucide-react";
+import { useTranslation } from "react-i18next";
 import { clientesVipApi } from "@/lib/api";
-import type { Aporte, Efectos, Eventos, Expuesto, Factor, Gestion, Grupo, PuntoAnual, Reparto } from "@/lib/clientes-vip/gestion";
+import type { Aporte, Efectos, Eventos, Expuesto, Factor, Gestion, Grupo, PrediccionesDelGrupo, PuntoAnual, Reparto } from "@/lib/clientes-vip/gestion";
+import type { Filtro } from "@/lib/clientes-vip/filtro";
 import {
-  NOMBRE_DEL_FACTOR, ausentesEnPalabras, bandaPlegada, barrasDivergentes, cierreDelAnio, comoNosFue, conEsperada, dondeCambio, ejeRedondo,
+  NOMBRE_DEL_FACTOR, ausentesEnPalabras, noSeFiltra, bandaPlegada, barrasDivergentes, cierreDelAnio, comoNosFue, conEsperada, dondeCambio, ejeRedondo,
   errorPromedio, fechasDelEvento, firmaDeAvisos, fraseComoNosFue, fraseDeEventos, fraseQueHacemos, fraseQueLoExplica, lasQueMasMovieron,
   margenPct, medicionEnPalabras, parteDeLaVariacion, periodoDePrueba, plataConSigno, porcentaje, puntos, puntosDelMargen, queHacemos,
   queLoExplica, resumenDelGrupo, seccionDelInforme, serieAnual, titular, variacionDelMes,
@@ -134,6 +136,29 @@ export function AcaVaEnLinea() {
     <span className="mr-1.5 inline-block rounded-full border border-dashed border-slate-300 px-1.5 py-px text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-600 dark:text-slate-400">
       Acá va
     </span>
+  );
+}
+
+/** Un bloque que no se puede filtrar (etapa 3): en su lugar, el aviso con el motivo que manda el servidor. No se
+ *  muestra lo de todos los VIP como si fuera del grupo. `enLinea`: una línea adentro de una tarjeta. */
+export function NoSeFiltra({ titulo, motivo, className = "", enLinea = false }: {
+  titulo?: string; motivo: string; className?: string; enLinea?: boolean
+}) {
+  if (enLinea) {
+    return (
+      <p className={`flex items-start gap-1.5 text-xs leading-relaxed ${NOTA} ${className}`}>
+        <FilterX size={13} className="mt-0.5 shrink-0" aria-hidden /> <span>{motivo}</span>
+      </p>
+    );
+  }
+  return (
+    <section className={`${CAJA} flex min-w-0 flex-col p-5 ${className}`}>
+      {titulo && <h3 className={TITULO}>{titulo}</h3>}
+      <p className={`flex items-start gap-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300 ${titulo ? "mt-2" : ""}`}>
+        <FilterX size={15} className="mt-0.5 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden />
+        <span>{motivo} Sacá el filtro para verlo.</span>
+      </p>
+    </section>
   );
 }
 
@@ -437,6 +462,13 @@ function CanalYMarcaPropia({ g }: { g: Gestion }) {
       ) : (
         <p className="text-sm text-slate-500">Los archivos de estos meses no traen el canal ni la marca propia de cada compra.</p>
       )}
+      {/* Con el filtro (etapa 3): de dónde sale el canal y la marca propia del grupo, y por qué el margen va «—». */}
+      {hay && g.notas && (
+        <div className={`mt-3 space-y-1 text-xs leading-relaxed ${NOTA}`}>
+          {g.notas.canales && <p>{g.notas.canales}</p>}
+          {g.notas.marca_propia && <p>{g.notas.marca_propia}</p>}
+        </div>
+      )}
     </Tarjeta>
   );
 }
@@ -513,6 +545,7 @@ export function ComoNosFue({ g, onVerSucursales, esperada }: {
                         columna="Cambio" etiqueta={`Margen sobre la venta por mes, ${anio} contra ${anio - 1}`} />
         </Tarjeta>
 
+        {noSeFiltra(g, "sucursales") ? <NoSeFiltra titulo={`${dondeCambio(total)} Por sucursal`} motivo={noSeFiltra(g, "sucursales")!} /> : (
         <Tarjeta titulo={`${dondeCambio(total)} Por sucursal`}
                  sub={total >= 0 && movieron.sumaron.length
                    ? `Las ${sucursales.length} sucursales que más sumaron contra ${mesLargo(g.anterior)}, en pesos y en puntos de la variación total.`
@@ -534,11 +567,14 @@ export function ComoNosFue({ g, onVerSucursales, esperada }: {
             <p className="text-sm text-slate-500">{g.hay_anterior ? "Ninguna sucursal cambió su venta." : `Falta ${mesLargo(g.anterior)} para comparar.`}</p>
           )}
         </Tarjeta>
+        )}
 
+        {noSeFiltra(g, "categorias") ? <NoSeFiltra titulo={`${dondeCambio(total)} Por categoría`} motivo={noSeFiltra(g, "categorias")!} /> : (
         <Tarjeta titulo={`${dondeCambio(total)} Por categoría`}
                  sub="Las 5 que más restaron y las 5 que más sumaron, en pesos y en puntos de la variación total."
-                 pie={noVinoCategoria || (g.cuadra && !g.cuadra.categoria) ? (
+                 pie={noVinoCategoria || (g.cuadra && !g.cuadra.categoria) || g.filtro ? (
                    <>
+                     {g.filtro && g.definiciones.filtro?.categorias && <span className="block">{g.definiciones.filtro.categorias}</span>}
                      {noVinoCategoria && <span className="block">{noVinoCategoria}</span>}
                      {g.cuadra && !g.cuadra.categoria && <span className="block">Las categorías no suman la venta del mes: los puntos de cada una no suman la variación total.</span>}
                    </>
@@ -552,6 +588,7 @@ export function ComoNosFue({ g, onVerSucursales, esperada }: {
             <p className="text-sm text-slate-500">{g.hay_anterior ? "No hay categorías cargadas para este mes." : `Falta ${mesLargo(g.anterior)} para comparar.`}</p>
           )}
         </Tarjeta>
+        )}
 
         {(g.canales || g.marca_propia) && <CanalYMarcaPropia g={g} />}
       </div>
@@ -791,9 +828,13 @@ export function QueLoExplica({ g, etapa2, porTipo }: {
         </Tarjeta>
 
         {/* Con un servidor de antes (durante un despliegue) estas dos no tienen datos: no se muestran. */}
-        {g.categorias.some((c) => c.factores !== undefined) && <PorCategoria g={g} />}
+        {noSeFiltra(g, "categorias")
+          ? <NoSeFiltra titulo="Por categoría: ¿menos clientes, menos compras o menos gasto?" motivo={noSeFiltra(g, "categorias")!} />
+          : g.categorias.some((c) => c.factores !== undefined) && <PorCategoria g={g} />}
 
-        {g.margen_por_categoria !== undefined && <MargenPorCategoria g={g} />}
+        {noSeFiltra(g, "margen_por_categoria")
+          ? <NoSeFiltra titulo="Margen: ¿por qué cambió?" motivo={noSeFiltra(g, "margen_por_categoria")!} />
+          : g.margen_por_categoria !== undefined && <MargenPorCategoria g={g} />}
 
         <Tarjeta titulo="Venta por tipo de cliente"
                  sub={pestanaTipo === "estado"
@@ -822,7 +863,9 @@ export function QueLoExplica({ g, etapa2, porTipo }: {
         </Tarjeta>
 
         {/* Con un servidor de antes (durante un despliegue), lo que faltaba. */}
-        {g.eventos ? <EventosComerciales e={g.eventos} /> : (
+        {noSeFiltra(g, "eventos") ? (
+          <NoSeFiltra className="lg:col-span-2" titulo="Eventos comerciales: ¿valieron la pena?" motivo={noSeFiltra(g, "eventos")!} />
+        ) : g.eventos ? <EventosComerciales e={g.eventos} /> : (
           <AcaVa titulo="Eventos comerciales: ¿valieron la pena?"
                  falta="la venta por día para medir cada acción del Calendario"
                  quien="la carga del archivo del mes" />
@@ -888,15 +931,18 @@ function accionPorEstado(segmento: string): string {
   return "Un beneficio en lo que más compra.";
 }
 
-export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2 }: {
+export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, filtro = null }: {
   g: Gestion
   /** La etapa 2: lo que casi todos los VIP compran todos los meses y las categorías dejadas y descubiertas. */
   etapa2?: ReactNode
   informe: { mes: string; analisis: string } | null
   prediccion: { suya: Prediccion | null; rapida: Prediccion | null }
   onAbrirCliente: (id: number) => void
+  /** El filtro general (etapa 3): las listas se bajan con él y la predicción es la del grupo. */
+  filtro?: Filtro | null
 }) {
-  const queHaria = informe ? seccionDelInforme(informe.analisis, "Qué haría") : null;
+  // Lo que escribió Valentina es de todos los VIP: con el filtro no va (no es del grupo).
+  const queHaria = informe && !g.filtro ? seccionDelInforme(informe.analisis, "Qué haría") : null;
   const p = prediccion.suya?.venta ? prediccion.suya : prediccion.rapida;
   const errorMedio = errorPromedio(g.aciertos);
   const periodo = periodoDePrueba(g.aciertos);
@@ -908,6 +954,9 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2 }: {
       <div className="grid gap-4 lg:grid-cols-2">
         <Tarjeta titulo="Qué haría" estimacion
                  sub="Los clientes con más venta expuesta: lo que compran por trimestre × su probabilidad de abandono (de Valentina).">
+          {g.filtro && informe && (
+            <NoSeFiltra enLinea className="mb-3" motivo="Lo que Valentina escribió en su informe es de todos los VIP: no se filtra." />
+          )}
           {queHaria && (
             <div className="mb-4 rounded-xl bg-slate-50 p-3 text-sm leading-relaxed text-slate-700 dark:bg-slate-800/60 dark:text-slate-300 [&_li]:my-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-1 [&_strong]:text-slate-900 dark:[&_strong]:text-slate-100 [&_ul]:list-disc [&_ul]:pl-5">
               <p className={`mb-1 text-xs ${NOTA}`}>Valentina, en su informe de {mesLargo(informe!.mes)}:</p>
@@ -926,6 +975,7 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2 }: {
           )}
         </Tarjeta>
 
+        {g.predicciones ? <PrediccionesDelGrupoTarjeta g={g} p={g.predicciones} filtro={filtro} /> : (
         <Tarjeta titulo="Predicción" estimacion
                  sub={prediccion.suya?.venta ? "De Valentina, con su margen de error. Sin acciones: la tendencia de hoy." : "Cálculo rápido de la plataforma: Valentina todavía no analizó este mes."}>
           {p?.venta ? (
@@ -1005,8 +1055,9 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2 }: {
             </div>
           )}
         </Tarjeta>
+        )}
 
-        <GruposParaAccionar g={g} />
+        <GruposParaAccionar g={g} filtro={filtro} />
 
         {etapa2}
 
@@ -1034,6 +1085,93 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2 }: {
         </Tarjeta>
       </div>
     </Seccion>
+  );
+}
+
+/** Las predicciones de un grupo del filtro general (etapa 3, Emilia): la probabilidad de abandono, la venta esperada
+ *  y la próxima categoría, y la lista para Salesforce (con la columna del grupo de control). Todo es estimación. */
+function PrediccionesDelGrupoTarjeta({ g, p, filtro }: { g: Gestion; p: PrediccionesDelGrupo; filtro: Filtro | null }) {
+  const { t } = useTranslation();
+  const [bajando, setBajando] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const pct = (x: number | null) => (x === null ? "—" : `${numero(100 * x, 1)}%`);
+  const conAnalisis = p.con_analisis > 0;
+  async function bajar() {
+    setBajando(true);
+    setError(null);
+    try {
+      await bajarLista("segmento", g.mes, filtro);
+    } catch {
+      setError(t("clientesVip.filtro.predicciones.noSeBajo"));
+    } finally {
+      setBajando(false);
+    }
+  }
+  return (
+    <Tarjeta titulo={t("clientesVip.filtro.predicciones.titulo")} estimacion
+             sub={t("clientesVip.filtro.predicciones.sub", { texto: g.filtro?.texto ?? "", n: numero(p.de) })}
+             pie={<>
+               {noSeFiltra(g, "aciertos") && <span className="block">{noSeFiltra(g, "aciertos")} {t("clientesVip.filtro.predicciones.totalAparte")}</span>}
+               <span className="block">{t("clientesVip.filtro.predicciones.control")}</span>
+             </>}>
+      <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
+        <div className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
+          <dt className={`text-xs ${NOTA}`}>{t("clientesVip.filtro.predicciones.probabilidad")}</dt>
+          <dd className="mt-0.5 text-xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">{conAnalisis ? pct(p.probabilidad_promedio) : "—"}</dd>
+          <dd className={`text-xs ${NOTA}`}>
+            {conAnalisis
+              ? t("clientesVip.filtro.predicciones.conAnalisis", { n: numero(p.con_analisis), de: numero(p.de), mes: p.analisis ? mesLargo(p.analisis) : "—" })
+              : t("clientesVip.filtro.predicciones.sinAnalisis")}
+          </dd>
+        </div>
+        <div className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
+          <dt className={`text-xs ${NOTA}`}>{t("clientesVip.filtro.predicciones.alto", { umbral: numero(100 * p.umbral_alto) })}</dt>
+          <dd className="mt-0.5 text-xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">{conAnalisis ? numero(p.alto_riesgo) : "—"}</dd>
+          {conAnalisis && (
+            <dd className={`text-xs ${NOTA}`}>
+              {t("clientesVip.filtro.predicciones.altoDe", { pct: numero((100 * p.alto_riesgo) / p.con_analisis, 1), n: numero(p.con_analisis) })}
+            </dd>
+          )}
+        </div>
+        <div className="rounded-xl border border-slate-100 p-3 dark:border-slate-800 sm:col-span-2">
+          <dt className={`text-xs ${NOTA}`}>
+            {p.venta_esperada ? t("clientesVip.filtro.predicciones.esperada", { mes: mesLargo(p.venta_esperada.mes) }) : t("clientesVip.filtro.predicciones.esperadaSinMes")}
+          </dt>
+          {p.venta_esperada ? (
+            <>
+              <dd className="mt-0.5 text-xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">{plata(p.venta_esperada.total)}</dd>
+              <dd className={`text-xs ${NOTA}`}>{t("clientesVip.filtro.predicciones.esperadaDe", { n: numero(p.venta_esperada.clientes) })}</dd>
+            </>
+          ) : (
+            <dd className={`mt-0.5 text-xs ${NOTA}`}>{p.venta_esperada_motivo ?? "—"}</dd>
+          )}
+        </div>
+      </dl>
+      {p.proximas.length > 0 && (
+        <div className="mt-4">
+          <p className={`text-xs ${NOTA}`}>{t("clientesVip.filtro.predicciones.proximas")}</p>
+          <ul className="mt-1.5 divide-y divide-slate-100 text-sm dark:divide-slate-800">
+            {p.proximas.slice(0, 4).map((x) => (
+              <li key={x.categoria} className="flex flex-wrap justify-between gap-x-3 py-1.5">
+                <span className="min-w-0 break-words text-slate-700 dark:text-slate-300">{x.categoria}</span>
+                <span className="whitespace-nowrap tabular-nums text-slate-500">
+                  {t("clientesVip.filtro.predicciones.proxima", { n: numero(x.clientes), plata: plata(x.potencial_mensual) })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2">
+        <button type="button" onClick={bajar} disabled={bajando || !p.de}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+          {bajando ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Download size={14} aria-hidden />}
+          {t("clientesVip.filtro.predicciones.bajar")}
+        </button>
+        <span className={`text-xs ${NOTA}`}>{t("clientesVip.filtro.predicciones.queTrae", { n: numero(p.de) })}</span>
+      </div>
+      {error && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">{error}</p>}
+    </Tarjeta>
   );
 }
 
@@ -1080,7 +1218,23 @@ function FilasDeGrupos({ grupos, bajando, onBajar }: { grupos: Grupo[]; bajando:
   );
 }
 
-function GruposParaAccionar({ g }: { g: Gestion }) {
+/** Baja la lista de un grupo (CSV para Salesforce) y la guarda con el nombre que manda el servidor. */
+async function bajarLista(clave: string, mes: string, filtro: Filtro | null): Promise<void> {
+  const r = await clientesVipApi.grupo(clave, mes, filtro);
+  if (!r.ok) throw new Error(String(r.status));
+  const blob = await r.blob();
+  const nombre = /filename="([^"]+)"/.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? "vip_grupo.csv";
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = nombre;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
+
+function GruposParaAccionar({ g, filtro = null }: { g: Gestion; filtro?: Filtro | null }) {
   const [todos, setTodos] = useState<{ dejaron: boolean; descubrieron: boolean }>({ dejaron: false, descubrieron: false });
   const [bajando, setBajando] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -1095,18 +1249,8 @@ function GruposParaAccionar({ g }: { g: Gestion }) {
     setBajando(gr.clave);
     setError(null);
     try {
-      const r = await clientesVipApi.grupo(gr.clave, g.mes);
-      if (!r.ok) throw new Error(String(r.status));
-      const blob = await r.blob();
-      const nombre = /filename="([^"]+)"/.exec(r.headers.get("content-disposition") ?? "")?.[1] ?? "vip_grupo.csv";
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = nombre;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 30_000);
+      // Con el filtro, la lista es solo de los del grupo (como estaban en el mes del informe).
+      await bajarLista(gr.clave, g.mes, g.filtro ? filtro : null);
     } catch {
       setError(`No se pudo bajar la lista de «${gr.nombre}». Probá de nuevo.`);
     } finally {
@@ -1135,7 +1279,7 @@ function GruposParaAccionar({ g }: { g: Gestion }) {
 
   return (
     <Tarjeta className="lg:col-span-2" titulo="Grupos para accionar" estimacion
-             sub={`Con reglas simples. La venta en juego es una estimación. Un cliente puede estar en más de un grupo.${deHoy ? ` Los grupos de Valentina son los de hoy (su análisis de ${g.valentina.mes ? mesLargo(g.valentina.mes) : "este mes"}); «Bajaron la frecuencia», de ${mesLargo(g.mes)}.` : ""}`}>
+             sub={`Con reglas simples. La venta en juego es una estimación. Un cliente puede estar en más de un grupo.${g.filtro ? ` Solo los del grupo (${g.filtro.texto}): las listas se bajan con el filtro.` : ""}${deHoy ? ` Los grupos de Valentina son los de hoy (su análisis de ${g.valentina.mes ? mesLargo(g.valentina.mes) : "este mes"}); «Bajaron la frecuencia», de ${mesLargo(g.mes)}.` : ""}`}>
       {/* En la notebook, una tabla; en el celular, cada grupo en su bloque (los montos no se parten). */}
       <div role="table" aria-label="Grupos para accionar" className="text-sm">
         {encabezado("Grupo", "Venta en juego")}
@@ -1205,6 +1349,8 @@ export function Desplegable({ id, titulo, resumen, abierto, onCambio, children }
 }
 
 export function TodasLasSucursales({ g }: { g: Gestion }) {
+  const motivo = noSeFiltra(g, "sucursales");
+  if (motivo) return <NoSeFiltra enLinea motivo={`${motivo} Sacá el filtro para verlas.`} />;
   const filas = [...g.sucursales].sort((a, b) => (a.diferencia ?? 0) - (b.diferencia ?? 0));
   const noVino = ausentesEnPalabras(g, "sucursal");
   return (
@@ -1271,6 +1417,11 @@ export function SucursalPrincipal({ g }: { g: Gestion }) {
   );
 }
 
+const NOMBRES_DEL_FILTRO: Record<string, string> = {
+  como_se_lee: "Cómo se lee el filtro", sucursal: "Sucursal principal", canal: "Canal principal",
+  quintil: "Quintil de gasto", tipo: "Tipo de cliente", categorias: "Categorías con filtro", sexo_y_edad: "Sexo y edad",
+};
+
 export function Glosario({ g }: { g: Gestion }) {
   const d = g.definiciones;
   const pesoMinimo = d.peso_minimo ?? 0.005;
@@ -1295,8 +1446,22 @@ export function Glosario({ g }: { g: Gestion }) {
     ["Grupo de control", "Más o menos la mitad de cada lista, que no recibe la acción: cada cliente cae siempre del mismo lado, por un sorteo fijo con su número (si la lista cambia, nadie cambia de lado). Sirve para medir si la acción rindió."],
     ["Estimación", "Lo que no es un dato del archivo sino un cálculo o un modelo (la proyección y el cierre del año, la venta expuesta, la venta en juego, el potencial)."],
   ];
+  const delFiltro = d.filtro ? Object.entries(d.filtro) : [];
   return (
     <div className="space-y-5 text-sm">
+      {delFiltro.length > 0 && (
+        <div>
+          <p className="text-xs font-medium text-slate-500 dark:text-slate-400">El filtro general (arriba de todo): sucursal principal, canal, estado, quintil de gasto y tipo</p>
+          <dl className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
+            {delFiltro.map(([k, x]) => (
+              <div key={k} className="grid gap-1 py-2 sm:grid-cols-[13rem_1fr]">
+                <dt className="font-medium text-slate-800 dark:text-slate-200">{NOMBRES_DEL_FILTRO[k] ?? k}</dt>
+                <dd className="text-slate-600 dark:text-slate-300">{x}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      )}
       <div>
         <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Estado del cliente (microsegmento): se mira en este orden y la primera regla que se cumple decide</p>
         <dl className="mt-2 divide-y divide-slate-100 dark:divide-slate-800">
@@ -1364,6 +1529,7 @@ export function BandaDeCalidad({ g, onVer }: { g: Gestion; onVer?: () => void })
             <strong className="font-semibold">Calidad de los datos:</strong>{" "}
             {hay ? `${avisos.length} ${avisos.length === 1 ? "aviso" : "avisos"}` : "sin avisos"} · datos hasta {mesLargo(g.ultimo_mes)}
             {fecha ? ` · última carga ${fecha}` : ""}
+            {noSeFiltra(g, "calidad") ? " · del archivo entero (no cambia con el filtro)" : ""}
           </span>
         </p>
         <span className="flex items-center gap-3">
@@ -1393,6 +1559,7 @@ export function PanelDeCalidad({ g, informe }: { g: Gestion; informe: { mes: str
   const controles = g.calidad.controles ?? [];
   return (
     <div className="space-y-5 text-sm">
+      {noSeFiltra(g, "calidad") && <NoSeFiltra enLinea motivo={noSeFiltra(g, "calidad")!} />}
       <div>
         <p className="text-xs font-medium text-slate-500 dark:text-slate-400">Avisos de {mesLargo(g.mes)}</p>
         {g.calidad.avisos.length ? (

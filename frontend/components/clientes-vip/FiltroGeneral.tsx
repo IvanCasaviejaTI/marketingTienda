@@ -1,0 +1,140 @@
+"use client";
+// El filtro general de Clientes VIP (etapa 3, Carolina y Emilia, Fidelidad, 21/12/2026): una fila arriba de todo que
+// filtra el tablero entero a la vez (los indicadores, el gráfico, las categorías, la etapa 2, los grupos para
+// accionar y la lista). Corta por sucursal principal, canal principal, estado, quintil de gasto y tipo de cliente;
+// sexo y edad van con «Acá va» hasta que Fidelidad los suba (tarjeta #14). Siempre dice sobre cuántos clientes se
+// calcula. El filtro vive en la URL (lo pone la página): «Copiar link» comparte lo que se ve.
+//
+// La misma fila sirve para el grupo B de «Comparar» (sin «Copiar link»). Las listas cerradas y los textos:
+// lib/clientes-vip/filtro.ts.
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Check, Filter, Link2, Loader2, X } from "lucide-react";
+import {
+  CANALES, ESTADOS, QUINTILES, TIPOS, claveDeSucursal, esVacio, quintilEnPalabras, sucursalYOtro, type Canal, type Filtro,
+} from "@/lib/clientes-vip/filtro";
+import { CAJA } from "./Piezas";
+
+const NOTA = "text-slate-500 dark:text-slate-400";
+// En el celular, tres por fila (dos filas sin scroll de costado); desde sm, en una fila que se envuelve.
+const CONTROL = "w-full min-w-0 truncate rounded-lg border bg-white px-2 py-1.5 text-[13px] sm:w-auto sm:max-w-[14rem] sm:text-sm dark:bg-slate-900";
+const ELEGIDO = "border-[#2a78d6] text-slate-900 dark:border-[#5ea2ee] dark:text-slate-100";
+const SIN_ELEGIR = "border-slate-200 text-slate-600 dark:border-slate-700 dark:text-slate-300";
+
+export default function FiltroGeneral({
+  filtro, onCambio, sucursales, hayCanal = true, sobre, aviso = null, cargando = false, etiqueta, conLink = true,
+  onLimpiar, textoLimpiar, id = "filtro-general",
+}: {
+  filtro: Filtro
+  onCambio: (f: Filtro) => void
+  /** Las sucursales principales del mes (del perfil): null mientras llega o si no hay perfil. */
+  sucursales: string[] | null
+  /** Si el archivo del mes trae la venta online de cada cliente: sin eso, el canal va con «Acá va». */
+  hayCanal?: boolean
+  /** «Sobre N de M clientes VIP (x%), como estaban en…» (el del servidor); null mientras se calcula. */
+  sobre: string | null
+  /** En un mes viejo: el estado de la lista y de la ficha es el de hoy. */
+  aviso?: string | null
+  cargando?: boolean
+  etiqueta?: string
+  /** «Copiar link»: en la fila de arriba (la del grupo B no lo lleva: el link de arriba ya trae los dos). */
+  conLink?: boolean
+  /** Lo que hace «Limpiar» (por defecto, deja el filtro vacío) y su texto. */
+  onLimpiar?: () => void
+  textoLimpiar?: string
+  id?: string
+}) {
+  const { t } = useTranslation();
+  const [copiado, setCopiado] = useState<"si" | "no" | null>(null);
+  const poner = <K extends keyof Filtro>(k: K, v: Filtro[K]) => onCambio({ ...filtro, [k]: v });
+  // La sucursal elegida, con su nombre como viene en el perfil (el link puede traerla escrita de otra forma).
+  const lista = [...(sucursales ?? [])].sort((a, b) => a.localeCompare(b, "es"));
+  const claveSucursal = filtro.sucursal ? claveDeSucursal(filtro.sucursal) : null;
+  const sucursalElegida = claveSucursal ? (lista.find((s) => claveDeSucursal(s) === claveSucursal) ?? filtro.sucursal) : "";
+  const fuera = !!filtro.sucursal && !lista.some((s) => claveDeSucursal(s) === claveSucursal);
+  const vacio = esVacio(filtro);
+
+  async function copiar() {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopiado("si");
+    } catch {
+      setCopiado("no");
+    }
+    setTimeout(() => setCopiado(null), 2500);
+  }
+
+  const clase = (elegido: boolean) => `${CONTROL} ${elegido ? ELEGIDO : SIN_ELEGIR}`;
+  return (
+    <section id={id} aria-label={etiqueta ?? t("clientesVip.filtro.etiqueta")} className={`${CAJA} scroll-mt-20 px-3 py-3 sm:px-4`}>
+      <div className="grid grid-cols-3 gap-2 sm:flex sm:flex-wrap sm:items-center">
+        <span className="hidden items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200 sm:flex">
+          <Filter size={14} aria-hidden /> {etiqueta ?? t("clientesVip.filtro.etiqueta")}
+        </span>
+        <select value={sucursalElegida ?? ""} onChange={(e) => poner("sucursal", e.target.value || null)}
+                aria-label={t("clientesVip.filtro.sucursal")} title={t("clientesVip.filtro.sucursal")}
+                disabled={!sucursales && !filtro.sucursal} className={clase(!!filtro.sucursal)}>
+          <option value="">{t("clientesVip.filtro.sucursalTodas")}</option>
+          {fuera && <option value={filtro.sucursal!}>{filtro.sucursal}</option>}
+          {lista.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
+        <select value={filtro.canal ?? ""} onChange={(e) => poner("canal", (e.target.value || null) as Canal | null)}
+                aria-label={t("clientesVip.filtro.canal")} title={hayCanal ? t("clientesVip.filtro.canal") : t("clientesVip.filtro.sinCanal")}
+                disabled={!hayCanal && !filtro.canal} className={clase(!!filtro.canal)}>
+          <option value="">{t("clientesVip.filtro.canalTodos")}</option>
+          {(Object.keys(CANALES) as Canal[]).map((c) => <option key={c} value={c}>{CANALES[c]}</option>)}
+        </select>
+        <select value={filtro.estado ?? ""} onChange={(e) => poner("estado", e.target.value || null)}
+                aria-label={t("clientesVip.filtro.estado")} title={t("clientesVip.filtro.estado")} className={clase(!!filtro.estado)}>
+          <option value="">{t("clientesVip.filtro.estadoTodos")}</option>
+          {Object.entries(ESTADOS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+        </select>
+        <select value={filtro.quintil ?? ""} onChange={(e) => poner("quintil", e.target.value ? Number(e.target.value) : null)}
+                aria-label={t("clientesVip.filtro.quintil")} title={t("clientesVip.filtro.quintil")} className={clase(!!filtro.quintil)}>
+          <option value="">{t("clientesVip.filtro.quintilTodos")}</option>
+          {QUINTILES.map((q) => <option key={q} value={q}>{quintilEnPalabras(q)}</option>)}
+        </select>
+        <select value={filtro.tipo ?? ""} onChange={(e) => poner("tipo", e.target.value || null)}
+                aria-label={t("clientesVip.filtro.tipo")} title={t("clientesVip.filtro.tipo")} className={clase(!!filtro.tipo)}>
+          <option value="">{t("clientesVip.filtro.tipoTodos")}</option>
+          {Object.entries(TIPOS).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+        </select>
+        {/* Sexo y edad: el lugar está, apagado, hasta que Fidelidad suba los datos (tarjeta #14). */}
+        <span title={t("clientesVip.filtro.acaVaSexoYEdad")} aria-disabled="true"
+              className="flex min-w-0 items-center justify-center gap-1 truncate rounded-lg border border-dashed border-slate-300 px-2 py-1.5 text-[13px] text-slate-500 dark:border-slate-600 dark:text-slate-400 sm:text-sm">
+          <span className="truncate">{t("clientesVip.filtro.sexoYEdad")}</span>
+          <span className="hidden shrink-0 rounded-full border border-dashed border-slate-300 px-1.5 text-[10px] font-semibold uppercase tracking-wide dark:border-slate-600 sm:inline">
+            {t("clientesVip.filtro.acaVa")}
+          </span>
+        </span>
+        <span className="col-span-3 flex flex-wrap items-center justify-end gap-2 sm:col-span-1 sm:ml-auto">
+          {(!vacio || onLimpiar) && (
+            <button type="button" onClick={onLimpiar ?? (() => onCambio({ sucursal: null, canal: null, estado: null, quintil: null, tipo: null }))}
+                    className="inline-flex items-center gap-1 rounded-lg px-2 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+              <X size={13} aria-hidden /> {textoLimpiar ?? t("clientesVip.filtro.limpiar")}
+            </button>
+          )}
+          {conLink && (
+            <button type="button" onClick={copiar}
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+              {copiado === "si" ? <Check size={13} aria-hidden /> : <Link2 size={13} aria-hidden />}
+              {copiado === "si" ? t("clientesVip.filtro.copiado") : t("clientesVip.filtro.copiar")}
+            </button>
+          )}
+        </span>
+      </div>
+      <div className="mt-2 space-y-0.5 text-xs leading-relaxed">
+        <p role="status" aria-live="polite" className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
+          {cargando && <Loader2 size={12} className="animate-spin" aria-hidden />}
+          {sobre ?? t("clientesVip.filtro.calculando")}
+        </p>
+        {aviso && <p className={NOTA}>{aviso}</p>}
+        {sucursalYOtro(filtro) && <p className={NOTA}>{t("clientesVip.filtro.sucursalYOtro")}</p>}
+        {!hayCanal && <p className={NOTA}>{t("clientesVip.filtro.sinCanal")}</p>}
+        {copiado === "no" && <p role="alert" className="text-red-700 dark:text-red-400">{t("clientesVip.filtro.noCopio")}</p>}
+        {/* Una vez por pantalla: en la fila del grupo B ya lo dice la de arriba. */}
+        {conLink && <p className={NOTA}>{t("clientesVip.filtro.acaVaSexoYEdad")}</p>}
+      </div>
+    </section>
+  );
+}

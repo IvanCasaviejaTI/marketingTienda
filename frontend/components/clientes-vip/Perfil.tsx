@@ -1,0 +1,110 @@
+"use client";
+// El Perfil de los clientes VIP (etapa 3, Emilia, 21/12/2026). No es mensual: cómo se reparten los VIP (o los del
+// grupo del filtro de arriba) por sucursal principal, canal principal, quintil de gasto, tipo y estado, como estaban
+// en el mes que se mira, con sobre cuántos hay dato. Sexo y edad, con su «Acá va» (los sube Fidelidad, tarjeta #14).
+// Lo arma el servidor con el perfil del mes (/clientes-vip/gestion/perfil): acá solo se dibuja.
+//
+// Una sola medida por barra (los clientes, en el azul de los datos), con el número escrito al lado: el ancho es
+// relativo al valor más grande de la tarjeta. La venta de 12 meses va escrita, sin barra.
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { Loader2 } from "lucide-react";
+import { anchos, esAcaVa, type PerfilVip, type Reparto } from "@/lib/clientes-vip/filtro";
+import { mesLargo, numero, plata } from "@/lib/clientes-vip/tipos";
+import { AcaVa, Seccion, Tarjeta } from "./Gestion";
+
+const NOTA = "text-slate-500 dark:text-slate-400";
+const BARRA = "bg-[#2a78d6] dark:bg-[#3987e5]";
+
+function RepartoTarjeta({ titulo, r, primeros, acaVa }: {
+  titulo: string; r: Reparto
+  /** Cuántos se ven de entrada (el resto, con «Ver las N»). */
+  primeros?: number
+  /** Lo que falta si el reparto viene con «Acá va». */
+  acaVa?: { falta: string; quien: string }
+}) {
+  const { t } = useTranslation();
+  const [todas, setTodas] = useState(false);
+  if (esAcaVa(r)) {
+    return <AcaVa titulo={titulo} falta={acaVa?.falta ?? r.aca_va} quien={acaVa?.quien} />;
+  }
+  const visibles = primeros && !todas ? r.valores.slice(0, primeros) : r.valores;
+  const w = anchos(visibles.map((v) => v.clientes));
+  return (
+    <Tarjeta titulo={titulo}
+             sub={t("clientesVip.perfil.conDato", { n: numero(r.con_dato), de: numero(r.de) })}
+             pie={r.sin_dato.clientes > 0 ? t("clientesVip.perfil.sinDato", { etiqueta: r.sin_dato.etiqueta, n: numero(r.sin_dato.clientes) }) : undefined}>
+      {visibles.length ? (
+        <ul className="space-y-2.5" aria-label={titulo}>
+          {visibles.map((v, i) => {
+            const pct = v.pct === null ? "—" : numero(v.pct, 1);
+            const ayuda = t("clientesVip.perfil.fila", { valor: v.valor, n: numero(v.clientes), pct, plata: plata(v.venta_12m) });
+            return (
+              <li key={v.valor} title={ayuda} aria-label={ayuda} className="text-sm">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="min-w-0 break-words text-slate-700 dark:text-slate-200">{v.valor}</span>
+                  <span className="whitespace-nowrap tabular-nums text-slate-700 dark:text-slate-200">
+                    {t("clientesVip.perfil.clientes", { n: numero(v.clientes), pct })}
+                  </span>
+                </div>
+                <div className="mt-1 flex items-center gap-3">
+                  <span className="relative block h-2 flex-1 overflow-hidden rounded-r bg-slate-100 dark:bg-slate-800" aria-hidden>
+                    <span className={`absolute inset-y-0 left-0 rounded-r ${BARRA}`} style={{ width: `${Math.max(w[i], v.clientes ? 1 : 0)}%` }} />
+                  </span>
+                  <span className={`w-20 shrink-0 text-right text-[11px] tabular-nums ${NOTA}`}>{plata(v.venta_12m)}</span>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className={`text-sm ${NOTA}`}>{t("clientesVip.perfil.ninguno")}</p>
+      )}
+      {primeros && r.valores.length > primeros && (
+        <button type="button" onClick={() => setTodas(!todas)} className={`mt-3 text-xs hover:text-slate-800 dark:hover:text-slate-200 ${NOTA}`}>
+          {todas ? t("clientesVip.perfil.verMenos") : t("clientesVip.perfil.verTodas", { n: r.valores.length })}
+        </button>
+      )}
+    </Tarjeta>
+  );
+}
+
+export default function Perfil({ datos, cargando, error, filtrado }: {
+  /** El perfil del mes y del filtro de ahora (null mientras llega o si falló). */
+  datos: PerfilVip | null
+  cargando: boolean
+  error: string | null
+  filtrado: boolean
+}) {
+  const { t } = useTranslation();
+  const p = datos?.perfil;
+  const frase = datos
+    ? t("clientesVip.perfil.frase", {
+        quienes: filtrado ? t("clientesVip.perfil.grupo", { texto: datos.filtro.texto }) : t("clientesVip.perfil.todos"),
+        mes: mesLargo(datos.mes),
+      })
+    : null;
+  return (
+    <Seccion id="perfil" titulo={t("clientesVip.perfil.titulo")} frase={frase}>
+      {datos && <p className="-mt-2 text-xs font-medium text-slate-600 dark:text-slate-300">{datos.filtro.sobre}</p>}
+      {!datos && (
+        <p className={`flex items-center gap-2 text-sm ${error ? "text-red-700 dark:text-red-400" : NOTA}`} role={error ? "alert" : "status"}>
+          {!error && <Loader2 size={14} className="animate-spin" aria-hidden />}
+          {error ?? t("clientesVip.perfil.trayendo")}
+        </p>
+      )}
+      {p && (
+        <div className={`grid gap-4 lg:grid-cols-2 transition-opacity ${cargando ? "opacity-60" : ""}`} aria-busy={cargando}>
+          <RepartoTarjeta titulo={t("clientesVip.perfil.quintil")} r={p.quintil} />
+          <RepartoTarjeta titulo={t("clientesVip.perfil.canal")} r={p.canal}
+                          acaVa={{ falta: t("clientesVip.perfil.canalFalta"), quien: t("clientesVip.perfil.canalQuien") }} />
+          <RepartoTarjeta titulo={t("clientesVip.perfil.tipo")} r={p.tipo} />
+          <RepartoTarjeta titulo={t("clientesVip.perfil.estado")} r={p.estado} />
+          <RepartoTarjeta titulo={t("clientesVip.perfil.sucursal")} r={p.sucursal} primeros={8} />
+          <AcaVa titulo={t("clientesVip.perfil.sexoYEdad")} falta={t("clientesVip.perfil.sexoYEdadFalta")}
+                 quien={t("clientesVip.perfil.sexoYEdadQuien")} cuando={t("clientesVip.perfil.sexoYEdadCuando")} />
+        </div>
+      )}
+    </Seccion>
+  );
+}

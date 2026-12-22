@@ -5,6 +5,7 @@
 // a promociones por ahora»).
 import { mesLargo, numero } from './tipos'
 import { enumerar, plataConSigno, puntos } from './gestion'
+import type { InfoDelFiltro } from './filtro'
 
 // ---------------------------------------------------------------------------
 // Lo que llega del servidor
@@ -80,11 +81,17 @@ export type Explicacion = {
   comparaciones: { mes_anterior: Comparacion | NoDisponible; anio_anterior: Comparacion | NoDisponible }
   tipos: Tipos; dejadas: DejadasODescubiertas; descubiertas: DejadasODescubiertas
   alerta: Alerta; donde: Donde; avisos: string[]; calidad: CalidadDelMes
+  /** Con el filtro general (etapa 3): sobre cuántos clientes se calcula, y lo que no se puede filtrar (va con
+   *  disponible: false y su motivo en cada bloque). */
+  filtro?: InfoDelFiltro
+  no_se_puede?: Record<string, string>
 }
 
-/** Lo que contesta /gestion/explicacion cuando el mes todavía no está armado. */
+/** Lo que contesta /gestion/explicacion cuando el mes todavía no está armado. Con el filtro general, también
+ *  «no_se_puede»: la sucursal junto con otro corte (el mensaje dice qué hacer). */
 export type ExplicacionEnCamino = {
-  estado: 'armandose' | 'esperando_turno' | 'pendiente' | 'esperando_memoria' | 'fallo' | 'sin_detalle' | 'fuera'; mensaje: string
+  estado: 'armandose' | 'esperando_turno' | 'pendiente' | 'esperando_memoria' | 'fallo' | 'sin_detalle' | 'fuera' | 'no_se_puede'
+  mensaje: string
   corrida?: Corrida | null
 }
 
@@ -389,7 +396,7 @@ export function avisoDelMes(mes: string, x: Explicacion | ExplicacionEnCamino | 
   const nombre = mesLargo(mes)
   if (x && !esInforme(x)) {
     if (x.estado === 'fallo') return `No se pudieron armar los productos de ${nombre}. Ya quedó anotado: ${queHacerSiFallo(puedeRearmar)}.`
-    if (x.estado === 'sin_detalle' || x.estado === 'fuera') return x.mensaje
+    if (x.estado === 'sin_detalle' || x.estado === 'fuera' || x.estado === 'no_se_puede') return x.mensaje
     if (x.estado === 'esperando_memoria') {
       return `Los productos y las subcategorías de ${nombre} esperan a que baje la memoria del servidor: se vuelve a probar ` +
         'en la revisión de cada hora. Lo de arriba ya está.'

@@ -20,6 +20,7 @@ import {
   type Explicacion, type ExplicacionEnCamino,
 } from "@/lib/clientes-vip/explicacion";
 import { plataConSigno, porcentaje, puntos } from "@/lib/clientes-vip/gestion";
+import { claveDelFiltro, type Filtro } from "@/lib/clientes-vip/filtro";
 import { mesCorto, mesLargo, numero, plata } from "@/lib/clientes-vip/tipos";
 import { AcaVaEnLinea, BarrasDeVariacion, Estimacion, Tarjeta } from "./Gestion";
 
@@ -42,42 +43,63 @@ export type VistaDeLaExplicacion = {
   error: string | null
   cargando: boolean
   recargar: () => void
+  /** Mientras llega la del filtro nuevo (etapa 3), se sigue viendo la de antes del mismo mes: `viejo` dice que lo
+   *  que se ve es de otro filtro (la página la pone más tenue). */
+  viejo: boolean
   /** Contra qué se compara en TODOS los bloques de la etapa 2 (el selector de «¿Qué lo explica?»). */
   contra: Contra
   elegirContra: (c: Contra) => void
 }
 
 /** La etapa 2 del mes `mes`. Si todavía se arma, mira el estado cada 20 segundos y la vuelve a pedir cuando está. Si
- *  no se pudo traer por algo que pasa solo (la API de antes durante un despliegue, una caída), vuelve a probar. */
-export function useExplicacion(mes: string | null, version: number): VistaDeLaExplicacion {
-  const [x, setX] = useState<{ mes: string; dato: Explicacion | ExplicacionEnCamino } | null>(null);
+ *  no se pudo traer por algo que pasa solo (la API de antes durante un despliegue, una caída), vuelve a probar. Con
+ *  el filtro general (etapa 3), la del grupo: cada respuesta queda con el pedido (mes y filtro) que contesta. */
+export function useExplicacion(mes: string | null, version: number, filtro: Filtro | null = null): VistaDeLaExplicacion {
+  const claveFiltro = filtro ? claveDelFiltro(filtro) : "";
+  const pedido = mes ? `${mes}|${claveFiltro}` : null;
+  const [x, setX] = useState<{ pedido: string; mes: string; dato: Explicacion | ExplicacionEnCamino } | null>(null);
   const [estado, setEstado] = useState<EstadoDeLaExplicacion | null>(null);
-  const [error, setError] = useState<{ mes: string; texto: string; reintentar: boolean } | null>(null);
+  const [error, setError] = useState<{ pedido: string; texto: string; reintentar: boolean } | null>(null);
   const [vuelta, setVuelta] = useState(0);
   // La comparación elegida vale para el mes en que se eligió.
   const [elegida, setElegida] = useState<{ mes: string; contra: Contra } | null>(null);
   const recargar = useCallback(() => setVuelta((v) => v + 1), []);
 
   useEffect(() => {
-    if (!mes) return;
+    if (!mes || !pedido) return;
     let vigente = true;
-    clientesVipApi.explicacion(mes)
-      .then(({ data }) => { if (vigente) { setX({ mes, dato: data }); setError(null); } })
-      .catch((e) => { if (vigente) setError({ mes, ...errorDeLaExplicacion(e) }); });
+    clientesVipApi.explicacion(mes, filtro)
+      .then(({ data }) => {
+        if (!vigente) return;
+        // Un servidor de antes no conoce el filtro y contesta la de todos: no se muestra como si fuera del grupo.
+        if (filtro && claveFiltro && esInforme(data) && !data.filtro) {
+          setError({ pedido, texto: "El filtro todavía no está en el servidor (se está publicando): se vuelve a probar solo.", reintentar: true });
+          return;
+        }
+        setX({ pedido, mes, dato: data });
+        setError(null);
+      })
+      .catch((e) => { if (vigente) setError({ pedido, ...errorDeLaExplicacion(e) }); });
     clientesVipApi.explicacionEstado().then(({ data }) => { if (vigente) setEstado(data); }).catch(() => undefined);
     return () => { vigente = false; };
-  }, [mes, version, vuelta]);
+    // El filtro entra por su clave (`pedido`): el mismo filtro escrito igual no vuelve a pedir.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pedido, version, vuelta]);
 
   // Lo que pasa solo (la API de antes contesta «Not Found», la tabla todavía sin migrar, una caída): se vuelve a probar.
-  const reintentar = !!error && error.mes === mes && error.reintentar;
+  const reintentar = !!error && error.pedido === pedido && error.reintentar;
   useEffect(() => {
     if (!mes || !reintentar) return;
     const t = setTimeout(() => setVuelta((v) => v + 1), ESPERA_MS);
     return () => clearTimeout(t);
   }, [mes, reintentar, vuelta]);
 
-  const dato = x && x.mes === mes ? x.dato : null;
-  const esperar = hayQueEsperar(dato, estado);
+  // La del pedido de ahora; mientras llega la de otro filtro del mismo mes, la de antes (`viejo`), si no falló.
+  const alDia = !!x && x.pedido === pedido;
+  const fallo = !!error && error.pedido === pedido;
+  const dato = x && (alDia || (x.mes === mes && !fallo)) ? x.dato : null;
+  const viejo = !!dato && !alDia;
+  const esperar = !viejo && hayQueEsperar(dato, estado);
   useEffect(() => {
     if (!mes || !esperar) return;
     const t = setTimeout(() => {
@@ -97,7 +119,7 @@ export function useExplicacion(mes: string | null, version: number): VistaDeLaEx
   const elegirContra = useCallback((c: Contra) => { if (mes) setElegida({ mes, contra: c }); }, [mes]);
   return {
     mes, informe, enCamino: dato && !esInforme(dato) ? dato : null, estado,
-    error: error && error.mes === mes ? error.texto : null, cargando: !!mes && !dato && !error, recargar,
+    error: fallo ? error!.texto : null, cargando: !!mes && !alDia && !fallo, recargar, viejo,
     contra: informe ? contraElegida(informe, elegida) : "anio_anterior", elegirContra,
   };
 }
@@ -787,7 +809,10 @@ function DejadasYDescubiertas({ inf }: { inf: Explicacion }) {
   return (
     <Tarjeta className="lg:col-span-2" titulo="Categorías que dejaron y que descubrieron"
              sub="Según el detalle de compras de cada cliente (los mismos clientes), con cuántos son de cada tipo y de cada estado. Los grupos «Dejaron…» de arriba son según Valentina: pueden no coincidir."
-             pie={<p><AcaVaEnLinea />sexo y edad de quienes dejaron o descubrieron, y bajar la lista para Salesforce: llegan con la etapa 3 (el CRM).</p>}>
+             pie={<>
+               <p><AcaVaEnLinea />sexo y edad de quienes dejaron o descubrieron: falta el sexo y la fecha de nacimiento de cada cliente; los sube Fidelidad (tarjeta #14 de la pizarra).</p>
+               <p>La lista para Salesforce de los que dejaron una categoría (según Valentina) se baja en «Grupos para accionar»; la de un grupo del filtro de arriba, en sus predicciones.</p>
+             </>}>
       <div className="mb-3"><Rotulos textos={["Mismos clientes"]} /></div>
       <div className="grid gap-6 lg:grid-cols-2">
         {tabla("Dejaron", inf.dejadas, "En juego por trimestre", false)}
@@ -799,7 +824,17 @@ function DejadasYDescubiertas({ inf }: { inf: Explicacion }) {
 
 /** «¿Qué podemos hacer?», la etapa 2. */
 export function BloquesQueHacemos({ v }: { v: VistaDeLaExplicacion }) {
-  if (!v.informe) return null;
+  if (!v.informe) {
+    // Con la sucursal y otro corte juntos (etapa 3), lo dice en su lugar (no desaparece sin avisar).
+    if (v.enCamino?.estado === "no_se_puede") {
+      return (
+        <Tarjeta className="lg:col-span-2" titulo="Lo que casi todos los VIP compran y las categorías que dejaron y descubrieron">
+          <SinDatos>{v.enCamino.mensaje}</SinDatos>
+        </Tarjeta>
+      );
+    }
+    return null;
+  }
   return (
     <>
       <Alerta inf={v.informe} />

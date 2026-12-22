@@ -16,27 +16,43 @@
 // ya armada por el servidor (/clientes-vip/gestion/explicacion), y se reparte en
 // «¿Qué lo explica?», «¿Qué podemos hacer?» y el Detalle. Mientras se arma, lo
 // de la etapa 1 se ve igual y arriba se avisa. Ver components/clientes-vip/Explicacion.tsx.
-import { useCallback, useEffect, useRef, useState } from "react";
+//
+// La etapa 3 (21/12/2026, Carolina y Emilia): el filtro general, arriba, que
+// aplica a todo el tablero a la vez (sucursal principal, canal, estado, quintil
+// de gasto y tipo; sexo y edad con «Acá va»). El mes y el filtro viven en la URL
+// (?mes=2026-11&canal=ecommerce&quintil=5), así el link se comparte. Lo que no
+// se puede filtrar lo dice en su lugar (no se muestra sin filtrar). Y dos
+// partes nuevas: «Comparar» dos grupos lado a lado y el «Perfil». Ver
+// lib/clientes-vip/filtro.ts y components/clientes-vip/FiltroGeneral.tsx.
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
-import { Download, FileUp, Loader2, Lock, Star } from "lucide-react";
+import { Download, FileUp, Filter, Loader2, Lock, Star } from "lucide-react";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
 import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import type { Tablero } from "@/lib/clientes-vip/tipos";
 import { claveDelInforme, informeAMostrar, type Gestion } from "@/lib/clientes-vip/gestion";
+import {
+  ESTADOS, SIN_FILTRO, aParametros, claveDelFiltro, corto, esVacio, filtroDeValentina, grupoBPorDefecto, hayGrupoB,
+  indicadoresDeLaSerie, leerFiltro, mesDelLink, nuevaBusqueda, sobreCuantos, type Filtro, type PerfilVip,
+} from "@/lib/clientes-vip/filtro";
 import { mesLargo, mesesHasta, numero } from "@/lib/clientes-vip/tipos";
 import CargarArchivo from "@/components/clientes-vip/CargarArchivo";
+import CompararGrupos from "@/components/clientes-vip/CompararGrupos";
 import DescargarExcel from "@/components/clientes-vip/DescargarExcel";
+import FiltroGeneral from "@/components/clientes-vip/FiltroGeneral";
 import ListaClientes, { FichaCliente } from "@/components/clientes-vip/ListaClientes";
+import Perfil from "@/components/clientes-vip/Perfil";
 import ValentinaEnClientesVip from "@/components/clientes-vip/ValentinaEnClientesVip";
 import type { FiltroDeValentina } from "@/lib/api";
 import {
   CAJA, Cargas, Dimensiones, Indicadores, InformeDelMes, MemoriaDeValentina, Segmentos,
 } from "@/components/clientes-vip/Piezas";
 import {
-  AcaVa, BandaDeCalidad, ComoNosFue, Desplegable, Estimacion, Glosario, PanelDeCalidad, QueHacemos, QueLoExplica, Resumen,
-  Seccion, SucursalPrincipal, TablaDeExpuestos, TodasLasSucursales,
+  AcaVa, BandaDeCalidad, ComoNosFue, Desplegable, Estimacion, Glosario, NoSeFiltra, PanelDeCalidad, QueHacemos, QueLoExplica,
+  Resumen, Seccion, SucursalPrincipal, TablaDeExpuestos, TodasLasSucursales,
 } from "@/components/clientes-vip/Gestion";
 import {
   AvisoDeLaExplicacion, BloquesQueHacemos, BloquesQueLoExplica, CalidadEtapa2, DefinicionesEtapa2, MicrosegmentosPorTipo,
@@ -46,10 +62,34 @@ import {
 // Un solo nombre para cada parte (en la barra, en el Resumen y en la sección).
 const PARTES = [
   ["resumen", "Resumen"], ["como-nos-fue", "¿Cómo nos fue?"], ["que-lo-explica", "¿Qué lo explica?"],
-  ["que-hacemos", "¿Qué podemos hacer?"], ["detalle", "Detalle"],
+  ["que-hacemos", "¿Qué podemos hacer?"], ["comparar", "Comparar"], ["perfil", "Perfil"], ["detalle", "Detalle"],
 ] as const;
+// Las que salen del tablero o del perfil del mes (no del informe): sin el tablero no van.
+const DEL_TABLERO = new Set(["comparar", "perfil", "detalle"]);
 
+// «Dónde compran» del Detalle sale de los totales del mes, sin cliente.
+const DONDE_NO_SE_FILTRA = "No se puede filtrar: «Dónde compran» sale de los totales del mes (por categoría, sucursal, canal y marca propia), que vienen sin cliente.";
+const INFORME_NO_SE_FILTRA = "El informe de Valentina es de todos los VIP: no cambia con el filtro.";
+// Un servidor de antes (Vercel publica antes que Render) no conoce el filtro: contesta sin filtrar. No se muestra así.
+const SERVIDOR_SIN_FILTRO = "El filtro todavía no está en el servidor (se está publicando): probá en unos minutos o sacá el filtro.";
+
+/** Lo que se dice si falla algo de la etapa 3 (el perfil, comparar): la ruta que no existe es un servidor de antes. */
+function errorDelFiltro(e: unknown, porDefecto: string): string {
+  const r = (e as { response?: { status?: number; data?: { detail?: unknown } } } | null)?.response;
+  if (r?.status === 404 && r.data?.detail === "Not Found") return SERVIDOR_SIN_FILTRO;
+  return extractErrorDetail(e, porDefecto);
+}
+
+/** useSearchParams va adentro de Suspense (si no, falla el build de Next): como en calendario/page.tsx. */
 export default function ClientesVipPage() {
+  return (
+    <Suspense fallback={<div className="py-20 flex justify-center"><Loader2 className="animate-spin text-slate-400" size={22} /></div>}>
+      <ClientesVip />
+    </Suspense>
+  );
+}
+
+function ClientesVip() {
   const { t } = useTranslation();
   const { user } = useCurrentUser();
   const ve = hasPermission(user, "clientes_vip.view");
@@ -59,22 +99,46 @@ export default function ClientesVipPage() {
   const [cargando, setCargando] = useState(false);
   // «Descargar Excel» (09/12/2026): para quien ve la pantalla, cuando hay datos.
   const [bajandoExcel, setBajandoExcel] = useState(false);
-  const [segmento, setSegmento] = useState<string | null>(null);
-  // El mes que se mira (pedido #7, 15/12/2026: «ver los datos de enero nomás»); null = el último y todos los clientes.
-  const [mes, setMes] = useState<string | null>(null);
+
+  // El mes y el filtro general, de la URL (etapa 3: el link se comparte). El mes, pedido #7 (15/12/2026: «ver los
+  // datos de enero nomás»); null = el último y todos los clientes.
+  const params = useSearchParams();
+  const router = useRouter();
+  const pathname = usePathname();
+  const mes = mesDelLink(params.get("mes"));
+  // El filtro (A) y el grupo B de «Comparar», estables mientras no cambian (así no se vuelven a pedir).
+  const textoA = new URLSearchParams(aParametros(leerFiltro(params))).toString();
+  const filtro = useMemo(() => leerFiltro(new URLSearchParams(textoA)), [textoA]);
+  const bElegido = hayGrupoB(params);
+  const textoB = bElegido ? new URLSearchParams(aParametros(leerFiltro(params, "vs_"))).toString() : null;
+  const filtroB = useMemo(
+    () => (textoB !== null ? leerFiltro(new URLSearchParams(textoB)) : grupoBPorDefecto(filtro)), [textoB, filtro]);
+  const claveA = claveDelFiltro(filtro);
+  const hay = !esVacio(filtro);
+  const irA = useCallback((cambios: { mes?: string | null; a?: Filtro; b?: Filtro | null }) => {
+    const busqueda = nuevaBusqueda(window.location.search, cambios);
+    router.replace(busqueda ? `${pathname}?${busqueda}` : pathname, { scroll: false });
+  }, [router, pathname]);
+  const setMes = useCallback((m: string | null) => irA({ mes: m }), [irA]);
+  const setFiltro = useCallback((f: Filtro) => irA({ a: f }), [irA]);
+
   const [delMes, setDelMes] = useState<{ mes: string; dimensiones: Tablero["dimensiones"] } | null>(null);
   // Lo que dejó Valentina a la vista: la lista se vuelve a armar con eso (n cambia cada vez).
   const [deValentina, setDeValentina] = useState<{ n: number; buscar: string; orden: string }>({ n: 0, buscar: "", orden: "riesgo" });
   const lista = useRef<HTMLDivElement>(null);
   // El informe del mes (20/12/2026). Se pide a la vez que el tablero, sin esperarlo (revisión del 21/12/2026: uno
   // detrás del otro, la pantalla tardaba los dos pedidos sumados). `version` sube con cada carga y con «Reintentar»,
-  // para volver a pedirlo. Cada respuesta queda con el pedido que contesta (revisión final del 21/12/2026: si fallaba
-  // octubre, quedaba noviembre bajo el título de octubre); qué se muestra: `informeAMostrar`.
+  // para volver a pedirlo. Cada respuesta queda con el pedido que contesta (mes, vuelta y filtro); qué se muestra:
+  // `informeAMostrar`.
   const [ok, setOk] = useState<{ clave: string; g: Gestion } | null>(null);
-  const [fallo, setFallo] = useState<{ clave: string; texto: string; sinDatos: boolean } | null>(null);
+  const [fallo, setFallo] = useState<{ clave: string; texto: string; sinDatos: boolean; delFiltro: boolean } | null>(null);
   const [version, setVersion] = useState(0);
   const [abiertos, setAbiertos] = useState<Set<string>>(() => new Set());
   const [ficha, setFicha] = useState<number | null>(null);
+  // El perfil del mes (etapa 3): las sucursales del filtro, sobre cuántos y la parte «Perfil».
+  const [perfil, setPerfil] = useState<{
+    pedido: string; datos: PerfilVip | null; sucursales: string[] | null; hayCanal: boolean; error: string | null
+  } | null>(null);
 
   const traer = useCallback(() => {
     clientesVipApi.tablero()
@@ -88,17 +152,58 @@ export default function ClientesVipPage() {
   useEffect(() => {
     if (!ve) return;
     let vigente = true;
-    const pedido = claveDelInforme(mes, version);
-    clientesVipApi.gestion(mes)
-      .then(({ data }) => { if (vigente) { setOk({ clave: pedido, g: data }); setFallo(null); } })
+    const pedido = claveDelInforme(mes, version, claveA);
+    const conFiltro = !esVacio(filtro);
+    clientesVipApi.gestion(mes, conFiltro ? filtro : null)
+      .then(({ data }) => {
+        if (!vigente) return;
+        // Un servidor de antes contesta sin filtrar: no se muestra como si fuera del grupo.
+        if (conFiltro && !data.filtro) {
+          setFallo({ clave: pedido, texto: SERVIDOR_SIN_FILTRO, sinDatos: false, delFiltro: true });
+          return;
+        }
+        setOk({ clave: pedido, g: data });
+        setFallo(null);
+      })
       .catch((e) => {
         if (!vigente) return;
+        const status = (e as { response?: { status?: number } } | null)?.response?.status;
         // Un 404 sin mes puede ser «no hay nada cargado» (eso lo dice el tablero) o no: lo decide `informeAMostrar`.
-        const sinDatos = !mes && (e as { response?: { status?: number } } | null)?.response?.status === 404;
-        setFallo({ clave: pedido, texto: extractErrorDetail(e, "No se pudo armar el informe del mes."), sinDatos });
+        const sinDatos = !mes && !conFiltro && status === 404;
+        setFallo({ clave: pedido, texto: extractErrorDetail(e, "No se pudo armar el informe del mes."), sinDatos,
+                   delFiltro: conFiltro && (status === 400 || status === 409) });
       });
     return () => { vigente = false; };
-  }, [ve, mes, version]);
+  }, [ve, mes, version, claveA, filtro]);
+
+  // El perfil del mes (y del filtro): 12 ms en el servidor. Si el filtro tiene un valor que ese mes no existe (400),
+  // las sucursales para elegir otra salen del perfil sin filtro.
+  const pedidoPerfil = `${mes ?? ""}|${version}|${claveA}`;
+  useEffect(() => {
+    if (!ve) return;
+    let vigente = true;
+    const pedido = pedidoPerfil;
+    const conFiltro = !esVacio(filtro);
+    clientesVipApi.perfil(mes, conFiltro ? filtro : null)
+      .then(({ data }) => {
+        if (vigente) setPerfil({ pedido, datos: data, sucursales: data.sucursales, hayCanal: data.hay_canal, error: null });
+      })
+      .catch(async (e) => {
+        if (!vigente) return;
+        const status = (e as { response?: { status?: number } } | null)?.response?.status;
+        let sin: PerfilVip | null = null;
+        if (status === 400 && conFiltro) {
+          try { sin = (await clientesVipApi.perfil(mes, null)).data; } catch { /* queda sin la lista */ }
+        }
+        if (vigente) {
+          setPerfil({ pedido, datos: null, sucursales: sin?.sucursales ?? null, hayCanal: sin?.hay_canal ?? true,
+                      error: errorDelFiltro(e, "No se pudo traer el perfil del mes.") });
+        }
+      });
+    return () => { vigente = false; };
+    // El filtro entra por su clave (va en `pedidoPerfil`).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ve, pedidoPerfil]);
 
   // Lo de cada categoría, sucursal… del mes elegido.
   useEffect(() => {
@@ -123,8 +228,8 @@ export default function ClientesVipPage() {
     setTimeout(() => (hasta?.() ?? document.getElementById(id))?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
   }, []);
 
-  // La etapa 2 (productos y subcategorías) del mes que se mira: el elegido o el último cargado.
-  const exp = useExplicacion(ve ? (mes ?? tablero?.ultimo_mes ?? ok?.g.ultimo_mes ?? null) : null, version);
+  // La etapa 2 (productos y subcategorías) del mes que se mira: el elegido o el último cargado; con el filtro, la del grupo.
+  const exp = useExplicacion(ve ? (mes ?? tablero?.ultimo_mes ?? ok?.g.ultimo_mes ?? null) : null, version, hay ? filtro : null);
 
   if (user && !ve) {
     return (
@@ -136,14 +241,18 @@ export default function ClientesVipPage() {
     );
   }
 
-  const elegirSegmento = (s: string | null) => {
-    setSegmento(s);
+  // Tocar un estado en Microsegmentos pone el estado del filtro general (un solo concepto) y lleva a la lista.
+  const elegirEstado = (s: string | null) => {
+    setFiltro({ ...filtro, estado: s ? corto(s) : null });
     if (s) abrir("detalle-clientes", () => lista.current);
   };
-  // Mientras llega el informe de otro mes, el de antes queda a la vista, más tenue (`viendo`: llegó el que se pidió).
-  // Si el que se pidió falló, solo el error. Sin el tablero (falló o tarda), el informe que llegó se muestra igual.
+  const sacarFiltro = () => setFiltro(SIN_FILTRO);
+  // Mientras llega el informe de otro mes (o de otro filtro), el de antes queda a la vista, más tenue (`viendo`:
+  // llegó el que se pidió). Si el que se pidió falló, solo el error. Sin el tablero (falló o tarda), el informe que
+  // llegó se muestra igual.
   const { g, alDia: viendo, error: errorGestion } =
-    informeAMostrar(claveDelInforme(mes, version), ok, fallo, tablero ? tablero.ultimo_mes : undefined);
+    informeAMostrar(claveDelInforme(mes, version, claveA), ok, fallo, tablero ? tablero.ultimo_mes : undefined);
+  const errorDelFiltroGestion = !!errorGestion && !!fallo?.delFiltro;
   const ultimoMes = tablero?.ultimo_mes ?? g?.ultimo_mes ?? null;
   // Vuelve a pedir lo que falta: el tablero si no llegó y el informe si falló o no llegó.
   const reintentar = () => {
@@ -164,6 +273,15 @@ export default function ClientesVipPage() {
       {errorGestion ? "Sale del informe del mes, que no se pudo armar." : "Armando el informe del mes…"}
     </p>
   );
+  // El informe del grupo, si es el del filtro de ahora (si no, lo de abajo que sale de él espera).
+  const gDelFiltro = g && viendo && g.filtro ? g : null;
+  const perfilAlDia = perfil && perfil.pedido === pedidoPerfil ? perfil : null;
+  // «Sobre cuántos»: el del informe (o el del perfil, que llega antes); sin filtro, sobre todos.
+  const sobre = hay
+    ? (gDelFiltro?.filtro?.sobre ?? perfilAlDia?.datos?.filtro.sobre ?? (errorDelFiltroGestion || perfilAlDia?.error ? "" : null))
+    : (perfilAlDia?.datos?.filtro.sobre ?? (tablero ? sobreCuantos(0, tablero.clientes, null, false) : null));
+  const aviso = hay ? (gDelFiltro?.filtro?.aviso ?? perfilAlDia?.datos?.filtro.aviso ?? null) : null;
+  const soloEstado = hay && !!filtro.estado && Object.entries(filtro).every(([k, v]) => k === "estado" || v === null);
 
   return (
     <div className="animate-fade-in w-full space-y-5">
@@ -209,6 +327,7 @@ export default function ClientesVipPage() {
           meses={tablero.meses.map((m) => m.mes)}
           ultimoMes={tablero.ultimo_mes}
           elegido={mes}
+          conFiltro={hay}
           onCerrar={() => setBajandoExcel(false)}
         />
       )}
@@ -243,6 +362,13 @@ export default function ClientesVipPage() {
         </div>
       )}
 
+      {/* El filtro general (etapa 3): debajo del título y antes de la banda de calidad. */}
+      {(tablero?.ultimo_mes || g || hay) && (
+        <FiltroGeneral filtro={filtro} onCambio={setFiltro} sucursales={perfil?.sucursales ?? null}
+                       hayCanal={perfil?.hayCanal ?? true} sobre={sobre} aviso={aviso}
+                       cargando={hay && !gDelFiltro && !errorDelFiltroGestion} />
+      )}
+
       {tablero?.ultimo_mes && mes && (
         <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#2a78d6]/40 bg-[#2a78d6]/5 px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200">
           <span>Mirando el informe de <strong className="font-semibold">{mesLargo(mes)}</strong>; la lista del Detalle muestra los clientes que compraron ese mes.</span>
@@ -250,16 +376,23 @@ export default function ClientesVipPage() {
         </div>
       )}
 
-      {(tablero?.ultimo_mes || g) && (
+      {(tablero?.ultimo_mes || g || errorDelFiltroGestion) && (
         <>
           {/* Solo la del mes que se mira: mientras llega otro, sus avisos se leerían como de ese. */}
           {g && viendo && <BandaDeCalidad g={g} onVer={tablero ? () => abrir("detalle-calidad") : undefined} />}
           {g && viendo && <AvisoDeLaExplicacion v={exp} puedeRearmar={carga} />}
 
-          {g && (
+          {(g || errorDelFiltroGestion) && (
             <nav aria-label="Partes del informe"
                  className="sticky top-0 z-20 -mx-3 flex gap-1.5 overflow-x-auto bg-slate-50/90 px-3 py-2 backdrop-blur dark:bg-slate-950/90 sm:-mx-5 sm:px-5 lg:-mx-6 lg:px-6">
-              {PARTES.filter(([id]) => tablero || id !== "detalle").map(([id, nombre]) => (
+              {/* Con el filtro, siempre a la vista qué grupo se está mirando (lleva a la fila del filtro). */}
+              {hay && (
+                <a href="#filtro-general"
+                   className="flex shrink-0 items-center gap-1 rounded-full border border-[#2a78d6] bg-[#2a78d6]/10 px-3 py-1 text-xs font-medium text-slate-800 dark:border-[#5ea2ee] dark:bg-[#3987e5]/15 dark:text-slate-100">
+                  <Filter size={12} aria-hidden /> {t("clientesVip.filtro.activo", { texto: gDelFiltro?.filtro?.texto ?? perfilAlDia?.datos?.filtro.texto ?? "…" })}
+                </a>
+              )}
+              {PARTES.filter(([id]) => tablero || !DEL_TABLERO.has(id)).map(([id, nombre]) => (
                 <a key={id} href={`#${id}`}
                    className="shrink-0 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800">
                   {nombre}
@@ -271,57 +404,93 @@ export default function ClientesVipPage() {
           {/* Si el informe del mes no llega (tarda o falla), el Detalle de abajo sigue: la lista, la ficha, el informe de Valentina y las cargas salen del tablero. */}
           {errorGestion && (
             <div role="alert" className="rounded-xl border border-red-200 bg-red-50/60 px-4 py-3 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
-              {errorGestion}{tablero ? " El Detalle de abajo (la lista de clientes, la ficha de cada uno, el informe de Valentina y las cargas) sigue disponible." : ""} {botonReintentar}
+              {errorDelFiltroGestion ? (
+                // Sin perfil del mes (se está armando, falló…) o un valor que ese mes no existe: por qué, y sacar el filtro.
+                <>
+                  <p className="font-semibold">{t("clientesVip.filtro.sinPerfilTitulo")}</p>
+                  <p className="mt-0.5">{errorGestion}</p>
+                  <button type="button" onClick={sacarFiltro} className="mt-1.5 font-medium underline underline-offset-2">{t("clientesVip.filtro.sacar")}</button>
+                </>
+              ) : (
+                <>{errorGestion}{tablero ? " El Detalle de abajo (la lista de clientes, la ficha de cada uno, el informe de Valentina y las cargas) sigue disponible." : ""} {botonReintentar}</>
+              )}
             </div>
           )}
           {!g && !errorGestion && <div className="py-16 flex justify-center"><Loader2 className="animate-spin text-slate-400" size={22} /></div>}
 
           <div className="space-y-10">
             {g && (
-              <div className={`space-y-10 transition-opacity ${viendo ? "" : "opacity-60"}`} aria-busy={!viendo}>
+              <div className={`space-y-10 transition-opacity ${viendo && !exp.viejo ? "" : "opacity-60"}`} aria-busy={!viendo || exp.viejo}>
                 <Resumen g={g} />
+                {/* La venta esperada (el tramo punteado) es la de todos los VIP: con el filtro no va. */}
                 <ComoNosFue g={g} onVerSucursales={tablero ? () => abrir("detalle-sucursales") : undefined}
-                            esperada={prediccion.suya?.venta ? prediccion.suya : prediccion.rapida} />
+                            esperada={g.filtro ? null : prediccion.suya?.venta ? prediccion.suya : prediccion.rapida} />
                 <QueLoExplica g={g} etapa2={<BloquesQueLoExplica v={exp} />} porTipo={<TiposPorLoQueCompran v={exp} />} />
                 <QueHacemos g={g} informe={informe} prediccion={prediccion} onAbrirCliente={setFicha}
-                            etapa2={<BloquesQueHacemos v={exp} />} />
+                            filtro={hay ? filtro : null} etapa2={<BloquesQueHacemos v={exp} />} />
               </div>
+            )}
+
+            {tablero?.ultimo_mes && (
+              <CompararGrupos mes={mes} a={filtro} b={filtroB} bElegido={bElegido} version={version}
+                              onCambiarB={(f) => irA({ b: f })} onVolverB={() => irA({ b: null })}
+                              sucursales={perfil?.sucursales ?? null} hayCanal={perfil?.hayCanal ?? true} />
+            )}
+
+            {tablero?.ultimo_mes && (
+              <Perfil datos={perfil?.datos ?? null} cargando={!perfilAlDia} error={perfilAlDia?.error ?? null} filtrado={hay} />
             )}
 
             {tablero?.ultimo_mes && (
               <Seccion id="detalle" titulo="Detalle" frase="Lo demás, cerrado: abrí lo que necesites.">
                 <div className="space-y-3">
-                  <Desplegable id="detalle-sucursales" titulo="Todas las sucursales" resumen={g ? `${numero(g.sucursales.length)} sucursales` : undefined}
+                  <Desplegable id="detalle-sucursales" titulo="Todas las sucursales" resumen={g ? (g.no_se_puede?.sucursales ? "no se filtran" : `${numero(g.sucursales.length)} sucursales`) : undefined}
                                abierto={abiertos.has("detalle-sucursales")} onCambio={cambiar("detalle-sucursales")}>
                     <div className={`${CAJA} p-5`}>{g ? <TodasLasSucursales g={g} /> : sinInforme}</div>
                   </Desplegable>
 
                   {/* Lo que antes estaba a la vista (pestañas Categorías, Sucursales, Canales y Marca propia), con su propio título. */}
                   <Desplegable id="detalle-donde" titulo="Dónde compran: categorías, sucursales, canales y marca propia"
-                               resumen={mes ? `en ${mesLargo(mes)}` : "los últimos 3 meses contra los 3 de antes y el año anterior"}
+                               resumen={hay ? "no se filtra" : mes ? `en ${mesLargo(mes)}` : "los últimos 3 meses contra los 3 de antes y el año anterior"}
                                abierto={abiertos.has("detalle-donde")} onCambio={cambiar("detalle-donde")}>
-                    <Dimensiones dims={mes && delMes?.mes === mes ? delMes.dimensiones : tablero.dimensiones} mes={mes}
-                                 cargando={!!mes && delMes?.mes !== mes}
-                                 subcategorias={(categoria) => <SubcategoriasDeDonde v={exp} categoria={categoria} />} />
+                    {hay ? <NoSeFiltra titulo="Dónde compran" motivo={DONDE_NO_SE_FILTRA} /> : (
+                      <Dimensiones dims={mes && delMes?.mes === mes ? delMes.dimensiones : tablero.dimensiones} mes={mes}
+                                   cargando={!!mes && delMes?.mes !== mes}
+                                   subcategorias={(categoria) => <SubcategoriasDeDonde v={exp} categoria={categoria} />} />
+                    )}
                   </Desplegable>
 
                   <Desplegable id="detalle-indicadores" titulo="Indicadores del mes" resumen="contra el mes anterior y el año anterior"
                                abierto={abiertos.has("detalle-indicadores")} onCambio={cambiar("detalle-indicadores")}>
-                    <Indicadores meses={mesesHasta(tablero.meses, mes)} totalClientes={tablero.clientes} />
+                    {/* Con el filtro, de la serie del grupo (la del informe filtrado). */}
+                    {!hay ? <Indicadores meses={mesesHasta(tablero.meses, mes)} totalClientes={tablero.clientes} />
+                      : gDelFiltro?.filtro ? <Indicadores meses={mesesHasta(indicadoresDeLaSerie(gDelFiltro.serie), mes)} totalClientes={gDelFiltro.filtro.clientes} />
+                      : <div className={`${CAJA} p-5`}>{sinInforme}</div>}
                   </Desplegable>
 
                   <Desplegable id="detalle-microsegmentos" titulo="Microsegmentos, tendencia, edad y sucursal principal"
                                resumen={`${numero(tablero.clientes)} clientes`}
                                abierto={abiertos.has("detalle-microsegmentos")} onCambio={cambiar("detalle-microsegmentos")}>
-                    <div>
-                      <Segmentos segmentos={tablero.segmentos} elegido={segmento} onElegir={elegirSegmento} />
-                      <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">El estado de hoy de cada cliente y cómo vienen sus últimos 3 meses contra los 3 de antes. Tocá uno para ver sus clientes.</p>
-                    </div>
+                    {/* Los números de cada estado son de todos los VIP (la foto de hoy): con otro corte en el filtro no
+                        serían del grupo, así que en su lugar va el aviso (el reparto del grupo está en el Perfil). */}
+                    {!hay || soloEstado ? (
+                      <div>
+                        <Segmentos segmentos={tablero.segmentos} elegido={filtro.estado ? ESTADOS[filtro.estado] ?? null : null} onElegir={elegirEstado} />
+                        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                          El estado de hoy de cada cliente y cómo vienen sus últimos 3 meses contra los 3 de antes. {t("clientesVip.filtro.soloEstadoHoy")}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className={`${CAJA} p-5`}>
+                        <NoSeFiltra enLinea motivo={t("clientesVip.filtro.estadosConFiltro")} />
+                        <a href="#perfil" className="mt-2 inline-block text-xs font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">{t("clientesVip.filtro.verPerfil")}</a>
+                      </div>
+                    )}
                     <div className={`${CAJA} p-5`}>{g ? <SucursalPrincipal g={g} /> : sinInforme}</div>
                     <div className={`${CAJA} p-5`}><MicrosegmentosPorTipo v={exp} /></div>
-                    <AcaVa titulo="Edad y sexo, y el filtro de todo el informe" falta="el sexo y la fecha de nacimiento de cada cliente"
-                           quien="el CRM (Loyalty)"
-                           cuando="Con eso llegan el perfil por edad y sexo, el filtro de todo el informe (sexo, edad, sucursal principal, canal, estado, nivel de gasto y tipo de cliente) y comparar dos grupos lado a lado." />
+                    <AcaVa titulo="Edad y sexo" falta="el sexo y la fecha de nacimiento de cada cliente"
+                           quien="Fidelidad (tarjeta #14 de la pizarra)"
+                           cuando="Con eso llegan el perfil por edad y sexo y esos dos cortes en el filtro de arriba (el filtro, «Comparar» y el «Perfil» ya están)." />
                   </Desplegable>
 
                   <Desplegable id="detalle-clientes" titulo="Clientes con más venta expuesta"
@@ -337,14 +506,15 @@ export default function ClientesVipPage() {
                         : <p className="text-sm text-slate-500">Falta que Valentina publique la probabilidad de abandono de cada cliente.</p>}
                     </div>
                     <div ref={lista} className="scroll-mt-20">
-                      <ListaClientes key={deValentina.n} inicial={deValentina} segmento={segmento} onSegmento={setSegmento}
+                      <ListaClientes key={deValentina.n} inicial={deValentina} filtro={filtro} onSacarFiltro={hay ? sacarFiltro : undefined}
                                      ultimoMes={tablero.ultimo_mes} mes={mes} queMideElRiesgo={g?.definiciones.riesgo} />
                     </div>
                   </Desplegable>
 
                   <Desplegable id="detalle-informe" titulo="El informe de Valentina"
-                               resumen={informe ? `completo, de ${mesLargo(informe.mes)}` : "todavía no publicó"}
+                               resumen={informe ? `completo, de ${mesLargo(informe.mes)}${hay ? " (de todos los VIP)" : ""}` : "todavía no publicó"}
                                abierto={abiertos.has("detalle-informe")} onCambio={cambiar("detalle-informe")}>
+                    {hay && <NoSeFiltra enLinea motivo={INFORME_NO_SE_FILTRA} />}
                     <InformeDelMes informe={tablero.informe} ultimoMes={tablero.ultimo_mes} />
                     <MemoriaDeValentina cuantas={tablero.memoria} />
                   </Desplegable>
@@ -372,12 +542,11 @@ export default function ClientesVipPage() {
       {ficha !== null && ultimoMes && (
         <FichaCliente id={ficha} ultimoMes={ultimoMes} queMideElRiesgo={g?.definiciones.riesgo} onCerrar={() => setFicha(null)} />
       )}
-      {/* Valentina (15/12/2026: en vez de Don Tino): contesta sobre su informe y filtra la lista. */}
+      {/* Valentina (15/12/2026: en vez de Don Tino): contesta sobre su informe y filtra. Desde la etapa 3, el filtro que
+          deja (sucursal, canal, estado, quintil y tipo) va a la URL y a todo el tablero, no solo a la lista. */}
       {tablero?.ultimo_mes && (
         <ValentinaEnClientesVip onFiltro={(f: FiltroDeValentina) => {
-          setSegmento(f.segmento);
-          // El mes también (en vivo: el informe, dónde compraron y la lista pasan a ese mes).
-          setMes(f.mes ?? null);
+          irA({ mes: f.mes ?? null, a: filtroDeValentina(f) });
           setDeValentina((v) => ({ n: v.n + 1, buscar: f.buscar, orden: f.orden }));
           abrir("detalle-clientes", () => lista.current);
         }} />

@@ -15,13 +15,18 @@ import { loginVolviendoA } from "@/lib/volver";
 import type { Adjunto } from "@/lib/calendario/adjuntos";
 import type { Mencionable } from "@/lib/calendario/menciones";
 import type {
-  ClienteVip, LoQueVeValentina, MesDeCliente as MesDeClienteVip, NotaDeMemoria, SegmentoResumen as SegmentoVip, Tablero as TableroVip,
+  ClienteVip, LoQueVeValentina, MesDeCliente as MesDeClienteVip, NotaDeMemoria, PerfilDelCliente as PerfilDelClienteVip,
+  SegmentoResumen as SegmentoVip, Tablero as TableroVip,
 } from "@/lib/clientes-vip/tipos";
 import type {
   FilaDia as FilaDiaVip, FilaDiaCategoria as FilaDiaCategoriaVip, FilaResumen as FilaResumenVip, TotalDelMes as TotalDelMesVip,
 } from "@/lib/clientes-vip/resumen";
 import type { ParteDetalle } from "@/lib/clientes-vip/detalle";
 import type { Gestion as GestionVip } from "@/lib/clientes-vip/gestion";
+import {
+  aParametros as parametrosDelFiltroVip, type ComparacionDeGrupos as ComparacionVip, type Filtro as FiltroVip,
+  type InfoDelFiltro as InfoDelFiltroVip, type PerfilVip,
+} from "@/lib/clientes-vip/filtro";
 import type {
   Articulos as ArticulosVip, DondeProductos as DondeProductosVip, EstadoDeLaExplicacion as EstadoExplicacionVip,
   Explicacion as ExplicacionVip, ExplicacionEnCamino as ExplicacionEnCaminoVip,
@@ -3387,8 +3392,19 @@ export const miCompetenciaApi = {
 };
 
 /** Clientes VIP (25/11/2026): el tablero y la carga del resumen mensual. */
-/** Lo que Valentina deja a la vista en Clientes VIP (segmento, búsqueda, orden y el mes: null = todos). */
-export interface FiltroDeValentina { segmento: string | null; buscar: string; orden: string; mes?: string | null }
+/** Lo que Valentina deja a la vista en Clientes VIP (segmento, búsqueda, orden y el mes: null = todos). Desde la
+ *  etapa 3, también el filtro general: sucursal principal, canal (salon | ecommerce), estado (en_riesgo…), quintil
+ *  (1 a 5) y tipo (frescos…); un servidor de antes manda solo el segmento. */
+export interface FiltroDeValentina {
+  segmento: string | null; buscar: string; orden: string; mes?: string | null
+  sucursal?: string | null; canal?: string | null; estado?: string | null; quintil?: number | null; tipo?: string | null
+}
+
+/** El mes y el filtro general (etapa 3) como parámetros: sin los vacíos. */
+function delMesYFiltro(mes?: string | null, filtro?: FiltroVip | null, extra: Record<string, string> = {}) {
+  const p = { ...extra, ...(mes ? { mes } : {}), ...(filtro ? parametrosDelFiltroVip(filtro) : {}) };
+  return Object.keys(p).length ? p : undefined;
+}
 
 export const clientesVipApi = {
   /** Valentina en la pantalla (15/12/2026): contesta sobre su informe y puede filtrar la lista. */
@@ -3396,13 +3412,22 @@ export const clientesVipApi = {
     api.post<{ respuesta: string; filtro: FiltroDeValentina | null; usage: AiTaskUsage }>(
       "/clientes-vip/valentina/hablar", { mensaje, historial }, { timeout: 90_000 }),
   tablero: () => api.get<TableroVip>("/clientes-vip/tablero", { timeout: 60_000 }),
-  /** El informe del mes para la gerencia (Emilia y Carolina, 20/12/2026). Sin mes, el último cargado. */
-  gestion: (mes?: string | null) =>
-    api.get<GestionVip>("/clientes-vip/gestion", { params: mes ? { mes } : undefined, timeout: 60_000 }),
+  /** El informe del mes para la gerencia (Emilia y Carolina, 20/12/2026). Sin mes, el último cargado. Con el filtro
+   *  general (etapa 3), el de ese grupo: 409 con el motivo si todavía no hay perfil del mes, 400 si un valor no existe. */
+  gestion: (mes?: string | null, filtro?: FiltroVip | null) =>
+    api.get<GestionVip>("/clientes-vip/gestion", { params: delMesYFiltro(mes, filtro), timeout: 60_000 }),
   /** La etapa 2 del mes (productos y subcategorías, 21/12/2026): ya armada en el servidor; si todavía se arma,
-   *  dice en qué está. */
-  explicacion: (mes: string) =>
-    api.get<ExplicacionVip | ExplicacionEnCaminoVip>("/clientes-vip/gestion/explicacion", { params: { mes }, timeout: 60_000 }),
+   *  dice en qué está. Con el filtro general, la del grupo (lo que no se filtra, con su motivo). */
+  explicacion: (mes: string, filtro?: FiltroVip | null) =>
+    api.get<ExplicacionVip | ExplicacionEnCaminoVip>("/clientes-vip/gestion/explicacion", {
+      params: delMesYFiltro(mes, filtro), timeout: 60_000 }),
+  /** Comparar dos grupos lado a lado (etapa 3): A con el filtro general y B con «vs_». */
+  comparar: (mes: string | null, a: FiltroVip, b: FiltroVip) =>
+    api.get<ComparacionVip>("/clientes-vip/gestion/comparar", {
+      params: delMesYFiltro(mes, a, parametrosDelFiltroVip(b, "vs_")), timeout: 30_000 }),
+  /** El Perfil (etapa 3): cómo se reparten los VIP (o el grupo) por sucursal, canal, quintil, tipo y estado. */
+  perfil: (mes: string | null, filtro?: FiltroVip | null) =>
+    api.get<PerfilVip>("/clientes-vip/gestion/perfil", { params: delMesYFiltro(mes, filtro), timeout: 30_000 }),
   explicacionEstado: () => api.get<EstadoExplicacionVip>("/clientes-vip/gestion/explicacion/estado", { timeout: 30_000 }),
   /** Volver a armar todos los meses (quien carga). */
   rearmar: () => api.post<{ corrida: number; estado: string }>("/clientes-vip/gestion/explicacion/rearmar", {}, { timeout: 30_000 }),
@@ -3413,18 +3438,23 @@ export const clientesVipApi = {
   /** «Dónde compraron», de subcategoría a producto (Carolina). */
   donde: (p: { mes: string; categoria: string; subcategoria: string }) =>
     api.get<DondeProductosVip>("/clientes-vip/gestion/donde", { params: p, timeout: 30_000 }),
-  /** La lista de un grupo para accionar (CSV para Salesforce, con la columna de control). */
-  grupo: (clave: string, mes?: string | null) =>
-    fetchConSesion(`/clientes-vip/gestion/grupo?${new URLSearchParams(mes ? { clave, mes } : { clave })}`, { cache: "no-store" }),
-  /** Con `mes` (AAAA-MM), solo los que compraron ese mes, cada uno con lo de ese mes (pedido #7, 15/12/2026). */
-  clientes: (params: { segmento?: string; q?: string; orden?: string; mes?: string; pagina?: number }) =>
-    api.get<{ total: number; pagina: number; por_pagina: number; filas: ClienteVip[] }>(
-      "/clientes-vip/clientes", { params, timeout: 30_000 }),
+  /** La lista de un grupo para accionar (CSV para Salesforce, con la columna de control). Con el filtro general,
+   *  solo los del grupo; la clave «segmento» es el grupo del filtro entero (etapa 3). */
+  grupo: (clave: string, mes?: string | null, filtro?: FiltroVip | null) =>
+    fetchConSesion(`/clientes-vip/gestion/grupo?${new URLSearchParams(delMesYFiltro(mes, filtro, { clave }))}`, { cache: "no-store" }),
+  /** Con `mes` (AAAA-MM), solo los que compraron ese mes, cada uno con lo de ese mes (pedido #7, 15/12/2026). Cada
+   *  fila trae su perfil del mes (quintil, canal, tipo); con el filtro general, solo los del grupo (etapa 3). */
+  clientes: (params: { segmento?: string; q?: string; orden?: string; mes?: string; pagina?: number }, filtro?: FiltroVip | null) =>
+    api.get<{ total: number; pagina: number; por_pagina: number; filas: ClienteVip[]; perfil_mes?: string | null
+              filtro?: InfoDelFiltroVip | null }>(
+      "/clientes-vip/clientes", { params: { ...params, ...(filtro ? parametrosDelFiltroVip(filtro) : {}) }, timeout: 30_000 }),
   /** Por categoría, sucursal, canal y marca propia, de un mes elegido. */
   periodo: (mes: string) =>
     api.get<{ mes: string; dimensiones: TableroVip["dimensiones"] }>("/clientes-vip/periodo", { params: { mes }, timeout: 30_000 }),
+  /** La ficha: con el perfil del último mes (quintil de gasto, canal principal y su parte online, tipo; etapa 3). */
   cliente: (id: number) =>
-    api.get<{ cliente: ClienteVip | null; valentina: LoQueVeValentina | null; meses: MesDeClienteVip[] }>(
+    api.get<{ cliente: ClienteVip | null; perfil?: PerfilDelClienteVip | null; valentina: LoQueVeValentina | null
+              meses: MesDeClienteVip[] }>(
       `/clientes-vip/clientes/${id}`, { timeout: 30_000 }),
   /** Lo que aprendió Valentina (su memoria, en la base de la plataforma). */
   memoria: () => api.get<NotaDeMemoria[]>("/clientes-vip/memoria", { timeout: 30_000 }),
