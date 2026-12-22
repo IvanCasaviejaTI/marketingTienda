@@ -158,3 +158,61 @@ def test_si_la_columna_se_confirma_con_otro_campo_se_anota(senales):
 def test_ninguno_de_los_dos_lados_no_es_una_correccion():
     assert correcciones.columna_corregida("x", None, None) is None
     assert correcciones.columna_corregida("x", None, "precio") == {"columna": "x", "antes": "ninguno", "despues": "precio"}
+
+
+# ---------------------------------------------------------------------------
+# Las mecánicas que no se reconocen (POST /mecanica/confirmar-alias), pedido #21
+# ---------------------------------------------------------------------------
+
+def _mecanicas(mecanicas):
+    db = BaseDeMentira()
+    payload = rutas.ConfirmarMecanicaRequest(mecanicas=mecanicas)
+    r = asyncio.run(rutas.confirmar_alias_mecanica(payload, current_user=PERSONA, db=db))
+    assert db.commits == 1 and len(db.ejecutados) == 1
+    return r
+
+
+def test_si_eligen_otra_mecanica_que_la_de_lucia_se_anota(senales):
+    r = _mecanicas([
+        {"ofertadet_norm": "llevatres", "ofertadet_display": "LLEVA TRES", "familia": "mxn",
+         "sugerida": "combo", "ejemplos_oferta": ["3x2", " 3x2 ", ""]},                     # la corrigió
+        {"ofertadet_norm": "pfijo", "ofertadet_display": "P FIJO", "familia": "sin_mecanica",
+         "sugerida": "sin_mecanica"},                                                      # la aceptó tal cual
+        {"ofertadet_norm": "viejo", "familia": "segunda"},                                 # sin sugerencia (front viejo)
+    ])
+    assert r == {"guardados": 3}
+    assert senales == [("cenefas", "mecanica_corregida",
+                        {"ofertadet": "LLEVA TRES", "antes": "combo", "despues": "mxn", "oferta": "3x2 | 3x2"}, 7)]
+
+
+def test_mecanica_corregida_es_un_tipo_de_senal_valido():
+    assert "mecanica_corregida" in agentes.TIPOS_DE_SENAL
+    assert correcciones.mecanica_corregida("X", None, "combo") is None
+    assert correcciones.mecanica_corregida("X", "combo", "combo") is None
+    assert correcciones.mecanica_corregida("X", "combo", "mxn") == {"ofertadet": "X", "antes": "combo", "despues": "mxn"}
+
+
+def test_lucia_lee_lo_aprendido_al_sugerir_mecanicas(monkeypatch):
+    from app.services.cenefas import convertidor_ai
+
+    vistos = {}
+
+    async def memoria(db, ambito):
+        vistos["ambito"] = ambito
+        return "LO QUE APRENDISTE: «LLEVA N» es mxn, no combo."
+
+    async def preguntar(sistema, prompt, max_tokens=0, **kw):
+        vistos["sistema"] = sistema
+        return '{"mecanicas": {"1": {"familia": "mxn", "motivo": "3x2"}}}', 1, 1
+
+    async def log(*a, **k):
+        return None
+
+    monkeypatch.setattr(agentes, "memoria", memoria)
+    monkeypatch.setattr(convertidor_ai, "_ask_claude", preguntar)
+    monkeypatch.setattr(convertidor_ai, "log_ai_usage", log)
+    r = asyncio.run(convertidor_ai.sugerir_familia_mecanica(
+        [{"ofertadet_norm": "llevatres", "ofertadet_display": "LLEVA TRES", "ejemplos_oferta": ["3x2"]}], None, 7))
+    assert vistos["ambito"] == "cenefas"
+    assert vistos["sistema"].endswith("LO QUE APRENDISTE: «LLEVA N» es mxn, no combo.")
+    assert r["sugerencias"][0]["familia"] == "mxn" and r["sugerencias"][0]["ejemplos_oferta"] == ["3x2"]

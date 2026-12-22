@@ -59,6 +59,9 @@ export default function MecanicaConLucia({ rows, onAprendido }: Props) {
         ofertadet_norm: s.ofertadet_norm,
         ofertadet_display: s.ofertadet_display,
         familia: elegido[s.ofertadet_norm],
+        // Si eligió otra familia, el backend se lo anota a Lucía (mecanica_corregida).
+        sugerida: s.familia,
+        ejemplos_oferta: s.ejemplos_oferta ?? [],
       }));
     if (mecanicas.length === 0) return;
     setGuardando(true);

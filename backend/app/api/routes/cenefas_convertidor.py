@@ -1043,6 +1043,10 @@ class MecanicaConfirmada(BaseModel):
     ofertadet_norm: str = Field(min_length=1, max_length=120)
     ofertadet_display: str = Field(default="", max_length=255)
     familia: str
+    # Lo que había sugerido Lucía y los ejemplos de OFERTA que vio. Solo cuenta
+    # si vino: si la persona eligió otra familia, se le anota para que aprenda.
+    sugerida: str | None = Field(default=None, max_length=60)
+    ejemplos_oferta: list[str] = Field(default_factory=list, max_length=6)
 
     @field_validator("familia")
     @classmethod
@@ -1084,6 +1088,12 @@ async def confirmar_alias_mecanica(
               "confirmado_por": stmt.excluded.confirmado_por},
     ))
     await db.commit()
+    # Recién después de guardar: lo que se corrigió le llega a Lucía (mecanica_corregida).
+    for m in payload.mecanicas:
+        detalle = correcciones.mecanica_corregida(
+            m.ofertadet_display or m.ofertadet_norm, m.sugerida, m.familia, m.ejemplos_oferta)
+        if detalle:
+            await agentes.senal("cenefas", "mecanica_corregida", detalle, current_user.id)
     return {"guardados": len(payload.mecanicas)}
 
 

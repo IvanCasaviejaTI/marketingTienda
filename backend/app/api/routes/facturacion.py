@@ -257,13 +257,11 @@ class ChatFinanzasRequest(BaseModel):
 VALENTINA_EN_CUENTAS_POR_DIA = 80
 
 
-# El chat de Valentina en Finanzas. «/dogti/consultar» es la ruta de antes de
-# Valentina: queda mientras el front publicado la siga usando (lib/api.ts).
-# Está en el dashboard y en Cuentas (contexto «cuentas», 15/12/2026): ahí no
+# El chat de Valentina en Finanzas (el alias viejo «/dogti/consultar» se borró
+# el 22/12/2026: el front publicado usa este desde el 21/12). Está en el dashboard y en Cuentas (contexto «cuentas», 15/12/2026): ahí no
 # hace falta el resumen del dashboard, lee las cuentas (ver chat_finanzas.py),
 # y además de ai.finanzas pide poder ver las cuentas (PERMISOS_CUENTAS).
 @router.post("/chat/consultar")
-@router.post("/dogti/consultar", include_in_schema=False)
 @limiter.limit("15/minute")
 async def chat_consultar(
     request: Request,

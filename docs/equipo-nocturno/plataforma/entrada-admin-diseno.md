@@ -314,7 +314,7 @@ Cómo leerlo:
 - **Para qué sirve:** presupuesto (entradas y salidas) y canjes con marcas y proveedores; subir facturas en PDF que lee Valentina (IA).
 - **Quién la ve:** `facturacion.view` (o `facturacion.manage`). Menú: Herramientas → FINANZAS → "Dashboard". Todos los mundos. **No la trae el rol Usuario**: en la práctica, solo admins.
 - **Qué hay:** "Finanzas / Presupuesto y canjes con marcas y proveedores.", botón "Subir factura" (con `facturacion.upload`), tortas General, Presupuesto y Canjes, la lista "Movimientos" con "Cargar más" y el botón flotante de Valentina (con `ai.finanzas`).
-- **Qué se puede hacer:** `GET /facturacion/dashboard`, `GET /facturacion/cuentas`; subir y revisar: `POST /facturacion/documentos/upload`, `GET /facturacion/documentos/{id}` y `/pdf`, `POST .../confirmar`, `POST .../descartar`; chat con Valentina: `POST /facturacion/dogti/consultar`.
+- **Qué se puede hacer:** `GET /facturacion/dashboard`, `GET /facturacion/cuentas`; subir y revisar: `POST /facturacion/documentos/upload`, `GET /facturacion/documentos/{id}` y `/pdf`, `POST .../confirmar`, `POST .../descartar`; chat con Valentina: `POST /facturacion/chat/consultar`.
 - **Estados:** vacío → "Todavía no hay datos cargados — subí tu primera factura." / "Todavía no hay cuentas creadas.". Leyendo → "Valentina está leyendo N facturas…". Valentina no pudo → "Valentina no pudo leer este PDF — completá los datos a mano.". Sin permiso → "No tenés acceso a Finanzas".
 - **Celular:** no verificado en detalle.
 - **Datos para probarla:** primero crear una cuenta en `/facturacion/cuentas`. `backend/scripts/seed_facturacion_fixtures.py` carga 6 meses de datos de ejemplo (pide confirmación y está pensado contra producción: usar solo con la base de pruebas).
