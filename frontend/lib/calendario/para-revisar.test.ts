@@ -9,10 +9,10 @@
  * completa con lo que ya sabe y cómo lo arma si el servidor es de antes.
  */
 import {
-  estadoDeHallazgo, leerHallazgos, listaParaElRevisor, listaParaQuienManda, ordenDeLectura, pideAtencion, piezasDelEnvio,
+  estadoDeHallazgo, faltanEnLaFase, fueraDeMedida, leerHallazgos, listaParaElRevisor, listaParaQuienManda, ordenDeLectura, pideAtencion, piezasDelEnvio,
   porEstado, type Hallazgo,
 } from './para-revisar'
-import type { Marca } from './entregas'
+import type { ArchivoDeVersion, FaseDetalle, Marca, Version } from './entregas'
 import type { ObservacionIA, RevisionIA } from './revision-ia'
 
 let fallos = 0
@@ -196,6 +196,93 @@ const agrupadas = porEstado(filasDelRevisor, f => f.h)
 igual('con las filas del Revisor', agrupadas.map(g => [g.estado, g.filas.map(f => f.h.id)]), [['falta', ['p-2']], ['bien', ['p-1']]])
 igual('no toca la lista que recibe', filasDelRevisor.map(f => f.h.id), ['p-1', 'p-2'])
 ok('devuelve las mismas filas (no copias)', agrupadas[0].filas[0] === filasDelRevisor[1])
+
+// ---------------------------------------------------------------------------
+// Lo que falta mirando la fase entera (H-142) y lo que vino fuera de medida
+// (H-163), 18/12/2026.
+// ---------------------------------------------------------------------------
+const PEDIDO = ['Header (web)', 'Header (mobile)', 'Carrito']
+const archivo = (id: string, pieza: string | null, coincide: boolean | null, nombre = `${pieza ?? 'Banners'}.png`): ArchivoDeVersion => ({
+  id, nombre, original: nombre, origen: 'suelta', clase: 'imagen', ancho: null, alto: null, pieza, coincide, sku: null,
+})
+/** Un envío con sus imágenes: cada una de un archivo (pieza o null: fuera de medida). */
+const envio = (id: string, ronda: number, piezas: (string | null)[], extra: Partial<Version> = {}): Version => ({
+  id, faseId: 'fa-1', ronda, estado: 'cambios', subidaPor: 1, fecha: null, decididaEl: null, comentario: null, link: null,
+  corregidas: [], decisiones: [], marcas: [],
+  imagenes: piezas.map((_, i) => ({ id: `${id}-im${i + 1}`, orden: i, purgada: false, archivo: `${id}-ar${i + 1}` })),
+  archivos: piezas.map((p, i) => archivo(`${id}-ar${i + 1}`, p, p != null)),
+  faltan: PEDIDO.filter(p => !piezas.includes(p)),
+  ...extra,
+})
+const marcaEn = (id: string, imagenId: string, extra: Partial<Marca> = {}): Marca => ({
+  id, numero: 1, texto: 'Cambiá esto', imagenId, x: 0.5, y: 0.5, autor: 7, corregida: false, corregidaEn: null, ...extra,
+})
+const fase = (versiones: Version[], id = 'fa-1'): FaseDetalle => ({
+  id, orden: 1, nombre: 'Arte final', estado: 'en-curso', aprobadaEl: null, versiones,
+})
+
+// El caso del 18/12: el 1.º trae los Header y una 1000×500 (marcada); el 2.º, el Carrito.
+const primero = envio('v1', 1, ['Header (web)', 'Header (mobile)', null], { marcas: [marcaEn('mk-1', 'v1-im3')] })
+const segundo = envio('v2', 2, ['Carrito'], { estado: 'revision' })
+igual('los Header vinieron en el envío anterior: no falta nada', faltanEnLaFase([fase([primero, segundo])], segundo),
+  { faltan: [], vinieronAntes: ['Header (web)', 'Header (mobile)'] })
+
+// Una pieza que vino antes con una marca sin corregir sigue faltando.
+const conMarcaEnElHeader = { ...primero, marcas: [marcaEn('mk-2', 'v1-im1')] }
+igual('el Header (web) marcado y sin corregir sigue faltando', faltanEnLaFase([fase([conMarcaEnElHeader, segundo])], segundo),
+  { faltan: ['Header (web)'], vinieronAntes: ['Header (mobile)'] })
+// Tildada como corregida en este envío, pero este envío no trae esa pieza: sigue faltando.
+const tildadaSinMandar = { ...primero, marcas: [marcaEn('mk-2', 'v1-im1', { corregida: true, corregidaEn: 'v2' })] }
+igual('tildada como corregida en un envío que no la trae: sigue faltando',
+  faltanEnLaFase([fase([tildadaSinMandar, segundo])], segundo)?.faltan, ['Header (web)'])
+// Corregida en un envío que sí la trajo: vino.
+const intermedio = envio('v2', 2, ['Header (web)'])
+const tercero = envio('v3', 3, ['Carrito'], { estado: 'revision' })
+const corregidaBien = { ...primero, marcas: [marcaEn('mk-2', 'v1-im1', { corregida: true, corregidaEn: 'v2' })] }
+igual('corregida en un envío que la trajo: vino', faltanEnLaFase([fase([corregidaBien, intermedio, tercero])], tercero),
+  { faltan: [], vinieronAntes: ['Header (web)', 'Header (mobile)'] })
+
+// Lo que no cuenta.
+igual('un envío anterior sin medir no cuenta', faltanEnLaFase([fase([{ ...primero, faltan: null }, segundo])], segundo)?.faltan,
+  ['Header (web)', 'Header (mobile)'])
+igual('uno reemplazado antes de que lo revisaran no cuenta',
+  faltanEnLaFase([fase([{ ...primero, estado: 'reemplazada' }, segundo])], segundo)?.faltan, ['Header (web)', 'Header (mobile)'])
+igual('uno de otra fase no cuenta', faltanEnLaFase([fase([{ ...primero, faseId: 'fa-0' }], 'fa-0'), fase([segundo])], segundo)?.faltan,
+  ['Header (web)', 'Header (mobile)'])
+igual('uno posterior no cuenta', faltanEnLaFase([fase([{ ...primero, ronda: 3 }, segundo])], segundo)?.faltan,
+  ['Header (web)', 'Header (mobile)'])
+// Le pidieron cambios con marcas y no se sabe qué pieza es cada imagen (antes del 02/12): no cuenta.
+const sinArchivos = { ...primero, archivos: [], imagenes: primero.imagenes.map(i => ({ ...i, archivo: null })) }
+igual('con marcas y sin saber qué pieza es cada imagen: no cuenta', faltanEnLaFase([fase([sinArchivos, segundo])], segundo)?.faltan,
+  ['Header (web)', 'Header (mobile)'])
+igual('sin marcas, aunque no se sepa qué pieza es cada imagen: cuenta',
+  faltanEnLaFase([fase([{ ...sinArchivos, marcas: [] }, segundo])], segundo)?.faltan, [])
+// ROTO de Ramiro (18/12): el equipo pidió rehacer el Header solo con un comentario, sin marcas.
+const cambio = (comentario: string | null, notaInterna: string | null = null) => ({
+  aprobador: 1, decididoPor: 1, orden: 1, decision: 'cambios' as const, comentario, notaInterna, fecha: null,
+})
+const soloComentario = { ...primero, marcas: [], decisiones: [cambio('El Header web está mal, rehacelo')] }
+igual('le pidieron cambios solo por escrito: ese envío no cuenta', faltanEnLaFase([fase([soloComentario, segundo])], segundo),
+  { faltan: ['Header (web)', 'Header (mobile)'], vinieronAntes: [] })
+igual('la nota interna sola no cuenta como pedido (la agencia no la ve)',
+  faltanEnLaFase([fase([{ ...soloComentario, decisiones: [cambio(null, 'ojo')] }, segundo])], segundo)?.faltan, [])
+igual('con marcas, el comentario no anula lo que dicen las marcas',
+  faltanEnLaFase([fase([{ ...primero, decisiones: [cambio('Sacá la 1000x500')] }, segundo])], segundo)?.faltan, [])
+
+// Si este envío no se midió, no se sabe: no se pregunta (como hasta hoy).
+igual('este envío sin medir: null', faltanEnLaFase([fase([primero, { ...segundo, faltan: null }])], { ...segundo, faltan: null }), null)
+igual('los nombres se comparan en una línea', faltanEnLaFase([fase([primero, segundo])], { ...segundo, faltan: ['Header  (web)', ' Header (mobile)'] }),
+  { faltan: [], vinieronAntes: ['Header (web)', 'Header (mobile)'] })
+
+// Fuera de medida: solo lo que se sabe que no coincide, con su número de imagen.
+igual('fuera de medida: la 1000×500, imagen 3', fueraDeMedida(
+  [archivo('ar-1', 'Header (web)', true), archivo('ar-2', null, null, 'folleto.pdf'), archivo('ar-3', null, false, 'Banners 1000x500.png')],
+  [{ id: 'im-1', orden: 0, purgada: false, archivo: 'ar-1' }, { id: 'im-2', orden: 1, purgada: false, archivo: 'ar-2' },
+    { id: 'im-3', orden: 2, purgada: false, archivo: 'ar-3' }],
+), [{ nombre: 'Banners 1000x500', imagen: 3 }])
+igual('sin archivos (envío de antes) o sin imagen: nada, o sin número',
+  [fueraDeMedida(undefined), fueraDeMedida([]), fueraDeMedida([archivo('ar-9', null, false, 'raro.png')])],
+  [[], [], [{ nombre: 'raro', imagen: null }]])
 
 if (fallos) { console.log(`\n${fallos} prueba(s) fallaron`); process.exit(1) }
 console.log('\npara-revisar: todo bien')
