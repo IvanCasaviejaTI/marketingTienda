@@ -17,13 +17,12 @@ El permiso nuevo, `escuadron.probar` (la cuenta de pruebas del Escuadrón anota 
 rol salvo el Superadmin (SOLO_A_MANO): se suma a la fila del rol Superadmin en `roles` (la plantilla de las cuentas
 nuevas) y no se le da a nadie. La cuenta de pruebas la crea Ivan en Administración y se lo tilda.
 
-La revisión se llama «0126_salud» y no «0126»: el 22/12/2026 había otras dos ramas abiertas que también colgaban de
-la 0125 como «0126» (el cronograma de proyectos y Clientes VIP etapa 6). Con el mismo nombre, alembic se queda con una
-sola y la otra no corre nunca (sin error, faltan sus tablas). Si esta entra después que alguna de ellas, se cambia
-down_revision por la última de main antes de publicar (backend/tests/test_cabezas_de_migraciones.py lo controla).
+Va después de la 0128 (el cronograma de proyectos, que entró antes el mismo día). Dos migraciones con la misma
+revisión o colgadas de la misma las marca backend/tests/test_cabezas_de_migraciones.py; si igual se escapan dos
+cabezas, el servidor sube las dos (app/core/migraciones.py) en vez de quedar en 503.
 
-Revision ID: 0126_salud
-Revises: 0125
+Revision ID: 0129
+Revises: 0128
 Create Date: 2026-12-22
 """
 import json
@@ -32,8 +31,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy import text
 
-revision = "0126_salud"
-down_revision = "0125"
+revision = "0129"
+down_revision = "0128"
 branch_labels = None
 depends_on = None
 

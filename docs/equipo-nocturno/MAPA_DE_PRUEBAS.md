@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **273 funciones** en **20 áreas**: 79 críticas (las usa gente todos los días), 48 con IA y 97 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **275 funciones** en **20 áreas**: 79 críticas (las usa gente todos los días), 48 con IA y 97 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -30,7 +30,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Productos Tienda Inglesa y la ficha de cadenas](#productos-ti) | jueves | 4 | 0 | Pricing y quien necesita el catálogo del e-commerce |
 | [Mi competencia, las campañas y los precios de la semana](#competencia) | jueves | 11 | 4 | Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta) |
 | [Clientes VIP (confidencial)](#clientes-vip) | miércoles | 10 | 1 | Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso» |
-| [La oficina del Escuadrón, la pizarra, la biblioteca y Tus pedidos](#escuadron) | viernes | 11 | 5 | Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente |
+| [La oficina del Escuadrón, la pizarra, la biblioteca y Tus pedidos](#escuadron) | viernes | 13 | 5 | Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente |
 | [Los chats de los agentes](#chats) | viernes | 3 | 0 | Todas las personas, en el chat de cada herramienta |
 
 Dónde se prueba cada cosa:
@@ -4469,6 +4469,43 @@ Noche: viernes.
   - Pedir la pizarra entera (trae solo lo suyo); un pedido ajeno (404); externa con escuadron.pedir (403); hablarle a otro (403).
   - Con la cuenta de pruebas no: anotaría pedidos falsos.
 - **Datos:** crea Filas de la pizarra. · se limpia: Se descartan.
+
+### Los proyectos de la oficina y su cronograma (ver)
+
+`escuadron.proyectos` · crítica media · funcion · sin IA · en producción solo se mira; lo que escribe, en la copia
+
+- **Dónde:** `/escuadron`
+- **API:** `GET /api/v1/escuadron/proyectos` · `GET /api/v1/escuadron/proyectos/etapas/{etapa_id}`
+- **Quién:** Ivan y el equipo de Tienda que entra a la oficina; las rutinas del Escuadrón
+- **Permiso:** Ver: entrar a la oficina y ser del equipo de Tienda, un admin o la cuenta de agente.
+- **Qué hace:** La línea de tiempo de cada proyecto con sus etapas, porcentajes, atrasos, el resumen de una línea y lo que espera a Ivan; cada etapa abre sus tarjetas de la pizarra, sus PR y su historial.
+- **Camino feliz:** En la oficina, los proyectos se ven con sus etapas en la línea de tiempo; abrir una etapa muestra sus tarjetas y su historial; lo atrasado se ve arriba.
+- **Casos borde:**
+  - Un proyecto sin etapas o con todas publicadas.
+  - Una etapa enganchada a una tarjeta que se descartó en la pizarra.
+- **Cómo intentar romperla:**
+  - Pedir /etapas/{id} de una etapa que no existe o de otro proyecto.
+  - Entrar con una cuenta externa (agencia) o sin la oficina: 403.
+  - Muchos proyectos y etapas: la línea de tiempo en el celular a 390 px.
+
+### Los proyectos: crear, reprogramar y enganchar tarjetas
+
+`escuadron.proyectos-editar` · crítica media · funcion · sin IA · solo en la copia
+
+- **Dónde:** `/escuadron`
+- **API:** `POST /api/v1/escuadron/proyectos` · `PATCH /api/v1/escuadron/proyectos/{proyecto_id}` · `POST /api/v1/escuadron/proyectos/{proyecto_id}/etapas` · `PATCH /api/v1/escuadron/proyectos/etapas/{etapa_id}` · `PUT /api/v1/escuadron/proyectos/etapas/{etapa_id}/tarjetas` · `POST /api/v1/escuadron/proyectos/cargar`
+- **Quién:** Ivan, los admins y las rutinas del Escuadrón (pedidos.py cargar-proyectos)
+- **Permiso:** Editar: Ivan o un admin y la cuenta de agente de las rutinas.
+- **Qué hace:** Crear un proyecto, cambiarle el título o el orden o archivarlo; crear o cambiar una etapa (reprogramar exige motivo); con qué tarjetas de la pizarra se engancha; y cargar todo por clave (idempotente, también en seco).
+- **Camino feliz:** En la copia: cargar un proyecto con dos etapas por /cargar, reprogramar una con motivo y engancharle una tarjeta; el cronograma lo muestra al instante.
+- **Casos borde:**
+  - Reprogramar sin motivo: lo rechaza.
+  - Cargar dos veces lo mismo por /cargar: no duplica (idempotente).
+- **Cómo intentar romperla:**
+  - Una fecha de fin antes que la de inicio.
+  - Enganchar una tarjeta que no existe o que ya está en otra etapa.
+  - Editar con una cuenta que solo ve la oficina: 403.
+- **Datos:** crea Proyectos y etapas que ve Ivan. · se limpia: Solo en la copia: en producción son los de Ivan.
 
 
 <a id="chats"></a>

@@ -1,4 +1,4 @@
-"""La salud de la plataforma (0126): el mapa de pruebas, los resultados y el panel de la oficina.
+"""La salud de la plataforma (0129): el mapa de pruebas, los resultados y el panel de la oficina.
 
 Ivan (22/12/2026): «tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras,
 probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
