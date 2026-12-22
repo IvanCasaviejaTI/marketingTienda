@@ -42,6 +42,18 @@ de pruebas está vacía y así tiene que quedar. Nunca cargues datos de verdad
 ni saques capturas con datos de producción. Para probar la carga, armá un CSV
 chico inventado con las columnas de `frontend/lib/clientes-vip/resumen.ts`.
 
+Los proyectos de la oficina (22/12/2026): el botón «Proyectos» de `/escuadron`
+abre el cronograma (`GET /escuadron/proyectos`, `services/escuadron_proyectos.py`,
+tablas de la 0126): cada proyecto con sus etapas en una línea de tiempo (lo
+estimado contra lo real, la marca de hoy y lo atrasado), el porcentaje
+ponderado por etapas, lo que espera a Ivan y, al tocar una etapa, sus tarjetas,
+sus PR y su historial. En el celular es una lista. Lo ve quien entra a la
+oficina y es del equipo de Tienda (no las agencias ni los locales); lo editan
+Ivan, los admins y la cuenta de agente (`pedidos.py etapa`, `enganchar`,
+`cargar-proyectos`). Una etapa enganchada con una tarjeta de la pizarra se
+mueve sola cuando la tarjeta cambia de estado. En el entorno de pruebas arranca
+vacío: para recorrerlo, cargá un proyecto inventado con `cargar-proyectos`.
+
 ## Lo que hay que saber antes de recorrer (resumen de los tres mapas)
 
 - **Cuentas:** «Equipo nocturno» es superadmin y entra a los 5 mundos (elige

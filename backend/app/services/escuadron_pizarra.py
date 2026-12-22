@@ -422,6 +422,11 @@ async def cambiar(db, fila_id: int, **campos) -> PizarraEscuadron | None:
         fila.quien = _texto(campos["quien"], MAX_QUIEN) or None
     await db.flush()
     await db.refresh(fila)
+    if fila.estado != antes:
+        # El cronograma de proyectos (0126): la etapa enganchada con esta tarjeta se mueve sola. En un savepoint: si
+        # falla, la pizarra y el publicador siguen igual.
+        from app.services import escuadron_proyectos  # noqa: PLC0415 (escuadron_proyectos importa este módulo)
+        await escuadron_proyectos.al_cambiar_la_tarjeta(db, fila, antes)
     if fila.estado != antes and fila.pedido_por_id:
         # Si lo hizo por una decisión de Ivan, a él le llega la nota (abajo), no el paso.
         await _avisar_a_quien_pidio(db, fila, salvo=fila.decision_por_id if resultado is not None else None)

@@ -362,3 +362,34 @@ Lo que se publica lo sigue decidiendo solo Ivan.
 - No mandes a nadie a pedir por mail lo que pidió en la plataforma, ni le pidas la oficina para aprobar: con el
   permiso alcanza.
 - Nada de datos de clientes, nombres ni mails en el cuaderno ni en el PR.
+
+## El cronograma de proyectos
+
+Desde el 22/12/2026 la oficina tiene «Proyectos» (al lado de «La pizarra»): cada proyecto con sus etapas en una línea
+de tiempo, lo estimado contra lo real, el porcentaje y lo que espera a Ivan (Ivan: «una línea de tiempo de progreso de
+cada proyecto que estamos realizando, todo con seguimiento»). Una etapa enganchada con tarjetas de la pizarra se mueve
+sola: cuando su tarjeta pasa a `en_curso`, `para_ivan` o `hecho`, la etapa pasa a en curso, esperando a Ivan o
+publicada (con la fecha real). Los comandos están en `scripts/proyectos.py` y se llaman con `pedidos.py`:
+
+```bash
+python3 pedidos.py proyectos                       # una línea por proyecto y lo que espera a Ivan
+python3 pedidos.py etapa clientes-vip etapa-4 --estado en_curso --fin-estimado 2026-12-23
+python3 pedidos.py etapa clientes-vip etapa-4 --porcentaje 60
+python3 pedidos.py etapa clientes-vip etapa-4 --fin-estimado 2026-12-26 --motivo-archivo motivo.txt
+python3 pedidos.py enganchar clientes-vip etapa-6 --tarjetas 14,15,16
+python3 pedidos.py cargar-proyectos --archivo proyectos.json --en-seco   # y después sin --en-seco
+```
+
+- **Al arrancar a construir** un pedido que es etapa de un proyecto: pasá la tarjeta a `en_curso` (`pedidos.py estado
+  N en_curso`, así la etapa toma el inicio real) y cargá cuándo estimás terminarla (`--fin-estimado`). Si la tarjeta
+  salta de `aprobado` a `para_ivan` sin pasar por `en_curso`, el inicio real queda vacío: no se inventa.
+- **Mientras se construye,** subí el porcentaje con `--porcentaje` (al pasar a `para_ivan` sube solo a 90 y al
+  publicarse, a 100).
+- **Si se corre,** reprogramá con el motivo (`--motivo-archivo`): cambiar una fecha que ya estaba o pisar una real sin
+  decir por qué da error, y el motivo queda en el historial que ve Ivan.
+- **Una etapa frenada** dice qué espera (`--estado frenada --esperando-a-archivo espera.txt`).
+- **Una etapa sin tarjeta** (un PR suelto, algo que se hizo fuera de la pizarra) no se mueve sola: movela vos con
+  `pedidos.py etapa`.
+- **Lo que sale de un mail** (un motivo, a quién se espera) va en un archivo, nunca pegado en el comando.
+- **En el mail de la noche**, si Ivan lo quiere, el resumen de `pedidos.py proyectos` (una línea por proyecto).
+- Nada de datos de clientes en los títulos ni en los motivos: los proyectos los ve todo el equipo de la oficina.
