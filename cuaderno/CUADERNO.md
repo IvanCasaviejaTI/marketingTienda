@@ -26,7 +26,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Evidencia:** ![H-183](recorridos/2026-12-22/H-183.jpg) (Martina a ciegas, pasos 10 y 12)
 - **Idea de arreglo:** lo mismo que la entrega: con algo escrito, «atrás», la ✕ o «Cancelar» cierran solo el cuadro y preguntan «¿Descartar lo que escribiste?».
 - **Visto:** 22/12 (Martina a ciegas)
-- **Estado:** En curso (22/12), rama `nocturno/2026-12-22`: mejora 1.
+- **Estado:** En curso (22/12), rama `nocturno/2026-12-22` (PR #244): mejora 1.
 
 ### H-182 · Una tarjeta suelta le llega a la agencia como «Otro · Sin acción» y sus archivos se renombran «Otro 1080×1080.png»
 - **Gravedad:** 🟡 Desprolijo · **Quién:** agencia (al entregar) y equipo (al bajar los archivos) · **Dónde:** Tablero `/entregas` → «Nueva tarjeta» → ficha de la agencia → Entregar, notebook
@@ -36,7 +36,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Evidencia:** ![H-182](recorridos/2026-12-22/H-182.jpg)
 - **Idea de arreglo:** cuando la pieza es «Otro/Otra cosa», usar el nombre de la tarjeta («Placa redes Año Nuevo 1080×1080.png») y no mostrar «Sin acción» a la agencia.
 - **Visto:** 22/12 (Sofía)
-- **Estado:** En curso (22/12), rama `nocturno/2026-12-22`: mejora 2 (con H-047).
+- **Estado:** En curso (22/12), rama `nocturno/2026-12-22` (PR #244): mejora 2 (con H-047).
 
 ### H-047 · «Otro» y «Otra cosa», uno al lado del otro, al pedir una tarea
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** ficha → Crear tarea; Tablero → Nueva tarjeta, notebook
@@ -45,7 +45,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Cómo repetirlo:** equipo → acción → Crear tarea.
 - **Evidencia:** ![H-047](auditoria-2026-11-25/img/H-047.jpg)
 - **Visto:** 25/11 (Sofía, Martina y Lucía) · 26/11 (sigue) · 26/11 noche (sigue) · 27/11 (sigue) · 03/12 (sigue) · 03/12 (Martina a ciegas: tocar «Otra cosa» le sacó «Pantallas», que había elegido, sin avisar) · 22/12 (Martina a ciegas en el celular, Nueva tarjeta: dudó entre «Otro» y «Otra cosa»; `martina/021`)
-- **Estado:** En curso (22/12), rama `nocturno/2026-12-22`: mejora 2 (con H-182).
+- **Estado:** En curso (22/12), rama `nocturno/2026-12-22` (PR #244): mejora 2 (con H-182).
 
 ### H-178 · Copiar al año que viene le manda ya a la agencia un pedido «para el 22/12», sin año y con el mismo nombre de la pieza que acaba de aprobar
 - **Gravedad:** 🟠 Traba · **Quién:** agencia (y equipo, que copia) · **Dónde:** ficha de la acción → «Copiar a otra fecha»; campanita y tablero de la agencia, celular
@@ -173,7 +173,7 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Evidencia:** ![H-181](recorridos/2026-12-21/H-181.jpg)
 - **Idea de arreglo:** el mes de hoy con borde y texto «Este mes», como «Hoy» en el calendario.
 - **Visto:** 21/12 (Lucía, LUC-7; barrido)
-- **Estado:** En curso (22/12), rama `nocturno/2026-12-22`: mejora 3 (entró como reserva en lugar de H-054).
+- **Estado:** En curso (22/12), rama `nocturno/2026-12-22` (PR #244): mejora 3 (entró como reserva en lugar de H-054).
 
 ## Abiertos (de más a menos importante)
 
