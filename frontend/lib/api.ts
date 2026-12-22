@@ -31,6 +31,10 @@ import type {
   Articulos as ArticulosVip, DondeProductos as DondeProductosVip, EstadoDeLaExplicacion as EstadoExplicacionVip,
   Explicacion as ExplicacionVip, ExplicacionEnCamino as ExplicacionEnCaminoVip,
 } from "@/lib/clientes-vip/explicacion";
+import type {
+  AccionDelCliente as AccionDelClienteVip, AccionNueva as AccionNuevaVip, AccionesVip, CanalDeAccion as CanalDeAccionVip,
+  PreviaDeAccion as PreviaDeAccionVip,
+} from "@/lib/clientes-vip/acciones";
 import type { SolicitudPackaging, SolicitudPackagingInput, UsuarioAsignablePackaging } from "@/lib/packaging";
 import type { SurtidoEnLaZona, Zona } from "@/lib/precios/canasta";
 import type { PaginaDeRelaciones, PedidoDePagina } from "@/lib/precios/paginas";
@@ -3473,8 +3477,27 @@ export const clientesVipApi = {
   /** La ficha: con el perfil del último mes (quintil de gasto, canal principal y su parte online, tipo; etapa 3). */
   cliente: (id: number) =>
     api.get<{ cliente: ClienteVip | null; perfil?: PerfilDelClienteVip | null; valentina: LoQueVeValentina | null
-              meses: MesDeClienteVip[] }>(
+              meses: MesDeClienteVip[]; acciones?: AccionDelClienteVip[] }>(
       `/clientes-vip/clientes/${id}`, { timeout: 30_000 }),
+  /** Las acciones de Fidelidad con su grupo de control y su resultado (etapa 4, 22/12/2026). Sin ids de cliente. */
+  acciones: () => api.get<AccionesVip>("/clientes-vip/acciones", { timeout: 30_000 }),
+  /** Antes de registrar: cuántos recibirían, cuántos de control y el efecto mínimo que se va a poder ver. Los mismos
+   *  parámetros que la lista de un grupo, y las fechas (para saber cuántos meses mide). */
+  previaAccion: (p: { clave: string; mes: string | null; filtro: FiltroVip | null; desde?: string; hasta?: string }) =>
+    api.get<PreviaDeAccionVip>("/clientes-vip/acciones/previa", {
+      params: delMesYFiltro(p.mes, p.filtro, { clave: p.clave, ...(p.desde && p.hasta ? { desde: p.desde, hasta: p.hasta } : {}) }),
+      timeout: 30_000 }),
+  /** Registrar una acción: el servidor rearma la lista del grupo (el navegador nunca manda ids). */
+  registrarAccion: (body: AccionNuevaVip) =>
+    api.post<{ id: number; recibieron: number; control: number; huella: string; medida: boolean }>(
+      "/clientes-vip/acciones", body, { timeout: 60_000 }),
+  /** Corregir lo que se hizo mientras no tiene resultado (la lista no cambia). */
+  corregirAccion: (id: number, body: Partial<{ nombre: string; que: string; canal: CanalDeAccionVip; desde: string; hasta: string }>) =>
+    api.patch<{ id: number; medida: boolean }>(`/clientes-vip/acciones/${id}`, body, { timeout: 60_000 }),
+  anularAccion: (id: number, motivo: string) =>
+    api.post<{ id: number; estado: string }>(`/clientes-vip/acciones/${id}/anular`, { motivo }, { timeout: 30_000 }),
+  /** La lista de una acción para Salesforce (CSV: recibió y control), la que quedó guardada al registrar. */
+  listaDeAccion: (id: number) => fetchConSesion(`/clientes-vip/acciones/${id}/lista`, { cache: "no-store" }),
   /** Lo que aprendió Valentina (su memoria, en la base de la plataforma). */
   memoria: () => api.get<NotaDeMemoria[]>("/clientes-vip/memoria", { timeout: 30_000 }),
   empezar: (body: { archivo: string; meses: string[]; filas_archivo: number; filas: number }) =>

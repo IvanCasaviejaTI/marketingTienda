@@ -24,6 +24,11 @@
 // se puede filtrar lo dice en su lugar (no se muestra sin filtrar). Y dos
 // partes nuevas: «Comparar» dos grupos lado a lado y el «Perfil». Ver
 // lib/clientes-vip/filtro.ts y components/clientes-vip/FiltroGeneral.tsx.
+//
+// La etapa 4 (22/12/2026, Carolina y Emilia): «Acciones», después de «¿Qué podemos hacer?». Cada acción que hace
+// Fidelidad a un grupo queda registrada con su grupo de control (desde «Grupos para accionar» o las predicciones de
+// un grupo del filtro) y se mide sola al cargar el mes siguiente a su fin. Se pide a la vez que el informe y se vuelve
+// a pedir después de registrar. Ver components/clientes-vip/Acciones.tsx y lib/clientes-vip/acciones.ts.
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
@@ -49,6 +54,9 @@ import ListaClientes, { FichaCliente } from "@/components/clientes-vip/ListaClie
 import Perfil from "@/components/clientes-vip/Perfil";
 import ValentinaEnClientesVip from "@/components/clientes-vip/ValentinaEnClientesVip";
 import type { FiltroDeValentina } from "@/lib/api";
+import type { AccionesVip } from "@/lib/clientes-vip/acciones";
+import Acciones from "@/components/clientes-vip/Acciones";
+import RegistrarAccion, { type GrupoParaRegistrar } from "@/components/clientes-vip/RegistrarAccion";
 import {
   CAJA, Cargas, Dimensiones, Indicadores, InformeDelMes, MemoriaDeValentina, Segmentos,
 } from "@/components/clientes-vip/Piezas";
@@ -64,7 +72,8 @@ import {
 // Un solo nombre para cada parte (en la barra, en el Resumen y en la sección).
 const PARTES = [
   ["resumen", "Resumen"], ["como-nos-fue", "¿Cómo nos fue?"], ["que-lo-explica", "¿Qué lo explica?"],
-  ["que-hacemos", "¿Qué podemos hacer?"], ["comparar", "Comparar"], ["perfil", "Perfil"], ["detalle", "Detalle"],
+  ["que-hacemos", "¿Qué podemos hacer?"], ["acciones", "Acciones"], ["comparar", "Comparar"], ["perfil", "Perfil"],
+  ["detalle", "Detalle"],
 ] as const;
 // Las que salen del tablero o del perfil del mes (no del informe): sin el tablero no van.
 const DEL_TABLERO = new Set(["comparar", "perfil", "detalle"]);
@@ -141,6 +150,11 @@ function ClientesVip() {
   const [version, setVersion] = useState(0);
   const [abiertos, setAbiertos] = useState<Set<string>>(() => new Set());
   const [ficha, setFicha] = useState<number | null>(null);
+  // Las acciones (etapa 4): se piden a la vez que el informe; `versionAcciones` sube al registrar, corregir o anular.
+  const [acciones, setAcciones] = useState<{ datos: AccionesVip | null; error: string | null }>({ datos: null, error: null });
+  const [versionAcciones, setVersionAcciones] = useState(0);
+  const [registrando, setRegistrando] = useState<GrupoParaRegistrar | null>(null);
+  const recargarAcciones = useCallback(() => setVersionAcciones((v) => v + 1), []);
   // El perfil del mes (etapa 3): las sucursales del filtro, sobre cuántos y la parte «Perfil».
   const [perfil, setPerfil] = useState<{
     pedido: string; datos: PerfilVip | null; sucursales: string[] | null; hayCanal: boolean; error: string | null
@@ -223,6 +237,23 @@ function ClientesVip() {
     // El filtro entra por su clave (va en `pedidoPerfil`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ve, pedidoPerfil]);
+
+  // Las acciones (etapa 4): lo guardado, en una consulta. Con cada carga (`version`) también, por si alguna se midió.
+  useEffect(() => {
+    if (!ve) return;
+    let vigente = true;
+    clientesVipApi.acciones()
+      .then(({ data }) => { if (vigente) setAcciones({ datos: data, error: null }); })
+      .catch((e) => {
+        if (!vigente) return;
+        // Un servidor de antes (Vercel publica antes que Render): sin la ruta, lo dice sin «Not Found».
+        setAcciones({ datos: null, error: esServidorViejo(e) ? t("clientesVip.acciones.servidorViejo")
+          : extractErrorDetail(e, t("clientesVip.acciones.noSeTrajo")) });
+      });
+    return () => { vigente = false; };
+    // `t` cambia con el idioma; el texto del error se arma en el momento.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ve, version, versionAcciones]);
 
   // Lo de cada categoría, sucursal… del mes elegido.
   useEffect(() => {
@@ -459,8 +490,15 @@ function ClientesVip() {
                 {/* Las listas para Salesforce se bajan con el filtro del informe que se ve (el que mandó el servidor), no
                     con el de la URL: mientras llega el de otro filtro, el de antes queda a la vista. */}
                 <QueHacemos g={g} informe={informe} prediccion={prediccion} onAbrirCliente={setFicha}
-                            filtro={filtroDelInforme(g.filtro)} etapa2={<BloquesQueHacemos v={exp} />} />
+                            filtro={filtroDelInforme(g.filtro)} etapa2={<BloquesQueHacemos v={exp} />}
+                            acciones={acciones.datos}
+                            onRegistrar={(grupo, f) => setRegistrando({ ...grupo, mes: g.mes, filtro: f })} />
               </div>
+            )}
+
+            {/* Etapa 4: las acciones con su grupo de control y su resultado (de todos los VIP: no se filtran). */}
+            {(tablero?.ultimo_mes || g) && (
+              <Acciones datos={acciones.datos} error={acciones.error} filtrado={hay} onRecargar={recargarAcciones} />
             )}
 
             {tablero?.ultimo_mes && (
@@ -573,6 +611,9 @@ function ClientesVip() {
         </>
       )}
 
+      {registrando && (
+        <RegistrarAccion grupo={registrando} onCerrar={() => setRegistrando(null)} onRegistrada={recargarAcciones} />
+      )}
       {ficha !== null && ultimoMes && (
         <FichaCliente id={ficha} ultimoMes={ultimoMes} queMideElRiesgo={g?.definiciones.riesgo} onCerrar={() => setFicha(null)} />
       )}
