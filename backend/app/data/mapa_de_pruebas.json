@@ -8313,7 +8313,7 @@
    "clave": "clientes-vip.pantalla",
    "area": "clientes-vip",
    "tipo": "pantalla",
-   "pantalla": "Clientes VIP: el informe del mes (/clientes-vip)",
+   "pantalla": "Clientes VIP: la entrada, con el Resumen y las herramientas (/clientes-vip)",
    "ruta": "/clientes-vip",
    "api": [
     "GET /api/v1/clientes-vip/gestion",
@@ -8322,7 +8322,7 @@
    ],
    "quien": "Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»",
    "permiso": "clientes_vip.view (solo lo da el superadmin; confidencial)",
-   "que_hace": "El informe del último mes (resumen, cómo nos fue, calidad de los datos, qué podemos hacer, el informe de Valentina y el detalle). Cada mirada queda en la auditoría.",
+   "que_hace": "La entrada de Clientes VIP: el Resumen del mes (titular, indicadores y las tres respuestas) y las herramientas, cada una con su estado. La barra de las herramientas, el filtro general, el mes, las ventanas (comparar, cargar, Excel, registrar, la ficha) y Valentina están en el marco y son los mismos en todas. Cada mirada queda en la auditoría.",
    "camino_feliz": "Sin el permiso: «No tenés acceso a Clientes VIP», sin pedidos sueltos (comprobación de seguridad de la prueba diaria). En la copia, con datos de ejemplo: el informe en pocos segundos.",
    "casos_borde": [
     "Un mes sin datos cargados: lo dice.",
@@ -8334,6 +8334,231 @@
    ],
    "usa_ia": false,
    "critica": "alta",
+   "datos": {
+    "crea": "audit_logs.",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [
+    "pantallas"
+   ],
+   "umbral_ms": 8000,
+   "ia_rotacion": null,
+   "acceso": [
+    "clientes_vip.view"
+   ]
+  },
+  {
+   "clave": "clientes-vip.pantalla-analisis",
+   "area": "clientes-vip",
+   "tipo": "pantalla",
+   "pantalla": "Clientes VIP · Análisis (/clientes-vip/analisis)",
+   "ruta": "/clientes-vip/analisis",
+   "api": [
+    "GET /api/v1/clientes-vip/gestion",
+    "GET /api/v1/clientes-vip/gestion/explicacion"
+   ],
+   "quien": "Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»",
+   "permiso": "clientes_vip.view (solo lo da el superadmin; confidencial)",
+   "que_hace": "¿Cómo nos fue? y ¿Qué lo explica? (con productos y subcategorías) y, cerrado, «Más del mes»: todas las sucursales, dónde compran, los indicadores y el informe de Valentina. La barra lleva a cada una de las tres partes.",
+   "camino_feliz": "Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: Análisis con el mismo mes y el mismo filtro que la herramienta de antes.",
+   "casos_borde": [
+    "Con un mes viejo, «Dónde compran» pide su periodo recién al abrirlo.",
+    "Con filtro, lo que no se filtra lo dice.",
+    "Sin el permiso: «No tenés permiso»."
+   ],
+   "como_romperla": [
+    "Entrar por el link con un filtro que no existe (?quintil=9) o con ?comparar=1; «atrás» con una ventana abierta; celular a 390 px."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "audit_logs.",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [
+    "pantallas"
+   ],
+   "umbral_ms": 8000,
+   "ia_rotacion": null,
+   "acceso": [
+    "clientes_vip.view"
+   ]
+  },
+  {
+   "clave": "clientes-vip.pantalla-que-hacer",
+   "area": "clientes-vip",
+   "tipo": "pantalla",
+   "pantalla": "Clientes VIP · Qué hacer (/clientes-vip/que-hacer)",
+   "ruta": "/clientes-vip/que-hacer",
+   "api": [
+    "GET /api/v1/clientes-vip/gestion",
+    "GET /api/v1/clientes-vip/gestion/grupo"
+   ],
+   "quien": "Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»",
+   "permiso": "clientes_vip.view (solo lo da el superadmin; confidencial)",
+   "que_hace": "Los grupos para accionar (bajar la lista y registrar una acción), las predicciones y los clientes con más venta expuesta.",
+   "camino_feliz": "Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: Qué hacer con el mismo mes y el mismo filtro que la herramienta de antes.",
+   "casos_borde": [
+    "Sin la probabilidad de Valentina: lo dice.",
+    "La etapa 2 armándose: el aviso arriba.",
+    "Sin el permiso: «No tenés permiso»."
+   ],
+   "como_romperla": [
+    "Entrar por el link con un filtro que no existe (?quintil=9) o con ?comparar=1; «atrás» con una ventana abierta; celular a 390 px."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "audit_logs.",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [
+    "pantallas"
+   ],
+   "umbral_ms": 8000,
+   "ia_rotacion": null,
+   "acceso": [
+    "clientes_vip.view"
+   ]
+  },
+  {
+   "clave": "clientes-vip.pantalla-acciones",
+   "area": "clientes-vip",
+   "tipo": "pantalla",
+   "pantalla": "Clientes VIP · Acciones (/clientes-vip/acciones)",
+   "ruta": "/clientes-vip/acciones",
+   "api": [
+    "GET /api/v1/clientes-vip/acciones"
+   ],
+   "quien": "Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»",
+   "permiso": "clientes_vip.view (solo lo da el superadmin; confidencial)",
+   "que_hace": "Lo que hizo Fidelidad a cada grupo, con su grupo de control y su resultado; corregir, rehacer y anular.",
+   "camino_feliz": "Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: Acciones con el mismo mes y el mismo filtro que la herramienta de antes.",
+   "casos_borde": [
+    "Ninguna registrada: lo dice.",
+    "Con filtro: las acciones son de todos los VIP y lo dice.",
+    "Sin el permiso: «No tenés permiso»."
+   ],
+   "como_romperla": [
+    "Entrar por el link con un filtro que no existe (?quintil=9) o con ?comparar=1; «atrás» con una ventana abierta; celular a 390 px."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "audit_logs.",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [
+    "pantallas"
+   ],
+   "umbral_ms": 8000,
+   "ia_rotacion": null,
+   "acceso": [
+    "clientes_vip.view"
+   ]
+  },
+  {
+   "clave": "clientes-vip.pantalla-perfil",
+   "area": "clientes-vip",
+   "tipo": "pantalla",
+   "pantalla": "Clientes VIP · Perfil (/clientes-vip/perfil)",
+   "ruta": "/clientes-vip/perfil",
+   "api": [
+    "GET /api/v1/clientes-vip/gestion/perfil"
+   ],
+   "quien": "Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»",
+   "permiso": "clientes_vip.view (solo lo da el superadmin; confidencial)",
+   "que_hace": "Quiénes son los del grupo del filtro: quintil, canal, tipo, estado y sucursal, con el «Acá va» de sexo y edad. Cerrados, los microsegmentos y la sucursal principal.",
+   "camino_feliz": "Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: Perfil con el mismo mes y el mismo filtro que la herramienta de antes.",
+   "casos_borde": [
+    "El perfil del mes armándose (409): lo dice y se vuelve a pedir solo.",
+    "Un valor del filtro que ese mes no existe (400).",
+    "Sin el permiso: «No tenés permiso»."
+   ],
+   "como_romperla": [
+    "Entrar por el link con un filtro que no existe (?quintil=9) o con ?comparar=1; «atrás» con una ventana abierta; celular a 390 px."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "audit_logs.",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [
+    "pantallas"
+   ],
+   "umbral_ms": 8000,
+   "ia_rotacion": null,
+   "acceso": [
+    "clientes_vip.view"
+   ]
+  },
+  {
+   "clave": "clientes-vip.pantalla-clientes",
+   "area": "clientes-vip",
+   "tipo": "pantalla",
+   "pantalla": "Clientes VIP · Clientes (/clientes-vip/clientes)",
+   "ruta": "/clientes-vip/clientes",
+   "api": [
+    "GET /api/v1/clientes-vip/clientes",
+    "GET /api/v1/clientes-vip/clientes/{id}"
+   ],
+   "quien": "Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»",
+   "permiso": "clientes_vip.view (solo lo da el superadmin; confidencial)",
+   "que_hace": "La lista completa, uno por uno (búsqueda, orden, mes y páginas), y la ficha de cada cliente.",
+   "camino_feliz": "Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: Clientes con el mismo mes y el mismo filtro que la herramienta de antes.",
+   "casos_borde": [
+    "Un filtro sin nadie: lo dice.",
+    "La ficha se abre con el teclado desde el número de cliente.",
+    "Sin el permiso: «No tenés permiso»."
+   ],
+   "como_romperla": [
+    "Entrar por el link con un filtro que no existe (?quintil=9) o con ?comparar=1; «atrás» con una ventana abierta; celular a 390 px."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "audit_logs.",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [
+    "pantallas"
+   ],
+   "umbral_ms": 8000,
+   "ia_rotacion": null,
+   "acceso": [
+    "clientes_vip.view"
+   ]
+  },
+  {
+   "clave": "clientes-vip.pantalla-datos",
+   "area": "clientes-vip",
+   "tipo": "pantalla",
+   "pantalla": "Clientes VIP · Datos (/clientes-vip/datos)",
+   "ruta": "/clientes-vip/datos",
+   "api": [
+    "GET /api/v1/clientes-vip/tablero"
+   ],
+   "quien": "Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»",
+   "permiso": "clientes_vip.view (solo lo da el superadmin; confidencial)",
+   "que_hace": "La calidad de los datos (y la de la etapa 2, con «Rearmar» para quien carga), las cargas y las definiciones.",
+   "camino_feliz": "Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: Datos con el mismo mes y el mismo filtro que la herramienta de antes.",
+   "casos_borde": [
+    "Sin ninguna carga: lo dice.",
+    "Si la etapa 2 no se pudo traer, el motivo va en el panel.",
+    "Sin el permiso: «No tenés permiso»."
+   ],
+   "como_romperla": [
+    "Entrar por el link con un filtro que no existe (?quintil=9) o con ?comparar=1; «atrás» con una ventana abierta; celular a 390 px."
+   ],
+   "usa_ia": false,
+   "critica": "media",
    "datos": {
     "crea": "audit_logs.",
     "limpieza": "Nada."
