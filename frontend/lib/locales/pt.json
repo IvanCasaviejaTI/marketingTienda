@@ -2350,7 +2350,9 @@
       "compararCanales": "Comparar Ecommerce contra Loja física",
       "noSeCalculo": "Não foi possível calcular: o motivo está abaixo.",
       "abrir": "Comparar com outro grupo",
-      "corto": "Comparar"
+      "corto": "Comparar",
+      "aSoloAca": "A é {{grupo}} só nesta comparação: o filtro do relatório não muda.",
+      "volverAlFiltro": "Voltar ao filtro do relatório"
     },
     "perfil": {
       "titulo": "Perfil",
@@ -2572,7 +2574,8 @@
         "acciones": "O que a Fidelidade fez com cada grupo, com seu grupo de controle e seu resultado.",
         "perfil": "Quem são os do grupo: quintil, canal, tipo, estado e loja. E comparar dois grupos.",
         "clientes": "A lista completa, um por um, com a ficha de cada cliente.",
-        "datos": "A qualidade dos dados, as cargas e o que quer dizer cada coisa."
+        "datos": "A qualidade dos dados, as cargas e o que quer dizer cada coisa.",
+        "resumen": "O mês num relance: a manchete, os quatro indicadores e as três respostas."
       },
       "estado": {
         "analisisSube": "{{mes}}: {{venta}}, {{pct}}% a mais que em {{anterior}}",
@@ -2608,8 +2611,65 @@
       "mesViejo": "Vendo o relatório de {{mes}}; a lista de Clientes mostra os clientes que compraram nesse mês.",
       "sinTablero": "O relatório do mês aparece igual; a lista de clientes, a ficha de cada um e as cargas voltam quando puderem ser trazidas.",
       "sinInforme": "A lista de clientes e a ficha de cada um (em Clientes), o relatório da Valentina (em Análise) e as cargas (em Dados) continuam disponíveis.",
-      "esperarCarga": "O arquivo está sendo lido ou enviado: espere terminar para fechar.",
-      "esperarExcel": "O Excel está baixando: para interromper, toque em «Cancelar»."
+      "esperarCarga": "O arquivo está sendo enviado: espere terminar para fechar.",
+      "esperarExcel": "O Excel está baixando: para interromper, toque em «Cancelar».",
+      "abrirMenu": "Trocar de ferramenta. Agora: {{actual}}",
+      "irAlFiltro": "Ir ao filtro",
+      "partesDe": "Partes de {{herramienta}}",
+      "partes": {
+        "como-nos-fue": "Como fomos?",
+        "que-lo-explica": "O que explica?",
+        "mas-del-mes": "Mais do mês"
+      },
+      "encabezado": {
+        "informe": "Relatório de {{mes}} para a gerência. Confidencial.",
+        "informeConHasta": "Relatório de {{mes}} para a gerência (há dados até {{ultimo}}). Confidencial.",
+        "sinDatos": "As compras deles mês a mês. Confidencial.",
+        "mes": "Mês",
+        "elegirMes": "Escolher o mês do relatório",
+        "ultimoMes": "Último mês (lista com todos os clientes)",
+        "cargar": "Carregar arquivo",
+        "volverAlUltimo": "Voltar ao último",
+        "reintentar": "Tentar de novo"
+      },
+      "sinPermiso": "Você não tem permissão para ver Clientes VIP.",
+      "sinPermisoAyuda": "Se precisar, peça a quem administra o Core Tienda.",
+      "vacio": {
+        "titulo": "Ainda não há dados carregados.",
+        "cargar": "Carregue o CSV (ou o zip) de compras dos clientes VIP: é lido no seu computador e só o resumo é enviado.",
+        "esperar": "Quando alguém carregar o arquivo do mês, ele aparece aqui."
+      },
+      "cargarTitulo": "Carregar o arquivo do mês",
+      "cancelarLectura": "Cancelar",
+      "reintentaSolo": "Tenta de novo sozinho a cada 20 segundos.",
+      "faltaElInforme": {
+        "armando": "Montando o relatório do mês…",
+        "esperaElFiltro": "Chega quando o filtro puder ser usado neste mês (veja o aviso acima).",
+        "noSePuedeConElFiltro": "Com este filtro não dá para montar (veja o aviso acima).",
+        "fallo": "Sai do relatório do mês, que não pôde ser montado."
+      },
+      "datos": {
+        "calidad": "Qualidade dos dados",
+        "calidadFrase": "Avisos ({{n}}), o que o arquivo traz e como os produtos foram montados.",
+        "calidadFraseSin": "Sem avisos. O que o arquivo traz e como os produtos foram montados.",
+        "cargas": "Cargas",
+        "cargasFrase": "Os arquivos que foram carregados, por quem e quando.",
+        "ningunaCarga": "Ainda não foi carregado nenhum arquivo.",
+        "definiciones": "Definições",
+        "definicionesFrase": "O que quer dizer cada coisa e cada regra."
+      },
+      "perfil": {
+        "masDelPerfil": "Microssegmentos, tendência e loja principal",
+        "masDelPerfilResumen": "como vêm e quantos caem em cada loja",
+        "segmentosNota": "O estado de hoje de cada cliente e como vêm os últimos 3 meses contra os 3 anteriores."
+      },
+      "clientes": {
+        "expuestos": "Clientes com mais venda exposta",
+        "expuestosFrase": "Os {{n}} primeiros; a lista completa, abaixo.",
+        "expuestosNota": "O que compram por trimestre × a probabilidade de abandono. Toque um número de cliente para ver a ficha.",
+        "sinProbabilidad": "Falta a Valentina publicar a probabilidade de abandono de cada cliente.",
+        "abrirFicha": "Ver a ficha do cliente {{id}}"
+      }
     }
   },
   "escuadron": {

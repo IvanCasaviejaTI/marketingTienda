@@ -19,7 +19,9 @@
 // un ejemplo y se puede cambiar.
 //
 // Las herramientas (22/12/2026): va adentro de una ventana (components/ui/Ventana.tsx, la pone MarcoVip) y avisa
-// cuándo está ocupada (leyendo, preparando el detalle o subiendo) para que la ventana no se cierre a mitad de camino.
+// cuándo está subiendo, para que la ventana no se cierre a mitad de camino. Mientras lee el archivo o prepara el
+// detalle, no: eso pasa entero en la computadora, así que se puede cortar (con «Cancelar», la X, Escape o «atrás»; al
+// cerrar se corta el lector). Antes se trababa también al leer: con el archivo equivocado había que esperar un minuto.
 // Elegir las columnas es un paso adentro, nunca otra ventana arriba.
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -35,6 +37,7 @@ import {
   avisoDeColumnasCorridas, confirmarLectura, deDondeLaVenta, fechasLeidas, laVentaDeCadaDia, leidoComo, soloNoSonCompras, todoBien,
 } from "@/lib/clientes-vip/confirmar";
 import { mesLargo, numero, plata } from "@/lib/clientes-vip/tipos";
+import { cargaTrabada } from "@/lib/clientes-vip/herramientas";
 import ElegirColumnas, { SIN_LA_COLUMNA } from "./ElegirColumnas";
 
 const POR_TANDA = 5000;
@@ -216,14 +219,23 @@ export default function CargarArchivo({
   mesesCargados, onCerrar, onCargado, onOcupado,
 }: {
   mesesCargados: string[]; onCerrar: () => void; onCargado: () => void
-  /** Si está leyendo, preparando o subiendo (la ventana no se cierra mientras tanto). */
+  /** Si está subiendo (la ventana no se cierra mientras tanto). */
   onOcupado?: (ocupado: boolean) => void
 }) {
+  const { t } = useTranslation();
   const [paso, setPaso] = useState<Paso>({ tipo: "elegir" });
   const [arrastrando, setArrastrando] = useState(false);
   const lector = useRef<Worker | null>(null);
   const input = useRef<HTMLInputElement>(null);
-  const ocupado = paso.tipo === "leyendo" || paso.tipo === "comprimiendo" || paso.tipo === "subiendo";
+  const ocupado = cargaTrabada(paso.tipo);
+  // Cortar la lectura: el lector se para y se vuelve a elegir el archivo.
+  const cancelar = () => { lector.current?.terminate(); lector.current = null; setPaso({ tipo: "elegir" }); };
+  const botonCancelar = (
+    <button type="button" onClick={cancelar}
+            className="mt-3 min-h-[44px] rounded-md border border-slate-300 px-4 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800 md:min-h-[40px]">
+      {t("clientesVip.herramientas.cancelarLectura")}
+    </button>
+  );
 
   useEffect(() => () => lector.current?.terminate(), []);
   useEffect(() => { onOcupado?.(ocupado); }, [ocupado, onOcupado]);
@@ -316,6 +328,7 @@ export default function CargarArchivo({
           <p className="mt-2 text-xs text-slate-500">
             {paso.releyendo ? `Lo leo de nuevo porque ${paso.releyendo}. ` : ""}{numero(paso.filas)} filas leídas · un archivo de un año tarda alrededor de un minuto
           </p>
+          {botonCancelar}
         </div>
       )}
 
@@ -326,8 +339,11 @@ export default function CargarArchivo({
       )}
 
       {paso.tipo === "comprimiendo" && (
-        <div className="py-4 flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
-          <Loader2 size={15} className="animate-spin" /> Preparando el detalle para Valentina… {paso.partes > 0 ? `(${paso.partes} partes)` : ""}
+        <div className="py-4">
+          <div className="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
+            <Loader2 size={15} className="animate-spin" /> Preparando el detalle para Valentina… {paso.partes > 0 ? `(${paso.partes} partes)` : ""}
+          </div>
+          {botonCancelar}
         </div>
       )}
 

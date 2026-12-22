@@ -9,7 +9,7 @@
 // «Comparar» en la búsqueda y las líneas de estado de la entrada. Los nombres y lo que hace cada una, en
 // clientesVip.herramientas (es, en y pt): cambiarlos es barato.
 import type { AccionesVip } from './acciones'
-import { mesEn, type InfoDelFiltro, type Traducir } from './filtro'
+import { hayGrupoB, mesEn, nuevaBusqueda, type Filtro, type InfoDelFiltro, type Traducir } from './filtro'
 import { numero, plata } from './tipos'
 
 export const RAIZ = '/clientes-vip'
@@ -20,6 +20,13 @@ export type Herramienta = (typeof HERRAMIENTAS)[number]
 
 /** Las que usan la etapa 2 (productos y subcategorías): se pide recién cuando se abre una de estas. */
 export const USAN_LA_EXPLICACION: ReadonlySet<Herramienta> = new Set<Herramienta>(['analisis', 'que-hacer', 'perfil', 'datos'])
+
+/** Las partes de adentro de una herramienta larga, para saltar a cada una desde la barra (Análisis apila tres: la
+ *  revisión del 22/12/2026 vio que, sin eso, para llegar a «Más del mes» había que bajar todo). Son los id de sus
+ *  secciones; los nombres, en clientesVip.herramientas.partes. */
+export const PARTES: Partial<Record<Herramienta, readonly string[]>> = {
+  analisis: ['como-nos-fue', 'que-lo-explica', 'mas-del-mes'],
+}
 
 /** El parámetro de la búsqueda que deja abierta la ventana de «Comparar dos grupos». */
 export const COMPARAR = 'comparar'
@@ -59,6 +66,14 @@ export function conComparar(busqueda: string, abierta: boolean): string {
   if (abierta) p.set(COMPARAR, '1')
   else p.delete(COMPARAR)
   return p.toString()
+}
+
+/** La búsqueda para abrir «Comparar»: la de ahora con la ventana abierta y, si el link no trae un grupo B, el que se
+ *  eligió la última vez (queda para la próxima, cierre como se cierre la ventana). Pura. */
+export function busquedaAlAbrirComparar(busqueda: string, bRecordado: Filtro | null): string {
+  const p = new URLSearchParams(busqueda.replace(/^\?/, ''))
+  const conB = !bRecordado || hayGrupoB(p) ? p.toString() : nuevaBusqueda(p.toString(), { b: bRecordado })
+  return conComparar(conB, true)
 }
 
 /** Adónde lleva cada ancla de la página de antes (los links viejos compartidos y los que tenga alguien guardados).
@@ -199,4 +214,46 @@ export function claveDeLaLista(x: { filtro: string; buscar: string; orden: strin
 /** La clave de una comparación: el mes, los dos grupos y la vuelta. Pura. */
 export function claveDeLaComparacion(mes: string | null, claveA: string, claveB: string, version: number): string {
   return `${mes ?? ''}|${claveA}|${claveB}|${version}`
+}
+
+/** La ventana de la carga se puede cerrar mientras lee el archivo (la lectura pasa entera en la computadora: cortarla
+ *  no deja nada a medias en el servidor); solo se traba mientras sube. Pura. */
+export function cargaTrabada(paso: string): boolean {
+  return paso === 'subiendo'
+}
+
+/** El mes de la etapa 2: el elegido o, si no, el último del tablero o del informe, pero solo si están al día. Después
+ *  de una carga, el tablero y el informe de antes dicen el mes anterior: pedir con ese mes era un pedido de más (la
+ *  explicación del mes viejo con la vuelta nueva). Pura. */
+export function mesDeLaExplicacion(x: { mes: string | null; tablero: string | null; tableroAlDia: boolean; informe: string | null; informeAlDia: boolean }): string | null {
+  return x.mes ?? (x.tableroAlDia ? x.tablero : null) ?? (x.informeAlDia ? x.informe : null) ?? null
+}
+
+/** Qué dice una parte que sale del informe del mes cuando el informe no está: se arma, el filtro todavía no se puede
+ *  usar en ese mes (409: el perfil se está armando, y se vuelve a pedir solo), el filtro trae algo que ese mes no
+ *  existe (400) o falló. Antes decía «no se pudo armar» justo abajo del aviso de que se estaba armando. Pura. */
+export type FaltaElInforme = 'armando' | 'esperaElFiltro' | 'noSePuedeConElFiltro' | 'fallo'
+export function faltaElInforme(x: { error: boolean; delFiltro: boolean; status: number | null }): FaltaElInforme {
+  if (!x.error) return 'armando'
+  if (x.delFiltro && x.status === 409) return 'esperaElFiltro'
+  if (x.delFiltro) return 'noSePuedeConElFiltro'
+  return 'fallo'
+}
+
+/** Cada cuánto se vuelve a pedir el informe y el perfil mientras el perfil del mes se arma (409). */
+export const ESPERA_DEL_PERFIL_MS = 20_000
+
+/** Si hay que volver a pedir solo: el perfil del mes se está armando (409), para el informe con filtro o para el
+ *  perfil. Pura. */
+export function hayQueVolverAPedir(informe: { status: number | null; delFiltro: boolean } | null, perfilEspera: boolean): boolean {
+  return perfilEspera || (!!informe && informe.delFiltro && informe.status === 409)
+}
+
+/** Dónde queda la página al cambiar de herramienta. Con «atrás», donde estaba. En el celular, donde empieza la barra
+ *  de las herramientas (que queda fija): lo de la herramienta se ve en la primera pantalla, sin bajar (antes arrancaba
+ *  abajo del título, el mes, los botones, la grilla y el filtro: a 786 px en una pantalla de 664). En la notebook todo
+ *  eso entra en la primera pantalla: arriba, o donde empieza la barra si ya se había bajado más. Pura. */
+export function scrollAlCambiar(x: { celular: boolean; ahora: number; barra: number; volver?: number }): number {
+  if (x.volver !== undefined) return x.volver
+  return x.celular ? x.barra : Math.min(x.ahora, x.barra)
 }

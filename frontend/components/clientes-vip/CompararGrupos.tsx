@@ -13,22 +13,23 @@
 // Las herramientas (22/12/2026, Ivan: «la comparación de dos grupos estaría buena que se abra en un modal»): va adentro
 // de una ventana (components/ui/Ventana.tsx) que se abre desde la fila del filtro o desde el Perfil, y queda en el link
 // (comparar=1). Se pide al abrirla y la respuesta queda guardada en el proveedor por la clave del pedido: abrir dos
-// veces lo mismo es un solo pedido.
+// veces lo mismo es un solo pedido. «Comparar Ecommerce contra Salón» cambia A solo acá (antes cambiaba el filtro de
+// todo el informe, tapado por la ventana) y lo dice, con la vuelta al filtro. Adentro no hay cajas: líneas.
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2 } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import {
-  avisosDelGrupo, claveDelFiltro, esServidorViejo, estadoDelError, esVacio, mesEn, sobreDelGrupoB, sobreEn, textoDelGrupo,
-  type Filtro, type LadoComparado, type Medida, type Traducir,
+  avisosDelGrupo, claveDelFiltro, esServidorViejo, estadoDelError, esVacio, mesEn, sobreDelGrupoB, sobreEn, textoDelFiltroEn,
+  textoDelGrupo, type Filtro, type LadoComparado, type Medida, type Traducir,
 } from "@/lib/clientes-vip/filtro";
 import { claveDeLaComparacion } from "@/lib/clientes-vip/herramientas";
 import { puntos } from "@/lib/clientes-vip/gestion";
 import { mesCorto, numero, plata } from "@/lib/clientes-vip/tipos";
 import { Estimacion } from "./Gestion";
 import FiltroGeneral from "./FiltroGeneral";
-import { CAJA, Cambio } from "./Piezas";
+import { Cambio } from "./Piezas";
 import { useVip, type RespuestaDeComparar } from "./ProveedorVip";
 
 const NOTA = "text-slate-500 dark:text-slate-400";
@@ -44,9 +45,10 @@ function Celda({ valor, debajo }: { valor: ReactNode; debajo?: ReactNode }) {
 }
 
 export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolverB, onCompararCanales, sucursales, hayCanal,
-  version }: {
+  version, aEsDeLaComparacion = false, onVolverAlFiltro }: {
   /** El mes que se mira (null: el último). */
   mes: string | null
+  /** El grupo A: el filtro general o, con «Ecommerce contra Salón», ese (solo en la comparación). */
   a: Filtro
   /** El grupo B que se compara (el elegido o el de por defecto). */
   b: Filtro
@@ -54,11 +56,14 @@ export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolv
   bElegido: boolean
   onCambiarB: (f: Filtro) => void
   onVolverB: () => void
-  /** Sin filtro arriba: pone Ecommerce en el filtro (A) y así B es Salón. */
+  /** Sin grupos: compara Ecommerce (A, solo acá: el filtro del informe no cambia) contra Salón (B). */
   onCompararCanales?: () => void
   sucursales: string[] | null
   hayCanal: boolean
   version: number
+  /** A no es el filtro del informe sino el de «Ecommerce contra Salón»: lo dice, con la vuelta al filtro. */
+  aEsDeLaComparacion?: boolean
+  onVolverAlFiltro?: () => void
 }) {
   const { t: t0, i18n } = useTranslation();
   const t = t0 as unknown as Traducir;
@@ -102,7 +107,8 @@ export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolv
   const sobreB = sobreDelGrupoB({ nada, iguales, alDia, sobre: d && alDia ? sobreEn(t, idioma, d.b, !esVacio(b)) : null,
                                   error: alDia ? r?.error ?? null : null }, t("clientesVip.comparar.noSeCalculo"));
   const cargando = !nada && !iguales && !alDia;
-  const contra = d ? t("clientesVip.comparar.contra", { mes: mesCorto(d.anterior) }) : "";
+  // «vs nov 25» sin cortes: en el celular la columna es angosta y el «25» quedaba solo en otro renglón.
+  const contra = d ? t("clientesVip.comparar.contra", { mes: mesCorto(d.anterior) }).replace(/ /g, "\u00a0") : "";
 
   const medida = (m: Medida, formato: (x: number | null) => string) => (
     <Celda valor={formato(m.ahora)} debajo={<Cambio v={m.variacion} contra={contra} />} />
@@ -121,23 +127,38 @@ export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolv
         <p className="max-w-3xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">
           {d ? t("clientesVip.comparar.frase", { mes: mesEn(d.mes, idioma), anterior: mesEn(d.anterior, idioma) }) : t("clientesVip.comparar.fraseSinMes")}
         </p>
-        <p className={`text-xs ${NOTA}`}>
-          {t("clientesVip.comparar.aEsElFiltro")}{!bElegido && !esVacio(a) ? ` ${t("clientesVip.comparar.bPorDefecto")}` : ""}
-        </p>
-        <FiltroGeneral id="filtro-grupo-b" filtro={b} onCambio={onCambiarB} sucursales={sucursales} hayCanal={hayCanal}
-                       etiqueta={t("clientesVip.filtro.grupoB")} conLink={false} cargando={cargando && !!r}
-                       sobre={sobreB}
-                       onLimpiar={bElegido ? onVolverB : undefined}
-                       textoLimpiar={bElegido ? t("clientesVip.comparar.volverAlDeSiempre") : undefined} />
+        {aEsDeLaComparacion ? (
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-700 dark:text-slate-200">
+            <span>{t("clientesVip.comparar.aSoloAca", { grupo: textoDelFiltroEn(t, a, sucursales ?? []) })}</span>
+            {onVolverAlFiltro && (
+              <button type="button" onClick={onVolverAlFiltro} className="font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">
+                {t("clientesVip.comparar.volverAlFiltro")}
+              </button>
+            )}
+          </p>
+        ) : (
+          <p className={`text-xs ${NOTA}`}>
+            {t("clientesVip.comparar.aEsElFiltro")}{!bElegido && !esVacio(a) ? ` ${t("clientesVip.comparar.bPorDefecto")}` : ""}
+          </p>
+        )}
+        {/* Sin cajas adentro de la ventana (Lucía: nunca una tarjeta dentro de otra): el grupo B y la tabla, separados
+            por una línea. */}
+        <div className="border-t border-slate-200 pt-3 dark:border-slate-800">
+          <FiltroGeneral id="filtro-grupo-b" sinCaja filtro={b} onCambio={onCambiarB} sucursales={sucursales} hayCanal={hayCanal}
+                         etiqueta={t("clientesVip.filtro.grupoB")} conLink={false} cargando={cargando && !!r}
+                         sobre={sobreB}
+                         onLimpiar={bElegido ? onVolverB : undefined}
+                         textoLimpiar={bElegido ? t("clientesVip.comparar.volverAlDeSiempre") : undefined} />
+        </div>
 
-        <div className={`${CAJA} p-4 sm:p-5`}>
+        <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
           {nada || iguales ? (
             <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 text-sm ${NOTA}`}>
               <p>{nada ? t(hayCanal && onCompararCanales ? "clientesVip.comparar.elegirAlgo" : "clientesVip.comparar.elegirAlgoSinCanal")
                        : t("clientesVip.comparar.iguales")}</p>
               {nada && hayCanal && onCompararCanales && (
                 <button type="button" onClick={onCompararCanales}
-                        className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
+                        className="min-h-[44px] rounded-md border border-slate-300 px-3 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800 md:min-h-[36px]">
                   {t("clientesVip.comparar.compararCanales")}
                 </button>
               )}

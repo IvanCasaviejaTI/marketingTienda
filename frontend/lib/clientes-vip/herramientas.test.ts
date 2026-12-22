@@ -5,9 +5,10 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  ANCLAS_VIEJAS, HERRAMIENTAS, MAX_GUARDADAS, RAIZ, USAN_LA_EXPLICACION, claveDeLaComparacion, claveDeLaLista,
-  comparaAbierto, conComparar, deAnclaVieja, guardarRespuesta, herramientaDeLaRuta, lineasDeEstado, linkA, rutaDe,
-  type LoQueYaLlego,
+  ANCLAS_VIEJAS, ESPERA_DEL_PERFIL_MS, HERRAMIENTAS, MAX_GUARDADAS, PARTES, RAIZ, USAN_LA_EXPLICACION, busquedaAlAbrirComparar,
+  cargaTrabada, claveDeLaComparacion, claveDeLaLista, comparaAbierto, conComparar, deAnclaVieja, faltaElInforme,
+  guardarRespuesta, hayQueVolverAPedir, herramientaDeLaRuta, lineasDeEstado, linkA, mesDeLaExplicacion, rutaDe,
+  scrollAlCambiar, type LoQueYaLlego,
 } from './herramientas'
 import { SIN_FILTRO, leerFiltro, nuevaBusqueda, type Traducir } from './filtro'
 import type { AccionesVip } from './acciones'
@@ -51,9 +52,10 @@ prueba('cada herramienta tiene su página y su nombre en los tres idiomas (y el 
     const pagina = h === 'resumen' ? 'page.tsx' : `${h}/page.tsx`
     assert.ok(existsSync(join(process.cwd(), 'app/(dashboard)/clientes-vip', pagina)), pagina)
     for (const t of [es, en, pt]) {
-      // La grilla del celular es de 4 columnas (unos 85 px): nada de nombres largos.
+      // Nombres cortos: van en las pestañas y en el botón de la barra del celular.
       assert.ok(t(`clientesVip.herramientas.nombre.${h}`).length <= 12, h)
-      if (h !== 'resumen') assert.ok(t(`clientesVip.herramientas.paraQue.${h}`).length > 20, h)
+      // Para qué sirve cada una (también el Resumen: va en el menú del celular).
+      assert.ok(t(`clientesVip.herramientas.paraQue.${h}`).length > 20, h)
     }
   }
   // Ninguna página de más (una sub-ruta sin herramienta quedaría fuera de la navegación).
@@ -129,21 +131,20 @@ prueba('los links viejos con ancla llevan a la herramienta que corresponde, con 
   for (const a of antes) assert.ok(ANCLAS_VIEJAS[a], a)
 })
 
-prueba('ningún link de Clientes VIP apunta a un ancla que ya no está en la misma herramienta', () => {
-  // Los href="#…" que quedan son de la misma herramienta: el filtro (en el marco, en todas) y el Perfil (en Perfil).
+prueba('ningún href="#…" en Clientes VIP: «atrás» y cerrar «Comparar» no caen en un paso sin el estado de Next', () => {
+  // Revisión del 22/12/2026: el chip del filtro (<a href="#filtro-general">) y «Ver el reparto del grupo» (<a href="#perfil">)
+  // creaban un paso del historial con history.state = null, que el router de Next no atiende: «atrás» cambiaba la URL y
+  // no la pantalla, y la X de «Comparar» (history.back) caía en ese paso y la ventana no se cerraba. Ahora son botones
+  // que llevan a la parte (llevarA).
   const archivos = [
-    ...['Acciones', 'CompararGrupos', 'Explicacion', 'FiltroGeneral', 'Gestion', 'ListaClientes', 'MarcoVip', 'Perfil', 'Piezas']
-      .map((n) => `components/clientes-vip/${n}.tsx`),
+    ...['Acciones', 'CompararGrupos', 'EnlaceVip', 'Explicacion', 'FiltroGeneral', 'Gestion', 'ListaClientes', 'MarcoVip', 'Perfil',
+      'Piezas', 'SinInforme'].map((n) => `components/clientes-vip/${n}.tsx`),
     ...HERRAMIENTAS.map((h) => `app/(dashboard)/clientes-vip/${h === 'resumen' ? '' : `${h}/`}page.tsx`),
   ]
-  const permitidos: Record<string, string[]> = {
-    'components/clientes-vip/MarcoVip.tsx': ['filtro-general'],
-    'app/(dashboard)/clientes-vip/perfil/page.tsx': ['perfil'],
-  }
   for (const a of archivos) {
     const texto = readFileSync(join(process.cwd(), a), 'utf8')
-    const anclas = [...texto.matchAll(/href="#([\w-]+)"/g)].map((m) => m[1])
-    assert.deepEqual(anclas, permitidos[a] ?? [], a)
+    const anclas = [...texto.matchAll(/href=["{`]+#([\w-]+)/g)].map((m) => m[1])
+    assert.deepEqual(anclas, [], a)
     // Tampoco se abre un desplegable del Detalle de otra herramienta.
     assert.ok(!/abrir\("detalle-clientes"/.test(texto), a)
   }
@@ -231,8 +232,11 @@ prueba('lo que cambia solo la búsqueda va por la historia del navegador (router
   // Prueba en la plataforma del 22/12/2026: abriendo /clientes-vip?canal=ecommerce, router.replace con otro filtro dejaba
   // la URL como estaba (y el filtro no cambiaba). window.history.replaceState/pushState sí (Next lo sincroniza).
   const p = readFileSync(join(process.cwd(), 'components/clientes-vip/ProveedorVip.tsx'), 'utf8')
-  assert.ok(!p.includes('router.replace('))
-  assert.ok(p.includes('window.history.replaceState(null, "", busqueda ?') && p.includes('window.history.pushState(null, "", `${pathname}?${conComparar('))
+  // router.replace solo para cambiar de herramienta desde una ventana (el paso de la ventana se reemplaza).
+  assert.equal(p.split('router.replace(').length - 1, 1)
+  assert.ok(p.includes('if (desdeUnaVentana) router.replace(destino'))
+  assert.ok(p.includes('window.history.replaceState(soloLaMarca(window.history.state), "", busqueda ?'))
+  assert.ok(p.includes('window.history.pushState(null, "", `${pathname}?${busquedaAlAbrirComparar('))
 })
 
 prueba('el layout envuelve todo en Suspense (useSearchParams) y la navegación marca la herramienta actual', () => {
@@ -241,10 +245,202 @@ prueba('el layout envuelve todo en Suspense (useSearchParams) y la navegación m
   const marco = readFileSync(join(process.cwd(), 'components/clientes-vip/MarcoVip.tsx'), 'utf8')
   const enlace = readFileSync(join(process.cwd(), 'components/clientes-vip/EnlaceVip.tsx'), 'utf8')
   assert.ok(enlace.includes('aria-current={actual ? "page" : undefined}'))
-  // En el celular, la grilla de 4 (las siete a la vista) y 44 px para tocar; nada de scroll de costado.
-  assert.ok(marco.includes('grid grid-cols-4') && marco.includes('min-h-[44px]') && !marco.includes('overflow-x-auto'))
+  // En el celular, una fila con la herramienta de ahora (abre el menú con todas), «Filtrar» y «Comparar», de 44 px;
+  // nada de scroll de costado.
+  assert.ok(marco.includes('min-h-[44px]') && !marco.includes('overflow-x-auto'))
+  assert.ok(marco.includes('setHojaHerramientas(true)') && marco.includes('<MenuDeHerramientas />'))
   // Sin desenfoque detrás de la barra (Lucía).
   assert.ok(!marco.includes('backdrop-blur'))
+})
+
+prueba('la barra de las herramientas queda fija arriba al bajar: la que se pega es la <nav>', () => {
+  // Prueba del 22/12/2026: el div con «sticky top-0» estaba adentro de una <nav> de su mismo alto, y un sticky no sale de
+  // su contenedor: con scrollTop=900 las pestañas pasaban de top=115 a top=-785 (y el chip del filtro se iba con ellas).
+  const marco = readFileSync(join(process.cwd(), 'components/clientes-vip/MarcoVip.tsx'), 'utf8')
+  const nav = /<nav data-vip-barra[^>]*>/.exec(marco)?.[0] ?? ''
+  assert.ok(/className="sticky /.test(nav), nav)
+  // Ningún otro sticky adentro (no puede pegarse dentro de su propio contenedor).
+  assert.equal((marco.match(/["` ]sticky[ "`]/g) ?? []).length, 1)
+  // Se pega al borde de <main>, no a su relleno (con top-0 quedaba una franja de 19 px por donde se veía lo de abajo):
+  // el top negativo de cada ancho es el relleno de <main> en ese ancho.
+  const layout = readFileSync(join(process.cwd(), 'app/(dashboard)/layout.tsx'), 'utf8')
+  const relleno = /<main className=\{`[^`]*?\b(pt-\d+) (?:\S+ )*?sm:(pt-\d+) (?:\S+ )*?lg:(pt-\d+)/.exec(layout)
+  assert.ok(relleno, 'el relleno de <main>')
+  const [, pt, sm, lg] = relleno!
+  for (const [clase, prefijo] of [[pt, ''], [sm, 'sm:'], [lg, 'lg:']]) assert.ok(nav.includes(` ${prefijo}-top-${clase.slice(3)} `), `${prefijo}-top-${clase.slice(3)}`)
+  // Lleva el grupo del filtro (notebook) y «Filtrar» con el grupo (celular): al bajar, siempre se ve qué grupo se mira.
+  assert.ok(marco.includes('t("clientesVip.filtro.activo", { texto: textoDelFiltroActual })'))
+})
+
+prueba('las partes de Análisis: se salta a cada una desde la barra y desde el menú del celular', () => {
+  assert.deepEqual(PARTES.analisis, ['como-nos-fue', 'que-lo-explica', 'mas-del-mes'])
+  const leerArchivo = (a: string) => readFileSync(join(process.cwd(), a), 'utf8')
+  const dondeEsta = [leerArchivo('components/clientes-vip/Gestion.tsx'), leerArchivo('app/(dashboard)/clientes-vip/analisis/page.tsx')].join('\n')
+  for (const p of PARTES.analisis!) {
+    assert.ok(dondeEsta.includes(`id="${p}"`), p)
+    for (const t of [es, en, pt]) assert.ok(t(`clientesVip.herramientas.partes.${p}`).length > 3, p)
+  }
+})
+
+prueba('al cambiar de herramienta en el celular, la página arranca donde empieza la barra (lo de la herramienta se ve)', () => {
+  // Prueba del 22/12/2026: en 390×664 lo de la herramienta empezaba en y=786 (abajo del título, el mes, los botones, la
+  // grilla y el filtro): tocar una parecía no hacer nada.
+  assert.equal(scrollAlCambiar({ celular: true, ahora: 0, barra: 240 }), 240)
+  assert.equal(scrollAlCambiar({ celular: true, ahora: 3000, barra: 240 }), 240)
+  // En la notebook todo eso entra en la primera pantalla: arriba queda arriba; si se había bajado, a la barra.
+  assert.equal(scrollAlCambiar({ celular: false, ahora: 0, barra: 180 }), 0)
+  assert.equal(scrollAlCambiar({ celular: false, ahora: 2500, barra: 180 }), 180)
+  // Con «atrás», donde estaba.
+  assert.equal(scrollAlCambiar({ celular: true, ahora: 0, barra: 240, volver: 1234 }), 1234)
+})
+
+prueba('«Comparar» se abre con el grupo B de la última vez, se haya cerrado como se haya cerrado', () => {
+  const salon = { ...SIN_FILTRO, canal: 'salon' as const }
+  // Sin B en el link: el recordado.
+  const abierta = busquedaAlAbrirComparar('canal=ecommerce', { ...SIN_FILTRO, tipo: 'frescos' })
+  assert.ok(comparaAbierto(new URLSearchParams(abierta)))
+  assert.deepEqual(leerFiltro(new URLSearchParams(abierta), 'vs_'), { ...SIN_FILTRO, tipo: 'frescos' })
+  assert.deepEqual(leerFiltro(new URLSearchParams(abierta)), { ...SIN_FILTRO, canal: 'ecommerce' })
+  // El link trae su B: manda el del link.
+  const delLink = busquedaAlAbrirComparar('?canal=ecommerce&vs=1&vs_canal=salon', { ...SIN_FILTRO, tipo: 'frescos' })
+  assert.deepEqual(leerFiltro(new URLSearchParams(delLink), 'vs_'), salon)
+  // Sin nada recordado: solo se abre.
+  assert.equal(busquedaAlAbrirComparar('mes=2026-10', null), 'mes=2026-10&comparar=1')
+  // El proveedor ya no vuelve a poner lo de adentro después de cerrar con la X (el informe quedaba distinto según
+  // cómo se cerraba) y «Ecommerce contra Salón» cambia A solo en la comparación (antes cambiaba el filtro del informe).
+  const p = readFileSync(join(process.cwd(), 'components/clientes-vip/ProveedorVip.tsx'), 'utf8')
+  assert.ok(!p.includes('despuesDeVolver'))
+  assert.ok(p.includes('setADeLaComparacion({ ...SIN_FILTRO, canal: "ecommerce" })'))
+  const marco = readFileSync(join(process.cwd(), 'components/clientes-vip/MarcoVip.tsx'), 'utf8')
+  assert.ok(!marco.includes('onCompararCanales={() => v.setFiltro('))
+  assert.ok(marco.includes('a={v.aComparar}'))
+})
+
+prueba('la carga se puede cerrar mientras lee el archivo; solo se traba mientras sube', () => {
+  assert.equal(cargaTrabada('subiendo'), true)
+  for (const p of ['elegir', 'leyendo', 'comprimiendo', 'columnas', 'revisar', 'listo', 'error']) assert.equal(cargaTrabada(p), false, p)
+  const c = readFileSync(join(process.cwd(), 'components/clientes-vip/CargarArchivo.tsx'), 'utf8')
+  assert.ok(c.includes('const ocupado = cargaTrabada(paso.tipo);'))
+  // Mientras lee, «Cancelar» corta el lector.
+  assert.ok(c.includes('lector.current?.terminate(); lector.current = null; setPaso({ tipo: "elegir" })'))
+})
+
+prueba('después de una carga, la etapa 2 espera el mes nuevo (no pide la del mes anterior)', () => {
+  // Con el mes elegido, ese.
+  assert.equal(mesDeLaExplicacion({ mes: '2026-09', tablero: '2026-10', tableroAlDia: true, informe: '2026-10', informeAlDia: true }), '2026-09')
+  // Como siempre: el último del tablero.
+  assert.equal(mesDeLaExplicacion({ mes: null, tablero: '2026-10', tableroAlDia: true, informe: null, informeAlDia: false }), '2026-10')
+  // Recién cargado noviembre: el tablero y el informe de antes dicen octubre. Antes se pedía octubre con la vuelta nueva.
+  assert.equal(mesDeLaExplicacion({ mes: null, tablero: '2026-10', tableroAlDia: false, informe: '2026-10', informeAlDia: false }), null)
+  // Llega el informe nuevo antes que el tablero: su mes.
+  assert.equal(mesDeLaExplicacion({ mes: null, tablero: '2026-10', tableroAlDia: false, informe: '2026-11', informeAlDia: true }), '2026-11')
+  assert.equal(mesDeLaExplicacion({ mes: null, tablero: '2026-11', tableroAlDia: true, informe: '2026-10', informeAlDia: false }), '2026-11')
+})
+
+prueba('mientras el perfil del mes se arma (409), no dice «no se pudo armar» y se vuelve a pedir solo', () => {
+  assert.equal(faltaElInforme({ error: false, delFiltro: false, status: null }), 'armando')
+  assert.equal(faltaElInforme({ error: true, delFiltro: true, status: 409 }), 'esperaElFiltro')
+  assert.equal(faltaElInforme({ error: true, delFiltro: true, status: 400 }), 'noSePuedeConElFiltro')
+  assert.equal(faltaElInforme({ error: true, delFiltro: false, status: 500 }), 'fallo')
+  for (const t of [es, en, pt]) {
+    for (const k of ['armando', 'esperaElFiltro', 'noSePuedeConElFiltro', 'fallo']) assert.ok(t(`clientesVip.herramientas.faltaElInforme.${k}`).length > 10)
+    assert.ok(t('clientesVip.herramientas.reintentaSolo').includes('20'))
+  }
+  // El 409 del informe con filtro y el del perfil se vuelven a pedir; un 400 o un error de otra cosa, no.
+  assert.equal(hayQueVolverAPedir({ status: 409, delFiltro: true }, false), true)
+  assert.equal(hayQueVolverAPedir({ status: 400, delFiltro: true }, false), false)
+  assert.equal(hayQueVolverAPedir({ status: 500, delFiltro: false }, false), false)
+  assert.equal(hayQueVolverAPedir(null, true), true)
+  assert.equal(hayQueVolverAPedir(null, false), false)
+  assert.equal(ESPERA_DEL_PERFIL_MS, 20_000)
+  // El texto ya no está fijo en las páginas: lo dice SinInforme (con el caso de ahora).
+  for (const h of ['analisis', 'perfil', 'clientes', 'datos']) {
+    const texto = readFileSync(join(process.cwd(), `app/(dashboard)/clientes-vip/${h}/page.tsx`), 'utf8')
+    assert.ok(!texto.includes('que no se pudo armar') && !texto.includes('Armando el informe del mes'), h)
+  }
+})
+
+prueba('el aviso de la etapa 2 va en todas las herramientas que la usan (no solo en Análisis)', () => {
+  const marco = readFileSync(join(process.cwd(), 'components/clientes-vip/MarcoVip.tsx'), 'utf8')
+  assert.ok(marco.includes('USAN_LA_EXPLICACION.has(herramienta) && herramienta !== "datos"'))
+  assert.ok(marco.includes('<AvisoDeLaExplicacion v={v.exp} puedeRearmar={carga} />'))
+  // Una sola vez: Análisis ya no lo pone.
+  assert.ok(!readFileSync(join(process.cwd(), 'app/(dashboard)/clientes-vip/analisis/page.tsx'), 'utf8').includes('<AvisoDeLaExplicacion'))
+  // En Datos, el error de la etapa 2 está adentro del panel.
+  const exp = readFileSync(join(process.cwd(), 'components/clientes-vip/Explicacion.tsx'), 'utf8')
+  assert.ok(/export function CalidadEtapa2[\s\S]*\{v\.error && \(/.test(exp))
+  // Irse de la herramienta antes de que conteste no tira la respuesta (antes se pedía dos veces al ir y volver).
+  assert.ok(!exp.includes('if (!contesto && hecho.current === este) hecho.current = null;'))
+  assert.ok(exp.includes('const vigente = () => hecho.current === este;'))
+})
+
+prueba('los textos nuevos de las herramientas están en es, en y pt (nada fijo en español en las páginas nuevas)', () => {
+  const claves = [
+    'encabezado.informe', 'encabezado.informeConHasta', 'encabezado.sinDatos', 'encabezado.mes', 'encabezado.elegirMes',
+    'encabezado.ultimoMes', 'encabezado.cargar', 'encabezado.volverAlUltimo', 'encabezado.reintentar', 'sinPermiso',
+    'sinPermisoAyuda', 'vacio.titulo', 'vacio.cargar', 'vacio.esperar', 'cargarTitulo', 'datos.calidad',
+    'datos.cargasFrase', 'datos.ningunaCarga', 'datos.definiciones', 'datos.definicionesFrase', 'perfil.masDelPerfil',
+    'clientes.expuestos', 'clientes.expuestosFrase', 'clientes.expuestosNota', 'clientes.abrirFicha', 'abrirMenu', 'irAlFiltro',
+  ]
+  for (const k of claves) {
+    const textos = [es, en, pt].map((t) => t(`clientesVip.herramientas.${k}`))
+    assert.equal(new Set(textos).size, 3, k)
+  }
+  const fijos: Record<string, string[]> = {
+    'components/clientes-vip/MarcoVip.tsx': ['> Cargar archivo', 'Volver al último', 'para la gerencia', '>Mes<', 'No tenés permiso', 'Todavía no hay datos'],
+    'app/(dashboard)/clientes-vip/datos/page.tsx': ['"Cargas"', 'quién y cuándo', 'cada cosa y cada regla', 'ningún archivo'],
+    'app/(dashboard)/clientes-vip/perfil/page.tsx': ['Microsegmentos y tendencia', 'El estado de hoy de cada cliente'],
+    'app/(dashboard)/clientes-vip/clientes/page.tsx': ['primeros; la lista completa', 'Clientes con más venta expuesta'],
+  }
+  for (const [a, textos] of Object.entries(fijos)) {
+    const texto = readFileSync(join(process.cwd(), a), 'utf8')
+    for (const x of textos) assert.ok(!texto.includes(x), `${a}: ${x}`)
+  }
+})
+
+prueba('Perfil no repite: «Comparar» y el «Acá va» de edad y sexo una vez, y lo de más abajo cerrado', () => {
+  const perfil = readFileSync(join(process.cwd(), 'app/(dashboard)/clientes-vip/perfil/page.tsx'), 'utf8')
+  // «Comparar con otro grupo» está en la fila del filtro, justo arriba; el «Acá va» de edad y sexo, en la tarjeta del Perfil.
+  assert.ok(!perfil.includes('onComparar') && !perfil.includes('<AcaVa'))
+  // Los microsegmentos, la sucursal principal y los tipos, en un desplegable (como en la página de antes).
+  assert.ok(/<Desplegable id="microsegmentos"[\s\S]*<SucursalPrincipal[\s\S]*<\/Desplegable>/.test(perfil))
+})
+
+prueba('la lista abre la ficha desde un botón (teclado) y la hoja del filtro no repite su título', () => {
+  const lista = readFileSync(join(process.cwd(), 'components/clientes-vip/ListaClientes.tsx'), 'utf8')
+  assert.equal(lista.split('<NumeroDeCliente id={c.id_cliente} onAbrir={onAbrir} />').length - 1, 2)
+  assert.ok(lista.includes('querySelector<HTMLButtonElement>("button[data-ficha]")?.focus({ preventScroll: true })'))
+  const marco = readFileSync(join(process.cwd(), 'components/clientes-vip/MarcoVip.tsx'), 'utf8')
+  assert.ok(marco.includes('<FiltroGeneral id="filtro-general-hoja" sinCaja sinTitulo'))
+  // Registrar: los botones al pie de la ventana, de 44 px en el celular.
+  const reg = readFileSync(join(process.cwd(), 'components/clientes-vip/RegistrarAccion.tsx'), 'utf8')
+  assert.ok(reg.includes('pie={pie}') && reg.includes('const BOTON = "min-h-[44px]'))
+  // Comparar: sin cajas adentro de la ventana y «vs nov 25» sin cortes.
+  const comp = readFileSync(join(process.cwd(), 'components/clientes-vip/CompararGrupos.tsx'), 'utf8')
+  assert.ok(!comp.includes('${CAJA}') && comp.includes('<FiltroGeneral id="filtro-grupo-b" sinCaja'))
+  assert.ok(comp.includes('.replace(/ /g, "\\u00a0")'))
+})
+
+prueba('cerrar la hoja del filtro después de cambiarlo no pide el informe con el filtro de antes', () => {
+  // Prueba en la plataforma (22/12/2026): al volver el paso de la hoja, Next dibuja un instante la dirección de antes y
+  // salían 8 pedidos de más (el informe, el perfil y la etapa 2 con el filtro viejo). Cada pedido sale un instante
+  // después y, si en el mismo paso cambia otra vez, el del medio se corta.
+  const leerArchivo = (a: string) => readFileSync(join(process.cwd(), a), 'utf8')
+  const p = leerArchivo('components/clientes-vip/ProveedorVip.tsx')
+  assert.ok(p.includes('const pedir = setTimeout(() => clientesVipApi.gestion('))
+  assert.ok(p.includes('const pedir = setTimeout(() => clientesVipApi.perfil('))
+  assert.equal(p.split('return () => { vigente = false; clearTimeout(pedir); };').length - 1, 2)
+  // Y lo que ya llegó para ese mismo pedido (el filtro nuevo, pedido antes de cerrar la hoja) no se vuelve a pedir.
+  assert.ok(p.includes('if (yaLlego.current.ok?.clave === pedido && yaLlego.current.fallo?.clave !== pedido) return;'))
+  assert.ok(p.includes('if (llego?.pedido === pedido && !llego.error) return;'))
+  const exp = leerArchivo('components/clientes-vip/Explicacion.tsx')
+  assert.ok(exp.includes('const pedir = setTimeout(() => {') && exp.includes('clearTimeout(pedir);'))
+  assert.ok(exp.includes('if (hecho.current === este) hecho.current = anterior;'))
+  const lista = leerArchivo('components/clientes-vip/ListaClientes.tsx')
+  assert.ok(lista.includes('const pedir = setTimeout(() => clientesVipApi.clientes(') && lista.includes('clearTimeout(pedir)'))
+  // Y la dirección de la hoja (con el filtro nuevo) se guarda mientras su paso está arriba: cuando llega el «atrás»,
+  // Next ya dibujó la de antes.
+  assert.ok(p.includes('if (ventanasDelHistorial(window.history.state).length) urlDeLaVentana.current = x.url;'))
 })
 
 console.log(`herramientas: ${pasaron} pruebas OK`)

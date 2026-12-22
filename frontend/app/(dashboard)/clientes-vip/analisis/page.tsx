@@ -1,16 +1,16 @@
 "use client";
-// Clientes VIP · Análisis (22/12/2026): para leer el mes. Arriba, el aviso de la etapa 2; después «¿Cómo nos fue?» y
+// Clientes VIP · Análisis (22/12/2026): para leer el mes. «¿Cómo nos fue?» y
 // «¿Qué lo explica?» (con los bloques de la etapa 2 y su «Contra el año / el mes anterior»), y al final «Más del mes»,
 // cerrado, con lo que antes estaba en el Detalle: todas las sucursales, dónde compran (el periodo de un mes viejo se
 // pide recién al abrirlo), los indicadores del mes y el informe completo de Valentina con su memoria. Los desplegables
-// abiertos quedan al ir a otra herramienta y volver.
+// abiertos quedan al ir a otra herramienta y volver. El aviso de la etapa 2 lo pone el marco (en todas las herramientas
+// que la usan) y la barra fija lleva a cada una de las tres partes (PARTES, en lib/clientes-vip/herramientas.ts).
 import { Loader2 } from "lucide-react";
 import { useVip, useAncla } from "@/components/clientes-vip/ProveedorVip";
 import { CAJA, Dimensiones, Indicadores, InformeDelMes, MemoriaDeValentina } from "@/components/clientes-vip/Piezas";
 import { ComoNosFue, Desplegable, NoSeFiltra, QueLoExplica, Seccion, TodasLasSucursales } from "@/components/clientes-vip/Gestion";
-import {
-  AvisoDeLaExplicacion, BloquesQueLoExplica, SubcategoriasDeDonde, TiposPorLoQueCompran,
-} from "@/components/clientes-vip/Explicacion";
+import { BloquesQueLoExplica, SubcategoriasDeDonde, TiposPorLoQueCompran } from "@/components/clientes-vip/Explicacion";
+import SinInforme from "@/components/clientes-vip/SinInforme";
 import { indicadoresDeLaSerie } from "@/lib/clientes-vip/filtro";
 import { mesLargo, mesesHasta, numero } from "@/lib/clientes-vip/tipos";
 
@@ -19,18 +19,13 @@ const DONDE_NO_SE_FILTRA = "No se puede filtrar: «Dónde compran» sale de los 
 const INFORME_NO_SE_FILTRA = "El informe de Valentina es de todos los VIP: no cambia con el filtro.";
 
 export default function AnalisisVip() {
-  const { t, g, viendo, exp, tablero, carga, hay, mes, abiertos, cambiarAbierto, abrir, informe, prediccion, gDelFiltro,
+  const { t, g, viendo, exp, tablero, hay, mes, abiertos, cambiarAbierto, abrir, informe, prediccion, gDelFiltro,
           delMes, errorGestion } = useVip();
   useAncla(!!g || !!tablero);
-  const sinInforme = (
-    <p className="text-sm text-slate-500 dark:text-slate-400">
-      {errorGestion ? "Sale del informe del mes, que no se pudo armar." : "Armando el informe del mes…"}
-    </p>
-  );
+  const sinInforme = <SinInforme />;
 
   return (
     <div className="space-y-10">
-      {g && viendo && <AvisoDeLaExplicacion v={exp} puedeRearmar={carga} />}
       {!g && !errorGestion && <div className="py-16 flex justify-center"><Loader2 className="animate-spin text-slate-400" size={22} /></div>}
       {g && (
         <div className={`space-y-10 transition-opacity ${viendo && !exp.viejo ? "" : "opacity-60"}`} aria-busy={!viendo || exp.viejo}>
