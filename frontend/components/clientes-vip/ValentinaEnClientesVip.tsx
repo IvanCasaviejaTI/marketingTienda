@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Send, X } from "lucide-react";
 import RetratoPixel from "@/components/escuadron/RetratoPixel";
 import { clientesVipApi, type AiTaskUsage, type FiltroDeValentina } from "@/lib/api";
-import { LUGAR_DEL_AYUDANTE, historialDelAyudante } from "@/lib/chat/conversacion";
+import { CAPA_DEL_AYUDANTE, LUGAR_DEL_AYUDANTE, historialDelAyudante } from "@/lib/chat/conversacion";
 
 // ── Valentina en Clientes VIP (Ivan, 15/12/2026: «debería manejar Valentina lo
 // que es el informe VIP, acá no sé por qué está Don Tino»). La economista del
@@ -60,7 +60,7 @@ export default function ValentinaEnClientesVip({ onFiltro }: { onFiltro: (f: Fil
   }
 
   return (
-    <div className={`fixed z-[60] flex flex-col items-end gap-3 ${LUGAR_DEL_AYUDANTE}`}>
+    <div className={`fixed ${CAPA_DEL_AYUDANTE} flex flex-col items-end gap-3 ${LUGAR_DEL_AYUDANTE}`}>
       {abierta && (
         <div role="dialog" aria-label={t("valentinaVip.titulo", "Valentina")}
           className="flex max-h-[min(70vh,calc(100dvh-17rem))] w-80 max-w-[calc(100vw-2rem)] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl animate-fade-in dark:border-slate-700 dark:bg-slate-900">

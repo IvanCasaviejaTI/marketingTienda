@@ -2383,7 +2383,8 @@
         "faltan": "Falta carregar {{meses}}",
         "lista": "Pronta para medir: é medida sozinha em alguns minutos",
         "medida": "Medida",
-        "anulada": "Anulada"
+        "anulada": "Anulada",
+        "aMedias": "Falta {{meses}} inteiro"
       },
       "cuantos": "{{r}} receberam · {{c}} de controle",
       "fechas": "De {{desde}} a {{hasta}}",
@@ -2429,16 +2430,19 @@
         "principal": "A principal é a venda; as outras ajudam a entender."
       },
       "aviso": {
-        "chico": "Grupo pequeno: só se vê um efeito grande (de ±{{pct}}% do que compram ou mais).",
+        "chico": "Grupo pequeno: com {{c}} no controle só se vê um efeito grande (aqui, de ±{{pct}}% do que compram ou mais).",
         "sin_antes": "Não há meses anteriores carregados: compara-se sem descontar o que cada um comprava antes.",
         "antes_en_parte": "Faltam meses anteriores: o que cada um comprava antes é descontado com os que há.",
         "dispar": "Os grupos não começaram iguais: antes da ação já compravam diferente. Pode acontecer por acaso; o ajuste corrige em parte.",
         "recargado": "Um mês da medição foi carregado de novo e foi medido outra vez (a medida anterior era de {{fecha}}).",
-        "superpuesta": "Houve outra ação para o mesmo grupo em datas que se sobrepõem: o resultado é o das duas juntas.",
-        "riesgoFalta": "O risco é somado quando se montar o perfil de {{mes}}."
+        "superpuesta": "Houve outra ação ao mesmo grupo, com o mesmo sorteio e algum mês da medição em comum: o resultado é o das duas juntas.",
+        "riesgoFalta": "O risco é somado quando se montar o perfil de {{mes}}.",
+        "chicoSinPct": "Grupo pequeno: com {{c}} no controle só se vê um efeito grande.",
+        "desparejos": "Os lados ficaram desiguais ({{r}} receberam e {{c}} no controle; um sorteio dá quase metade e metade): o resultado pode arrastar o efeito de uma ação anterior ao mesmo grupo.",
+        "riesgoSinDetalle": "{{mes}} foi carregado sem o detalhe de produtos: o risco entra quando o arquivo desse mês for carregado de novo com o detalhe."
       },
       "medidaEl": "Medida em {{fecha}}, com {{meses}}.",
-      "regla": "Estimativa. Compara-se os que receberam contra o seu grupo de controle (o mesmo sorteio fixo da lista), todos mesmo que não tenha chegado a algum, descontando o que cada um comprava antes. Faixa de 95%: se cruza o zero, não se pode dizer que a ação mudou algo. A principal é a venda; as outras ajudam a entender.",
+      "regla": "Estimativa. Compara-se os que receberam contra o seu grupo de controle (o sorteio da sua lista: um novo para cada ação ao mesmo grupo), todos mesmo que não tenha chegado a algum, descontando o que cada um comprava antes. Faixa de 95%: se cruza o zero, não se pode dizer que a ação mudou algo. A principal é a venda; as outras ajudam a entender.",
       "reglaMeses": "Os dados são por mês: o mês de início conta inteiro e mede-se até o mês seguinte ao fim, quando terminou e está carregado. As compras fora do comum são limitadas no percentil 99.",
       "enGrupos": "O resultado de cada ação contra o seu grupo de controle está em «Ações»: registre-a com «Registrar ação» e ela é medida sozinha quando se carrega o mês seguinte ao fim.",
       "verAcciones": "Ver as ações",
@@ -2460,7 +2464,7 @@
         "minimo": "Com estes grupos vai dar para ver um efeito de ±{{minimo}} por cliente por mês (±{{pct}}% do que compram) ou mais.",
         "chico": "Com {{c}} de controle só vai dar para ver um efeito de ±{{pct}}% ou mais; para ver um de 5% seriam precisos uns {{n}} por grupo.",
         "chicoSinN": "Com {{c}} de controle só vai dar para ver um efeito de ±{{pct}}% ou mais.",
-        "muyChico": "Com {{c}} de controle e {{r}} que recebem não vai dar para medir: precisa de pelo menos 30 de cada lado.",
+        "muyChico": "Com {{c}} no controle e {{r}} que recebem não dá para medir, então não se registra: são necessários pelo menos 30 de cada lado.",
         "cambio": "A lista mudou desde que você a baixou em {{fecha}} (tinha {{n}} clientes): a que fica salva é a de agora. Depois de registrar, baixe a lista da ação.",
         "aviso": "Ao registrar, a lista fica salva com o seu grupo de controle. No Salesforce, envie a ação só para os que têm 0 em «control».",
         "guardar": "Registrar",
@@ -2476,17 +2480,31 @@
           "canal": "Escolha o canal.",
           "fechas": "A data de fim não pode ser antes da de início.",
           "largo": "Uma ação dura até 92 dias: para mais, registre-a em partes."
-        }
+        },
+        "posteriorAnalisis": "A lista deste grupo sai da última análise da Valentina, de {{mes}}: é de quando a ação já tinha começado, então quem a recebeu já pode ter mudado e não serve para medi-la. Uma ação a este grupo se registra antes de a Valentina publicar a análise do mês em que começa.",
+        "posteriorDatos": "A lista sai de dados de {{mes}}, de quando a ação já tinha começado: não serve para medi-la.",
+        "otroMes": "A ação começa em {{inicio}}: a lista é montada com {{mes}}, o mês anterior, para medi-la com os dados de quando começou.",
+        "desparejos": "Os lados ficam desiguais ({{r}} que recebem e {{c}} no controle): um sorteio dá quase metade e metade.",
+        "unaAccion": "“{{nombre}}”, de {{desde}} a {{hasta}}",
+        "otras": "Já há outra ação a este grupo medida com os mesmos meses: {{nombres}}. Se for a mesma, não a registre de novo.",
+        "sorteoNuevo": "Este grupo já teve outra ação ({{nombres}}): esta leva um sorteio novo do grupo de controle, assim os dois lados começam iguais e não arrasta o efeito da anterior. «Baixar lista» do grupo já traz este sorteio.",
+        "cambioSorteo": "Desde que você baixou a lista em {{fecha}} foi registrada outra ação a este grupo e mudou o sorteio do controle: baixe a lista de novo (ou a da ação, depois de registrá-la) antes de enviá-la.",
+        "cambioAccion": "A lista mudou desde que você baixou a de «{{accion}}» em {{fecha}} (tinha {{n}} clientes): a que fica salva é a de agora. Para corrigir essa ação, use «Corrigir» em «Ações»: ela a registra de novo com a mesma lista.",
+        "minimoConN": "Com estes grupos vai se ver um efeito de ±{{minimo}} por cliente por mês (±{{pct}}% do que compram) ou mais; para ver um de 5% seriam necessários uns {{n}} por grupo."
       },
       "escenario": {
         "titulo": "Com ação",
         "texto": "Se cada grupo de hoje receber uma ação como as que já foram medidas (o grupo inteiro, sem controle), somaria até {{total}} no mês (entre {{desde}} e {{hasta}}), com {{n}} ações medidas.",
         "textoUna": "Se cada grupo de hoje receber uma ação como a que já foi medida (o grupo inteiro, sem controle), somaria até {{total}} no mês (entre {{desde}} e {{hasta}}), com 1 ação medida.",
-        "techo": "É um teto: um cliente pode estar em mais de um grupo.",
+        "techo": "É um teto: um cliente pode estar em mais de um grupo. Só somam os tipos de ação que renderam.",
         "sinMedidas": "Ainda não há ações medidas: o cenário com ação aparece quando a primeira for medida (é medida sozinha ao carregar o mês seguinte ao fim).",
         "sinTipo": "Há {{n}} ações medidas, mas para outros tipos de grupo: o cenário aparece quando uma para estes grupos for medida.",
         "sinTipoUna": "Há 1 ação medida, mas para outro tipo de grupo: o cenário aparece quando uma para estes grupos for medida.",
-        "porTipo": "{{tipo}}: {{efecto}} por cliente por mês × {{clientes}} clientes"
+        "porTipo": "{{tipo}}: {{efecto}} por cliente por mês × {{clientes}} clientes",
+        "sinEfecto": "As ações medidas nestes grupos não mostraram um efeito que se possa afirmar (o intervalo cruza o zero): o cenário não soma nada.",
+        "muyChicas": "As ações medidas nestes grupos eram pequenas demais para medir (menos de 30 de um lado): o cenário aparece quando se medir uma maior.",
+        "sinSegmento": "Ainda não há uma ação medida neste segmento: o que rendeu em outro não diz nada deste.",
+        "fuera": "Não somam, porque o intervalo cruza o zero: {{tipos}}."
       },
       "tipo": {
         "riesgo": "Alto risco",
@@ -2500,8 +2518,17 @@
         "ninguna": "Não esteve em nenhuma ação registrada.",
         "recibio": "Recebeu",
         "control": "Controle (não recebeu)"
-      }
-    }
+      },
+      "segmento": "Segmento",
+      "espera": {
+        "antes": "{{mes}} foi carregado em {{dia}}, antes de o mês terminar (o arquivo traz só uma parte): mede-se quando for carregado inteiro.",
+        "cargando": "O carregamento de {{mes}} não terminou (foi interrompido ou ainda está subindo): mede-se quando terminar."
+      },
+      "corregirMedidaTitulo": "Corrigir a ação medida",
+      "corregirMedidaAyuda": "Já está medida: ao salvar, é anulada e registrada de novo com a correção e a mesma lista (os mesmos clientes e o mesmo controle, os que foram carregados no Salesforce), e é medida outra vez.",
+      "rendimientoJuntas": "{{n}} foram medidas junto com outra (o mesmo sorteio e os mesmos meses): contam uma vez."
+    },
+    "estimacion": "Estimativa"
   },
   "escuadron": {
     "titulo": "O escritório do Esquadrão",

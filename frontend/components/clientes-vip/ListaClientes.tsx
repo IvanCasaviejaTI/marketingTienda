@@ -18,6 +18,7 @@ import { useTranslation } from "react-i18next";
 import { Loader2, Search, X } from "lucide-react";
 import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { clientesVipApi } from "@/lib/api";
+import { CAPA_DE_UNA_VENTANA } from "@/lib/chat/conversacion";
 import { extractErrorDetail } from "@/lib/errors";
 import type { ClienteVip, LoQueVeValentina, MesDeCliente, PerfilDelCliente } from "@/lib/clientes-vip/tipos";
 import { QUE_MIDE_EL_ESTADO, QUE_MIDE_LA_PROBABILIDAD, lecturaDelRiesgo } from "@/lib/clientes-vip/gestion";
@@ -270,7 +271,8 @@ export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
     : [];
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/30" onClick={onCerrar}>
+    // Arriba del botón de Valentina (en el celular tapaba el final de la ficha).
+    <div className={`fixed inset-0 ${CAPA_DE_UNA_VENTANA} flex items-center justify-center p-4 bg-slate-900/30`} onClick={onCerrar}>
       <div role="dialog" aria-modal="true" aria-label={`Cliente ${id}`} onClick={(e) => e.stopPropagation()}
            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6">
         <div className="flex items-start justify-between gap-3">
