@@ -174,8 +174,10 @@ def pico_mb() -> float | None:
 
 
 def responder(resultado: dict) -> None:
-    """La última línea de la salida: cómo le fue, con su pico de memoria."""
-    sys.stdout.write("\n" + json.dumps({**resultado, "pico_mb": pico_mb()}, ensure_ascii=False) + "\n")
+    """La última línea de la salida: cómo le fue, con su pico de memoria. En ASCII («ó» va como \\u00f3): así se
+    lee igual con cualquier codificación de la salida (en Windows, sin PYTHONIOENCODING, es cp1252 y `correr`
+    la lee como UTF-8)."""
+    sys.stdout.write("\n" + json.dumps({**resultado, "pico_mb": pico_mb()}) + "\n")
     sys.stdout.flush()
 
 

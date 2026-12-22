@@ -13,9 +13,10 @@ import { ChevronDown, ChevronRight, Loader2, RefreshCw, TriangleAlert } from "lu
 import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import {
-  avisoDelMes, calculadoEl, cascadaPorCategoria, cascadaPorSubcategoria, categoriaPorNombre, contraPorDefecto, disponible,
-  esInforme, filas, fraseDeLaExplicacion, fraseDeLosEfectos, hayQueEsperar, motivo, nombreDeCategoria, nombreDeSubcategoria,
-  textoPorDia, type Articulos, type BarraDeCascada, type Comparacion, type Contra, type DondeProductos, type EstadoDeLaExplicacion,
+  avisoDelMes, calculadoEl, cascadaPorCategoria, cascadaPorSubcategoria, categoriaPorNombre, contraElegida, contraEnPalabras,
+  disponible, errorDeLaExplicacion, esInforme, filas, fraseDeLaExplicacion, fraseDeLosEfectos, hayQueEsperar, motivo,
+  noVinoEnPalabras, nombreDeCategoria, nombreDeSubcategoria, pieDeLosArticulos, resumenDeLaAlerta, textoDeLaParte, textoPorDia,
+  type Articulos, type BarraDeCascada, type Comparacion, type Contra, type DondeProductos, type EstadoDeLaExplicacion,
   type Explicacion, type ExplicacionEnCamino,
 } from "@/lib/clientes-vip/explicacion";
 import { plataConSigno, porcentaje, puntos } from "@/lib/clientes-vip/gestion";
@@ -41,14 +42,20 @@ export type VistaDeLaExplicacion = {
   error: string | null
   cargando: boolean
   recargar: () => void
+  /** Contra qué se compara en TODOS los bloques de la etapa 2 (el selector de «¿Qué lo explica?»). */
+  contra: Contra
+  elegirContra: (c: Contra) => void
 }
 
-/** La etapa 2 del mes `mes`. Si todavía se arma, mira el estado cada 20 segundos y la vuelve a pedir cuando está. */
+/** La etapa 2 del mes `mes`. Si todavía se arma, mira el estado cada 20 segundos y la vuelve a pedir cuando está. Si
+ *  no se pudo traer por algo que pasa solo (la API de antes durante un despliegue, una caída), vuelve a probar. */
 export function useExplicacion(mes: string | null, version: number): VistaDeLaExplicacion {
   const [x, setX] = useState<{ mes: string; dato: Explicacion | ExplicacionEnCamino } | null>(null);
   const [estado, setEstado] = useState<EstadoDeLaExplicacion | null>(null);
-  const [error, setError] = useState<{ mes: string; texto: string } | null>(null);
+  const [error, setError] = useState<{ mes: string; texto: string; reintentar: boolean } | null>(null);
   const [vuelta, setVuelta] = useState(0);
+  // La comparación elegida vale para el mes en que se eligió.
+  const [elegida, setElegida] = useState<{ mes: string; contra: Contra } | null>(null);
   const recargar = useCallback(() => setVuelta((v) => v + 1), []);
 
   useEffect(() => {
@@ -56,10 +63,18 @@ export function useExplicacion(mes: string | null, version: number): VistaDeLaEx
     let vigente = true;
     clientesVipApi.explicacion(mes)
       .then(({ data }) => { if (vigente) { setX({ mes, dato: data }); setError(null); } })
-      .catch((e) => { if (vigente) setError({ mes, texto: extractErrorDetail(e, "No se pudieron traer los productos y las subcategorías.") }); });
+      .catch((e) => { if (vigente) setError({ mes, ...errorDeLaExplicacion(e) }); });
     clientesVipApi.explicacionEstado().then(({ data }) => { if (vigente) setEstado(data); }).catch(() => undefined);
     return () => { vigente = false; };
   }, [mes, version, vuelta]);
+
+  // Lo que pasa solo (la API de antes contesta «Not Found», la tabla todavía sin migrar, una caída): se vuelve a probar.
+  const reintentar = !!error && error.mes === mes && error.reintentar;
+  useEffect(() => {
+    if (!mes || !reintentar) return;
+    const t = setTimeout(() => setVuelta((v) => v + 1), ESPERA_MS);
+    return () => clearTimeout(t);
+  }, [mes, reintentar, vuelta]);
 
   const dato = x && x.mes === mes ? x.dato : null;
   const esperar = hayQueEsperar(dato, estado);
@@ -78,9 +93,12 @@ export function useExplicacion(mes: string | null, version: number): VistaDeLaEx
     return () => clearTimeout(t);
   }, [mes, esperar, estado, dato]);
 
+  const informe = esInforme(dato) ? dato : null;
+  const elegirContra = useCallback((c: Contra) => { if (mes) setElegida({ mes, contra: c }); }, [mes]);
   return {
-    mes, informe: esInforme(dato) ? dato : null, enCamino: dato && !esInforme(dato) ? dato : null, estado,
+    mes, informe, enCamino: dato && !esInforme(dato) ? dato : null, estado,
     error: error && error.mes === mes ? error.texto : null, cargando: !!mes && !dato && !error, recargar,
+    contra: informe ? contraElegida(informe, elegida) : "anio_anterior", elegirContra,
   };
 }
 
@@ -110,12 +128,13 @@ function SinDatos({ children }: { children: ReactNode }) {
   return <p className="text-sm text-slate-500 dark:text-slate-400">{children}</p>;
 }
 
-/** El aviso de arriba: se está armando, se está recalculando o falló. */
-export function AvisoDeLaExplicacion({ v }: { v: VistaDeLaExplicacion }) {
+/** El aviso de arriba: se está armando, espera a que baje la memoria, se está recalculando o falló. «Rearmar» se
+ *  ofrece solo a quien lo puede apretar (`puedeRearmar`: el permiso de carga). */
+export function AvisoDeLaExplicacion({ v, puedeRearmar = false }: { v: VistaDeLaExplicacion; puedeRearmar?: boolean }) {
   if (!v.mes) return null;
-  const texto = v.error ? `${v.error} Lo de la etapa 1 de arriba ya está.` : avisoDelMes(v.mes, v.informe ?? v.enCamino, v.estado);
+  const texto = v.error ? `${v.error} Lo de la etapa 1 de arriba ya está.` : avisoDelMes(v.mes, v.informe ?? v.enCamino, v.estado, puedeRearmar);
   if (!texto) return null;
-  const armando = v.enCamino && ["armandose", "esperando_turno", "pendiente"].includes(v.enCamino.estado);
+  const armando = v.enCamino && ["armandose", "esperando_turno", "pendiente", "esperando_memoria"].includes(v.enCamino.estado);
   return (
     <div role="status" className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50/70 px-4 py-2.5 text-sm text-slate-700 dark:border-amber-700/60 dark:bg-amber-900/20 dark:text-slate-200">
       {armando ? <Loader2 size={16} className="mt-0.5 shrink-0 animate-spin text-amber-600" aria-hidden /> : <TriangleAlert size={16} className="mt-0.5 shrink-0 text-amber-600" aria-hidden />}
@@ -182,8 +201,10 @@ function Serie({ valores, etiqueta }: { valores: (number | null)[]; etiqueta: st
 // La cascada
 // ---------------------------------------------------------------------------
 
-function Cascada({ barras, etiqueta, onBajar }: {
+function Cascada({ barras, etiqueta, onBajar, variacion }: {
   barras: BarraDeCascada[]; etiqueta: string; onBajar?: (b: BarraDeCascada) => void
+  /** La variación total (para decir «35,0% de la caída»). */
+  variacion: number
 }) {
   const valores = barras.flatMap((b) => (b.tipo === "inicio" || b.tipo === "fin" ? [b.valor] : [b.desde, b.hasta]));
   let lo = Math.min(...valores), hi = Math.max(...valores);
@@ -199,6 +220,7 @@ function Cascada({ barras, etiqueta, onBajar }: {
         const color = punta ? PUNTA : b.tipo === "aporte" ? (b.valor < 0 ? RESTA : SUMA) : MEDIO;
         const baja = onBajar && b.indice !== undefined && b.tipo === "aporte";
         const texto = punta ? plata(b.valor) : plataConSigno(b.valor);
+        const parte = textoDeLaParte(b.parte, variacion);
         const contenido = (
           <>
             <span className={`flex min-w-0 items-center gap-1 leading-snug ${punta ? "font-medium text-slate-900 dark:text-slate-100" : "text-slate-700 dark:text-slate-200"}`}>
@@ -212,11 +234,12 @@ function Cascada({ barras, etiqueta, onBajar }: {
             <span className="whitespace-nowrap text-right tabular-nums text-slate-700 dark:text-slate-200">
               {texto}
               {b.puntos !== undefined && b.puntos !== null && <span className={`block text-[11px] ${NOTA}`}>{puntos(b.puntos, 2)}</span>}
+              {parte && <span className={`block text-[11px] ${NOTA}`}>{parte}</span>}
             </span>
           </>
         );
         const clases = "grid w-full grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_auto] items-center gap-3 rounded-md text-left text-sm sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_auto]";
-        const ayuda = `${b.nombre}: ${texto}${b.puntos !== undefined && b.puntos !== null ? ` (${puntos(b.puntos, 2)})` : ""}`;
+        const ayuda = `${b.nombre}: ${texto}${b.puntos !== undefined && b.puntos !== null ? ` (${puntos(b.puntos, 2)}${parte ? `; ${parte}` : ""})` : ""}`;
         return baja ? (
           <button key={b.clave} type="button" role="listitem" onClick={() => onBajar!(b)} title={`${ayuda}. Tocá para ver de qué está hecho.`}
                   aria-label={`${ayuda}. Ver de qué está hecho`}
@@ -293,12 +316,9 @@ function ArticulosAPedido({ inf, comp, contra, ruta }: { inf: Explicacion; comp:
           {a.suman.length ? <BarrasDeVariacion etiqueta="Artículos que más sumaron" grupos={[{ filas: a.suman.map(barra) }]} /> : <SinDatos>Ninguno sumó.</SinDatos>}</div>
       </div>
       <p className={`text-xs ${NOTA}`}>
-        El resto ({numero(a.resto.articulos)} artículos): {plataConSigno(a.resto.aporte)}. Entre todos: {plataConSigno(a.total.aporte)}
-        {sub ? `, lo mismo que suma ${sub[2]} arriba` : ""}.
+        {pieDeLosArticulos({ articulos: a.resto.articulos, resto: a.resto.aporte, total: a.total.aporte, subcategoria: sub?.[2] ?? null,
+          exacta: disponible(comp.subcategorias) && comp.subcategorias.fuente === "exacta" })}
       </p>
-      {comp.subcategorias && disponible(comp.subcategorias) && comp.subcategorias.fuente === "exacta" && (
-        <p className={`text-xs ${NOTA}`}>Arriba la subcategoría es de los mismos clientes; los artículos son de todos los VIP del archivo: pueden no sumar lo mismo.</p>
-      )}
     </div>
   );
 }
@@ -313,16 +333,17 @@ function BloqueCascada({ inf, comp, contra }: { inf: Explicacion; comp: Comparac
   const exacta = disponible(subs) && subs.fuente === "exacta";
   let contenido: ReactNode;
   let rotulos: ReactNode = <Rotulos textos={["Mismos clientes"]} />;
+  const variacion = comp.total.variacion;
   if (ruta.cat === undefined) {
     contenido = <Cascada barras={cascadaPorCategoria(inf, comp)} etiqueta="Lo que aportó cada categoría a la variación"
-                         onBajar={(b) => setRuta({ cat: b.indice })} />;
+                         onBajar={(b) => setRuta({ cat: b.indice })} variacion={variacion} />;
   } else if (ruta.sub === undefined && !ruta.todaLaCategoria) {
     const barras = cascadaPorSubcategoria(inf, comp, ruta.cat);
     rotulos = <Rotulos textos={[exacta ? "Mismos clientes" : "Todos los VIP del archivo"]} estimacion={!exacta} />;
     contenido = barras ? (
       <>
         <Cascada barras={barras} etiqueta={`Lo que aportó cada subcategoría de ${nombreDeCategoria(inf, ruta.cat)}`}
-                 onBajar={(b) => setRuta({ cat: ruta.cat, sub: b.indice })} />
+                 onBajar={(b) => setRuta({ cat: ruta.cat, sub: b.indice })} variacion={variacion} />
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
           <p className={`max-w-2xl text-xs leading-relaxed ${NOTA}`}>
             «Sin asignar»: líneas sin código de artículo, artículos sin catálogo o que ese mes estaban en otra categoría, y redondeos
@@ -338,12 +359,15 @@ function BloqueCascada({ inf, comp, contra }: { inf: Explicacion; comp: Comparac
     contenido = <ArticulosAPedido inf={inf} comp={comp} contra={contra} ruta={ruta} />;
   }
   const porDia = textoPorDia(inf, comp);
+  const noVino = noVinoEnPalabras(inf, comp);
   return (
     <Tarjeta className="lg:col-span-2" titulo="Aporte de cada categoría a la variación"
              sub={<>De la venta de {mesLargo(comp.mes)} a la de {mesLargo(inf.mes)}: cuánto sumó o restó cada categoría. Tocá una barra para bajar a subcategoría y después a artículo.</>}
              pie={<>
                {porDia && <p>{porDia}</p>}
-               <p>Puntos: cuánto movió la variación total (sobre la venta VIP de {mesLargo(comp.mes)}{porDia ? ", por día" : ""}). «Diferencia con el total del mes»: lo que la suma de las categorías del detalle no llega a explicar de la venta de las tarjetas.</p>
+               {noVino && <p>{noVino}</p>}
+               <p>Puntos: cuánto movió la variación total (sobre la venta VIP de {mesLargo(comp.mes)}{porDia ? ", por día" : ""}). {comp.total.parte_disponible
+                 ? "Debajo, la parte de la variación: qué porción de la caída o de la suba explica cada una." : "La parte de la variación no se muestra: la variación total es casi cero."} «Diferencia con el total del mes»: lo que la suma de las categorías del detalle no llega a explicar de la venta de las tarjetas.</p>
                <p>{calculadoEl(inf.calculado)} con el detalle de productos y subcategorías de cada carga.</p>
              </>}>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
@@ -367,12 +391,13 @@ function QuinceYQuince({ inf, comp }: { inf: Explicacion; comp: Comparacion }) {
   const barra = (x: unknown[]) => {
     const f = Object.fromEntries(a.columnas.map((c, i) => [c, x[i]])) as Record<string, string | number | boolean | null>;
     const donde = `${nombreDeCategoria(inf, f.cat as number | null)} › ${nombreDeSubcategoria(inf, f.sub as number | null)}`;
+    const parte = textoDeLaParte(f.parte as number | null, comp.total.variacion);
     return {
       clave: String(f.sku), nombre: String(f.producto) || String(f.sku), valor: Number(f.aporte), texto: plataConSigno(Number(f.aporte)),
       detalle: f.puntos === null ? undefined : puntos(Number(f.puntos), 2),
       ayuda: [String(f.producto), `${donde}${f.reclasificado ? " (cambió de subcategoría)" : ""}`, `Código ${f.sku} · ${f.marca_propia}`,
         `${mesCorto(inf.mes)}: ${plata(Number(f.venta))} · ${mesCorto(comp.mes)} por día: ${plata(Number(f.venta_comp_por_dia))}`,
-        `Compras: ${numero(Number(f.compras))} contra ${numero(Number(f.compras_comp))}`],
+        `Compras: ${numero(Number(f.compras))} contra ${numero(Number(f.compras_comp))}`, ...(parte ? [`Es el ${parte}`] : [])],
     };
   };
   return (
@@ -408,14 +433,15 @@ function EfectosPorCategoria({ inf, comp }: { inf: Explicacion; comp: Comparacio
   return (
     <Tarjeta className="lg:col-span-2" titulo="Clientes, visitas y gasto por categoría"
              sub={`${frase ? `${frase} ` : ""}Cada categoría repartida en: cuántos clientes la compraron, cuántas veces la compró cada uno y cuánto gastaron cada vez. Los tres suman el aporte de la categoría. Tocá una para ver sus subcategorías.`}
-             pie={<p>Los efectos por categoría no suman los del total: un cliente o una compra cuentan en varias categorías. Solo suman los aportes. Si una categoría no se compró en uno de los dos meses, no se puede repartir.</p>}>
+             pie={<p>Los efectos por categoría no suman los del total: un cliente o una compra cuentan en varias categorías. Solo suman los aportes. Si una categoría no se compró en uno de los dos meses, no se puede repartir. Parte: el aporte sobre la variación total{comp.total.parte_disponible ? "" : " (no se muestra: la variación total es casi cero)"}.</p>}>
       <div className="mb-3"><Rotulos textos={["Mismos clientes"]} /></div>
       <div className="overflow-x-auto">
-        <table className="w-full [&_td+td]:whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3 min-w-[40rem] text-sm tabular-nums">
+        <table className="w-full [&_td+td]:whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3 min-w-[44rem] text-sm tabular-nums">
           <thead>
             <tr className={`text-left text-xs ${NOTA}`}>
               <th className="py-2 font-normal">Categoría</th>
               <th className="py-2 text-right font-normal">Aporte</th>
+              <th className="py-2 text-right font-normal" title="Qué parte de la variación total explica la categoría">Parte</th>
               <th className="py-2 text-right font-normal">Clientes</th>
               <th className="py-2 text-right font-normal">Visitas</th>
               <th className="py-2 text-right font-normal">Gasto</th>
@@ -438,6 +464,7 @@ function EfectosPorCategoria({ inf, comp }: { inf: Explicacion; comp: Comparacio
                     </button>
                   </td>
                   <td className="py-1.5 text-right font-medium text-slate-800 dark:text-slate-100">{plataConSigno(c.aporte)}</td>
+                  <td className={`py-1.5 text-right ${NOTA}`}>{c.parte === null ? "—" : `${numero(c.parte, 1)}%`}</td>
                   {efectos.map((e) => (
                     <td key={e} className={`py-1.5 text-right ${e === grande && c[e] !== null ? "font-semibold text-slate-800 dark:text-slate-100" : NOTA}`}>{c[e] === null ? "—" : plataConSigno(c[e])}</td>
                   ))}
@@ -447,7 +474,7 @@ function EfectosPorCategoria({ inf, comp }: { inf: Explicacion; comp: Comparacio
                 </tr>,
                 abierta === k && (
                   <tr key={`${k}-subs`}>
-                    <td colSpan={8} className="bg-slate-50/70 px-3 py-2 dark:bg-slate-800/40">
+                    <td colSpan={9} className="bg-slate-50/70 px-3 py-2 dark:bg-slate-800/40">
                       {!subs ? <SinDatos>{motivo(comp.subcategorias as { motivo?: string })}</SinDatos> : (
                         <>
                           <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -541,21 +568,18 @@ function NuevosYDejados({ inf, comp }: { inf: Explicacion; comp: Comparacion }) 
   );
 }
 
-/** «¿Qué lo explica?», la etapa 2: el selector y los cuatro bloques. */
+/** «¿Qué lo explica?», la etapa 2: el selector (vale también para los tipos de cliente) y los cuatro bloques. */
 export function BloquesQueLoExplica({ v }: { v: VistaDeLaExplicacion }) {
   const inf = v.informe;
-  // La comparación elegida vale para el mes en que se eligió.
-  const [elegidaEn, setElegidaEn] = useState<{ mes: string; contra: Contra } | null>(null);
   if (!inf) return <EnCamino v={v} titulo="Productos y subcategorías" />;
-  const elegida = elegidaEn && elegidaEn.mes === inf.mes ? elegidaEn.contra : contraPorDefecto(inf);
-  const setContra = (c: Contra) => setElegidaEn({ mes: inf.mes, contra: c });
+  const elegida = v.contra;
   const comp = inf.comparaciones[elegida];
   const frase = fraseDeLaExplicacion(inf, elegida);
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3 lg:col-span-2">
         <p className="max-w-3xl text-sm leading-relaxed text-slate-700 dark:text-slate-200">{frase ?? "Los productos y las subcategorías del mes."}</p>
-        <ElegirContra inf={inf} contra={elegida} onCambio={setContra} />
+        <ElegirContra inf={inf} contra={elegida} onCambio={v.elegirContra} />
       </div>
       {disponible(comp) ? (
         <>
@@ -575,17 +599,23 @@ export function BloquesQueLoExplica({ v }: { v: VistaDeLaExplicacion }) {
 // El tipo de cliente por lo que compra
 // ---------------------------------------------------------------------------
 
-/** La pestaña «Por lo que compran» de «Venta por tipo de cliente». */
+/** La pestaña «Por lo que compran» de «Venta por tipo de cliente»: contra lo que se eligió en «¿Qué lo explica?». */
 export function TiposPorLoQueCompran({ v }: { v: VistaDeLaExplicacion }) {
   const inf = v.informe;
   if (!inf) return <SinDatos>{v.cargando ? "Trayendo los tipos de cliente…" : v.error ?? v.enCamino?.mensaje ?? "Todavía no está."}</SinDatos>;
-  const contra = contraPorDefecto(inf);
+  const contra = v.contra;
   const comp = inf.comparaciones[contra];
+  const contraQue = contraEnPalabras(inf, contra);
   const t = filas<{ tipo: string; clientes: number; parte_de_los_clientes: number | null; venta: number; peso_en_la_venta: number | null }>(inf.tipos);
   const variacion = disponible(comp) ? filas<{ tipo: string; aporte: number; puntos: number | null; venta_comp_por_dia: number; variacion_pct: number | null }>(comp.tipos) : [];
   return (
     <div className="space-y-3">
       <Rotulos textos={["Mismos clientes"]} />
+      {contraQue && (
+        <p className={`text-xs ${NOTA}`}>
+          Diferencia de venta {contraQue}, en pesos y en puntos. Se cambia con «Contra el año anterior | Contra el mes anterior», en los productos y las subcategorías, más abajo.
+        </p>
+      )}
       {variacion.some((x) => x.aporte) ? (
         <BarrasDeVariacion etiqueta="La diferencia de venta por tipo de cliente" grupos={[{
           filas: variacion.filter((x) => x.aporte || x.venta_comp_por_dia).map((x) => ({
@@ -630,10 +660,10 @@ function Alerta({ inf }: { inf: Explicacion }) {
   }
   const subs = filas<Record<string, unknown>>(al.subcategorias);
   const arts = disponible(al.articulos) ? filas<Record<string, unknown>>(al.articulos) : [];
-  const alertas = subs.filter((s) => s.alerta).length;
+  const resumen = resumenDeLaAlerta(subs);
   return (
     <Tarjeta className="lg:col-span-2" titulo="Lo que casi todos los VIP compran todos los meses"
-             sub={`Las subcategorías que ${numero(100 * inf.reglas.umbral_alerta)}% o más de los VIP que compraron compran en ${inf.reglas.meses_regular} de los últimos 12 meses. Si los compradores caen ${numero(Math.abs(inf.reglas.caida_alerta))}% o más contra el mismo mes del año anterior, se marca la alerta.${alertas ? ` Hay ${alertas} con alerta.` : ""}`}
+             sub={`Las subcategorías que ${numero(100 * inf.reglas.umbral_alerta)}% o más de los VIP que compraron compran en ${inf.reglas.meses_regular} de los últimos 12 meses. Si los compradores caen ${numero(Math.abs(inf.reglas.caida_alerta))}% o más contra el mismo mes del año anterior, se marca la alerta.${resumen ? ` ${resumen}` : ""}`}
              pie={<>
                <p>«Habituales que no compraron»: los que la compraron en {inf.reglas.meses_regular} o más de los 12 meses anteriores y este mes no. Es el aviso más temprano.</p>
                {pestana === "articulos" && <p><AcaVaEnLinea />qué parte de los VIP compra cada artículo: el detalle de productos no trae el cliente.</p>}
@@ -662,6 +692,10 @@ function Alerta({ inf }: { inf: Explicacion }) {
                     <td className="py-1.5 pr-3">
                       <span className="text-slate-800 dark:text-slate-200">{nombreDeSubcategoria(inf, s.sub as number)}</span>
                       {Boolean(s.alerta) && <span className="ml-2 rounded-full bg-red-100 px-1.5 py-px text-[10px] font-semibold uppercase text-red-700 dark:bg-red-900/40 dark:text-red-300">Alerta</span>}
+                      {Boolean(s.no_vino) && (
+                        <span title="No vino en el archivo de este mes (puede ser un cambio de nombre): no es una caída, no se marca la alerta."
+                              className="ml-2 rounded-full bg-amber-100 px-1.5 py-px text-[10px] font-semibold uppercase text-amber-800 dark:bg-amber-900/40 dark:text-amber-200">No vino</span>
+                      )}
                       <span className={`block text-[11px] ${NOTA}`}>{nombreDeCategoria(inf, inf.subcategorias[s.sub as number]?.[0])}</span>
                     </td>
                     <td className="py-1.5 text-right">{numero(100 * Number(s.parte), 0)}% ({numero(Number(s.regulares))})</td>
@@ -785,8 +819,7 @@ export function MicrosegmentosPorTipo({ v }: { v: VistaDeLaExplicacion }) {
   const t = inf.tipos;
   const mat = t.por_estado[que];
   const tipos = t.tipos.slice(0, mat.length);
-  const contra = contraPorDefecto(inf);
-  const comp = inf.comparaciones[contra];
+  const comp = inf.comparaciones[v.contra];
   const fmt = (x: number) => (que === "venta" ? plata(x) : numero(x));
   return (
     <div className="space-y-5">
@@ -943,6 +976,7 @@ export function DefinicionesEtapa2({ v }: { v: VistaDeLaExplicacion }) {
     ["Compras (tickets), no clientes", "Por artículo se cuentan las compras que lo incluyeron, no los clientes distintos."],
     ["Aporte", "Venta de este mes menos la del mes con que se compara, llevada a los días de este mes (por día). Las barras de la cascada suman la variación total."],
     ["Puntos y parte de la variación", `Puntos: el aporte sobre la venta del mes con que se compara × 100 (suman la variación %). Parte: el aporte sobre la variación total; no se muestra si la variación es menos de ${numero(100 * r.parte_minima_de_la_variacion, 1)}% de la venta.`],
+    ["Vino en un solo archivo", `Una categoría que pesa ${numero(100 * (r.peso_no_vino ?? 0.005), 1)}% o más de la venta del mes en que vino y no vino en el archivo del otro mes (puede ser un cambio de nombre o que faltó): no se cuenta como venta perdida ni ganada y va aparte en la cascada, como en «Por categoría». En «Lo que casi todos compran», una subcategoría sin ningún comprador este mes tampoco es una caída: se marca «No vino».`],
     ["Sin asignar", "Lo de una categoría que no cae en ninguna subcategoría: líneas sin código de artículo, artículos sin catálogo o que ese mes estaban en otra categoría, y redondeos."],
     ["Subcategoría exacta o estimada", "Exacta: los dos meses vienen de cargas de un solo mes y se usan los mismos clientes. Estimada: la venta es de todos los VIP del archivo."],
     ["Tipo de cliente", `El grupo donde gastó ${numero(100 * r.umbral_tipo)}% o más de lo que compró en los últimos 12 meses (las devoluciones no restan); si ninguno llega, «Mixto»; sin compras en 12 meses, «Sin compras». Grupos: ${Object.entries(palabras).map(([g, p]) => `${g} (${p.slice(0, 5).join(", ").toLowerCase()}…)`).join("; ")}.${r.sin_grupo.length ? ` Sin grupo: ${r.sin_grupo.join(", ")}.` : ""}`],
@@ -1000,7 +1034,8 @@ export function CalidadEtapa2({ v, puedeRearmar }: { v: VistaDeLaExplicacion; pu
       <p className={`text-xs ${NOTA}`}>
         {corrida ? `Última vez que se armaron: ${corrida.termino ? new Date(corrida.termino).toLocaleString("es-UY", { timeZone: "America/Montevideo" }) : "en curso"}`
           + `${corrida.segundos !== null ? `, en ${numero(corrida.segundos)} s` : ""} (${corrida.motivo}).`
-          + `${corrida.estado === "fallo" ? ` No se pudieron armar: ${corrida.error ?? "error"}.` : ""}` : "Todavía no se armaron."}
+          + `${corrida.estado === "fallo" ? ` No se pudieron armar: ${corrida.error ?? "error"}.` : ""}`
+          + `${corrida.estado === "cortada" && corrida.error ? ` Quedó para después: ${corrida.error}.` : ""}` : "Todavía no se armaron."}
         {inf ? ` ${calculadoEl(inf.calculado)}` : ""}
       </p>
       {puedeRearmar && (

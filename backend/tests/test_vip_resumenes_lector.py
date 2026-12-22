@@ -67,6 +67,35 @@ def test_con_comillas_va_por_el_camino_seguro_y_entiende_punto_y_coma_y_saltos()
     assert _textos(r["sku"], d["sku"]) == ["000123", "7730000000017"]
 
 
+def test_el_camino_seguro_no_arma_la_lista_de_todas_las_filas():
+    """Basta una comilla en un nombre (una subcategoría «TV 50"») para que la parte entera vaya por el camino
+    seguro. Con 150.000 filas, lo que trae una parte, leerla tiene que costar poco más que lo que devuelve: antes
+    armaba la lista de todas las filas (unos 80 MB más por parte, y el primer armado quedaba pegado al tope del
+    trabajo). Y se cuenta, así el registro dice que se tomó ese camino."""
+    import tracemalloc
+
+    filas = [f"{10**9 + i % 20000};2026-{i % 12 + 1:02d};CAT{i % 40};{i * 7 - 50000};{i % 9}.5;{i % 5}"
+             for i in range(150_000)]
+    filas[7] = '1000000007;2026-08;"TV 50""";-7;7.5;2'
+    crudo = _parte(filas)
+    del filas
+    lentas = [0]
+    d = _dics()
+    tracemalloc.start()
+    try:
+        r = lector.leer_parte(crudo, True, CMC, PEDIDAS, d, lentas=lentas)
+        _ahora, pico = tracemalloc.get_traced_memory()
+    finally:
+        tracemalloc.stop()
+    assert lentas[0] == 1 and len(r["venta"]) == 150_000
+    assert pico < 25 * 2**20, f"leer una parte por el camino seguro usó {pico / 2**20:.0f} MB"
+    # Y lee lo mismo que antes.
+    assert r["venta"][:3].tolist() == [-50000, -49993, -49986] and r["venta"].dtype == np.int64
+    assert r["unidades"][1] == 1.5 and r["tickets"][4] == 4
+    assert _textos(r["categoria"][6:9], d["categoria"]) == ["CAT6", 'TV 50"', "CAT8"]
+    assert _textos(r["mes"][:2], d["mes"]) == ["2026-01", "2026-02"]
+
+
 def test_una_parte_vacia_o_solo_con_la_cabecera():
     for crudo in (_parte([]), b"", _parte([], cabecera=None)):
         r = lector.leer_parte(crudo, True, CMC, PEDIDAS, _dics())

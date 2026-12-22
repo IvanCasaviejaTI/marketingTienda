@@ -37,7 +37,10 @@ TOPE_S = 1800                 # 30 minutos
 ESPERA_ARRANQUE_S = 180       # la primera revisión, a los 3 minutos de arrancar
 CADA_S = 3600                 # y después, cada hora
 ESPERA_REINTENTO_S = 60
-API_ALTA_MB = 600             # si la API está más arriba, se espera a que baje
+API_ALTA_MB = 600             # si la API está más arriba, se espera a que baje (VIP_RESUMENES_API_ALTA_MB lo cambia)
+# Cómo empieza el error de una corrida que quedó para después porque la API estaba alta: así el estado lo dice
+# («esperan a que baje la memoria del servidor») en vez de «unos minutos».
+API_ALTA = "la API estaba en"
 ESPERA_API_S = 30
 ESPERA_API_MAX_S = 600
 CORTES_MAXIMOS = 2
@@ -118,6 +121,14 @@ def _entrada(corrida_id: int, forzar: bool) -> dict:
             "base_tope_mb": int(getattr(s, "BASE_TOPE_MB", 400)), "excluidos": sorted(EXCLUIDOS)}
 
 
+def _api_alta_mb() -> int:
+    """Hasta cuánta memoria de la API se lanza el trabajo: VIP_RESUMENES_API_ALTA_MB si está en el entorno (se
+    cambia en Render sin tocar el código); si no, API_ALTA_MB (se diseña para 1 GB: 600 de la API + el tope del
+    trabajo)."""
+    valor = getattr(_settings(), "VIP_RESUMENES_API_ALTA_MB", None)
+    return API_ALTA_MB if valor is None else int(valor)
+
+
 def _env() -> dict[str, str]:
     url = _settings().DATABASE_URL
     return {**ENV, "DATABASE_URL": url, "PYTHONIOENCODING": "utf-8"}
@@ -129,13 +140,15 @@ async def pedir(corrida_id: int, forzar: bool = False) -> str:
     «pendiente» (la API sigue alta: queda para la revisión de cada hora)."""
     await memoria.devolver()
     esperado = 0
+    alta = _api_alta_mb()
     while True:
         mb = memoria.memoria_mb()
-        if mb is None or mb <= API_ALTA_MB:
+        if mb is None or mb <= alta:
             break
         if esperado >= ESPERA_API_MAX_S:
             await _anotar(corrida_id, estado="cortada", termino_at=_ahora(),
-                          error=f"la API estaba en {mb:.0f} MB: queda para la próxima revisión (o Rearmar)")
+                          error=f"{API_ALTA} {mb:.0f} MB (se arman con {alta} MB o menos): se vuelve a probar en la "
+                                "revisión de cada hora")
             logger.warning("vip_resumenes: la API sigue en %.0f MB: la corrida %d queda pendiente", mb, corrida_id)
             return "pendiente"
         await asyncio.sleep(ESPERA_API_S)
@@ -231,7 +244,7 @@ async def _sin_colgar(motivo: str, forzar: bool, corrida_id: int | None, dormir)
         if actual is not None:
             try:
                 await _anotar(actual, estado="fallo", termino_at=_ahora(),
-                              error=f"no terminó ({type(exc).__name__}): se puede apretar Rearmar")
+                              error=f"no terminó ({type(exc).__name__})")
             except Exception:  # noqa: BLE001  (si la base no contesta, la marca la revisión al arrancar)
                 pass
         return "fallo"
@@ -380,6 +393,10 @@ async def estado(db: AsyncSession) -> dict:
         est = "esperando_turno" if otro and otro != NOMBRE else "armandose" if otro == NOMBRE else "pendiente"
     elif ultima is not None and ultima.estado == "fallo" and (desactualizados or pendientes):
         est = "fallo"
+    elif ultima is not None and ultima.estado == "cortada" and (ultima.error or "").startswith(API_ALTA) \
+            and (desactualizados or pendientes):
+        # Quedó para después porque la API estaba alta: no es «unos minutos», es cuando baje la memoria.
+        est = "esperando_memoria"
     elif desactualizados or pendientes:
         est = "pendiente"
     else:
@@ -389,8 +406,12 @@ async def estado(db: AsyncSession) -> dict:
     if est in ("armandose", "esperando_turno", "pendiente") and faltan:
         aviso = (f"{nombre_mes(date(faltan[-1] // 12, faltan[-1] % 12 + 1, 1)).capitalize()} se está armando: "
                  "unos minutos." if len(faltan) == 1 else f"Se están armando {len(faltan)} meses: unos minutos.")
+    elif est == "esperando_memoria":
+        aviso = ("Los productos y las subcategorías esperan a que baje la memoria del servidor: se vuelve a probar en "
+                 "la revisión de cada hora.")
     elif est == "fallo":
-        aviso = "No se pudieron armar los productos y las subcategorías. Ya quedó anotado; también se puede apretar Rearmar."
+        aviso = ("No se pudieron armar los productos y las subcategorías. Ya quedó anotado: se vuelven a armar con la "
+                 "próxima carga o con «Rearmar los bloques», que puede apretar quien carga los archivos.")
     return {"estado": est, "version": reglas.VERSION,
             "listos": [pl.mes_txt(m) for m in listos], "desactualizados": [pl.mes_txt(m) for m in desactualizados],
             "pendientes": [pl.mes_txt(m) for m in pendientes],

@@ -29,6 +29,11 @@ PARTE_MINIMA_DE_LA_VARIACION = 0.005
 DIFERENCIA_MAXIMA = 0.005
 # «Puede haber cambiado la lista VIP»: si los que entraron o salieron entre los dos años pasan esta parte.
 LISTA_DISTINTA = 0.10
+# Una categoría que vino en uno solo de los dos archivos que se comparan y pesa esto o más de la venta del mes en
+# que vino no es venta perdida ni ganada (faltó en el archivo o cambió de nombre): va aparte en la cascada. Es la
+# misma regla y el mismo peso que la etapa 1 (clientes_vip_gestion.PESO_MINIMO, `faltantes` y `sin_comparar`):
+# así los aportes de la cascada son los de «Por categoría».
+PESO_NO_VINO = 0.005
 
 # El largo de las listas. (El equipo.)
 TOP_ARTICULOS = 15
@@ -98,6 +103,7 @@ def reglas_para_la_pantalla(nombres_sin_grupo: list[str]) -> dict:
     return {
         "umbral_tipo": UMBRAL_TIPO, "meses_regular": MESES_REGULAR, "umbral_alerta": UMBRAL_ALERTA,
         "caida_alerta": CAIDA_ALERTA, "parte_minima_de_la_variacion": PARTE_MINIMA_DE_LA_VARIACION,
+        "peso_no_vino": PESO_NO_VINO,
         "grupos": {k: v for k, v in sorted(GRUPO_DE_CATEGORIA.items())},
         "palabras_grupo": {g: list(p) for g, p in PALABRAS_GRUPO},
         "sin_grupo": sorted(nombres_sin_grupo),
@@ -110,7 +116,7 @@ def reglas_para_la_pantalla(nombres_sin_grupo: list[str]) -> dict:
 def huella_de_reglas() -> str:
     """Todo lo de arriba que cambia un informe. Si cambia, cambia la huella de todos los meses."""
     datos = [VERSION, UMBRAL_TIPO, MESES_REGULAR, UMBRAL_ALERTA, CAIDA_ALERTA, PARTE_MINIMA_DE_LA_VARIACION,
-             DIFERENCIA_MAXIMA, LISTA_DISTINTA, TOP_ARTICULOS, TOP_NUEVOS, TOP_ALERTA, TOP_SUBCATEGORIAS_DEJADAS,
+             DIFERENCIA_MAXIMA, LISTA_DISTINTA, PESO_NO_VINO, TOP_ARTICULOS, TOP_NUEVOS, TOP_ALERTA, TOP_SUBCATEGORIAS_DEJADAS,
              PARECIDO_CODIGO, VENTANA_MESES, MESES_CON_INFORME, RETENCION_CORTES, MAX_MESES_SUBCATEGORIA,
              sorted(GRUPO_DE_CATEGORIA.items()), [[g, list(p)] for g, p in PALABRAS_GRUPO],
              sorted(ACCION_POR_GRUPO.items()), sorted(ACCION_POR_CATEGORIA.items()), clave("Prueba Á=b")]
