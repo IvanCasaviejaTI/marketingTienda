@@ -3373,6 +3373,10 @@ export interface EnLaPizarra {
   puede_responder?: boolean;
   /** Si lo pidió quien mira: su plan le toca a él; el de otro, un admin lo puede aprobar en su lugar. */
   es_tuyo?: boolean;
+  /** Si el plan lo aprobó Ivan (una propuesta del Escuadrón solo la aprueba él). */
+  aprobado_por_ivan?: boolean;
+  /** Una iniciativa del Escuadrón en «El plan» (no lo que arman Claude e Ivan). */
+  iniciativa_del_escuadron?: boolean;
   /** La decisión de Ivan (0117): pendiente hasta que la hace el Escuadrón, y lo que pasó. */
   decision?: DecisionDeIvan | null;
   decision_at?: string | null;

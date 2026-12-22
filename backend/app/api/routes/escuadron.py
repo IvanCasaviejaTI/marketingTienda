@@ -25,6 +25,9 @@
 - POST /escuadron/pizarra/decision-por-mail: la palabra clave de Ivan por mail (22/12/2026), que vale lo
   mismo que el botón de la tarjeta. La pasa la rutina del correo (solo la cuenta de agente); el servidor
   verifica el mail en Resend. Ver app/services/decision_por_correo.py.
+- GET /escuadron/uso y /escuadron/uso/contactos: lo que la gente hace en la plataforma, por área y sin nombres, y
+  a quién de Tienda le puede escribir el dueño de un área (22/12/2026: la cuenta de agente o un admin). Ver
+  app/services/escuadron_uso.py.
 
 Quiénes son, qué está haciendo cada uno y cómo se arma cada conversación está
 en app/services/escuadron.py; la oficina, en
@@ -76,8 +79,8 @@ from app.core.rate_limit import ip_de_quien_pide, limiter
 from app.models.audit_log import AuditLog
 from app.models.user import User
 from app.services import (
-    agentes, decision_por_correo, email_service, escuadron, escuadron_archivo, escuadron_mundo, escuadron_pizarra, guia,
-    ia_cliente,
+    agentes, decision_por_correo, email_service, escuadron, escuadron_archivo, escuadron_mundo, escuadron_pizarra,
+    escuadron_uso, guia, ia_cliente,
 )
 
 logger = logging.getLogger(__name__)
@@ -241,6 +244,10 @@ class CorreoDelEscuadron(BaseModel):
     # Solo In-Reply-To y References (las del hilo): cualquier otra, 422.
     cabeceras: dict[str, str] = Field(default_factory=dict, max_length=2)
     adjuntos: list[AdjuntoDelCorreo] = Field(default_factory=list, max_length=10)
+    # «Salir a preguntar» (22/12/2026, EQUIPO.md «Hablar con la gente»): el dueño de un área (su clave) le escribe a
+    # alguien que la usa. El servidor mira que sea una sola persona de Tienda a quien se le puede escribir, sin
+    # adjuntos, un mail nuevo, y que ni a esa persona ni a ese dueño les haya tocado ya su pregunta de la semana.
+    pregunta_de: str | None = Field(None, min_length=2, max_length=20)
 
 
 class DecisionDeIvan(BaseModel):
@@ -449,6 +456,9 @@ async def cambiar_en_la_pizarra(
         fila = await escuadron_pizarra.cambiar(db, fila_id, **body.model_dump(exclude_unset=True))
     except escuadron_pizarra.DecisionCambiada as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from None
+    except escuadron_pizarra.SoloIvan as exc:
+        # Lo que el Escuadrón le propone a Ivan lo aprueba solo él (la revisión del 22/12/2026).
+        raise HTTPException(status_code=403, detail=str(exc)) from None
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     if fila is None:
@@ -677,6 +687,17 @@ async def enviar_correo(
             raise HTTPException(status_code=422, detail=f"El adjunto «{a.nombre[:80]}» no viene en base64.") from None
         adjuntos.append(email_service.Adjunto(a.nombre, contenido))
     destinatarios = len({d.strip().lower() for d in body.para + body.cc})
+    if body.pregunta_de is not None:
+        # «Salir a preguntar»: los frenos van acá, no solo en el texto de las rutinas (la revisión del 22/12/2026).
+        if body.pregunta_de not in escuadron.POR_CLAVE:
+            raise HTTPException(status_code=422, detail=NO_ESTA)
+        problema = escuadron_uso.problema_de_la_pregunta(body.para, body.cc, len(body.adjuntos), body.cabeceras)
+        if problema:
+            raise HTTPException(status_code=422, detail=f"{problema} No se mandó.")
+        no = await escuadron_uso.por_que_no_se_puede_preguntar(db, body.para[0], body.pregunta_de)
+        if no is not None:
+            codigo, motivo = no
+            raise HTTPException(status_code=codigo, detail=f"{motivo} No se mandó.")
     try:
         ya_salieron = await destinatarios_en_24_horas(db)
         # Se suelta la conexión mientras se manda (con adjuntos, Gmail tarda). Commit y no rollback: el rollback
@@ -726,6 +747,13 @@ async def enviar_correo(
             resource_id=id_archivo[:255] or None, ip_address=(ip_de_quien_pide(request) or "")[:45] or None,
             details=detalles,
         ))
+        if body.pregunta_de is not None:
+            # A quién se le preguntó, sin la dirección (su huella), y qué dueño: el freno de una por semana.
+            db.add(AuditLog(
+                user_id=current_user.id, action=escuadron_uso.PREGUNTA, resource="correo",
+                resource_id=id_archivo[:255] or None,
+                details={"persona": escuadron_uso.huella_de_persona(body.para[0]), "dueno": body.pregunta_de},
+            ))
         await db.commit()
     except Exception as exc:  # noqa: BLE001
         logger.warning("escuadron: el mail salió, pero no quedó en el AuditLog (%s)", type(exc).__name__)
@@ -768,6 +796,36 @@ async def archivo_item(
     if encontrado is None:
         raise HTTPException(status_code=404, detail=NO_ESTA_EN_EL_ARCHIVO)
     return encontrado
+
+
+@router.get("/uso")
+@limiter.limit("30/minute")
+async def uso_de_la_plataforma(
+    request: Request,
+    dias: int = Query(7, ge=1, le=escuadron_uso.MAX_DIAS),
+    current_user: User = Depends(ESCRIBE_EN_LA_PIZARRA),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Lo que la gente hizo en la plataforma en los últimos días, por área y sin nombres, y lo que gastó la IA (la
+    del propio Escuadrón, aparte). Para la reunión del día del Escuadrón (EQUIPO.md)."""
+    return await escuadron_uso.resumen(db, dias)
+
+
+@router.get("/uso/contactos")
+@limiter.limit("30/minute")
+async def contactos_de_un_area(
+    request: Request,
+    area: str = Query(..., min_length=2, max_length=40),
+    dias: int = Query(30, ge=1, le=escuadron_uso.MAX_DIAS),
+    current_user: User = Depends(ESCRIBE_EN_LA_PIZARRA),
+    db: AsyncSession = Depends(get_db),
+) -> list[dict]:
+    """Hasta 3 personas de Tienda Inglesa que más usaron un área, para que su dueño les escriba una pregunta (con
+    Ivan en copia). La rutina lo lee y no lo anota en ningún lado."""
+    try:
+        return await escuadron_uso.contactos(db, area, dias)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
 
 
 @router.post("/{agente}/hablar")

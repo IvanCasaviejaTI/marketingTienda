@@ -1,6 +1,6 @@
 ---
 name: soporte-scrapeo
-description: El equipo técnico de apoyo de Valentina para el scrapeo de precios de la competencia y para la búsqueda en vivo (Precios, que antes era de Doña Tina). Usalo cuando una cadena no salió completa en la corrida de los lunes, o cuando la plataforma abrió un pedido porque una cadena no contesta en la búsqueda en vivo (`cuaderno/soporte/*-en-vivo.md`) — para leer el veredicto, escribir o atender un pedido técnico del cuaderno, diagnosticar cada cadena (qué API usa, sus topes y trampas), reproducir la falla, arreglarla con una prueba que la repita, probarla con una corrida real y decidir con el veredicto si va a Ivan. Lo usan la rutina de precios (Valentina) y la de soporte (Bruno, Ramiro, Valentina y Clara).
+description: El equipo técnico de apoyo de Valentina para el scrapeo de precios de la competencia y para la búsqueda en vivo (Precios, que antes era de Doña Tina). Usalo cuando una cadena no salió completa en la corrida de los lunes, o cuando la plataforma abrió un pedido porque una cadena no contesta en la búsqueda en vivo (`cuaderno/soporte/*-en-vivo.md`) — para leer el veredicto, escribir o atender un pedido técnico del cuaderno, diagnosticar cada cadena (qué API usa, sus topes y trampas), reproducir la falla, arreglarla con una prueba que la repita, probarla con una corrida real y decidir con el veredicto si va a Ivan. Lo usan la rutina de precios (Valentina) y, desde el 22/12/2026, la de soporte de las 7:30 mientras siga prendida y, después, las del día del Escuadrón (la mañana pone los pedidos en la mesa de la reunión y el día los hace: responde Valentina, que es la dueña del scrapeo, y los ejecutan Bruno, Ramiro y Clara).
 ---
 
 # El soporte del scrapeo
@@ -21,7 +21,10 @@ midiendo la cobertura contra lo que el sitio dice que publica, y recién ahí el
 |---|---|---|
 | Lunes, al terminar el scrapeo | Valentina (rutina de precios) | El veredicto; un pedido por cadena HAY QUE ARREGLAR; lo avisa en el mail a pricing |
 | Cada media hora | La plataforma (workflow «Pedidos de la plataforma») | Un pedido por cadena que no contesta en la búsqueda en vivo (*Los pedidos de la plataforma*) |
-| De lunes a viernes, 7:30 | La rutina de soporte | Toma un pedido por vuelta |
+| De lunes a viernes, 7:30 | La rutina de soporte, mientras siga prendida | Toma un pedido por vuelta, como siempre |
+| De lunes a viernes, 7:15 | La rutina de la mañana, cuando reemplace a la de soporte | Pone los pedidos abiertos en la parte de Valentina de la mesa: la reunión decide cuándo se hacen (skill `el-dia-del-escuadron`) |
+| De lunes a viernes, de día | La rutina del día | Hace el pedido cuando la reunión lo puso en el plan del día, con el candado de construir |
+| | Valentina | **Es la dueña del scrapeo** (`docs/equipo-nocturno/EQUIPO.md`): responde por cada pedido, dice qué falta y si el arreglo quedó bien |
 | | Bruno | Diagnostica y arregla, con la prueba que repite la falla |
 | | Ramiro | Prueba (*Cómo se prueba*) |
 | | Valentina | Valida los números (*La validación de Valentina*) |

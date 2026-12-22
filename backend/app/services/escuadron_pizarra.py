@@ -83,9 +83,13 @@ def puede_sumar_a_quien_pide(usuario) -> bool:
 
 def puede_responder(fila: PizarraEscuadron, usuario) -> bool:
     """Si esa persona puede aprobar (o pedir cambios a) el plan: quien lo pidió o un admin, y solo
-    con el plan listo. Pura."""
+    con el plan listo. Una propuesta del Escuadrón («El plan», lado plan) la decide solo Ivan (22/12/2026: «quiero un
+    equipo proactivo»): el equipo la deja en plan_listo con `pedidos.py iniciativa-a-ivan` y él toca «Me parece bien»
+    o «Quiero cambiar algo», sin que se publique nada. Pura."""
     if fila.estado != "plan_listo" or usuario is None:
         return False
+    if getattr(fila, "lado", "pedido") == "plan":
+        return es_quien_publica(usuario)
     return fila.pedido_por_id == getattr(usuario, "id", None) or es_admin(usuario)
 
 
@@ -141,8 +145,17 @@ def como_json(fila: PizarraEscuadron, ve_nombres: bool, usuario=None) -> dict:
         "puede_responder": puede_responder(fila, usuario),
         # Si lo pidió quien mira (22/12/2026): su plan va en «Te toca a vos»; el de otro, un admin lo puede aprobar en
         # su lugar, pero espera a quien lo pidió (plan → OK de quien lo pidió → construir → Ivan decide).
-        "es_tuyo": (usuario is not None and getattr(fila, "pedido_por_id", None) is not None
-                    and fila.pedido_por_id == getattr(usuario, "id", None)),
+        # Una propuesta del Escuadrón que espera a Ivan es suya (va en su «Te toca a vos», con los botones).
+        "es_tuyo": ((usuario is not None and getattr(fila, "pedido_por_id", None) is not None
+                     and fila.pedido_por_id == getattr(usuario, "id", None))
+                    or (getattr(fila, "lado", "pedido") == "plan" and puede_responder(fila, usuario))),
+        # Si el plan lo aprobó Ivan (QUIEN_PUBLICA_ID) y no otra cuenta: lo que `pedidos.py iniciativas` lee como su
+        # «dale» a una propuesta del Escuadrón.
+        "aprobado_por_ivan": (getattr(fila, "aprobado_por_id", None) is not None
+                              and fila.aprobado_por_id == settings.QUIEN_PUBLICA_ID),
+        # Una iniciativa del Escuadrón (la anota `pedidos.py iniciativa-nueva`, «<Nombre>, del Escuadrón»), no lo que
+        # Claude e Ivan tienen en «El plan». Sin nombres: lo ve también quien no ve quién pidió cada cosa.
+        "iniciativa_del_escuadron": es_iniciativa_del_escuadron(fila),
         # La decisión de Ivan (0117): pendiente hasta que el Escuadrón la hace.
         "decision": getattr(fila, "decision", None),
         "decision_at": fila.decision_at.isoformat() if getattr(fila, "decision_at", None) else None,
@@ -362,10 +375,46 @@ def pr_canonico(url: str | None) -> str:
     return f"https://github.com/{m.group(1)}/pull/{int(m.group(2))}".lower()
 
 
+class SoloIvan(PermissionError):
+    """Lo que el Escuadrón le propone a Ivan («El plan») lo decide solo él, con sus botones (responder_plan)."""
+
+
+SOLO_IVAN_APRUEBA = ("Lo que el Escuadrón le propone a Ivan lo aprueba solo él, con «Me parece bien» en su «Te toca a "
+                     "vos»: «aprobado» no se pone a mano, y una iniciativa nunca pasa a «para_ivan» (sus botones de "
+                     "publicar no los mira el publicador).")
+SOLO_IVAN_DECIDE = ("Esa propuesta espera a Ivan: hasta que la decida, el Escuadrón solo la puede retirar (anotado o "
+                    "descartado), no empezarla ni darla por hecha.")
+
+
+def es_iniciativa_del_escuadron(fila) -> bool:
+    """Una iniciativa del Escuadrón en «El plan» (la anota `pedidos.py iniciativa-nueva`, «<Nombre>, del Escuadrón»),
+    no lo que Claude e Ivan tienen ahí (las etapas de los proyectos, que sí pasan a «para_ivan» con su PR). Pura."""
+    return (getattr(fila, "lado", "pedido") == "plan"
+            and str(getattr(fila, "quien", "") or "").endswith(", del Escuadrón"))
+
+
+def cambio_de_una_iniciativa(fila, estado: str | None) -> str | None:
+    """Por qué el Escuadrón no puede poner ese estado en una de sus iniciativas de «El plan» (None si puede). Pura.
+
+    La revisión del 22/12/2026: el freno «lo que proponemos lo decide solo Ivan» estaba solo en el botón, y con la
+    cuenta de agente un PATCH dejaba una propuesta «aprobado» (y `iniciativas` lo leía como el «dale» de Ivan) o
+    «para_ivan» (con botones de publicar que nadie hace). Lo de Claude e Ivan en «El plan» (los proyectos, 0128) se
+    mueve como siempre: sus tarjetas pasan a en curso y a «para_ivan» con su PR."""
+    if not es_iniciativa_del_escuadron(fila) or estado is None or estado == fila.estado:
+        return None
+    if estado in ("aprobado", "para_ivan"):
+        return SOLO_IVAN_APRUEBA
+    if fila.estado == "plan_listo" and estado not in ("anotado", "descartado"):
+        return SOLO_IVAN_DECIDE
+    return None
+
+
 async def cambiar(db, fila_id: int, **campos) -> PizarraEscuadron | None:
     fila = await _con_candado(db, fila_id)
     if fila is None:
         return None
+    if (motivo := cambio_de_una_iniciativa(fila, campos.get("estado"))) is not None:
+        raise SoloIvan(motivo)
     antes = fila.estado
     # Lo que decía la nota antes: si la decisión vino por mail («Ivan, por mail (…)»), lo que pasó lo sigue diciendo.
     nota_de_antes = getattr(fila, "decision_nota", "") or ""
@@ -536,6 +585,9 @@ async def responder_plan(db, fila_id: int, usuario, ok: bool, comentario: str = 
     else:
         fila.estado = "anotado"
         fila.respuesta = (comentario or "").strip()[:MAX_RESPUESTA]
+        # Un «dale» de antes ya no vale para lo que se rehace.
+        fila.aprobado_por_id = None
+        fila.aprobado_at = None
         aviso = f"{nombre} quiere cambiarle algo al plan de «{fila.titulo}»: el Escuadrón lo rehace."
     await db.flush()
     await db.refresh(fila)

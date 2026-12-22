@@ -15,6 +15,25 @@ Valentina, la economista, entra en la noche cuando la mejora tiene números
 competencia de los lunes.
 Corren en la nube de Anthropic (una rutina de Claude Code): no usan ninguna PC.
 
+> **Desde el 22/12/2026, cómo trabaja el equipo lo dice [EQUIPO.md](EQUIPO.md)**
+> (Ivan: «quiero agentes pensantes, no una maquinita que tengo que decirle
+> todo el tiempo qué hacer»). Cada uno es dueño de una parte de la
+> plataforma y tiene un compromiso propio por semana. Cada mañana prueban
+> toda la app en producción (cuando esté en `main` el skill
+> `prueba-de-punta-a-punta`; hasta entonces, la noche sigue con su recorrido
+> en la copia) y hacen una reunión corta para decidir qué hacen.
+> De día trabajan; a las 17 lo hecho le llega a Ivan para publicar y a las 18
+> Clara le manda el cierre. De noche hacen lo profundo y los viernes, la retro
+> (skill `el-dia-del-escuadron`). Los pasos de cada rutina están en
+> [rutinas/](rutinas/), y el equipo los propone con un PR aparte («🛠️ Cambia
+> cómo trabajamos»): un PR del Escuadrón que toca sus reglas no lo publica
+> el publicador, lo publica Ivan en GitHub. Si algo de este
+> README choca con EQUIPO.md sobre quién decide qué se hace, manda EQUIPO.md.
+> Lo de acá sigue siendo el manual técnico: la regla de oro, el marcador, cómo
+> probar, la plataforma andando, el soporte del scrapeo y el formato del
+> informe. «La noche, paso a paso» es la receta para cuando a la noche le toca
+> un recorrido o una mejora de pantalla.
+
 Lo que tienen que saber de la plataforma: [CONTEXTO.md](CONTEXTO.md) (visión,
 personas, reglas), [el mapa](plataforma/README.md) (pantalla por pantalla) y
 [el mapa de pruebas](MAPA_DE_PRUEBAS.md) (todo lo que hay que probar, función
@@ -82,6 +101,9 @@ mismo criterio: [CRITERIO.md](CRITERIO.md).
 | Clara | Informe: lo cuenta en criollo, con imágenes | `.claude/agents/clara-informe.md` |
 | Valentina | Economista y estadística de retail, parte del equipo en todo: Clientes VIP (el informe del mes, el día después de la carga, las predicciones y la conversación por mail con todos los del hilo, que sigue siendo confidencial), los precios de la competencia de cada lunes (el informe a pricing, el veredicto de cada cadena y los pedidos técnicos; en el soporte del scrapeo, valida los números del arreglo) y todo lo que tenga números: el equipo la consulta cuando hay datos, métricas o estadística. De día, con la API, en Precios (buscar, filtrar, los gemelos de las 7:10, el reporte: lo que era de Doña Tina) y en Finanzas (las facturas y el presupuesto: lo que era de DogTi). Al final de su rutina de campañas junta lo que la gente corrigió de los tres y cada uno lo vuelve lecciones (skill `aprender-de-la-plataforma`) | `.claude/agents/valentina-economista.md` |
 
+De qué parte de la plataforma es dueña o dueño cada uno, qué deciden solos y
+qué necesita a Ivan: [EQUIPO.md](EQUIPO.md).
+
 Si esto cambia (quiénes son, sus oficios, los horarios o cómo se les habla),
 cambiá también lo que sabe el Escuadrón en `backend/app/services/escuadron.py`
 (la oficina, `/escuadron`, donde se les habla) y, si es lo que hacen con la API,
@@ -95,6 +117,25 @@ generales y pasales el contenido de su archivo como instrucciones. Los
 subagentes no lanzan otros subagentes: eso lo hacés vos.
 
 ## La noche, paso a paso
+
+> **Desde el 22/12/2026 la noche hace lo que el equipo dejó en «Para la
+> noche»** a las 18, en el acta del último día hábil (skill
+> `el-dia-del-escuadron` y [rutinas/la-noche.md](rutinas/la-noche.md)).
+> Primero van los pedidos aprobados (paso 3), después la sesión de romper el
+> área que el mapa de pruebas le da a esa noche y después lo profundo.
+> **Mientras la prueba de la mañana (skill `prueba-de-punta-a-punta`) y el
+> mapa de pruebas (`backend/app/data/mapa_de_pruebas.json`) no estén en
+> `main`, nada cambia en el recorrido:** cada noche se hace como siempre
+> (pasos 1 a 3, con la zona del día), en la copia, porque nadie más abre
+> todas las pantallas; el área para romper la elige Sofía y se rompe solo en
+> la copia (en producción, solo se mira). Cuando estén, ya no hay zona fija ni
+> recorrido completo cada noche, porque todas las pantallas las abre la prueba
+> de la mañana: los pasos 1 a 3 se hacen cuando el acta pide el recorrido de
+> un área, y solo para esa área. El marcador, las cinco capas de Ramiro, el PR
+> y el informe de Clara son como siempre. **Las horas:** como guía, 1 hora por
+> noche (hasta 2 horas 30 si el acta lo pide y el presupuesto lo deja;
+> EQUIPO.md, «El presupuesto»), con hasta 4 mejoras por PR. Los tiempos de
+> abajo son de cuando la noche tenía 3 horas: se achican en proporción.
 
 Hay unas **3 horas**. Tiempos de referencia entre paréntesis: si una etapa se
 pasa, cerrala con lo que haya y seguí.
@@ -267,7 +308,7 @@ contestar. Cómo se lee y se contesta: skill `correo-del-equipo`.
 no son 7»). Lo de clientes VIP es confidencial y solo suyo, con su rutina
 (desde el 21/12/2026 lee la casilla del Escuadrón, la única del equipo): el
 día después de que se cargan los datos del mes manda el informe a quienes
-dice su rutina, y dos veces por día (9 y 15) mira si le respondieron y
+dice su rutina, y cada hora de 8 a 18 (días hábiles) mira si le respondieron y
 contesta a todos los del hilo; el turno de correo del Escuadrón no contesta
 lo de Clientes VIP, se lo deja a ella. En Clientes VIP no consulta a nadie
 (es la especialista). Los
@@ -586,10 +627,14 @@ antes de dar el ok, hay además un entorno de pruebas que queda andando:
 
 ## Límites
 
-- **Un PR por noche:** un arreglo o un paquete de arreglos del mismo flujo,
-  terminado. Mejor mediano y terminado que grande y a medias.
-- **El recorrido no se saltea**, aunque la noche termine sin código: es lo
-  que hace que el equipo conozca la plataforma.
+- **Un PR por noche,** con hasta 4 mejoras, terminadas. Lo del día tiene su
+  propio PR, que sale a las 17 («☀️ Lo del día»). Mejor mediano y terminado
+  que grande y a medias.
+- **Probar no se saltea**, aunque la noche termine sin código. Hasta que la
+  prueba de la mañana (skill `prueba-de-punta-a-punta`) y su mapa estén en
+  `main`, es el recorrido de cada noche, en la copia. Después, es la prueba de
+  cada mañana en producción, la sesión de romper de cada noche y el recorrido
+  de un área cuando la reunión lo pide (EQUIPO.md).
 - **Sin repetir.** No trabajes sobre algo que ya tiene una rama o un PR abierto
   (`git branch -r`), ni sobre lo que ya se propuso otra noche (ramas
   `origin/nocturno/*`, `cuaderno/correo/informes.tsv`, commits `[Nocturno]`

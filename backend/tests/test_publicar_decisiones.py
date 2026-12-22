@@ -21,6 +21,9 @@ import pytest
 
 RAIZ = Path(__file__).resolve().parents[2]
 REPO = "dueno/repo"
+DUENO = "dueno"                 # el dueño del repo: los PR que arma Ivan con Claude en su PC
+ESCUADRON = "escuadron-cuenta"  # la cuenta con la que las rutinas abren sus PR
+CERO = "0" * 40
 AHORA = datetime(2026, 12, 21, 16, 0, tzinfo=timezone.utc)
 EMAIL, CLAVE, TOKEN = "agente@ejemplo.test", "clave-secreta-xyz", "token-secreto-123"
 IVAN = "100+ivan-cuenta@users.noreply.github.com"
@@ -154,6 +157,12 @@ def _commit(sha, email=IVAN, login="ivan-cuenta", padres=("p",), mensaje="Un fil
             "login": login, "mensaje": mensaje}
 
 
+def _subida(tipo, quien, antes, despues, hace_min=60):
+    """Una subida a la rama, como la da la actividad del repo después del --jq."""
+    return {"tipo": tipo, "quien": quien, "antes": antes, "despues": despues,
+            "cuando": (AHORA - timedelta(minutes=hace_min)).strftime("%Y-%m-%dT%H:%M:%SZ")}
+
+
 class GhFalso:
     def __init__(self):
         self.prs: dict[int, dict] = {}
@@ -168,11 +177,16 @@ class GhFalso:
         self.al_armar_hook = None     # () -> None: algo que pasa mientras se arma pruebas
         # Cuándo llegó cada commit (el primer workflow que lanzó): por defecto, una hora antes de que Ivan decidiera.
         self.llegadas: dict[str, str] = {}
+        # El árbol (el contenido) de cada commit: por defecto, uno distinto por commit.
+        self.arboles: dict[str, str] = {}
+        # Lo que cambió cada subida (compare antes...después), por (antes, después).
+        self.cambios: dict[tuple[str, str], list[str]] = {}
 
     def pr(self, n=12, **extra):
         datos = {"state": "OPEN", "isDraft": False, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN",
                  "headRefOid": "cabeza1", "headRefName": "dia/2026-12-21-pedido-7", "isCrossRepository": False,
                  "statusCheckRollup": VERDE, "labels": [], "title": "☀️ Pedido #7: Un filtro por local",
+                 "author": {"login": ESCUADRON, "is_bot": False}, "baseRefName": "main",
                  "archivos": ["frontend/app/precios/page.tsx"], "commits": [_commit("cabeza1")]}
         datos.update(extra)
         self.prs[n] = datos
@@ -187,7 +201,7 @@ class GhFalso:
         ok = lambda salida="": (0, salida, "")  # noqa: E731
         if args[:2] == ["pr", "view"]:
             p = self.prs[int(args[2])]
-            return ok(json.dumps({k: v for k, v in p.items() if k not in ("archivos", "commits")}))
+            return ok(json.dumps({k: v for k, v in p.items() if k not in ("archivos", "commits", "subidas")}))
         if args[0] == "api":
             return self._api(args, entrada)
         if args[:2] == ["pr", "ready"]:
@@ -243,12 +257,20 @@ class GhFalso:
             # Lo que da el --jq: la primera fecha, o nada si ese commit no lanzó ningún workflow.
             llegada = self.llegadas.get(m.group(1), (AHORA - timedelta(hours=1)).isoformat())
             return ok(f"{llegada}\n" if llegada else "")
+        if m := re.fullmatch(r"activity\?ref=refs/heads/(.+)&per_page=100", resto):
+            # Lo que da el --jq: quién subió cada cosa a la rama. Por defecto, quien abrió el PR la creó con la cabeza.
+            p = next(x for x in self.prs.values() if x["headRefName"] == m.group(1))
+            subidas = p.get("subidas") or [_subida("branch_creation", p["author"]["login"], CERO, p["headRefOid"])]
+            return ok(json.dumps(list(reversed(subidas))) + "\n")  # GitHub da primero lo más nuevo
+        jq = args[args.index("--jq") + 1] if "--jq" in args else ""
+        if (m := re.fullmatch(r"compare/(\w+)\.\.\.(\w+)", resto)) and ".files" in jq:
+            return ok(json.dumps(self.cambios.get((m.group(1), m.group(2)), [])) + "\n")
         if m := re.fullmatch(r"compare/([^.]+)\.\.\.pruebas", resto):
             return ok("ahead\n" if m.group(1) in self.pruebas else "diverged\n")
         if re.fullmatch(r"compare/main\.\.\.\w+", resto):
             return ok("base0\n")
         if m := re.fullmatch(r"git/commits/(\w+)", resto):
-            return ok(f"arbol-{m.group(1)}\n")
+            return ok(self.arboles.get(m.group(1), f"arbol-{m.group(1)}") + "\n")
         if resto == "git/commits" and "POST" in args:
             self.creados.append(json.loads(entrada))
             return ok("firmado1\n")
@@ -275,11 +297,12 @@ class Reloj:
         return self.t
 
 
-def _vuelta(gh: GhFalso, autor=None):
+def _vuelta(gh: GhFalso, autor=None, pueden=None):
     reloj = Reloj()
     v = pub.Vuelta(plataforma=pub.Plataforma(), gh=pub.GitHub(REPO, correr=gh),
                    autor=autor if autor is not None else pub.Autor(email=IVAN, logins={"ivan-cuenta"}),
-                   ahora=AHORA, dormir=reloj.dormir, reloj=reloj.ahora, ahora_real=lambda: AHORA)
+                   ahora=AHORA, dormir=reloj.dormir, reloj=reloj.ahora, ahora_real=lambda: AHORA,
+                   pueden_cambiar_reglas=pueden if pueden is not None else {DUENO})
     return pub.vuelta(v)
 
 
@@ -442,6 +465,205 @@ def test_a_produccion_si_cambia_workflows_lo_publica_ivan(pizarra):
     assert not gh.hizo("pr", "merge")
     assert pizarra.marcas[0]["decision_resultado"] == "no_se_pudo"
     assert "cambia los workflows" in pizarra.marcas[0]["decision_nota"]
+
+
+@pytest.mark.parametrize("archivo", [
+    ".claude/skills/pedidos-de-cambios/scripts/pedidos.py",      # su decisiones_pendientes decide qué se mergea
+    ".github/scripts/publicar_decisiones.py",                    # este publicador
+    "docs/equipo-nocturno/EQUIPO.md",                            # «Libertad y límites»
+    "docs/equipo-nocturno/rutinas/el-dia.md",
+    ".claude/agents/tomas-logica.md",
+    ".claude/skills/el-dia-del-escuadron/scripts/equipo.py",     # los candados y el presupuesto
+    "backend/app/services/escuadron_pizarra.py",                 # quién aprueba qué
+])
+def test_a_produccion_lo_que_cambia_las_reglas_del_escuadron_lo_publica_ivan(pizarra, archivo):
+    """La revisión del 22/12/2026: el equipo podía cambiar con un PR su propio control (el publicador corre desde main
+    e importa pedidos.py) y sus límites, dentro de «Lo del día», y con A PRODUCCIÓN el publicador lo mergeaba."""
+    pizarra.decision()
+    gh = GhFalso().pr(archivos=["frontend/app/page.tsx", archivo])
+    _vuelta(gh)
+    assert not gh.hizo("pr", "merge")
+    assert pizarra.marcas[0]["decision_resultado"] == "no_se_pudo"
+    assert "lo publicás vos en GitHub" in pizarra.marcas[0]["decision_nota"]
+    assert "es un PR del Escuadrón" in pizarra.marcas[0]["decision_nota"]
+    assert archivo in pizarra.marcas[0]["decision_nota"] or "…" in pizarra.marcas[0]["decision_nota"]
+
+
+def test_las_reglas_son_estos_archivos_y_no_el_resto():
+    assert pub.cambia_las_reglas(["backend/app/services/precios.py", "frontend/app/page.tsx",
+                                 ".claude/skills/recorrido-humano/SKILL.md", "docs/equipo-nocturno/CONTEXTO.md"]) == []
+    assert pub.cambia_las_reglas(["docs/equipo-nocturno/EQUIPO.md", "docs/equipo-nocturno/EQUIPO.md.bak"]) == [
+        "docs/equipo-nocturno/EQUIPO.md"]
+
+
+# ---------------------------------------------------------------------------
+# Quién puede cambiar las reglas (22/12/2026)
+# ---------------------------------------------------------------------------
+# Ivan: los PR que arma con Claude en su PC tocan seguido las reglas (#253 tocó .claude/agents/ramiro-tester.md) y
+# quiere que todo salga por la pizarra o el mail. El freno queda para los PR del Escuadrón (las rutinas abren con
+# otra cuenta) y para lo que otro le suba a un PR del dueño.
+
+REGLA = ".claude/agents/ramiro-tester.md"
+
+
+def _pr_del_dueno(gh: GhFalso, **extra) -> GhFalso:
+    return gh.pr(author={"login": DUENO, "is_bot": False}, archivos=["frontend/app/page.tsx", REGLA], **extra)
+
+
+def test_un_pr_del_dueno_que_toca_las_reglas_sale_por_la_pizarra_y_lo_avisa(pizarra):
+    pizarra.decision()
+    gh = _pr_del_dueno(GhFalso())
+    _vuelta(gh)
+    assert gh.prs[12]["state"] == "MERGED"
+    marca = pizarra.marcas[0]
+    assert marca["decision_resultado"] == "hecha" and marca["estado"] == "hecho"
+    assert marca["decision_nota"].startswith(pub.NOTA_PUBLICADO)
+    assert f"Cambia cómo trabaja el Escuadrón ({REGLA})" in marca["decision_nota"]
+
+
+def test_lo_que_no_toca_las_reglas_no_lleva_el_aviso_ni_mira_quien_subio(pizarra):
+    pizarra.decision()
+    gh = GhFalso().pr()  # de las rutinas, sin reglas: se publica como siempre
+    _vuelta(gh)
+    assert pizarra.marcas[0]["decision_nota"] == pub.NOTA_PUBLICADO
+    assert not any("activity" in " ".join(c) for c in gh.llamadas)
+
+
+def test_el_pr_del_escuadron_que_toca_las_reglas_no_se_publica_aunque_sus_commits_digan_ser_del_dueno(pizarra):
+    # El nombre y el mail de un commit se ponen a mano: cuenta quién abrió el PR.
+    pizarra.decision()
+    gh = GhFalso().pr(archivos=[REGLA], commits=[_commit("cabeza1", login=DUENO)])
+    _vuelta(gh)
+    assert not gh.hizo("pr", "merge")
+    assert pizarra.marcas[0]["decision_nota"].startswith("Este lo publicás vos en GitHub: es un PR del Escuadrón")
+
+
+def test_los_commits_del_dueno_traen_la_cuenta_de_las_rutinas_y_no_importa(pizarra):
+    """Lo que se vio en #251, #252 y #253: los commits que Ivan hace con Claude en su PC llevan su gmail, y GitHub
+    los da con la misma cuenta que los de las rutinas (author.login). Por eso no se mira el autor del commit sino
+    quién subió cada cosa a la rama: el dueño."""
+    pizarra.decision()
+    gh = _pr_del_dueno(GhFalso(), commits=[_commit("c1", login=ESCUADRON), _commit("cabeza1", login=ESCUADRON,
+                                                                                  padres=("c1",))])
+    gh.prs[12]["subidas"] = [_subida("branch_creation", DUENO, CERO, "c1", 90),
+                             _subida("push", DUENO, "c1", "cabeza1", 30)]
+    _vuelta(gh)
+    assert gh.prs[12]["state"] == "MERGED"
+
+
+def test_un_commit_de_otro_que_cambia_las_reglas_en_un_pr_del_dueno_no_se_publica(pizarra):
+    pizarra.decision()
+    gh = _pr_del_dueno(GhFalso())
+    gh.prs[12]["subidas"] = [_subida("branch_creation", DUENO, CERO, "c1", 90),
+                             _subida("push", ESCUADRON, "c1", "cabeza1", 30)]
+    gh.cambios[("c1", "cabeza1")] = [REGLA, "frontend/app/page.tsx"]
+    _vuelta(gh)
+    assert not gh.hizo("pr", "merge") and gh.prs[12]["state"] == "OPEN"
+    marca = pizarra.marcas[0]
+    assert marca["decision_resultado"] == "no_se_pudo"
+    assert marca["decision_nota"] == (
+        f"No se publicó: el PR es tuyo, pero {ESCUADRON} le subió cambios a cómo trabaja el Escuadrón ({REGLA}), y "
+        "eso solo lo cambia quien puede cambiar las reglas. Miralo en GitHub y, si va, mergealo vos.")
+
+
+def test_un_commit_de_otro_que_no_toca_las_reglas_no_frena_el_pr_del_dueno(pizarra):
+    pizarra.decision()
+    gh = _pr_del_dueno(GhFalso())
+    gh.prs[12]["subidas"] = [_subida("branch_creation", DUENO, CERO, "c1", 90),
+                             _subida("push", ESCUADRON, "c1", "cabeza1", 30)]
+    gh.cambios[("c1", "cabeza1")] = ["frontend/app/page.tsx"]
+    _vuelta(gh)
+    assert gh.prs[12]["state"] == "MERGED"
+
+
+def test_una_rama_que_creo_otro_cuenta_entera(pizarra):
+    # Otro creó la rama con la regla adentro y el dueño abrió el PR: lo de la creación es de quien la creó.
+    pizarra.decision()
+    gh = _pr_del_dueno(GhFalso())
+    gh.prs[12]["subidas"] = [_subida("branch_creation", ESCUADRON, CERO, "cabeza1", 90)]
+    gh.cambios[("main", "cabeza1")] = [REGLA]
+    _vuelta(gh)
+    assert not gh.hizo("pr", "merge")
+    assert f"{ESCUADRON} le subió cambios a cómo trabaja el Escuadrón" in pizarra.marcas[0]["decision_nota"]
+
+
+def test_lo_que_el_publicador_junta_a_nombre_de_ivan_no_cuenta_como_de_otro(pizarra):
+    # Lo que se vio en #251: el publicador (github-actions[bot]) junta el PR en un commit con el mismo contenido.
+    # Si GitHub después no lo dejó publicar, la rama vuelve a como estaba, también con el bot.
+    pizarra.decision()
+    gh = _pr_del_dueno(GhFalso())
+    gh.prs[12]["subidas"] = [_subida("branch_creation", DUENO, CERO, "cabeza1", 90),
+                             _subida("force_push", "github-actions[bot]", "cabeza1", "firmado0", 40),
+                             _subida("force_push", "github-actions[bot]", "firmado0", "cabeza1", 39)]
+    gh.arboles.update({"cabeza1": "arbol-igual", "firmado0": "arbol-igual"})
+    _vuelta(gh)
+    assert gh.prs[12]["state"] == "MERGED"
+
+
+def test_si_github_todavia_no_muestra_la_ultima_subida_espera(pizarra):
+    # La cabeza del PR todavía no aparece en la actividad: no se sabe quién la subió.
+    pizarra.decision()
+    gh = _pr_del_dueno(GhFalso())
+    gh.prs[12]["subidas"] = [_subida("branch_creation", DUENO, CERO, "c1", 90)]
+    assert _vuelta(gh) == 0
+    assert not gh.hizo("pr", "merge") and pizarra.marcas == []
+
+
+def test_la_lista_sale_de_la_variable_y_si_no_del_dueno_del_repo():
+    assert pub.quienes_cambian_las_reglas({"QUIEN_CAMBIA_LAS_REGLAS": " Ana, @Beto ,,",
+                                           "GITHUB_REPOSITORY_OWNER": DUENO}) == {"ana", "beto"}
+    assert pub.quienes_cambian_las_reglas({"QUIEN_CAMBIA_LAS_REGLAS": " ", "GITHUB_REPOSITORY_OWNER": "Dueno"}) == {
+        DUENO}
+    assert pub.quienes_cambian_las_reglas({"GITHUB_REPOSITORY": REPO}) == {DUENO}  # fuera de Actions
+    assert pub.quienes_cambian_las_reglas({}) == set()
+    assert pub.quien_puede("DUENO", {DUENO}) and not pub.quien_puede("", {DUENO})
+
+
+def test_sin_nadie_en_la_lista_lo_que_toca_las_reglas_lo_publica_ivan(pizarra):
+    pizarra.decision()
+    gh = _pr_del_dueno(GhFalso())
+    _vuelta(gh, pueden=set())
+    assert not gh.hizo("pr", "merge")
+    assert pizarra.marcas[0]["decision_nota"].startswith("Este lo publicás vos en GitHub")
+
+
+@pytest.mark.parametrize("variable, autor, publica", [
+    ("", DUENO, True),             # sin la variable: el dueño del repo
+    ("", ESCUADRON, False),
+    ("ana", DUENO, False),         # con la variable, solo los de la lista (el dueño también tiene que estar)
+    ("ana, dueno", DUENO, True),
+    ("Ana", "ana", True),
+])
+def test_la_lista_por_variable_en_la_corrida(pizarra, monkeypatch, variable, autor, publica):
+    monkeypatch.setenv("GITHUB_REPOSITORY_OWNER", DUENO)
+    monkeypatch.setenv("QUIEN_CAMBIA_LAS_REGLAS", variable)
+    monkeypatch.setenv("AUTOR_PUBLICA", IVAN)
+    pizarra.decision()
+    gh = GhFalso().pr(author={"login": autor}, archivos=[REGLA])
+    monkeypatch.setattr(pub, "_correr_gh", gh)
+    assert pub.main([]) == 0
+    assert (gh.prs[12]["state"] == "MERGED") is publica
+
+
+def test_las_subidas_que_cuentan():
+    subidas = [_subida("branch_creation", ESCUADRON, CERO, "a", 300),   # otra rama con el mismo nombre
+               _subida("branch_deletion", ESCUADRON, "a", CERO, 200),
+               _subida("branch_creation", DUENO, CERO, "b", 100),
+               _subida("push", ESCUADRON, "b", "c", 50),
+               _subida("force_push", "Dueno", "c", "d", 40),             # pisó lo de otro: igual cuenta
+               _subida("pr_merge", ESCUADRON, "x", "y", 10)]
+    otras = pub.subidas_de_otros(list(reversed(subidas)), {DUENO})
+    assert [(s["quien"], s["despues"]) for s in otras] == [(ESCUADRON, "c")]
+    assert pub.subidas_de_otros(subidas, {DUENO, ESCUADRON}) == []
+
+
+def test_de_las_reglas_del_pr_las_que_toco_una_subida():
+    reglas = [REGLA, "docs/equipo-nocturno/EQUIPO.md"]
+    assert pub.reglas_que_toco(["frontend/app/page.tsx", REGLA], reglas) == [REGLA]
+    assert pub.reglas_que_toco(["docs/equipo-nocturno/CRITERIO.md"], reglas) == []  # no la lleva el PR
+    # GitHub da hasta 300 archivos: si llegó al tope, no se sabe; que lo mire Ivan.
+    assert pub.reglas_que_toco([f"a/{i}.py" for i in range(300)], reglas) == reglas
+    assert pub.reglas_que_toco(None, reglas) == reglas
 
 
 def test_a_produccion_un_pr_de_claude_se_publica_a_nombre_de_ivan_con_el_mismo_contenido(pizarra):

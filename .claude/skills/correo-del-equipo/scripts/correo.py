@@ -25,6 +25,8 @@ siendo por Resend; lo que sale por la plataforma no queda en Resend, así que
 el archivo al mandarlo.
 
     python correo.py enviar --para a@x.com,b@y.com [--cc c@z.com] --asunto "..." --cuerpo informe.md [--nombre Clara] [--adjunto precios.xlsx [--adjunto campanas_gdu.pptx]] [--permitidos a@x.com,b@y.com]
+    python correo.py preguntar --para <una dirección de contactos> --de lucia --asunto "..." --cuerpo pregunta.md
+        # «salir a preguntar» (EQUIPO.md): solo por la plataforma, que frena a una por semana por persona y por dueño
     python correo.py leer [--procesados procesados.txt] [--dias 14]
     python correo.py responder --a <id del mail recibido> --cuerpo respuesta.md [--nombre Sofía] [--procesados ...] [--solo-dominio]
     python correo.py marcar <id> [<id> ...] [--procesados ...]
@@ -1005,6 +1007,49 @@ def enviar(para: list[str], cc: list[str], asunto: str, md: str, cabeceras: dict
     return id_
 
 
+CLAVES_DEL_EQUIPO = {"sofia": "Sofía", "martina": "Martina", "lucia": "Lucía", "tomas": "Tomás", "bruno": "Bruno",
+                     "ramiro": "Ramiro", "clara": "Clara", "valentina": "Valentina"}
+_UN_LINK = re.compile(r"https?://|www\.", re.I)
+
+
+def preguntar(para: str, asunto: str, md: str, dueno: str) -> str:
+    """«Salir a preguntar» (22/12/2026; docs/equipo-nocturno/EQUIPO.md, «Hablar con la gente»): el dueño de un área le
+    escribe a alguien de Tienda que la usa (la dirección sale de `equipo.py contactos`), con Ivan en copia. Sale solo
+    por la plataforma, que es la que frena: una sola persona de su dominio a quien se le puede escribir, sin adjuntos,
+    un mail nuevo, y una pregunta por semana por persona y por dueño (si no, 422 o 429 y no sale). Acá, además: sin
+    links ni nada de Clientes VIP. Devuelve el id del mail."""
+    dueno = (dueno or "").strip().lower()
+    if dueno not in CLAVES_DEL_EQUIPO:
+        raise SystemExit(f"--de es la clave del dueño del área: {', '.join(CLAVES_DEL_EQUIPO)}. No se mandó.")
+    d = _direccion(para or "")
+    if not _DIRECCION_SIMPLE.fullmatch(d) or d.split("@")[-1] not in DOMINIOS:
+        raise SystemExit(f"Una pregunta va a una sola dirección de {', '.join(DOMINIOS)} (la de `equipo.py contactos`)."
+                         " No se mandó.")
+    if not por_la_plataforma():
+        raise SystemExit("Una pregunta sale solo por la plataforma (CORREO_ENVIO=plataforma): ella lleva la cuenta de "
+                         "una por semana. No se mandó.")
+    if re.search(r"\bvip\b", f"{asunto}\n{md}", re.I):
+        raise SystemExit("Nada de Clientes VIP en una pregunta: eso lo habla Valentina en su rutina. No se mandó.")
+    if _UN_LINK.search(md):
+        raise SystemExit("Una pregunta va sin links: es una pregunta corta, escrita por ustedes. No se mandó.")
+    nombre = CLAVES_DEL_EQUIPO[dueno]
+    md = con_pie(md)
+    id_ = enviar_por_la_plataforma({
+        "nombre": nombre_visible(nombre),
+        "para": [d],
+        "cc": con_copia_siempre([d], []),
+        "asunto": asunto,
+        "texto": md,
+        "html": a_html(md),
+        "reply_to": [AGENTES_RESPONDER_A],
+        "cabeceras": {},
+        "adjuntos": [],
+        "pregunta_de": dueno,
+    })
+    guardar_copia(id_, asunto, md, nombre, None)
+    return id_
+
+
 def a_quienes(m: dict, permitidos: list[str] | None = None) -> list[str]:
     """A quiénes va la respuesta: el que escribió primero y después todos los
     que estaban en el hilo, sin nuestras casillas ni repetidos. Con
@@ -1554,6 +1599,12 @@ def main() -> None:
     e.add_argument("--privado", action="store_true",
                    help="Clientes VIP: no deja la copia en el archivo del Escuadrón y lleva al pie «🔒 Clientes VIP · "
                    "confidencial» (así se reconoce también la respuesta que lo cita)")
+    pg = sub.add_parser("preguntar", help="el dueño de un área le pregunta algo a alguien que la usa (una por semana; "
+                        "lo frena la plataforma)")
+    pg.add_argument("--para", required=True, help="una sola dirección, la de `equipo.py contactos`")
+    pg.add_argument("--de", required=True, help="la clave del dueño del área (lucia, bruno…): firma él")
+    pg.add_argument("--asunto", required=True)
+    pg.add_argument("--cuerpo", required=True, help="archivo Markdown: la pregunta, corta, sin links ni adjuntos")
     l = sub.add_parser("leer")
     l.add_argument("--procesados", default="procesados.txt")
     l.add_argument("--dias", type=int, default=14)
@@ -1597,6 +1648,8 @@ def main() -> None:
         print(enviar(_lista(a.para), _lista(a.cc), a.asunto, Path(a.cuerpo).read_text(encoding="utf-8"),
                      nombre=a.nombre, adjuntos=a.adjunto, permitidos=_permitidos(a.permitidos),
                      archivar=not a.privado, privado=a.privado))
+    elif a.cmd == "preguntar":
+        print(preguntar(a.para, a.asunto, Path(a.cuerpo).read_text(encoding="utf-8"), a.de))
     elif a.cmd == "leer":
         json.dump(leer(a.procesados, a.dias, del_equipo=a.con_lo_privado_del_equipo), sys.stdout, ensure_ascii=False,
                   indent=1)

@@ -22,7 +22,26 @@ cuaderno/CEREBRO.md                        el cerebro común: qué hicimos, por 
 cuaderno/recorridos/AAAA-MM-DD/resumen.md  el resumen del barrido automático de esa noche
 cuaderno/recorridos/AAAA-MM-DD/*.jpg       las capturas de evidencia (y antes/después)
 cuaderno/soporte/AAAA-MM-DD-<cadena>.md    los pedidos técnicos del scrapeo (skill soporte-scrapeo): la noche no los toma
+cuaderno/dias/AAAA-MM-DD.md                el acta del día: lo que decidió la reunión, quién y por qué (skill el-dia-del-escuadron)
+cuaderno/dias/AAAA-MM-DD.estado.tsv        cómo va cada cosa del plan del día (una línea por cambio, con `equipo.py estado`)
+cuaderno/candado.txt                       el candado de construir: quién, qué y su latido (`equipo.py candado`)
+cuaderno/equipo/<clave>.md                 la libreta de cada uno: lo suyo, su compromiso, lo que piensa, lo que aprendió
+cuaderno/equipo/buzon.tsv                  las consultas y notas que se dejan entre ellos (`equipo.py buzon`)
+cuaderno/semanas/AAAA-Wnn.md               los compromisos del lunes y la retro del viernes
+cuaderno/presupuesto.tsv                   una línea por bloque de trabajo (fecha, rutina, bolsa, dueño, qué, minutos, subagentes, Opus)
+cuaderno/cerebro/AAAA-MM.md                el diario del cerebro de los meses pasados (lo pasa la retro)
+cuaderno/rutinas/AAAA-MM-DD.md             lo que la retro quiere cambiar del horario, las claves o las herramientas de una rutina
 ```
+
+**Para no pisarse** (desde el 22/12/2026 escriben el cuaderno la mañana, diez vueltas del día, la noche y las rutinas de
+Valentina): se sube con `python3 .claude/skills/el-dia-del-escuadron/scripts/equipo.py subir --mensaje "…"`. Lo que
+escriben muchos a la vez (el diario del cerebro, `procesados.txt`, `informes.tsv`, los `.tsv` del día, del buzón y del
+presupuesto) se junta solo, sin chocar. Si choca otra cosa, no fuerza nada: dice qué archivo, se trae lo nuevo, se
+rehace el cambio encima y se vuelve a subir.
+
+Cada hallazgo tiene **dueño**: el de su pantalla, según la tabla de
+`docs/equipo-nocturno/EQUIPO.md`. En la mesa de la reunión del día se lista lo
+más importante de «En curso» y «Abiertos» con su dueño.
 
 Ivan lo puede leer en GitHub:
 `https://github.com/<dueño>/<repo>/blob/equipo-nocturno/cuaderno/cuaderno/CUADERNO.md`.
@@ -43,7 +62,16 @@ fi
 
 `$S/cuaderno/cuaderno/CUADERNO.md` es lo que se lee y se edita. El cerebro
 común (`cuaderno/CEREBRO.md`) se lee siempre antes de trabajar o contestar;
-si no existe, se crea con el título `# 🧠 El cerebro del Escuadrón`.
+si no existe, se crea con el título `# 🧠 El cerebro del Escuadrón`. Desde el
+22/12/2026 tiene dos partes:
+
+- **«Lo que sabemos»**, arriba: las lecciones vivas, 8.000 caracteres como
+  mucho. Las destila la retro de los viernes.
+- **El diario**, abajo: lo de cada día, como siempre.
+
+Se lee «Lo que sabemos» y las últimas 60 líneas del diario, no el archivo
+entero. Hasta que la primera retro arme «Lo que sabemos», se leen las últimas
+150 líneas.
 
 ## Qué se hace con él cada noche
 

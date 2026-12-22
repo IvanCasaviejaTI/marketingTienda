@@ -7,7 +7,7 @@
  * navegador: `npm run test:escuadron`.
  */
 import {
-  avisoEnLaLectura, cajaDeDecision, columnaInicial, comoTermino, conElResaltado, contenidoDeLaTarjeta, decisionDemorada, diaCorto,
+  avisoDeLaRespuesta, avisoEnLaLectura, cajaDeDecision, conLaTarjeta, columnaInicial, comoTermino, conElResaltado, contenidoDeLaTarjeta, decisionDemorada, diaCorto,
   dondeSeVe, enColumnas, enPartes, estaEnPausa, estaTerminada, estadoDeLaTarjeta, hayDecisionPendiente, leTocaAQuienMira, loQueSuma,
   normalizar, notaDeLoTerminado, notaDelMail, parteDe, partesDelPlan, pedidoEnLaBiblioteca, pedidoParaMostrar, queSigueEnLaTarjeta, quienYDonde,
   seFueronALaBiblioteca, separarLoConstruye, separarLoPensaron, sinArticulo, sinLaPausaDelPlan, sinNegritas, sinNovedadesDesde,
@@ -86,6 +86,12 @@ igual('su propio plan (o un servidor que no dice es_tuyo): los dos botones, en �
   [tipo(pedido('plan_listo', { puede_responder: true, es_tuyo: true })), parteDe(pedido('plan_listo', { puede_responder: true, es_tuyo: true })),
     parteDe(pedido('plan_listo', { puede_responder: true }))],
   ['aprobar', 'teToca', 'teToca'])
+igual('una propuesta del Escuadrón que espera a Ivan: él la decide en «Te toca a vos»; los demás ven que la espera él',
+  [tipo({ estado: 'plan_listo', lado: 'plan', quien: 'Lucía, del Escuadrón', puede_responder: true, es_tuyo: true }),
+    parteDe({ estado: 'plan_listo', puede_responder: true, es_tuyo: true }),
+    sigue({ estado: 'plan_listo', lado: 'plan', quien: 'Lucía, del Escuadrón' }),
+    parteDe({ estado: 'plan_listo' })],
+  ['aprobar', 'teToca', { tipo: 'esperaAprobacion', quien: 'Ivan', podesResponder: false }, 'aDesarrollar'])
 igual('aprobado o en curso sin nota: nada (antes, «El Escuadrón lo construye…» en todas las tarjetas)',
   [sigue(pedido('aprobado')), sigue(pedido('en_curso')), sigue(pedido('aprobado', { plan: PLAN_DE_CLAUDE })),
     sigue({ estado: 'en_curso' }), sigue({ estado: 'anotado' })],
@@ -714,6 +720,29 @@ console.log('Los planes para aprobar, cada cosa una vez (la revisión del 22/12/
   igual('una parte del plan sin texto no va',
     contenidoDeLaTarjeta({ estado: 'aprobado', titulo: 'X', plan: '**El plan:**\n\n**Qué se va a hacer:** uno y dos.\n**Riesgos:** ninguno.' }, null).resto,
     [{ titulo: 'Riesgos', texto: 'ninguno.' }])
+}
+
+// ---------------------------------------------------------------------------
+console.log('La tarjeta que devuelve el servidor, en su lado (la revisión del 22/12/2026)')
+{
+  const antes = {
+    pedido: [{ id: 12, lado: 'pedido', estado: 'plan_listo' }, { id: 13, lado: 'pedido', estado: 'en_curso' }],
+    plan: [{ id: 31, lado: 'plan', estado: 'plan_listo' }, { id: 32, lado: 'plan', estado: 'en_curso' }],
+  }
+  const aprobada = { id: 31, lado: 'plan', estado: 'aprobado' }
+  const despues = conLaTarjeta(antes, aprobada)
+  igual('Ivan aprueba una propuesta del Escuadrón: cambia en «El plan» y deja de pedirle que decida',
+    [despues.plan[0], despues.plan[1], despues.pedido], [aprobada, antes.plan[1], antes.pedido])
+  igual('un pedido que vuelve del servidor cambia en lo que nos pidieron, y «El plan» queda igual',
+    [conLaTarjeta(antes, { id: 12, lado: 'pedido', estado: 'aprobado' }).pedido[0], conLaTarjeta(antes, { id: 12, lado: 'pedido', estado: 'aprobado' }).plan],
+    [{ id: 12, lado: 'pedido', estado: 'aprobado' }, antes.plan])
+  igual('la tarjeta aprobada ya no le toca a Ivan (se va de «Te toca a vos»)',
+    [parteDe({ estado: 'plan_listo', puede_responder: true, es_tuyo: true }), parteDe({ estado: 'aprobado' })],
+    ['teToca', 'aDesarrollar'])
+  igual('el aviso dice lo que pasa con una propuesta, no que se construye para publicar',
+    [avisoDeLaRespuesta({ lado: 'plan' }, true), avisoDeLaRespuesta({ lado: 'plan' }, false),
+      avisoDeLaRespuesta({ lado: 'pedido' }, true), avisoDeLaRespuesta({}, false)],
+    ['propuestaAprobada', 'propuestaACambiar', 'planAprobado', 'planACambiar'])
 }
 
 if (fallos) {

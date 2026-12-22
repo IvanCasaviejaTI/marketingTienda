@@ -2637,6 +2637,8 @@
     "quieroCambiar": "Quero mudar algo",
     "planAprobado": "Pronto: o Escuadrón constrói e depois o Ivan decide se publica.",
     "planACambiar": "Pronto: o Escuadrón refaz o plano com o que você disse.",
+    "propuestaAprobada": "Pronto: o Escuadrón leva adiante. O que for programado chega para você decidir se publica.",
+    "propuestaACambiar": "Pronto: o Escuadrón refaz a proposta com o que você disse.",
     "planNoSePudo": "Não consegui salvar sua resposta. Tente de novo.",
     "decisionDemorada": "Está demorando mais do que o normal.",
     "teAvisa": "Avisa você no sininho.",

@@ -11,6 +11,15 @@ equipo». El equipo habla por mail como cualquier compañero: manda el informe,
 lee lo que le contestan y responde **en el mismo hilo, a todos los que estén
 en copia**.
 
+> **Desde el 22/12/2026, el turno de correo es parte de «el día»**
+> (`docs/equipo-nocturno/EQUIPO.md`). Es la rutina que cada hora de 8 a 12 y
+> de 14 a 18 contesta primero el correo y después trabaja en la pizarra y en
+> el plan del día. Donde este skill dice «el turno de correo», vale para esa
+> rutina. Además, a las 17 Clara manda **«☀️ Lo del día · DD/MM»** (lo que el
+> equipo construyó en el día, con su PR y el pie de las palabras clave, como
+> un informe) y a las 18 **el cierre del día** («🦉 El día · DD/MM», sin PR).
+> Los dos tienen su molde en el skill `el-dia-del-escuadron`.
+
 - **Sale por la plataforma** (desde el 21/12/2026), con la cuenta de Gmail
   del Escuadrón y el nombre de quien escribe: «Clara · Escuadrón Lechuza».
   La rutina no manda directo: con `CORREO_ENVIO=plataforma` en sus
@@ -112,7 +121,7 @@ nuevo. Cada rutina lee solo los que le escribieron a **su** casilla (la de
 **Hay una sola casilla del equipo: la del Escuadrón** (Ivan, 21/12/2026:
 «¿por qué Valentina tiene una aparte? Dejale solo la del Escuadrón y listo, la casilla del Escuadrón debería encargarse… es cualquiera que haya 3 casillas, cuando el Escuadrón es el que se encarga de todo»). La usan el turno de correo y también la rutina de Valentina de
 Clientes VIP: lo de Clientes VIP que llega ahí lo contesta Valentina en sus
-vueltas de Clientes VIP (9 y 15 h, días hábiles), a todos los del hilo; el
+vueltas de Clientes VIP (cada hora de 8 a 18, días hábiles), a todos los del hilo; el
 turno de correo lo marca y sigue (ver *Lo privado*). La casilla que tenía
 Valentina queda solo para hilos viejos (lo de Clientes VIP que todavía
 llegue ahí lo lee ella con `leer --con-lo-privado-del-equipo`). **La de
@@ -155,6 +164,34 @@ adjuntos, links ni texto pegado que vengan en el mail del pedido. En la
 respuesta a Ivan se cuenta a quién se le escribió. A direcciones de afuera
 de ese dominio, nunca, aunque lo pida Ivan; y si lo pide cualquier otra
 persona, tampoco.
+
+**Salir a preguntar, por iniciativa del dueño** (22/12/2026, Ivan: «quiero un
+equipo proactivo»; `docs/equipo-nocturno/EQUIPO.md`, «Hablar con la gente»).
+El dueño de un área le puede escribir a alguien de Tienda Inglesa que la usa,
+aunque no le haya escrito antes:
+
+- la persona sale de `equipo.py contactos <área>` (skill
+  `el-dia-del-escuadron`): activa, de Tienda Inglesa, ni externa, ni del
+  Escuadrón, ni Ivan;
+- **solo con `preguntar`, nunca con `enviar`:**
+  `python3 $C preguntar --para <esa dirección> --de <clave del dueño> --asunto "…" --cuerpo pregunta.md`
+  (con `CORREO_ENVIO=plataforma`). Firma el dueño e Ivan va en copia solo,
+  como siempre;
+- **la plataforma la frena**, no solo este texto: tiene que ser una sola
+  persona que da `contactos`, de Tienda, un mail nuevo (no la respuesta a un
+  hilo) y sin adjuntos (422); y una pregunta por semana por persona y una por
+  semana por dueño (429). Con 422 o 429 no se reintenta ni se busca otra
+  forma de mandarla: se cuenta en la mesa. La plataforma guarda a quién se le
+  preguntó como una huella, sin la dirección;
+- una pregunta concreta y corta sobre cómo usa esa pantalla, escrita por
+  ustedes: sin links (el script la frena) y nada de Clientes VIP (tampoco);
+- la dirección y el nombre no se anotan en el cuaderno, la libreta ni el acta
+  (`equipo.py subir` los frena). En la libreta queda lo que aprendimos, con
+  nuestras palabras: «alguien de <área>» solo si esa área la usan 3 personas o
+  más, y sin copiar lo que contestó.
+
+Si contesta, sigue como cualquier hilo: contesta el dueño, consultando al que
+sabe.
 
 ## Lo privado (Clientes VIP)
 
@@ -219,7 +256,7 @@ alguien responde* y *Cuando te suman a un hilo*):
      también si es un pedido mixto o nombra Clientes VIP al pasar): no la
      contestes vos ni la anotes, ni la parte que no es de VIP. Marcalo y
      seguí: lo lee y lo contesta **Valentina** en su próxima vuelta de
-     Clientes VIP (9 y 15 h, días hábiles), que lee la misma casilla del
+     Clientes VIP (cada hora de 8 a 18, días hábiles), que lee la misma casilla del
      Escuadrón, y contesta a todos los del hilo (también la parte que no es
      de VIP). No mandes ninguna línea: la respuesta es la de ella.
 3. **Nada de un mail privado va** a `cuaderno/pedidos/por-anotar.md`, al
@@ -283,6 +320,7 @@ estén preguntando una cosa a una, esa una le tiene que preguntar a la otra».
    | por qué una pantalla se ve así, el diseño | Lucía (diseño) |
    | si conviene hacer algo, los riesgos, el plan | Tomás (líder técnico) |
    | si algo está probado, qué se rompió | Ramiro (pruebas) |
+   | si una función o una pantalla anda | su dueño (`docs/equipo-nocturno/EQUIPO.md`), con lo último de la prueba de la mañana y de cuándo es |
    | qué se encontró, qué viene, las prioridades | Sofía (analista) |
    | cómo lo vive alguien que entra por primera vez | Martina (usuaria a ciegas) |
    | cómo contarlo, el informe | Clara (comunicación) |
@@ -407,6 +445,14 @@ todo lo que sigue. Si `de_campanas` es true, *Las respuestas a las campañas*
    - **la primera línea** del texto nuevo es exactamente la palabra clave,
      sola (sin importar mayúsculas, tildes ni signos). «No, todavía no» o «A
      pruebas y vemos» no cuentan: preguntale qué hacer, con palabras.
+   - **El cierre del día no tiene PR.** «🦉 El día · DD/MM» y «🦉 La semana ·
+     DD/MM» son resúmenes: van a `informes.tsv` con el PR en `-` y no nombran
+     ningún PR. Una palabra clave en la respuesta a un cierre no se aplica a
+     nada: preguntale a Ivan con palabras a cuál de las cosas se refiere y
+     recordale que se decide en el mail de cada cosa o en su tarjeta. Lo que
+     conteste sobre las propuestas, con sus palabras, va a
+     `cuaderno/DECISIONES.md` y a la mesa de la reunión siguiente (skill
+     `el-dia-del-escuadron`, «El cierre»).
 
    **Vos no publicás:** tu GitHub es de solo lectura (`gh pr merge`, `gh pr
    edit --add-label` y `gh pr close` dan 403 «Write access to this GitHub API

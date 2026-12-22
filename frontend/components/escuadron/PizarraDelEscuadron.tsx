@@ -8,7 +8,7 @@ import { escuadronApi, type DecisionDeIvan, type EnLaPizarra, type LaPizarra } f
 import { requisitoDe } from '@/lib/acceso'
 import { enlaceSeguro } from '@/lib/escuadron/archivo'
 import {
-  avisoEnLaLectura, cajaDeDecision, columnaInicial, contenidoDeLaTarjeta, decisionDemorada, enColumnas, enPartes, estadoDeLaTarjeta,
+  avisoDeLaRespuesta, avisoEnLaLectura, cajaDeDecision, columnaInicial, conLaTarjeta, contenidoDeLaTarjeta, decisionDemorada, enColumnas, enPartes, estadoDeLaTarjeta,
   estaTerminada, hayDecisionPendiente, leTocaAQuienMira, parteDe, PARTES, pedidoParaMostrar, queSigueEnLaTarjeta, quienYDonde,
   seFueronALaBiblioteca, sinRenglonesEnBlanco, tituloSinPausa, type CajaDeDecision, type ComoTermino, type EstadoDeLaTarjeta,
   type ParteDeLaPizarra, type QueSigueEnLaTarjeta, type QuienYDonde, type SeccionDelPlan, type SeFue,
@@ -195,7 +195,7 @@ export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminado
     setAviso(null)
     escuadronApi.decidir(c.id, decision)
       .then(({ data }) => {
-        setPizarra(p => p && { ...p, pedido: p.pedido.map(x => (x.id === data.id ? data : x)) })
+        setPizarra(p => p && conLaTarjeta(p, data))
         setEligiendo(null)
         setCambiandoDecision(null)
         // La tarjeta pasa a «En curso» («Publicando»): cuándo se hace lo dice ella.
@@ -211,15 +211,20 @@ export default function PizarraDelEscuadron({ onCerrar, pedido, onAbrirTerminado
     setAviso(null)
     escuadronApi.responderPlan(c.id, ok, ok ? '' : comentario.trim())
       .then(({ data }) => {
-        setPizarra(p => p && { ...p, pedido: p.pedido.map(x => (x.id === data.id ? data : x)) })
+        // En su lado: una propuesta del Escuadrón («El plan») también sale de «Te toca a vos» (la revisión del
+        // 22/12/2026: antes quedaba con los botones hasta recargar).
+        setPizarra(p => p && conLaTarjeta(p, data))
         setCambiando(null)
         setComentario('')
         setEnSuLugar(null)
         // La tarjeta se va a «A desarrollar» (aprobada, espera su turno; o a rehacer el plan).
         seguirLaTarjeta(data)
-        setAviso(ok
-          ? t('escuadron.planAprobado', 'Listo: el Escuadrón lo construye y después Ivan decide si se publica.')
-          : t('escuadron.planACambiar', 'Listo: el Escuadrón rehace el plan con lo que dijiste.'))
+        setAviso({
+          planAprobado: t('escuadron.planAprobado', 'Listo: el Escuadrón lo construye y después Ivan decide si se publica.'),
+          planACambiar: t('escuadron.planACambiar', 'Listo: el Escuadrón rehace el plan con lo que dijiste.'),
+          propuestaAprobada: t('escuadron.propuestaAprobada', 'Listo: el Escuadrón la lleva adelante. Lo que programe te llega para decidir si se publica.'),
+          propuestaACambiar: t('escuadron.propuestaACambiar', 'Listo: el Escuadrón rehace la propuesta con lo que dijiste.'),
+        }[avisoDeLaRespuesta(c, ok)])
       })
       .catch(e => setAviso(extractErrorDetail(e, t('escuadron.planNoSePudo', 'No pude guardar tu respuesta. Probá de nuevo.'))))
       .finally(() => setRespondiendo(null))

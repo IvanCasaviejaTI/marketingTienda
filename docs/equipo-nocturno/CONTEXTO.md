@@ -192,8 +192,17 @@ en `.claude/skills/recorrido-humano/criterios.md`.
 
 - **Usar la plataforma** como cada persona (skill `recorrido-humano`): es la
   fuente principal.
+- **El panel «Salud de la plataforma»** (la prueba de cada mañana en
+  producción, skill `prueba-de-punta-a-punta`): lo rojo y lo que hace días no
+  se prueba.
+- **Lo que la gente usa y le cuesta:** lo que hace en la plataforma, por área
+  y sin nombres (`equipo.py uso`, skill `el-dia-del-escuadron`), lo que corrige
+  de lo que hacen los agentes con la API (skill `aprender-de-la-plataforma`),
+  lo que pregunta en los chats y por mail, lo que pide en la pizarra y lo que
+  le contesta al dueño de un área cuando le pregunta.
+- **El cronograma de proyectos:** las etapas atrasadas y lo que viene.
 - **El cuaderno de hallazgos** (lo que ya se vio otras noches, ordenado por
-  prioridad).
+  prioridad, con el dueño de cada pantalla: [EQUIPO.md](EQUIPO.md)).
 - Las reuniones a las que mandaron a Claude (conector Meetings), si hay.
 - Los issues abiertos del repo.
 - El mapa de la plataforma (`plataforma/`): sus «puntos a mirar» son

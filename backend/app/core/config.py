@@ -195,6 +195,14 @@ class Settings(BaseSettings):
     # (la revisión del 22/12/2026). Vacía, ningún mail decide (503). Las direcciones no van en el repo: se cargan en
     # Render.
     QUIEN_PUBLICA_CORREOS: str = ""
+    # La cuenta de pruebas del Escuadrón (existe en producción desde el 22/12/2026, sin Clientes VIP ni
+    # Administración; las rutinas entran con ESCUADRON_PRUEBAS_EMAIL y ESCUADRON_PRUEBAS_CLAVE). Lo que hace no es uso
+    # de la gente (app/services/escuadron_uso.py): se la reconoce por ser «Cuenta automática» (clave fija, ni admin
+    # ni externa) o por este id, si está cargado en Render. 0: solo por la clave fija.
+    ESCUADRON_PRUEBAS_ID: int = 0
+    # «Salir a preguntar» (POST /escuadron/correo/enviar con `pregunta_de`, 22/12/2026): el dueño de un área le escribe
+    # a alguien que la usa, solo a direcciones de estos dominios (separados por coma) y una vez por semana por persona.
+    ESCUADRON_PREGUNTA_DOMINIOS: str = "tiendainglesa.com.uy"
     # Cuántos mensajes por día (hora de Uruguay) les puede escribir cada
     # persona, entre los ocho: el freno si algo se dispara. Con
     # claude-sonnet-5, el peor caso son menos de US$1 por persona por día. Las

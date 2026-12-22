@@ -1,6 +1,6 @@
 ---
 name: pedidos-de-cambios
-description: Los pedidos de cambios que alguien con el permiso «Pedirle cambios al Escuadrón» (los admins lo tienen; alcanza solo, sin la oficina) le hace a cualquier agente del Escuadrón en cualquier chat de Core Tienda (el de cada herramienta o el de la oficina) o por mail (quedan en la pizarra de la oficina; los del mail siguen en su hilo; quien pidió ve y aprueba su plan en «Tus pedidos»). Armar el plan con el equipo (Sofía, Tomás, el agente al que se lo pidieron y quien sepa del tema), que opina y cuestiona desde su oficio y se ve trabajando en la oficina, construir lo aprobado en el día (o pasárselo a la noche) y seguir cada pedido hasta que Ivan decide (lo que decide, con los botones de la pizarra o con su palabra clave por mail, lo hace solo el publicador, cada 5 minutos). Lo usan la rutina de los pedidos (cada hora de 8 a 17) y las de Valentina (8, 9 y 15).
+description: Los pedidos de cambios que alguien con el permiso «Pedirle cambios al Escuadrón» (los admins lo tienen; alcanza solo, sin la oficina) le hace a cualquier agente del Escuadrón en cualquier chat de Core Tienda (el de cada herramienta o el de la oficina) o por mail (quedan en la pizarra de la oficina; los del mail siguen en su hilo; quien pidió ve y aprueba su plan en «Tus pedidos»). Armar el plan con el equipo (Sofía, Tomás, el agente al que se lo pidieron y quien sepa del tema), que opina y cuestiona desde su oficio y se ve trabajando en la oficina, construir lo aprobado en el día (o pasárselo a la noche) y seguir cada pedido hasta que Ivan decide (lo que decide, con los botones de la pizarra o con su palabra clave por mail, lo hace solo el publicador, cada 5 minutos). Lo usa la rutina del día (cada hora de 8 a 12 y de 14 a 18; antes, «la rutina de los pedidos»). También tiene cómo anotar en «El plan» de la pizarra las iniciativas que el equipo se propone por su cuenta.
 ---
 
 # Los pedidos de cambios
@@ -60,9 +60,11 @@ En los comandos de abajo, `S` es tu carpeta de trabajo.
 
 ## Quién los lleva
 
-**La rutina de los pedidos**, de lunes a viernes cada hora de 8 a 17 (hora de Montevideo), y
-también las rutinas de Valentina (campañas a las 8, Clientes VIP a las 9 y a las 15): la que llegue
-primero. Todas con la cuenta de agente de Valentina (`VIP_API`, `VIP_EMAIL`, `VIP_CLAVE`). Ivan (15/12/2026): «me gustaría que no
+**La rutina del día** (`docs/equipo-nocturno/EQUIPO.md`), de lunes a viernes, cada hora de 8 a 12 y de 14 a 18
+(hora de Montevideo). Antes lo hacía «la rutina de los pedidos»: donde este skill dice eso, vale para el día. En cada
+vuelta, la gente va primero: el correo, después la pizarra y recién después el plan del día del equipo (skill
+`el-dia-del-escuadron`). Se construye una cosa a la vez en todo el Escuadrón, y los pedidos de la gente van antes
+que lo que se propone el equipo. Usa la cuenta de agente de Valentina (`VIP_API`, `VIP_EMAIL`, `VIP_CLAVE`). Ivan (15/12/2026): «me gustaría que no
 solo sean cambios que se hagan en el correr de la noche, sino que si yo apruebo el plan el Escuadrón pueda
 programarlo en el horario laboral… y que los cambios puedan empezar a verse en vivo». Así: lo piden, a la
 hora tiene plan; lo aprueban, a la hora siguiente está construido y le llega a Ivan; Ivan toca «A producción» en la pizarra (o lo contesta por mail:
@@ -70,6 +72,60 @@ vale lo mismo, Ivan 22/12/2026) y en unos minutos se ve en la plataforma: lo pub
 
 Lo que se aprueba después de las 17 (o lo que el día no termina) lo construye la noche
 (`docs/equipo-nocturno/README.md`, paso 3).
+
+## Las iniciativas del equipo («El plan» de la pizarra)
+
+Lo que el Escuadrón se propone por su cuenta no es un pedido de cambio: nadie lo pidió y no tiene a quién avisarle.
+Va a la otra columna de la pizarra, **«El plan»** («lo grande que se viene armando, paso por paso»), para que se vea
+en la oficina qué está haciendo el equipo por iniciativa propia. Lo anota la sesión después de la reunión del día
+(skill `el-dia-del-escuadron`):
+
+```bash
+python3 .claude/skills/pedidos-de-cambios/scripts/pedidos.py iniciativa-nueva --archivo $S/iniciativa.json
+#   {"quien": "lucia", "titulo": "Cenefas: el mismo botón principal en las seis pantallas",
+#    "por_que": "…", "que_haremos": "…", "estado": "en_curso"}
+python3 .claude/skills/pedidos-de-cambios/scripts/pedidos.py iniciativas                     # las abiertas (JSON)
+python3 .claude/skills/pedidos-de-cambios/scripts/pedidos.py iniciativa-estado 31 hecho       # o en_curso, descartado
+python3 .claude/skills/pedidos-de-cambios/scripts/pedidos.py iniciativa-a-ivan 31 --archivo $S/propuesta.md
+```
+
+- **No llevan los botones de publicar.** Una iniciativa nunca pasa a «para_ivan»: el publicador hace solo los pedidos
+  de cambio.
+- **Lo que se programa va a la rama del día** (`equipo/AAAA-MM-DD`) y le llega a Ivan a las 17, en «Lo del día», o
+  con el PR de la noche.
+- **Lo que necesita a Ivan antes de empezar** (EQUIPO.md, «Necesita a Ivan») se le lleva a su «Te toca a vos» con
+  `iniciativa-a-ivan` y la propuesta de su dueño (skill `el-dia-del-escuadron`, `plantillas/propuesta.md`: qué
+  proponemos, para quién y por qué, qué cuesta, qué se arriesga y qué hacemos si no contesta). La tarjeta pasa a
+  `plan_listo` y Ivan, y solo él, toca «Me parece bien» (queda `aprobado`: la llevamos nosotros) o «Quiero cambiar
+  algo» (vuelve a `anotado` con lo que dijo en `respuesta`). No se publica nada. `iniciativas` dice en `ivan` si
+  `espera`, si dijo `dale` (solo si la aprobó su cuenta) o si `quiere cambiar`.
+- **«aprobado» lo pone solo Ivan.** La plataforma no deja que la cuenta de agente le ponga `aprobado` o `para_ivan` a
+  una tarjeta de «El plan» (403), y mientras espera a Ivan (`plan_listo`) solo se puede retirar (`anotado` o
+  `descartado`). `iniciativas` muestra solo las del equipo («<Nombre>, del Escuadrón»): lo que Claude e Ivan tienen
+  en «El plan» no se toca.
+
+## Una construcción a la vez
+
+Además del candado de cada pedido (`en_construccion:` en `cuaderno/pedidos/N.md`), quien construye toma el candado de
+todo el Escuadrón y lo suelta al terminar (skill `el-dia-del-escuadron`). **El del Escuadrón va primero:** recién con
+él tomado se marca el pedido.
+
+```bash
+E=.claude/skills/el-dia-del-escuadron/scripts/equipo.py
+python3 $E candado tomar --quien bruno --que "Pedido #N: <título>"
+python3 $E candado sostener            # en segundo plano (Bash con run_in_background): el latido cada 20 minutos
+python3 $E candado soltar              # al terminar, haya salido o no
+```
+
+- **0:** el candado es de esta vuelta (un id que se guarda en tu copia del cuaderno, no el nombre: otra vuelta con
+  `--quien bruno` no lo puede tomar ni soltar). Recién ahí, el paso 3: `en_construccion:` y `estado N en_curso`.
+- **3** (lo tiene otra vuelta) **o cualquier otro código** (por ejemplo, GitHub no dejó subir): esta vuelta no
+  construye. No escribas `en_construccion:`, no pases el pedido a `en_curso` y no le mandes nada a quien lo pidió:
+  sigue «aprobado» para la vuelta siguiente.
+- Un candado sin latido por 70 minutos es de una vuelta que se cortó y se puede tomar. Con `sostener` corriendo, eso
+  no pasa aunque un paso largo (Bruno programando, las cinco capas de Ramiro) dure más de una hora.
+- **Solo construye «el día».** Las rutinas de Valentina (campañas y Clientes VIP) ya no construyen ni arman planes:
+  la pizarra la lleva el día.
 
 ## Cada vuelta
 
@@ -226,6 +282,8 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
 3. **«aprobado»: construilo ahora.** De a uno por vuelta, el más viejo primero.
    - Traé el cuaderno (skill `cuaderno-de-hallazgos`). Si `cuaderno/pedidos/N.md` tiene `en_construccion:`
      de hace menos de 3 horas, lo está haciendo otra vuelta: dejalo.
+   - **Primero el candado del Escuadrón** («Una construcción a la vez»). Si no sale 0, no sigas con este pedido:
+     queda «aprobado», sin marcar.
    - Escribí (o completá) `cuaderno/pedidos/N.md` con el título, el plan y
      `en_construccion: <AAAA-MM-DD HH:MM> (de día)`. Commiteá y pusheá el cuaderno **antes de empezar**: así
      ninguna otra vuelta ni la noche lo agarran. Es el repo público: sin datos de clientes, nombres ni mails.
@@ -239,9 +297,14 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      - El PR: `☀️ Pedido #N: <título>`, con el plan, qué se hizo, las pruebas y el antes y después.
      - Si muestra o calcula números, Valentina revisa con Tomás cómo se calcula.
      - Tenés hasta 2 horas y media. Si no llega, dejá lo hecho en la rama, sacá `en_construccion:` del
-       archivo y anotá ahí hasta dónde llegaste: lo sigue la noche. Volvé el pedido a `aprobado`.
+       archivo y anotá ahí hasta dónde llegaste: lo sigue la noche. Volvé el pedido a `aprobado` y soltá el candado.
+     - Si el pedido toca nuestras propias reglas (`LAS_REGLAS` de `.github/scripts/publicar_decisiones.py`: el
+       publicador, `pedidos.py`, los perfiles, los pasos de las rutinas…), va aparte («🛠️ Cambia cómo
+       trabajamos») y decilo en el PR y en el mail: un PR del Escuadrón que toca nuestras reglas no lo publica el
+       publicador, lo publica Ivan en GitHub.
    - Al abrir el PR: `pedidos.py estado N para_ivan --pr <url>` (a quien lo pidió le llega a la campanita) y
-     en el archivo del pedido cambiá `en_construccion:` por `hecho: <fecha>`. Subí el cuaderno.
+     en el archivo del pedido cambiá `en_construccion:` por `hecho: <fecha>`. Subí el cuaderno y soltá el candado
+     (`equipo.py candado soltar`).
    - **El mail a Ivan:** Clara, con el skill `correo-del-equipo` («El informe de cada noche», el mismo
      formato y el mismo pie con A PRUEBAS, A PRODUCCIÓN y NO), asunto `☀️ Pedido #N · <título corto>`.
      Anotalo en `cuaderno/correo/informes.tsv` (así la rutina del correo sabe de qué PR habla cuando Ivan
@@ -294,8 +357,9 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
    - **No:** saca la etiqueta, cierra el PR con un comentario y lo marca `hecha`, `descartado`.
    - **No se pudo** (`no_se_pudo`: la decisión se borra y vuelven los botones, con el porqué en la nota): pruebas en
      rojo («No se publicó: las pruebas del PR están en rojo (…)»), el PR choca con main («No se publicó: el PR choca
-     con main. Hay que actualizarlo…»), cambia los workflows («Este lo publicás vos en GitHub…»), viene de otro
-     repositorio, cambió después de la decisión, no entró a pruebas, ya estaba publicado (con «No») o algo que no
+     con main. Hay que actualizarlo…»), cambia los workflows o es un PR del Escuadrón que toca nuestras reglas
+     («Este lo publicás vos en GitHub…»), es un PR de Ivan al que otra cuenta le subió algo de las reglas («No se
+     publicó: el PR es tuyo, pero…»), viene de otro repositorio, cambió después de la decisión, no entró a pruebas, ya estaba publicado (con «No») o algo que no
      terminó en 40 minutos.
    - **Lo que cuenta es de la decisión que hizo.** Ivan puede cambiarla («Cambiar mi decisión») mientras el
      publicador trabaja: antes de marcar la vuelve a mirar y manda su `decision_at`; si ya no es la vigente, la

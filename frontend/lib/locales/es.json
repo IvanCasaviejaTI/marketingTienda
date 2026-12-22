@@ -2724,6 +2724,8 @@
     "quieroCambiar": "Quiero cambiar algo",
     "planAprobado": "Listo: el Escuadrón lo construye y después Ivan decide si se publica.",
     "planACambiar": "Listo: el Escuadrón rehace el plan con lo que dijiste.",
+    "propuestaAprobada": "Listo: el Escuadrón la lleva adelante. Lo que programe te llega para decidir si se publica.",
+    "propuestaACambiar": "Listo: el Escuadrón rehace la propuesta con lo que dijiste.",
     "planNoSePudo": "No pude guardar tu respuesta. Probá de nuevo.",
     "decisionDemorada": "Tarda más de lo normal.",
     "teAvisa": "Te avisa en la campanita.",

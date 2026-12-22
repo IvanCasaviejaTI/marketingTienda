@@ -19,6 +19,8 @@ el estado. Las credenciales las pone la rutina, no van en el repo.
     python3 pedidos.py decisiones                     # lo que Ivan decidió en la pizarra y falta hacer (JSON); lo
                                                       # hace solo el publicador cada 5 minutos (.github/scripts/publicar_decisiones.py)
     python3 pedidos.py contar sofia "Armando el plan del pedido #12" --minutos 30   # que se vea en la oficina
+    python3 pedidos.py contar bruno "" --estado descansando --minutos 1 --entrega "Arreglé el filtro de Entregas"
+        # lo que deja en su escritorio al terminar (con --enlace /entregas, si hay una pantalla para mirarlo)
     python3 pedidos.py decidido 12 --resultado hecha --estado hecho --nota "Publicado: ya está en la plataforma."
     python3 pedidos.py decidido 12 --resultado no_se_pudo --nota "No se publicó: hay pruebas en rojo."
         # con --decision-at <el de `decisiones`>: si Ivan la cambió mientras se hacía, la plataforma no marca nada
@@ -45,6 +47,21 @@ pone en la tarjeta (si el PR no tiene, la arma). Lo hace el publicador en unos m
 
     python3 pedidos.py decidir-por-mail --correo <id del mail> --pr 210 --decision a_produccion [--pedido 12]
         # --decision: a_produccion, a_pruebas o no. Si la plataforma dice que no (422), el motivo va en el error.
+
+Las iniciativas del equipo (22/12/2026; Ivan: «quiero un equipo proactivo»). Lo que el Escuadrón se propone por su
+cuenta va a «El plan» de la pizarra (el otro lado, `lado: plan`), para que se vea en la oficina. No son pedidos de
+cambio: no tienen a quién avisar ni los botones de Ivan (nunca pasan a «para_ivan»; el publicador no las mira):
+
+    python3 pedidos.py iniciativa-nueva --archivo iniciativa.json
+        # {"quien": "lucia", "titulo": "...", "por_que": "...", "que_haremos": "...", "estado": "en_curso"}
+    python3 pedidos.py iniciativas                    # las abiertas del equipo en «El plan» (JSON), con lo que
+                                                      # dijo Ivan (lo de Claude e Ivan no sale)
+    python3 pedidos.py iniciativa-estado 31 hecho     # anotado, en_curso, hecho o descartado
+    python3 pedidos.py iniciativa-a-ivan 31 --archivo propuesta.md
+        # lo que necesita su OK: le aparece en «Te toca a vos» con «Me parece bien» y «Quiero cambiar algo» (no
+        # publica nada). `iniciativas` dice después "ivan": "espera", "dale" (solo si lo aprobó su cuenta) o
+        # "quiere cambiar" (lo que dijo, en `respuesta`). Mientras espera, solo se puede retirar; «aprobado» lo pone
+        # solo Ivan: la plataforma no deja ponerlo a mano (403).
 
 Sin dependencias: solo la biblioteca estándar.
 """
@@ -281,6 +298,113 @@ def _json(ruta: str, obligatorios: tuple[str, ...]) -> dict:
     return d
 
 
+# Las iniciativas del equipo (22/12/2026): «El plan» de la pizarra, el lado «plan». Nunca pasan a «para_ivan»: los
+# botones de Ivan aparecen en cualquier tarjeta «para_ivan» con PR (escuadron_pizarra.puede_decidir), pero el
+# publicador hace solo los pedidos de cambio (decisiones_pendientes), así que una iniciativa con botones quedaría con
+# una decisión que nadie hace. Lo que se programa de una iniciativa lo publica Ivan con el PR de lo del día (las 17) o
+# de la noche. Si una necesita su OK antes de hacerla, va con `iniciativa-a-ivan` (plan_listo, abajo).
+ESTADOS_DE_INICIATIVA = ("anotado", "en_curso", "hecho", "descartado")
+NOMBRES = {"sofia": "Sofía", "martina": "Martina", "lucia": "Lucía", "tomas": "Tomás", "bruno": "Bruno",
+           "ramiro": "Ramiro", "clara": "Clara", "valentina": "Valentina"}
+
+
+def iniciativa_nueva(d: dict) -> dict:
+    """Anota en «El plan» lo que el equipo se propone por su cuenta, a nombre de su dueño."""
+    quien = str(d["quien"]).strip().lower()
+    if quien not in NOMBRES:
+        raise SystemExit(f"«{quien}» no es del Escuadrón: {', '.join(AGENTES)}.")
+    estado = str(d.get("estado") or "anotado").strip()
+    if estado not in ("anotado", "en_curso"):
+        raise SystemExit("Una iniciativa nueva arranca «anotado» o «en_curso».")
+    por_que = " ".join(str(d.get("por_que") or "").split())
+    que = " ".join(str(d["que_haremos"]).split())
+    detalle = (f"Por qué: {por_que}\n" if por_que else "") + f"Qué vamos a hacer: {que}"
+    cuerpo = {"lado": "plan", "titulo": " ".join(str(d["titulo"]).split())[:200], "detalle": detalle[:2000],
+              "quien": f"{NOMBRES[quien]}, del Escuadrón", "estado": estado}
+    return _pedir("POST", "/escuadron/pizarra", cuerpo)
+
+
+def es_iniciativa_del_equipo(x: dict) -> bool:
+    """Si una tarjeta de «El plan» es una iniciativa del Escuadrón (la anotó `iniciativa-nueva`, «<Nombre>, del
+    Escuadrón») y no lo grande que arman Claude e Ivan, que también vive ahí (la revisión del 22/12/2026). Pura."""
+    if "iniciativa_del_escuadron" in x:
+        return bool(x.get("iniciativa_del_escuadron"))
+    return str(x.get("quien") or "").endswith(", del Escuadrón")
+
+
+def _que_dijo_ivan(x: dict) -> str | None:
+    """Lo de Ivan sobre una iniciativa: «espera» (está en su «Te toca a vos»), «dale» (tocó «Me parece bien»: el plan
+    lo aprobó su cuenta, `aprobado_por_ivan`) o «quiere cambiar» (tocó «Quiero cambiar algo»: lo que dijo está en
+    `respuesta`). Un «aprobado» que no puso Ivan no es un «dale» (la revisión del 22/12/2026). Pura."""
+    if x.get("estado") == "plan_listo":
+        return "espera"
+    if x.get("estado") == "aprobado":
+        return "dale" if x.get("aprobado_por_ivan") else None
+    if x.get("estado") == "anotado" and str(x.get("respuesta") or "").strip() and str(x.get("plan") or "").strip():
+        return "quiere cambiar"
+    return None
+
+
+def _iniciativas_del_equipo() -> dict[int, dict]:
+    return {x.get("id"): x for x in _pedir("GET", "/escuadron/pizarra").get("plan", []) if es_iniciativa_del_equipo(x)}
+
+
+def iniciativas_abiertas() -> list[dict]:
+    """Lo abierto de las iniciativas del equipo en «El plan» de la pizarra, con lo que dijo Ivan de lo que le
+    propusimos. Lo que Claude e Ivan tienen en «El plan» no sale acá."""
+    salida = []
+    for x in _iniciativas_del_equipo().values():
+        if x.get("estado") in ("hecho", "descartado"):
+            continue
+        fila = {k: x.get(k) for k in ("id", "titulo", "detalle", "estado", "quien", "pr", "plan", "respuesta", "creado",
+                                      "actualizado")}
+        fila["ivan"] = _que_dijo_ivan(x)
+        salida.append(fila)
+    return salida
+
+
+# Lo que le proponemos a Ivan (22/12/2026): la iniciativa pasa a plan_listo con la propuesta como plan, y él la ve en
+# su «Te toca a vos» con «Me parece bien» y «Quiero cambiar algo» (escuadron_pizarra.puede_responder: lo del plan,
+# solo Ivan). No publica nada: si dice que sí, queda «aprobado» y la llevamos nosotros.
+PARTES_DE_LA_PROPUESTA = ("Qué proponemos", "Para quién y por qué", "Qué cuesta", "Si no nos decís nada")
+
+
+def iniciativa_a_ivan(fila_id: int, propuesta: str) -> dict:
+    """Le lleva a Ivan una iniciativa que necesita su OK (EQUIPO.md, «Necesita a Ivan»)."""
+    texto = str(propuesta or "").strip()
+    faltan = [p for p in PARTES_DE_LA_PROPUESTA if p.lower() not in texto.lower()]
+    if faltan:
+        raise SystemExit("A la propuesta le falta: " + ", ".join(f"«{p}»" for p in faltan)
+                         + " (skill el-dia-del-escuadron, «Lo que necesita a Ivan»).")
+    fila = _iniciativas_del_equipo().get(fila_id)
+    if fila is None:
+        raise SystemExit(f"La {fila_id} no es una iniciativa del equipo en «El plan»: anotala primero con "
+                         "`iniciativa-nueva`.")
+    if fila.get("estado") not in ("anotado", "en_curso"):
+        raise SystemExit(f"La {fila_id} está «{fila.get('estado')}»: a Ivan se le lleva una anotada o en curso.")
+    return _pedir("PATCH", f"/escuadron/pizarra/{fila_id}", {"estado": "plan_listo", "plan": texto[:6000]})
+
+
+def iniciativa_estado(fila_id: int, estado: str, pr: str | None = None) -> dict:
+    """Cambia el estado de una iniciativa del equipo. Solo de las suyas en «El plan» (lo de Claude e Ivan no se
+    toca; un pedido de cambio se mueve con `estado`, que avisa a quien lo pidió). Una propuesta que espera a Ivan
+    (plan_listo) solo se puede retirar (anotado o descartado): empezarla o darla por hecha es decidir por él. La
+    plataforma lo frena igual."""
+    if estado not in ESTADOS_DE_INICIATIVA:
+        raise SystemExit(f"Una iniciativa está {', '.join(ESTADOS_DE_INICIATIVA)}.")
+    fila = _iniciativas_del_equipo().get(fila_id)
+    if fila is None:
+        raise SystemExit(f"La {fila_id} no es una iniciativa del equipo en «El plan»: los pedidos se mueven con "
+                         "`estado`, y lo de Claude e Ivan no se toca.")
+    if fila.get("estado") == "plan_listo" and estado not in ("anotado", "descartado"):
+        raise SystemExit(f"La {fila_id} espera a Ivan: hasta que la decida, solo se puede retirar (anotado o "
+                         "descartado).")
+    cuerpo = {"estado": estado}
+    if pr:
+        cuerpo["pr"] = pr
+    return _pedir("PATCH", f"/escuadron/pizarra/{fila_id}", cuerpo)
+
+
 def main(argv: list[str]) -> None:
     # El cronograma de proyectos: proyectos, cargar-proyectos, etapa y enganchar (proyectos.COMANDOS).
     if argv and argv[0] in ("proyectos", "cargar-proyectos", "etapa", "enganchar"):
@@ -304,7 +428,18 @@ def main(argv: list[str]) -> None:
     ct = sub.add_parser("contar"); ct.add_argument("agente", choices=AGENTES); ct.add_argument("que_hace")
     ct.add_argument("--minutos", type=int, default=60)
     ct.add_argument("--estado", choices=("trabajando", "buscando", "atento", "descansando"), default="trabajando")
+    ct.add_argument("--entrega", help="lo que deja en su escritorio («Arreglé el filtro de Entregas»)")
+    ct.add_argument("--enlace", help="una ruta de la plataforma para mirarlo («/entregas»)")
     ac = sub.add_parser("anotar-de-correo"); ac.add_argument("--archivo", required=True, help="pedido.json")
+    ini = sub.add_parser("iniciativa-nueva"); ini.add_argument("--archivo", required=True, help="iniciativa.json")
+    sub.add_parser("iniciativas")
+    ie = sub.add_parser("iniciativa-estado"); ie.add_argument("id", type=int)
+    ie.add_argument("estado", choices=ESTADOS_DE_INICIATIVA)
+    ie.add_argument("--pr")
+    ia = sub.add_parser("iniciativa-a-ivan", help="lleva una iniciativa a Ivan: la decide en la pizarra con un toque")
+    ia.add_argument("id", type=int)
+    ia.add_argument("--archivo", required=True, help="propuesta.md (Qué proponemos, Para quién y por qué, Qué cuesta, "
+                                                    "Si no nos decís nada)")
     rc = sub.add_parser("responder-por-correo"); rc.add_argument("id", type=int)
     rc.add_argument("--archivo", required=True, help="respuesta.json")
     vc = sub.add_parser("vincular-correo"); vc.add_argument("id", type=int)
@@ -332,8 +467,20 @@ def main(argv: list[str]) -> None:
         r = marcar_decidido(args.id, args.resultado, args.nota, args.estado, args.decision_at)
         print(f"Pedido {r.get('id')}: {r.get('estado')} · {r.get('decision_nota')}")
     elif args.orden == "contar":
-        print("Contado en la oficina." if contar(args.agente, args.que_hace, args.minutos, args.estado)
+        print("Contado en la oficina." if contar(args.agente, args.que_hace, args.minutos, args.estado,
+                                                 entrega=args.entrega, enlace=args.enlace)
               else "No se pudo contar en la oficina (el trabajo sigue igual).")
+    elif args.orden == "iniciativa-nueva":
+        r = iniciativa_nueva(_json(args.archivo, ("quien", "titulo", "que_haremos")))
+        print(json.dumps({"id": r.get("id"), "estado": r.get("estado"), "titulo": r.get("titulo")}, ensure_ascii=False))
+    elif args.orden == "iniciativas":
+        print(json.dumps(iniciativas_abiertas(), ensure_ascii=False, indent=1))
+    elif args.orden == "iniciativa-estado":
+        r = iniciativa_estado(args.id, args.estado, args.pr)
+        print(f"Iniciativa {r.get('id')}: {r.get('estado')}.")
+    elif args.orden == "iniciativa-a-ivan":
+        r = iniciativa_a_ivan(args.id, Path(args.archivo).read_text(encoding="utf-8"))
+        print(f"Iniciativa {r.get('id')}: espera a Ivan en su «Te toca a vos» de la pizarra.")
     elif args.orden == "anotar-de-correo":
         d = _json(args.archivo, ("agente", "de", "titulo", "que_pide", "correo_id", "casilla"))
         por_que = str(d.get("por_que") or "").strip()[:1000]
@@ -372,6 +519,13 @@ def main(argv: list[str]) -> None:
         liberados = liberar_a_los_que_lo_pensaron(args.id, texto, args.consultados, r.get("agente"))
         print("En la oficina dejaron de pensarlo: " + (", ".join(liberados) or "nadie (la oficina no contestó)") + ".")
     elif args.orden == "estado":
+        # Una iniciativa del equipo no es un pedido: «aprobado» lo pone solo Ivan y «para_ivan» no existe para ella
+        # (la plataforma también lo frena, 403). Lo de Claude e Ivan en «El plan» (las etapas de los proyectos) sí
+        # pasa a «para_ivan» con su PR.
+        if args.estado in ("aprobado", "para_ivan") and args.id in {
+                x.get("id") for x in _pedir("GET", "/escuadron/pizarra").get("plan", []) if es_iniciativa_del_equipo(x)}:
+            raise SystemExit(f"La {args.id} es una iniciativa del equipo, no un pedido: «aprobado» lo pone solo Ivan "
+                             "con su botón y una iniciativa nunca pasa a «para_ivan». Se mueve con `iniciativa-estado`.")
         cuerpo = {"estado": args.estado}
         if args.pr:
             cuerpo["pr"] = args.pr

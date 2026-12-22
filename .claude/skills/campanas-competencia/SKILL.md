@@ -488,9 +488,9 @@ lo de Cenefas y Redes Sociales. Si no hay nada, termina en segundos.
 
 ## 8. Los pedidos de cambios
 
-Después del paso 7: seguí el skill `pedidos-de-cambios` (los que alguien con el permiso de pedir cambios le pidió a un agente en su chat o por mail:
-el plan con el equipo, que opina y cuestiona, lo aprobado a la noche, el PR y lo que decidió Ivan). Si no hay ninguno abierto,
-termina en segundos.
+Ya no son de esta rutina: desde el 22/12/2026 los pedidos de cambios de la pizarra los arma y los construye «el día»
+(`docs/equipo-nocturno/rutinas/el-dia.md`), de a uno y con el candado del Escuadrón, así dos vueltas no construyen a
+la vez. Después del paso 7, terminá: no corras `pedidos-de-cambios` acá.
 
 ## Reglas
 
