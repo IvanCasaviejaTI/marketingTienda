@@ -1,4 +1,4 @@
-"""La salud de la plataforma (0125): qué anda y qué no, función por función (22/12/2026).
+"""La salud de la plataforma (0126): qué anda y qué no, función por función (22/12/2026).
 
 Se fija:
 - lo puro: cómo cambia una función con cada resultado (desde cuándo, fallas seguidas, historial, qué cambió), cuándo

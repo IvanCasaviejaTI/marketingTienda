@@ -108,7 +108,7 @@ def _metricas():
     return total, correctas, avisos, criticos
 
 
-# Las cuentas de pruebas del Escuadrón (0125: escuadron.probar, sin superusuario): la prueba de cada mañana arma una
+# Las cuentas de pruebas del Escuadrón (0126: escuadron.probar, sin superusuario): la prueba de cada mañana arma una
 # cenefa chica de Redexpres en producción y esa corrida no se puede borrar. Nunca cuenta en el informe (es la cifra que
 # se factura). Un superusuario tiene todos los permisos en su lista y no es una cuenta de pruebas.
 _CUENTAS_DE_PRUEBAS = select(User.id).where(

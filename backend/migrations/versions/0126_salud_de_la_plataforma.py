@@ -17,8 +17,8 @@ El permiso nuevo, `escuadron.probar` (la cuenta de pruebas del Escuadrón anota 
 rol salvo el Superadmin (SOLO_A_MANO): se suma a la fila del rol Superadmin en `roles` (la plantilla de las cuentas
 nuevas) y no se le da a nadie. La cuenta de pruebas la crea Ivan en Administración y se lo tilda.
 
-Revision ID: 0125
-Revises: 0124
+Revision ID: 0126
+Revises: 0125
 Create Date: 2026-12-22
 """
 import json
@@ -27,8 +27,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy import text
 
-revision = "0125"
-down_revision = "0124"
+revision = "0126"
+down_revision = "0125"
 branch_labels = None
 depends_on = None
 
