@@ -11,7 +11,7 @@ import {
 } from "@/lib/calendario/entregas";
 import {
   COLUMNAS_DEL_TABLERO, MS_PARA_ARRASTRAR_CON_EL_DEDO, PX_PARA_ARRASTRAR, conservarArchivadas, defColumna,
-  enLaPestana, ordenar, pestanasDeTableros, queHaceMover, seMovioElDedo, sePuedeSoltar, temaDelTablero,
+  alSoltarEnFinalizado, enLaPestana, ordenar, pestanasDeTableros, queHaceMover, seMovioElDedo, sePuedeSoltar, temaDelTablero,
 } from "@/lib/calendario/tablero";
 import { diaEnUruguay, hoyIso } from "@/lib/calendario/fechas";
 import { PERMISOS_CALENDARIO } from "@/lib/calendario/permisos";
@@ -259,6 +259,24 @@ export default function TableroPage() {
     if (t.columna === "esperando" && a === "en-proceso" && comentario === undefined && t.puedo?.decidir) {
       setPidiendoCambios(t);
       return false;
+    }
+    // Soltar en Finalizado es aprobar y avisarle a quien la hace (H-005,
+    // 15/12/2026): si está esperando feedback y le toca decidir, se abre la
+    // revisión para ver la pieza; desde otra columna se pregunta antes. Si
+    // dice que no, la tarjeta no se movió y queda donde estaba.
+    if (a === "finalizado") {
+      const alSoltar = alSoltarEnFinalizado(t);
+      if (alSoltar === "revisar") {
+        abrirDetalle(t.tareaId, "revisar", null, true);
+        return false;
+      }
+      if (alSoltar === "preguntar" && !(await preguntar({
+        texto: `¿Dar por terminada «${t.titulo}» sin revisarla?`,
+        detalle: "Queda como aprobada en Finalizado sin que nadie la haya revisado.",
+        si: "Darla por terminada",
+      }))) {
+        return false;
+      }
     }
     // Archivar lo que no se terminó es cancelar la pieza (16/11/2026): la
     // tarea queda cerrada y la agencia no la puede entregar. Se pregunta antes.

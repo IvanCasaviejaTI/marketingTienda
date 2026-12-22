@@ -124,13 +124,17 @@ def test_no_quedan_cosas_que_ya_no_existen():
     rrss_texto = guia.como_texto((rrss,))
     assert "Historial" not in rrss_texto
     assert "**Las de hoy**" in rrss_texto and "24 horas" in rrss_texto
-    # El tablero (H-005, 27/11/2026): mover a Finalizado aprueba la tarjeta y
-    # le avisa a quien la hace; la Guía decía que «no entrega ni aprueba nada».
+    # El tablero (H-005, 27/11/2026): mover a Finalizado aprueba la tarjeta;
+    # la Guía decía que «no entrega ni aprueba nada». Desde el 15/12/2026
+    # soltarla ahí abre la revisión (si está esperando feedback y te toca) o
+    # pregunta antes, y la Guía lo cuenta así.
     # Y las pestañas son una por agencia, no los tres tableros fijos de antes.
     tablero = guia.como_texto(tuple(s for s in guia.SECCIONES if s.clave == "tablero"))
     assert "no entrega ni aprueba nada" not in tablero
     assert "y Otras" not in tablero
-    assert "**Finalizado** la da por aprobada" in tablero
+    assert "Si la soltás en **Finalizado** desde Esperando feedback" in tablero
+    assert "se abre la revisión" in tablero and "te pregunta antes" in tablero
+    assert "la da por aprobada sin que nadie la revise" in tablero
     assert "Una pestaña por agencia" in tablero
 
 
