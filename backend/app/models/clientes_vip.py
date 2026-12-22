@@ -134,12 +134,15 @@ class VipClienteValentina(Base):
 class VipGestionGuardada(Base):
     """El informe del mes para la gerencia ya armado (0120), en el JSON que
     manda la API, para no volver a armarlo mientras no cambien los datos
-    (`version`, ver app/services/clientes_vip_gestion.py). Es un derivado de
+    (`version`, ver app/services/clientes_vip_gestion.py), y desde la 0123
+    también el de un grupo del filtro general (`filtro`). Es un derivado de
     las tablas de arriba: igual de confidencial."""
     __tablename__ = "vip_gestion_guardada"
 
     version: Mapped[str] = mapped_column(String(32), primary_key=True)
     mes: Mapped[date] = mapped_column(Date, primary_key=True)
+    # El filtro general de la etapa 3 (0123), en su clave canónica: vacío, sin filtro.
+    filtro: Mapped[str] = mapped_column(String(200), primary_key=True, default="", server_default="")
     cuerpo: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 
@@ -211,3 +214,20 @@ class VipResumenCorrida(Base):
     bytes: Mapped[int | None] = mapped_column(Integer, nullable=True)
     codigo: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
     error: Mapped[str | None] = mapped_column(String(400), nullable=True)
+
+
+class VipClientePerfil(Base):
+    """Cómo estaba cada cliente VIP en un mes (0123, etapa 3): una fila por mes con un gzip (los ids ordenados y,
+    de cada uno, la sucursal principal, el canal principal, el estado, el quintil de gasto, el tipo, la parte
+    online y la venta de 12 meses; ver app/services/vip_resumenes/perfil.py). Lo arma el trabajo de la etapa 2 y
+    lo usa el filtro general. Tiene ids: por eso no va en vip_resumen, que es todo agregado."""
+    __tablename__ = "vip_cliente_perfil"
+
+    mes: Mapped[date] = mapped_column(Date, primary_key=True)
+    datos: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)  # siempre gzip
+    huella: Mapped[str] = mapped_column(String(16), nullable=False)    # la del informe del mes
+    version: Mapped[int] = mapped_column(SmallInteger, nullable=False)
+    corrida_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    clientes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

@@ -15,7 +15,8 @@ Todo sale del detalle que el navegador ya sube con cada carga (vip_detalle). Có
 
 Los módulos: reglas.py (los umbrales y la versión), plan.py (qué carga manda en cada mes y la huella; puro),
 lector.py y calculo.py (numpy: solo los importa el trabajo), lectura.py (la API) y servicio.py (lanzar el
-trabajo, su estado y la revisión de cada hora).
+trabajo, su estado y la revisión de cada hora). Etapa 3 (el filtro general): perfil.py, el formato del perfil de
+cada cliente en cada mes y del cubo del mes (puro: lo usan el trabajo y la API).
 
 Este archivo no importa nada a propósito: la API importa lectura y servicio sin cargar numpy.
 """

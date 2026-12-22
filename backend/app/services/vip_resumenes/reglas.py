@@ -13,7 +13,8 @@ import json
 from app.services.clientes_vip_reglas import SEGMENTOS, clave
 
 # La versión del cálculo: subirla rearma todos los meses (después de publicar, en la revisión de cada hora).
-VERSION = 1
+# 2 (etapa 3, 21/12/2026): el perfil de cada cliente en cada mes y el cubo del filtro general.
+VERSION = 2
 
 # El tipo de cliente: el grupo con más venta en 12 meses tiene que pasar este peso; si no, «Mixto». (Emilia)
 UMBRAL_TIPO = 0.50
@@ -34,6 +35,13 @@ LISTA_DISTINTA = 0.10
 # misma regla y el mismo peso que la etapa 1 (clientes_vip_gestion.PESO_MINIMO, `faltantes` y `sin_comparar`):
 # así los aportes de la cascada son los de «Por categoría».
 PESO_NO_VINO = 0.005
+
+# El perfil de cada cliente en cada mes (etapa 3, el filtro general). Se calcula una sola vez, acá, y la lista, la
+# ficha y el filtro leen eso: así un 50,4% online no da Ecommerce en un lado y Salón en el otro.
+# Canal principal: Ecommerce si más de esta parte de su compra de 12 meses fue online (más de la mitad). (El plan.)
+UMBRAL_ECOMMERCE = 0.50
+# Quintil de gasto: por la venta de 12 meses, entre los que compraron en esos 12 meses (5 = el 20% que más gasta).
+QUINTILES = 5
 
 # El largo de las listas. (El equipo.)
 TOP_ARTICULOS = 15
@@ -109,7 +117,7 @@ def reglas_para_la_pantalla(nombres_sin_grupo: list[str]) -> dict:
         "sin_grupo": sorted(nombres_sin_grupo),
         "acciones": dict(ACCION_POR_GRUPO), "acciones_por_categoria": dict(ACCION_POR_CATEGORIA),
         "top_articulos": TOP_ARTICULOS, "top_nuevos": TOP_NUEVOS, "top_alerta": TOP_ALERTA,
-        "parecido_codigo": PARECIDO_CODIGO,
+        "parecido_codigo": PARECIDO_CODIGO, "umbral_ecommerce": UMBRAL_ECOMMERCE, "quintiles": QUINTILES,
     }
 
 
@@ -118,6 +126,7 @@ def huella_de_reglas() -> str:
     datos = [VERSION, UMBRAL_TIPO, MESES_REGULAR, UMBRAL_ALERTA, CAIDA_ALERTA, PARTE_MINIMA_DE_LA_VARIACION,
              DIFERENCIA_MAXIMA, LISTA_DISTINTA, PESO_NO_VINO, TOP_ARTICULOS, TOP_NUEVOS, TOP_ALERTA, TOP_SUBCATEGORIAS_DEJADAS,
              PARECIDO_CODIGO, VENTANA_MESES, MESES_CON_INFORME, RETENCION_CORTES, MAX_MESES_SUBCATEGORIA,
+             UMBRAL_ECOMMERCE, QUINTILES,
              sorted(GRUPO_DE_CATEGORIA.items()), [[g, list(p)] for g, p in PALABRAS_GRUPO],
              sorted(ACCION_POR_GRUPO.items()), sorted(ACCION_POR_CATEGORIA.items()), clave("Prueba Á=b")]
     return hashlib.sha256(json.dumps(datos, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]

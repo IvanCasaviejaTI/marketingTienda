@@ -678,15 +678,46 @@ def _orden_de_la_lista(orden: str, con_mes: bool) -> tuple:
     }.get(orden) or (c.riesgo.desc().nullslast(), m.venta.desc())
 
 
+def perfil_de_la_fila(perfil, id_cliente: int) -> dict | None:
+    """El perfil del mes de un cliente (etapa 3): quintil de gasto, canal principal (y la parte online), tipo,
+    sucursal principal y estado de ese mes, como los calculó el trabajo (no se recalculan: un 50,4% online no puede
+    dar Ecommerce en un lado y Salón en el otro). None si no hay perfil o el cliente no está."""
+    if perfil is None:
+        return None
+    return perfil.de(id_cliente)
+
+
 async def lista_de_clientes(db: AsyncSession, *, segmento: str | None = None, texto: str | None = None,
                             orden: str = "riesgo", mes: date | None = None, pagina: int = 1,
-                            por_pagina: int = 50) -> dict:
+                            por_pagina: int = 50, ids: list[int] | None = None, perfil=None,
+                            traer_perfil: bool = False) -> dict:
     """{total, pagina, por_pagina, filas}. Sin `mes`, la foto de hoy de cada cliente (como siempre). Con
     `mes`, solo los que compraron ese mes, cada uno con lo de ese mes en `mes` (venta, margen, unidades,
-    compras y días con compra) además de su foto de hoy."""
-    from sqlalchemy import or_  # noqa: PLC0415
+    compras y días con compra) además de su foto de hoy.
+
+    Etapa 3: con `ids` (los del grupo del filtro general), solo esos: la lista va a Postgres como bigint[] y se une
+    por el número de cliente. Con `perfil` (el del mes, o el del último), cada fila trae `perfil`: su quintil, canal,
+    tipo y sucursal principal. Con `traer_perfil` (y sin `perfil`), lo trae en la misma consulta que cuenta (el del
+    mes, o el del último): sin un viaje más a la base. Devuelve también `perfil_mes`."""
+    from sqlalchemy import BigInteger, bindparam, or_  # noqa: PLC0415
+    from sqlalchemy.dialects.postgresql import ARRAY  # noqa: PLC0415
+
+    from app.models.clientes_vip import VipClientePerfil  # noqa: PLC0415
+    from app.services import clientes_vip_filtro as filtro_vip  # noqa: PLC0415
+    from app.services.vip_resumenes import perfil as pf  # noqa: PLC0415
     c, m = VipCliente, VipClienteMes
+    extra = []
+    if perfil is None and traer_perfil:
+        if filtro_vip.hay_tabla_de_perfiles():
+            del_mes = mes if mes is not None else select(func.max(VipClienteMes.mes)).scalar_subquery()
+            extra = [select(VipClientePerfil.datos).where(VipClientePerfil.mes == del_mes).scalar_subquery()]
+        else:  # la 0123 todavía corriendo (o la primera vez): aparte, en un punto de guardado
+            perfil = (await filtro_vip.del_mes(db, mes))[3]
     filtro = []
+    grupo = None
+    if ids is not None:
+        grupo = (func.unnest(bindparam("ids_del_grupo", list(ids), type_=ARRAY(BigInteger)))
+                 .table_valued("id_cliente").render_derived(name="grupo"))
     if segmento:
         filtro.append(c.segmento == segmento)
     t = (texto or "").strip()
@@ -699,15 +730,27 @@ async def lista_de_clientes(db: AsyncSession, *, segmento: str | None = None, te
         filtro.append(or_(*condiciones))
     desde = (pagina - 1) * por_pagina
     if mes is None:
-        total = await db.scalar(select(func.count()).select_from(c).where(*filtro))
-        filas = (await db.execute(select(c).where(*filtro).order_by(*_orden_de_la_lista(orden, False))
+        base = select(c) if grupo is None else select(c).join(grupo, grupo.c.id_cliente == c.id_cliente)
+        cuenta = select(func.count()).select_from(c)
+        if grupo is not None:
+            cuenta = cuenta.join(grupo, grupo.c.id_cliente == c.id_cliente)
+        total, perfil = await _contar(db, cuenta.where(*filtro), extra, perfil, pf)
+        filas = (await db.execute(base.where(*filtro).order_by(*_orden_de_la_lista(orden, False))
                                   .offset(desde).limit(por_pagina))).scalars().all()
-        return {"total": total or 0, "pagina": pagina, "por_pagina": por_pagina, "filas": [fila_cliente(x) for x in filas]}
+        salida = [fila_cliente(x) for x in filas]
+        for fila in salida:
+            fila["perfil"] = perfil_de_la_fila(perfil, fila["id_cliente"])
+        return {"total": total or 0, "pagina": pagina, "por_pagina": por_pagina, "filas": salida,
+                "perfil_mes": perfil.mes if perfil is not None else None}
     del_mes = [m.mes == mes, m.venta > 0, *filtro]
-    total = await db.scalar(select(func.count()).select_from(m).outerjoin(c, c.id_cliente == m.id_cliente).where(*del_mes))
+    cuenta = select(func.count()).select_from(m).outerjoin(c, c.id_cliente == m.id_cliente)
+    consulta = select(m, c).outerjoin(c, c.id_cliente == m.id_cliente)
+    if grupo is not None:
+        cuenta = cuenta.join(grupo, grupo.c.id_cliente == m.id_cliente)
+        consulta = consulta.join(grupo, grupo.c.id_cliente == m.id_cliente)
+    total, perfil = await _contar(db, cuenta.where(*del_mes), extra, perfil, pf)
     filas = (await db.execute(
-        select(m, c).outerjoin(c, c.id_cliente == m.id_cliente).where(*del_mes)
-        .order_by(*_orden_de_la_lista(orden, True)).offset(desde).limit(por_pagina)
+        consulta.where(*del_mes).order_by(*_orden_de_la_lista(orden, True)).offset(desde).limit(por_pagina)
     )).all()
     salida = []
     for de_mes, cliente in filas:
@@ -719,5 +762,15 @@ async def lista_de_clientes(db: AsyncSession, *, segmento: str | None = None, te
         fila["mes"] = {"mes": de_mes.mes.strftime("%Y-%m"), "venta": de_mes.venta, "margen": de_mes.margen,
                        "unidades": de_mes.unidades, "tickets": de_mes.tickets, "dias": de_mes.dias,
                        "sucursal": de_mes.sucursal}
+        fila["perfil"] = perfil_de_la_fila(perfil, de_mes.id_cliente)
         salida.append(fila)
-    return {"total": total or 0, "pagina": pagina, "por_pagina": por_pagina, "filas": salida}
+    return {"total": total or 0, "pagina": pagina, "por_pagina": por_pagina, "filas": salida,
+            "perfil_mes": perfil.mes if perfil is not None else None}
+
+
+async def _contar(db: AsyncSession, cuenta, extra: list, perfil, pf):
+    """(total, perfil): cuántos hay y, si `extra` trae la consulta del perfil, el perfil (en la misma consulta)."""
+    if not extra:
+        return await db.scalar(cuenta), perfil
+    total, datos = (await db.execute(cuenta.add_columns(*extra))).one()
+    return total, pf.leer_perfil(bytes(datos)) if datos is not None else perfil

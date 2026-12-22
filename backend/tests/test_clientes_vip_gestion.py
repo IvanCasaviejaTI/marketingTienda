@@ -994,6 +994,105 @@ def test_febrero_bisiesto_contra_uno_comun_compara_la_venta_por_dia(compactacion
 # Rápido (revisión de rendimiento del 21/12/2026): pocas consultas y el informe guardado ya armado
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# Etapa 3: el informe de un grupo del filtro general
+# ---------------------------------------------------------------------------
+
+# Lo que el informe de un grupo tiene que calcular para el grupo (lo demás o es del archivo entero o va en
+# no_se_puede). Si se suma un bloque al informe, esta prueba obliga a decir de qué lado va.
+_FILTRADOS = {"serie", "resumen", "descomposicion", "categorias", "canales", "marca_propia", "segmentos", "grupos",
+              "expuestos", "valentina", "recuperar", "sucursal_principal", "predicciones", "cuadra"}
+_DEL_ARCHIVO = {"mes", "ultimo_mes", "primer_mes", "anterior", "hay_anterior", "dias", "por_dia", "ausentes",
+                "definiciones", "notas", "filtro", "no_se_puede"}
+
+
+async def _con_un_grupo(d, emi, gerente):
+    """Los datos de la prueba de punta a punta, lo de Valentina y el perfil de noviembre 2026 (INVENTADO: el 1 y el
+    4 de Ecommerce, el 2 y el 3 de Salón). Sin cubo: las categorías del grupo «se están armando»."""
+    from app.models.clientes_vip import VipClientePerfil
+    from app.services.vip_resumenes import perfil as pf
+
+    todos = _meses(date(2025, 9, 1), NOV)
+    filas = [_f(1, m, 10_000, 4, "Centro") for m in todos]
+    filas += [_f(2, m, 20_000 if m < "2026-09" else 12_000, 6 if m < "2026-09" else 2, "Costa") for m in todos]
+    filas += [_f(3, m, 8_000, 2, "Costa", "PERFUMERIA=5000;ALMACEN=3000") for m in todos if m <= "2026-07"]
+    filas += [_f(4, "2026-11", 5_000, 1, "Pocitos")]
+    dims = [_dim("2025-11", "categoria", "ALMACEN", 33_000, 3), _dim("2026-11", "categoria", "ALMACEN", 27_000, 3),
+            _dim("2025-11", "canal", "E-commerce", 1_000), _dim("2026-11", "canal", "E-commerce", 2_000),
+            _dim("2025-11", "marca_propia", "Marca propia", 3_800), _dim("2026-11", "marca_propia", "Marca propia", 2_700)]
+    await _cargar(emi, filas, dims)
+    r = await emi.post("/clientes-vip/valentina/clientes", json={"mes": "2026-11", "filas": [
+        {"id_cliente": 1, "riesgo_abandono": 0.05}, {"id_cliente": 2, "riesgo_abandono": 0.45, "dejo": "PERFUMERIA"},
+        {"id_cliente": 3, "riesgo_abandono": 0.9, "dejo": "PERFUMERIA, Almacén", "proxima_categoria": "BEBIDAS",
+         "probabilidad_proxima": 0.5, "potencial_mensual": 3_000}]})
+    assert r.status_code == 200, r.text
+    blob = pf.armar_perfil("2026-11", ["Centro", "Costa", "Pocitos"], True, {
+        "ids": [1, 2, 3, 4], "sucursal": [0, 1, 1, 2], "canal": [1, 0, 0, 1], "estado": [1, 3, 5, 2],
+        "quintil": [2, 5, 1, 3], "tipo": [2, 2, 2, 2], "online": [60, 10, 0, 90], "venta_12m": [1, 2, 3, 4]})
+    async with d.Sesion() as s:
+        s.add(VipClientePerfil(mes=NOV, datos=blob, huella="inventada", version=2, clientes=4, bytes=len(blob)))
+        await s.commit()
+
+
+@_con_base
+def test_un_grupo_con_todos_da_lo_mismo_que_sin_filtro(compactaciones):
+    """El informe de un grupo que tiene a todos los clientes da, en lo que se filtra, lo mismo que sin filtro: la
+    misma consulta, con el filtro adentro."""
+    import json as json_
+
+    from app.core.alcance import hoy_en_uruguay
+
+    async def prueba(d):
+        emi = Cliente(d.http, await _persona(d, "Emi Grupo", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        gerente = await _persona(d, "Gerente Grupo", permisos=(vip.PERMISO_VER,))
+        await _con_un_grupo(d, emi, gerente)
+        async with d.Sesion() as s:
+            hoy = hoy_en_uruguay()
+            sin = await g.gestion(s, NOV, hoy)
+            base = json_.loads(g.a_json(sin))
+            grupo = g.Grupo(ids=[1, 2, 3, 4], base=base, cod={}, info={"clave": "todos"},
+                            meses=[vip.mes_de(x["mes"]) for x in base["serie"]])
+            con = json_.loads(g.a_json(await g.gestion(s, NOV, hoy, grupo)))
+        for k in ("serie", "resumen", "descomposicion", "segmentos", "grupos", "expuestos", "valentina", "recuperar",
+                  "sucursal_principal", "hay_anterior", "dias", "por_dia", "definiciones"):
+            assert con[k] == base[k], k
+        # El canal y la marca propia del grupo salen de la venta de cada cliente: los pesos, pero sin margen.
+        assert {c["valor"]: c["venta"] for c in con["canales"]}["E-commerce"] == 0
+        assert all(c["margen_pct"] is None for c in con["canales"] + con["marca_propia"])
+        assert con["predicciones"]["de"] == 4 and con["predicciones"]["con_analisis"] == 3
+        assert con["predicciones"]["alto_riesgo"] == 2 and con["predicciones"]["venta_esperada"]["mes"] == "2026-12"
+    correr(prueba)
+
+
+@_con_base
+def test_cada_bloque_del_informe_de_un_grupo_esta_filtrado_o_lo_dice(compactaciones):
+    async def prueba(d):
+        emi = Cliente(d.http, await _persona(d, "Emi Bloques", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        gerente = await _persona(d, "Gerente Bloques", permisos=(vip.PERMISO_VER,))
+        await _con_un_grupo(d, emi, gerente)
+        mira = Cliente(d.http, gerente)
+        r = await mira.get("/clientes-vip/gestion?canal=ecommerce")
+        assert r.status_code == 200, r.text
+        x = r.json()
+        for k in x:
+            assert k in _FILTRADOS or k in _DEL_ARCHIVO or k in x["no_se_puede"], k
+        assert set(x["no_se_puede"]) == set(g.NO_SE_FILTRA) | {"categorias"}
+        assert "se están armando" in x["no_se_puede"]["categorias"]          # sin cubo todavía
+        # Ecommerce: el 1 y el 4. Noviembre 2026: 10.000 + 5.000; un año antes, solo el 1.
+        assert x["resumen"]["venta"] == {"ahora": 15_000, "antes": 10_000, "diferencia": 5_000, "variacion": 50.0}
+        assert x["filtro"]["sobre"] == "Sobre 2 de 4 clientes VIP (50,0%), como estaban en noviembre 2026"
+        assert [s["segmento"] for s in x["segmentos"]] and all(gr["clientes"] in (None, 0, 1) for gr in x["grupos"]
+                                                                if gr["clave"] != "frecuencia")
+        assert {e["id_cliente"] for e in x["expuestos"]} <= {1, 4}
+        # Salón: el 2 y el 3, los de Valentina en riesgo.
+        y = (await mira.get("/clientes-vip/gestion?canal=salon")).json()
+        assert y["predicciones"]["alto_riesgo"] == 2 and y["predicciones"]["proximas"][0]["categoria"] == "BEBIDAS"
+        # Con la sucursal y otro corte, la etapa 1 se filtra igual; las categorías (del cubo) dicen qué hacer.
+        z = (await mira.get("/clientes-vip/gestion?canal=salon&sucursal=Costa")).json()
+        assert z["filtro"]["clientes"] == 2 and "sacá uno" in z["no_se_puede"]["categorias"]
+    correr(prueba)
+
+
 def test_la_0120_engancha_despues_de_la_0119_y_cierra_la_tabla_por_fuera():
     import importlib.util
     import pathlib
@@ -1007,7 +1106,8 @@ def test_la_0120_engancha_despues_de_la_0119_y_cierra_la_tabla_por_fuera():
     # Es un derivado de los datos VIP: como en la 0102, nada para la API de datos de Supabase.
     assert "ENABLE ROW LEVEL SECURITY" in texto and "REVOKE ALL ON public.vip_gestion_guardada FROM anon, authenticated" in texto
     from app.models.clientes_vip import VipGestionGuardada
-    assert [c.name for c in VipGestionGuardada.__table__.primary_key] == ["version", "mes"]
+    # Desde la 0123 (etapa 3), el filtro general también entra en la clave (vacío: sin filtro).
+    assert [c.name for c in VipGestionGuardada.__table__.primary_key] == ["version", "mes", "filtro"]
 
 
 class _Consultas:

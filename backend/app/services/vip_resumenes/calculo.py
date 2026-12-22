@@ -2,10 +2,14 @@
 para bajar a artículo, el catálogo y el diccionario. Lo corre solo el trabajo aparte (numpy).
 
 Va en fases que sueltan su memoria antes de la siguiente, con tipos chicos y de a una parte por vez:
-0. vip_cliente_mes: la venta y las compras de cada cliente en cada mes (la de las tarjetas de la etapa 1) y el
-   estado de cada cliente en cada mes a rearmar, con la `perfil()` de la etapa 1.
+0. vip_cliente_mes: la venta y las compras de cada cliente en cada mes (la de las tarjetas de la etapa 1), su
+   venta online y su sucursal (para el perfil de la etapa 3) y el estado de cada cliente en cada mes a rearmar, con
+   la `perfil()` de la etapa 1.
 1. cliente_mes_categoria: venta, compras y clientes por mes y categoría (la cascada y el LMDI), el tipo de
-   cliente, los meses en que cada cliente compró cada categoría (en bits), las dejadas y las descubiertas.
+   cliente, los meses en que cada cliente compró cada categoría (en bits), las dejadas y las descubiertas. Y, con
+   las filas todavía en memoria, lo de la etapa 3 (el filtro general, ver perfil.py): el perfil de cada cliente en
+   cada mes (sucursal principal, canal principal, estado, quintil de gasto y tipo) y el cubo del mes (las mismas
+   cuentas por celdas de canal × estado × quintil × tipo y por sucursal). Van a un archivo temporal hasta guardar.
 2. cliente_subcategoria: los meses en que cada cliente compró cada subcategoría, en bits y en bloques de 64
    subcategorías: clientes por subcategoría, la alerta temprana y las dejadas por subcategoría. De las cargas
    de un solo mes, también la venta de cada cliente (la subcategoría «exacta»).
@@ -14,7 +18,7 @@ Va en fases que sueltan su memoria antes de la siguiente, con tipos chicos y de 
 
 Las reglas comunes (qué carga manda, «mismos clientes», venta por día, redondeo y cierre) están en el diseño
 y, resumidas, en el docstring de app/services/vip_resumenes/__init__.py. Todo es agregado: no sale ningún id
-de cliente.
+de cliente, salvo en el perfil de cada mes de la etapa 3, que va en su propia tabla (vip_cliente_perfil).
 """
 from __future__ import annotations
 
@@ -23,6 +27,7 @@ import gc
 import gzip
 import json
 import os
+import tempfile
 import time
 from array import array
 from dataclasses import dataclass, field
@@ -30,8 +35,9 @@ from datetime import date
 
 import numpy as np
 
-from app.services.clientes_vip_reglas import MESES_ES, clave, lmdi, perfil
+from app.services.clientes_vip_reglas import MESES_ES, clave, clave_de_nombre, lmdi, perfil
 from app.services.vip_resumenes import lector, reglas
+from app.services.vip_resumenes import perfil as pf_
 from app.services.vip_resumenes.plan import CMC, CS, PM, PRODUCTOS, mes_txt
 
 SIN_SUB = "SIN SUBCATEGORIA"
@@ -122,6 +128,29 @@ def quizas_fallar(donde: str) -> None:
     """Para probar un corte a la mitad (como un reinicio del servidor): FALLAR_EN=<fase> mata el proceso."""
     if os.environ.get("FALLAR_EN") == donde:
         os._exit(137)
+
+
+class Apartado:
+    """Los blobs de la etapa 3 (el perfil y el cubo de cada mes) se arman en la fase 1 y se guardan al final: mientras
+    tanto van a un archivo temporal, así no suman memoria en las fases que más usan (unos 5 MB con 10.000 clientes y
+    24 meses). Se leen de vuelta al final, con los arreglos grandes ya soltados."""
+
+    def __init__(self):
+        self.f = tempfile.TemporaryFile()
+        self.lugares: dict = {}
+
+    def poner(self, clave, blob: bytes) -> None:
+        pos = self.f.seek(0, 2)
+        self.f.write(blob)
+        self.lugares[clave] = (pos, len(blob))
+
+    def sacar(self, clave) -> bytes:
+        pos, n = self.lugares.pop(clave)
+        self.f.seek(pos)
+        return self.f.read(n)
+
+    def cerrar(self) -> None:
+        self.f.close()
 
 
 class Medidor:
@@ -267,29 +296,57 @@ def _tabla_de_meses(d_mes: dict[bytes, int], carga: int, fuente: dict[int, int],
 # ---------------------------------------------------------------------------
 
 async def fase_cliente_mes(d: Datos, fuente, excluidos) -> dict:
+    """vip_cliente_mes de los meses que se leen: venta, compras, venta online y sucursal de cada cliente y mes (la
+    venta online y la sucursal, para el perfil de la etapa 3). Las sucursales van por su clave (`clave_de_nombre`:
+    «Atlántico» y «ATLANTICO» son una), con códigos en orden de clave: así no dependen del orden de las filas."""
     p = d.plan
     desde, hasta = p["rangos"][CMC]
     B0, M = d.B0, d.M
     por_mes = {}
     todos = []
+    crudas: dict[str, int] = {}                  # nombre como vino → código provisorio
+    venta_cruda: dict[tuple[int, int], int] = {}  # (código provisorio, mes) → venta de ese mes con ese nombre
     for a in range(desde, hasta + 1):
-        ids, venta, tickets = await fuente.cliente_mes(fecha(a))
-        por_mes[a] = (np.asarray(ids, np.int64), np.asarray(venta, np.int64), np.asarray(tickets, np.int64))
+        x = await fuente.cliente_mes(fecha(a))
+        ids, venta, tickets = x[0], x[1], x[2]
+        n = len(ids)
+        ecom = np.asarray(x[3] if len(x) > 3 else [0] * n, np.int64)
+        sucursales = x[4] if len(x) > 4 else [None] * n
+        cod = np.fromiter((crudas.setdefault(t, len(crudas)) if t else -1 for t in sucursales), np.int32, n)
+        v = np.asarray(venta, np.int64)
+        con = cod >= 0
+        if con.any():
+            sumas = np.bincount(cod[con], weights=v[con], minlength=len(crudas))
+            for c_ in np.unique(cod[con]).tolist():
+                venta_cruda[(c_, a)] = int(sumas[c_])
+        por_mes[a] = (np.asarray(ids, np.int64), v, np.asarray(tickets, np.int64), ecom, cod)
         todos.append(por_mes[a][0])
+        del x
     ids = np.unique(np.concatenate(todos)) if todos else np.zeros(0, np.int64)
     del todos
+    # Las sucursales por clave, en orden de clave.
+    nombres = list(crudas)
+    claves = sorted({clave_de_nombre(t) for t in nombres})
+    codigo_de_clave = {k: i for i, k in enumerate(claves)}
+    a_final = np.asarray([codigo_de_clave[clave_de_nombre(t)] for t in nombres] + [-1], np.int16)
     NC = len(ids)
     vcm = np.zeros((NC, M), np.int64)
     tcm = np.zeros((NC, M), np.int32)
     pres = np.zeros((NC, M), bool)
-    for a, (i, v, t) in por_mes.items():
+    ecm = np.zeros((NC, M), np.int64)
+    scm = np.full((NC, M), -1, np.int16)
+    for a, (i, v, t, e, c_) in por_mes.items():
         k = np.searchsorted(ids, i)
         vcm[k, a - B0] = v
         tcm[k, a - B0] = np.minimum(t, 2**31 - 1)
         pres[k, a - B0] = True
+        ecm[k, a - B0] = e
+        scm[k, a - B0] = a_final[c_]            # −1 (sin sucursal) va al último lugar de a_final, que es −1
     del por_mes
     excl = np.isin(ids, np.asarray(sorted(int(x) for x in excluidos), np.int64)) if excluidos else np.zeros(NC, bool)
-    return {"ids": ids, "vcm": vcm, "tcm": tcm, "pres": pres, "excl": excl}
+    sucursales = {"claves": claves, "crudas": nombres, "clave_de_cruda": a_final[:-1].tolist(), "venta": venta_cruda}
+    return {"ids": ids, "vcm": vcm, "tcm": tcm, "pres": pres, "excl": excl, "ecm": ecm, "scm": scm,
+            "sucursales": sucursales}
 
 
 def estados_del_mes(T: int, B0: int, vcm, tcm, pres, primer_mes: int) -> np.ndarray:
@@ -312,6 +369,206 @@ def estados_del_mes(T: int, B0: int, vcm, tcm, pres, primer_mes: int) -> np.ndar
         hist = {f: (v, t) for f, v, t, x in zip(fechas, vs, ts, ps) if x}
         salida[c] = cod[perfil(hist, ultimo, primero)["segmento"]]
     return salida
+
+
+# ---------------------------------------------------------------------------
+# La etapa 3: el perfil de cada cliente en cada mes y el cubo del filtro general (ver perfil.py)
+# ---------------------------------------------------------------------------
+
+def sucursal_principal(scm: np.ndarray, vcm: np.ndarray, S: int) -> np.ndarray:
+    """La sucursal principal de cada cliente (código, o −1): la de más venta en las columnas dadas (12 meses), como
+    `clientes_vip.ficha()`, pero con los nombres escritos distinto juntos (los códigos ya son por clave). Si dos
+    empatan, la de clave menor. Sin ninguna fila con sucursal: −1."""
+    NC = scm.shape[0]
+    if not S or not NC:
+        return np.full(NC, -1, np.int16)
+    ok = scm >= 0
+    llave = (np.arange(NC, dtype=np.int64)[:, None] * S + scm)[ok]
+    suma = np.bincount(llave, weights=vcm[ok], minlength=NC * S).reshape(NC, S)
+    vista = np.bincount(llave, minlength=NC * S).reshape(NC, S) > 0
+    suma[~vista] = -np.inf
+    return np.where(vista.any(1), suma.argmax(1), -1).astype(np.int16)
+
+
+def perfil_del_mes(cm: dict, T: int, B0: int, panel: np.ndarray) -> dict:
+    """Cómo estaba cada cliente en T (índice desde la base), con los 12 meses hasta T: la venta, el canal principal
+    (Ecommerce si más de reglas.UMBRAL_ECOMMERCE de su compra fue online; Salón si no; sin dato si no compró), la
+    parte online, el quintil de gasto (entre los del panel que compraron; empates por número de cliente) y la
+    sucursal principal. Si nadie del panel trae venta online en esos 12 meses, el archivo no trae el canal: queda
+    todo sin dato (`hay_canal` falso) y la pantalla lo dice («Acá va»), no que son todos de Salón."""
+    lo = max(T - 11, 0)
+    vcm, ecm = cm["vcm"][:, lo:T + 1], cm["ecm"][:, lo:T + 1]
+    NC = vcm.shape[0]
+    v12 = vcm.sum(1)
+    e12 = ecm.sum(1)
+    compro = v12 > 0
+    hay_canal = bool((ecm[panel] != 0).any())
+    canal = np.full(NC, pf_.SIN_CANAL, np.uint8)
+    online = np.full(NC, pf_.SIN_ONLINE, np.uint8)
+    if hay_canal:
+        canal[compro] = np.where(e12[compro] > reglas.UMBRAL_ECOMMERCE * v12[compro], pf_.ECOMMERCE, pf_.SALON)
+        online[compro] = np.clip(np.rint(100 * e12[compro] / v12[compro]), 0, 100).astype(np.uint8)
+    quintil = np.zeros(NC, np.uint8)
+    cand = np.flatnonzero(panel & compro)
+    if len(cand):
+        orden = cand[np.lexsort((cm["ids"][cand], v12[cand]))]
+        quintil[orden] = 1 + (np.arange(len(orden)) * reglas.QUINTILES) // len(orden)
+    info = cm["sucursales"]
+    S = len(info["claves"])
+    suc = sucursal_principal(cm["scm"][:, lo:T + 1], vcm, S)
+    # Los nombres de las sucursales de este mes: las que son principales de alguien, en orden de clave, cada una
+    # con el nombre del mes más nuevo (de los 12) en que vino escrita así (si ese mes vino de dos formas, la de más
+    # venta). Así el perfil de un mes no depende de qué otros meses leyó la corrida.
+    usadas = np.unique(suc[panel & (suc >= 0)]).tolist()
+    nuevo = np.full(S + 1, -1, np.int16)
+    nombres = []
+    for i, c_ in enumerate(usadas):
+        nuevo[c_] = i
+        mejor = None
+        for r, cf in enumerate(info["clave_de_cruda"]):
+            if cf != c_:
+                continue
+            for m in range(lo, T + 1):
+                v = info["venta"].get((r, m + B0))
+                if v is not None and (mejor is None or (m, v, info["crudas"][r]) > mejor):
+                    mejor = (m, v, info["crudas"][r])
+        nombres.append(mejor[2] if mejor else info["claves"][c_])
+    suc = np.where(suc >= 0, nuevo[np.maximum(suc, 0)], -1).astype(np.int16)
+    return {"v12": v12, "canal": canal, "online": online, "quintil": quintil, "sucursal": suc,
+            "sucursales": nombres, "hay_canal": hay_canal}
+
+
+def blob_del_perfil(cm: dict, a: int, panel: np.ndarray, pf: dict, estado: np.ndarray, tipo: np.ndarray,
+                    huella: str) -> tuple[bytes, int]:
+    """El perfil del mes en el formato de perfil.py: los clientes del panel, ordenados por número."""
+    sel = np.flatnonzero(panel)
+    o = sel[np.argsort(cm["ids"][sel], kind="stable")]
+    cols = {"ids": cm["ids"][o].astype("<i8").tobytes(), "sucursal": pf["sucursal"][o].astype("<i2").tobytes(),
+            "canal": pf["canal"][o].tobytes(), "estado": estado[o].astype(np.uint8).tobytes(),
+            "quintil": pf["quintil"][o].tobytes(), "tipo": tipo[o].astype(np.uint8).tobytes(),
+            "online": pf["online"][o].tobytes(), "venta_12m": pf["v12"][o].astype("<i8").tobytes()}
+    return pf_.armar_perfil(mes_txt(a), pf["sucursales"], pf["hay_canal"], cols, huella), len(o)
+
+
+class _Cubo:
+    """Las cuentas del cubo de un mes, mientras se arman (ver perfil.py). Cada cliente del panel cae en una celda
+    (canal × estado × quintil × tipo) y en una sucursal; los que no son del panel, en una de descarte."""
+
+    def __init__(self, K: int, panel: np.ndarray, pf: dict, estado: np.ndarray, tipo: np.ndarray):
+        NE, NQ, NT = len(reglas.ESTADOS), reglas.QUINTILES + 1, len(reglas.TIPOS)
+        self.NE, self.NQ, self.NT, self.K = NE, NQ, NT, K
+        self.G = len(pf_.CANALES) * NE * NQ * NT
+        estado, tipo = estado.astype(np.int64), tipo.astype(np.int64)
+        celda = ((pf["canal"].astype(np.int64) * NE + estado) * NQ + pf["quintil"]) * NT + tipo
+        self.g = np.where(panel, celda, self.G)
+        S = len(pf["sucursales"])
+        self.GS = S + 1                       # la última: sin sucursal
+        sidx = np.where(pf["sucursal"] >= 0, pf["sucursal"], S).astype(np.int64)
+        self.gs = np.where(panel, sidx, self.GS)
+        self.g3 = np.where(panel, (sidx * NE + estado) * NT + tipo, self.GS * NE * NT)
+        self.tipo, self.estado = tipo, estado
+        L, LS = (self.G + 1) * K, (self.GS + 1) * K
+        self.f = {k: np.zeros(L) for k in pf_.FILA}
+        self.sf = {k: np.zeros(LS) for k in pf_.FILA}
+        self.sd = {"dt": np.zeros(LS * NT), "de": np.zeros(LS * NE), "et": np.zeros(LS * NT), "ee": np.zeros(LS * NE)}
+        self.c: dict = {}
+        self.s: dict = {}
+
+    def mes(self, j: int, c_: np.ndarray, k_: np.ndarray, vs: np.ndarray, ts: np.ndarray) -> None:
+        """Venta, clientes con venta y compras de cada cliente y categoría en el mes j (0: T, 1: T−1, 2: T−12)."""
+        positivo = (vs > 0).astype(np.float64)
+        for grupo, dest in ((self.g, self.f), (self.gs, self.sf)):
+            llave = grupo[c_] * self.K + k_
+            n = len(dest["v0"])
+            dest[f"v{j}"] += np.bincount(llave, weights=vs, minlength=n)
+            dest[f"n{j}"] += np.bincount(llave, weights=positivo, minlength=n)
+            dest[f"k{j}"] += np.bincount(llave, weights=ts, minlength=n)
+
+    def plata(self, que: str, clis: np.ndarray, cats: np.ndarray, pesos: np.ndarray) -> None:
+        """La suma de lo que compraron las dejadas («d») o descubiertas («e»), sin la cuenta por trimestre."""
+        for grupo, dest in ((self.g, self.f), (self.gs, self.sf)):
+            dest[que + "s"] += np.bincount(grupo[clis] * self.K + cats, weights=pesos, minlength=len(dest["v0"]))
+
+    def dejadas_descubiertas(self, que: str, es: np.ndarray) -> None:
+        K, NT, NE = self.K, self.NT, self.NE
+        nz = np.flatnonzero(es.ravel())
+        c_, k_ = nz // K, nz % K
+        for grupo, dest in ((self.g, self.f), (self.gs, self.sf)):
+            dest[que + "n"] += np.bincount(grupo[c_] * K + k_, minlength=len(dest["v0"]))
+        llave = self.gs[c_] * K + k_
+        L = len(self.sf["v0"])
+        self.sd[que + "t"] += np.bincount(llave * NT + self.tipo[c_], minlength=L * NT)
+        self.sd[que + "e"] += np.bincount(llave * NE + self.estado[c_], minlength=L * NE)
+
+    def totales(self, vcm: np.ndarray, tipo: np.ndarray, T: int, M: int) -> None:
+        """Por celda: clientes, la venta de vip_cliente_mes de T, T−1 y T−12 y la migración de tipo (cuántos
+        eran de cada tipo en T−1 y en T−12)."""
+        NT = self.NT
+        for grupo, G, dest in ((self.g, self.G, self.c), (self.g3, self.GS * self.NE * NT, self.s)):
+            dest["clientes"] = np.bincount(grupo, minlength=G + 1)[:G]
+            for j, m in enumerate((T, T - 1, T - 12)):
+                dest[f"v{j}"] = (np.bincount(grupo, weights=vcm[:, m], minlength=G + 1)[:G] if 0 <= m < M
+                                 else np.zeros(G))
+            for j, m in ((1, T - 1), (2, T - 12)):
+                dest[f"mig{j}"] = (np.bincount(grupo * NT + tipo[:, m], minlength=(G + 1) * NT)[:G * NT].reshape(G, NT)
+                                   if 0 <= m < M else np.zeros((G, NT)))
+
+    def blob(self, a: int, cat_clave: list[str], sucursales: list[str], hay_canal: bool, huella: str) -> bytes:
+        K, NE, NQ, NT, G, GS = self.K, self.NE, self.NQ, self.NT, self.G, self.GS
+
+        def filas(dest: dict, n_grupos: int) -> np.ndarray:
+            hay = np.zeros(n_grupos * K, bool)
+            for k in pf_.FILA:
+                hay |= dest[k][:n_grupos * K] != 0
+            return np.flatnonzero(hay)
+
+        def enteros(x: np.ndarray, tipo: str = "i") -> bytes:
+            return np.rint(x).astype("<i8" if tipo == "q" else "<i4").tobytes()
+
+        def sin_sucursal(x: np.ndarray) -> bytes:
+            return np.where(x == GS - 1, -1, x).astype("<i2").tobytes()
+
+        # Las categorías que usa el cubo, en orden de clave (así el cubo de un mes no depende de la corrida).
+        rf, rs = filas(self.f, G), filas(self.sf, GS)
+        usadas = sorted(set((rf % K).tolist()) | set((rs % K).tolist()), key=lambda k: cat_clave[k])
+        nueva = np.full(max(K, 1), -1, np.int64)
+        nueva[usadas] = np.arange(len(usadas))
+        cols: list[tuple[str, str, object]] = []
+        # Las celdas con clientes (y, por las dudas, las que tienen alguna fila), sus filas por categoría en orden.
+        presentes = np.flatnonzero((self.c["clientes"] > 0) | np.isin(np.arange(G), rf // K))
+        cols += [("c_canal", "B", (presentes // (NE * NQ * NT)).astype(np.uint8).tobytes()),
+                 ("c_estado", "B", ((presentes // (NQ * NT)) % NE).astype(np.uint8).tobytes()),
+                 ("c_quintil", "B", ((presentes // NT) % NQ).astype(np.uint8).tobytes()),
+                 ("c_tipo", "B", (presentes % NT).astype(np.uint8).tobytes()),
+                 ("c_clientes", "i", enteros(self.c["clientes"][presentes]))]
+        cols += [(f"c_v{j}", "q", enteros(self.c[f"v{j}"][presentes], "q")) for j in range(3)]
+        cols += [(f"c_mig{j}", "i", enteros(self.c[f"mig{j}"][presentes].ravel())) for j in (1, 2)]
+        pos = np.full(G, -1, np.int64)
+        pos[presentes] = np.arange(len(presentes))
+        cols += [("c_ini", "i", np.searchsorted(pos[rf // K], np.arange(len(presentes) + 1)).astype("<i4").tobytes()),
+                 ("f_cat", "h", nueva[rf % K].astype("<i2").tobytes())]
+        cols += [("f_" + k, pf_.TIPO_FILA.get(k, "i"), enteros(self.f[k][rf], pf_.TIPO_FILA.get(k, "i")))
+                 for k in pf_.FILA]
+        # Por sucursal: las celdas (sucursal × estado × tipo), las filas (sucursal × categoría) y, de las dejadas y
+        # descubiertas, cuántos de cada tipo y de cada estado.
+        p3 = np.flatnonzero(self.s["clientes"] > 0)
+        cols += [("s_suc", "h", sin_sucursal(p3 // (NE * NT))),
+                 ("s_estado", "B", ((p3 // NT) % NE).astype(np.uint8).tobytes()),
+                 ("s_tipo", "B", (p3 % NT).astype(np.uint8).tobytes()),
+                 ("s_clientes", "i", enteros(self.s["clientes"][p3]))]
+        cols += [(f"s_v{j}", "q", enteros(self.s[f"v{j}"][p3], "q")) for j in range(3)]
+        cols += [(f"s_mig{j}", "i", enteros(self.s[f"mig{j}"][p3].ravel())) for j in (1, 2)]
+        cols += [("sf_suc", "h", sin_sucursal(rs // K)), ("sf_cat", "h", nueva[rs % K].astype("<i2").tobytes())]
+        cols += [("sf_" + k, pf_.TIPO_FILA.get(k, "i"), enteros(self.sf[k][rs], pf_.TIPO_FILA.get(k, "i")))
+                 for k in pf_.FILA]
+        rd = np.flatnonzero((self.sf["dn"][:GS * K] != 0) | (self.sf["en"][:GS * K] != 0))
+        cols += [("sd_suc", "h", sin_sucursal(rd // K)), ("sd_cat", "h", nueva[rd % K].astype("<i2").tobytes())]
+        for k, n in (("dt", NT), ("de", NE), ("et", NT), ("ee", NE)):
+            cols.append(("sd_" + k, "i", enteros(self.sd[k].reshape(-1, n)[rd].ravel())))
+        meta = {"tipo": "cubo", "v": 1, "mes": mes_txt(a), "huella": huella,
+                "categorias": [cat_clave[k] for k in usadas], "sucursales": list(sucursales), "hay_canal": hay_canal,
+                "comparaciones": {"mes_anterior": mes_txt(a - 1), "anio_anterior": mes_txt(a - 12)}}
+        return pf_.empaquetar(meta, cols)
 
 
 # ---------------------------------------------------------------------------
@@ -382,6 +639,8 @@ async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor, primer_mes: 
         cm["tcm"] = np.vstack([cm["tcm"], np.zeros((extra, M), np.int32)])
         cm["pres"] = np.vstack([cm["pres"], np.zeros((extra, M), bool)])
         cm["excl"] = np.concatenate([cm["excl"], np.zeros(extra, bool)])
+        cm["ecm"] = np.vstack([cm["ecm"], np.zeros((extra, M), np.int64)])
+        cm["scm"] = np.vstack([cm["scm"], np.full((extra, M), -1, np.int16)])
     orden = np.argsort(ids, kind="stable")
     raw_a_cli = orden[np.searchsorted(ids[orden], raw_ids)].astype(np.int32)
     cli = raw_a_cli[cli_raw] if len(cli_raw) else np.zeros(0, np.int32)
@@ -458,13 +717,25 @@ async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor, primer_mes: 
     dd: dict[int, dict] = {}
     base_alerta: dict[int, int] = {}
     activos: dict[int, np.ndarray] = {}
+    # La etapa 3: el perfil de cada cliente en el mes y el cubo del filtro general (ver perfil.py). Se arman acá,
+    # con las filas todavía en memoria: no se lee el detalle dos veces. Quedan en gzip hasta guardar.
+    apartado = Apartado()
+    perfiles: dict[int, int] = {}
     for a in p["objetivo"]:
         T = a - B0
         # Los clientes con alguna compra de T−23 a T (con los de vip_cliente_mes, el panel del informe de T): así
         # el informe de un mes no depende de cuántos meses leyó la corrida.
         activos[a] = ((celdas & tipo_bits(bits(T - 23, T, M))) != 0).any(1)
-        base_alerta[a] = int(((celdas & tipo_bits(bits(T - 11, T, M))) != 0).any(1)[panel].sum()) \
-            if hay[max(T - 11, 0):T + 1].all() and T >= 11 else None
+        base_alerta[a] = (int(((celdas & tipo_bits(bits(T - 11, T, M))) != 0).any(1)[panel].sum())
+                          if hay[max(T - 11, 0):T + 1].all() and T >= 11 else None)
+        lo = max(T - reglas.VENTANA_MESES + 1, 0)
+        panel_a = (cm["pres"][:, lo:T + 1].any(1) | activos[a]) & ~cm["excl"]
+        pf = perfil_del_mes(cm, T, B0, panel_a)
+        estado_T = cm["estados"][a]
+        blob, perfiles[a] = blob_del_perfil(cm, a, panel_a, pf, estado_T, tipo[:, T], p["huellas"][a])
+        apartado.poner(("perfil", a), blob)
+        del blob
+        cub = _Cubo(K, panel_a, pf, estado_T, tipo[:, T])
         dd[a] = {"dejadas": None, "descubiertas": None}
         falta_dej = [B0 + m for m in range(T - 11, T + 1) if m < 0 or not hay[m]]
         falta_desc = [B0 + m for m in range(T - 12, T + 1) if m < 0 or not hay[m]]
@@ -479,27 +750,51 @@ async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor, primer_mes: 
                 sel = np.flatnonzero(mes == m)
                 w = es.ravel()[cli[sel].astype(np.int64) * K + cat[sel]]
                 plata += np.bincount(cat[sel], weights=venta[sel] * w, minlength=K)
+                cub.plata("d", cli[sel], cat[sel], venta[sel] * w)
                 del sel, w
             plata = plata * 3 / 9
             dd[a]["dejadas"] = contar(es, plata, T, a)
+            cub.dejadas_descubiertas("d", es)
             del es
+        filas_T = np.flatnonzero(mes == T) if hay[T] else None
         if falta_desc:
             dd[a]["descubiertas"] = {"falta": falta_desc}
         else:
             es = (((celdas & tipo_bits(1 << T)) != 0) & ((celdas & tipo_bits(bits(T - 12, T - 1, M))) == 0)
                   & panel[:, None])
-            sel = np.flatnonzero(mes == T)
+            sel = filas_T
             w = es.ravel()[cli[sel].astype(np.int64) * K + cat[sel]]
             plata = np.bincount(cat[sel], weights=venta[sel] * w, minlength=K) * 3
             dd[a]["descubiertas"] = contar(es, plata, T, a)
+            cub.plata("e", cli[sel], cat[sel], venta[sel] * w)
+            cub.dejadas_descubiertas("e", es)
             del es, sel, w
+        # Venta, clientes y compras de cada categoría en el mes, el anterior y el del año anterior (los mismos
+        # clientes: los de cada celda en T).
+        for j, m in enumerate((T, T - 1, T - 12)):
+            if 0 <= m < M and hay[m]:
+                ix = filas_T if j == 0 else np.flatnonzero(mes == m)
+                llave = cli[ix].astype(np.int64) * K + cat[ix]
+                vs = np.bincount(llave, weights=venta[ix], minlength=NC * K)
+                ts = np.bincount(llave, weights=tk[ix], minlength=NC * K)
+                nz = np.flatnonzero((vs != 0) | (ts != 0))
+                cub.mes(j, nz // K, nz % K, vs[nz], ts[nz])
+                del ix, llave, vs, ts, nz
+        del filas_T
+        cub.totales(cm["vcm"], tipo, T, M)
+        apartado.poner(("cubo", a), cub.blob(a, d.nombres.cat_clave, pf["sucursales"], pf["hay_canal"],
+                                             p["huellas"][a]))
+        del cub, pf, panel_a
     del cli, mes, cat, venta, tk, Bm, celdas
+    # Lo de la etapa 3 ya está armado: la venta online y la sucursal de cada mes ya no hacen falta.
+    del cm["ecm"], cm["scm"]
     gc.collect()
-    med.fase("1d dejadas y descubiertas")
+    med.fase("1d dejadas y descubiertas, perfil y cubo de cada mes")
     quizas_fallar("categorias_calculo")
+    cm["perfiles"] = perfiles
     return {"d_cli": d_cli, "raw_a_cli": raw_a_cli, "NC": NC, "K": K, "V": V, "KK": KK, "N": N, "hay": hay,
             "tipo": tipo, "meses_tipo": meses_tipo, "grupos": grupos, "dd": dd, "base_alerta": base_alerta,
-            "otras": otras, "activos": activos}
+            "otras": otras, "activos": activos, "apartado": apartado}
 
 
 def _id(t: bytes) -> int:
@@ -1524,7 +1819,8 @@ def cortes_y_catalogo(cx: Contexto) -> tuple[dict[int, bytes], dict[str, bytes],
 async def calcular(plan: dict, fuente, *, excluidos=(), corrida: int = 0, calculado: str = "",
                    med: Medidor | None = None) -> dict:
     """Lee el detalle según el plan y devuelve lo que hay que guardar:
-    {"filas": [(clave, mes | None, bloque, datos gzip, huella)], "borrar_informes": [...], "resumen": {...}}."""
+    {"filas": [(clave, mes | None, bloque, datos gzip, huella)], "perfiles": [(mes, datos gzip, huella, clientes)],
+    "resumen": {...}}. Las filas «informe» y «cubo» son de los meses rearmados; los perfiles, también (etapa 3)."""
     med = med or Medidor()
     d = Datos(plan=plan, B0=plan["base"], M=plan["M"])
     excluidos = tuple(sorted(int(x) for x in excluidos))
@@ -1560,9 +1856,11 @@ async def calcular(plan: dict, fuente, *, excluidos=(), corrida: int = 0, calcul
                         x[q][k] = np.pad(x[q][k], ((0, extra), (0, 0)))
         ca["K"] = K
     filas = []
+    apartado = ca.pop("apartado")
     for a in plan["objetivo"]:
         inf = informe_del_mes(cx, a)
         filas.append((f"informe:{mes_txt(a)}", fecha(a), "informe", gz(a_json(inf)), plan["huellas"][a]))
+    n_perfiles = cm.pop("perfiles")
     med.fase("4a informes armados")
     cortes, catalogos, diccionario = cortes_y_catalogo(cx)
     for a, blob in cortes.items():
@@ -1582,8 +1880,24 @@ async def calcular(plan: dict, fuente, *, excluidos=(), corrida: int = 0, calcul
     }
     filas.append(("calidad", None, "calidad", gz(a_json(calidad)), plan["huella"]))
     med.fase("4b cortes, catálogo y diccionario")
+    # Lo de la etapa 3, de vuelta del archivo temporal, con los arreglos grandes ya soltados.
+    clientes, articulos = int(len(cm["ids"])), ar["NS"]
+    del cx, cs, ar
+    ca.clear()
+    cm.clear()
+    gc.collect()
+    try:
+        perfiles = [(fecha(a), apartado.sacar(("perfil", a)), plan["huellas"][a], n)
+                    for a, n in sorted(n_perfiles.items())]
+        for a in plan["objetivo"]:
+            filas.append((f"cubo:{mes_txt(a)}", fecha(a), "cubo", apartado.sacar(("cubo", a)), plan["huellas"][a]))
+    finally:
+        apartado.cerrar()
     quizas_fallar("antes_de_guardar")
-    return {"filas": filas, "resumen": {"meses": [mes_txt(a) for a in plan["objetivo"]],
-                                         "bytes": sum(len(f[3]) for f in filas), "filas": len(filas),
-                                         "categorias": K, "subcategorias": S, "articulos": ar["NS"],
-                                         "clientes": int(len(cm["ids"])), "avisos_de_lectura": d.avisos_lectura}}
+    return {"filas": filas, "perfiles": perfiles,
+            "resumen": {"meses": [mes_txt(a) for a in plan["objetivo"]],
+                        "bytes": sum(len(f[3]) for f in filas) + sum(len(x[1]) for x in perfiles), "filas": len(filas),
+                        "bytes_cubos": sum(len(f[3]) for f in filas if f[2] == "cubo"),
+                        "bytes_perfiles": sum(len(x[1]) for x in perfiles),
+                        "categorias": K, "subcategorias": S, "articulos": articulos,
+                        "clientes": clientes, "avisos_de_lectura": d.avisos_lectura}}

@@ -41,13 +41,14 @@ def armado():
     f = vi.FuenteEnMemoria(cargas)
     plan = pl.armar_plan(pl.cargas_de(f.filas_cargas()), f.indice(), {})
     r = asyncio.run(calculo.calcular(plan, f, corrida=1, calculado="2026-12-21T10:00:00-03:00"))
-    return {"cargas": cargas, "fuente": f, "plan": plan, "filas": r["filas"]}
+    return {"cargas": cargas, "fuente": f, "plan": plan, "filas": r["filas"], "perfiles": r["perfiles"]}
 
 
-async def _sembrar(s, armado, sin_informe: tuple[str, ...] = ()) -> None:
-    from app.models.clientes_vip import VipCarga, VipClienteMes, VipDetalle, VipResumen
+async def _sembrar(s, armado, sin_informe: tuple[str, ...] = (), sin_perfil: tuple[str, ...] = ()) -> None:
+    from app.models.clientes_vip import VipCarga, VipClienteMes, VipClientePerfil, VipDetalle, VipResumen
 
     await s.execute(text("DELETE FROM vip_resumen"))
+    await s.execute(text("DELETE FROM vip_cliente_perfil"))
     await s.execute(text("DELETE FROM vip_resumen_corridas"))
     ids = {}
     for cid, (archivo, meses, estado, _l) in sorted(armado["cargas"].items()):
@@ -60,6 +61,7 @@ async def _sembrar(s, armado, sin_informe: tuple[str, ...] = ()) -> None:
     for m, x in armado["fuente"].cm.items():
         for cli, (v, t) in x.items():
             s.add(VipClienteMes(id_cliente=cli, mes=_fecha(m), venta=v, margen=0, unidades=0, tickets=t, dias=t,
+                                venta_ecommerce=vi.ecommerce_inventado(cli, v), sucursal=vi.sucursal_inventada(cli, m),
                                 carga_id=0))
     # Lo que guardaría el trabajo. Las huellas, con los ids de esta base (así «estado» las ve al día).
     from app.services.vip_resumenes import servicio
@@ -71,13 +73,18 @@ async def _sembrar(s, armado, sin_informe: tuple[str, ...] = ()) -> None:
             continue
         huella = plan["huellas"].get(mes.year * 12 + mes.month - 1, "x") if bloque == "informe" else "x"
         s.add(VipResumen(clave=clave, mes=mes, bloque=bloque, datos=datos, huella=huella, version=1, bytes=len(datos)))
+    for mes, datos, _h, n in armado["perfiles"]:
+        if mes.strftime("%Y-%m") in sin_perfil:
+            continue
+        s.add(VipClientePerfil(mes=mes, datos=datos, huella=plan["huellas"].get(mes.year * 12 + mes.month - 1, "x"),
+                               version=2, clientes=n, bytes=len(datos)))
     await s.flush()
 
 
-def _correr_con(armado, prueba, sin_informe=()):
+def _correr_con(armado, prueba, sin_informe=(), sin_perfil=()):
     async def envoltura(d):
         async with d.Sesion() as s:
-            await _sembrar(s, armado, sin_informe)
+            await _sembrar(s, armado, sin_informe, sin_perfil)
             await s.commit()
         await prueba(d)
     correr(envoltura)
@@ -281,4 +288,212 @@ def test_rearmar_arranca_o_dice_que_ya_se_esta_armando(armado, monkeypatch):
         assert r.status_code == 409
         async with d.Sesion() as s:
             assert await s.scalar(select(func.count()).select_from(VipResumenCorrida)) == 1
+    _correr_con(armado, prueba)
+
+
+# ---------------------------------------------------------------------------
+# Etapa 3: el filtro general
+# ---------------------------------------------------------------------------
+
+def _perfil(armado, mes: str):
+    from app.services.vip_resumenes import perfil as pf
+
+    return next(pf.leer_perfil(d) for m, d, _h, _n in armado["perfiles"] if m.strftime("%Y-%m") == mes)
+
+
+def _del_grupo(armado, mes: str, params: dict) -> list[int]:
+    from app.services import clientes_vip_filtro as fv
+
+    return fv.elegir(_perfil(armado, mes), fv.leer_filtro(params))
+
+
+def test_las_rutas_del_filtro_piden_permiso(armado):
+    async def prueba(d):
+        nadie = Cliente(d.http, await _persona(d, "Sin VIP filtro"))
+        externo = Cliente(d.http, await _persona(d, "Agencia VIP filtro", externo=True, empresa="Agencia"))
+        for c in (nadie, externo):
+            for ruta in ("/clientes-vip/gestion?canal=ecommerce", "/clientes-vip/gestion/comparar?canal=ecommerce",
+                         "/clientes-vip/gestion/perfil", "/clientes-vip/clientes?canal=salon",
+                         "/clientes-vip/gestion/grupo?clave=segmento&canal=salon",
+                         "/clientes-vip/gestion/explicacion?mes=2026-02&canal=salon"):
+                assert (await c.get(ruta)).status_code == 403, ruta
+    _correr_con(armado, prueba)
+
+
+def test_la_explicacion_de_un_grupo_sale_del_cubo(armado):
+    from app.models.audit_log import AuditLog
+
+    async def prueba(d):
+        quien = await _persona(d, "Mira grupo", permisos=(vip.PERMISO_VER,))
+        mira = Cliente(d.http, quien)
+        r = await mira.get("/clientes-vip/gestion/explicacion?mes=2026-02&canal=ecommerce")
+        assert r.status_code == 200, r.text
+        x = r.json()
+        n = len(_del_grupo(armado, "2026-02", {"canal": "ecommerce"}))
+        assert x["panel"]["clientes"] == x["filtro"]["clientes"] == n and 0 < n < 30
+        assert x["filtro"]["sobre"].startswith(f"Sobre {n} de 30 clientes VIP")
+        assert x["alerta"]["disponible"] is False and "alerta" in x["no_se_puede"]
+        assert x["comparaciones"]["anio_anterior"]["articulos"]["disponible"] is False
+        etag = r.headers["etag"]
+        r = await mira.http.get(API + "/clientes-vip/gestion/explicacion?mes=2026-02&canal=ecommerce",
+                                headers={**mira.headers, "If-None-Match": etag})
+        assert r.status_code == 304
+        otra = await mira.get("/clientes-vip/gestion/explicacion?mes=2026-02&canal=salon")
+        assert otra.headers["etag"] != etag
+        # Con la sucursal sola, la tabla por sucursal; con la sucursal y otro corte, lo dice: sacá uno.
+        r = await mira.get("/clientes-vip/gestion/explicacion?mes=2026-02&sucursal=Atlantico")
+        assert r.status_code == 200 and r.json()["panel"]["clientes"] == len(
+            _del_grupo(armado, "2026-02", {"sucursal": "Atlántico"}))
+        r = await mira.get("/clientes-vip/gestion/explicacion?mes=2026-02&sucursal=Atlantico&canal=salon")
+        assert r.json()["estado"] == "no_se_puede" and "sacá uno" in r.json()["mensaje"]
+        # 400: un valor que no existe, una sucursal que no es principal de nadie, sexo o edad.
+        for q in ("canal=telefono", "quintil=7", "sucursal=Inventada", "sexo=F", "edad=40"):
+            assert (await mira.get(f"/clientes-vip/gestion/explicacion?mes=2026-02&{q}")).status_code == 400, q
+        async with d.Sesion() as s:
+            vistos = (await s.execute(select(AuditLog.details).where(
+                AuditLog.user_id == quien.id, AuditLog.action == "clientes_vip.explicacion.ver"))).scalars().all()
+        assert {"filtro": "canal=ecommerce"} in vistos
+    _correr_con(armado, prueba)
+
+
+def test_el_informe_de_un_grupo_y_su_guardado(armado):
+    from app.models.audit_log import AuditLog
+    from app.services import clientes_vip_gestion as g
+
+    async def prueba(d):
+        quien = await _persona(d, "Gerente grupo", permisos=(vip.PERMISO_VER,))
+        mira = Cliente(d.http, quien)
+        r = await mira.get("/clientes-vip/gestion?canal=ecommerce")
+        assert r.status_code == 200, r.text
+        x = r.json()
+        ids = _del_grupo(armado, "2026-03", {"canal": "ecommerce"})
+        cm = armado["fuente"].cm
+        assert x["filtro"]["clientes"] == len(ids) and x["filtro"]["de"] == 30
+        assert x["resumen"]["venta"]["ahora"] == sum(cm["2026-03"].get(i, (0, 0))[0] for i in ids)
+        assert x["resumen"]["venta"]["antes"] == sum(cm["2025-03"].get(i, (0, 0))[0] for i in ids)
+        sin = (await mira.get("/clientes-vip/gestion")).json()
+        assert [m["mes"] for m in x["serie"]] == [m["mes"] for m in sin["serie"]]
+        # Lo que no se filtra va como sin filtro y lo dice; el canal sale de cada cliente (sin margen).
+        assert set(g.NO_SE_FILTRA) <= set(x["no_se_puede"])
+        assert x["sucursales"] == sin["sucursales"] and x["calidad"] == sin["calidad"]
+        assert all(c["margen_pct"] is None for c in x["canales"])
+        assert x["predicciones"]["de"] == len(ids) and x["predicciones"]["es_estimacion"]
+        assert "filtro" not in sin and "no_se_puede" not in sin
+        # Queda guardado por (versión, mes, filtro): la segunda vez es el mismo cuerpo.
+        async with d.Sesion() as s:
+            guardados = (await s.execute(text("SELECT filtro FROM vip_gestion_guardada ORDER BY filtro"))).scalars().all()
+        assert guardados == ["", "canal=ecommerce"]
+        assert (await mira.get("/clientes-vip/gestion?canal=Ecommerce")).content == r.content
+        async with d.Sesion() as s:
+            n = await s.scalar(select(func.count()).select_from(AuditLog).where(
+                AuditLog.user_id == quien.id, AuditLog.action == "clientes_vip.gestion.filtrar"))
+        assert n == 2
+        assert (await mira.get("/clientes-vip/gestion?quintil=9")).status_code == 400
+        assert (await mira.get("/clientes-vip/gestion?mes=2024-01&canal=salon")).status_code == 404
+    _correr_con(armado, prueba)
+
+
+def test_sin_perfil_del_mes_el_filtro_dice_por_que(armado):
+    async def prueba(d):
+        mira = Cliente(d.http, await _persona(d, "Mira sin perfil", permisos=(vip.PERMISO_VER,)))
+        for ruta in ("/clientes-vip/gestion?canal=salon", "/clientes-vip/clientes?canal=salon",
+                     "/clientes-vip/gestion/perfil", "/clientes-vip/gestion/comparar?canal=salon&vs_canal=ecommerce"):
+            r = await mira.get(ruta)
+            assert r.status_code == 409 and "filtro de marzo 2026" in r.json()["detail"], (ruta, r.text)
+        # Sin filtro, todo sigue igual.
+        assert (await mira.get("/clientes-vip/gestion")).status_code == 200
+        assert (await mira.get("/clientes-vip/clientes")).status_code == 200
+    _correr_con(armado, prueba, sin_perfil=("2026-03",))
+
+
+def test_la_lista_trae_el_quintil_y_el_canal_y_filtra(armado):
+    async def prueba(d):
+        mira = Cliente(d.http, await _persona(d, "Mira lista", permisos=(vip.PERMISO_VER,)))
+        async with d.Sesion() as s:   # la foto de cada cliente (la lista sin mes es la de vip_clientes)
+            await vip.recalcular(s)
+            await s.commit()
+        r = (await mira.get("/clientes-vip/clientes?por_pagina=50")).json()
+        assert r["total"] == 30
+        p = _perfil(armado, "2026-03")
+        assert r["perfil_mes"] == "2026-03" and r["filtro"] is None
+        for fila in r["filas"]:
+            assert fila["perfil"] == p.de(fila["id_cliente"])
+        ids = _del_grupo(armado, "2026-03", {"canal": "ecommerce", "quintil": 5})
+        r = (await mira.get("/clientes-vip/clientes?canal=ecommerce&quintil=5&orden=cliente")).json()
+        assert r["total"] == len(ids) and [f["id_cliente"] for f in r["filas"]] == ids
+        assert all(f["perfil"]["canal"] == "Ecommerce" and f["perfil"]["quintil"] == 5 for f in r["filas"])
+        assert r["filtro"]["clientes"] == len(ids)
+        # De un mes: los que compraron ese mes, del grupo de cómo estaban en ese mes.
+        ids_feb = _del_grupo(armado, "2026-02", {"canal": "salon"})
+        r = (await mira.get("/clientes-vip/clientes?mes=2026-02&canal=salon&por_pagina=50")).json()
+        compraron = {c for c, (v, _t) in armado["fuente"].cm["2026-02"].items() if v > 0}
+        assert {f["id_cliente"] for f in r["filas"]} == set(ids_feb) & compraron
+        assert all(f["perfil"]["mes"] == "2026-02" for f in r["filas"])
+        # La ficha: el perfil del último mes.
+        ficha = (await mira.get(f"/clientes-vip/clientes/{ids[0]}")).json()
+        assert ficha["perfil"] == p.de(ids[0])
+    _correr_con(armado, prueba)
+
+
+def test_comparar_dos_grupos_y_el_perfil(armado):
+    from app.models.audit_log import AuditLog
+
+    async def prueba(d):
+        quien = await _persona(d, "Compara VIP", permisos=(vip.PERMISO_VER,))
+        mira = Cliente(d.http, quien)
+        r = await mira.get("/clientes-vip/gestion/comparar?mes=2026-02&canal=ecommerce&vs_canal=salon")
+        assert r.status_code == 200, r.text
+        x = r.json()
+        cm = armado["fuente"].cm
+        for lado, params in (("A", {"canal": "ecommerce"}), ("B", {"canal": "salon"})):
+            ids = _del_grupo(armado, "2026-02", params)
+            v = x["lados"][lado]
+            assert v["clientes_del_grupo"] == len(ids)
+            assert v["venta"]["ahora"] == sum(cm["2026-02"].get(i, (0, 0))[0] for i in ids)
+            assert v["venta"]["antes"] == sum(cm["2025-02"].get(i, (0, 0))[0] for i in ids)
+            assert v["riesgo"]["ahora"]["de"] == len(ids) and v["riesgo"]["valentina"]["es_estimacion"]
+        assert x["comparten"] == 0 and x["aviso_comparten"] is None
+        # Dos grupos que se pisan: lo dice.
+        x = (await mira.get("/clientes-vip/gestion/comparar?mes=2026-02&canal=ecommerce&vs_quintil=5")).json()
+        comparten = set(_del_grupo(armado, "2026-02", {"canal": "ecommerce"})) & set(
+            _del_grupo(armado, "2026-02", {"quintil": 5}))
+        assert x["comparten"] == len(comparten) > 0 and "comparten" in x["aviso_comparten"]
+        assert x["lados"]["A"]["venta_esperada"] is None      # febrero no es el último mes
+        assert "1000" not in json.dumps(x)                     # sin ids
+        # El perfil: cómo se reparten, sobre cuántos hay dato; sexo y edad «Acá va».
+        pr = (await mira.get("/clientes-vip/gestion/perfil?mes=2026-02")).json()
+        assert pr["perfil"]["clientes"] == 30 and "Acá va" in pr["perfil"]["sexo"]["aca_va"]
+        assert sum(v["clientes"] for v in pr["perfil"]["quintil"]["valores"]) == pr["perfil"]["quintil"]["con_dato"]
+        pr = (await mira.get("/clientes-vip/gestion/perfil?mes=2026-02&canal=salon")).json()
+        assert pr["filtro"]["clientes"] == len(_del_grupo(armado, "2026-02", {"canal": "salon"}))
+        assert [v["valor"] for v in pr["perfil"]["canal"]["valores"]] == ["Salón"]
+        async with d.Sesion() as s:
+            acciones = (await s.execute(select(AuditLog.action).where(AuditLog.user_id == quien.id))).scalars().all()
+        assert acciones.count("clientes_vip.gestion.comparar") == 2 and "clientes_vip.gestion.perfil" in acciones
+    _correr_con(armado, prueba)
+
+
+def test_la_lista_de_un_segmento_para_salesforce(armado):
+    from app.models.audit_log import AuditLog
+    from app.services import clientes_vip_gestion as g
+
+    async def prueba(d):
+        quien = await _persona(d, "Baja segmento", permisos=(vip.PERMISO_VER,))
+        mira = Cliente(d.http, quien)
+        r = await mira.get("/clientes-vip/gestion/grupo?clave=segmento&canal=ecommerce&quintil=5")
+        assert r.status_code == 200, r.text
+        lineas = r.text.strip().split("\n")
+        ids = _del_grupo(armado, "2026-03", {"canal": "ecommerce", "quintil": 5})
+        assert lineas[0] == "id_cliente;grupo;control" and len(lineas) == len(ids) + 1
+        # El control: sorteo fijo con la clave del segmento (cada cliente cae siempre del mismo lado).
+        clave = "segmento:canal=ecommerce;quintil=5"
+        for linea in lineas[1:]:
+            i, grupo, control = linea.split(";")
+            assert grupo.startswith("Segmento Ecommerce") and control == ("1" if g.en_control(clave, int(i)) else "0")
+        async with d.Sesion() as s:
+            det = (await s.execute(select(AuditLog.details).where(
+                AuditLog.user_id == quien.id, AuditLog.action == "clientes_vip.grupo.bajar"))).scalars().one()
+        assert det["filtro"] == "canal=ecommerce;quintil=5" and det["control"] == clave and det["huella"] == g.huella(ids)
+        assert str(ids[0]) not in json.dumps(det)
+        assert (await mira.get("/clientes-vip/gestion/grupo?clave=segmento")).status_code == 404
     _correr_con(armado, prueba)
