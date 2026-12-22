@@ -59,6 +59,12 @@ def test_el_plan_lo_responde_quien_lo_pidio_o_un_admin_y_solo_con_el_plan_listo(
     j = ep.como_json(_fila(), True, EMI)
     assert j["es_pedido_de_cambio"] and j["puede_responder"] and j["plan"] == "1. …" and j["agente"] == "valentina"
     assert ep.como_json(_fila(), False, COMUN)["quien"] is None
+    # Si lo pidió quien mira (22/12/2026): el otro admin lo puede aprobar, pero no es suyo (espera a quien lo pidió).
+    assert j["es_tuyo"]
+    del_otro = ep.como_json(_fila(), True, OTRO_ADMIN)
+    assert del_otro["puede_responder"] and not del_otro["es_tuyo"]
+    assert not ep.como_json(_fila(), True, None)["es_tuyo"]
+    assert not ep.como_json(_fila(pedido_por_id=None), True, _usuario(None))["es_tuyo"]   # lo del plan grande: de nadie
 
 
 def test_el_agente_va_con_su_nombre_de_verdad(monkeypatch):

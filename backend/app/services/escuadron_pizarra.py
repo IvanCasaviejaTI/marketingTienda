@@ -135,6 +135,10 @@ def como_json(fila: PizarraEscuadron, ve_nombres: bool, usuario=None) -> dict:
         "respuesta": getattr(fila, "respuesta", "") or "",
         "es_pedido_de_cambio": getattr(fila, "pedido_por_id", None) is not None,
         "puede_responder": puede_responder(fila, usuario),
+        # Si lo pidió quien mira (22/12/2026): su plan va en «Te toca a vos»; el de otro, un admin lo puede aprobar en
+        # su lugar, pero espera a quien lo pidió (plan → OK de quien lo pidió → construir → Ivan decide).
+        "es_tuyo": (usuario is not None and getattr(fila, "pedido_por_id", None) is not None
+                    and fila.pedido_por_id == getattr(usuario, "id", None)),
         # La decisión de Ivan (0117): pendiente hasta que el Escuadrón la hace.
         "decision": getattr(fila, "decision", None),
         "decision_at": fila.decision_at.isoformat() if getattr(fila, "decision_at", None) else None,

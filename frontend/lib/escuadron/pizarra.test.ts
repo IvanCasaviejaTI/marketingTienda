@@ -7,11 +7,11 @@
  * navegador: `npm run test:escuadron`.
  */
 import {
-  avisoEnLaLectura, cajaDeDecision, comoTermino, conElResaltado, decisionDemorada, diaCorto, dondeSeVe, enColumnas, enPartes,
-  estaEnPausa, estaTerminada, estadoDeLaTarjeta, hayDecisionPendiente, leTocaAQuienMira, normalizar, parteDe, partesDelPlan,
-  pedidoEnLaBiblioteca, pedidoParaMostrar, queSigueEnLaTarjeta, quienYDonde, seFueronALaBiblioteca, separarLoConstruye,
-  separarLoPensaron, sinArticulo, sinNegritas, sinNovedadesDesde, sinPrefijoDeEstado, sinRenglonesEnBlanco, sumaAlTexto,
-  tituloSinPausa, type ParaQueSigue,
+  avisoEnLaLectura, cajaDeDecision, columnaInicial, comoTermino, conElResaltado, contenidoDeLaTarjeta, decisionDemorada, diaCorto,
+  dondeSeVe, enColumnas, enPartes, estaEnPausa, estaTerminada, estadoDeLaTarjeta, hayDecisionPendiente, leTocaAQuienMira, loQueSuma,
+  normalizar, notaDeLoTerminado, parteDe, partesDelPlan, pedidoEnLaBiblioteca, pedidoParaMostrar, queSigueEnLaTarjeta, quienYDonde,
+  seFueronALaBiblioteca, separarLoConstruye, separarLoPensaron, sinArticulo, sinLaPausaDelPlan, sinNegritas, sinNovedadesDesde,
+  sinPrefijoDeEstado, sinRenglonesEnBlanco, soloLosNombres, sumaAlTexto, tituloSinPausa, yaEstaDicho, type ParaQueSigue,
 } from './pizarra'
 
 let fallos = 0
@@ -65,9 +65,9 @@ igual('…ya en pruebas, con la nota de lo que pasó',
 igual('…la misma nota dos veces va una sola',
   sigue(pedido('para_ivan', { puede_decidir: true, respuesta: 'Listo y probado.', decision_nota: 'Listo y probado.' })),
   { tipo: 'decidir', notas: ['Listo y probado.'] })
-igual('para Ivan, visto por otro: la nota, si hay; si no, nada (la columna dice que espera a Ivan)',
-  [sigue(pedido('para_ivan', { respuesta: 'Listo y probado.' })), sigue(pedido('para_ivan'))],
-  [{ tipo: 'nota', nota: 'Listo y probado.', desde: null }, null])
+igual('para Ivan, visto por otro: nada (lo que contó el Escuadrón es para quien decide; el estado dice «Para Ivan»)',
+  [sigue(pedido('para_ivan', { respuesta: 'Listo y probado. Con «A producción» se publica.' })), sigue(pedido('para_ivan'))],
+  [null, null])
 igual('plan listo y quien mira lo aprueba: los dos botones', sigue(pedido('plan_listo', { puede_responder: true })),
   { tipo: 'aprobar', porMail: false })
 igual('…si llegó por mail, también se aprueba respondiendo el mail', sigue(pedido('plan_listo', { puede_responder: true, llego_por_correo: true })),
@@ -75,7 +75,17 @@ igual('…si llegó por mail, también se aprueba respondiendo el mail', sigue(p
 igual('plan listo de otra persona: espera que lo apruebe ella, con su nombre de pila',
   [sigue(pedido('plan_listo', { quien: 'Emilia Perdomo' })), sigue(pedido('plan_listo', { quien: null })),
     sigue(pedido('plan_listo', { quien: 'Emilia Perdomo' }), true)],
-  [{ tipo: 'esperaAprobacion', quien: 'Emilia' }, { tipo: 'esperaAprobacion', quien: null }, { tipo: 'esperaAprobacion', quien: null }])
+  [{ tipo: 'esperaAprobacion', quien: 'Emilia', podesResponder: false }, { tipo: 'esperaAprobacion', quien: null, podesResponder: false },
+    { tipo: 'esperaAprobacion', quien: null, podesResponder: false }])
+igual('el plan de otra persona, visto por un admin: espera que lo apruebe ella, y él puede responder en su lugar (no le toca)',
+  [sigue(pedido('plan_listo', { quien: 'Ana Gómez', puede_responder: true, es_tuyo: false })),
+    leTocaAQuienMira(pedido('plan_listo', { puede_responder: true, es_tuyo: false })),
+    parteDe(pedido('plan_listo', { puede_responder: true, es_tuyo: false }))],
+  [{ tipo: 'esperaAprobacion', quien: 'Ana', podesResponder: true }, false, 'aDesarrollar'])
+igual('su propio plan (o un servidor que no dice es_tuyo): los dos botones, en «Te toca a vos»',
+  [tipo(pedido('plan_listo', { puede_responder: true, es_tuyo: true })), parteDe(pedido('plan_listo', { puede_responder: true, es_tuyo: true })),
+    parteDe(pedido('plan_listo', { puede_responder: true }))],
+  ['aprobar', 'teToca', 'teToca'])
 igual('aprobado o en curso sin nota: nada (antes, «El Escuadrón lo construye…» en todas las tarjetas)',
   [sigue(pedido('aprobado')), sigue(pedido('en_curso')), sigue(pedido('aprobado', { plan: PLAN_DE_CLAUDE })),
     sigue({ estado: 'en_curso' }), sigue({ estado: 'anotado' })],
@@ -86,8 +96,9 @@ igual('aprobado con la nota del Escuadrón: la nota, sin etiqueta',
 igual('…si la nota ya está en el plan, no va de nuevo',
   sigue(pedido('aprobado', { plan: 'lo_construye: Claude con Ivan\n\nEspera el dato. Arranca después del registro de acciones.', respuesta: 'Arranca después del registro de acciones' })),
   null)
-igual('anotado con lo que quien lo pidió quiere cambiar del plan: eso, sin «El Escuadrón rehace el plan…»',
-  [sigue(pedido('anotado', { respuesta: 'Que filtre por local' })), sigue(pedido('anotado', { respuesta: 'Que filtre por local' }), true)],
+igual('anotado con lo que quien lo pidió quiere cambiar del plan: eso (la tarjeta dice que el plan se rehace)',
+  [sigue(pedido('anotado', { plan: '1. Un filtro', respuesta: 'Que filtre por local' })),
+    sigue(pedido('anotado', { plan: '1. Un filtro', respuesta: 'Que filtre por local' }), true)],
   [{ tipo: 'pidioCambiar', que: 'Que filtre por local', vos: false }, { tipo: 'pidioCambiar', que: 'Que filtre por local', vos: true }])
 igual('…una respuesta en blanco no cuenta', sigue(pedido('anotado', { respuesta: '   ' })), null)
 igual('anotado de Claude con Ivan (o del plan) con una nota: no es «Pidió cambiar», es la nota sin el estado del principio',
@@ -102,11 +113,18 @@ igual('un estado que no se conoce: nada', sigue(pedido('otro', { respuesta: 'alg
 
 // ---------------------------------------------------------------------------
 console.log('La nota de la decisión, en lo terminado («Tus pedidos»)')
-igual('sin el estado que ya dice la tarjeta: «Publicado: ya está…» → «Ya está…»',
-  sigue(pedido('hecho', { decision: 'a_produccion', decision_nota: ' Publicado: ya está en la plataforma (Render y Vercel tardan unos minutos). ' })),
-  { tipo: 'nota', nota: 'Ya está en la plataforma (Render y Vercel tardan unos minutos).', desde: null })
-igual('descartado, igual', sigue(pedido('descartado', { decision: 'no', decision_nota: 'Descartado: no se publica.' })),
-  { tipo: 'nota', nota: 'No se publica.', desde: null })
+igual('la nota del publicador que solo repite cómo terminó, no (la revisión del 22/12/2026: «● Publicado» y «Ya está en la plataforma.»)',
+  [sigue(pedido('hecho', { decision: 'a_produccion', decision_nota: ' Publicado: ya está en la plataforma (Render y Vercel tardan unos minutos). ' })),
+    sigue(pedido('descartado', { decision: 'no', decision_nota: 'Descartado: no se publica.' })),
+    sigue(pedido('hecho', { decision: 'a_produccion', decision_nota: 'Ya estaba publicado.' }))],
+  [null, null, null])
+igual('una nota que dice algo más, sí, sin el estado del principio ni la jerga del publicador',
+  sigue(pedido('descartado', { decision: 'no', decision_nota: 'Descartado: lo reemplazó el pedido #40 (Render y Vercel tardan unos minutos).' })),
+  { tipo: 'nota', nota: 'Lo reemplazó el pedido #40.', desde: null })
+igual('notaDeLoTerminado: lo mismo, para la biblioteca',
+  [notaDeLoTerminado('Publicado: ya está en la plataforma (Render y Vercel tardan unos minutos).'), notaDeLoTerminado('Descartado: no se publica.'),
+    notaDeLoTerminado(''), notaDeLoTerminado(null), notaDeLoTerminado('Hecho: quedó en la ficha de cada cliente.')],
+  [null, null, null, null, 'Quedó en la ficha de cada cliente.'])
 igual('sin nota (o solo el estado), nada',
   [sigue(pedido('hecho')), sigue(pedido('hecho', { decision_nota: '  ' })), sigue(pedido('descartado', { decision_nota: 'Descartado.' }))],
   [null, null, null])
@@ -194,20 +212,26 @@ console.log('El pedido del aviso, a la vista una sola vez (21/12/2026: cada 30 s
 console.log('Las tres columnas (21/12/2026: «deberían de estar como a futuro o a desarrollar»)')
 {
   const n = (id: number, estado: string, extra: Partial<ParaQueSigue> = {}) => ({ id, titulo: `#${id}`, ...pedido(estado, extra) })
-  igual('cada estado abierto en su parte',
+  igual('cada estado abierto en su parte (visto por quien no decide ni aprueba)',
     ['para_ivan', 'aprobado', 'en_curso', 'anotado', 'plan_listo'].map(e => parteDe(pedido(e))),
-    ['teToca', 'enCurso', 'enCurso', 'aDesarrollar', 'aDesarrollar'])
+    ['enCurso', 'aDesarrollar', 'enCurso', 'aDesarrollar', 'aDesarrollar'])
+  igual('lo aprobado espera su turno: «A desarrollar», no «En curso» (la revisión del 22/12/2026: «Paso 4 de la fila» con el puntito verde)',
+    [parteDe(pedido('aprobado', { respuesta: 'Paso 4 de la fila: arranca cuando la etapa 3 esté publicada.' })), parteDe(pedido('en_curso'))],
+    ['aDesarrollar', 'enCurso'])
+  igual('«Para Ivan», visto por otro (Emilia): «En curso», nunca en la columna de lo urgente; visto por Ivan, le toca',
+    [parteDe(pedido('para_ivan', { puede_decidir: false })), parteDe(pedido('para_ivan', { puede_decidir: true }))],
+    ['enCurso', 'teToca'])
   igual('lo terminado no va en ninguna (pasa a la biblioteca)', [parteDe(pedido('hecho')), parteDe(pedido('descartado'))], [null, null])
   igual('«Publicando…»: Ivan ya decidió, así que no le toca; está en curso hasta que el publicador lo marca',
     [parteDe(pedido('para_ivan', { decision: 'a_produccion', decision_pendiente: true })),
       parteDe(pedido('hecho', { decision: 'no', decision_pendiente: true }))],
     ['enCurso', 'enCurso'])
-  igual('ya en pruebas (la decisión se hizo): le toca de nuevo decidir',
-    parteDe(pedido('para_ivan', { decision: 'a_pruebas', decision_pendiente: false })), 'teToca')
+  igual('ya en pruebas (la decisión se hizo): a Ivan le toca de nuevo decidir',
+    parteDe(pedido('para_ivan', { puede_decidir: true, decision: 'a_pruebas', decision_pendiente: false })), 'teToca')
   igual('un estado nuevo no se pierde: va a «A desarrollar»', parteDe(pedido('en_revision')), 'aDesarrollar')
   igual('lo del plan grande también', [parteDe({ estado: 'anotado' }), parteDe({ estado: 'en_curso' }), parteDe({ estado: 'hecho' })],
     ['aDesarrollar', 'enCurso', null])
-  const columna = [n(1, 'anotado'), n(2, 'hecho'), n(3, 'en_curso'), n(4, 'para_ivan'), n(5, 'plan_listo'), n(6, 'descartado'),
+  const columna = [n(1, 'anotado'), n(2, 'hecho'), n(3, 'en_curso'), n(4, 'para_ivan', { puede_decidir: true }), n(5, 'plan_listo'), n(6, 'descartado'),
     n(7, 'para_ivan', { decision: 'a_produccion', decision_pendiente: true })]
   igual('en orden: te toca, en curso (lo que se publica primero), a desarrollar (el plan listo antes); sin lo terminado',
     enPartes(columna).map(g => [g.parte, g.cosas.map(c => c.id)]),
@@ -378,13 +402,13 @@ console.log('Columnas por estado, no por lado (22/12/2026: «¿por qué está es
   igual('lo que nos pidieron y el plan, juntos y por cómo van (sin lo terminado)',
     ids(enColumnas([n(1, 'anotado'), n(2, 'en_curso'), n(3, 'hecho')], [p(4, 'en_curso'), p(5, 'anotado'), p(6, 'hecho')])),
     [['teToca', []], ['enCurso', [2, 4]], ['aDesarrollar', [1, 5]]])
-  igual('«Te toca a vos»: primero lo que le toca a quien mira',
+  igual('«Te toca a vos»: solo lo que le toca a quien mira (lo que espera a Ivan, visto por otro, va a «En curso»)',
     ids(enColumnas([n(1, 'para_ivan', { puede_decidir: false }), n(2, 'plan_listo', { puede_responder: true }), n(3, 'para_ivan', { puede_decidir: true })], [])),
-    [['teToca', [2, 3, 1]], ['enCurso', []], ['aDesarrollar', []]])
-  igual('«En curso»: lo que se publica, lo que está en curso y lo aprobado; los pedidos antes que lo del plan',
-    ids(enColumnas([n(1, 'aprobado'), n(2, 'en_curso'), n(3, 'para_ivan', { decision: 'a_produccion', decision_pendiente: true }), n(4, 'aprobado')],
-      [p(5, 'en_curso'), p(6, 'aprobado')])),
-    [['teToca', []], ['enCurso', [3, 2, 5, 1, 4, 6]], ['aDesarrollar', []]])
+    [['teToca', [2, 3]], ['enCurso', [1]], ['aDesarrollar', []]])
+  igual('«En curso»: lo que se publica, lo que espera a Ivan y lo que se construye; lo aprobado, arriba de «A desarrollar»',
+    ids(enColumnas([n(1, 'aprobado'), n(2, 'en_curso'), n(3, 'para_ivan', { decision: 'a_produccion', decision_pendiente: true }), n(4, 'aprobado'),
+      n(7, 'para_ivan'), n(8, 'anotado')], [p(5, 'en_curso'), p(6, 'aprobado')])),
+    [['teToca', []], ['enCurso', [3, 7, 2, 5]], ['aDesarrollar', [1, 4, 6, 8]]])
   igual('«A desarrollar»: el plan listo de otra persona, lo anotado y, al final, lo que está en pausa',
     ids(enColumnas([n(1, 'anotado', { respuesta: 'En pausa: lo pidió Emilia.' }), n(2, 'anotado'), n(3, 'plan_listo')],
       [p(4, 'anotado'), p(5, 'anotado', { titulo: 'Algo (en pausa)' })])),
@@ -396,7 +420,13 @@ console.log('Columnas por estado, no por lado (22/12/2026: «¿por qué está es
   igual('«Tus pedidos»: el mismo reparto y orden, sin las partes vacías',
     enPartes([n(1, 'anotado'), n(2, 'aprobado'), n(3, 'para_ivan', { decision: 'no', decision_pendiente: true }), n(4, 'hecho')])
       .map(g => [g.parte, g.cosas.map(c => c.id)]),
-    [['enCurso', [3, 2]], ['aDesarrollar', [1]]])
+    [['enCurso', [3]], ['aDesarrollar', [2, 1]]])
+  // En el celular se ve una columna por vez (la revisión del 22/12/2026).
+  const tres = enColumnas([n(1, 'anotado'), n(2, 'en_curso'), n(3, 'plan_listo', { puede_responder: true })], [p(4, 'anotado')])
+  igual('en el celular arranca en la columna del pedido del aviso; si no, en la primera con algo; si no hay nada, «Te toca a vos»',
+    [columnaInicial(tres, 1), columnaInicial(tres, 2), columnaInicial(tres, null), columnaInicial(enColumnas([n(2, 'en_curso')], []), null),
+      columnaInicial(enColumnas([], []), null), columnaInicial(tres, 4), columnaInicial(tres, 99)],
+    ['aDesarrollar', 'enCurso', 'teToca', 'enCurso', 'teToca', 'teToca', 'teToca'])
 }
 
 // ---------------------------------------------------------------------------
@@ -438,19 +468,31 @@ console.log('La línea de quién y dónde: cada dato una vez («Emilia · Client
   igual('un pedido, en la oficina',
     quienYDonde({ lado: 'pedido', quien: 'Emilia Perdomo', pantalla: '/clientes-vip', creado: '2026-12-21T20:27:33Z', plan: PLAN_DE_CLAUDE },
       { ahora: HOY, nombreDe }),
-    { delPlan: false, quien: 'Emilia', donde: 'Clientes VIP', cuando: '21/12', loConstruye: 'Claude con Ivan' })
+    { delPlan: false, quien: 'Emilia', donde: 'Clientes VIP', cuando: '21/12', loConstruye: 'Claude con Ivan', conQuienLoPidio: false })
   igual('en «Tus pedidos» no se dice quién (lo pidió quien mira)',
     quienYDonde({ lado: 'pedido', quien: 'Emilia Perdomo', pantalla: '/precios', creado: '2026-12-21T20:27:33Z' }, { ahora: HOY, nombreDe, soloTuyos: true }),
-    { delPlan: false, quien: null, donde: 'Precios', cuando: '21/12', loConstruye: null })
-  igual('lo del plan grande empieza con «Del plan»; sin quién si el servidor no lo manda',
+    { delPlan: false, quien: null, donde: 'Precios', cuando: '21/12', loConstruye: null, conQuienLoPidio: false })
+  igual('lo del plan grande empieza con «Del plan», sin el día en que se anotó (chocaba con la nota); sin quién si el servidor no lo manda',
     quienYDonde({ lado: 'plan', quien: null, pantalla: null, creado: '2026-12-15T04:21:58Z', plan: '' }, { ahora: HOY, nombreDe }),
-    { delPlan: true, quien: null, donde: null, cuando: '15/12', loConstruye: null })
+    { delPlan: true, quien: null, donde: null, cuando: '', loConstruye: null, conQuienLoPidio: false })
+  igual('quien lo pidió va una vez: «Ivan · … · lo construye con Claude», no «Ivan · … · lo construye Claude con Ivan»',
+    quienYDonde({ lado: 'pedido', estado: 'aprobado', quien: 'Ivan Casavieja', pantalla: '/precios', creado: '2026-12-21T20:27:33Z', plan: PLAN_DE_CLAUDE },
+      { ahora: HOY, nombreDe }),
+    { delPlan: false, quien: 'Ivan', donde: 'Precios', cuando: '21/12', loConstruye: 'Claude', conQuienLoPidio: true })
+  igual('quién lo construye, solo mientras falta construirlo (no en pausa, ni esperando a Ivan, ni publicándose)',
+    [{ estado: 'aprobado' }, { estado: 'en_curso' }, { estado: 'anotado', respuesta: 'En pausa: lo pidió Emilia.' }, { estado: 'para_ivan' },
+      { estado: 'para_ivan', decision: 'a_produccion' as const, decision_pendiente: true }]
+      .map(e => quienYDonde({ lado: 'pedido', quien: 'Emilia Perdomo', creado: null, plan: PLAN_DE_CLAUDE, ...e }, { ahora: HOY }).loConstruye),
+    ['Claude con Ivan', 'Claude con Ivan', null, null, null])
   igual('quién lo construye, sin lo que va entre paréntesis',
     quienYDonde({ plan: 'lo_construye: Claude con Ivan (lo armó la noche del Escuadrón)\n\n1. Algo' }, { ahora: HOY }).loConstruye, 'Claude con Ivan')
-  igual('la pantalla, por su nombre y sin el artículo; si la ruta no se conoce, la ruta',
+  igual('la pantalla, por su nombre y sin el artículo; si la ruta no se conoce, dicha como nombre (nunca la ruta cruda)',
     [dondeSeVe('/precios', nombreDe), dondeSeVe('/precios/listas?lista=3', nombreDe), dondeSeVe('/escuadron', nombreDe), dondeSeVe('/rrss', nombreDe),
-      dondeSeVe('/rrss'), dondeSeVe('La oficina del Escuadrón'), dondeSeVe('Tus pedidos'), dondeSeVe(''), dondeSeVe(null)],
-    ['Precios', 'Listas de monitoreo', 'Oficina del Escuadrón', '/rrss', '/rrss', 'Oficina del Escuadrón', 'Tus pedidos', null, null])
+      dondeSeVe('/rrss'), dondeSeVe('/algo-nuevo/sub'), dondeSeVe('/'), dondeSeVe(''), dondeSeVe(null)],
+    ['Precios', 'Listas de monitoreo', 'Oficina del Escuadrón', 'RRSS', 'RRSS', 'Algo nuevo', null, null, null])
+  igual('desde dónde se pidió no es una pantalla: «Tus pedidos» y «La oficina del Escuadrón» no van (Ivan leía que eran suyos)',
+    [dondeSeVe('Tus pedidos'), dondeSeVe('La oficina del Escuadrón'), dondeSeVe('la oficina del escuadron'), dondeSeVe('Mi pedido')],
+    [null, null, null, 'Mi pedido'])
   igual('sin el artículo, con mayúscula', [sinArticulo('Los precios'), sinArticulo('el convertidor de Excel'), sinArticulo('Mi pedido'), sinArticulo('Las')],
     ['Precios', 'Convertidor de Excel', 'Mi pedido', 'Las'])
   igual('el día, en la hora de Montevideo; con el año solo si no es este',
@@ -504,6 +546,48 @@ igual('sin el estado del principio, con mayúscula',
     sinPrefijoDeEstado('A desarrollar: quedó olvidado.'), sinPrefijoDeEstado('Paso 4 de la fila: arranca.'),
     sinPrefijoDeEstado('No se publicó: hay pruebas en rojo.'), sinPrefijoDeEstado('Descartado.'), sinPrefijoDeEstado(undefined)],
   ['Ya está en la plataforma.', 'Lo pidió Emilia.', 'Quedó olvidado.', 'Paso 4 de la fila: arranca.', 'No se publicó: hay pruebas en rojo.', '', ''])
+igual('…y sin la jerga del publicador entre paréntesis (Render, Vercel)',
+  [sinPrefijoDeEstado('Publicado: ya está en la plataforma (Render y Vercel tardan unos minutos).'),
+    sinPrefijoDeEstado('Está en pruebas (Render y Vercel tardan unos minutos más). Después decidí.'), sinPrefijoDeEstado('Listo (con sus pruebas).')],
+  ['Ya está en la plataforma.', 'Está en pruebas. Después decidí.', 'Listo (con sus pruebas).'])
+
+// ---------------------------------------------------------------------------
+console.log('Lo que ya está dicho no va de nuevo (la revisión del 22/12/2026)')
+{
+  igual('yaEstaDicho: tres de cada cuatro palabras que cuentan ya están (sin tildes, mayúsculas ni plurales)',
+    [yaEstaDicho('filtrar las cenefas por marca.', ['Filtrar las cenefas por marca']),
+      yaEstaDicho('bajar a Excel el grupo de control de cada acción.', ['Clientes VIP: bajar el grupo de control a Excel']),
+      yaEstaDicho('en Cenefas, arriba de la lista.', ['Ana · Cenefas · 22/12', '1. Un filtro por marca arriba de la lista de cenefas.']),
+      yaEstaDicho('no cambia nada en pantalla. Se ve en las lecciones de Lucía.', ['1. Lucía lee lo que aprendió.']),
+      yaEstaDicho('una hora.', ['Un filtro']), yaEstaDicho('', ['x']), yaEstaDicho('y de la', [])],
+    [true, true, true, false, false, true, true])
+  igual('la nota del Escuadrón, sin lo que ya cuenta el plan (#14: «Paso 6 de la fila: la carga del sexo…»)',
+    loQueSuma('Paso 6 de la fila: la carga del sexo y la fecha de nacimiento (se guarda el año), tramos, ficha y filtro. Arranca después del registro de acciones.',
+      'Espera el dato: el sexo y la fecha de nacimiento de cada cliente VIP (lo sube Fidelidad, dijo Carolina). Con eso: tramos de edad, sobre cuántos clientes hay dato, sexo y edad en la ficha, en el filtro general y en los grupos para accionar.'),
+    'Paso 6 de la fila. Arranca después del registro de acciones.')
+  igual('#19: «Paso 5 de la fila: después del registro de acciones (#13).», con un plan que ya lo dice, queda en el paso',
+    loQueSuma('Paso 5 de la fila: después del registro de acciones (#13).', '1. Venta por día.\nVa después del registro de acciones (#13) y antes de las cargas.'),
+    'Paso 5 de la fila.')
+  igual('#13: lo que no está en el plan queda entero',
+    loQueSuma('Paso 4 de la fila: arranca cuando la etapa 3 esté publicada y funcionando.', '1. Anotar cada acción.\n2. Medirla al mes siguiente.'),
+    'Paso 4 de la fila: arranca cuando la etapa 3 esté publicada y funcionando.')
+  igual('lo que ya está entero, nada; lo que no termina con punto, con punto; un número solo no es una frase',
+    [loQueSuma('Arranca después del registro de acciones', 'Arranca después del registro de acciones.'), loQueSuma('Listo y probado', ''),
+      loQueSuma('Se ve en 2. Precios y en 3. Finanzas.', ''), loQueSuma('', 'x'), loQueSuma(null)],
+    [null, 'Listo y probado.', 'Se ve en 2. Precios y en 3. Finanzas.', null, null])
+  igual('si lo que se saca es lo del medio, el resto sigue bien puntuado',
+    loQueSuma('Hecho. La carga del sexo y la edad. Falta la ficha.', 'La carga del sexo y la edad, en tramos.'), 'Hecho. Falta la ficha.')
+}
+
+// ---------------------------------------------------------------------------
+console.log('Quiénes lo pensaron, solo los nombres (la revisión del 22/12/2026: los oficios se repetían en todas)')
+igual('sin lo que va entre paréntesis',
+  soloLosNombres('Sofía (qué necesita), Tomás (técnico y riesgos), Bruno (al que se lo pidieron), Lucía (la que aprende), Ramiro (qué se rompe)'),
+  ['Sofía', 'Tomás', 'Bruno', 'Lucía', 'Ramiro'])
+igual('con «y», con paréntesis adentro de otros, en negrita o vacío',
+  [soloLosNombres('Sofía y Tomás'), soloLosNombres('Sofía (producto (y datos)), Lucía'), soloLosNombres('**Sofía**, Tomás.'), soloLosNombres(null),
+    soloLosNombres('')],
+  [['Sofía', 'Tomás'], ['Sofía', 'Lucía'], ['Sofía', 'Tomás'], [], []])
 
 // ---------------------------------------------------------------------------
 console.log('Las tarjetas abiertas de producción (22/12/2026), como las ve Ivan')
@@ -535,16 +619,27 @@ console.log('Las tarjetas abiertas de producción (22/12/2026), como las ve Ivan
   type Tarjeta = ParaQueSigue & { id: number }
   const pedidos: Tarjeta[] = [t13, ...otros, t17, t21]
   const delPlan: Tarjeta[] = [t3, t4, t20]
-  igual('las columnas: nada te toca; lo aprobado, en curso; lo anotado y, al fondo, la pausa (#17 ya no va a la izquierda)',
+  igual('las columnas: nada te toca ni está en curso; lo aprobado espera su turno arriba de «A desarrollar», después lo anotado y, al fondo, la pausa',
     enColumnas(pedidos, delPlan).map(g => [g.parte, g.cosas.map(c => c.id)]),
-    [['teToca', []], ['enCurso', [13, 14, 15, 16, 19, 21]], ['aDesarrollar', [3, 4, 20, 17]]])
-  igual('#17: «En pausa» una vez, en el estado; el título sin «(en pausa)»; la línea de quién; ningún «qué sigue»',
-    [estadoDeLaTarjeta(t17), tituloSinPausa(t17.titulo), quienYDonde(t17, { ahora: HOY }), queSigueEnLaTarjeta(t17, { ahora: HOY })],
-    ['enPausa', 'Clientes VIP: promociones', { delPlan: false, quien: 'Emilia', donde: '/clientes-vip', cuando: '21/12', loConstruye: 'Claude con Ivan' }, null])
-  igual('#17: qué se va a hacer es el plan, una vez (el pedido queda para «Ver todo»: el plan no dice «Lo que entendimos»)',
-    partesDelPlan(separarLoConstruye(t17.plan).plan),
-    { principal: 'En pausa por pedido de Emilia (21/12). Cuando se retome hace falta la marca de promoción en cada línea del ticket.',
-      tituloDelPrincipal: null, resto: [], entendimos: false })
+    [['teToca', []], ['enCurso', []], ['aDesarrollar', [13, 14, 15, 16, 19, 21, 3, 4, 20, 17]]])
+  const nombreVip = (ruta: string) => (ruta === '/clientes-vip' ? 'Clientes VIP' : null)
+  igual('#17: «En pausa» en el estado; el título sin «(en pausa)»; la línea sin «lo construye» (está frenado); abajo, una vez, quién lo pausó',
+    [estadoDeLaTarjeta(t17), tituloSinPausa(t17.titulo), quienYDonde(t17, { ahora: HOY, nombreDe: nombreVip }), queSigueEnLaTarjeta(t17, { ahora: HOY })],
+    ['enPausa', 'Clientes VIP: promociones',
+      { delPlan: false, quien: 'Emilia', donde: 'Clientes VIP', cuando: '21/12', loConstruye: null, conQuienLoPidio: false },
+      { tipo: 'enPausa', quien: 'Emilia', nota: null }])
+  igual('#17: qué se va a hacer, sin «En pausa por pedido de Emilia (21/12).» (lo dicen el estado y la línea de abajo); el pedido, en «Ver todo»',
+    contenidoDeLaTarjeta(t17, queSigueEnLaTarjeta(t17, { ahora: HOY }), ['Emilia · Clientes VIP · 21/12']),
+    { principal: 'Cuando se retome hace falta la marca de promoción en cada línea del ticket.', resto: [], loQueSePidio: t17.detalle,
+      planAnterior: '', pregunta: null, loPensaron: [] })
+  igual('sinLaPausaDelPlan: las frases del principio que cuentan la pausa, y quién la pidió',
+    [sinLaPausaDelPlan('En pausa por pedido de Emilia (21/12). Cuando se retome, la marca.'), sinLaPausaDelPlan('En pausa.\nEn pausa: lo pidió Ana.\n1. Algo'),
+      sinLaPausaDelPlan('1. Algo. En pausa por ahora.'), sinLaPausaDelPlan('En pausa')],
+    [{ plan: 'Cuando se retome, la marca.', quien: 'Emilia' }, { plan: '1. Algo', quien: 'Ana' }, { plan: '1. Algo. En pausa por ahora.', quien: null },
+      { plan: '', quien: null }])
+  igual('en pausa con algo más en la respuesta: quién y eso, una vez',
+    queSigueEnLaTarjeta({ ...t17, plan: 'Cuando se retome hace falta la marca.', respuesta: 'En pausa: lo pidió Emilia. Se retoma en marzo.' }, { ahora: HOY }),
+    { tipo: 'enPausa', quien: 'Emilia', nota: 'Se retoma en marzo.' })
   igual('#13 y las otras de Clientes VIP: cada una con su paso, sin un texto repetido',
     [t13, ...otros].map(c => { const s = queSigueEnLaTarjeta(c, { ahora: HOY }); return s?.tipo === 'nota' ? s.nota : s?.tipo }),
     ['Paso 4 de la fila: arranca cuando la etapa 3 esté publicada y funcionando.', 'Paso 6 de la fila: la carga del sexo y la fecha de nacimiento.',
@@ -556,11 +651,54 @@ console.log('Las tarjetas abiertas de producción (22/12/2026), como las ve Ivan
       ['Lo que entendimos', 'Lo que pensamos', 'Lo que tenés que decidir', 'Dónde se va a ver', 'Qué no cambia', 'Cuánto lleva', 'Riesgos'], true, false])
   igual('#21: «Lo pensaron», aparte (al pie del plan)', separarLoPensaron(t21.plan).loPensaron,
     'Sofía (qué necesita), Tomás (técnico y riesgos), Bruno (al que se lo pidieron), Lucía (la que aprende), Ramiro (qué se rompe)')
-  igual('#3, del plan: «Del plan · 15/12», el detalle y nada más',
-    [quienYDonde(t3, { ahora: HOY }), partesDelPlan(t3.plan).principal, queSigueEnLaTarjeta(t3, { ahora: HOY })],
-    [{ delPlan: true, quien: null, donde: null, cuando: '15/12', loConstruye: null }, '', null])
+  igual('#3, del plan: «Del plan», el detalle y nada más',
+    [quienYDonde(t3, { ahora: HOY }), contenidoDeLaTarjeta(t3, null).principal, queSigueEnLaTarjeta(t3, { ahora: HOY })],
+    [{ delPlan: true, quien: null, donde: null, cuando: '', loConstruye: null, conQuienLoPidio: false }, t3.detalle, null])
+  igual('#20, del plan: «Del plan · Ivan · RRSS · lo construye con Claude», sin la ruta cruda ni un día que choque con la nota',
+    quienYDonde(t20, { ahora: HOY }), { delPlan: true, quien: 'Ivan', donde: 'RRSS', cuando: '', loConstruye: 'Claude', conQuienLoPidio: true })
   igual('#20, del plan: la nota sin «A desarrollar:» (ya lo dice la columna)', queSigueEnLaTarjeta(t20, { ahora: HOY }),
     { tipo: 'nota', nota: 'Quedó olvidado desde el 15/12.', desde: null })
+}
+
+// ---------------------------------------------------------------------------
+console.log('Los planes para aprobar, cada cosa una vez (la revisión del 22/12/2026)')
+{
+  const t30 = { id: 30, lado: 'pedido', es_pedido_de_cambio: true, quien: 'Ana Gómez', pantalla: '/materiales', estado: 'plan_listo',
+    titulo: 'Filtrar las cenefas por marca', detalle: 'Que en Cenefas se pueda filtrar por marca, para no buscar una por una.',
+    plan: '**Lo que entendimos:** filtrar las cenefas por marca.\n\n**Qué se va a hacer:**\n1. Un filtro por marca arriba de la lista de cenefas.\n2. Recuerda la última marca elegida.\n3. Se puede elegir más de una marca a la vez.\n\n**Lo que tenés que decidir:**\n- ¿Una marca o varias? Recomendamos varias.\n\n**Dónde se va a ver:** en Cenefas, arriba de la lista.\n\n**Cuánto lleva:** una hora.\n\nLo pensaron: Sofía (qué necesita), Lucía (cómo se ve)' }
+  const deAna = { ...t30, puede_responder: true, es_tuyo: true }
+  const deIvan = { ...t30, puede_responder: true, es_tuyo: false }
+  const linea = ['Ana · Cenefas · 22/12']
+  igual('#30 visto por Ana: lo que entendimos (es el título) y dónde se ve (es la línea y el punto 1) no van; lo que hay que decidir, arriba de los botones',
+    contenidoDeLaTarjeta(deAna, queSigueEnLaTarjeta(deAna), linea),
+    { principal: '1. Un filtro por marca arriba de la lista de cenefas.\n2. Recuerda la última marca elegida.\n3. Se puede elegir más de una marca a la vez.',
+      resto: [{ titulo: 'Cuánto lleva', texto: 'una hora.' }], loQueSePidio: '', planAnterior: '', pregunta: '- ¿Una marca o varias? Recomendamos varias.',
+      loPensaron: ['Sofía', 'Lucía'] })
+  igual('#30 visto por Ivan: espera a Ana; lo que hay que decidir queda en el plan («Ver todo»)',
+    [queSigueEnLaTarjeta(deIvan)?.tipo, contenidoDeLaTarjeta(deIvan, queSigueEnLaTarjeta(deIvan), linea).resto.map(s => s.titulo)],
+    ['esperaAprobacion', ['Lo que tenés que decidir', 'Cuánto lleva']])
+  const t33 = { id: 33, lado: 'pedido', es_pedido_de_cambio: true, quien: 'Emilia Perdomo', pantalla: '/clientes-vip', estado: 'plan_listo',
+    puede_responder: true, es_tuyo: true, titulo: 'Clientes VIP: bajar el grupo de control a Excel',
+    detalle: 'Bajar a Excel el grupo de control de cada acción, con el mismo formato que la lista.',
+    plan: '**Lo que entendimos:** bajar a Excel el grupo de control de cada acción.\n\n**Qué se va a hacer:**\n1. Un botón «Bajar el grupo de control» al lado de «Bajar la lista».\n2. El Excel con las mismas columnas que la lista.\n\n**Cuánto lleva:** una hora.\n\nLo pensaron: Sofía (qué necesita), Tomás (técnico y riesgos)' }
+  igual('#33: «Lo que entendimos» repetía el título: no va',
+    contenidoDeLaTarjeta(t33, queSigueEnLaTarjeta(t33), ['Emilia · Clientes VIP · 22/12']).resto, [{ titulo: 'Cuánto lleva', texto: 'una hora.' }])
+  const t36 = { id: 36, lado: 'pedido', es_pedido_de_cambio: true, quien: 'Emilia Perdomo', pantalla: '/clientes-vip', estado: 'anotado',
+    titulo: 'Clientes VIP: el resumen del mes en el mail del lunes', detalle: 'Que el mail del lunes traiga el resumen del mes de los VIP.',
+    plan: '**Lo que entendimos:** el resumen del mes de los VIP, en el mail del lunes.\n\n**Qué se va a hacer:**\n1. Un bloque con la venta del mes, la variación y los 5 clientes que más cayeron.\n\nLo pensaron: Sofía (qué necesita)',
+    respuesta: 'Que sea por semana y no por mes, y que traiga también los que más crecieron.' }
+  igual('#36, con el plan a cambiar: lo principal es el pedido (no el plan viejo), que queda en «Ver todo»',
+    [queSigueEnLaTarjeta(t36)?.tipo, contenidoDeLaTarjeta(t36, queSigueEnLaTarjeta(t36))],
+    ['pidioCambiar', { principal: 'Que el mail del lunes traiga el resumen del mes de los VIP.', resto: [], loQueSePidio: '',
+      planAnterior: 'Lo que entendimos: el resumen del mes de los VIP, en el mail del lunes.\n\nQué se va a hacer:\n1. Un bloque con la venta del mes, la variación y los 5 clientes que más cayeron.',
+      pregunta: null, loPensaron: [] }])
+  igual('el detalle, con plan y sin «Lo que entendimos», va en «Ver todo» solo si no repite el título y lo principal',
+    [contenidoDeLaTarjeta({ estado: 'aprobado', titulo: 'Precios: la fecha', detalle: 'Que se vea la fecha del chequeo de cada cadena.', plan: '1. La fecha al lado de cada precio.' }, null).loQueSePidio,
+      contenidoDeLaTarjeta({ estado: 'aprobado', titulo: 'Exportar el grupo', detalle: 'Exportar el grupo.', plan: '1. Un botón para exportar el grupo.' }, null).loQueSePidio],
+    ['Que se vea la fecha del chequeo de cada cadena.', ''])
+  igual('una parte del plan sin texto no va',
+    contenidoDeLaTarjeta({ estado: 'aprobado', titulo: 'X', plan: '**El plan:**\n\n**Qué se va a hacer:** uno y dos.\n**Riesgos:** ninguno.' }, null).resto,
+    [{ titulo: 'Riesgos', texto: 'ninguno.' }])
 }
 
 if (fallos) {

@@ -3334,6 +3334,8 @@ export interface EnLaPizarra {
   es_pedido_de_cambio?: boolean;
   /** Si quien mira puede aprobar el plan (lo pidió o es admin, y el plan está listo). */
   puede_responder?: boolean;
+  /** Si lo pidió quien mira: su plan le toca a él; el de otro, un admin lo puede aprobar en su lugar. */
+  es_tuyo?: boolean;
   /** La decisión de Ivan (0117): pendiente hasta que la hace el Escuadrón, y lo que pasó. */
   decision?: DecisionDeIvan | null;
   decision_at?: string | null;
