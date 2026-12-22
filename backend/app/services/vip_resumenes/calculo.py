@@ -384,30 +384,50 @@ def sucursal_principal(scm: np.ndarray, vcm: np.ndarray, S: int) -> np.ndarray:
         return np.full(NC, -1, np.int16)
     ok = scm >= 0
     llave = (np.arange(NC, dtype=np.int64)[:, None] * S + scm)[ok]
-    suma = np.bincount(llave, weights=vcm[ok], minlength=NC * S).reshape(NC, S)
+    # En float siempre: sin ninguna fila, bincount devuelve enteros y no acepta el −inf de abajo.
+    suma = np.bincount(llave, weights=vcm[ok], minlength=NC * S).astype(np.float64).reshape(NC, S)
     vista = np.bincount(llave, minlength=NC * S).reshape(NC, S) > 0
     suma[~vista] = -np.inf
     return np.where(vista.any(1), suma.argmax(1), -1).astype(np.int16)
 
 
+def panel_del_perfil(cm: dict, T: int, panel: np.ndarray) -> np.ndarray:
+    """Quiénes van en el perfil y en el cubo de T: los del panel con alguna fila en los reglas.VENTANA_PERFIL meses
+    hasta T (los mismos de la lista de clientes, que se arma con esa ventana). Así «Sobre N de M clientes VIP» es
+    sobre el mismo total que el resto de la pantalla, y nadie queda en el filtro con estado «Sin datos»."""
+    lo = max(T - reglas.VENTANA_PERFIL + 1, 0)
+    return panel & cm["pres"][:, lo:T + 1].any(1)
+
+
 def perfil_del_mes(cm: dict, T: int, B0: int, panel: np.ndarray) -> dict:
     """Cómo estaba cada cliente en T (índice desde la base), con los 12 meses hasta T: la venta, el canal principal
-    (Ecommerce si más de reglas.UMBRAL_ECOMMERCE de su compra fue online; Salón si no; sin dato si no compró), la
-    parte online, el quintil de gasto (entre los del panel que compraron; empates por número de cliente) y la
-    sucursal principal. Si nadie del panel trae venta online en esos 12 meses, el archivo no trae el canal: queda
-    todo sin dato (`hay_canal` falso) y la pantalla lo dice («Acá va»), no que son todos de Salón."""
+    (Ecommerce si más de reglas.UMBRAL_ECOMMERCE de su compra fue online; Salón si no), la parte online, el quintil
+    de gasto (entre los del panel que compraron; empates por número de cliente; 0 si no compró) y la sucursal
+    principal. Quien no compró en esos 12 meses tiene igual su canal, su parte online y su sucursal, de lo que compró
+    en los reglas.VENTANA_PERFIL meses hasta T: si no, ningún grupo del filtro lo elegiría y su venta de hace un año
+    quedaría solo en el total (los grupos no sumarían el total contra el año anterior). Si nadie del panel trae
+    venta online en esos meses, el archivo no trae el canal: queda todo sin dato (`hay_canal` falso) y la pantalla
+    lo dice («Acá va»), no que son todos de Salón."""
     lo = max(T - 11, 0)
+    lo_p = max(T - reglas.VENTANA_PERFIL + 1, 0)
     vcm, ecm = cm["vcm"][:, lo:T + 1], cm["ecm"][:, lo:T + 1]
     NC = vcm.shape[0]
     v12 = vcm.sum(1)
     e12 = ecm.sum(1)
     compro = v12 > 0
-    hay_canal = bool((ecm[panel] != 0).any())
+    # Lo de los 15 meses, solo para los que no compraron en los 12 (los demás van con lo de 12).
+    vcm_p, ecm_p = cm["vcm"][:, lo_p:T + 1], cm["ecm"][:, lo_p:T + 1]
+    v_canal = np.where(compro, v12, vcm_p.sum(1))
+    e_canal = np.where(compro, e12, ecm_p.sum(1))
+    con_venta = v_canal > 0
+    hay_canal = bool((ecm_p[panel] != 0).any())
     canal = np.full(NC, pf_.SIN_CANAL, np.uint8)
     online = np.full(NC, pf_.SIN_ONLINE, np.uint8)
     if hay_canal:
-        canal[compro] = np.where(e12[compro] > reglas.UMBRAL_ECOMMERCE * v12[compro], pf_.ECOMMERCE, pf_.SALON)
-        online[compro] = np.clip(np.rint(100 * e12[compro] / v12[compro]), 0, 100).astype(np.uint8)
+        canal[con_venta] = np.where(e_canal[con_venta] > reglas.UMBRAL_ECOMMERCE * v_canal[con_venta], pf_.ECOMMERCE,
+                                    pf_.SALON)
+        online[con_venta] = np.clip(np.rint(100 * e_canal[con_venta] / v_canal[con_venta]), 0, 100).astype(np.uint8)
+    del v_canal, e_canal, con_venta
     quintil = np.zeros(NC, np.uint8)
     cand = np.flatnonzero(panel & compro)
     if len(cand):
@@ -416,8 +436,11 @@ def perfil_del_mes(cm: dict, T: int, B0: int, panel: np.ndarray) -> dict:
     info = cm["sucursales"]
     S = len(info["claves"])
     suc = sucursal_principal(cm["scm"][:, lo:T + 1], vcm, S)
+    sin = suc < 0
+    if sin.any() and lo_p < lo:
+        suc[sin] = sucursal_principal(cm["scm"][sin, lo_p:T + 1], vcm_p[sin], S)
     # Los nombres de las sucursales de este mes: las que son principales de alguien, en orden de clave, cada una
-    # con el nombre del mes más nuevo (de los 12) en que vino escrita así (si ese mes vino de dos formas, la de más
+    # con el nombre del mes más nuevo (de los 15) en que vino escrita así (si ese mes vino de dos formas, la de más
     # venta). Así el perfil de un mes no depende de qué otros meses leyó la corrida.
     usadas = np.unique(suc[panel & (suc >= 0)]).tolist()
     nuevo = np.full(S + 1, -1, np.int16)
@@ -428,7 +451,7 @@ def perfil_del_mes(cm: dict, T: int, B0: int, panel: np.ndarray) -> dict:
         for r, cf in enumerate(info["clave_de_cruda"]):
             if cf != c_:
                 continue
-            for m in range(lo, T + 1):
+            for m in range(lo_p, T + 1):
                 v = info["venta"].get((r, m + B0))
                 if v is not None and (mejor is None or (m, v, info["crudas"][r]) > mejor):
                     mejor = (m, v, info["crudas"][r])
@@ -565,7 +588,9 @@ class _Cubo:
         cols += [("sd_suc", "h", sin_sucursal(rd // K)), ("sd_cat", "h", nueva[rd % K].astype("<i2").tobytes())]
         for k, n in (("dt", NT), ("de", NE), ("et", NT), ("ee", NE)):
             cols.append(("sd_" + k, "i", enteros(self.sd[k].reshape(-1, n)[rd].ravel())))
+        # `clientes`: los del perfil del mes (el «de M» de «Sobre N de M» en la explicación con filtro).
         meta = {"tipo": "cubo", "v": 1, "mes": mes_txt(a), "huella": huella,
+                "clientes": int(self.c["clientes"].sum()),
                 "categorias": [cat_clave[k] for k in usadas], "sucursales": list(sucursales), "hay_canal": hay_canal,
                 "comparaciones": {"mes_anterior": mes_txt(a - 1), "anio_anterior": mes_txt(a - 12)}}
         return pf_.empaquetar(meta, cols)
@@ -730,12 +755,14 @@ async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor, primer_mes: 
                           if hay[max(T - 11, 0):T + 1].all() and T >= 11 else None)
         lo = max(T - reglas.VENTANA_MESES + 1, 0)
         panel_a = (cm["pres"][:, lo:T + 1].any(1) | activos[a]) & ~cm["excl"]
-        pf = perfil_del_mes(cm, T, B0, panel_a)
+        # El perfil y el cubo: los del panel que compraron en los 15 meses (los de la lista de clientes).
+        panel_p = panel_del_perfil(cm, T, panel_a)
+        pf = perfil_del_mes(cm, T, B0, panel_p)
         estado_T = cm["estados"][a]
-        blob, perfiles[a] = blob_del_perfil(cm, a, panel_a, pf, estado_T, tipo[:, T], p["huellas"][a])
+        blob, perfiles[a] = blob_del_perfil(cm, a, panel_p, pf, estado_T, tipo[:, T], p["huellas"][a])
         apartado.poner(("perfil", a), blob)
         del blob
-        cub = _Cubo(K, panel_a, pf, estado_T, tipo[:, T])
+        cub = _Cubo(K, panel_p, pf, estado_T, tipo[:, T])
         dd[a] = {"dejadas": None, "descubiertas": None}
         falta_dej = [B0 + m for m in range(T - 11, T + 1) if m < 0 or not hay[m]]
         falta_desc = [B0 + m for m in range(T - 12, T + 1) if m < 0 or not hay[m]]
@@ -784,7 +811,7 @@ async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor, primer_mes: 
         cub.totales(cm["vcm"], tipo, T, M)
         apartado.poner(("cubo", a), cub.blob(a, d.nombres.cat_clave, pf["sucursales"], pf["hay_canal"],
                                              p["huellas"][a]))
-        del cub, pf, panel_a
+        del cub, pf, panel_a, panel_p
     del cli, mes, cat, venta, tk, Bm, celdas
     # Lo de la etapa 3 ya está armado: la venta online y la sucursal de cada mes ya no hacen falta.
     del cm["ecm"], cm["scm"]

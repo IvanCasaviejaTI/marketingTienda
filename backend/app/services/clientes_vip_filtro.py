@@ -1,8 +1,14 @@
 """Clientes VIP, etapa 3: el filtro general (Carolina y Emilia, Fidelidad, 21/12/2026).
 
 Un filtro que aplica a todo el tablero a la vez: por sucursal principal, canal principal (Salón o Ecommerce),
-estado (Creciendo, Estable, Nuevo, Bajando, En riesgo, Perdido), quintil de gasto (Q5: el 20% que más gasta) y
-tipo de cliente (el de la etapa 2). Sexo y edad no están en el archivo: «Acá va», los sube Fidelidad (tarjeta #14).
+estado (Creciendo, Estable, Nuevo, Bajando, En riesgo, Perdido), quintil de gasto (Q5: el 20% que más gasta; Q0,
+los que no compraron en 12 meses) y tipo de cliente (el de la etapa 2). Sexo y edad no están en el archivo: «Acá
+va», los sube Fidelidad (tarjeta #14).
+
+Quiénes entran: los clientes VIP con alguna fila en los 15 meses hasta el mes (los mismos de la lista de clientes:
+ver vip_resumenes/reglas.VENTANA_PERFIL). Cada uno tiene un valor elegible en cada corte (también quien no compró en
+12 meses: su canal y su sucursal salen de los 15, y su quintil es el 0), así los grupos de un corte suman el total,
+también contra el año anterior.
 
 Cómo se lee: el grupo se arma con cómo estaba cada cliente en el mes que se mira (el perfil de ese mes, que arma el
 trabajo de la etapa 2: app/services/vip_resumenes/perfil.py). La comparación contra el año anterior es con esos
@@ -60,7 +66,21 @@ CANALES = {"salon": pf.SALON, "ecommerce": pf.ECOMMERCE}
 NOMBRE_CANAL = {"salon": "Salón", "ecommerce": "Ecommerce"}
 ESTADOS = {_slug(s): s for s in SEGMENTOS}                 # en_riesgo → En riesgo
 TIPOS = {_slug(t): t for t in reglas2.TIPOS}               # almacen_y_limpieza → Almacén y limpieza
-QUINTILES = tuple(range(1, reglas2.QUINTILES + 1))
+# 1 a 5 (5: el 20% que más gasta) y 0: los que no compraron en los 12 meses («Sin compras en 12 meses»).
+QUINTILES = tuple(range(0, reglas2.QUINTILES + 1))
+SIN_COMPRAS_12M = "Sin compras en 12 meses"
+# Lo que se lee raro de un grupo armado por estado (el estado sale de cómo viene comprando, así que su venta del mes
+# va por definición): se dice en la fila del filtro, junto a «sobre cuántos».
+AVISO_DE_ESTADO = {
+    "perdido": ("«Perdido» es no comprar hace 3 meses o más: la venta del grupo en el mes es 0 por cómo se define "
+                "(contra el año anterior da −100%)."),
+    "en_riesgo": ("«En riesgo» es no haber comprado el último mes (o los dos últimos) o caer más de 40%: el grupo "
+                  "casi no compra en el mes por cómo se define, así que contra el año anterior cae."),
+    "nuevo": ("«Nuevo» es la primera compra en los últimos 3 meses: un año antes el grupo no compraba, así que no hay "
+              "variación contra el año anterior."),
+    "creciendo": "«Creciendo» crece por cómo se define (sus últimos 3 meses contra los 3 de antes).",
+    "bajando": "«Bajando» baja por cómo se define (sus últimos 3 meses contra los 3 de antes).",
+}
 
 
 class FiltroInvalido(ValueError):
@@ -82,7 +102,7 @@ class Filtro:
     sucursal: str | None = None
     canal: str | None = None
     estado: str | None = None
-    quintil: int | None = None
+    quintil: int | None = None      # 1 a 5, o 0: sin compras en 12 meses (ojo: 0 es falso; mirar «is None»)
     tipo: str | None = None
 
     def vacio(self) -> bool:
@@ -138,8 +158,9 @@ def leer_filtro(params, prefijo: str = "") -> Filtro:
     quintil = valor("quintil")
     if quintil is not None:
         q = quintil.upper().removeprefix("Q")
-        if not q.isdigit() or int(q) not in QUINTILES:
-            raise FiltroInvalido("El quintil va de 1 a 5 (5: el 20% que más gasta)")
+        # isdecimal y no isdigit: «²» pasa isdigit pero int() no lo lee (sería un 500 en vez de este 400).
+        if not q.isdecimal() or int(q) not in QUINTILES:
+            raise FiltroInvalido("El quintil va de 1 a 5 (5: el 20% que más gasta; 0: los que no compraron en 12 meses)")
         quintil = int(q)
     tipo = valor("tipo")
     if tipo is not None:
@@ -206,14 +227,20 @@ def _coma(x: float, decimales: int = 1) -> str:
     return f"{x:,.{decimales}f}".replace(",", "_").replace(".", ",").replace("_", ".")
 
 
+def quintil_en_palabras(q: int) -> str:
+    """«Q5 (el 20% que más gasta)», «Q1 (el 20% que menos gasta)», «Q3» o «Sin compras en 12 meses» (el 0)."""
+    if q == 0:
+        return SIN_COMPRAS_12M
+    return f"Q{q}" + (" (el 20% que más gasta)" if q == reglas2.QUINTILES else " (el 20% que menos gasta)" if q == 1 else "")
+
+
 def texto(f: Filtro, sucursales: list[str] | None = None) -> str:
     """El filtro en palabras: «Ecommerce · Q5 (el 20% que más gasta) · En riesgo · Carrasco · Frescos»."""
     partes = []
     if f.canal:
         partes.append(NOMBRE_CANAL[f.canal])
-    if f.quintil:
-        partes.append(f"Q{f.quintil}" + (" (el 20% que más gasta)" if f.quintil == reglas2.QUINTILES else
-                                         " (el 20% que menos gasta)" if f.quintil == 1 else ""))
+    if f.quintil is not None:
+        partes.append(quintil_en_palabras(f.quintil))
     if f.estado:
         partes.append(ESTADOS[f.estado])
     if f.sucursal:
@@ -233,15 +260,27 @@ def sobre_cuantos(n: int, total: int, mes: date | None, filtrado: bool = True) -
     return f"Sobre {_miles(n)} de {_miles(total)} clientes VIP ({pct}%){como}"
 
 
-def describir(f: Filtro, perfil: pf.Perfil, n: int, mes: date, ultimo: date | None = None) -> dict:
-    """Lo que va en `filtro` de cada respuesta filtrada: el texto, sobre cuántos y desde qué perfil."""
-    aviso = None
+def avisos(f: Filtro, mes: date, ultimo: date | None = None) -> list[str]:
+    """Lo que hay que saber para leer el grupo: con un estado, lo que ese estado ya dice de su venta (por cómo se
+    define); en un mes viejo, que el estado de la lista es el de hoy."""
+    salida = []
+    if f.estado in AVISO_DE_ESTADO:
+        salida.append("Ojo: " + AVISO_DE_ESTADO[f.estado])
     if ultimo is not None and mes != ultimo:
-        aviso = (f"El grupo es de cómo estaban los clientes en {nombre_mes(mes)}; el estado de la lista y de la ficha "
-                 "es el de hoy.")
+        salida.append(f"El grupo es de cómo estaban los clientes en {nombre_mes(mes)}; el estado de la lista y de la "
+                      "ficha es el de hoy.")
+    return salida
+
+
+def describir(f: Filtro, perfil: pf.Perfil, n: int, mes: date, ultimo: date | None = None) -> dict:
+    """Lo que va en `filtro` de cada respuesta filtrada: el texto, sobre cuántos y desde qué perfil. Los números van
+    aparte (`clientes`, `de`, `mes_del_perfil`, `parametros`): con eso la pantalla arma «sobre cuántos» en otro
+    idioma."""
+    lista = avisos(f, mes, ultimo)
     return {"clave": f.clave(), "parametros": f.parametros(), "texto": texto(f, perfil.sucursales),
             "mes_del_perfil": perfil.mes, "clientes": n, "de": len(perfil),
-            "sobre": sobre_cuantos(n, len(perfil), mes), "aviso": aviso}
+            "sobre": sobre_cuantos(n, len(perfil), mes), "aviso": " ".join(lista) or None,
+            "mes_viejo": ultimo is not None and mes != ultimo}
 
 
 # ---------------------------------------------------------------------------
@@ -284,14 +323,15 @@ def perfil_del_grupo(perfil: pf.Perfil, pos: list[int]) -> dict:
                              "pct": round(100 * cuenta[x][0] / con, 1) if con else None, "venta_12m": cuenta[x][1]}
                             for x in claves]}
 
-    canal = (repartir(perfil.canal, lambda x: pf.CANALES[x], pf.SIN_CANAL, "Sin compras en 12 meses",
+    canal = (repartir(perfil.canal, lambda x: pf.CANALES[x], pf.SIN_CANAL, "Sin compras en 15 meses",
                       orden=lambda x: x) if perfil.hay_canal else {"aca_va": ACA_VA_CANAL})
     return {
         "clientes": n,
         "sucursal": repartir(perfil.sucursal, lambda x: perfil.sucursales[x], pf.SIN_SUCURSAL, "Sin sucursal"),
         "canal": canal,
-        "quintil": repartir(perfil.quintil, lambda x: f"Q{x}", pf.SIN_QUINTIL, "Sin compras en 12 meses",
-                            orden=lambda x: -x),
+        # El 0 («Sin compras en 12 meses») se puede elegir en el filtro: va como un valor más, al final.
+        "quintil": repartir(perfil.quintil, lambda x: f"Q{x}" if x else SIN_COMPRAS_12M, None, SIN_COMPRAS_12M,
+                            orden=lambda x: -x if x else 1),
         "tipo": repartir(perfil.tipo, lambda x: reglas2.TIPOS[x], reglas2.TIPOS.index(reglas2.SIN_COMPRAS),
                          "Sin compras en 12 meses", orden=lambda x: x),
         "estado": repartir(perfil.estado, lambda x: reglas2.ESTADOS[x], reglas2.ESTADOS.index(reglas2.SIN_DATOS),
@@ -360,27 +400,31 @@ async def ultimo_mes(db: AsyncSession) -> date | None:
     return (await db.execute(text("SELECT max(mes) FROM vip_cliente_mes"))).scalar()
 
 
+# {que}: «El filtro» (con filtro) o «El perfil de los clientes» (sin filtro: el Perfil y «Comparar» también lo usan,
+# y ahí no hay ningún filtro puesto). {y}: lo que sí anda mientras tanto.
 _MENSAJES = {
-    "armandose": "El filtro de {mes} se está armando (unos minutos). Sin filtro, el informe ya está.",
-    "esperando_turno": "El filtro de {mes} espera su turno (corre otro trabajo pesado): unos minutos. Sin filtro, el "
-                       "informe ya está.",
-    "pendiente": "El filtro de {mes} todavía no está armado: se arma solo en unos minutos (o en la revisión de cada "
-                 "hora). Sin filtro, el informe ya está.",
-    "esperando_memoria": "El filtro de {mes} espera a que baje la memoria del servidor: se vuelve a probar en la "
-                         "revisión de cada hora. Sin filtro, el informe ya está.",
-    "fallo": "No se pudo armar el filtro de {mes}. Ya quedó anotado: {rearmar}. Sin filtro, el informe ya está.",
-    "sin_detalle": "{Mes} se cargó sin el detalle de productos: el filtro sale de ahí, así que hay que volver a cargar "
-                   "el archivo del mes para tenerlo. Sin filtro, el informe ya está.",
-    "fuera": "El filtro se arma para los últimos {n} meses cargados: {mes} quedó afuera. Sin filtro, el informe ya "
-             "está.",
+    "armandose": "{que} de {mes} se está armando (unos minutos). {y}",
+    "esperando_turno": "{que} de {mes} espera su turno (corre otro trabajo pesado): unos minutos. {y}",
+    "pendiente": "{que} de {mes} todavía no está armado: se arma solo en unos minutos (o en la revisión de cada "
+                 "hora). {y}",
+    "esperando_memoria": "{que} de {mes} espera a que baje la memoria del servidor: se vuelve a probar en la "
+                         "revisión de cada hora. {y}",
+    "fallo": "No se pudo armar {que_min} de {mes}. Ya quedó anotado: {rearmar}. {y}",
+    "sin_detalle": "{Mes} se cargó sin el detalle de productos: {que_min} sale de ahí, así que hay que volver a cargar "
+                   "el archivo del mes para tenerlo. {y}",
+    "fuera": "{que} se arma para los últimos {n} meses cargados: {mes} quedó afuera. {y}",
 }
+_QUE = {True: ("El filtro", "el filtro", "Sin filtro, el informe ya está."),
+        False: ("El perfil de los clientes", "el perfil de los clientes",
+                "El informe del mes ya está: lo que falta es el Perfil, «Comparar» y el filtro.")}
 _REARMAR = {True: "se vuelve a armar con la próxima carga, o podés apretar «Rearmar los bloques» en Calidad de los datos",
             False: "se vuelve a armar con la próxima carga, o cuando alguien que carga los archivos apriete «Rearmar»"}
 
 
-async def sin_perfil(db: AsyncSession, mes: date, puede_cargar: bool = False) -> SinPerfil:
+async def sin_perfil(db: AsyncSession, mes: date, puede_cargar: bool = False, filtrado: bool = True) -> SinPerfil:
     """Por qué no hay perfil de ese mes, con los estados de la etapa 2 (se está armando, espera su turno, falló, se
-    cargó sin detalle o está fuera de los 24 meses)."""
+    cargó sin detalle o está fuera de los 24 meses). Sin filtro (`filtrado` falso: el Perfil, «Comparar»), habla del
+    perfil y no del filtro."""
     from app.services.vip_resumenes import servicio  # noqa: PLC0415
 
     texto_mes = mes.strftime("%Y-%m")
@@ -392,20 +436,23 @@ async def sin_perfil(db: AsyncSession, mes: date, puede_cargar: bool = False) ->
     else:
         cual = "fuera"
     nombre = nombre_mes(mes)
+    que, que_min, y = _QUE[filtrado]
     return SinPerfil(cual, _MENSAJES[cual].format(mes=nombre, Mes=nombre.capitalize(), n=est["meses_con_informe"],
-                                                  rearmar=_REARMAR[puede_cargar]))
+                                                  rearmar=_REARMAR[puede_cargar], que=que, que_min=que_min, y=y))
 
 
-async def grupo(db: AsyncSession, mes: date | None, f: Filtro, puede_cargar: bool = False):
+async def grupo(db: AsyncSession, mes: date | None, f: Filtro, puede_cargar: bool = False,
+                filtrado: bool | None = None):
     """(mes, perfil del mes, posiciones del grupo). ValueError si no hay datos o el mes no está cargado; SinPerfil si
-    falta el perfil; FiltroInvalido si un valor no existe ese mes."""
+    falta el perfil (su motivo habla del filtro si hay uno: `filtrado`, por defecto si `f` no está vacío);
+    FiltroInvalido si un valor no existe ese mes."""
     ultimo, mes, cargado, p = await del_mes(db, mes)
     if ultimo is None:
         raise ValueError("Todavía no hay datos cargados")
     if not cargado:
         raise ValueError(f"No hay datos de {nombre_mes(mes)}")
     if p is None:
-        raise await sin_perfil(db, mes, puede_cargar)
+        raise await sin_perfil(db, mes, puede_cargar, not f.vacio() if filtrado is None else filtrado)
     return mes, ultimo, p, posiciones(p, f)
 
 
@@ -436,6 +483,13 @@ SELECT json_build_object(
         FROM lados l JOIN vip_clientes c ON c.id_cliente = l.id_cliente GROUP BY l.lado) y)
 )
 """
+
+
+# La venta esperada de un grupo y la «Predicción» de todos se arman distinto: por eso los grupos no la suman.
+DEFINICION_ESPERADA = ("La venta esperada de un grupo es la suma de lo que se espera de cada uno de sus clientes. La "
+                       "«Predicción» de la venta total (sin filtro) se arma de otra forma (la de Valentina o, si no "
+                       "está, con el mismo mes del año pasado y la tendencia): por eso la suma de los grupos no da "
+                       "esa predicción.")
 
 
 def _var(ahora, antes) -> float | None:
@@ -517,7 +571,8 @@ async def comparar(db: AsyncSession, mes: date | None, fa: Filtro, fb: Filtro, p
     """«Comparar dos grupos» lado a lado (por ejemplo Ecommerce contra Salón): venta, clientes, frecuencia, ticket y
     riesgo de cada uno, con su variación contra un año antes (los mismos clientes), y cuántos comparten si se pisan.
     No se guarda (una consulta, unos 50 a 100 ms)."""
-    mes, ultimo, p, pos_a = await grupo(db, mes, fa, puede_cargar)
+    # Sin perfil, el motivo habla del filtro si alguno de los dos grupos tiene uno.
+    mes, ultimo, p, pos_a = await grupo(db, mes, fa, puede_cargar, filtrado=not (fa.vacio() and fb.vacio()))
     pos_b = posiciones(p, fb)
     ids_a, ids_b = [p.ids[i] for i in pos_a], [p.ids[i] for i in pos_b]
     anterior = sumar_meses(mes, -12)
@@ -541,6 +596,7 @@ async def comparar(db: AsyncSession, mes: date | None, fa: Filtro, fb: Filtro, p
                       "año). La probabilidad de Valentina es una estimación: va sin variación.",
             "mismos_clientes": "El grupo se arma con cómo estaban en el mes; lo de hace un año es de esos mismos "
                                "clientes.",
+            "esperada": DEFINICION_ESPERADA,
         },
     }
 
@@ -551,29 +607,25 @@ async def como_viene(db: AsyncSession, mes: date | None, f: Filtro) -> dict:
     mes, ultimo, p, pos = await grupo(db, mes, f)
     ids = [p.ids[i] for i in pos]
     anterior = sumar_meses(mes, -12)
+    base = {"grupo": texto(f, p.sucursales), "mes": mes.strftime("%Y-%m"), "anterior": anterior.strftime("%Y-%m"),
+            "sobre": sobre_cuantos(len(ids), len(p), mes, not f.vacio()), "clientes_del_grupo": len(ids),
+            "avisos": avisos(f, mes, ultimo)}
+    if len(ids) < GRUPO_CHICO:
+        # Con pocos clientes, cualquier número del grupo (la variación, la frecuencia, el riesgo, la probabilidad, el
+        # reparto al 100%) es el de esos clientes: solo cuántos son. Ni siquiera se consulta la base.
+        return {**base, "grupo_chico": True,
+                "aviso": (f"El grupo tiene menos de {GRUPO_CHICO} clientes: no doy ningún número más que cuántos son "
+                          "(sería describir a esos clientes). Probá con un grupo más grande.")}
     pfs = {mes: p, **(await perfiles(db, [anterior]))}
     lado = (await medir_grupos(db, mes, {"A": ids}, pfs))["lados"]["A"]
-    chico = len(ids) < GRUPO_CHICO
     reparto = perfil_del_grupo(p, pos)
-
-    def sin_montos(x: dict) -> dict:
-        return {k: (None if k in ("ahora", "antes", "total") else v) for k, v in x.items()}
-    salida = {
-        "grupo": texto(f, p.sucursales), "mes": mes.strftime("%Y-%m"), "anterior": anterior.strftime("%Y-%m"),
-        "sobre": sobre_cuantos(len(ids), len(p), mes, not f.vacio()), "clientes_del_grupo": len(ids),
-        "grupo_chico": chico,
-        "venta": sin_montos(lado["venta"]) if chico else lado["venta"],
-        "clientes_que_compraron": lado["clientes"],
-        "frecuencia": lado["frecuencia"],
-        "ticket": sin_montos(lado["ticket"]) if chico else lado["ticket"],
-        "riesgo": lado["riesgo"],
-        "venta_esperada_del_mes_que_viene": None if chico or mes != ultimo else lado["venta_esperada"],
+    return {
+        **base, "grupo_chico": False,
+        "venta": lado["venta"], "clientes_que_compraron": lado["clientes"], "frecuencia": lado["frecuencia"],
+        "ticket": lado["ticket"], "riesgo": lado["riesgo"],
+        "venta_esperada_del_mes_que_viene": lado["venta_esperada"] if mes == ultimo else None,
         "perfil": {d: ({"con_dato": x["con_dato"], "valores": [{"valor": v["valor"], "pct": v["pct"]}
                                                                for v in x["valores"][:8]]}
                        if "valores" in x else x)
                    for d, x in reparto.items() if d != "clientes"},
     }
-    if chico:
-        salida["aviso"] = (f"El grupo tiene menos de {GRUPO_CHICO} clientes: no doy montos (para no señalar a nadie), "
-                           "solo cuántos y porcentajes.")
-    return salida

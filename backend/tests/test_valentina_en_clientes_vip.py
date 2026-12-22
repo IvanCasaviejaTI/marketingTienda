@@ -1,6 +1,7 @@
 """Valentina en Clientes VIP (Ivan, 15/12/2026: «debería manejar Valentina lo que es el informe VIP,
 acá no sé por qué está Don Tino»). Ver app/services/valentina_vip.py."""
 import asyncio
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -150,8 +151,10 @@ class _ClienteSimulado:
 
 
 def test_filtra_la_lista_y_lo_cuenta(monkeypatch):
+    from app.services import ia_cliente
+
     monkeypatch.setattr(vv.settings, "ANTHROPIC_API_KEY", "x")
-    monkeypatch.setattr(vv.anthropic, "AsyncAnthropic", _ClienteSimulado)
+    monkeypatch.setattr(ia_cliente, "cliente_anthropic", _ClienteSimulado)
 
     async def tablero(_db):
         return TABLERO
@@ -178,6 +181,118 @@ def test_filtra_la_lista_y_lo_cuenta(monkeypatch):
     assert r["filtro"] == {**SIN_GENERAL, "segmento": "En riesgo", "estado": "en_riesgo", "buscar": "Carrasco",
                            "orden": "caida", "mes": None}
     assert usos == [(7, "clientes_vip_valentina")] * 2
+
+
+async def _nada(*_a, **_k):
+    return None
+
+
+def _de_un_grupo(f, chico=False) -> dict:
+    """Lo que devolvería como_viene de un grupo INVENTADO de 31 clientes (sin base)."""
+    return {"grupo": vv.filtro_vip.texto(f), "mes": "2026-11", "anterior": "2025-11",
+            "sobre": "Sobre 31 de 600 clientes VIP (5,2%), como estaban en noviembre 2026", "clientes_del_grupo": 31,
+            "avisos": [], "grupo_chico": chico,
+            "venta": {"ahora": 733917, "antes": 880000, "variacion": -16.6},
+            "clientes_que_compraron": {"ahora": 28, "antes": 30, "variacion": -6.7},
+            "frecuencia": {"ahora": 2.1, "antes": 2.2, "variacion": -4.5},
+            "ticket": {"ahora": 12483, "antes": 13333, "variacion": -6.4},
+            "riesgo": {"ahora": {"pct": 12.9, "clientes": 4, "de": 31}, "antes": None, "puntos": None,
+                       "valentina": {"probabilidad_promedio": 0.21, "alto_riesgo": 3, "con_analisis": 31,
+                                     "es_estimacion": True}},
+            "venta_esperada_del_mes_que_viene": None, "perfil": {}}
+
+
+def test_en_el_entorno_de_pruebas_contesta_con_la_ia_simulada(monkeypatch):
+    """El punto 6 en el entorno de pruebas (22/12/2026): «¿Cómo vienen los de Ecommerce del quintil más alto?»
+    contestaba 502 porque `hablar` armaba su propio cliente de Anthropic y salía a la API real con la clave de
+    mentira. Ahora usa ia_cliente.cliente_anthropic() (el que pisan servidor_ia_simulada.py y
+    servidor_de_pruebas.py), y la IA simulada sabe usar las herramientas de Valentina."""
+    import anthropic
+    import ia_simulada
+    from app.services import ia_cliente
+
+    simulada = ia_simulada.cliente_con(ia_simulada.SimuladorDeDonTino())
+
+    class LaDeVerdad:
+        def __init__(self, *_a, **_k):
+            raise AssertionError("salió a la API real")
+
+    monkeypatch.setattr(anthropic, "AsyncAnthropic", LaDeVerdad)
+    monkeypatch.setattr(ia_cliente, "cliente_anthropic", lambda: simulada)
+    monkeypatch.setattr(vv.settings, "ANTHROPIC_API_KEY", "sk-ant-simulada-no-es-una-clave")
+
+    async def tablero(_db):
+        return TABLERO
+
+    async def memoria(_db):
+        return NOTAS
+
+    pedidos = []
+
+    async def como_viene(_db, mes, f):
+        pedidos.append((mes, f.clave()))
+        return _de_un_grupo(f)
+
+    anotadas = []
+
+    async def anotar(accion, que):
+        anotadas.append((accion, que))
+
+    monkeypatch.setattr(vv.vip, "tablero", tablero)
+    monkeypatch.setattr(vv.vip, "memoria", memoria)
+    monkeypatch.setattr(vv, "log_ai_usage", _nada)
+    monkeypatch.setattr(vv.filtro_vip, "como_viene", como_viene)
+    r = asyncio.run(vv.hablar("¿Cómo vienen los de Ecommerce del quintil más alto?", [], object(), 7, anotar))
+    assert pedidos == [(None, "canal=ecommerce;quintil=5")]
+    assert "Ecommerce · Q5 (el 20% que más gasta)" in r["respuesta"] and "-16,6%" in r["respuesta"]
+    assert "Sobre 31 de 600" in r["respuesta"]
+    # Pone el grupo en la pantalla y queda anotado que miró un grupo (no un cliente).
+    assert (r["filtro"]["canal"], r["filtro"]["quintil"]) == ("ecommerce", 5)
+    assert anotadas == [("clientes_vip.valentina.grupo", "canal=ecommerce;quintil=5")]
+    assert len(r["usage_items"]) == 2
+
+
+def test_de_un_grupo_buscar_clientes_no_trae_las_filas_de_cada_uno(monkeypatch):
+    """«Nunca datos de un cliente» de un grupo no depende solo de la consigna: con el filtro general,
+    buscar_clientes devuelve cuántos son y no las filas (antes, «Buscame los de Ecommerce Q5 en riesgo» le pasaba al
+    modelo el número, la venta y el riesgo de cada uno)."""
+    async def lista(_db, **kw):
+        filas = [{"id_cliente": i, "venta_12m": 1000 * i, "riesgo": 80} for i in kw["ids"] or [11, 12]]
+        return {"total": len(filas), "pagina": 1, "por_pagina": kw["por_pagina"], "filas": filas}
+
+    monkeypatch.setattr(vv.vip, "lista_de_clientes", lista)
+    monkeypatch.setattr(vv.filtro_vip, "grupo", _grupo_inventado)
+    r = json.loads(asyncio.run(vv._herramienta(object(), "buscar_clientes", {"canal": "ecommerce", "quintil": 5},
+                                               _nada, {}, None, ["2026-11"])))
+    assert r["total"] == 2 and r["clientes"] == [] and "como_viene_un_grupo" in r["nota"]
+    assert r["sobre"].startswith("Sobre 2 de 4 clientes VIP")
+    assert "id_cliente" not in json.dumps(r)
+    # Por texto (sin el filtro general), como siempre: los primeros, con su número.
+    r = json.loads(asyncio.run(vv._herramienta(object(), "buscar_clientes", {"texto": "Carrasco"}, _nada, {}, None,
+                                               ["2026-11"])))
+    assert [f["id_cliente"] for f in r["clientes"]] == [11, 12]
+
+
+def test_mostrar_un_grupo_dice_el_mes(monkeypatch):
+    """Con el filtro general, mostrar_en_la_lista avisa si el mes no está cargado (antes contestaba «Listo» con el
+    grupo del último mes) y dice de qué mes es el grupo («como estaban en enero 2026»)."""
+    monkeypatch.setattr(vv.filtro_vip, "grupo", _grupo_inventado)
+    meses = ["2025-12", "2026-01", "2026-11"]
+    filtro: dict = {}
+    r = asyncio.run(vv._herramienta(object(), "mostrar_en_la_lista", {"canal": "ecommerce", "mes": "2024-03"}, _nada,
+                                    filtro, None, meses))
+    assert "Ese mes no está cargado (hay de 2025-12 a 2026-11)" in r and filtro["mes"] is None
+    assert "como estaban en noviembre 2026" in r                      # el grupo es del último mes
+    r = asyncio.run(vv._herramienta(object(), "mostrar_en_la_lista", {"canal": "ecommerce", "mes": "2026-01"}, _nada,
+                                    filtro, None, meses))
+    assert r.startswith("Listo") and "como estaban en enero 2026" in r and filtro["mes"] == "2026-01"
+
+
+def test_el_quintil_raro_no_rompe_a_valentina():
+    """«²» pasa isdigit() pero int() no lo lee: antes tiraba ValueError (502 en el chat)."""
+    for raro in ("²", "Q³", "④"):
+        assert vv.filtro_valido({"quintil": raro})["quintil"] is None
+    assert vv.filtro_valido({"quintil": 0})["quintil"] == 0          # los que no compraron en 12 meses
 
 
 def test_cada_ficha_que_mira_queda_anotada(monkeypatch):

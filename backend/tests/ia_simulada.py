@@ -21,7 +21,9 @@ Dos usos:
   pantallas; NO dice nada de la calidad de las respuestas del modelo real.
   También contesta la revisión de piezas de las entregas, con observaciones
   DE EJEMPLO armadas con el pedido (no mira la imagen: ver `_revision`), y
-  hace de los integrantes del Escuadrón con frases armadas (ver `_escuadron`).
+  hace de los integrantes del Escuadrón con frases armadas (ver `_escuadron`)
+  y de Valentina en el chat de Clientes VIP (ver `_valentina_vip`: elige su
+  herramienta por palabras clave y cuenta lo que devolvió).
 
 No es un test (no empieza con test_): pytest no lo junta solo.
 """
@@ -244,12 +246,68 @@ def es_del_escuadron(cuerpo: dict) -> bool:
     return _texto_del_sistema(cuerpo, 0).startswith(_MARCA_DEL_ESCUADRON)
 
 
+# El chat de Clientes VIP (app/services/valentina_vip.py) se reconoce por sus herramientas.
+HERRAMIENTAS_DE_VALENTINA_VIP = ("buscar_clientes", "ficha_cliente", "mostrar_en_la_lista", "como_viene_un_grupo")
+
+
+def es_de_valentina_vip(cuerpo: dict) -> bool:
+    return "como_viene_un_grupo" in {t.get("name") for t in cuerpo.get("tools") or []}
+
+
+_ESTADOS_VIP = (("en riesgo", "En riesgo"), ("perdid", "Perdido"), ("crecien", "Creciendo"), ("estable", "Estable"),
+                ("nuevo", "Nuevo"), ("bajando", "Bajando"))
+_TIPOS_VIP = (("fresco", "Frescos"), ("rotiser", "Rotisería"), ("almacen", "Almacén y limpieza"),
+              ("electro", "Electro y no alimentos"), ("mixto", "Mixto"))
+
+
+def grupo_de_la_pregunta(pregunta: str) -> dict:
+    """El filtro general que se lee en una pregunta por un grupo de clientes VIP, con palabras clave (no es el
+    modelo): canal, quintil, estado, tipo y mes (AAAA-MM). Vacío si no nombra ninguno."""
+    p = _norm(pregunta)
+    salida: dict = {}
+    if re.search(r"\b(e-?commerce|online|web)\b", p):
+        salida["canal"] = "ecommerce"
+    elif re.search(r"\b(salon|tienda fisica)\b", p):
+        salida["canal"] = "salon"
+    q = re.search(r"\bq([0-5])\b|quintil ([0-5])\b", p)
+    if q:
+        salida["quintil"] = int(q.group(1) or q.group(2))
+    elif re.search(r"quintil mas alto|mas gastan|que mas gasta", p):
+        salida["quintil"] = 5
+    elif re.search(r"quintil mas bajo|menos gastan|que menos gasta", p):
+        salida["quintil"] = 1
+    for palabra, estado in _ESTADOS_VIP:
+        if palabra in p:
+            salida["estado"] = estado
+            break
+    for palabra, tipo in _TIPOS_VIP:
+        if palabra in p:
+            salida["tipo"] = tipo
+            break
+    mes = re.search(r"\b(20\d\d-(0[1-9]|1[0-2]))\b", p)
+    if mes:
+        salida["mes"] = mes.group(1)
+    return salida
+
+
+def _plata(n) -> str:
+    return "—" if n is None else "$ " + f"{int(round(n)):,}".replace(",", ".")
+
+
+def _pct(x) -> str:
+    if x is None:
+        return "sin variación"
+    return f"{'+' if x > 0 else ''}{x:.1f}%".replace(".", ",")
+
+
 class SimuladorDeDonTino:
     """Reglas simples en lugar del modelo. Ver el docstring del módulo."""
 
     def __call__(self, cuerpo: dict) -> dict:
         if es_del_escuadron(cuerpo):
             return self._escuadron(cuerpo)
+        if es_de_valentina_vip(cuerpo):
+            return self._valentina_vip(cuerpo)
         formato = (cuerpo.get("output_config") or {}).get("format")
         if formato and "observaciones" in (formato.get("schema") or {}).get("properties", {}):
             return self._revision(cuerpo)
@@ -415,6 +473,66 @@ class SimuladorDeDonTino:
             dicho = " ".join(contenido.split())
             respuesta = ECO_DEL_ESCUADRON.replace("{texto}", dicho if len(dicho) <= 120 else dicho[:119] + "…")
         return mensaje([pensamiento(), texto(respuesta)], entrada=900, salida=60, cache_leido=8_000)
+
+    # --- Valentina en Clientes VIP ----------------------------------------------
+
+    def _valentina_vip(self, cuerpo: dict) -> dict:
+        """Valentina en el chat de Clientes VIP, con reglas: una pregunta por un grupo («¿cómo vienen los de
+        Ecommerce del quintil más alto?») pide como_viene_un_grupo; «mostrame…» o «filtrá…», mostrar_en_la_lista;
+        «ficha del 1234», ficha_cliente. Con lo que devuelven arma la respuesta: de un grupo, solo totales y
+        porcentajes (como le pide la consigna al modelo de verdad)."""
+        ultimo = cuerpo["messages"][-1]
+        if isinstance(ultimo["content"], str):
+            p = _norm(ultimo["content"])
+            grupo = grupo_de_la_pregunta(ultimo["content"])
+            ficha = re.search(r"\b(?:ficha|cliente)\D{0,12}(\d{3,})", p)
+            if ficha:
+                llamada = ("ficha_cliente", {"id_cliente": int(ficha.group(1))})
+            elif re.search(r"\b(mostra|mostrame|filtra|filtrame|poneme|dejame|ver los|ver las)", p):
+                llamada = ("mostrar_en_la_lista", grupo)
+            elif grupo:
+                llamada = ("como_viene_un_grupo", grupo)
+            else:
+                return mensaje([texto("(Modo de prueba, sin IA real.) Preguntame por un grupo: «¿cómo vienen los de "
+                                      "Ecommerce del quintil más alto?» o «mostrame los En riesgo».")])
+            return mensaje([pensamiento(), texto("Me fijo en los datos.")] + [herramienta(*llamada)], "tool_use",
+                           entrada=1_300, salida=80, cache_escrito=9_000)
+        pedidas = {b["id"]: b["name"] for m in cuerpo["messages"] if m["role"] == "assistant"
+                   and isinstance(m["content"], list) for b in m["content"] if b.get("type") == "tool_use"}
+        partes = []
+        for r in ultimo["content"]:
+            if r.get("type") != "tool_result":
+                continue
+            contenido = r["content"] if isinstance(r["content"], str) else json.dumps(r["content"])
+            try:
+                datos = json.loads(contenido)
+            except ValueError:
+                partes.append(contenido)          # mostrar_en_la_lista contesta en texto
+                continue
+            partes.append(self._redactar_vip(pedidas.get(r["tool_use_id"], ""), datos))
+        return mensaje([pensamiento(), texto("\n\n".join(x for x in partes if x))], entrada=2_800, salida=300,
+                       cache_leido=9_000)
+
+    @staticmethod
+    def _redactar_vip(nombre: str, datos: dict) -> str:
+        if "error" in datos:
+            return f"No puedo contestarte eso: {datos['error']}"
+        if nombre == "como_viene_un_grupo":
+            cab = f"**{datos['grupo']}** ({datos['sobre']})."
+            if datos.get("grupo_chico"):
+                return f"{cab} {datos.get('aviso', '')}".strip()
+            v, c, r = datos["venta"], datos["clientes_que_compraron"], (datos.get("riesgo") or {}).get("ahora")
+            frase = (f"{cab} En {datos['mes']} compraron {_plata(v['ahora'])} ({_pct(v['variacion'])} contra "
+                     f"{datos['anterior']}, los mismos clientes); compraron {c['ahora']} ({_pct(c['variacion'])}).")
+            if r:
+                frase += f" En riesgo o perdidos: {str(r['pct']).replace('.', ',')}% del grupo."
+            return " ".join([frase, *datos.get("avisos", [])])
+        if nombre == "buscar_clientes":
+            return f"Hay {datos['total']} clientes{(' (' + datos['sobre'] + ')') if datos.get('sobre') else ''}."
+        if nombre == "ficha_cliente":
+            c = datos.get("cliente") or {}
+            return f"La ficha del cliente {c.get('id_cliente')}: está {c.get('segmento', 'sin estado')}."
+        return json.dumps(datos, ensure_ascii=False)[:300]
 
     # --- Brief -----------------------------------------------------------------
 

@@ -14,7 +14,9 @@ from app.services.clientes_vip_reglas import SEGMENTOS, clave
 
 # La versión del cálculo: subirla rearma todos los meses (después de publicar, en la revisión de cada hora).
 # 2 (etapa 3, 21/12/2026): el perfil de cada cliente en cada mes y el cubo del filtro general.
-VERSION = 2
+# 3 (revisión de la etapa 3, 22/12/2026): el perfil es de los que compraron en los 15 meses (los de la lista) y quien
+# no compró en los 12 tiene igual su canal y su sucursal (de los 15): así los grupos suman el total.
+VERSION = 3
 
 # El tipo de cliente: el grupo con más venta en 12 meses tiene que pasar este peso; si no, «Mixto». (Emilia)
 UMBRAL_TIPO = 0.50
@@ -41,7 +43,13 @@ PESO_NO_VINO = 0.005
 # Canal principal: Ecommerce si más de esta parte de su compra de 12 meses fue online (más de la mitad). (El plan.)
 UMBRAL_ECOMMERCE = 0.50
 # Quintil de gasto: por la venta de 12 meses, entre los que compraron en esos 12 meses (5 = el 20% que más gasta).
+# Los que no compraron en esos 12 meses van en el 0 («Sin compras en 12 meses»), que también se puede elegir.
 QUINTILES = 5
+# Quiénes entran en el perfil (y en el filtro): los que tienen alguna fila en los 15 meses hasta el mes, los mismos
+# de la lista de clientes (clientes_vip.VENTANA_MESES; una prueba controla que sean iguales). Así «Sobre N de M
+# clientes VIP» habla del mismo total que el resto de la pantalla. A quien no compró en los 12 meses, el canal y la
+# sucursal le salen de estos 15 (si no, quedaría sin canal y ningún grupo lo podría elegir).
+VENTANA_PERFIL = 15
 
 # El largo de las listas. (El equipo.)
 TOP_ARTICULOS = 15
@@ -126,7 +134,7 @@ def huella_de_reglas() -> str:
     datos = [VERSION, UMBRAL_TIPO, MESES_REGULAR, UMBRAL_ALERTA, CAIDA_ALERTA, PARTE_MINIMA_DE_LA_VARIACION,
              DIFERENCIA_MAXIMA, LISTA_DISTINTA, PESO_NO_VINO, TOP_ARTICULOS, TOP_NUEVOS, TOP_ALERTA, TOP_SUBCATEGORIAS_DEJADAS,
              PARECIDO_CODIGO, VENTANA_MESES, MESES_CON_INFORME, RETENCION_CORTES, MAX_MESES_SUBCATEGORIA,
-             UMBRAL_ECOMMERCE, QUINTILES,
+             UMBRAL_ECOMMERCE, QUINTILES, VENTANA_PERFIL,
              sorted(GRUPO_DE_CATEGORIA.items()), [[g, list(p)] for g, p in PALABRAS_GRUPO],
              sorted(ACCION_POR_GRUPO.items()), sorted(ACCION_POR_CATEGORIA.items()), clave("Prueba Á=b")]
     return hashlib.sha256(json.dumps(datos, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]

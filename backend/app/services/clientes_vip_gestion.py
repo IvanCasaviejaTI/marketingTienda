@@ -1483,13 +1483,24 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
 DEFINICIONES_DEL_FILTRO = {
     "como_se_lee": ("El grupo se arma con cómo estaba cada cliente en el mes que se mira (para el último mes, la foto "
                     "de hoy). La comparación contra el año anterior es con esos mismos clientes. En un mes viejo, el "
-                    "estado de la lista y de la ficha es el de hoy. Ojo: los «Creciendo» crecen por cómo se definen."),
-    "sucursal": "La de más venta en los 12 meses hasta ese mes (los nombres escritos distinto van juntos).",
+                    "estado de la lista y de la ficha es el de hoy."),
+    "quienes": ("Entran los clientes VIP que compraron en los 15 meses hasta el mes que se mira: los mismos de la "
+                "lista. Cada uno cae en un valor de cada corte, así los grupos de un corte (Salón y Ecommerce, Q0 a "
+                "Q5, las sucursales) suman el total, también contra el año anterior. Lo de antes de quienes dejaron "
+                "de comprar hace más de 15 meses está solo en el total: pesa en «en el año» y en el gráfico de 24 "
+                "meses sin filtro, no en los de un grupo."),
+    "estado": ("El estado sale de cómo viene comprando cada uno, así que un grupo por estado ya dice algo de su venta: "
+               "«Perdido» (no compra hace 3 meses o más) vende 0 en el mes; «En riesgo» casi no compra en el mes; "
+               "«Nuevo» no compraba un año antes; «Creciendo» crece y «Bajando» baja por cómo se definen."),
+    "sucursal": ("La de más venta en los 12 meses hasta ese mes (los nombres escritos distinto van juntos); si no "
+                 "compró en esos 12, la de los 15."),
     "canal": ("Ecommerce si más de la mitad de su compra de 12 meses fue online; Salón si no (tienda, Smart y sin "
-              "clasificar)."),
+              "clasificar). Si no compró en esos 12, por lo que compró en los 15."),
     "quintil": ("Por la venta de 12 meses, entre los VIP que compraron en esos 12 meses: Q5 es el 20% que más gasta "
-                "(los empates, por número de cliente). Los que no compraron quedan aparte."),
+                "(los empates, por número de cliente). Los que no compraron en esos 12 van en «Sin compras en 12 "
+                "meses» (Q0), que también se puede elegir."),
     "tipo": "El de la etapa 2: el grupo de categorías que pasa la mitad de su venta de 12 meses (si no, Mixto).",
+    "esperada": filtro_vip.DEFINICION_ESPERADA,
     "categorias": ("Con filtro, las categorías salen del detalle de cada cliente y no de los totales del mes: pueden "
                    "diferir unas décimas de «Por categoría» sin filtro."),
     "sexo_y_edad": "Acá va: falta el sexo y la fecha de nacimiento; los sube Fidelidad (tarjeta #14).",
@@ -1685,12 +1696,12 @@ SELECT v.version, v.ultimo, EXISTS (SELECT 1 FROM vip_cliente_mes WHERE mes = CO
        g.cuerpo
 FROM (SELECT {_VERSION} AS version, (SELECT max(mes) FROM vip_cliente_mes) AS ultimo) v
 LEFT JOIN vip_gestion_guardada g ON g.version = v.version AND g.mes = COALESCE(CAST(:mes AS date), v.ultimo)
-                                 AND g.filtro = ''
 """
-# Lo mismo para un grupo del filtro general (etapa 3), en una consulta. Su versión suma la marca del perfil y del
-# cubo del mes (lo que arma el trabajo de la etapa 2), así el informe sin filtro no se invalida con cada corrida del
-# trabajo: los primeros 16 caracteres son los de la versión sin filtro (así se sabe de qué datos es). Si no está
-# guardado, trae el perfil del mes (para elegir los clientes sin otra consulta).
+# Lo mismo para un grupo del filtro general (etapa 3), en una consulta, en su propia tabla (vip_gestion_filtrada, de
+# la 0123): vip_gestion_guardada queda como en la etapa 2, así volver a ese código no rompe su guardado. Su versión
+# suma la marca del perfil y del cubo del mes (lo que arma el trabajo de la etapa 2), así el informe sin filtro no se
+# invalida con cada corrida del trabajo: los primeros 16 caracteres son los de la versión sin filtro (así se sabe de
+# qué datos es). Si no está guardado, trae el perfil del mes (para elegir los clientes sin otra consulta).
 _BUSCAR_FILTRADO = f"""
 WITH v AS (SELECT {_VERSION} AS version, (SELECT max(mes) FROM vip_cliente_mes) AS ultimo),
      m AS (SELECT COALESCE(CAST(:mes AS date), v.ultimo) AS mes, v.version, v.ultimo FROM v),
@@ -1703,7 +1714,7 @@ WITH v AS (SELECT {_VERSION} AS version, (SELECT max(mes) FROM vip_cliente_mes) 
 SELECT m.version, m.ultimo, EXISTS (SELECT 1 FROM vip_cliente_mes WHERE mes = m.mes), f.version, g.cuerpo,
        CASE WHEN g.cuerpo IS NULL THEN (SELECT datos FROM p) END, m.mes
 FROM m CROSS JOIN f
-LEFT JOIN vip_gestion_guardada g ON g.version = f.version AND g.mes = m.mes AND g.filtro = :filtro
+LEFT JOIN vip_gestion_filtrada g ON g.version = f.version AND g.mes = m.mes AND g.filtro = :filtro
 """
 # Guarda uno y borra lo de otras versiones y, de esta, lo que pasa del tope (los más viejos): la tabla nunca pasa de
 # TOPE_GUARDADOS informes (unos 600 KB), así que no mira el freno de espacio (`espacio.hay_lugar`: medir la base
@@ -1711,17 +1722,23 @@ LEFT JOIN vip_gestion_guardada g ON g.version = f.version AND g.mes = m.mes AND 
 _GUARDAR = """
 WITH viejos AS (
     DELETE FROM vip_gestion_guardada
-    WHERE (CAST(:filtro AS text) = '' AND filtro = '' AND (
-              version <> :version
-              OR mes NOT IN (SELECT mes FROM vip_gestion_guardada WHERE version = :version AND filtro = ''
-                             ORDER BY creado DESC LIMIT :quedan)))
-       OR (filtro <> '' AND left(version, 16) <> left(:version, 16))
-       OR (CAST(:filtro AS text) <> '' AND filtro = :filtro AND mes = :mes AND version <> :version)
-       OR (CAST(:filtro AS text) <> '' AND filtro <> '' AND (version, mes, filtro) NOT IN (
-              SELECT version, mes, filtro FROM vip_gestion_guardada WHERE filtro <> ''
-              ORDER BY creado DESC LIMIT :quedan_filtrados))
+    WHERE version <> :version
+       OR mes NOT IN (SELECT mes FROM vip_gestion_guardada WHERE version = :version ORDER BY creado DESC LIMIT :quedan)
 )
-INSERT INTO vip_gestion_guardada (version, mes, filtro, cuerpo, creado)
+INSERT INTO vip_gestion_guardada (version, mes, cuerpo, creado) VALUES (:version, :mes, :cuerpo, clock_timestamp())
+ON CONFLICT (version, mes) DO NOTHING
+"""
+# Lo mismo para un grupo: borra los de otros datos (los primeros 16 caracteres de la versión), el de ese grupo y mes
+# de otra versión y lo que pasa del tope (los más viejos).
+_GUARDAR_FILTRADO = """
+WITH viejos AS (
+    DELETE FROM vip_gestion_filtrada
+    WHERE left(version, 16) <> left(:version, 16)
+       OR (filtro = :filtro AND mes = :mes AND version <> :version)
+       OR (version, mes, filtro) NOT IN (
+              SELECT version, mes, filtro FROM vip_gestion_filtrada ORDER BY creado DESC LIMIT :quedan_filtrados)
+)
+INSERT INTO vip_gestion_filtrada (version, mes, filtro, cuerpo, creado)
 VALUES (:version, :mes, :filtro, :cuerpo, clock_timestamp())
 ON CONFLICT (version, mes, filtro) DO NOTHING
 """
@@ -1752,10 +1769,14 @@ async def _buscar(db: AsyncSession, codigo: str, mes: date | None):
 
 
 async def _guardar(db: AsyncSession, version: str, mes: date, cuerpo: bytes, filtro: str = "") -> None:
+    if filtro:
+        sql, params = _GUARDAR_FILTRADO, {"version": version, "mes": mes, "cuerpo": cuerpo, "filtro": filtro,
+                                          "quedan_filtrados": TOPE_FILTRADOS - 1}
+    else:
+        sql, params = _GUARDAR, {"version": version, "mes": mes, "cuerpo": cuerpo, "quedan": TOPE_GUARDADOS - 1}
     try:
         async with db.begin_nested():
-            await db.execute(text(_GUARDAR), {"version": version, "mes": mes, "cuerpo": cuerpo, "filtro": filtro,
-                                              "quedan": TOPE_GUARDADOS - 1, "quedan_filtrados": TOPE_FILTRADOS - 1})
+            await db.execute(text(sql), params)
     except SQLAlchemyError as exc:  # sin guardar (por ejemplo, la base llena y en solo lectura), el informe sale igual
         logger.warning("clientes_vip: no se pudo guardar el informe armado (%s)", type(exc).__name__)
 
