@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ConZoom } from './Rejilla'
+import { useCalendario } from '@/lib/calendario/store'
 
 /**
  * Si el mes no entra a lo ancho (en el teléfono, o con zoom), arranca con hoy
@@ -53,14 +54,23 @@ export function MarcoScroll({ ancho, zoom, children }: { ancho: number | string;
   }, [])
   /** Mientras la persona no lo corra a mano, se acomoda solo para mostrar hoy. */
   const solo = useRef(true)
-  /** Dónde lo dejó el acomodo automático, para no confundirlo con un scroll a mano. */
-  const puesto = useRef<number | null>(null)
+  /** «Hoy» o la tecla T (H-051): vuelve a acomodarse aunque la persona lo haya corrido. */
+  const pedidoDeHoy = useCalendario(s => s.pedidoDeHoy)
+  const ultimoPedido = useRef(pedidoDeHoy)
 
   // Cada vez que cambia el ancho (el zoom del teléfono se pone recién al
   // montar, o se pasa de mes) se vuelve a acomodar en hoy, si nadie lo tocó.
+  // También cuando el marco pasa a scrollear (H-051, 21/12/2026): eso llega
+  // 250 ms tarde (ver arriba), y si el acomodo ya había terminado con el
+  // marco sin scroll, abría en el 1.
   useEffect(() => {
     const el = ref.current
-    if (!el || !solo.current) return
+    if (!el) return
+    if (pedidoDeHoy !== ultimoPedido.current) {
+      ultimoPedido.current = pedidoDeHoy
+      solo.current = true
+    }
+    if (!solo.current) return
     // Se mide durante unos cuadros: las columnas y el ancho total pueden
     // terminar de acomodarse en cuadros distintos, y una medida a mitad de
     // camino dejaba hoy fuera de la vista.
@@ -68,18 +78,18 @@ export function MarcoScroll({ ancho, zoom, children }: { ancho: number | string;
     let vueltas = 0
     const acomodar = () => {
       if (!solo.current) return
-      puesto.current = llevarAHoy(el)
+      llevarAHoy(el)
       if (++vueltas < 6) cuadro = requestAnimationFrame(acomodar)
     }
     cuadro = requestAnimationFrame(acomodar)
     return () => cancelAnimationFrame(cuadro)
-  }, [ancho])
+  }, [ancho, desborda, pedidoDeHoy])
 
-  function sincronizar(e: React.UIEvent<HTMLDivElement>) {
-    const origen = e.currentTarget
-    // Un scroll que no es el que puso el acomodo automático es de la persona.
-    if (puesto.current == null || Math.abs(origen.scrollLeft - puesto.current) > 1) solo.current = false
-  }
+  // Lo corrió la persona solo si lo tocó: el dedo, el mouse, la rueda o una
+  // tecla sobre el marco. Antes contaba cualquier scroll distinto del puesto,
+  // y el que hace el navegador solo (recorta el scroll cuando el ancho baja
+  // al cargar la letra) apagaba el acomodo para siempre.
+  function laTocoLaPersona() { solo.current = false }
 
   return (
     // Sin alto tope (Ivan, 17/11/2026: "el calendario no debería tener
@@ -94,7 +104,10 @@ export function MarcoScroll({ ancho, zoom, children }: { ancho: number | string;
     // scroll es el contenedor del sticky, y ahí la fila se va con la página.
     <div
       ref={ref}
-      onScroll={sincronizar}
+      onPointerDown={laTocoLaPersona}
+      // La rueda solo si es de costado: bajar la página pasando por encima no es correrlo.
+      onWheel={e => { if (e.deltaX !== 0 || e.shiftKey) laTocoLaPersona() }}
+      onKeyDown={laTocoLaPersona}
       className={desborda ? 'overflow-x-auto overscroll-x-contain' : 'overflow-visible'}
     >
       {/* relative: la franja del día marcado (ver CabeceraDias) va de punta

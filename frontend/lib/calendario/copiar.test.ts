@@ -8,7 +8,7 @@
  * (la misma regla que el backend: ver backend/tests/test_calendario_copiar.py),
  * si choca con una acción del mismo nombre y qué se lleva.
  */
-import { alAnioQueViene, chocaCon, diaDeLaSemana, enLista, nombreParaLaCopia, queSeCopia, rangoDeLaCopia } from './copiar'
+import { alAnioQueViene, chocaCon, diaDeLaSemana, enLista, nombreParaLaCopia, queSeCopia, quienSeEntera, rangoDeLaCopia } from './copiar'
 import type { BarraGuardada, Tarea } from './tipos'
 
 let fallos = 0
@@ -77,13 +77,16 @@ const completa = accion({
 })
 igual('con permiso de tareas, todo; se saca a quien ya no ve el calendario',
   queSeCopia(completa, new Set([5]), true),
-  { piezas: 1, tareas: 3, tareasSinPermiso: 0, sinResponsable: 1, avisos: 1, destinatariosQuitados: 2, avisosSinNadie: 1, archivosQueNoViajan: 0 })
+  { piezas: 1, tareas: 3, tareasSinPermiso: 0, sinResponsable: 1, avisos: 1, destinatariosQuitados: 2, avisosSinNadie: 1, archivosQueNoViajan: 0,
+    agencias: [], venceAgencia: null, personasAvisadas: 1 })
 igual('sin permiso de tareas, el resto, y se dice cuántas quedan afuera',
   queSeCopia(completa, new Set([5, 9]), false),
-  { piezas: 1, tareas: 0, tareasSinPermiso: 3, sinResponsable: 0, avisos: 2, destinatariosQuitados: 0, avisosSinNadie: 0, archivosQueNoViajan: 0 })
+  { piezas: 1, tareas: 0, tareasSinPermiso: 3, sinResponsable: 0, avisos: 2, destinatariosQuitados: 0, avisosSinNadie: 0, archivosQueNoViajan: 0,
+    agencias: [], venceAgencia: null, personasAvisadas: 0 })
 igual('sin la lista de personas no se adivina a quién se saca',
   queSeCopia(completa, null, true),
-  { piezas: 1, tareas: 3, tareasSinPermiso: 0, sinResponsable: 0, avisos: 2, destinatariosQuitados: 0, avisosSinNadie: 0, archivosQueNoViajan: 0 })
+  { piezas: 1, tareas: 3, tareasSinPermiso: 0, sinResponsable: 0, avisos: 2, destinatariosQuitados: 0, avisosSinNadie: 0, archivosQueNoViajan: 0,
+    agencias: [], venceAgencia: null, personasAvisadas: 2 })
 // 19/11/2026: quien llevaba la tarea de Tienda ahora es de una agencia (9,
 // de Diseñadores, una agencia externa): se copia sin él, como en el servidor.
 // La pieza de su agencia sigue a su nombre.
@@ -113,6 +116,45 @@ igual('cuenta los archivos del pedido que no se copian',
   queSeCopia(conArchivos, new Set([5]), true).archivosQueNoViajan, 3)
 igual('sin permiso de tareas no se copian las tareas: no se cuentan sus archivos',
   queSeCopia(conArchivos, new Set([5]), false).archivosQueNoViajan, 0)
+
+console.log('\na quién le llega el aviso al copiar (H-178, 21/12/2026)')
+{
+  // La Navidad 2026 con su pedido de banners a la agencia y tareas de Tienda.
+  // 1 copia; 7 es de una agencia (cuenta externa) y 8 ya no entra al calendario.
+  const navidad = accion({
+    nombre: 'Noche Buena y Navidad', desde: '2026-12-22', hasta: '2026-12-25',
+    tareas: [
+      { ...tarea('banners'), para: 'agencia', agencia: 'Agencia de prueba', tipo: 'banners', vence: '2026-12-23', responsable: 1 },
+      { ...tarea('mailing'), para: 'agencia', agencia: 'Agencia de prueba', tipo: 'mailing', vence: '2026-12-22' },
+      { ...tarea('textos', 5), vence: '2026-12-20' },
+      { ...tarea('legales', 5) }, // la misma persona: cuenta una vez
+      tarea('aprobar', 6),
+      tarea('mia', 1), // quien copia no se avisa a sí misma
+      tarea('externa', 7), // de una agencia, en una tarea de Tienda: la copia la saca
+      tarea('se-fue', 8),
+    ],
+  })
+  const quienes = new Set([1, 5, 6, 7])
+  const r = queSeCopia(navidad, quienes, true, new Set([7]), 1)
+  igual('la agencia, una vez, y su primer vencimiento', [r.agencias, r.venceAgencia], [['Agencia de prueba'], '2026-12-22'])
+  igual('las personas del equipo: sin quien copia, sin la cuenta externa, sin la que se fue', r.personasAvisadas, 2)
+  igual('el renglón: la fecha corrida y con el año',
+    quienSeEntera(r, 364, '2026-12-21'),
+    'A Agencia de prueba le llega el aviso del pedido ahora, para el 21/12/2027, y a 2 personas del equipo el de sus tareas.')
+  igual('copiada para este año, sin el año',
+    quienSeEntera(r, 3, '2026-12-21'),
+    'A Agencia de prueba le llega el aviso del pedido ahora, para el 25/12, y a 2 personas del equipo el de sus tareas.')
+  const soloEquipo = queSeCopia(accion({ tareas: [tarea('a', 5)] }), quienes, true, new Set([7]), 1)
+  igual('sin agencia, solo el equipo', quienSeEntera(soloEquipo, 364, '2026-12-21'), 'A 1 persona del equipo le llega ahora el aviso de sus tareas.')
+  const dosAgencias = queSeCopia(accion({ tareas: [
+    { ...tarea('a'), para: 'agencia', agencia: 'Publicis' }, { ...tarea('b'), para: 'agencia', agencia: 'Diseñadores' },
+  ] }), quienes, true, new Set([7]), 1)
+  igual('dos agencias y sin vencimiento: sin fecha', quienSeEntera(dosAgencias, 364, '2026-12-21'),
+    'A Publicis y Diseñadores les llega el aviso del pedido ahora.')
+  igual('sin permiso de tareas no se copia nada: no se avisa a nadie',
+    quienSeEntera(queSeCopia(navidad, quienes, false, new Set([7]), 1), 364, '2026-12-21'), null)
+  igual('solo tareas propias: nadie', quienSeEntera(queSeCopia(accion({ tareas: [tarea('mia', 1)] }), quienes, true, new Set(), 1), 364, '2026-12-21'), null)
+}
 
 console.log('\nlistas')
 igual('una', enLista(['3 piezas']), '3 piezas')

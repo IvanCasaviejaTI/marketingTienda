@@ -86,10 +86,10 @@ Acá se escriben sin el prefijo.
 - **Qué hay en la pantalla:**
   - **Barra superior:** cuadradito con el color del mundo + "Calendario / <mundo>" y botón
     «Cambiar mundo» (si tiene varios); flechas de mes, selector de mes y de año (2025–2032), botón
-    «Hoy» (apagado si ya estás en el mes actual). Segunda línea: selector de vista «Calendario /
+    «Hoy» (vuelve a este mes y corre los calendarios hasta hoy; en el mes actual también). Segunda línea: selector de vista «Calendario /
     Lista / Equipo» (Equipo solo con `calendario.tareas`), chips de qué parte se ve («Todo · Comercial
     · Envíos · Retail Media · Headers», según el mundo) y, solo en vista Calendario y pantallas ≥768 px,
-    el grupo de tamaño: «−», porcentaje (vuelve al 100), «+», «que entre el mes entero a lo ancho» y
+    el grupo de tamaño: «−», porcentaje (vuelve al automático, igual que la tecla 0), «+», «que entre el mes entero a lo ancho» y
     «Pantalla completa».
   - **Aviso de ventana** (arriba, solo si el alcance es 1, 2 o 12 meses): "Ves el calendario del mes
     actual (del 8 de noviembre al…)…" (`AvisoDeVentana.tsx`).
@@ -199,6 +199,10 @@ Acá se escriben sin el prefijo.
 - **Qué hay en la pantalla:** título, explicación ("Amarillo desde 3 en una semana, rojo desde 5") y una
   fila por persona: iniciales, "N tareas abiertas", celdas «Vencidas», una por semana (esta semana y
   las siguientes), «Más adelante», «Sin fecha», y «Ver tareas / Ocultar tareas».
+- **Sigue al mes de arriba (H-053, 21/12/2026):** con un mes que no llegó, dice «Semanas de enero
+  2027» y muestra las 5 o 6 semanas de ese mes, más «Hasta el 27/12» (lo que vence entre hoy y la
+  primera semana); con el mes de hoy o uno pasado, «Desde esta semana (lo de meses pasados está en
+  Vencidas)» y las 4 semanas desde hoy. «Vencidas» siempre es respecto de hoy.
 - **Qué se puede hacer:** desplegar las tareas de una persona; tocar el nombre de la acción abre su
   ficha. Sin endpoints propios.
 - **Estados:** vacío: "Nadie tiene tareas abiertas en este mundo."

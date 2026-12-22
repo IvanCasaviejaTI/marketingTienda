@@ -10,7 +10,7 @@
  */
 import {
   EJEMPLO_DE_PLANTILLA, conCambios, moverAncladas, plantillasParaElegir, plantillasSugeridas,
-  problemaDePlantilla, tareasDesdePlantilla, textoDeAncla, venceAnclado,
+  problemaDePlantilla, tareasDesdePlantilla, textoDeAncla, vencidasAlUsar, venceAnclado,
 } from './plantillas'
 import type { BarraGuardada, Plantilla, Tarea } from './tipos'
 
@@ -117,6 +117,18 @@ ok('sin nombre no', problemaDePlantilla({ nombre: '  ', tareas: plantilla.tareas
 ok('sin tareas no', problemaDePlantilla({ nombre: 'Promo', tareas: [] }) !== null)
 ok('una tarea sin título no', problemaDePlantilla({ nombre: 'Promo', tareas: [{ ...plantilla.tareas[0], titulo: ' ' }] }) !== null)
 ok('más de un año no', problemaDePlantilla({ nombre: 'Promo', tareas: [{ ...plantilla.tareas[0], dias: -400 }] }) !== null)
+
+console.log('\nlas que nacerían vencidas (H-091, 21/12/2026)')
+igual('una acción que arrancó el 20/12, hoy 21/12: 4 de 6',
+  vencidasAlUsar(plantilla, { desde: '2026-12-20', hasta: '2026-12-30' }, '2026-12-21'), { vencidas: 4, total: 6 })
+igual('la de hoy no está vencida (vence hoy)',
+  vencidasAlUsar(plantilla, { desde: '2026-12-20', hasta: '2026-12-30' }, '2026-12-21').vencidas
+    === vencidasAlUsar(plantilla, { desde: '2026-12-20', hasta: '2026-12-30' }, '2026-12-22').vencidas - 1, true)
+igual('una acción de acá a dos meses: ninguna',
+  vencidasAlUsar(plantilla, { desde: '2027-02-20', hasta: '2027-02-28' }, '2026-12-21'), { vencidas: 0, total: 6 })
+igual('las tareas sin ancla (sin fecha) no cuentan como vencidas',
+  vencidasAlUsar({ ...plantilla, tareas: plantilla.tareas.map(t => ({ ...t, ancla: null })) },
+    { desde: '2026-12-20', hasta: '2026-12-30' }, '2026-12-21'), { vencidas: 0, total: 6 })
 
 console.log(`\n${fallos === 0 ? 'TODO OK' : fallos + ' FALLAS'}\n`)
 process.exit(fallos === 0 ? 0 : 1)

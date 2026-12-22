@@ -4,11 +4,14 @@
  * La vista "Equipo": cuántas tareas abiertas tiene cada persona por semana,
  * para repartir sin desbordar a nadie (idea aprobada por Ivan, 15/11/2026).
  * La ven quienes reparten tareas (permiso calendario.tareas).
+ *
+ * Sigue al mes elegido arriba (H-053): un mes que no llegó muestra sus
+ * semanas; el de hoy o uno pasado, desde esta semana.
  */
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type CSSProperties } from 'react'
 import { ChevronDown, Users } from 'lucide-react'
-import { CARGA_ALTA, CARGA_EXCESIVA, cargaDelEquipo, nivelDeCarga, type FilaDeCarga } from '@/lib/calendario/carga'
-import { fechaCorta, hoyIso } from '@/lib/calendario/fechas'
+import { CARGA_ALTA, CARGA_EXCESIVA, cargaDelEquipo, nivelDeCarga, type FilaDeCarga, type Semana } from '@/lib/calendario/carga'
+import { claveDe, fechaCorta, hoyIso, nombreMes } from '@/lib/calendario/fechas'
 import { useCalendario } from '@/lib/calendario/store'
 import { mundoDe } from '@/lib/mundos'
 
@@ -23,8 +26,11 @@ export function VistaEquipo() {
   const barras = useCalendario(s => s.barras)
   const personas = useCalendario(s => s.personas)
   const mundo = useCalendario(s => s.mundo)
+  const mesActivo = useCalendario(s => s.mesActivo)
   const hoy = hoyIso()
-  const { semanas, filas } = useMemo(() => cargaDelEquipo(Object.values(barras), hoy), [barras, hoy])
+  const { semanas, filas, antes } = useMemo(
+    () => cargaDelEquipo(Object.values(barras), hoy, 4, mesActivo), [barras, hoy, mesActivo])
+  const mesFuturo = mesActivo > claveDe(hoy)
   const nombreDe = (id: number) => personas.find(p => p.id === id)?.nombre ?? `Persona ${id}`
 
   return (
@@ -39,6 +45,11 @@ export function VistaEquipo() {
             Tareas abiertas de cada persona en {mundoDe(mundo)?.nombre ?? 'este mundo'}, por semana.
             Amarillo desde {CARGA_ALTA} en una semana, rojo desde {CARGA_EXCESIVA}.
           </p>
+          <p className="mt-1 text-sm font-semibold text-slate-800 dark:text-slate-200">
+            {mesFuturo
+              ? `Semanas de ${nombreMes(mesActivo)}`
+              : 'Desde esta semana (lo de meses pasados está en Vencidas)'}
+          </p>
         </div>
       </div>
 
@@ -49,7 +60,7 @@ export function VistaEquipo() {
       ) : (
         <ul className="mt-4 space-y-3">
           {filas.map(f => (
-            <Persona key={f.personaId} fila={f} nombre={nombreDe(f.personaId)} semanas={semanas} />
+            <Persona key={f.personaId} fila={f} nombre={nombreDe(f.personaId)} semanas={semanas} antes={antes} mesFuturo={mesFuturo} hoy={hoy} />
           ))}
         </ul>
       )}
@@ -57,17 +68,29 @@ export function VistaEquipo() {
   )
 }
 
-function Persona({ fila, nombre, semanas }: { fila: FilaDeCarga; nombre: string; semanas: { desde: string; hasta: string }[] }) {
+function Persona({ fila, nombre, semanas, antes, mesFuturo, hoy }: {
+  fila: FilaDeCarga; nombre: string; semanas: Semana[]; antes: Semana | null; mesFuturo: boolean; hoy: string
+}) {
   const [abierta, setAbierta] = useState(false)
   const abrirAccion = useCalendario(s => s.abrirAccion)
   const iniciales = nombre.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]?.toUpperCase()).join('')
   const celdas = [
     { titulo: 'Vencidas', corto: 'Vencidas', n: fila.vencidas, nivel: fila.vencidas > 0 ? 'excesiva' as const : 'nada' as const },
-    ...semanas.map((s, i) => ({
-      titulo: i === 0 ? 'Esta semana' : `Semana del ${fechaCorta(s.desde)}`,
-      corto: i === 0 ? 'Esta sem.' : fechaCorta(s.desde),
-      n: fila.porSemana[i], nivel: nivelDeCarga(fila.porSemana[i]),
-    })),
+    // Lo que vence entre hoy y el mes elegido: si no, esas tareas no se verían.
+    // Puede ser más de una semana, así que no se pinta con la vara semanal.
+    ...(antes ? [{
+      titulo: `Hasta el ${fechaCorta(antes.hasta, hoy)}`, corto: `Hasta ${fechaCorta(antes.hasta, hoy)}`,
+      n: fila.hastaElMes, nivel: fila.hastaElMes > 0 ? 'normal' as const : 'nada' as const,
+    }] : []),
+    ...semanas.map((s, i) => {
+      const estaSemana = i === 0 && !mesFuturo
+      return {
+        // Con el año si la semana es de otro año (H-150): «Semana del 04/01/2027».
+        titulo: estaSemana ? 'Esta semana' : `Semana del ${fechaCorta(s.desde, hoy)}`,
+        corto: estaSemana ? 'Esta sem.' : fechaCorta(s.desde, hoy),
+        n: fila.porSemana[i], nivel: nivelDeCarga(fila.porSemana[i]),
+      }
+    }),
     { titulo: 'Más adelante', corto: 'Después', n: fila.masAdelante, nivel: fila.masAdelante > 0 ? 'normal' as const : 'nada' as const },
     { titulo: 'Sin fecha', corto: 'Sin fecha', n: fila.sinFecha, nivel: fila.sinFecha > 0 ? 'normal' as const : 'nada' as const },
   ]
@@ -87,11 +110,18 @@ function Persona({ fila, nombre, semanas }: { fila: FilaDeCarga; nombre: string;
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-4 gap-1.5 sm:grid-cols-7">
+      {/* Una columna por celda en pantallas anchas (7 con el mes de hoy, 9 o 10
+          con uno futuro); en el teléfono, de a cuatro por renglón. */}
+      <div
+        className="mt-3 grid grid-cols-4 gap-1.5 sm:[grid-template-columns:repeat(var(--celdas),minmax(0,1fr))]"
+        style={{ '--celdas': celdas.length } as CSSProperties}
+      >
         {celdas.map(c => (
-          <div key={c.titulo} className={`rounded-lg px-2 py-1.5 text-center ${COLOR_CELDA[c.nivel]}`} title={`${c.titulo}: ${c.n}`}>
-            {/* En el teléfono el título largo no entra: va el corto ("16/11"). */}
-            <p className="truncate text-[10px] font-medium uppercase tracking-wide opacity-80">
+          <div key={c.titulo} className={`flex flex-col justify-between rounded-lg px-2 py-1.5 text-center ${COLOR_CELDA[c.nivel]}`} title={`${c.titulo}: ${c.n}`}>
+            {/* En el teléfono el título largo no entra: va el corto ("16/11").
+                Con un mes futuro son 9 o 10 columnas: el título baja de
+                renglón en lugar de cortarse, y el número queda abajo, parejo. */}
+            <p className="text-[10px] font-medium uppercase leading-snug tracking-wide opacity-80">
               <span className="sm:hidden">{c.corto}</span>
               <span className="hidden sm:inline">{c.titulo}</span>
             </p>
@@ -113,7 +143,7 @@ function Persona({ fila, nombre, semanas }: { fila: FilaDeCarga; nombre: string;
         <ul className="mt-2 divide-y divide-slate-200 text-sm dark:divide-slate-700">
           {fila.tareas.map(t => (
             <li key={t.id} className="flex items-baseline gap-2 py-1.5">
-              <span className="w-12 shrink-0 text-xs tabular-nums text-slate-500 dark:text-slate-400">{t.vence ? fechaCorta(t.vence) : '—'}</span>
+              <span className="w-[4.5rem] shrink-0 text-xs tabular-nums text-slate-500 dark:text-slate-400">{t.vence ? fechaCorta(t.vence, hoy) : '—'}</span>
               <span className="min-w-0 flex-1 truncate text-slate-800 dark:text-slate-200">
                 {t.titulo}
                 {t.laHace && <span className="text-slate-500 dark:text-slate-400"> · la hace {t.laHace}</span>}

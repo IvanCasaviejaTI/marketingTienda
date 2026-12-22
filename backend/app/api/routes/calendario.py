@@ -1463,9 +1463,11 @@ def referencia_de_tarea(barra_id: str, tarea_id: str) -> str:
     return f"{barra_id}:{tarea_id}"
 
 
-def mensaje_de_asignacion(quien: str, titulo: str, accion: str | None, vence: date | None) -> str:
+def mensaje_de_asignacion(
+    quien: str, titulo: str, accion: str | None, vence: date | None, *, hoy: date | None = None,
+) -> str:
     """`accion` en None: es una tarjeta sin acción (app/services/sin_accion.py)."""
-    cuando = f" Vence el {vence.strftime('%d/%m')}." if vence else ""
+    cuando = f" Vence el {reglas_entregas.fecha_del_aviso(vence, hoy)}." if vence else ""
     donde = " sin acción" if accion is None else f" en {accion or 'una acción'}"
     return f"{quien} te asignó una tarea{donde}: {titulo}.{cuando}"
 
@@ -1475,30 +1477,33 @@ def mensaje_de_tarea_hecha(quien: str, titulo: str, accion: str | None) -> str:
     return f"{quien} terminó la tarea «{titulo}»{de}."
 
 
-def mensaje_de_tareas_copiadas(quien: str, titulos: list[str], accion: str, vence: date | None) -> str:
+def mensaje_de_tareas_copiadas(
+    quien: str, titulos: list[str], accion: str, vence: date | None, *, hoy: date | None = None,
+) -> str:
     """El aviso de quien recibe tareas al copiarse una acción: UNO por persona
     aunque le toquen varias, que veinte avisos juntos de la misma acción son
     ruido. Con una sola tarea es el aviso de siempre. `vence` es la primera
     que vence."""
     if len(titulos) == 1:
-        return mensaje_de_asignacion(quien, titulos[0], accion, vence)
+        return mensaje_de_asignacion(quien, titulos[0], accion, vence, hoy=hoy)
     primeras = titulos[:3]
     resto = len(titulos) - len(primeras)
     lista = (
         f"{', '.join(primeras)} y {resto} más" if resto
         else f"{', '.join(primeras[:-1])} y {primeras[-1]}"
     )
-    cuando = f" La primera vence el {vence.strftime('%d/%m')}." if vence else ""
+    cuando = f" La primera vence el {reglas_entregas.fecha_del_aviso(vence, hoy)}." if vence else ""
     return f"{quien} te asignó {len(titulos)} tareas en {accion or 'una acción'}: {lista}.{cuando}"
 
 
 def mensaje_de_responsable(
     quien: str, titulo: str, accion: str | None, agencia: str | None, vence: date | None,
+    *, hoy: date | None = None,
 ) -> str:
     """El aviso a quien queda de responsable de Tienda de una tarea que hace
     una agencia (0090). No la hace: la sigue. `accion` en None: sin acción."""
     hace = f" (la hace {agencia})" if agencia else ""
-    cuando = f" Vence el {vence.strftime('%d/%m')}." if vence else ""
+    cuando = f" Vence el {reglas_entregas.fecha_del_aviso(vence, hoy)}." if vence else ""
     donde = " (sin acción)" if accion is None else f" en {accion or 'una acción'}"
     return f"{quien} te dejó de responsable de «{titulo}»{donde}{hace}.{cuando}"
 
@@ -2394,20 +2399,22 @@ def tareas_de_plantilla(
     return out
 
 
-def mensaje_de_asignaciones(quien: str, tareas: list[tuple[str, date | None]], accion: str) -> str:
+def mensaje_de_asignaciones(
+    quien: str, tareas: list[tuple[str, date | None]], accion: str, *, hoy: date | None = None,
+) -> str:
     """El aviso a quien recibe tareas de una plantilla: UNO por persona con
     todas las suyas, no uno por tarea (diez avisos seguidos de la misma acción
     son ruido, y el que importa se pierde). Con una sola, el aviso de siempre."""
     if len(tareas) == 1:
         titulo, vence = tareas[0]
-        return mensaje_de_asignacion(quien, titulo, accion, vence)
+        return mensaje_de_asignacion(quien, titulo, accion, vence, hoy=hoy)
     titulos = [t for t, _ in tareas]
     if len(titulos) <= 3:
         lista = f"{', '.join(titulos[:-1])} y {titulos[-1]}"
     else:
         lista = f"{', '.join(titulos[:3])} y {len(titulos) - 3} más"
     vences = [v for _, v in tareas if v]
-    cuando = f" La primera vence el {min(vences).strftime('%d/%m')}." if vences else ""
+    cuando = f" La primera vence el {reglas_entregas.fecha_del_aviso(min(vences), hoy)}." if vences else ""
     return f"{quien} te asignó {len(tareas)} tareas en {accion or 'una acción'}: {lista}.{cuando}"
 
 

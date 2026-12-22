@@ -411,13 +411,24 @@ def test_un_aviso_por_responsable_y_ninguno_a_quien_copia():
 
 
 def test_con_una_sola_tarea_es_el_aviso_de_siempre():
-    assert mensaje_de_tareas_copiadas("Ana", ["Header"], "Ciberlunes 2026", date(2026, 11, 20)) \
-        == mensaje_de_asignacion("Ana", "Header", "Ciberlunes 2026", date(2026, 11, 20))
+    hoy = date(2026, 11, 1)
+    assert mensaje_de_tareas_copiadas("Ana", ["Header"], "Ciberlunes 2026", date(2026, 11, 20), hoy=hoy) \
+        == mensaje_de_asignacion("Ana", "Header", "Ciberlunes 2026", date(2026, 11, 20), hoy=hoy)
 
 
 def test_con_varias_dice_cuantas_cuales_y_la_primera_que_vence():
-    assert mensaje_de_tareas_copiadas("Ana", ["Header", "Mailing", "Landing"], "Ciberlunes 2026", date(2026, 11, 20)) \
+    assert mensaje_de_tareas_copiadas("Ana", ["Header", "Mailing", "Landing"], "Ciberlunes 2026", date(2026, 11, 20),
+                                      hoy=date(2026, 11, 1)) \
         == "Ana te asignó 3 tareas en Ciberlunes 2026: Header, Mailing y Landing. La primera vence el 20/11."
+
+
+def test_copiar_al_anio_que_viene_pone_el_anio_en_el_aviso():
+    # H-178 (21/12/2026): sin el año, «vence el 22/12» se leía como mañana.
+    hoy = date(2026, 12, 21)
+    assert mensaje_de_tareas_copiadas("Ana", ["Header"], "Navidad 2027", date(2027, 12, 22), hoy=hoy) \
+        == "Ana te asignó una tarea en Navidad 2027: Header. Vence el 22/12/2027."
+    assert mensaje_de_tareas_copiadas("Ana", ["Header", "Mailing"], "Navidad 2027", date(2027, 12, 20), hoy=hoy) \
+        .endswith("La primera vence el 20/12/2027.")
 
 
 def test_con_muchas_nombra_tres_y_cuenta_el_resto():

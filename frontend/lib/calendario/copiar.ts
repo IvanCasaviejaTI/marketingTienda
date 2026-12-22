@@ -9,7 +9,7 @@
 // el nombre, si choca con otra y qué se lleva.
 // ---------------------------------------------------------------------------
 
-import { diasEntre, sumarDias } from './fechas'
+import { diasEntre, fechaCorta, sumarDias } from './fechas'
 import type { BarraGuardada } from './tipos'
 
 /** 52 semanas: la copia cae el mismo día de la semana que la original (el
@@ -98,6 +98,21 @@ export type ResumenDeCopia = {
    * antes, para subirlos de nuevo (H-153, 07/12/2026).
    */
   archivosQueNoViajan: number
+  /**
+   * Las agencias a las que les nace la tarjeta y les llega el aviso del
+   * pedido apenas se copia (H-178, 21/12/2026: la agencia se enteraba y
+   * quien copiaba no). Sin repetir, en el orden de la ficha.
+   */
+  agencias: string[]
+  /** El primer vencimiento de las tareas para una agencia, sin correr (o null). */
+  venceAgencia: string | null
+  /**
+   * Las personas del equipo a las que les llega el aviso de sus tareas: las
+   * responsables de las tareas de Tienda que siguen con su responsable, sin
+   * quien copia (no se avisa a sí mismo). Es lo que hace el servidor con
+   * `tareas_por_responsable` y las tarjetas nuevas (calendario_copia.py).
+   */
+  personasAvisadas: number
 }
 
 /**
@@ -111,6 +126,7 @@ export type ResumenDeCopia = {
  */
 export function queSeCopia(
   accion: BarraGuardada, queVen: Set<number> | null, cargaTareas: boolean, deAgencias: Set<number> = new Set(),
+  quienCopia: number | null = null,
 ): ResumenDeCopia {
   const tareas = accion.tareas ?? []
   const copiadas = cargaTareas ? tareas : []
@@ -123,6 +139,15 @@ export function queSeCopia(
     destinatariosQuitados += a.destinatarios.length - quedan
     if (quedan === 0) avisosSinNadie++
   }
+  const paraAgencia = copiadas.filter(t => t.para === 'agencia')
+  const agencias = [...new Set(paraAgencia.map(t => (t.agencia ?? '').trim()).filter(Boolean))]
+  const vences = paraAgencia.map(t => t.vence).filter((v): v is string => !!v).sort()
+  // Las de una agencia no cuentan: no son del equipo, y en una tarea de
+  // Tienda la copia las saca (igual que sinResponsable).
+  const avisadas = new Set(copiadas
+    .filter(t => t.para !== 'agencia' && t.asignadoA != null && t.asignadoA !== quienCopia
+      && !deAgencias.has(t.asignadoA) && (!queVen || queVen.has(t.asignadoA)))
+    .map(t => t.asignadoA))
   return {
     piezas: (accion.piezas ?? []).length,
     tareas: copiadas.length,
@@ -135,6 +160,9 @@ export function queSeCopia(
     destinatariosQuitados,
     avisosSinNadie,
     archivosQueNoViajan: copiadas.reduce((n, t) => n + (t.archivos ?? 0), 0),
+    agencias,
+    venceAgencia: vences[0] ?? null,
+    personasAvisadas: avisadas.size,
   }
 }
 
@@ -155,4 +183,22 @@ export function cuantas(n: number, una: string, varias: string): string {
 export function enLista(cosas: string[]): string {
   if (cosas.length <= 1) return cosas[0] ?? ''
   return `${cosas.slice(0, -1).join(', ')} y ${cosas[cosas.length - 1]}`
+}
+
+/**
+ * A quién le llega un aviso apenas se copia, para decirlo antes (H-178,
+ * 21/12/2026): «A Agencia de prueba le llega el aviso del pedido ahora,
+ * para el 22/12/2027, y a 2 personas del equipo el de sus tareas.». La
+ * fecha es la primera de las tareas para la agencia, corrida lo mismo que
+ * la acción, con el año si no es el de hoy. null si no le llega a nadie.
+ */
+export function quienSeEntera(resumen: ResumenDeCopia, corrimiento: number, hoy: string): string | null {
+  const { agencias, venceAgencia, personasAvisadas: n } = resumen
+  if (resumen.tareas === 0 || (agencias.length === 0 && n === 0)) return null
+  const personas = n === 1 ? '1 persona del equipo' : `${n} personas del equipo`
+  if (agencias.length === 0) return `A ${personas} le${n === 1 ? '' : 's'} llega ahora el aviso de sus tareas.`
+  const fecha = venceAgencia ? `, para el ${fechaCorta(sumarDias(venceAgencia, corrimiento), hoy)}` : ''
+  const llega = agencias.length === 1 ? 'le llega' : 'les llega'
+  const yPersonas = n > 0 ? `, y a ${personas} el de sus tareas` : ''
+  return `A ${enLista(agencias)} ${llega} el aviso del pedido ahora${fecha}${yPersonas}.`
 }

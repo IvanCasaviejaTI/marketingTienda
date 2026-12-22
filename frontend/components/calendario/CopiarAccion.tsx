@@ -7,9 +7,9 @@ import { CampoFecha, esFechaGuardable } from './CampoFecha'
 import { useDialogo } from './useDialogo'
 import { CLASE_MANIJA, useDeslizarParaCerrar } from './useDeslizarParaCerrar'
 import {
-  alAnioQueViene, chocaCon, cuantas, diaDeLaSemana, enLista, nombreParaLaCopia, queSeCopia, rangoDeLaCopia,
+  alAnioQueViene, chocaCon, cuantas, diaDeLaSemana, enLista, nombreParaLaCopia, queSeCopia, quienSeEntera, rangoDeLaCopia,
 } from '@/lib/calendario/copiar'
-import { conAnio, diasEntre, fechaLarga, rangoLargo } from '@/lib/calendario/fechas'
+import { conAnio, diasEntre, fechaLarga, hoyIso, rangoLargo } from '@/lib/calendario/fechas'
 import { usePermisosCalendario } from '@/lib/calendario/permisos'
 import { useCalendario } from '@/lib/calendario/store'
 import type { BarraGuardada } from '@/lib/calendario/tipos'
@@ -53,7 +53,7 @@ export function CopiarAccion({ accion, onCerrar }: {
   const barras = useCalendario(s => s.barras)
   const personas = useCalendario(s => s.personas)
   const personasEstado = useCalendario(s => s.personasEstado)
-  const { gestionaTareas } = usePermisosCalendario()
+  const { gestionaTareas, user } = usePermisosCalendario()
 
   const sugerida = alAnioQueViene(accion.desde)
   const [desde, setDesde] = useState(sugerida)
@@ -83,9 +83,9 @@ export function CopiarAccion({ accion, onCerrar }: {
   const resumen = useMemo(
     () => queSeCopia(
       accion, personasEstado === 'ok' ? new Set(personas.map(p => p.id)) : null, gestionaTareas,
-      new Set(personas.filter(p => p.externo).map(p => p.id)),
+      new Set(personas.filter(p => p.externo).map(p => p.id)), user?.id ?? null,
     ),
-    [accion, personas, personasEstado, gestionaTareas],
+    [accion, personas, personasEstado, gestionaTareas, user?.id],
   )
 
   const esEnvio = accion.seccion === 'envio'
@@ -100,6 +100,7 @@ export function CopiarAccion({ accion, onCerrar }: {
   const corrimiento = fechaOk ? diasEntre(accion.desde, desde) : 0
   const choque = fechaOk ? chocaCon(Object.values(barras), accion.seccion, nombre, desde, hasta) : null
   const mismoDia = fechaOk && diaDeLaSemana(desde) === diaDeLaSemana(accion.desde)
+  const seEnteran = fechaOk ? quienSeEntera(resumen, corrimiento, hoyIso()) : null
 
   async function copiar(e: React.FormEvent) {
     e.preventDefault()
@@ -282,6 +283,11 @@ export function CopiarAccion({ accion, onCerrar }: {
                       {cuantas(resumen.tareas, 'tarea', 'tareas')}
                       <span className="text-slate-500 dark:text-slate-400"> · en Pendiente y con el vencimiento corrido</span>
                     </>
+                  )}
+                  {/* Copiar no es silencioso: la agencia recibe el pedido en el acto
+                      (H-178). Se lee con el contraste del texto, no en gris. */}
+                  {seEnteran && (
+                    <span className="mt-1 block text-[13px] font-medium text-slate-800 dark:text-slate-100">{seEnteran}</span>
                   )}
                   {resumen.sinResponsable > 0 && (
                     <span className={nota}>
