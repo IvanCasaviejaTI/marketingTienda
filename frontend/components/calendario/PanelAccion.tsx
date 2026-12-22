@@ -5,7 +5,7 @@ import {
   AlertTriangle, Bell, BellPlus, CalendarDays, Camera, Check, Clock, CopyPlus, LayoutPanelTop, Pencil, Plus, Send, X,
   type LucideIcon,
 } from 'lucide-react'
-import { BloqueTareas } from './BloqueTareas'
+import { BloqueTareas, FichaVisible } from './BloqueTareas'
 import { BloqueFotos } from '@/components/colocacion/BloqueFotos'
 import { useLocalesDelMundo } from '@/lib/colocacion/store'
 import { Cocarda, SelectorDeCategoria } from './Cocarda'
@@ -205,7 +205,9 @@ export function PanelAccion() {
   const ahora = accion ? momento(accion.desde, accion.hasta, accion.seccion === 'envio') : null
 
   return (
-    <>
+    // Cerrada, la ficha sigue montada (con lo que se estaba escribiendo): el
+    // formulario de Crear tarea deja de escuchar «atrás» mientras (H-183).
+    <FichaVisible.Provider value={visible}>
       <div
         onClick={cerrar}
         aria-hidden
@@ -404,7 +406,7 @@ export function PanelAccion() {
       {copiaAbierta && accion && (
         <CopiarAccion key={accion.id} accion={accion} onCerrar={() => setCopiarDe(null)} />
       )}
-    </>
+    </FichaVisible.Provider>
   )
 }
 

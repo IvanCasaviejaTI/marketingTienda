@@ -856,6 +856,7 @@
     "abrirMesPregunta": "¿Abrir el pedido de {{mes}} {{year}}?",
     "abrirMesDetalle": "Se arma la planilla para todos los locales y les llega un aviso de que ya pueden cargar. Un mes abierto no se puede borrar.",
     "esteMes": "este mes",
+    "esteMesEtiqueta": "Este mes",
     "leyendaSinAbrir": "En gris: todavía no abiertos.",
     "leyendaSinAbrirGestor": "Punteados: sin abrir. Tocá uno para abrirlo.",
     "volverAAbrir": "Volver a abrir",
@@ -2105,6 +2106,12 @@
       "abrir": "Abrir {{nombre}}",
       "bajar": "Bajar {{nombre}}",
       "noSePudoBajar": "No se pudo bajar «{{nombre}}». Probá de nuevo."
+    },
+    "formularioDeTarea": {
+      "descartarPregunta": "¿Descartar lo que escribiste?",
+      "descartarDetalle": "Se pierde el pedido que estabas armando.",
+      "descartar": "Descartar",
+      "seguir": "Seguir escribiendo"
     }
   },
   "clientesVip": {

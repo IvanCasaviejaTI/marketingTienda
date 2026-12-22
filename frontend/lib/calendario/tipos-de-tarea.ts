@@ -70,6 +70,19 @@ export function tiposDelMundo<T extends Pick<TipoDeTarea, 'mundos'>>(tipos: T[] 
   return tipos.filter(t => !t.mundos?.length || (!!mundo && t.mundos.includes(mundo)))
 }
 
+/** «Otro»: el tipo que no dice nada de la pieza. Como tipos_de_tarea.GENERICO
+ *  en el servidor. */
+export const TIPO_GENERICO = 'otro'
+
+/** Los tipos que se ofrecen para elegir en «¿Qué se pide?». En una tarjeta sin
+ *  acción no va «Otro»: al lado de «Otra cosa» es lo mismo dicho dos veces
+ *  (H-047), y una tarjeta así se nombra con lo que se escribe (H-182). En una
+ *  acción sigue estando. */
+export function tiposParaElegir<T extends Pick<TipoDeTarea, 'clave'>>(tipos: T[] | null, sinAccion: boolean): T[] | null {
+  if (!tipos || !sinAccion) return tipos
+  return tipos.filter(t => t.clave !== TIPO_GENERICO)
+}
+
 /** Lo tildado, corto para ir en un nombre: "Cocardas", "Cocardas y Dobles",
  *  "Header, Carrito y 3 más". Como resumen_de_opciones en el servidor. */
 export function resumenDeOpciones(opciones: readonly string[] | null | undefined): string {

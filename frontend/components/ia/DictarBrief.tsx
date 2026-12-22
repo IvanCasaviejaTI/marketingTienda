@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle, CheckCircle2, HelpCircle, Keyboard, Loader2, Mic, RotateCcw, Sparkles, Square,
 } from 'lucide-react'
@@ -74,6 +74,7 @@ export function DictarBrief({
   etiquetaUsar = 'Usar este pedido',
   onListo,
   onCancelar,
+  onTexto,
 }: {
   tipoInicial?: TipoPieza
   /** Qué tipos se ofrecen. Con uno solo, no se muestra para elegir. Por defecto, todos. */
@@ -83,6 +84,9 @@ export function DictarBrief({
   etiquetaUsar?: string
   onListo: (brief: BriefListo) => void
   onCancelar?: () => void
+  /** Lo escrito o dictado hasta ahora, cada vez que cambia: para que quien lo
+   *  usa sepa que hay algo que se perdería al cerrar (H-183). */
+  onTexto?: (texto: string) => void
 }) {
   const ofrecidos = TIPOS_DE_PIEZA.filter(t => !tipos || tipos.includes(t.tipo))
   const [tipo, setTipo] = useState<TipoPieza>(tipoInicial)
@@ -91,6 +95,7 @@ export function DictarBrief({
   const [error, setError] = useState<string | null>(null)
   const [resultado, setResultado] = useState<BriefOrdenado | null>(null)
   const resultadoRef = useRef<HTMLDivElement>(null)
+  useEffect(() => { onTexto?.(texto) }, [texto, onTexto])
 
   const dictado = useDictado(tramo => {
     if (!tramo) return

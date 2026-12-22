@@ -1288,9 +1288,8 @@ def _base_de_los_nombres(tarea: CalendarioTarea, barra: CalendarioBarra) -> str:
 
 def _nombre_del_zip(tarea: CalendarioTarea, barra: CalendarioBarra) -> str:
     """«Ciberlunes - Banners - 02-12-2026.zip»: la acción y el tipo (sin lo
-    tildado; sin tipo, el título) y el día del envío en Montevideo."""
-    base = (tipos_de_tarea.nombre_de_tarjeta(sin_accion.nombre_para_texto(barra) or "", tarea.tipo)
-            if tipos_de_tarea.tipo_de(tarea.tipo) else (tarea.titulo or ""))
+    tildado; sin tipo o con «Otro», el título) y el día del envío en Montevideo."""
+    base = tipos_de_tarea.base_del_zip(tarea.tipo, tarea.titulo, sin_accion.nombre_para_texto(barra))
     return nombres_de_archivos.nombre_del_zip(base, alcance.hoy_en_uruguay())
 
 

@@ -251,6 +251,11 @@ function SugerenciaDePlantilla({ accion, sugeridas, onVer, onAhoraNo }: {
  * (desde el 24/11/2026 es el único: ya no hay subtareas ni "pedir material").
  */
 type Abierto = string | null
+/** Si la ficha que tiene este bloque está a la vista. PanelAccion la esconde
+ *  sin desmontarla: Crear tarea no tiene que seguir escuchando «atrás» con la
+ *  ficha cerrada (H-183). Afuera de una ficha, siempre a la vista. */
+export const FichaVisible = createContext(true)
+
 const FormularioAbierto = createContext<{
   accion: BarraGuardada | null
   /** Crea tareas (calendario.pedidos, o quien lidera). */
@@ -902,6 +907,7 @@ function NuevaTarea({ accionId, personas, usuarioId, alLado }: {
   // Abierto o cerrado lo lleva el bloque (FormularioAbierto).
   const { abierto: abiertoEnElBloque, abrir, accion } = useContext(FormularioAbierto)
   const abierto = abiertoEnElBloque === 'nueva'
+  const fichaVisible = useContext(FichaVisible)
   const setAbierto = (v: boolean) => abrir(v ? 'nueva' : null)
 
   function enviar(pedidos: PedidoDeTarea[], archivos: File[]) {
@@ -941,6 +947,7 @@ function NuevaTarea({ accionId, personas, usuarioId, alLado }: {
       usuarioId={usuarioId}
       encabezado="Nueva tarea"
       idDetalle={`detalle-nueva-${accionId}`}
+      activo={fichaVisible}
       onEnviar={enviar}
       onCancelar={() => setAbierto(false)}
     />

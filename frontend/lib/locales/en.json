@@ -856,6 +856,7 @@
     "abrirMesPregunta": "Open the order for {{mes}} {{year}}?",
     "abrirMesDetalle": "The sheet is set up for every store and they get a notification that they can start filling it in. An open month can't be deleted.",
     "esteMes": "this month",
+    "esteMesEtiqueta": "This month",
     "leyendaSinAbrir": "Grey: not open yet.",
     "leyendaSinAbrirGestor": "Dashed: not open yet. Tap one to open it.",
     "volverAAbrir": "Reopen",
@@ -2018,6 +2019,12 @@
       "abrir": "Open {{nombre}}",
       "bajar": "Download {{nombre}}",
       "noSePudoBajar": "«{{nombre}}» couldn't be downloaded. Please try again."
+    },
+    "formularioDeTarea": {
+      "descartarPregunta": "Discard what you wrote?",
+      "descartarDetalle": "The request you were putting together will be lost.",
+      "descartar": "Discard",
+      "seguir": "Keep writing"
     }
   },
   "clientesVip": {
