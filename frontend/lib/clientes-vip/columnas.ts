@@ -21,8 +21,11 @@ export const COLUMNAS = [
 
 /** Los que no son obligatorios pero, si están, dan el detalle para Valentina
  *  (25/11/2026: lo que pidió Emilia). La marca propia tampoco (15/12/2026: el
- *  Excel de noviembre no la trae): sin ella, la venta va a «Sin dato». */
-export const OPCIONALES = ['sku', 'producto', 'subcategoria', 'marca', 'marca_propia'] as const
+ *  Excel de noviembre no la trae): sin ella, la venta va a «Sin dato». El costo
+ *  de la línea (etapa 5): si el archivo no trae el margen pero trae el costo,
+ *  margen = venta − costo (solo con nombres exactos: «Costo», «Costo neto sin
+ *  IVA», «Costo de venta», «CMV»; uno con IVA o por unidad no se toma solo). */
+export const OPCIONALES = ['sku', 'producto', 'subcategoria', 'marca', 'marca_propia', 'costo'] as const
 
 export type Columna = (typeof COLUMNAS)[number]
 export type Opcional = (typeof OPCIONALES)[number]
@@ -163,6 +166,8 @@ const NOMBRES: Record<Campo, string[]> = {
   subcategoria: ['subcategoria', 'subseccion', 'subrubro', 'subfamilia', 'subdepartamento', 'subcategory'],
   marca: ['marca', 'nombre marca', 'brand'],
   marca_propia: ['marca propia', 'es marca propia', 'propia', 'private label'],
+  // El costo de la línea, solo con estos nombres (sin IVA o sin decirlo): «Costo unitario» o «Costo de envío» no.
+  costo: ['costo neto', 'costo', 'costo de venta', 'costo venta', 'cmv', 'costo mercaderia vendida'],
 }
 
 // Las palabras que se escriben de varias formas, a una sola.
@@ -313,8 +318,10 @@ export function reconocer(nombre: string, ctx?: Contexto): { campo: Campo; orden
   }
   if (!c) return null
   const plata = c.campo === 'venta_neta_sin_iva' || c.campo === 'margen_neto_sin_iva'
-  // Un porcentaje («Margen %») no es la plata ni las unidades.
-  if (porcentaje && (plata || c.campo === 'unidades')) return null
+  // Un porcentaje («Margen %», «Costo %») no es la plata ni las unidades.
+  if (porcentaje && (plata || c.campo === 'unidades' || c.campo === 'costo')) return null
+  // El costo con IVA no se toma solo (el margen saldría mal): se elige a mano si hace falta.
+  if (c.campo === 'costo') return iva === 'con' ? null : { campo: c.campo, orden: (iva === 'sin' ? 0 : 1) * 100 + c.rango, dudosa: false, conIva: false }
   if (!plata) return { campo: c.campo, orden: c.rango, dudosa: c.dudosa, conIva: false }
   if (c.campo === 'margen_neto_sin_iva') {
     return { campo: c.campo, orden: (iva === 'sin' ? 0 : iva === 'nada' ? 1 : 2) * 100 + c.rango, dudosa: false, conIva: iva === 'con' }
@@ -357,7 +364,9 @@ export function adivinarColumnas(nombres: readonly string[]): Adivinanza {
     else if (m.conIva) dudas[campo] = 'conIva'
     else if (m.dudosa) dudas[campo] = 'dudosa'
   }
-  return { mapa, faltan: COLUMNAS.filter(c => !mapa[c]), dudas, reconocidas: mejor.size }
+  // Con el costo de la línea, el margen no falta (margen = venta − costo).
+  return { mapa, faltan: COLUMNAS.filter(c => !mapa[c] && !(c === 'margen_neto_sin_iva' && mapa.costo)), dudas,
+           reconocidas: mejor.size }
 }
 
 /** Si hay que preguntarle a quien carga: falta un dato de COLUMNAS o hay dudas. */

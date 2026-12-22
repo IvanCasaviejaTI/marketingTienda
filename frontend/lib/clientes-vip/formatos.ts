@@ -22,15 +22,17 @@
 
 /** El separador decimal de una columna de números. */
 export type Separador = '.' | ','
-/** Las columnas de números del resumen. */
+/** Las columnas de números del resumen que se muestran antes de cargar. */
 export type CampoNumerico = 'venta_neta_sin_iva' | 'margen_neto_sin_iva' | 'unidades'
+/** Y el costo de la línea (etapa 5: sin margen, margen = venta − costo), que no se muestra aparte. */
+export type CampoDeNumeros = CampoNumerico | 'costo'
 /** Qué va primero en una fecha «11/02/2026»: el día (como se escribe acá) o el mes (en inglés). */
 export type OrdenDeFecha = 'dia' | 'mes'
 
 /** Lo que cambia una lectura del archivo: lo que eligió quien carga o lo que se supo leyendo. */
 export type Ajustes = {
   /** El separador decimal de cada columna de números (para sus números ambiguos, «1.235»). */
-  decimales?: Partial<Record<CampoNumerico, Separador>>
+  decimales?: Partial<Record<CampoDeNumeros, Separador>>
   fechas?: OrdenDeFecha
   /** Las filas de una compra no vienen juntas: se cuentan con la compra entera en memoria. */
   desordenado?: boolean
@@ -163,7 +165,7 @@ export class ColumnaDeNumeros {
    * `forzado`: lo que eligió quien carga o lo que se supo en una lectura anterior.
    * `archivo`: el separador decimal que dijo cualquier columna (lo comparten).
    */
-  constructor(readonly campo: CampoNumerico, private readonly forzado: Separador | null,
+  constructor(readonly campo: CampoDeNumeros, private readonly forzado: Separador | null,
               private readonly archivo: { decimal: Separador | null }) {
     this.usaElArchivo = campo === 'unidades'
   }
@@ -227,7 +229,7 @@ export class ColumnaDeNumeros {
     // Los ambiguos que ya se leyeron, ¿se leyeron como dice ahora la columna?
     for (const s of ['.', ','] as const) {
       if (this.ambiguos[s] && (antes === s) !== (d === s)) {
-        const decimales: Partial<Record<CampoNumerico, Separador>> = {}
+        const decimales: Partial<Record<CampoDeNumeros, Separador>> = {}
         decimales[this.campo] = d
         throw new HayQueReleer({ decimales },
           `«${this.ejemplo}» se había leído ${antes === s ? 'con decimales' : 'de miles'} y «${t.trim()}» dice que no`)
@@ -243,7 +245,8 @@ export class ColumnaDeNumeros {
     const sep: Separador = this.ambiguos['.'] >= this.ambiguos[','] ? '.' : ','
     const usado = this.forzado ?? (this.lectura === 'miles' ? null : this.lectura)
     return {
-      campo: this.campo, ejemplo: this.ejemplo, decimal: usado === sep, cuantos: this.cuantos,
+      // El costo no se muestra aparte (no llega acá: ver Resumidor.terminar).
+      campo: this.campo as CampoNumerico, ejemplo: this.ejemplo, decimal: usado === sep, cuantos: this.cuantos,
       por: this.forzado ? 'elegido' : this.porArchivo ? 'archivo' : 'costumbre',
     }
   }

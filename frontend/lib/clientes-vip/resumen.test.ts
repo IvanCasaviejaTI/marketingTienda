@@ -183,7 +183,9 @@ prueba('arma el detalle para Valentina: categoría por mes, subcategoría con su
   assert.equal(sub[0], 'id_cliente;categoria;subcategoria;meses;venta;unidades')
   assert.ok(sub.includes('179;Almacén;Sub;2026-01|2026-03;190;4'), sub.join(' | '))
   const prod = [...r.lineasDeDetalle('producto_mes')]
-  assert.ok(prod.includes('123;2026-01;180;4;2'), prod.join(' | '))
+  // Desde la etapa 5, con el margen al final (el archivo trae el margen de cada línea): 25 + 10 + 5.
+  assert.equal(prod[0], 'sku;mes;venta;unidades;tickets;margen')
+  assert.ok(prod.includes('123;2026-01;180;4;2;40'), prod.join(' | '))
   const catalogo = [...r.lineasDeDetalle('productos')]
   assert.equal(catalogo[1], '123;Algo;Almacén;Sub;MARCA;Marca propia')
   assert.equal(r.tieneDetalle('productos'), true)
@@ -393,6 +395,67 @@ prueba('un día que el mes no tiene no es un día: cuenta para el mes', () => {
   const { res } = leerTodo(NOMBRES + '1;1;2026-02-30;A;Salón;ALMACEN;1;10;1\n' + '1;2;2026-02-27;A;Salón;ALMACEN;1;5;1\n')
   assert.deepEqual(res.dias, [['2026-02-27', 5, 1, 1, 1]])
   assert.equal(res.sinDia, 1)
+})
+
+// --- La etapa 5 (22/12/2026): la venta por día y canal y el margen por artículo (datos inventados) ---
+
+prueba('la venta de cada día por canal, con las compras de cada canal', () => {
+  const texto = NOMBRES
+    + '1;10;2026-11-03;A;Salón;ALMACEN;1;50;10\n'
+    + '1;10;2026-11-03;A;Salón;FRUTAS Y VERDURAS;1;100;30\n'   // la misma compra: una por canal
+    + '2;11;2026-11-03;B;Ecommerce;ALMACEN;2;80;20\n'
+    + '3;12;2026-11-03;C;Smart;ALMACEN;1;10;2\n'
+    + '2;13;2026-11-04;B;Ecommerce;ALMACEN;1;40;12\n'
+    + '3;14;2026-11;C;Salón;ALMACEN;1;70;7\n'                   // sin el día: no va a los días
+  const { res } = leerTodo(texto)
+  assert.deepEqual(res.diasCanal, [
+    ['2026-11-03', 'E-commerce', 80, 20, 1],
+    ['2026-11-03', 'Smart', 10, 2, 1],
+    ['2026-11-03', 'Tienda Inglesa', 150, 40, 1],
+    ['2026-11-04', 'E-commerce', 40, 12, 1],
+  ])
+  // Los canales de cada día suman el día.
+  for (const d of res.dias) {
+    const suma = res.diasCanal.filter(c => c[0] === d[0]).reduce((s, c) => s + c[2], 0)
+    assert.equal(suma, d[1])
+  }
+})
+
+prueba('la venta por día y canal sale igual con las filas desordenadas', () => {
+  const texto = NOMBRES
+    + '1;10;2026-11-03;A;Salón;ALMACEN;1;50;10\n'
+    + '2;11;2026-11-03;B;Ecommerce;ALMACEN;2;80;20\n'
+    + '1;10;2026-11-03;A;Salón;FRUTAS Y VERDURAS;1;100;30\n'
+  const { res, vueltas } = leerTodo(texto)
+  assert.equal(vueltas, 2)
+  assert.deepEqual(res.diasCanal, [['2026-11-03', 'E-commerce', 80, 20, 1], ['2026-11-03', 'Tienda Inglesa', 150, 40, 1]])
+})
+
+prueba('sin el margen ni el costo, producto_mes va sin la columna del margen', () => {
+  // Quien carga eligió «No la tengo» para el margen.
+  const r = new Resumidor(HOY_DIC, { mapa: {
+    id_cliente: 'id_cliente', id_ticket: 'id_ticket', fecha: 'fecha', sucursal: 'sucursal', canal: 'canal', sku: 'sku',
+    categoria: 'categoria', unidades: 'unidades', venta_neta_sin_iva: 'venta_neta_sin_iva' } })
+  r.agregarTexto('id_cliente;id_ticket;fecha;sucursal;canal;SKU;categoria;unidades;venta_neta_sin_IVA\n'
+                 + '1;1;2026-11-03;A;Salón;77;ALMACEN;1;100\n')
+  const res = r.terminar()
+  assert.equal(res.margenPorArticulo, false)
+  assert.deepEqual([...r.lineasDeDetalle('producto_mes')], ['sku;mes;venta;unidades;tickets', '77;2026-11;100;1;1'])
+})
+
+prueba('con el costo y sin el margen, el margen es la venta menos el costo', () => {
+  const r = new Resumidor(HOY_DIC)
+  r.agregarTexto('Nro. cliente;Ticket;Fecha;Local;Canal;SKU;Rubro;Cantidad;Venta neta;Costo neto s/IVA\n'
+                 + '1;1;2026-11-03;A;Salón;77;ALMACEN;2;100,50;60,25\n'
+                 + '1;1;2026-11-03;A;Salón;78;ALMACEN;1;40;30\n')
+  const res = r.terminar()
+  assert.equal(res.lectura?.mapa.costo, 'costo_neto_sin_iva')
+  assert.equal(res.margenPorArticulo, true)
+  // [cliente, mes, venta, margen, ...]: (100,50 − 60,25) + (40 − 30) = 50,25.
+  assert.equal(res.filas[0][3], 50)
+  const prod = [...r.lineasDeDetalle('producto_mes')]
+  assert.deepEqual(prod, ['sku;mes;venta;unidades;tickets;margen', '77;2026-11;101;2;1;40', '78;2026-11;40;1;1;10'])
+  assert.deepEqual(res.dias, [['2026-11-03', 141, 50, 1, 1]])
 })
 
 console.log(`resumen de Clientes VIP: ${pasaron} pruebas en verde`)
