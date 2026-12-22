@@ -14,7 +14,11 @@ paso 6 del skill pedidos-de-cambios:
   --rebase`). Si es borrador, lo pasa a listo y sigue. Si las pruebas siguen corriendo, espera a la próxima vuelta
   (hasta 40 minutos desde que la decisión llegó a la pizarra). Si están en rojo, choca con main, cambia los
   workflows, viene de otro repositorio o el PR cambió después de lo que vio Ivan (con el botón, cuando lo tocó; por
-  mail, cuando salió el informe que contestó: `decision_corte`), no lo publica y lo cuenta.
+  mail, cuando salió el informe que contestó: `decision_corte`), no lo publica y lo cuenta. Tampoco lo publica si
+  cambia las reglas del Escuadrón (LAS_REGLAS: este publicador, los perfiles, los límites, los pasos de las rutinas;
+  desde el 22/12/2026) y lo abrió o le subió algo a esas reglas alguien que no puede cambiarlas
+  (QUIEN_CAMBIA_LAS_REGLAS; si no está, el dueño del repo): un PR del Escuadrón que toca sus reglas lo publica Ivan
+  en GitHub. Los que arma Ivan con Claude sí salen de acá, y la tarjeta avisa «Cambia cómo trabaja el Escuadrón».
 - **A pruebas**: le pone la etiqueta `a-pruebas`, lanza «Armar pruebas» (lo que hace el GITHUB_TOKEN no dispara
   otros workflows) y espera a que entre a la rama `pruebas`.
 - **No**: le saca la etiqueta, cierra el PR con un comentario y lo marca descartado.
@@ -32,8 +36,16 @@ skill, y publica ese.
 
 Sin dependencias: solo la biblioteca estándar y `gh`. Nunca imprime los secretos.
 
+**Quién puede cambiar las reglas.** Los logins de QUIEN_CAMBIA_LAS_REGLAS (separados por coma); si está vacía, el
+dueño del repo (GITHUB_REPOSITORY_OWNER, que pone Actions). Las rutinas abren sus PR con otra cuenta; los que arma
+Ivan con Claude en su PC salen a nombre del dueño. El nombre y el mail de un commit se ponen a mano, y GitHub saca de
+ese mail el autor (author.login): los commits de las rutinas y los de Ivan traen el mismo. Por eso, para cada PR que
+toca LAS_REGLAS se mira quién SUBIÓ cada cosa a la rama (la actividad del repo: la cuenta que hizo cada push, que
+no se puede poner a mano). Si una subida de otro cambió algo de LAS_REGLAS que el PR lleva, no se publica. Las
+subidas que no cambian el contenido (el publicador juntándolo a nombre de Ivan) no cuentan.
+
     GITHUB_REPOSITORY=IvanCasaviejaTI/marketingTienda GH_TOKEN=... VIP_API=... VIP_EMAIL=... VIP_CLAVE=... \\
-      AUTOR_PUBLICA=... python3 .github/scripts/publicar_decisiones.py [--en-seco]
+      AUTOR_PUBLICA=... [QUIEN_CAMBIA_LAS_REGLAS=...] python3 .github/scripts/publicar_decisiones.py [--en-seco]
 
 `--en-seco` mira todo y dice qué haría, sin tocar GitHub ni la pizarra.
 """
@@ -206,11 +218,31 @@ class GitHub:
     def pr(self, n: int) -> dict:
         return json.loads(self._gh("pr", "view", str(n), "--repo", self.repo, "--json",
                                    "state,isDraft,mergeable,mergeStateStatus,headRefOid,headRefName,"
-                                   "isCrossRepository,statusCheckRollup,labels,title"))
+                                   "isCrossRepository,statusCheckRollup,labels,title,author,baseRefName"))
 
     def archivos(self, n: int) -> list[str]:
-        salida = self._gh("api", f"repos/{self.repo}/pulls/{n}/files", "--paginate", "--jq", ".[].filename")
+        # Con el nombre de antes de un archivo movido: sacar algo de LAS_REGLAS moviéndolo también la toca.
+        salida = self._gh("api", f"repos/{self.repo}/pulls/{n}/files", "--paginate", "--jq",
+                          ".[] | .filename, (.previous_filename // empty)")
         return [x for x in salida.splitlines() if x.strip()]
+
+    def subidas(self, rama: str) -> list[dict]:
+        """Cada subida a la rama (la actividad del repo): quién la hizo (la cuenta que hizo el push, no el nombre ni
+        el mail del commit, que se ponen a mano), de qué commit a qué commit y cuándo."""
+        ruta = f"repos/{self.repo}/activity?ref={quote('refs/heads/' + rama, safe='/')}&per_page=100"
+        salida = self._gh("api", ruta, "--paginate", "--jq",
+                          "[.[] | {tipo: .activity_type, quien: (.actor.login // \"\"), antes: .before, "
+                          "despues: .after, cuando: .timestamp}]")
+        subidas: list[dict] = []
+        for pagina in _valores_json(salida):
+            subidas.extend(pagina if isinstance(pagina, list) else [pagina])
+        return subidas
+
+    def archivos_entre(self, antes: str, despues: str) -> list[str]:
+        """Lo que cambia `despues` contra donde se separó de `antes` (GitHub da hasta 300 archivos)."""
+        salida = self._gh("api", f"repos/{self.repo}/compare/{antes}...{despues}", "--jq",
+                          "[.files[]? | .filename, (.previous_filename // empty)]")
+        return json.loads(salida or "[]")
 
     def commits(self, n: int) -> list[dict]:
         salida = self._gh("api", f"repos/{self.repo}/pulls/{n}/commits", "--paginate", "--jq",
@@ -322,6 +354,72 @@ def mirar_pruebas(rollup: list[dict] | None) -> tuple[list[str], list[str], int]
 
 def cambia_workflows(archivos: list[str]) -> bool:
     return any(a.startswith(".github/workflows/") for a in archivos)
+
+
+# Lo que decide qué se publica y qué puede hacer el Escuadrón (la revisión del 22/12/2026): este publicador y su
+# pedidos.py (que dice qué se mergea), el CI, los perfiles, las herramientas de los candados, del presupuesto y del
+# correo, los límites (EQUIPO.md, la regla de oro del README, CRITERIO.md), los pasos de las rutinas y lo del servidor
+# que dice quién decide. Un PR que toca algo de esto no lo publica el publicador aunque Ivan diga A PRODUCCIÓN: lo
+# publica él en GitHub, como los workflows. Así el equipo no puede cambiar su propio control dentro de «Lo del día».
+LAS_REGLAS = (
+    ".github/",
+    ".claude/agents/",
+    ".claude/skills/pedidos-de-cambios/",
+    ".claude/skills/el-dia-del-escuadron/",
+    ".claude/skills/correo-del-equipo/",
+    "docs/equipo-nocturno/EQUIPO.md",
+    "docs/equipo-nocturno/README.md",
+    "docs/equipo-nocturno/CRITERIO.md",
+    "docs/equipo-nocturno/rutinas/",
+    "backend/app/services/escuadron_pizarra.py",
+    "backend/app/services/decision_por_correo.py",
+    "backend/app/api/routes/escuadron.py",
+)
+
+
+def cambia_las_reglas(archivos: list[str]) -> list[str]:
+    """Los archivos del PR que tocan las reglas del Escuadrón o el control de lo que se publica (LAS_REGLAS). Pura."""
+    return [a for a in archivos if any(a == r or (r.endswith("/") and a.startswith(r)) for r in LAS_REGLAS)]
+
+
+def quienes_cambian_las_reglas(entorno) -> set[str]:
+    """Las cuentas de GitHub que pueden cambiar las reglas con un PR que sale por la pizarra o el mail (22/12/2026):
+    QUIEN_CAMBIA_LAS_REGLAS (logins separados por coma) o, si está vacía, el dueño del repo (GITHUB_REPOSITORY_OWNER,
+    que pone Actions; fuera de Actions, el dueño de GITHUB_REPOSITORY). Sin nadie, nadie: lo que toca las reglas lo
+    publica Ivan en GitHub. En minúsculas (GitHub no distingue). Pura."""
+    lista = {x.strip().lstrip("@").lower() for x in (entorno.get("QUIEN_CAMBIA_LAS_REGLAS") or "").split(",")}
+    lista.discard("")
+    if lista:
+        return lista
+    dueno = ((entorno.get("GITHUB_REPOSITORY_OWNER") or "").strip()
+             or (entorno.get("GITHUB_REPOSITORY") or "").partition("/")[0].strip())
+    return {dueno.lower()} if dueno else set()
+
+
+SIN_COMMIT = "0" * 40
+# Lo que sube contenido a una rama. «branch_deletion» no sube nada; «pr_merge» es de la rama de destino.
+SUBEN = {"push", "force_push", "branch_creation"}
+
+
+def subidas_de_otros(subidas: list[dict], pueden: set[str]) -> list[dict]:
+    """Las subidas a la rama del PR que hizo alguien que no puede cambiar las reglas, desde la última vez que se creó
+    la rama (lo de antes era otra rama con el mismo nombre). Todas, aunque después alguien las haya pisado: así lo
+    que subió otro no se «lava» rehaciendo la rama. De la más vieja a la más nueva. Pura."""
+    suben = sorted((s for s in subidas if s.get("tipo") in SUBEN), key=lambda s: s.get("cuando") or "")
+    desde = max((i for i, s in enumerate(suben) if s.get("tipo") == "branch_creation"), default=0)
+    return [s for s in suben[desde:] if (s.get("quien") or "").lower() not in pueden]
+
+
+def reglas_que_toco(tocados: list[str] | None, reglas: list[str]) -> list[str]:
+    """De las reglas que cambia el PR, las que tocó una subida. Si GitHub no dio la lista entera (300 archivos o
+    más), todas: mejor que lo mire Ivan. Pura."""
+    if tocados is None or len(tocados) >= 300:
+        return list(reglas)
+    return [a for a in reglas if a in set(tocados)]
+
+
+def quien_puede(login: str, pueden: set[str]) -> bool:
+    return bool(login) and login.lower() in pueden
 
 
 def _fecha(iso: str | None) -> datetime | None:
@@ -443,6 +541,62 @@ class Vuelta:
     ahora_real: object = lambda: datetime.now(timezone.utc)  # noqa: E731
     # Las decisiones que quedaron esperando porque falta configurar el publicador (la corrida queda en rojo).
     trabadas_por_configuracion: int = 0
+    # Las cuentas que pueden cambiar las reglas (quienes_cambian_las_reglas). Vacío: nadie, lo publica Ivan en GitHub.
+    pueden_cambiar_reglas: set[str] = field(default_factory=set)
+
+
+def subidas_que_cambian_reglas(gh: GitHub, subidas: list[dict], base: str, reglas: list[str],
+                               pueden: set[str]) -> list[tuple[str, list[str]]]:
+    """Quién, sin poder cambiar las reglas, subió a la rama del PR algo de las reglas que el PR lleva:
+    [(cuenta, archivos)]."""
+    encontradas: list[tuple[str, list[str]]] = []
+    for s in subidas_de_otros(subidas, pueden):
+        antes, despues = s.get("antes") or SIN_COMMIT, s.get("despues") or SIN_COMMIT
+        if despues == SIN_COMMIT:
+            continue
+        # El mismo contenido con otra historia (el publicador juntándolo a nombre de Ivan, o dejándolo como estaba):
+        # no cambia nada.
+        if antes != SIN_COMMIT and gh.arbol(antes) == gh.arbol(despues):
+            continue
+        tocadas = reglas_que_toco(gh.archivos_entre(base if antes == SIN_COMMIT else antes, despues), reglas)
+        if tocadas:
+            encontradas.append((s.get("quien") or "alguien sin cuenta", tocadas))
+    return encontradas
+
+
+def freno_de_las_reglas(pr: dict, reglas: list[str], v: Vuelta) -> NoSePudo | Esperar | None:
+    """Si un PR que toca LAS_REGLAS no se publica desde acá (22/12/2026), con el porqué en palabras para la tarjeta.
+    Lo abrió alguien que no puede cambiar las reglas (las rutinas del Escuadrón): lo publica Ivan en GitHub. Lo abrió
+    alguien que sí, pero otro le subió algo de esas reglas: tampoco."""
+    lista = _corto(", ".join(reglas))
+    autor = ((pr.get("author") or {}).get("login") or "").strip()
+    if not quien_puede(autor, v.pueden_cambiar_reglas):
+        return NoSePudo("Este lo publicás vos en GitHub: es un PR del Escuadrón y cambia cómo trabaja el Escuadrón o "
+                        f"lo que controla qué se publica ({lista}). Miralo y, si va, mergealo vos.")
+    subidas = [s for s in v.gh.subidas(pr["headRefName"]) if s.get("tipo") in SUBEN]
+    if not subidas:
+        return NoSePudo("Este lo publicás vos en GitHub: cambia cómo trabaja el Escuadrón y GitHub no muestra quién "
+                        f"subió cada cosa a la rama ({lista}). Miralo y, si va, mergealo vos.")
+    # Lo último que muestra GitHub tiene que ser lo que se va a publicar: si no, todavía no se sabe quién lo subió.
+    if max(subidas, key=lambda s: s.get("cuando") or "").get("despues") != pr.get("headRefOid"):
+        return Esperar("GitHub todavía no muestra quién subió lo último a la rama")
+    otros = subidas_que_cambian_reglas(v.gh, subidas, pr.get("baseRefName") or "main", reglas,
+                                       v.pueden_cambiar_reglas)
+    if otros:
+        quienes = list(dict.fromkeys(q for q, _ in otros))
+        subio = f"{', '.join(quienes)} le subieron" if len(quienes) > 1 else f"{quienes[0]} le subió"
+        tocadas = _corto(", ".join(dict.fromkeys(a for _, archivos in otros for a in archivos)))
+        return NoSePudo(f"No se publicó: el PR es tuyo, pero {subio} cambios a cómo trabaja el Escuadrón "
+                        f"({tocadas}), y eso solo lo cambia quien puede cambiar las reglas. Miralo en GitHub y, si "
+                        "va, mergealo vos.")
+    return None
+
+
+def _con_aviso(r: Hecha | NoSePudo | Esperar, reglas: list[str]) -> Hecha | NoSePudo | Esperar:
+    """Lo publicado que toca LAS_REGLAS lo dice en la tarjeta (y en la campanita)."""
+    if reglas and isinstance(r, Hecha):
+        return Hecha(f"{r.nota} Cambia cómo trabaja el Escuadrón ({_corto(', '.join(reglas))}).", r.estado)
+    return r
 
 
 def a_produccion(dec: dict, n: int, v: Vuelta) -> Hecha | NoSePudo | Esperar:
@@ -454,8 +608,17 @@ def a_produccion(dec: dict, n: int, v: Vuelta) -> Hecha | NoSePudo | Esperar:
     # De otro repositorio, nunca (como A pruebas): lo que su dueño suba después de la decisión se publicaría.
     if pr.get("isCrossRepository"):
         return NoSePudo(NOTA_FORK)
-    if cambia_workflows(v.gh.archivos(n)):
+    archivos = v.gh.archivos(n)
+    if cambia_workflows(archivos):
         return NoSePudo("Este lo publicás vos en GitHub: cambia los workflows y el publicador no tiene permiso para eso.")
+    # Lo que toca las reglas del Escuadrón sale de acá solo si lo abrió y lo subió quien puede cambiarlas.
+    reglas = cambia_las_reglas(archivos)
+    if reglas and (freno := freno_de_las_reglas(pr, reglas, v)):
+        return freno
+    return _con_aviso(_publicar(dec, n, pr, v), reglas)
+
+
+def _publicar(dec: dict, n: int, pr: dict, v: Vuelta) -> Hecha | NoSePudo | Esperar:
     # Se publica lo que Ivan vio: si la cabeza llegó después de su decisión, que lo mire y decida de nuevo.
     if llego_despues(corte(dec), pr.get("statusCheckRollup"), v.gh.llegada(pr["headRefOid"])):
         return NoSePudo(NOTA_CAMBIO)
@@ -700,8 +863,10 @@ def main(argv: list[str] | None = None) -> int:
     if not autor.email:
         # Un solo aviso por corrida, no un «no se pudo» en cada decisión (es de la configuración, no del PR).
         print(f"::error::{FALTA_AUTOR}")
+    pueden = quienes_cambian_las_reglas(os.environ)
+    print(f"Pueden cambiar las reglas del Escuadrón con un PR: {', '.join(sorted(pueden)) or 'nadie'}.")
     v = Vuelta(plataforma=plataforma, gh=GitHub(repo, seco=args.en_seco), autor=autor,
-               ahora=datetime.now(timezone.utc))
+               ahora=datetime.now(timezone.utc), pueden_cambiar_reglas=pueden)
     try:
         vuelta(v)
     except SystemExit as e:

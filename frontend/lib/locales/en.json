@@ -2637,6 +2637,8 @@
     "quieroCambiar": "I want to change something",
     "planAprobado": "Done: the Escuadrón builds it and then Ivan decides whether it goes live.",
     "planACambiar": "Done: the Escuadrón redoes the plan with what you said.",
+    "propuestaAprobada": "Done: the Escuadrón takes it on. Anything it builds comes to you to decide whether it goes live.",
+    "propuestaACambiar": "Done: the Escuadrón redoes the proposal with what you said.",
     "planNoSePudo": "I couldn't save your answer. Try again.",
     "decisionDemorada": "It's taking longer than usual.",
     "teAvisa": "You'll get a note in the bell.",

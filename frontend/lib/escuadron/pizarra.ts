@@ -582,6 +582,8 @@ export function queSigueEnLaTarjeta(c: ParaQueSigue, opciones: { soloTuyos?: boo
   }
   if (c.estado === 'plan_listo') {
     if (c.puede_responder && c.es_tuyo !== false) return { tipo: 'aprobar', porMail: !!c.llego_por_correo }
+    // Una propuesta del Escuadrón («El plan») la decide Ivan (22/12/2026), no quien la anotó.
+    if (c.lado === 'plan') return { tipo: 'esperaAprobacion', quien: 'Ivan', podesResponder: false }
     return { tipo: 'esperaAprobacion', quien: soloTuyos ? null : nombreDePila(c.quien) || null, podesResponder: !!c.puede_responder }
   }
   if (c.estado === 'aprobado' || c.estado === 'en_curso') {
@@ -879,4 +881,20 @@ export function avisoEnLaLectura(pedido: number | null | undefined, yaAtendido: 
 export function conElResaltado<T extends { id: number }>(items: readonly T[], resaltado: T | null | undefined): T[] {
   if (!resaltado) return [...items]
   return [resaltado, ...items.filter(i => i.id !== resaltado.id)]
+}
+
+/**
+ * La pizarra con la tarjeta que devolvió el servidor (después de un toque), en su lado: lo que nos pidieron o «El
+ * plan». Antes se buscaba solo en lo pedido, y una propuesta del Escuadrón que Ivan aprobaba seguía en «Te toca a vos»
+ * con los botones hasta recargar; si la tocaba de nuevo, 403 (la revisión del 22/12/2026). Pura.
+ */
+export function conLaTarjeta<C extends { id: number; lado?: string }, P extends { pedido: C[]; plan: C[] }>(p: P, tarjeta: C): P {
+  const cambiar = (lista: C[]) => lista.map(x => (x.id === tarjeta.id ? tarjeta : x))
+  return { ...p, pedido: cambiar(p.pedido), plan: cambiar(p.plan) }
+}
+
+/** Lo que dice el aviso después de responder un plan: una propuesta del Escuadrón no la construye para publicar. Pura. */
+export function avisoDeLaRespuesta(c: { lado?: string }, ok: boolean): 'propuestaAprobada' | 'planAprobado' | 'propuestaACambiar' | 'planACambiar' {
+  if (c.lado === 'plan') return ok ? 'propuestaAprobada' : 'propuestaACambiar'
+  return ok ? 'planAprobado' : 'planACambiar'
 }

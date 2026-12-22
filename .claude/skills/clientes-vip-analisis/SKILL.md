@@ -49,10 +49,11 @@ pip install -q pandas numpy scipy statsmodels scikit-learn matplotlib 2>/dev/nul
      vieja>` en el comando (la pone tu rutina), te trae **todo** lo que llegue
      ahí, diga o no VIP: esa casilla era solo de Clientes VIP y nadie más la
      contesta.
-3. Los pedidos de cambios de la pizarra (skill `pedidos-de-cambios`): `lista`, y si hay alguno abierto,
-   seguilo (plan, a la noche, PR, lo que decidió Ivan). Son de la plataforma, no de Clientes VIP: nada de
-   datos de clientes ahí.
-4. Si no hay ninguna de las tres cosas, terminá: no gastes.
+3. Los pedidos de cambios de la pizarra ya no son de esta rutina: desde el 22/12/2026 los arma y los
+   construye «el día» (`docs/equipo-nocturno/rutinas/el-dia.md`), de a uno y con el candado del Escuadrón,
+   así dos vueltas no construyen a la vez. No corras `pedidos-de-cambios` acá. Lo que te pidan por mail
+   para la pantalla de Clientes VIP se sigue anotando en la pizarra como dice **Conversar**.
+4. Si no hay ninguna de las dos cosas, terminá: no gastes.
 
 ## El análisis del mes
 
