@@ -51,8 +51,11 @@ sus PR y su historial. En el celular es una lista. Lo ve quien entra a la
 oficina y es del equipo de Tienda (no las agencias ni los locales); lo editan
 Ivan, los admins y la cuenta de agente (`pedidos.py etapa`, `enganchar`,
 `cargar-proyectos`). Una etapa enganchada con una tarjeta de la pizarra se
-mueve sola cuando la tarjeta cambia de estado. En el entorno de pruebas arranca
-vacío: para recorrerlo, cargá un proyecto inventado con `cargar-proyectos`.
+mueve sola cuando la tarjeta cambia de estado (y al arrancar el servidor se pone
+al día con sus tarjetas). En producción, la migración 0128 cargó los proyectos
+del 22/12; en el entorno de pruebas arranca vacío (la 0128 no carga nada si la
+pizarra no es la de producción): para recorrerlo, cargá un proyecto inventado
+con `cargar-proyectos`.
 
 ## Lo que hay que saber antes de recorrer (resumen de los tres mapas)
 

@@ -367,29 +367,46 @@ Lo que se publica lo sigue decidiendo solo Ivan.
 
 Desde el 22/12/2026 la oficina tiene «Proyectos» (al lado de «La pizarra»): cada proyecto con sus etapas en una línea
 de tiempo, lo estimado contra lo real, el porcentaje y lo que espera a Ivan (Ivan: «una línea de tiempo de progreso de
-cada proyecto que estamos realizando, todo con seguimiento»). Una etapa enganchada con tarjetas de la pizarra se mueve
-sola: cuando su tarjeta pasa a `en_curso`, `para_ivan` o `hecho`, la etapa pasa a en curso, esperando a Ivan o
-publicada (con la fecha real). Los comandos están en `scripts/proyectos.py` y se llaman con `pedidos.py`:
+cada proyecto que estamos realizando, todo con seguimiento»). Los proyectos de ese día (Clientes VIP, El Escuadrón como
+soporte y Max y Marketing Cloud) los cargó la migración 0128, con sus tarjetas.
+
+Una etapa enganchada con tarjetas de la pizarra se mueve sola y lo que dicen sus tarjetas manda: cuando una pasa a
+`en_curso`, `para_ivan`, `hecho` o `descartado`, la etapa pasa a en curso, esperando a Ivan (cuando todo lo que falta
+espera a Ivan), publicada (con el día en que se publicó la última) o frenada (si se descartaron todas: alguien tiene
+que decidir cómo sigue). El inicio real es cuándo la tarjeta pasó a `en_curso` (si nunca pasó, cuándo se aprobó o se
+creó; el historial dice de dónde salió). Una parte que espera a Ivan mientras otras siguen aparece igual en «Esperando a
+Ivan». Los comandos están en `scripts/proyectos.py` y se llaman con `pedidos.py`:
 
 ```bash
-python3 pedidos.py proyectos                       # una línea por proyecto y lo que espera a Ivan
-python3 pedidos.py etapa clientes-vip etapa-4 --estado en_curso --fin-estimado 2026-12-23
-python3 pedidos.py etapa clientes-vip etapa-4 --porcentaje 60
-python3 pedidos.py etapa clientes-vip etapa-4 --fin-estimado 2026-12-26 --motivo-archivo motivo.txt
+python3 pedidos.py proyectos                       # una línea por proyecto, lo que espera a Ivan, lo que falta estimar
+python3 pedidos.py etapa clientes-vip etapa-5 --fin-estimado 2026-12-26
+python3 pedidos.py etapa clientes-vip etapa-5 --porcentaje 60
+python3 pedidos.py etapa clientes-vip etapa-5 --fin-estimado 2026-12-29 --motivo-archivo motivo.txt
 python3 pedidos.py enganchar clientes-vip etapa-6 --tarjetas 14,15,16
 python3 pedidos.py cargar-proyectos --archivo proyectos.json --en-seco   # y después sin --en-seco
 ```
 
+- **Cada vuelta, estimá lo que falta.** `pedidos.py proyectos` lista «Falta estimar»: cada etapa abierta sin fecha
+  estimada. Sin ella la línea de tiempo no puede mostrar atrasos ni decir cuánto se demora. Cargale `--fin-estimado`
+  (y `--inicio-estimado` si todavía no arrancó) con lo que dice el plan; si no hay plan, con lo que tardaron las etapas
+  parecidas (las publicadas dicen del cuánto al cuánto). Nunca una fecha sin razón: la primera estimación no pide
+  motivo, pero decí de dónde sale con `--motivo-archivo` si no es obvio.
 - **Al arrancar a construir** un pedido que es etapa de un proyecto: pasá la tarjeta a `en_curso` (`pedidos.py estado
-  N en_curso`, así la etapa toma el inicio real) y cargá cuándo estimás terminarla (`--fin-estimado`). Si la tarjeta
-  salta de `aprobado` a `para_ivan` sin pasar por `en_curso`, el inicio real queda vacío: no se inventa.
+  N en_curso`): la etapa toma el inicio real sola.
+- **Un pedido nuevo que es parte de un proyecto:** sumalo como etapa (`cargar-proyectos` con la etapa y su tarjeta) o
+  engancháselo a la que corresponde (`enganchar`), el mismo día que se crea la tarjeta.
 - **Mientras se construye,** subí el porcentaje con `--porcentaje` (al pasar a `para_ivan` sube solo a 90 y al
-  publicarse, a 100).
+  publicarse, a 100; si Ivan pide cambios y vuelve a en curso, vuelve a lo que tenía).
 - **Si se corre,** reprogramá con el motivo (`--motivo-archivo`): cambiar una fecha que ya estaba o pisar una real sin
   decir por qué da error, y el motivo queda en el historial que ve Ivan.
-- **Una etapa frenada** dice qué espera (`--estado frenada --esperando-a-archivo espera.txt`).
+- **Una etapa frenada** dice qué espera (`--estado frenada --esperando-a-archivo espera.txt`); al volver a andar, lo
+  que esperaba se borra solo.
 - **Una etapa sin tarjeta** (un PR suelto, algo que se hizo fuera de la pizarra) no se mueve sola: movela vos con
   `pedidos.py etapa`.
+- **Desfasadas:** si `pedidos.py proyectos` lista una (sus tarjetas dicen otra cosa porque el enganche falló), se pone
+  al día con el próximo cambio de la tarjeta o al reiniciar el servidor; si es urgente, movela con `pedidos.py etapa`.
+- **`cargar-proyectos` se puede correr de nuevo:** crea o completa por clave; si la etapa tiene tarjetas, el estado lo
+  dicen ellas, y sin motivo no pisa una fecha que ya estaba (te dice qué no tocó y por qué).
 - **Lo que sale de un mail** (un motivo, a quién se espera) va en un archivo, nunca pegado en el comando.
 - **En el mail de la noche**, si Ivan lo quiere, el resumen de `pedidos.py proyectos` (una línea por proyecto).
 - Nada de datos de clientes en los títulos ni en los motivos: los proyectos los ve todo el equipo de la oficina.

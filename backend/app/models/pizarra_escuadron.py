@@ -70,3 +70,6 @@ class PizarraEscuadron(Base):
     # Escuadrón llegaron, para mandar el plan en ese hilo y que la respuesta vuelva al mismo agente.
     correo_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     correo_casilla: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    # Cuándo pasó a «en curso» por primera vez (0127, 22/12/2026): el inicio real de la etapa del cronograma que la
+    # tiene. Vacío en las de antes de la 0127 y en las que nunca pasaron por «en curso».
+    en_curso_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

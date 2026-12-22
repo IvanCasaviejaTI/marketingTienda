@@ -3,7 +3,7 @@
  * etapa que nombra el resumen y el historial en palabras. Sin navegador: `npm run test:escuadron`.
  */
 import {
-  aDia, aIso, barras, ddmm, escala, estaAtrasada, etapaNombrada, marcas, nombreDeEtapa, pasoDeMarcas, posicion, tituloCorto,
+  aDia, aIso, alertasDe, barras, ddmm, escala, estaAtrasada, etapaNombrada, marcas, nombreDeEtapa, pasoDeMarcas, posicion, tituloCorto,
   puedeVerLosProyectos, tramo, valorDelHistorial, type EtapaParaDibujar,
 } from './proyectos'
 
@@ -55,8 +55,13 @@ console.log('Las barras de cada etapa')
 const pub = barras(vip[1], e, HOY)
 igual('publicada: lo real de inicio a fin, sin estimado ni atraso', [redondo(pub.real), pub.estimado, pub.atrasado], [{ izquierda: 7.14, ancho: 14.29 }, null, null])
 const curso = barras(vip[2], e, HOY)
-igual('en curso: lo real llega hasta hoy; el estimado, un día', [redondo(curso.real), redondo(curso.estimado), curso.atrasado],
-  [{ izquierda: 14.29, ancho: 7.14 }, { izquierda: 21.43, ancho: 7.14 }, null])
+igual('en curso con solo el fin estimado: lo estimado va desde el inicio real, no solo el último día',
+  [redondo(curso.real), redondo(curso.estimado), curso.limite, curso.atrasado],
+  [{ izquierda: 14.29, ancho: 7.14 }, { izquierda: 14.29, ancho: 14.29 }, null, null])
+const soloFin = barras(etapa('en_fila', { fin_estimado: '2026-12-26' }), e, HOY)
+igual('solo el fin estimado y sin inicio: una marca en ese día, no una franja', [redondo(soloFin.estimado), soloFin.limite],
+  [{ izquierda: 42.86, ancho: 7.14 }, 'fin'])
+igual('con inicio y fin estimados: franja, sin marca', barras(etapa('en_fila', { inicio_estimado: '2026-12-24', fin_estimado: '2026-12-26' }), e, HOY).limite, null)
 const tarde = barras(etapa('en_curso', { inicio_estimado: '2026-12-15', fin_estimado: '2026-12-19', inicio_real: '2026-12-16' }),
   escala([etapa('en_curso', { inicio_estimado: '2026-12-15', fin_estimado: '2026-12-19', inicio_real: '2026-12-16' })], HOY), HOY)
 igual('atrasada: el tramo después del fin estimado, hasta hoy', tarde.atrasado !== null && tarde.real !== null
@@ -104,6 +109,16 @@ igual('las tarjetas, con su número', valorDelHistorial('tarjetas', '14,15,16'),
 igual('el estado lo traduce la pantalla', valorDelHistorial('estado', 'en_curso'), { tipo: 'estado', texto: 'en_curso' })
 igual('lo vacío, una raya', [valorDelHistorial('fin_real', null).texto, valorDelHistorial('pr', '').texto], ['—', '—'])
 igual('el porcentaje', valorDelHistorial('porcentaje', '90').texto, '90%')
+igual('el PR, con su número', valorDelHistorial('pr', 'https://github.com/IvanCasaviejaTI/marketingTienda/pull/253').texto, 'PR #253')
+igual('un detalle largo, cortado', valorDelHistorial('detalle', 'x'.repeat(120)).texto.length, 80)
+
+// ---------------------------------------------------------------------------
+console.log('Lo que hay que mirar de cada proyecto, en orden')
+igual('atrasadas primero, después lo que espera a Ivan, lo desfasado y lo que falta estimar',
+  alertasDe({ atrasadas: 2, atraso_max: 3, esperan_a_ivan: 1, desfasadas: 1, sin_estimar: 4 }).map(a => a.tipo),
+  ['atrasadas', 'esperan_a_ivan', 'desfasadas', 'sin_estimar'])
+igual('con el peor atraso', alertasDe({ atrasadas: 2, atraso_max: 3 }), [{ tipo: 'atrasadas', n: 2, dias: 3 }])
+igual('nada que mirar', alertasDe({ atrasadas: 0, sin_estimar: 0 }), [])
 
 // ---------------------------------------------------------------------------
 console.log('Quién ve el botón «Proyectos» (como el servidor)')

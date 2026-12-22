@@ -3612,6 +3612,12 @@ export interface EtapaDelProyecto {
   pr: string | null;
   /** El suyo y el de sus tarjetas, sin repetir. */
   prs: string[];
+  /** Las tarjetas que esperan a Ivan mientras otras partes de la etapa siguen (la etapa dice «en curso»). */
+  partes_para_ivan: number;
+  /** Abierta y sin fecha estimada: sin ella no se ven los atrasos. */
+  sin_estimar: boolean;
+  /** Lo que dicen sus tarjetas, si la etapa no lo tomó todavía (el enganche falló); si no, null. */
+  desfasada: EstadoDeEtapaDelProyecto | null;
   tarjetas: TarjetaDeLaEtapa[];
 }
 
@@ -3632,6 +3638,11 @@ export interface ProyectoDelEscuadron {
   fin_real: string | null;
   atrasadas: number;
   atraso_max: number;
+  /** Etapas abiertas sin fecha estimada. */
+  sin_estimar: number;
+  desfasadas: number;
+  /** Etapas que esperan a Ivan, enteras o una parte. */
+  esperan_a_ivan: number;
   /** La línea en castellano para las rutinas y los mails (la pantalla arma la suya con i18n). */
   resumen: string;
   etapas: EtapaDelProyecto[];
@@ -3644,6 +3655,9 @@ export interface EtapaQueEsperaAIvan {
   etapa: string;
   /** La tarjeta que tiene que decidir en la pizarra; si no tiene, el PR. */
   tarjeta_id: number | null;
+  tarjeta: string | null;
+  /** Si es una parte de la etapa (otras siguen en curso). */
+  parte: boolean;
   pr: string | null;
 }
 
@@ -3651,6 +3665,8 @@ export interface LosProyectosDelEscuadron {
   /** El día de hoy en Montevideo, del servidor. */
   hoy: string;
   puede_editar: boolean;
+  /** Si mira Ivan, el único que decide en la pizarra («Te toca a vos»). */
+  es_quien_publica: boolean;
   esperando_a_ivan: EtapaQueEsperaAIvan[];
   proyectos: ProyectoDelEscuadron[];
 }
@@ -3671,6 +3687,7 @@ export interface CambioDeLaEtapa {
 export interface EtapaConSuHistorial {
   hoy: string;
   puede_editar: boolean;
+  es_quien_publica: boolean;
   proyecto: { id: number; clave: string; titulo: string };
   etapa: EtapaDelProyecto;
   historial: CambioDeLaEtapa[];

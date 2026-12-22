@@ -1,13 +1,13 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, ExternalLink, History, Loader2, X } from 'lucide-react'
+import { ArrowRight, CalendarClock, ExternalLink, History, Loader2, RefreshCw, UserCheck, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { proyectosApi, type CambioDeEtapa, type CambioDeLaEtapa, type EstadoDeEtapaDelProyecto, type EtapaConSuHistorial } from '@/lib/api'
 import { fechaCorta, horaCorta } from '@/lib/escuadron/archivo'
 import { ddmm, nombreDeEtapa, valorDelHistorial } from '@/lib/escuadron/proyectos'
 import { extractErrorDetail } from '@/lib/errors'
-import { FichaDeEstado, MarcaDeAtraso, useTextosDeEtapa } from './LineaDeTiempo'
+import { FichaDeEstado, MarcaDeAtraso, MarcasDeLaEtapa, useTextosDeEtapa } from './LineaDeTiempo'
 
 const ESTADOS: EstadoDeEtapaDelProyecto[] = ['en_fila', 'en_curso', 'para_ivan', 'publicada', 'frenada', 'en_pausa']
 const CAMPO = 'mt-1 block w-full rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-sm text-slate-900 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-100'
@@ -85,8 +85,16 @@ export default function DetalleDeLaEtapa({ etapaId, onCerrar, onAbrirPedido, onC
       case 'tarjetas': return h.despues === 'descartado'
         ? t('proyectos.hDescartada', 'La tarjeta #{{n}} quedó descartada', { n: h.tarjeta_id ?? '' })
         : t('proyectos.hTarjetas', 'Tarjetas de la pizarra: {{antes}} → {{despues}}', { antes, despues })
-      case 'esperando_a': return t('proyectos.hEspera', 'Espera: {{despues}}', { despues })
+      case 'esperando_a': return h.despues
+        ? t('proyectos.hEspera', 'Espera: {{despues}}', { despues })
+        : t('proyectos.hYaNoEspera', 'Ya no espera: {{antes}}', { antes })
       case 'titulo': return t('proyectos.hTitulo', 'Cambió el título: {{despues}}', { despues })
+      case 'nombre_corto': return t('proyectos.hNombreCorto', 'Nombre corto: {{antes}} → {{despues}}', { antes, despues })
+      case 'detalle': return t('proyectos.hDetalle', 'Cambió el detalle: {{despues}}', { despues })
+      case 'orden': return t('proyectos.hOrden', 'Cambió de lugar en el proyecto: {{antes}} → {{despues}}', { antes, despues })
+      case 'pr': return h.despues
+        ? t('proyectos.hPr', 'El cambio (PR): {{despues}}', { despues })
+        : t('proyectos.hSinPr', 'Se sacó el PR ({{antes}})', { antes })
       case 'peso': return t('proyectos.hPeso', 'Peso: {{antes}} → {{despues}}', { antes, despues })
       default: return `${h.campo}: ${antes} → ${despues}`
     }
@@ -125,11 +133,38 @@ export default function DetalleDeLaEtapa({ etapaId, onCerrar, onAbrirPedido, onC
               {etapa.peso > 1 && (
                 <span className="text-xs text-slate-600 dark:text-slate-400">{t('proyectos.peso', 'pesa {{n}}', { n: etapa.peso })}</span>
               )}
+              <MarcasDeLaEtapa etapa={etapa} />
               <MarcaDeAtraso atraso={etapa.atraso} />
             </div>
+            {/* El enganche con la pizarra se perdió un cambio: lo dice (y cómo se arregla). */}
+            {etapa.desfasada && (
+              <p role="status" className="flex items-start gap-1.5 rounded-lg bg-amber-50 px-2.5 py-2 text-xs text-amber-950 dark:bg-amber-950/40 dark:text-amber-100">
+                <RefreshCw size={14} className="mt-px shrink-0" aria-hidden />
+                <span>
+                  {textos.desfase(etapa.desfasada)}.{' '}
+                  {t('proyectos.desfasadaAyuda', 'Se pone al día sola con el próximo cambio de la tarjeta o al reiniciar el servidor; si apura, cambiá el estado acá.')}
+                </span>
+              </p>
+            )}
+            {etapa.partes_para_ivan > 0 && (
+              <p className="flex items-start gap-1.5 rounded-lg bg-violet-50 px-2.5 py-2 text-xs text-violet-950 dark:bg-violet-950/40 dark:text-violet-100">
+                <UserCheck size={14} className="mt-px shrink-0" aria-hidden />
+                <span>{textos.partes(etapa.partes_para_ivan)}. {t('proyectos.partesAyuda', 'Las demás partes siguen en curso: abajo, cuál es.')}</span>
+              </p>
+            )}
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1.5 text-sm">
               <dt className="text-slate-500 dark:text-slate-400">{t('proyectos.estimado', 'Estimado')}</dt>
-              <dd className="tabular-nums text-slate-900 dark:text-slate-100">{rango(etapa.inicio_estimado, etapa.fin_estimado) || t('proyectos.sinFechaEstimada', 'Sin fecha estimada')}</dd>
+              <dd className="tabular-nums text-slate-900 dark:text-slate-100">
+                {rango(etapa.inicio_estimado, etapa.fin_estimado) || t('proyectos.sinFechaEstimada', 'Sin fecha estimada')}
+                {etapa.sin_estimar && (
+                  <span className="mt-0.5 flex items-start gap-1 text-xs text-slate-600 dark:text-slate-400">
+                    <CalendarClock size={12} className="mt-0.5 shrink-0" aria-hidden />
+                    {datos?.puede_editar
+                      ? t('proyectos.estimalaAbajo', 'Sin ella no se ve si se atrasa: cargala abajo, en «Fin estimado».')
+                      : t('proyectos.estimalaRutina', 'Sin ella no se ve si se atrasa: la carga la rutina de pedidos.')}
+                  </span>
+                )}
+              </dd>
               <dt className="text-slate-500 dark:text-slate-400">{t('proyectos.real', 'Real')}</dt>
               <dd className="tabular-nums text-slate-900 dark:text-slate-100">
                 {rango(etapa.inicio_real, etapa.fin_real, etapa.estado !== 'publicada' && !!etapa.inicio_real ? t('proyectos.hoyMinuscula', 'hoy') : '')
@@ -306,7 +341,7 @@ function Edicion({ datos, onGuardado }: { datos: EtapaConSuHistorial; onGuardado
             aria-describedby="motivo-ayuda" className={CAMPO} />
         </label>
       </div>
-      <p id="motivo-ayuda" className="text-[11px] text-slate-500 dark:text-slate-400">
+      <p id="motivo-ayuda" className="text-[11px] text-slate-600 dark:text-slate-400">
         {t('proyectos.ayudaMotivo', 'Cambiar una fecha que ya estaba pide el motivo: queda en el historial.')}
       </p>
       {aviso && (

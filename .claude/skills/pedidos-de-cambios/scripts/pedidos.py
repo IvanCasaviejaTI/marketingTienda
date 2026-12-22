@@ -51,7 +51,6 @@ Sin dependencias: solo la biblioteca estándar.
 from __future__ import annotations
 
 import argparse
-import importlib.util
 import json
 import os
 import re
@@ -90,6 +89,18 @@ def _entrar() -> None:
     if not email or not clave:
         raise SystemExit("Faltan VIP_EMAIL y VIP_CLAVE (están en las instrucciones de la rutina).")
     _token = _pedir("POST", "/auth/login", {"email": email, "password": clave}).get("access_token")
+
+
+def _cronograma():
+    """Los comandos del cronograma de proyectos (proyectos.py, al lado de este; 22/12/2026): proyectos,
+    cargar-proyectos, etapa y enganchar. main() se los pasa con _pedir y _entrar."""
+    import importlib.util  # noqa: PLC0415
+
+    ruta = Path(__file__).resolve().with_name("proyectos.py")
+    spec = importlib.util.spec_from_file_location("proyectos_de_la_oficina", ruta)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
 
 
 # Que se vea en la oficina quién está con un pedido (Ivan, 15/12/2026: «eso mientras trabaja debería verse
@@ -268,15 +279,6 @@ def _json(ruta: str, obligatorios: tuple[str, ...]) -> dict:
     if faltan:
         raise SystemExit(f"En {ruta} faltan: {', '.join(faltan)}.")
     return d
-
-
-def _cronograma():
-    """Los comandos del cronograma de proyectos (proyectos.py, al lado de este; 22/12/2026)."""
-    ruta = Path(__file__).resolve().with_name("proyectos.py")
-    spec = importlib.util.spec_from_file_location("proyectos_de_la_oficina", ruta)
-    modulo = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(modulo)
-    return modulo
 
 
 def main(argv: list[str]) -> None:

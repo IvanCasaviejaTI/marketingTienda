@@ -524,7 +524,7 @@ function LaOficinaDelEscuadron() {
       )}
       {proyectosAbiertos && (
         <ProyectosDelEscuadron onCerrar={cerrarProyectos} onAbrirPedido={abrirPedidoDesdeProyectos}
-          esIvan={!!user?.is_superuser} proyecto={proyectoDelLink} />
+          proyecto={proyectoDelLink} />
       )}
     </div>
   );

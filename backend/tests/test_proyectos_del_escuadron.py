@@ -25,8 +25,14 @@ def _etapa(estado, porcentaje=0, peso=1, **extra):
             **extra}
 
 
-def _tarjeta(estado, hecha=None, cambio=None):
-    return SimpleNamespace(estado=estado, decision_hecha_at=hecha, actualizado_at=cambio)
+def _tarjeta(estado, hecha=None, cambio=None, id_=1, en_curso=None, aprobada=None, creada=None):
+    return SimpleNamespace(id=id_, estado=estado, decision_hecha_at=hecha, actualizado_at=cambio, en_curso_at=en_curso,
+                           aprobado_at=aprobada, creado_at=creada)
+
+
+def _utc(dia, hora, minuto=0):
+    """Una hora de Montevideo (UTC−3) como UTC."""
+    return datetime(2026, 12, dia, hora, minuto, tzinfo=timezone.utc) + timedelta(hours=3)
 
 
 # ---------------------------------------------------------------------------
@@ -55,6 +61,10 @@ def test_el_porcentaje_de_cada_etapa_sigue_su_estado_y_sus_tarjetas():
     # Con tres tarjetas y una hecha, nunca menos que un tercio (las descartadas no cuentan).
     assert ep.porcentaje_de("en_curso", 10, hechas=1, vivas=3) == 33
     assert ep.porcentaje_de("en_curso", 80, hechas=1, vivas=3) == 80
+    # Una parte de tres que espera a Ivan vale 0,9: 30 %, no 0 (la revisión del 22/12).
+    assert ep.porcentaje_de("en_curso", 0, hechas=0, vivas=3, para_ivan=1) == 30
+    # El piso de «esperando a Ivan» no se guarda: si vuelve a en curso, vuelve a lo que tenía.
+    assert ep.porcentaje_de("en_curso", 40) == 40
 
 
 # ---------------------------------------------------------------------------
@@ -101,13 +111,70 @@ def test_el_estado_que_dicen_las_tarjetas():
     assert ep.estado_por_tarjetas([_tarjeta("hecho", None, t1), _tarjeta("descartado", None, t2)]) == (
         "publicada", date(2026, 12, 21))
     assert ep.estado_por_tarjetas([_tarjeta("hecho", t1), _tarjeta("en_curso")]) == ("en_curso", None)
-    assert ep.estado_por_tarjetas([_tarjeta("aprobado"), _tarjeta("para_ivan")]) == ("para_ivan", None)
+    # Esperando a Ivan, solo si todo lo que falta lo espera; si otra parte sigue (o ni arrancó), en curso.
+    assert ep.estado_por_tarjetas([_tarjeta("hecho", t1), _tarjeta("para_ivan")]) == ("para_ivan", None)
+    assert ep.estado_por_tarjetas([_tarjeta("para_ivan"), _tarjeta("para_ivan")]) == ("para_ivan", None)
+    assert ep.estado_por_tarjetas([_tarjeta("aprobado"), _tarjeta("para_ivan")]) == ("en_curso", None)
     assert ep.estado_por_tarjetas([_tarjeta("para_ivan"), _tarjeta("en_curso")]) == ("en_curso", None)
     assert ep.estado_por_tarjetas([_tarjeta("hecho", t1), _tarjeta("aprobado")]) == ("en_curso", None)
     # Anotadas, con el plan listo o aprobadas: no dicen nada.
     assert ep.estado_por_tarjetas([_tarjeta("anotado"), _tarjeta("plan_listo"), _tarjeta("aprobado")]) == (None, None)
-    assert ep.estado_por_tarjetas([_tarjeta("descartado")]) == (None, None)
     assert ep.estado_por_tarjetas([]) == (None, None)
+    # Se descartaron todas (Ivan dijo que no): frenada, esperando que alguien decida cómo sigue.
+    d = ep.lo_que_dicen([_tarjeta("descartado", id_=7)])
+    assert d.estado == "frenada" and "#7" in d.esperando and "decida" in d.esperando
+    # Una descartada y la otra hecha: publicada (lo que quedaba vivo se publicó).
+    assert ep.estado_por_tarjetas([_tarjeta("hecho", t1), _tarjeta("descartado")])[0] == "publicada"
+
+
+def test_el_inicio_que_dicen_las_tarjetas():
+    """El inicio real: cuándo pasó a en curso; si nunca pasó, cuándo se aprobó; si tampoco, cuándo se creó. La más
+    temprana de las que arrancaron, con de dónde salió (la revisión del 22/12: casi nunca había inicio)."""
+    d = ep.lo_que_dicen([_tarjeta("en_curso", id_=14, en_curso=_utc(22, 13, 39), aprobada=_utc(21, 17, 47)),
+                         _tarjeta("en_curso", id_=15, en_curso=_utc(22, 14, 0))])
+    assert d.estado == "en_curso" and d.inicio == date(2026, 12, 22) and d.inicio_tarjeta == 14
+    assert d.inicio_motivo == "La tarjeta #14 pasó a en curso el 22/12 a las 13:39."
+    # Saltó de aprobada a esperando a Ivan: desde que se aprobó.
+    d = ep.lo_que_dicen([_tarjeta("para_ivan", id_=9, aprobada=_utc(20, 22, 16), creada=_utc(20, 22, 0))])
+    assert (d.estado, d.inicio) == ("para_ivan", date(2026, 12, 20)) and "se aprobó el 20/12 a las 22:16" in d.inicio_motivo
+    # Creada ya hecha (un informe de la noche): desde que se creó.
+    d = ep.lo_que_dicen([_tarjeta("hecho", _utc(22, 9, 59), id_=27, creada=_utc(22, 9, 59))])
+    assert (d.estado, d.inicio, d.fin) == ("publicada", date(2026, 12, 22), date(2026, 12, 22))
+    assert d.fin_motivo == "La tarjeta #27 se publicó el 22/12 a las 09:59." and "se creó" in d.inicio_motivo
+    # Las que no arrancaron no dicen cuándo empezó: no se inventa.
+    assert ep.lo_que_dicen([_tarjeta("aprobado", aprobada=_utc(21, 9))]).inicio is None
+
+
+def test_cuando_las_tarjetas_mueven_la_etapa():
+    # Publicada nunca vuelve atrás sola; lo que dicen las tarjetas le gana a lo puesto a mano...
+    assert not ep.se_moveria("publicada", "en_curso")
+    assert ep.se_moveria("en_fila", "publicada") and ep.se_moveria("para_ivan", "en_curso")
+    assert ep.se_moveria("frenada", "en_curso") and ep.se_moveria("en_pausa", "en_curso")
+    # ...salvo al ponerse al día al arrancar: una frenada o en pausa a mano solo se mueve si se publicó.
+    assert not ep.se_moveria("frenada", "en_curso", respetar_lo_manual=True)
+    assert not ep.se_moveria("en_pausa", "frenada", respetar_lo_manual=True)
+    assert ep.se_moveria("frenada", "publicada", respetar_lo_manual=True)
+    assert not ep.se_moveria("en_curso", None) and not ep.se_moveria("en_curso", "en_curso")
+
+
+def test_lo_que_espera_a_ivan():
+    """Cada tarjeta que espera a Ivan, aunque otras partes de la etapa sigan en curso; nada de lo descartado ni de lo
+    publicado; y una etapa puesta a mano en «esperando a Ivan», con su PR (la revisión del 22/12)."""
+    pr = "https://github.com/IvanCasaviejaTI/marketingTienda/pull/"
+
+    def etapa(id_, estado, tarjetas, prs=()):
+        return {"id": id_, "estado": estado, "nombre_corto": f"Etapa {id_}", "titulo": "x", "prs": list(prs),
+                "tarjetas": [{"id": i, "titulo": f"Tarjeta {i}", "estado": e, "pr": p} for i, e, p in tarjetas]}
+
+    proyectos = [{"id": 1, "titulo": "Clientes VIP: el pedido", "archivado": False, "etapas": [
+        etapa(6, "en_curso", [(14, "en_curso", None), (15, "para_ivan", pr + "1"), (16, "en_curso", None)]),
+        etapa(7, "frenada", [(20, "descartado", pr + "2")]),
+        etapa(8, "para_ivan", [], prs=[pr + "3"]),
+        etapa(9, "publicada", [(21, "para_ivan", pr + "4")]),
+    ]}, {"id": 2, "titulo": "Archivado", "archivado": True, "etapas": [etapa(10, "para_ivan", [(22, "para_ivan", None)])]}]
+    lista = ep.esperando_a_ivan(proyectos)
+    assert [(x["etapa_id"], x["tarjeta_id"], x["parte"], x["pr"]) for x in lista] == [
+        (6, 15, True, pr + "1"), (8, None, False, pr + "3")]
 
 
 # ---------------------------------------------------------------------------
@@ -142,6 +209,23 @@ def test_el_resumen_de_una_linea():
     assert ep.estado_del_proyecto(fin) == "terminado"
     assert ep.estado_del_proyecto(etapas) == "en_curso"
     assert ep.estado_del_proyecto(frenada) == "frenado"
+
+
+def test_el_resumen_dice_lo_atrasado_y_lo_que_espera_a_ivan_aunque_no_sea_lo_nombrado():
+    """La revisión del 22/12: el resumen nombraba solo la primera etapa en curso; otra atrasada o una parte que espera
+    a Ivan no se veían sin bajar."""
+    etapas = [_etapa("publicada", 100, nombre_corto="Etapa 1"),
+              _etapa("en_curso", 20, nombre_corto="Etapa 5", partes_para_ivan=0),
+              _etapa("en_curso", 30, nombre_corto="Etapa 6", partes_para_ivan=1, fin_estimado=date(2026, 12, 20),
+                     atraso={"tipo": "atrasada", "dias": 2}),
+              _etapa("para_ivan", 90, nombre_corto="En herramientas")]
+    assert ep.resumen_de("Clientes VIP: el pedido", etapas) == (
+        "Clientes VIP: 1 de 4 etapas publicadas, 60%, la etapa 5 en curso, sin fecha estimada; "
+        "atrasada la etapa 6 (2 días); espera a Ivan la etapa 6 y «En herramientas».")
+    # Una parte de la nombrada que espera a Ivan.
+    una = [_etapa("en_curso", 30, nombre_corto="Etapa 6", partes_para_ivan=1)]
+    assert ep.resumen_de("Clientes VIP", una) == (
+        "Clientes VIP: 0 de 1 etapas publicadas, 30%, la etapa 6 en curso (1 parte espera a Ivan), sin fecha estimada.")
 
 
 # ---------------------------------------------------------------------------
@@ -397,8 +481,11 @@ def test_la_pizarra_mueve_la_etapa_sola_y_queda_en_el_historial(monkeypatch):
         assert [(h["campo"], h["despues"]) for h in reversed(desde_la_pizarra) if h["campo"] == "estado"] == [
             ("estado", "en_curso"), ("estado", "para_ivan"), ("estado", "en_curso"), ("estado", "para_ivan"),
             ("estado", "publicada")]
-        assert {h["campo"] for h in desde_la_pizarra} >= {"estado", "inicio_real", "fin_real", "porcentaje"}
+        assert {h["campo"] for h in desde_la_pizarra} >= {"estado", "inicio_real", "fin_real"}
         assert all(h["tarjeta_id"] == sola for h in desde_la_pizarra)
+        # El inicio real dice de dónde salió: cuándo la tarjeta pasó a en curso.
+        assert f"La tarjeta #{sola} pasó a en curso" in next(h["motivo"] for h in desde_la_pizarra
+                                                            if h["campo"] == "inicio_real")
         # Publicada no vuelve atrás sola, aunque la tarjeta vuelva a moverse.
         assert (await g.agente.patch(f"/escuadron/pizarra/{sola}", json={"estado": "en_curso"})).status_code == 200
         assert (await etapa(sola_id))["etapa"]["estado"] == "publicada"
@@ -411,14 +498,16 @@ def test_la_pizarra_mueve_la_etapa_sola_y_queda_en_el_historial(monkeypatch):
                 assert e["estado"] == "en_curso" and e["porcentaje"] == round(100 * n / 3), (n, e)
             else:
                 assert e["estado"] == "publicada" and e["porcentaje"] == 100
-        # Una tarjeta descartada no mueve la etapa: queda anotado y lo decide una persona.
+        # Si se descartan todas sus tarjetas, la etapa queda frenada: alguien decide cómo sigue (no «en curso» para
+        # siempre).
         otra = await _tarjeta_en_la_pizarra(d, "Una que se descarta")
         r = await g.ivan.post(f"/escuadron/proyectos/{pid}/etapas", json={
             "clave": "descartada", "titulo": "Con una tarjeta descartada", "estado": "en_curso", "tarjetas": [otra]})
         did = r.json()["etapa"]["id"]
+        assert r.json()["etapa"]["estado"] == "en_curso"
         assert (await g.agente.patch(f"/escuadron/pizarra/{otra}", json={"estado": "descartado"})).status_code == 200
         e = await etapa(did)
-        assert e["etapa"]["estado"] == "en_curso"
+        assert e["etapa"]["estado"] == "frenada" and f"#{otra}" in e["etapa"]["esperando_a"]
         assert any(h["campo"] == "tarjetas" and "descartada" in h["motivo"] for h in e["historial"])
     correr(prueba)
 
@@ -506,4 +595,327 @@ def test_si_el_cronograma_falla_la_pizarra_sigue_igual(monkeypatch, caplog):
         async with d.Sesion() as s:
             filas = (await s.execute(select(ProyectoHistorial).where(ProyectoHistorial.etapa_id == eid))).scalars().all()
             assert any(h.campo == "estado" and h.despues == "para_ivan" and h.origen == "pizarra" for h in filas)
+    correr(prueba)
+
+
+# ---------------------------------------------------------------------------
+# Lo que encontró la revisión del 22/12/2026
+# ---------------------------------------------------------------------------
+
+async def _con_la_tarjeta(d, tarjeta_id, **campos):
+    """Le cambia columnas a una tarjeta sin pasar por la pizarra (sin el enganche): fechas de antes, o un cambio que
+    el enganche se perdió."""
+    async with d.Sesion() as s:
+        f = await s.get(PizarraEscuadron, tarjeta_id)
+        for k, v in campos.items():
+            setattr(f, k, v)
+        await s.commit()
+
+
+def _migracion_0128():
+    import importlib.util
+    from pathlib import Path
+
+    ruta = Path(__file__).resolve().parent.parent / "migrations" / "versions" / "0128_precarga_de_proyectos.py"
+    spec = importlib.util.spec_from_file_location("precarga_0128", ruta)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+def _mvd(dia, hora, minuto=0):
+    return datetime(2026, 12, dia, hora, minuto, tzinfo=timezone.utc) + timedelta(hours=3)
+
+
+@_con_base
+def test_la_precarga_entra_una_vez_y_los_estados_salen_de_la_pizarra():
+    """La 0128 carga los proyectos de hoy y el servidor, al arrancar, les pone el estado y el fin real de sus
+    tarjetas. Con los estados y las fechas de producción del 22/12 (la etapa 4 ya publicada, la 5 y la 6 en curso):
+    ningún paso inventado en el historial, los PR que son de cada una y se puede correr de nuevo sin nada nuevo."""
+    async def prueba(d):
+        g = await _gente(d)
+        m = _migracion_0128()
+        # Las tarjetas, con el título con que empiezan las de producción, su estado y su PR (22/12, 18:30).
+        estados = {8: ("hecho", _mvd(21, 12, 48)), 18: ("hecho", _mvd(21, 19, 45)), 11: ("hecho", _mvd(22, 2, 11)),
+                   12: ("hecho", _mvd(22, 9, 27)), 13: ("hecho", _mvd(22, 13, 18)), 19: ("en_curso", None),
+                   14: ("en_curso", None), 15: ("en_curso", None), 16: ("en_curso", None), 35: ("en_curso", None),
+                   17: ("anotado", None), 24: ("hecho", _mvd(21, 20, 35)), 23: ("hecho", _mvd(21, 19, 53)),
+                   34: ("hecho", _mvd(22, 13, 26)), 36: ("hecho", _mvd(22, 13, 52)), 37: ("en_curso", None),
+                   39: ("en_curso", None), 20: ("hecho", _mvd(22, 18, 28)), 40: ("hecho", _mvd(22, 15, 59)),
+                   38: ("en_curso", None)}
+        prs = {8: 227, 18: 239, 11: 242, 12: 243, 13: 250, 24: 241, 23: 240, 34: 249, 36: 251, 39: 252, 20: 253,
+               40: 255}
+        empiezan = {n: empieza for p in m.PROYECTOS for e in p["etapas"] for n, empieza in e.get("tarjetas", [])}
+        assert set(empiezan) == set(estados)
+        ids = {}
+        for n, (estado, hecha) in estados.items():
+            pr = PR + str(prs[n]) if n in prs else ""
+            ids[n] = await _tarjeta_en_la_pizarra(d, f"{empiezan[n]}: prueba", estado, hecha, pr)
+
+        async def precargar(mapa):
+            async with d.Sesion() as s:
+                r = await s.run_sync(lambda ss: m.precargar(ss.connection(), ids=mapa))
+                await s.commit()
+                return r
+
+        # Si la #13 no es la etapa 4 de Clientes VIP (otra base), no carga nada.
+        assert (await precargar({**ids, 13: ids[8]}))["cargado"] is False
+        r = await precargar(ids)
+        assert r == {"cargado": True, "proyectos": ["clientes-vip", "escuadron-soporte", "max-marketing-cloud"],
+                     "sin_enganchar": []}
+        async with d.Sesion() as s:
+            assert await ep.sincronizar(s) > 0
+            await s.commit()
+        datos = (await g.ivan.get("/escuadron/proyectos")).json()
+        vip, soporte, mc = (_proyecto(datos, c) for c in ("clientes-vip", "escuadron-soporte", "max-marketing-cloud"))
+
+        def como(p, clave):
+            e = _etapa_de(p, clave)
+            return e["estado"], e["inicio_real"], e["fin_real"]
+
+        assert como(vip, "etapa-1") == ("publicada", "2026-12-21", "2026-12-21")
+        assert como(vip, "etapa-4") == ("publicada", "2026-12-22", "2026-12-22")
+        assert como(vip, "etapa-5") == ("en_curso", "2026-12-22", None)
+        assert como(vip, "etapa-6") == ("en_curso", "2026-12-22", None)
+        assert como(vip, "promociones")[0] == "en_pausa"
+        assert (vip["publicadas"], vip["total"]) == (5, 8)
+        # «Probar toda la app» es la #37 (su PR, el #254, lo trae la etapa); el #252 es de «Un Escuadrón proactivo».
+        probar = _etapa_de(soporte, "probar-toda-la-app")
+        assert [t["id"] for t in probar["tarjetas"]] == [ids[37]] and probar["prs"] == [PR + "254"]
+        assert _etapa_de(soporte, "escuadron-proactivo")["prs"] == [PR + "252"]
+        assert como(soporte, "pizarra-nueva") == ("publicada", "2026-12-22", "2026-12-22")
+        assert como(soporte, "publicar-desde-el-mail") == ("publicada", "2026-12-22", "2026-12-22")
+        assert como(soporte, "ramiro-aprende-rrss") == ("publicada", "2026-12-22", "2026-12-22")
+        assert _etapa_de(soporte, "ramiro-aprende-rrss")["prs"] == [PR + "253"]
+        assert como(soporte, "cronograma") == ("en_curso", "2026-12-22", None)
+        # Sin tarjeta: los Excels publicados el 22/12 sin inicio inventado; el cruce, frenado.
+        assert como(mc, "excels") == ("publicada", None, "2026-12-22")
+        assert _etapa_de(mc, "cruce-por-cedula")["estado"] == "frenada"
+        # Ninguna fecha estimada inventada: la pantalla dice cuántas faltan.
+        assert all(e["fin_estimado"] is None for p in (vip, soporte, mc) for e in p["etapas"])
+        assert vip["sin_estimar"] == 3 and not any(e["desfasada"] for p in (vip, soporte, mc) for e in p["etapas"])
+        # El historial de la etapa 4: de «en fila» a «publicada» de una, desde la pizarra y con la tarjeta.
+        e4 = (await g.ivan.get(f"/escuadron/proyectos/etapas/{_etapa_de(vip, 'etapa-4')['id']}")).json()
+        estados_h = [(h["antes"], h["despues"], h["origen"]) for h in e4["historial"] if h["campo"] == "estado"]
+        assert estados_h == [("en_fila", "publicada", "pizarra")]
+        fin = next(h for h in e4["historial"] if h["campo"] == "fin_real")
+        assert fin["motivo"] == f"La tarjeta #{ids[13]} se publicó el 22/12 a las 13:18." and fin["tarjeta_id"] == ids[13]
+        inicio = next(h for h in e4["historial"] if h["campo"] == "inicio_real")
+        assert inicio["origen"] == "precarga" and "PR #250" in inicio["motivo"]
+        # Otra vez: nada nuevo (ni proyectos, ni etapas, ni historial).
+        antes = len(e4["historial"])
+        assert (await precargar(ids))["proyectos"] == []
+        async with d.Sesion() as s:
+            assert await ep.sincronizar(s) == 0
+            await s.commit()
+        e4 = (await g.ivan.get(f"/escuadron/proyectos/etapas/{_etapa_de(vip, 'etapa-4')['id']}")).json()
+        assert len(e4["historial"]) == antes
+    correr(prueba)
+
+
+@_con_base
+def test_la_carga_se_corre_de_nuevo_sin_error_ni_pasos_inventados():
+    """La revisión del 22/12: la carga ponía el estado del archivo aunque la tarjeta ya hubiera movido la etapa (en el
+    historial, «En fila → En curso» y en el mismo segundo «En curso → Publicada») y la 2.ª vuelta daba 422."""
+    async def prueba(d):
+        g = await _gente(d)
+        hecha = datetime(2026, 12, 22, 16, 18, tzinfo=timezone.utc)   # 13:18 en Montevideo
+        t = await _tarjeta_en_la_pizarra(d, "Etapa cuatro, ya publicada", "hecho", hecha, PR + "950")
+        clave = f"recarga-{d.sufijo}"
+        carga = {"proyectos": [{"clave": clave, "titulo": "Recarga: de prueba", "etapas": [
+            {"clave": "etapa-4", "titulo": "La cuarta", "estado": "en_curso", "inicio_real": "2026-12-22",
+             "tarjetas": [t]},
+            {"clave": "sin-tarjeta", "titulo": "Sin tarjeta", "estado": "en_curso", "inicio_real": "2026-12-21"}]}]}
+        for vuelta in (1, 2):
+            r = await g.agente.post("/escuadron/proyectos/cargar", json=carga)
+            assert r.status_code == 200, (vuelta, r.text)
+            assert {(x["etapa"], x["campo"]) for x in r.json()["sin_tocar"]} == {("etapa-4", "estado")}
+            if vuelta == 2:
+                assert [c for c in r.json()["cambios"]] == []
+        p = _proyecto((await g.ivan.get("/escuadron/proyectos")).json(), clave)
+        e4 = _etapa_de(p, "etapa-4")
+        assert (e4["estado"], e4["fin_real"]) == ("publicada", "2026-12-22")
+        h = (await g.ivan.get(f"/escuadron/proyectos/etapas/{e4['id']}")).json()["historial"]
+        assert [(x["antes"], x["despues"]) for x in h if x["campo"] == "estado"] == [("en_fila", "publicada")]
+        # Una persona la corre a mano y la carga vuelve con lo viejo: no la pisa sin motivo, y lo dice.
+        sin = _etapa_de(p, "sin-tarjeta")
+        r = await g.ivan.patch(f"/escuadron/proyectos/etapas/{sin['id']}",
+                               json={"inicio_real": "2026-12-20", "motivo": "Arrancó antes"})
+        assert r.status_code == 200, r.text
+        r = await g.agente.post("/escuadron/proyectos/cargar", json=carga)
+        assert r.status_code == 200, r.text
+        assert ("sin-tarjeta", "inicio_real") in {(x["etapa"], x["campo"]) for x in r.json()["sin_tocar"]}
+        assert _etapa_de(_proyecto((await g.ivan.get("/escuadron/proyectos")).json(), clave),
+                         "sin-tarjeta")["inicio_real"] == "2026-12-20"
+    correr(prueba)
+
+
+@_con_base
+def test_cuando_ivan_dice_que_no_y_cuando_una_parte_espera_a_ivan(monkeypatch):
+    """La revisión del 22/12: si Ivan dice NO, la etapa lo seguía esperando (al 90 % y con «Ver el PR» de lo que
+    rechazó); y una parte que espera a Ivan no aparecía si otra de la misma etapa seguía en curso."""
+    async def prueba(d):
+        g = await _gente(d)
+        monkeypatch.setattr(escuadron_pizarra.settings, "QUIEN_PUBLICA_ID", g.ivan_u.id)
+        sola = await _tarjeta_en_la_pizarra(d, "Una sola, espera a Ivan", "para_ivan", pr=PR + "960")
+        partes = [await _tarjeta_en_la_pizarra(d, f"Parte {n}", "en_curso") for n in (1, 2, 3)]
+        r = await g.agente.post("/escuadron/proyectos/cargar", json={"proyectos": [{
+            "clave": f"decide-{d.sufijo}", "titulo": "Decide: de prueba", "etapas": [
+                {"clave": "sola", "titulo": "Sola", "nombre_corto": "Sola", "tarjetas": [sola]},
+                {"clave": "en-tres", "titulo": "En tres", "nombre_corto": "En tres", "tarjetas": partes}]}]})
+        assert r.status_code == 200, r.text
+
+        async def ver():
+            datos = (await g.ivan.get("/escuadron/proyectos")).json()
+            return datos, _proyecto(datos, f"decide-{d.sufijo}")
+
+        datos, p = await ver()
+        assert datos["es_quien_publica"] is True
+        assert _etapa_de(p, "sola")["estado"] == "para_ivan"
+        # Una parte de tres pasa a esperar a Ivan: la etapa sigue en curso, pero se ve.
+        assert (await g.agente.patch(f"/escuadron/pizarra/{partes[1]}", json={"estado": "para_ivan",
+                                                                           "pr": PR + "961"})).status_code == 200
+        datos, p = await ver()
+        tres = _etapa_de(p, "en-tres")
+        assert (tres["estado"], tres["porcentaje"], tres["partes_para_ivan"]) == ("en_curso", 30, 1)
+        espera = {(x["etapa_id"], x["tarjeta_id"], x["parte"]) for x in datos["esperando_a_ivan"]}
+        assert (tres["id"], partes[1], True) in espera and (_etapa_de(p, "sola")["id"], sola, False) in espera
+        assert "(1 parte espera a Ivan)" in p["resumen"] or "espera a Ivan" in p["resumen"]
+        # Ivan dice NO a la sola: deja de esperarlo, queda frenada y lo dice.
+        r = await g.ivan.post(f"/escuadron/pizarra/{sola}/decision", json={"decision": "no"})
+        assert r.status_code == 200, r.text
+        r = await g.agente.patch(f"/escuadron/pizarra/{sola}", json={
+            "decision_resultado": "hecha", "estado": "descartado", "decision_nota": "Ivan dijo que no.",
+            "decision_at": r.json()["decision_at"]})
+        assert r.status_code == 200, r.text
+        datos, p = await ver()
+        e = _etapa_de(p, "sola")
+        assert e["estado"] == "frenada" and f"#{sola}" in e["esperando_a"] and e["porcentaje"] < 90
+        assert all(x["etapa_id"] != e["id"] for x in datos["esperando_a_ivan"])
+        # En la de tres: se descarta la que esperaba y las otras dos se publican: publicada (no «en curso» al 99 %).
+        assert (await g.agente.patch(f"/escuadron/pizarra/{partes[1]}", json={"estado": "descartado"})).status_code == 200
+        for t in (partes[0], partes[2]):
+            assert (await g.agente.patch(f"/escuadron/pizarra/{t}", json={"estado": "hecho"})).status_code == 200
+        _, p = await ver()
+        assert _etapa_de(p, "en-tres")["estado"] == "publicada"
+        # Otro superadmin que no es Ivan no ve «Te toca a vos».
+        otro = await _persona(d, "Otro Superadmin", permisos=("escuadron.oficina", "calendario.view"))
+        async with d.Sesion() as s:
+            (await s.get(User, otro.id)).is_superuser = True
+            await s.commit()
+        assert (await Cliente(d.http, otro).get("/escuadron/proyectos")).json()["es_quien_publica"] is False
+    correr(prueba)
+
+
+@_con_base
+def test_el_inicio_real_sale_de_la_tarjeta_aunque_se_enganche_andando():
+    """La revisión del 22/12: el inicio real solo se ponía si la tarjeta pasaba a en curso después de engancharla. Una
+    creada ya en curso, o enganchada andando, toma cuándo pasó a en curso; una que saltó a esperar a Ivan, cuándo se
+    aprobó."""
+    async def prueba(d):
+        g = await _gente(d)
+        async with d.Sesion() as s:
+            creada = await escuadron_pizarra.anotar(s, "pedido", "Creada ya en curso", "", None, "en_curso")
+            await s.commit()
+            creada_id = creada.id
+        assert creada.en_curso_at is not None
+        andando = await _tarjeta_en_la_pizarra(d, "Pasó a en curso antes de engancharla")
+        assert (await g.agente.patch(f"/escuadron/pizarra/{andando}", json={"estado": "en_curso"})).status_code == 200
+        await _con_la_tarjeta(d, andando, en_curso_at=_mvd(20, 15, 0))
+        salto = await _tarjeta_en_la_pizarra(d, "Saltó de aprobada a esperar a Ivan", "para_ivan", pr=PR + "970")
+        await _con_la_tarjeta(d, salto, aprobado_at=_mvd(19, 22, 16))
+        r = await g.agente.post("/escuadron/proyectos/cargar", json={"proyectos": [{
+            "clave": f"inicio-{d.sufijo}", "titulo": "Inicio: de prueba", "etapas": [
+                {"clave": "creada", "titulo": "Creada", "tarjetas": [creada_id]},
+                {"clave": "andando", "titulo": "Andando", "tarjetas": [andando]},
+                {"clave": "salto", "titulo": "Salto", "tarjetas": [salto]}]}]})
+        assert r.status_code == 200, r.text
+        p = _proyecto((await g.ivan.get("/escuadron/proyectos")).json(), f"inicio-{d.sufijo}")
+        hoy = ep.dia_de(datetime.now(timezone.utc)).isoformat()
+        assert _etapa_de(p, "creada")["inicio_real"] == hoy
+        assert (_etapa_de(p, "andando")["estado"], _etapa_de(p, "andando")["inicio_real"]) == ("en_curso", "2026-12-20")
+        assert (_etapa_de(p, "salto")["estado"], _etapa_de(p, "salto")["inicio_real"]) == ("para_ivan", "2026-12-19")
+        h = (await g.ivan.get(f"/escuadron/proyectos/etapas/{_etapa_de(p, 'salto')['id']}")).json()["historial"]
+        assert next(x["motivo"] for x in h if x["campo"] == "inicio_real") == (
+            f"La tarjeta #{salto} se aprobó el 19/12 a las 22:16.")
+    correr(prueba)
+
+
+@_con_base
+def test_lo_que_arrastraba_la_etapa_y_lo_que_faltaba_en_el_historial():
+    """La revisión del 22/12: «esperando_a» no se borraba al salir de frenada, el porcentaje quedaba en 90 al volver
+    de esperar a Ivan, y los cambios de PR, nombre corto, detalle u orden no quedaban en el historial. Y una
+    publicación anterior al inicio cargado a mano deshacía el cambio sin avisar."""
+    async def prueba(d):
+        g = await _gente(d)
+        t = await _tarjeta_en_la_pizarra(d, "La de la etapa", "en_curso")
+        r = await g.ivan.post("/escuadron/proyectos", json={"clave": f"arrastre-{d.sufijo}", "titulo": "Arrastre"})
+        pid = r.json()["id"]
+        r = await g.ivan.post(f"/escuadron/proyectos/{pid}/etapas", json={"clave": "una", "titulo": "Una"})
+        eid = r.json()["etapa"]["id"]
+        ruta = f"/escuadron/proyectos/etapas/{eid}"
+        # Frenada y vuelve a andar: lo que esperaba se borra (y queda en el historial).
+        assert (await g.ivan.patch(ruta, json={"estado": "frenada", "esperando_a": "otra área"})).status_code == 200
+        r = await g.ivan.patch(ruta, json={"estado": "en_curso", "porcentaje": 40})
+        assert r.status_code == 200 and r.json()["etapa"]["esperando_a"] is None
+        assert any(h["campo"] == "esperando_a" and h["despues"] is None and h["motivo"] == "Ya no está frenada."
+                   for h in r.json()["historial"])
+        # Lo descriptivo, al historial.
+        r = await g.ivan.patch(ruta, json={"pr": PR + "980", "nombre_corto": "Etapa X", "detalle": "Algo más",
+                                           "orden": 5})
+        assert r.status_code == 200, r.text
+        assert {h["campo"] for h in r.json()["historial"]} >= {"pr", "nombre_corto", "detalle", "orden"}
+        # Espera a Ivan (90 %) y vuelve a en curso: vuelve al 40 que tenía.
+        assert (await g.ivan.put(f"{ruta}/tarjetas", json={"tarjetas": [t]})).status_code == 200
+        assert (await g.agente.patch(f"/escuadron/pizarra/{t}", json={"estado": "para_ivan"})).json()["estado"] == "para_ivan"
+        assert (await g.ivan.get(ruta)).json()["etapa"]["porcentaje"] == 90
+        assert (await g.agente.patch(f"/escuadron/pizarra/{t}", json={"estado": "en_curso"})).status_code == 200
+        assert (await g.ivan.get(ruta)).json()["etapa"]["porcentaje"] == 40
+        # Un inicio real cargado a mano después del día en que se publica: la pizarra no se traba, la etapa se publica
+        # y el inicio pasa a ese día, con el porqué.
+        r = await g.ivan.patch(ruta, json={"inicio_real": "2027-01-15", "motivo": "Mal cargado a propósito"})
+        assert r.status_code == 200, r.text
+        assert (await g.agente.patch(f"/escuadron/pizarra/{t}", json={"estado": "hecho"})).status_code == 200
+        e = (await g.ivan.get(ruta)).json()
+        hoy = ep.dia_de(datetime.now(timezone.utc)).isoformat()
+        assert (e["etapa"]["estado"], e["etapa"]["inicio_real"], e["etapa"]["fin_real"]) == ("publicada", hoy, hoy)
+        assert any(h["campo"] == "inicio_real" and "antes del inicio que estaba cargado" in h["motivo"]
+                   for h in e["historial"])
+    correr(prueba)
+
+
+@_con_base
+def test_al_arrancar_se_pone_al_dia_y_respeta_lo_frenado_a_mano():
+    """Si el enganche se perdió un cambio, la etapa se ve desfasada y al arrancar el servidor se pone al día; una
+    frenada a mano no se mueve salvo que las tarjetas digan publicada."""
+    async def prueba(d):
+        g = await _gente(d)
+        a = await _tarjeta_en_la_pizarra(d, "Se perdió el cambio", "en_curso")
+        b = await _tarjeta_en_la_pizarra(d, "Frenada a mano", "en_curso")
+        r = await g.agente.post("/escuadron/proyectos/cargar", json={"proyectos": [{
+            "clave": f"aldia-{d.sufijo}", "titulo": "Al día: de prueba", "etapas": [
+                {"clave": "perdida", "titulo": "Perdida", "tarjetas": [a]},
+                {"clave": "frenada", "titulo": "Frenada", "tarjetas": [b]}]}]})
+        assert r.status_code == 200, r.text
+        p = _proyecto((await g.ivan.get("/escuadron/proyectos")).json(), f"aldia-{d.sufijo}")
+        fid = _etapa_de(p, "frenada")["id"]
+        r = await g.ivan.patch(f"/escuadron/proyectos/etapas/{fid}",
+                               json={"estado": "frenada", "esperando_a": "la otra área"})
+        assert r.status_code == 200, r.text
+        await _con_la_tarjeta(d, a, estado="hecho", decision_hecha_at=_mvd(22, 13, 18))
+        p = _proyecto((await g.ivan.get("/escuadron/proyectos")).json(), f"aldia-{d.sufijo}")
+        assert _etapa_de(p, "perdida")["desfasada"] == "publicada" and p["desfasadas"] == 1
+        assert _etapa_de(p, "frenada")["desfasada"] is None
+        async with d.Sesion() as s:
+            await ep.sincronizar(s)
+            await s.commit()
+        p = _proyecto((await g.ivan.get("/escuadron/proyectos")).json(), f"aldia-{d.sufijo}")
+        assert (_etapa_de(p, "perdida")["estado"], _etapa_de(p, "perdida")["fin_real"]) == ("publicada", "2026-12-22")
+        assert _etapa_de(p, "frenada")["estado"] == "frenada"
+        await _con_la_tarjeta(d, b, estado="hecho", decision_hecha_at=_mvd(22, 14, 0))
+        async with d.Sesion() as s:
+            await ep.sincronizar(s)
+            await s.commit()
+        p = _proyecto((await g.ivan.get("/escuadron/proyectos")).json(), f"aldia-{d.sufijo}")
+        assert _etapa_de(p, "frenada")["estado"] == "publicada" and _etapa_de(p, "frenada")["esperando_a"] is None
     correr(prueba)

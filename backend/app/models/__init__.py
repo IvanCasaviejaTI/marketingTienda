@@ -56,6 +56,7 @@ from app.models.agente_senal import AgenteSenal
 from app.models.escuadron_estado import EscuadronEstado
 from app.models.escuadron_archivo import EscuadronArchivo
 from app.models.pizarra_escuadron import PizarraEscuadron
+from app.models.proyecto_escuadron import Proyecto, ProyectoEtapa, ProyectoEtapaTarjeta, ProyectoHistorial
 from app.models.perfil_comercial import PerfilComercial
 from app.models.packaging import PackagingSolicitud
 
@@ -82,5 +83,6 @@ __all__ = [
     "AgendaExterna",
     "VipCarga", "VipCliente", "VipClienteMes", "VipInforme", "VipMesDimension", "AgenteMemoria", "AgenteSenal", "EscuadronEstado", "EscuadronArchivo", "PizarraEscuadron", "PerfilComercial", "VipDetalle", "VipClienteValentina", "VipGestionGuardada", "VipDia", "VipDiaCategoria",
     "PackagingSolicitud",
+    "Proyecto", "ProyectoEtapa", "ProyectoEtapaTarjeta", "ProyectoHistorial",
     "FichaCadena", "PreferenciaDeAviso",
 ]
