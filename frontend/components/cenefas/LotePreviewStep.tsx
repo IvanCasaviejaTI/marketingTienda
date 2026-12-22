@@ -789,7 +789,7 @@ export default function LotePreviewStep({ loteId, onBack }: LotePreviewStepProps
             className="btn-primary flex items-center gap-2 disabled:opacity-50"
           >
             {confirmando ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
-            {t("cenefas.lote.generarTodas", { n: enPreview })}
+            {t("cenefas.lote.generarTodas", { count: enPreview })}
           </button>
         )}
         {listas > 0 && (

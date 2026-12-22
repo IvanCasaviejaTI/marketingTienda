@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslation } from "react-i18next";
 import { preciosApi, type AiTaskUsage, type ConversacionDePrecios, type ProductoVivo } from "@/lib/api";
 import RetratoPixel from "@/components/escuadron/RetratoPixel";
 import { LUGAR_DEL_AYUDANTE } from "@/lib/chat/conversacion";
@@ -73,7 +74,10 @@ export default function ValentinaEnPrecios({
   conversacionId, cadenas, evento, onConversacion, onItemsNuevos,
 }: ValentinaEnPreciosProps) {
   const router = useRouter();
+  const { t } = useTranslation();
   const [open, setOpen] = useState(false);
+  // Valentina dijo algo y todavía no se abrió el chat: punto rojo en su cara.
+  const [sinLeer, setSinLeer] = useState(false);
   const [mensaje, setMensaje] = useState("");
   const [messages, setMessages] = useState<Msg[]>([]);
   const [loading, setLoading] = useState(false);
@@ -103,8 +107,11 @@ export default function ValentinaEnPrecios({
   }, [context, hayItems]);
 
   // Lo que manda la pantalla: una búsqueda nueva (conversación nueva), lo que
-  // Valentina dice al terminar (se abre sola para que se vea) o una
-  // conversación guardada a la que se volvió.
+  // Valentina dice al terminar o una conversación guardada a la que se volvió.
+  // Lo que dice al terminar ya NO abre el chat (H-169, 17/12/2026): tapaba
+  // «Ver», la estrellita y «Ver gráfico», y lo que dice (qué cadenas no
+  // respondieron) ya está en el cartel amarillo de arriba. Queda el punto rojo
+  // en su cara. Volver a una conversación sí abre: ahí la persona la pidió.
   // Se aplica al dibujar, una vez por evento (el patrón de React para
   // ajustar el estado cuando cambia una prop, sin un efecto).
   const [eventoVisto, setEventoVisto] = useState<number | null>(null);
@@ -115,10 +122,11 @@ export default function ValentinaEnPrecios({
       setMessages([]);
     } else if (evento.tipo === "valentina") {
       setMessages((prev) => [...prev, { role: "bot", text: evento.texto }]);
-      setOpen(true);
+      if (!open) setSinLeer(true);
     } else {
       setMessages((evento.conversacion.mensajes ?? []).map(comoMensajeDelChat));
       setOpen(true);
+      setSinLeer(false);
     }
   }
 
@@ -353,9 +361,10 @@ export default function ValentinaEnPrecios({
 
       {/* Burbuja colapsada */}
       <button
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => { setOpen((v) => !v); setSinLeer(false); }}
+        aria-label={sinLeer ? t("precios.valentinaMensajeNuevo") : "Valentina"}
         className="w-16 h-16 rounded-full bg-white dark:bg-slate-800 shadow-lg border border-slate-100 dark:border-slate-700 flex items-center justify-center transition-all hover:scale-105 active:scale-95 relative"
-        title="Valentina"
+        title={sinLeer ? t("precios.valentinaMensajeNuevo") : "Valentina"}
       >
         {open ? (
           <X size={18} className="text-slate-500" />
@@ -363,6 +372,12 @@ export default function ValentinaEnPrecios({
           <>
             <RetratoPixel clave="valentina" tamano={44} />
             <span className="absolute bottom-1 right-1 w-3 h-3 bg-emerald-500 rounded-full border-2 border-white dark:border-slate-800" />
+            {sinLeer && (
+              <span
+                aria-hidden="true"
+                className="absolute top-0.5 right-0.5 w-3.5 h-3.5 bg-rose-500 rounded-full border-2 border-white dark:border-slate-800"
+              />
+            )}
           </>
         )}
       </button>

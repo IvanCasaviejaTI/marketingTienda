@@ -395,8 +395,15 @@
     "excelHint": ".xlsx / .xlsm",
     "pptxLabel": "Plantilla PPTX base",
     "pptxHint": ".pptx",
-    "vigencia": "Vigencia *",
-    "vigenciaPlaceholder": "ej: 28/5/2026 al 3/6/2026",
+    "vigencia": "Vigencia (opcional)",
+    "vigenciaPlaceholder": "Ej.: Válido del 18/12 al 24/12",
+    "vigenciaAyuda": "Si la escribís, va en todas las cenefas aunque el Excel traiga otra. Dejala vacía para usar la del Excel o la del diseño.",
+    "combo": {
+      "sinOpciones": "Todavía no guardaste ninguna. Lo que escribas se usa igual; «Guardar para la próxima» es solo para tenerla a mano.",
+      "guardar": "Guardar para la próxima",
+      "guardada": "Guardada para la próxima",
+      "verGuardadas": "Ver las guardadas"
+    },
     "aclaracion": "Aclaración",
     "alcohol": "Leyenda alcohol",
     "generate": "Generar y descargar PPTX",
@@ -534,7 +541,10 @@
       "otraPlantilla": "Otra plantilla",
       "maxPlantillas": "Máximo {{n}} plantillas por Excel",
       "faltaEmparejar": "Cargá al menos un Excel y elegile sus plantillas.",
-      "seVanAGenerar": "Se van a generar {{n}} cenefas a partir de {{excels}} Excel.",
+      "seVanAGenerar_one": "Se va a generar 1 archivo de cenefas (1 plantilla) a partir de {{excels}}.",
+      "seVanAGenerar_other": "Se van a generar {{count}} archivos de cenefas (uno por plantilla) a partir de {{excels}}.",
+      "cantidadExcels_one": "1 Excel",
+      "cantidadExcels_other": "{{count}} Excel",
       "preparando": "Preparando las cenefas...",
       "procesando": "Procesando...",
       "volver": "Volver a la carga",
@@ -543,7 +553,8 @@
       "productos": "{{n}} productos",
       "anterior": "Anterior",
       "siguiente": "Siguiente",
-      "generarTodas": "Generar las {{n}}",
+      "generarTodas_one": "Generar la cenefa",
+      "generarTodas_other": "Generar las {{count}}",
       "descargarZip": "Descargar ZIP ({{n}})",
       "generando": "Generando {{n}} cenefas...",
       "conError": "{{n}} cenefas fallaron",
@@ -580,6 +591,10 @@
     },
     "conocimiento": {
       "link": "Lo que aprendió"
+    },
+    "historial": {
+      "problemas": "Problemas",
+      "descargar": "Descargar"
     }
   },
   "admin": {
@@ -1525,6 +1540,8 @@
     "viewChart": "Ver gráfico",
     "downloadExcel": "Descargar Excel",
     "cheapest": "Más barato",
+    "cheapestMismoTamano": "Más barato en {{tamano}}",
+    "valentinaMensajeNuevo": "Valentina tiene un mensaje nuevo",
     "at": "en",
     "noResultsFor": "Sin resultados para",
     "noResultsHint": "Probá con menos palabras, ej: \"arroz saman\" en vez de \"arroz saman parboiled 5kg\"",
