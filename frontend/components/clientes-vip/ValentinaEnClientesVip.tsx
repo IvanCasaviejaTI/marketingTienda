@@ -11,7 +11,11 @@ import { LUGAR_DEL_AYUDANTE, historialDelAyudante } from "@/lib/chat/conversacio
 // Escuadrón, con su cara de la oficina: contesta sobre su informe del mes y los
 // datos, y puede dejar a la vista en la lista lo que le piden («mostrame los de
 // Carrasco en riesgo»). Confidencial: solo con acceso a Clientes VIP. Ver
-// backend/app/services/valentina_vip.py. ───────────────────────────────────────
+// backend/app/services/valentina_vip.py. Desde la etapa 3 (21/12/2026), el
+// filtro que deja trae también las dimensiones del filtro general (sucursal
+// principal, canal, estado, quintil de gasto y tipo) y la página lo pone en la
+// URL y en todo el tablero; de un grupo («¿cómo vienen los de Ecommerce del
+// quintil más alto?») contesta con totales y porcentajes, nunca un cliente. ────
 
 type Msg = { role: "bot" | "user"; text: string; usage?: AiTaskUsage };
 

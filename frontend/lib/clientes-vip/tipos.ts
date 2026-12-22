@@ -66,6 +66,16 @@ export type ClienteVip = {
   ultimo_mes: string | null; sucursal: string | null; categoria: string | null; parte_ecommerce: number
   /** Con la lista de un mes: lo que compró ese mes. */
   mes?: DelMes
+  /** Etapa 3 (Carolina): cómo estaba en el mes (o en el último), como lo calculó el trabajo de la etapa 2. */
+  perfil?: PerfilDelCliente | null
+}
+
+/** El perfil de un cliente en un mes (etapa 3): quintil de gasto (5: el 20% que más gasta; null: no compró en 12
+ *  meses), canal principal (null: no se sabe o no compró), la parte online de sus compras de 12 meses, el tipo, la
+ *  sucursal principal y el estado de ese mes. La lista y la ficha lo leen tal cual (no se recalcula). */
+export type PerfilDelCliente = {
+  mes: string; sucursal: string | null; canal: 'Salón' | 'Ecommerce' | null; online_pct: number | null
+  estado: string; quintil: number | null; tipo: string; venta_12m: number
 }
 
 /** Lo de un cliente en un mes (la lista con `mes`). */

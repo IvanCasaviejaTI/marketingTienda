@@ -10,6 +10,7 @@
 // prueba con npm run test:clientes-vip (gestion.test.ts).
 // ---------------------------------------------------------------------------
 import { mesLargo, numero, plata } from './tipos'
+import type { InfoDelFiltro } from './filtro'
 
 /** Lo que vino de cada uno de los tres efectos (LMDI), en pesos. */
 export type Efectos = { clientes: number; compras_por_cliente: number; gasto_por_compra: number }
@@ -99,6 +100,17 @@ export type Eventos = {
   regla: string; regla_categoria: string; falta: string | null
 }
 
+/** Las predicciones de un grupo del filtro general (etapa 3): de Valentina y de las compras de cada cliente. Todo
+ *  es una estimación. La venta esperada es la del mes que viene: solo con el último mes cargado. */
+export type PrediccionesDelGrupo = {
+  analisis: string | null; de: number; con_analisis: number; probabilidad_promedio: number | null
+  alto_riesgo: number; umbral_alto: number
+  venta_esperada: { mes: string; total: number; clientes: number } | null
+  venta_esperada_motivo: string | null
+  proximas: { categoria: string; clientes: number; potencial_mensual: number; probabilidad: number | null }[]
+  es_estimacion: boolean
+}
+
 // Lo que sumó la revisión del 21/12/2026 va opcional (con «?»): si la pantalla nueva llega antes que el
 // servidor nuevo, se ve lo de antes en vez de romperse.
 export type Gestion = {
@@ -159,7 +171,23 @@ export type Gestion = {
     segmentos: { segmento: string; regla: string }[]; riesgo: string
     riesgo_alto: number; menos_dias_por_mes: number; meses_frecuencia: number; salto_puntos: number
     peso_minimo?: number
+    /** Cómo se lee el filtro general y qué es cada corte (etapa 3). */
+    filtro?: Record<string, string>
   }
+  /** Con el filtro general (etapa 3): sobre cuántos clientes se calcula. */
+  filtro?: InfoDelFiltro
+  /** Con el filtro: lo que no se puede filtrar (va como sin filtro), con su motivo. La pantalla pone el aviso en su
+   *  lugar y no lo muestra. */
+  no_se_puede?: Record<string, string>
+  /** Con el filtro: cómo sale el canal y la marca propia del grupo (sin margen). */
+  notas?: { canales?: string; marca_propia?: string }
+  /** Con el filtro: las predicciones del grupo. */
+  predicciones?: PrediccionesDelGrupo
+}
+
+/** El motivo por el que un bloque del informe no se filtra (null si se filtra o no hay filtro). Pura. */
+export function noSeFiltra(g: Pick<Gestion, 'no_se_puede'>, bloque: string): string | null {
+  return g.no_se_puede?.[bloque] ?? null
 }
 
 // ---------------------------------------------------------------------------
@@ -305,8 +333,9 @@ export function queLoExplica(g: Gestion): string {
   if (Math.abs(mayor.puntos) >= 0.05) frase += '.'
   // Lo que no vino en el archivo no es lo que más restó (el servidor ya lo saca; esto cuida a uno viejo).
   const noVino = new Set([...(g.ausentes?.sucursal ?? []), ...(g.ausentes?.categoria ?? [])].map((a) => a.valor))
-  const sucursal = g.sucursales.find((s) => (s.diferencia ?? 0) < 0 && !noVino.has(s.valor))
-  const categoria = g.categorias.find((c) => (c.diferencia ?? 0) < 0 && !noVino.has(c.valor))
+  // Con el filtro, las sucursales (y a veces las categorías) son de todos los VIP: no se nombran como del grupo.
+  const sucursal = noSeFiltra(g, 'sucursales') ? undefined : g.sucursales.find((s) => (s.diferencia ?? 0) < 0 && !noVino.has(s.valor))
+  const categoria = noSeFiltra(g, 'categorias') ? undefined : g.categorias.find((c) => (c.diferencia ?? 0) < 0 && !noVino.has(c.valor))
   const donde = [sucursal && `la sucursal ${sucursal.valor}`, categoria && `la categoría ${categoria.valor}`].filter(Boolean)
   if (donde.length && (d.total ?? 0) < 0) frase += ` Lo que más restó: ${donde.join(' y ')}.`
   return frase
@@ -348,7 +377,8 @@ export function fraseComoNosFue(g: Gestion): string {
     ? `, por día (${mesSinAnio(g.mes)} tuvo ${g.dias.mes} días y ${mesLargo(g.anterior)}, ${g.dias.anterior})` : ''
   const total = g.resumen.venta.diferencia ?? 0
   const frase = `${base}${dia}. ${comoNosFue(g)}`
-  if (!total) return frase
+  // Con el filtro, la venta por sucursal es de todos los VIP (viene en totales, sin cliente): no explica la del grupo.
+  if (!total || noSeFiltra(g, 'sucursales')) return frase
   const baja = total < 0
   // Las que más se movieron para el lado de la variación (no las primeras de la lista: vienen de la que más restó).
   const movieron = lasQueMasMovieron(g.sucursales, 5)
@@ -394,9 +424,11 @@ export function fraseQueHacemos(g: Gestion): string {
 // La pantalla: qué informe se muestra mientras llegan /gestion y /tablero (revisión final del 21/12/2026)
 // ---------------------------------------------------------------------------
 
-/** El pedido del informe: el mes elegido (null: el último) y la vuelta (sube con cada carga y con «Reintentar»). */
-export function claveDelInforme(mes: string | null, version: number): string {
-  return `${mes ?? ''}|${version}`
+/** El pedido del informe: el mes elegido (null: el último), la vuelta (sube con cada carga y con «Reintentar») y el
+ *  filtro general (su clave canónica, vacía sin filtro: etapa 3). Así, mientras llega el de otro filtro, el de antes
+ *  queda más tenue. */
+export function claveDelInforme(mes: string | null, version: number, filtro = ''): string {
+  return `${mes ?? ''}|${version}|${filtro}`
 }
 
 /** Qué informe va en la pantalla, con el pedido de ahora (`clave`), la última respuesta buena (`ok`), el último error

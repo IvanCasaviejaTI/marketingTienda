@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import {
   ausentesEnPalabras, bandaPlegada, barrasDivergentes, cierreDelAnio, claveDelInforme, comoNosFue, conEsperada, dondeCambio, ejeRedondo,
   errorPromedio, fechaCorta, fechasDelEvento, firmaDeAvisos, fraseComoNosFue, fraseDeEventos, fraseQueLoExplica, informeAMostrar,
-  lasQueMasMovieron, lecturaDelRiesgo, margenPct, medicionEnPalabras, parteDeLaVariacion, periodoDePrueba, plataConSigno, porcentaje,
+  lasQueMasMovieron, lecturaDelRiesgo, margenPct, medicionEnPalabras, noSeFiltra, parteDeLaVariacion, periodoDePrueba, plataConSigno, porcentaje,
   puntos, queHacemos, queLoExplica, resumenDelGrupo, seccionDelInforme, serieAnual, titular, variacionDelMes,
   type Aporte, type Eventos, type Gestion,
 } from './gestion'
@@ -210,6 +210,38 @@ prueba('el informe de un mes no queda bajo el título de otro, ni un 404 deja la
   assert.deepEqual(informeAMostrar(ultimo, null, nada, null), { g: null, alDia: false, error: null })
   assert.deepEqual(informeAMostrar(ultimo, null, nada, '2026-11'), { g: null, alDia: false, error: 'No se pudo armar el informe del mes.' })
   assert.deepEqual(informeAMostrar(ultimo, null, nada, undefined), { g: null, alDia: false, error: null })
+})
+
+prueba('con el filtro general, el informe de otro filtro queda tenue y el error es del filtro de ahora (etapa 3)', () => {
+  const nov = gestion()
+  const todos = claveDelInforme(null, 0)
+  assert.equal(todos, claveDelInforme(null, 0, ''))
+  const ecommerce = claveDelInforme(null, 0, 'canal=ecommerce;quintil=5')
+  assert.notEqual(ecommerce, todos)
+  const ok = { clave: todos, g: nov }
+  // Mientras llega el del grupo, el de todos queda a la vista pero no al día (más tenue).
+  assert.deepEqual(informeAMostrar(ecommerce, ok, null, '2026-11'), { g: nov, alDia: false, error: null })
+  // Sin perfil del mes (409), solo el motivo: no el informe de todos bajo el filtro.
+  const sinPerfil = { clave: ecommerce, texto: 'El filtro de noviembre 2026 se está armando (unos minutos).', sinDatos: false }
+  assert.deepEqual(informeAMostrar(ecommerce, ok, sinPerfil, '2026-11'),
+    { g: null, alDia: false, error: 'El filtro de noviembre 2026 se está armando (unos minutos).' })
+  // Sacar el filtro vuelve al de todos, al día.
+  assert.deepEqual(informeAMostrar(todos, ok, sinPerfil, '2026-11'), { g: nov, alDia: true, error: null })
+})
+
+prueba('con el filtro, las frases no nombran sucursales ni categorías que no se filtran (etapa 3)', () => {
+  const sinFiltro = gestion()
+  assert.equal(noSeFiltra(sinFiltro, 'sucursales'), null)
+  const g = gestion({ no_se_puede: { sucursales: 'No se puede filtrar: la venta por sucursal del mes viene en totales, sin cliente.' } })
+  assert.equal(noSeFiltra(g, 'sucursales'), 'No se puede filtrar: la venta por sucursal del mes viene en totales, sin cliente.')
+  // La sucursal que más restó es de todos los VIP: no va; la categoría (del grupo), sí.
+  assert.match(queLoExplica(g), /Lo que más restó: la categoría ALMACEN\.$/)
+  assert.doesNotMatch(queLoExplica(g), /sucursal/)
+  assert.doesNotMatch(fraseComoNosFue(g), /sucursal/)
+  assert.match(fraseComoNosFue(sinFiltro), /sucursales que más perdieron/)
+  // Si tampoco se filtran las categorías (la sucursal con otro corte), no nombra ninguna.
+  const ninguna = gestion({ no_se_puede: { sucursales: 'x', categorias: 'y' } })
+  assert.doesNotMatch(queLoExplica(ninguna), /Lo que más restó/)
 })
 
 prueba('los títulos van con el signo de la variación', () => {

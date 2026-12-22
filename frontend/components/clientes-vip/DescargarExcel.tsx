@@ -25,13 +25,15 @@ type Estado =
 const MB = 1024 * 1024;
 const SELECT = "input py-2";
 
-export default function DescargarExcel({ meses, ultimoMes, onCerrar, elegido = null }: {
+export default function DescargarExcel({ meses, ultimoMes, onCerrar, elegido = null, conFiltro = false }: {
   /** Los meses cargados («AAAA-MM»), en orden. */
   meses: string[];
   ultimoMes: string;
   onCerrar: () => void;
   /** El mes que se está mirando en la pantalla: viene elegido para bajar ese. */
   elegido?: string | null;
+  /** Si arriba hay un filtro general (etapa 3): el Excel no lo sigue, y lo dice. */
+  conFiltro?: boolean;
 }) {
   const { t } = useTranslation();
   const [desde, setDesde] = useState(elegido ?? "");
@@ -139,6 +141,7 @@ export default function DescargarExcel({ meses, ultimoMes, onCerrar, elegido = n
           </p>
         )}
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{t("clientesVip.excel.fotoEntera")}</p>
+        {conFiltro && <p className="mt-1 text-xs font-medium text-slate-600 dark:text-slate-300">{t("clientesVip.excel.noSeFiltra")}</p>}
       </div>
 
       {estado.tipo === "bajando" ? (
