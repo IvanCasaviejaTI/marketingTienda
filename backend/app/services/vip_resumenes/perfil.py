@@ -37,8 +37,8 @@ for _t, _n in TIPOS_DE_COLUMNA.items():  # pragma: no cover  (si una plataforma 
 CANALES = ["Salón", "Ecommerce", "Sin dato"]
 SALON, ECOMMERCE, SIN_CANAL = 0, 1, 2
 SIN_SUCURSAL = -1
-SIN_QUINTIL = 0             # no compró en los 12 meses: va aparte, «sin compras en 12 meses»
-SIN_ONLINE = 255            # la parte online (0 a 100) de quien no compró en los 12 meses
+SIN_QUINTIL = 0             # no compró en los 12 meses: «sin compras en 12 meses» (Q0, se puede elegir)
+SIN_ONLINE = 255            # la parte online (0 a 100) de quien no compró en los 15 meses (o sin canal en el archivo)
 
 # Las columnas del perfil del mes, en este orden.
 COLUMNAS_PERFIL = (("ids", "q"), ("sucursal", "h"), ("canal", "B"), ("estado", "B"), ("quintil", "B"),
@@ -152,7 +152,8 @@ class Perfil:
 
     def fila(self, i: int) -> dict:
         s, c, q, o = self.sucursal[i], self.canal[i], self.quintil[i], self.online[i]
-        return {"mes": self.mes,
+        # `hay_canal`: sin la venta online en el archivo, el canal va «Acá va» (no «0% online», que es Salón).
+        return {"mes": self.mes, "hay_canal": self.hay_canal,
                 "sucursal": self.sucursales[s] if s >= 0 else None,
                 "canal": CANALES[c] if self.hay_canal and c != SIN_CANAL else None,
                 "online_pct": o if self.hay_canal and o != SIN_ONLINE else None,

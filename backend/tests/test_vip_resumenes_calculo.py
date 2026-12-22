@@ -619,21 +619,30 @@ def _oraculo_perfil(cm: dict, T: str) -> dict[int, dict]:
     """Lo que tiene que dar el perfil de T, con las reglas dichas en palabras (sin el código del trabajo)."""
     from app.services.clientes_vip_reglas import clave_de_nombre
 
-    meses = [pl.mes_txt(pl.mes_abs(T) - k) for k in range(12)]
-    salida = {}
-    for cli in range(1000, 1030):
+    def de(meses, cli):
         filas = [(m, cm[m][cli][0]) for m in meses if m in cm and cli in cm[m]]
-        v12 = sum(v for _m, v in filas)
-        e12 = sum(vi.ecommerce_inventado(cli, v) for _m, v in filas)
+        v = sum(x for _m, x in filas)
+        e = sum(vi.ecommerce_inventado(cli, x) for _m, x in filas)
         por_suc: dict[str, int] = {}
-        for m, v in filas:
+        for m, x in filas:
             s_ = vi.sucursal_inventada(cli, m)
             if s_:
-                por_suc[clave_de_nombre(s_)] = por_suc.get(clave_de_nombre(s_), 0) + v
+                por_suc[clave_de_nombre(s_)] = por_suc.get(clave_de_nombre(s_), 0) + x
         # La de más venta; si empatan, la de clave menor.
-        suc = min(por_suc, key=lambda k: (-por_suc[k], k)) if por_suc else None
-        salida[cli] = {"v12": v12, "canal": None if v12 <= 0 else ("Ecommerce" if e12 > 0.5 * v12 else "Salón"),
-                       "sucursal": suc}
+        return filas, v, e, (min(por_suc, key=lambda k: (-por_suc[k], k)) if por_suc else None)
+
+    doce = [pl.mes_txt(pl.mes_abs(T) - k) for k in range(12)]
+    quince = [pl.mes_txt(pl.mes_abs(T) - k) for k in range(reglas.VENTANA_PERFIL)]
+    salida = {}
+    for cli in range(1000, 1030):
+        filas, v12, e12, suc = de(doce, cli)
+        filas15, v15, e15, suc15 = de(quince, cli)
+        if not filas15:
+            continue                     # sin filas en los 15 meses no está en el perfil (ni en la lista)
+        # Quien no compró en los 12 meses: el canal y la sucursal, de los 15.
+        v, e = (v12, e12) if v12 > 0 else (v15, e15)
+        salida[cli] = {"v12": v12, "canal": None if v <= 0 else ("Ecommerce" if e > 0.5 * v else "Salón"),
+                       "sucursal": suc if suc is not None else suc15}
     compraron = sorted((x["v12"], c) for c, x in salida.items() if x["v12"] > 0)
     for rango, (_v, c) in enumerate(compraron):
         salida[c]["quintil"] = 1 + rango * 5 // len(compraron)
@@ -648,7 +657,7 @@ def test_el_perfil_de_cada_cliente_sigue_las_reglas(corrida, T):
 
     p = corrida["perfiles"][T]
     esperado = _oraculo_perfil(corrida["cm"], T)
-    assert list(p.ids) == sorted(p.ids) and set(p.ids) <= set(esperado)
+    assert list(p.ids) == sorted(p.ids) and set(p.ids) == set(esperado)
     for cli in p.ids:
         x, e = p.de(cli), esperado[cli]
         assert x["venta_12m"] == e["v12"], cli

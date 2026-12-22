@@ -1105,9 +1105,14 @@ def test_la_0120_engancha_despues_de_la_0119_y_cierra_la_tabla_por_fuera():
     texto = ruta.read_text(encoding="utf-8")
     # Es un derivado de los datos VIP: como en la 0102, nada para la API de datos de Supabase.
     assert "ENABLE ROW LEVEL SECURITY" in texto and "REVOKE ALL ON public.vip_gestion_guardada FROM anon, authenticated" in texto
-    from app.models.clientes_vip import VipGestionGuardada
-    # Desde la 0123 (etapa 3), el filtro general también entra en la clave (vacío: sin filtro).
-    assert [c.name for c in VipGestionGuardada.__table__.primary_key] == ["version", "mes", "filtro"]
+    from app.models.clientes_vip import VipGestionFiltrada, VipGestionGuardada
+    # La 0123 (etapa 3) no la toca: el informe de un grupo va en su propia tabla, así volver al código de la etapa 2
+    # sin bajar la migración no rompe su guardado (ON CONFLICT (version, mes)).
+    assert [c.name for c in VipGestionGuardada.__table__.primary_key] == ["version", "mes"]
+    assert [c.name for c in VipGestionFiltrada.__table__.primary_key] == ["version", "mes", "filtro"]
+    texto_0123 = (ruta.parent / "0123_perfil_vip_y_filtro.py").read_text(encoding="utf-8")
+    assert "vip_gestion_guardada" not in texto_0123.split("def upgrade")[1]
+    assert "REVOKE ALL ON public.{tabla} FROM anon, authenticated" in texto_0123
 
 
 class _Consultas:

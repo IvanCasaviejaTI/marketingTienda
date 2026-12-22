@@ -134,15 +134,26 @@ class VipClienteValentina(Base):
 class VipGestionGuardada(Base):
     """El informe del mes para la gerencia ya armado (0120), en el JSON que
     manda la API, para no volver a armarlo mientras no cambien los datos
-    (`version`, ver app/services/clientes_vip_gestion.py), y desde la 0123
-    también el de un grupo del filtro general (`filtro`). Es un derivado de
-    las tablas de arriba: igual de confidencial."""
+    (`version`, ver app/services/clientes_vip_gestion.py). Es un derivado de
+    las tablas de arriba: igual de confidencial. El de un grupo del filtro
+    general (etapa 3) va aparte: VipGestionFiltrada."""
     __tablename__ = "vip_gestion_guardada"
 
     version: Mapped[str] = mapped_column(String(32), primary_key=True)
     mes: Mapped[date] = mapped_column(Date, primary_key=True)
-    # El filtro general de la etapa 3 (0123), en su clave canónica: vacío, sin filtro.
-    filtro: Mapped[str] = mapped_column(String(200), primary_key=True, default="", server_default="")
+    cuerpo: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+class VipGestionFiltrada(Base):
+    """El informe de un grupo del filtro general ya armado (0123, etapa 3), por
+    versión, mes y filtro (su clave canónica). En su propia tabla, así
+    vip_gestion_guardada queda como en la etapa 2. Igual de confidencial."""
+    __tablename__ = "vip_gestion_filtrada"
+
+    version: Mapped[str] = mapped_column(String(32), primary_key=True)
+    mes: Mapped[date] = mapped_column(Date, primary_key=True)
+    filtro: Mapped[str] = mapped_column(String(200), primary_key=True)
     cuerpo: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
 

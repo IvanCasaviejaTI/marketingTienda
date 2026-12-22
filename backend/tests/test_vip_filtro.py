@@ -30,6 +30,29 @@ def armado():
     return {"informes": informes, "cubos": cubos, "perfiles": perfiles, "r": r, "fuente": f}
 
 
+# 21 meses, de 2024-07 a 2026-03 (más que los 15 de la lista de clientes).
+MESES_21 = [f"2024-{m:02d}" for m in range(7, 13)] + vi.MESES
+
+
+@pytest.fixture(scope="module")
+def se_fueron():
+    """21 meses inventados con dos que dejaron de comprar (revisión de los números del 22/12/2026): 1026 compra
+    hasta 2025-03 (el mismo mes del año anterior de 2026-03) y no vuelve; 1027 solo compró en 2024-08 (19 meses
+    antes de 2026-03: fuera de los 15 meses de la lista, pero dentro de los 24 del informe)."""
+    por_mes = vi.verdad(meses=MESES_21)
+    for m in MESES_21:
+        por_mes[m] = [ln for ln in por_mes[m] if not (ln["cliente"] == 1026 and m > "2025-03")
+                      and not (ln["cliente"] == 1027 and m != "2024-08")]
+    cargas = {1: ("21 meses", MESES_21, "lista", [ln for m in MESES_21 for ln in por_mes[m]])}
+    f = vi.FuenteEnMemoria(cargas)
+    p = pl.armar_plan(pl.cargas_de(f.filas_cargas()), f.indice(), {})
+    r = asyncio.run(calculo.calcular(p, f, corrida=1, calculado="2026-12-22T10:00:00-03:00"))
+    informes = {c.split(":")[1]: json.loads(gzip.decompress(d)) for c, _m, b, d, _h in r["filas"] if b == "informe"}
+    cubos = {c.split(":")[1]: d for c, _m, b, d, _h in r["filas"] if b == "cubo"}
+    perfiles = {m.strftime("%Y-%m"): pf.leer_perfil(d) for m, d, _h, _n in r["perfiles"]}
+    return {"informes": informes, "cubos": cubos, "perfiles": perfiles, "fuente": f, "cargas": cargas, "r": r}
+
+
 # ---------------------------------------------------------------------------
 # Los parámetros y la clave
 # ---------------------------------------------------------------------------
@@ -41,9 +64,17 @@ def test_los_parametros_van_con_listas_cerradas():
                                                                   "atlantico")
     assert fv.leer_filtro({}).vacio() and fv.leer_filtro({"canal": " ", "quintil": ""}).vacio()
     for malo in ({"canal": "telefono"}, {"quintil": "6"}, {"quintil": "cinco"}, {"estado": "Feliz"}, {"tipo": "Ropa"},
-                 {"sucursal": "x" * 81}):
+                 {"sucursal": "x" * 81}, {"estado": "sin_datos"}):
         with pytest.raises(fv.FiltroInvalido):
             fv.leer_filtro(malo)
+    # «²» y «④» pasan isdigit() pero int() no los lee: tienen que dar 400 (FiltroInvalido), no un 500.
+    for raro in ("²", "Q³", "④", "٣٣"):
+        with pytest.raises(fv.FiltroInvalido):
+            fv.leer_filtro({"quintil": raro})
+    # El 0: los que no compraron en 12 meses, también se elige (si no, quedaban fuera de todo grupo de quintil).
+    cero = fv.leer_filtro({"quintil": "0"})
+    assert cero.quintil == 0 and not cero.vacio() and cero.clave() == "quintil=0"
+    assert fv.texto(cero) == "Sin compras en 12 meses" and fv.leer_filtro(cero.parametros()) == cero
     # Sexo y edad no están en el archivo: «Acá va», con quién los pasa.
     for nombre in ("sexo", "edad"):
         with pytest.raises(fv.FiltroInvalido, match="Acá va: falta el sexo y la fecha de nacimiento.*Fidelidad"):
@@ -62,7 +93,7 @@ def test_la_clave_es_canonica_y_el_link_no_lleva_ids():
     assert a.parametros("vs_") == {f"vs_{k}": v for k, v in a.parametros().items()}
     assert fv.leer_filtro({}).clave() == ""
     assert len(fv.leer_filtro({"sucursal": "s" * 80, "canal": "salon", "estado": "en_riesgo", "quintil": 1,
-                               "tipo": "electro_y_no_alimentos"}).clave()) <= 200   # entra en vip_gestion_guardada
+                               "tipo": "electro_y_no_alimentos"}).clave()) <= 200   # entra en vip_gestion_filtrada
     assert a.sucursal_y_otro() and not a.solo_sucursal()
     assert fv.leer_filtro({"sucursal": "Carrasco"}).solo_sucursal()
 
@@ -102,8 +133,8 @@ def test_el_blob_va_y_vuelve():
         pf.leer_cubo(blob)
     p = _perfil_chico()
     assert len(p) == 5 and p.mes == "2026-11" and p.posicion(13) == 2 and p.posicion(99) is None
-    assert p.de(11) == {"mes": "2026-11", "sucursal": "Atlántico", "canal": "Ecommerce", "online_pct": 80,
-                        "estado": "En riesgo", "quintil": 5, "tipo": "Frescos", "venta_12m": 900}
+    assert p.de(11) == {"mes": "2026-11", "hay_canal": True, "sucursal": "Atlántico", "canal": "Ecommerce",
+                        "online_pct": 80, "estado": "En riesgo", "quintil": 5, "tipo": "Frescos", "venta_12m": 900}
     assert p.de(14)["canal"] is None and p.de(14)["quintil"] is None and p.de(14)["online_pct"] is None
     # Si el archivo no trae el canal, nadie tiene canal (no «todos de Salón»).
     assert _perfil_chico(hay_canal=False).de(12)["canal"] is None
@@ -132,7 +163,9 @@ def test_el_perfil_del_grupo_dice_sobre_cuantos_hay_dato():
     assert r["sucursal"]["con_dato"] == 4 and r["sucursal"]["sin_dato"]["clientes"] == 1
     assert {x["valor"]: (x["clientes"], x["venta_12m"]) for x in r["sucursal"]["valores"]} == {
         "Atlántico": (2, 900), "Carrasco": (2, 550)}
-    assert [x["valor"] for x in r["quintil"]["valores"]] == ["Q5", "Q4", "Q1"] and r["quintil"]["con_dato"] == 4
+    # «Sin compras en 12 meses» es un valor más (se puede elegir), al final: el quintil cubre a todos.
+    assert [x["valor"] for x in r["quintil"]["valores"]] == ["Q5", "Q4", "Q1", "Sin compras en 12 meses"]
+    assert r["quintil"]["con_dato"] == 5 and r["quintil"]["sin_dato"]["clientes"] == 0
     assert r["canal"]["con_dato"] == 4 and {x["valor"] for x in r["canal"]["valores"]} == {"Salón", "Ecommerce"}
     assert r["estado"]["sin_dato"]["clientes"] == 1                 # «Sin datos» va aparte
     assert sum(x["pct"] for x in r["tipo"]["valores"]) == pytest.approx(100, abs=0.2)
@@ -187,17 +220,129 @@ def test_las_sucursales_juntas_tambien_dan_el_informe(armado):
         lectura.sumar_cubo(meta, c, {"sucursal": 0, "canal": 1})
 
 
-def test_los_grupos_que_se_reparten_suman_el_todo(armado):
-    """Salón + Ecommerce + sin canal = todos; y cada quintil, igual: la venta de cada categoría y los clientes."""
-    mes = "2026-02"
-    meta, c = pf.leer_cubo(armado["cubos"][mes])
-    todo = lectura.sumar_cubo(meta, c, {})
-    for dim, valores in (("canal", (0, 1, 2)), ("quintil", range(6)), ("estado", range(len(reglas.ESTADOS))),
-                         ("tipo", range(len(reglas.TIPOS)))):
-        partes = [lectura.sumar_cubo(meta, c, {dim: v}) for v in valores]
-        assert sum(s.clientes for s in partes) == todo.clientes, dim
-        for k, x in todo.cat.items():
-            assert sum(s.cat.get(k, [0] * 13)[0] for s in partes) == x[0], (dim, k)
+@pytest.mark.parametrize("cual", ["armado", "se_fueron"])
+def test_los_grupos_que_se_reparten_suman_el_todo(cual, request):
+    """Solo con los valores que se pueden elegir en el filtro: Salón + Ecommerce = todos; Q0 a Q5, los 6 estados,
+    los tipos y las sucursales, igual. La venta del mes, la del mes anterior y la del año anterior (la de los que
+    dejaron de comprar también), los clientes y la venta de cada categoría en los tres meses."""
+    datos = request.getfixturevalue(cual)
+    for mes in ("2026-02", "2026-03"):
+        meta, c = pf.leer_cubo(datos["cubos"][mes])
+        todo = lectura.sumar_cubo(meta, c, {})
+        # Sin filtro, el cubo tiene la venta de todos los que compraron (de vip_cliente_mes), también hace un año.
+        cm = datos["fuente"].cm
+        for j, m in enumerate((mes, pl.mes_txt(pl.mes_abs(mes) - 1), pl.mes_txt(pl.mes_abs(mes) - 12))):
+            assert todo.v[j] == sum(v for v, _t in cm.get(m, {}).values()), (cual, mes, m)
+        p = datos["perfiles"][mes]
+        sucursales = [fv.leer_filtro({"sucursal": n}) for n in p.sucursales]
+        for dim, filtros in (("canal", [fv.leer_filtro({"canal": x}) for x in fv.CANALES]),
+                             ("quintil", [fv.leer_filtro({"quintil": q}) for q in fv.QUINTILES]),
+                             ("estado", [fv.leer_filtro({"estado": e}) for e in fv.ESTADOS]),
+                             ("tipo", [fv.leer_filtro({"tipo": t}) for t in fv.TIPOS]),
+                             ("sucursal", sucursales)):
+            partes = [lectura.sumar_cubo(meta, c, fv.codigos(f, meta["sucursales"], meta["hay_canal"])) for f in filtros]
+            if dim == "sucursal":   # quien nunca vino con sucursal no se puede elegir: tiene que no haber nadie así
+                assert sum(s.clientes for s in partes) == todo.clientes - sum(
+                    1 for i in range(len(p)) if p.sucursal[i] < 0), (cual, mes)
+                continue
+            assert sum(s.clientes for s in partes) == todo.clientes, (cual, mes, dim)
+            assert sum(len(fv.elegir(p, f)) for f in filtros) == len(p), (cual, mes, dim)
+            for j in range(3):
+                assert sum(s.v[j] for s in partes) == todo.v[j], (cual, mes, dim, j)
+            for k, x in todo.cat.items():
+                for j in range(3):  # la venta de la categoría en el mes, el anterior y el año anterior
+                    assert sum(s.cat.get(k, [0] * 13)[j] for s in partes) == x[j], (cual, mes, dim, k, j)
+
+
+def test_quien_dejo_de_comprar_cae_en_un_grupo_de_cada_corte(se_fueron):
+    """1026 no compró en los 12 meses hasta 2026-03 pero sí hace un año: tiene canal y sucursal (de los 15 meses)
+    y su quintil es el 0, así su venta de hace un año está en algún grupo de cada corte. Antes quedaba sin canal,
+    sin quintil y sin sucursal, ningún valor del filtro lo elegía y cada grupo se comparaba sin él."""
+    p = se_fueron["perfiles"]["2026-03"]
+    cm = se_fueron["fuente"].cm
+    x = p.de(1026)
+    assert x["venta_12m"] == 0 and x["estado"] == "Perdido" and x["quintil"] is None
+    assert x["canal"] in ("Salón", "Ecommerce") and x["sucursal"] is not None and x["online_pct"] is not None
+    antes = cm["2025-03"][1026][0]
+    assert antes > 0
+    total = sum(v for v, _t in cm["2025-03"].values())
+    # «Sin sucursal» queda solo para quien nunca vino con una en los 15 meses (un dato que falta en el archivo: en
+    # los datos inventados, cli % 5 == 2), no para quien dejó de comprar.
+    sin_sucursal = [p.ids[i] for i in range(len(p)) if p.sucursal[i] < 0]
+    assert sin_sucursal and all(c % 5 == 2 for c in sin_sucursal)
+    for dim, valores, falta in (("canal", list(fv.CANALES), []), ("quintil", list(fv.QUINTILES), []),
+                                ("sucursal", list(p.sucursales), sin_sucursal)):
+        grupos = [fv.elegir(p, fv.leer_filtro({dim: v})) for v in valores]
+        assert sum(cm["2025-03"].get(i, (0, 0))[0] for g in grupos for i in g) == total - sum(
+            cm["2025-03"].get(i, (0, 0))[0] for i in falta), dim
+        assert sum(1026 in g for g in grupos) == 1, dim
+    assert fv.elegir(p, fv.leer_filtro({"quintil": 0})) == [1026]
+
+
+def test_el_perfil_es_de_los_mismos_clientes_que_la_lista(se_fueron):
+    """«Sobre N de M clientes VIP»: M es el total de la lista de clientes (los que compraron en los 15 meses hasta
+    el mes), no los 24 meses del informe. 1027 (solo compró hace 19 meses) no está; nadie queda en «Sin datos»
+    (un estado que el filtro no puede elegir) y el cubo dice el mismo total."""
+    from app.services import clientes_vip as vip
+
+    assert reglas.VENTANA_PERFIL == vip.VENTANA_MESES
+    cm = se_fueron["fuente"].cm
+    for mes in ("2026-02", "2026-03"):
+        p = se_fueron["perfiles"][mes]
+        ventana = {pl.mes_txt(pl.mes_abs(mes) - k) for k in range(vip.VENTANA_MESES)}
+        de_la_lista = sorted({c for m in ventana for c in cm.get(m, {})})
+        assert list(p.ids) == de_la_lista, mes
+        assert reglas.ESTADOS.index(reglas.SIN_DATOS) not in set(p.estado)
+        meta, _c = pf.leer_cubo(se_fueron["cubos"][mes])
+        assert meta["clientes"] == len(p)
+    assert 1027 not in se_fueron["perfiles"]["2026-03"].ids
+    assert se_fueron["informes"]["2026-03"]["panel"]["clientes"] > len(se_fueron["perfiles"]["2026-03"])
+
+
+def test_un_grupo_por_estado_avisa_lo_que_ya_dice_su_definicion():
+    """«Perdido» vende 0 en el mes por definición; «En riesgo» casi no compra; «Nuevo» no compraba hace un año. Se
+    dice al lado de «sobre cuántos» y en las definiciones (antes solo se avisaba de «Creciendo»)."""
+    from datetime import date
+
+    from app.services import clientes_vip_gestion as g
+
+    p = _perfil_chico()
+    for estado, palabra in (("perdido", "«Perdido»"), ("en_riesgo", "«En riesgo»"), ("nuevo", "«Nuevo»"),
+                            ("creciendo", "«Creciendo»")):
+        f = fv.leer_filtro({"estado": estado})
+        d = fv.describir(f, p, len(fv.elegir(p, f)), date(2026, 11, 1), date(2026, 11, 1))
+        assert d["aviso"] and palabra in d["aviso"], estado
+    d = fv.describir(fv.leer_filtro({"canal": "salon"}), p, 2, date(2026, 11, 1), date(2026, 11, 1))
+    assert d["aviso"] is None
+    viejo = fv.describir(fv.leer_filtro({"estado": "perdido"}), p, 1, date(2026, 6, 1), date(2026, 11, 1))
+    assert "«Perdido»" in viejo["aviso"] and "junio 2026" in viejo["aviso"] and viejo["mes_viejo"]
+    for palabra in ("«Perdido»", "«En riesgo»", "«Nuevo»"):
+        assert palabra in g.DEFINICIONES_DEL_FILTRO["estado"]
+    assert "no da esa predicción" in g.DEFINICIONES_DEL_FILTRO["esperada"]
+
+
+def test_de_un_grupo_chico_valentina_solo_sabe_cuantos_son(monkeypatch):
+    """Con menos de 10 clientes, cualquier número del grupo (la variación, la frecuencia, el riesgo, la probabilidad
+    de Valentina, el reparto al 100%) es el de esos clientes: como_viene devuelve solo cuántos son, y ni consulta."""
+    from datetime import date
+
+    p = _perfil_chico()
+
+    async def grupo(_db, mes, f, puede_cargar=False, filtrado=None):
+        return date(2026, 11, 1), date(2026, 11, 1), p, fv.posiciones(p, f)
+
+    async def no(*_a, **_k):
+        raise AssertionError("con un grupo chico no se consulta nada más")
+
+    monkeypatch.setattr(fv, "grupo", grupo)
+    monkeypatch.setattr(fv, "perfiles", no)
+    monkeypatch.setattr(fv, "medir_grupos", no)
+    r = asyncio.run(fv.como_viene(None, None, fv.leer_filtro({"canal": "salon", "quintil": 1})))
+    assert r["grupo_chico"] and r["clientes_del_grupo"] == 1 and "menos de 10" in r["aviso"]
+    for k in ("venta", "frecuencia", "ticket", "riesgo", "clientes_que_compraron", "perfil",
+              "venta_esperada_del_mes_que_viene"):
+        assert k not in r, k
+    assert set(r) == {"grupo", "mes", "anterior", "sobre", "clientes_del_grupo", "avisos", "grupo_chico", "aviso"}
 
 
 def test_el_grupo_coincide_con_el_perfil_del_mes(armado):

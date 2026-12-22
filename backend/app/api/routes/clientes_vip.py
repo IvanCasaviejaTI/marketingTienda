@@ -238,8 +238,12 @@ async def bajar_grupo(request: Request, clave: str = Query(..., min_length=3, ma
     await _anotar_acceso(db, usuario, request, "clientes_vip.grupo.bajar", clave,
                          {"clientes": len(ids), **usado, **({"control": control} if control != clave else {}),
                           "huella": gestion_vip.huella(ids)})
+    # Access-Control-Expose-Headers: la web está en otro dominio y el CORS de main.py no expone nada (si lo hiciera
+    # ahí, pisaría el de cenefas): sin esto el navegador no deja leer el nombre y todas las listas bajaban como
+    # «vip_grupo.csv» (22/12/2026).
     return StreamingResponse(gestion_vip.csv_del_grupo(nombre, control, ids), media_type="text/csv; charset=utf-8",
                              headers={"Content-Disposition": f'attachment; filename="{gestion_vip.nombre_de_archivo(nombre)}"',
+                                      "Access-Control-Expose-Headers": "Content-Disposition",
                                       "Cache-Control": "no-store"})
 
 
@@ -841,7 +845,10 @@ async def _explicacion_filtrada(request: Request, mes: str, elegido, filtro: fil
         raise HTTPException(400, str(exc)) from exc
     informe = json.loads(gzip.decompress(bytes(datos)))
     salida = lectura_vip.explicacion_filtrada(informe, (meta, columnas), cod, {})
-    n, total = salida["panel"]["clientes"], (informe.get("panel") or {}).get("clientes") or 0
+    # «De M»: los del perfil del mes (los mismos clientes que el filtro de arriba y la lista), no el panel de 24
+    # meses del informe de la etapa 2.
+    n = salida["panel"]["clientes"]
+    total = int(meta["clientes"]) if meta.get("clientes") is not None else sum(columnas["c_clientes"])
     salida["filtro"] = {"clave": filtro.clave(), "parametros": filtro.parametros(),
                         "texto": filtro_vip.texto(filtro, meta["sucursales"]), "mes_del_perfil": mes,
                         "clientes": n, "de": total, "sobre": filtro_vip.sobre_cuantos(n, total, elegido)}
