@@ -272,3 +272,21 @@ def test_se_edita_desde_la_ficha_como_cualquier_tarea():
         r = await Cliente(d.http, d.lucia).patch(f"/calendario/tareas/{tarea_id}", json={"titulo": "Otro"})
         assert r.status_code == 403
     correr(prueba)
+
+
+@_con_base
+def test_una_tarjeta_sin_tipo_nombra_sus_archivos_con_su_nombre():
+    # H-182 (22/12/2026): «Otra cosa» sin acción se guarda con el tipo «Otro»,
+    # y los archivos de la agencia salían «Otro 1080x1080.png». Ahora van con
+    # el nombre de la tarjeta, para el equipo y para la agencia.
+    async def prueba(d):
+        tarea_id, r = await _crear(d, d.lucia, titulo="Placa redes Año Nuevo", para="agencia",
+                                   agencia=f"Agencia Pampa {d.sufijo}", responsable=d.lider.id)
+        assert r.status_code == 201, r.text
+        async with d.Sesion() as s:
+            assert (await s.get(CalendarioTarea, tarea_id)).tipo == sin_accion.TIPO_POR_DEFECTO
+        for quien in (d.lucia, d.a1):
+            r = await Cliente(d.http, quien).get(f"/calendario/tareas/{tarea_id}/entregas")
+            assert r.status_code == 200, r.text
+            assert r.json()["tarea"]["nombreBase"] == "Placa redes Año Nuevo"
+    correr(prueba)

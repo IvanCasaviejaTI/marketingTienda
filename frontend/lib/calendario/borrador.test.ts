@@ -4,7 +4,7 @@
  *
  *     npm run test:calendario
  */
-import { VIDA_DEL_BORRADOR_MS, armarBorrador, borradorVigente, claveDeBorrador } from './borrador'
+import { VIDA_DEL_BORRADOR_MS, armarBorrador, borradorVigente, claveDeBorrador, hayAlgoEscrito } from './borrador'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -70,6 +70,23 @@ igual('con la hora de la compu atrasada (guardado «en el futuro»): no',
 console.log('De quién es')
 igual('de una persona y una tarjeta', claveDeBorrador(7, 'ta-1'), '7:ta-1')
 igual('otra persona en la misma compu no ve el de otra', claveDeBorrador(8, 'ta-1') === claveDeBorrador(7, 'ta-1'), false)
+
+console.log('Nueva tarjeta y Crear tarea: si cerrar pierde algo (H-183)')
+const nada = { titulo: '', descripcion: '', vence: '', archivos: [], elegidas: [], quien: '', quienInicial: '', responsable: '' }
+igual('vacío: cierra sin preguntar', hayAlgoEscrito(nada), false)
+igual('solo la agencia que venía elegida desde su tablero: tampoco',
+  hayAlgoEscrito({ ...nada, quien: 'agencia:Publicis', quienInicial: 'agencia:Publicis' }), false)
+igual('cambiar quién la hace: sí', hayAlgoEscrito({ ...nada, quien: 'persona:12', quienInicial: 'agencia:Publicis' }), true)
+igual('elegir quién la hace sin que viniera nada: sí', hayAlgoEscrito({ ...nada, quien: 'agencia:Publicis' }), true)
+igual('espacios solos: no', hayAlgoEscrito({ ...nada, titulo: '   ', descripcion: '\n  ' }), false)
+igual('un nombre escrito: sí', hayAlgoEscrito({ ...nada, titulo: 'Video de fin de año' }), true)
+igual('solo el detalle: sí', hayAlgoEscrito({ ...nada, descripcion: 'Para el sábado' }), true)
+igual('un tipo elegido: sí', hayAlgoEscrito({ ...nada, elegidas: [{ clave: 'banners' }] }), true)
+igual('solo la fecha: sí', hayAlgoEscrito({ ...nada, vence: '2026-12-30' }), true)
+igual('solo un archivo: sí', hayAlgoEscrito({ ...nada, archivos: [new Blob(['x'])] }), true)
+igual('solo el responsable: sí', hayAlgoEscrito({ ...nada, responsable: '7' }), true)
+igual('lo dictado que todavía no se usó: sí', hayAlgoEscrito({ ...nada, dictado: 'Una placa para redes' }), true)
+igual('la caja del dictado con espacios solos: no', hayAlgoEscrito({ ...nada, dictado: '  ' }), false)
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

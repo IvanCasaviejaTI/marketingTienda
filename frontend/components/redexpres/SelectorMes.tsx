@@ -18,6 +18,8 @@ export interface MesSel { year: number; month: number }
  * - una grilla de 4 por fila en el celular, de 44 px de alto (el dedo);
  * - un mes abierto se ve como botón (borde y letra oscura); el elegido, lleno;
  * - el mes en curso lleva un punto y «este mes» para el lector de pantalla;
+ *   desde el 22/12/2026 (H-181) un anillo y «Este mes» escrito abajo del
+ *   nombre: el punto de 5 px no se veía, y menos en el celular;
  * - un mes sin abrir se ve apagado, pero se puede tocar: la pantalla dice que
  *   todavía no está abierto (al local) o pregunta si abrirlo (a quien gestiona);
  * - abajo, una línea que explica qué es cada cosa.
@@ -113,7 +115,7 @@ export default function SelectorMes({
                 ].filter(Boolean).join(", ")}
                 onClick={() => tocar(m)}
                 className={clsx(
-                  "relative flex min-h-11 items-center justify-center rounded-xl border px-2 text-sm font-semibold transition-colors sm:min-h-9 sm:text-xs",
+                  "relative flex min-h-11 flex-col items-center justify-center rounded-xl border px-2 py-1 text-sm font-semibold leading-tight transition-colors sm:min-h-9 sm:text-xs",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1 dark:focus-visible:ring-offset-slate-900",
                   activo
                     ? "border-brand-600 bg-brand-600 text-white shadow-sm dark:border-brand-500 dark:bg-brand-500"
@@ -122,6 +124,9 @@ export default function SelectorMes({
                       : onCrear
                         ? "border-dashed border-slate-400 bg-transparent text-slate-500 hover:border-brand-400 hover:text-slate-700 dark:border-slate-600 dark:text-slate-400 dark:hover:text-slate-200"
                         : "border-transparent bg-slate-100 text-slate-500 dark:bg-slate-800/60 dark:text-slate-400",
+                  // Con separación del color del fondo de la página (body: slate-50 y
+                  // slate-950): elegido, el anillo no se funde con el relleno.
+                  esteMes && "ring-2 ring-brand-500 ring-offset-2 ring-offset-slate-50 dark:ring-brand-400 dark:ring-offset-slate-950",
                 )}
               >
                 {nombres[m]}
@@ -129,10 +134,12 @@ export default function SelectorMes({
                   <span
                     aria-hidden
                     className={clsx(
-                      "absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full",
-                      activo ? "bg-white" : "bg-brand-500",
+                      "text-[11px] font-bold",
+                      activo ? "text-white" : "text-brand-700 dark:text-brand-200",
                     )}
-                  />
+                  >
+                    {t("redexpres.esteMesEtiqueta")}
+                  </span>
                 )}
               </button>
             );
@@ -140,8 +147,9 @@ export default function SelectorMes({
         </div>
       </div>
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-        <span className="inline-flex items-center gap-1.5">
-          <span aria-hidden className="h-1.5 w-1.5 rounded-full bg-brand-500" /> {t("redexpres.esteMes")}
+        {/* La misma marca que el botón del mes en curso. */}
+        <span className="inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-bold text-brand-700 ring-2 ring-brand-500 ring-offset-2 ring-offset-slate-50 dark:text-brand-200 dark:ring-brand-400 dark:ring-offset-slate-950">
+          {t("redexpres.esteMesEtiqueta")}
         </span>
         {hayCerrados && (
           <span>{onCrear ? t("redexpres.leyendaSinAbrirGestor") : t("redexpres.leyendaSinAbrir")}</span>

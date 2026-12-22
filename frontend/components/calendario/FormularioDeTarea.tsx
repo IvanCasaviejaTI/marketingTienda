@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState, type MutableRefObject } from 'react'
 import { Check, Mic, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { DictarBrief, type BriefListo } from '@/components/ia/DictarBrief'
@@ -9,7 +9,9 @@ import { ModalDeOpciones } from './OpcionesDelTipo'
 import { ElegirAdjuntos } from './Adjuntos'
 import { delEquipo, type Persona } from '@/lib/calendario/tipos'
 import { useCatalogoDeTipos, useTableros } from '@/store/tiposDeTarea'
-import { camposVisibles, linkValido, nombreDeTarjeta, tiposDelMundo, valorParaLeer, type TipoDeTarea } from '@/lib/calendario/tipos-de-tarea'
+import { useNoPerderLoEscrito } from '@/hooks/useNoPerderLoEscrito'
+import { hayAlgoEscrito } from '@/lib/calendario/borrador'
+import { camposVisibles, linkValido, nombreDeTarjeta, tiposDelMundo, tiposParaElegir, valorParaLeer, type TipoDeTarea } from '@/lib/calendario/tipos-de-tarea'
 
 /**
  * El formulario de una tarea nueva: un pedido (Ivan, 24/11/2026: "sería
@@ -44,9 +46,12 @@ const BOTON_DICTAR = 'flex h-9 items-center gap-1.5 rounded-lg px-2.5 text-sm fo
  * dictado (components/ia/DictarBrief): lo ordenado por la IA cae en el texto,
  * que todavía se puede corregir antes de guardar.
  */
-export function CampoDetalle({ valor, onCambiar, onDictado, id }: {
+export function CampoDetalle({ valor, onCambiar, onDictado, onDictando, id }: {
   valor: string
   onCambiar: (v: string) => void
+  /** Lo que hay en la caja del dictado mientras está abierta ("" si no): no
+   *  está en el detalle todavía, pero se perdería al cerrar (H-183). */
+  onDictando?: (texto: string) => void
   /** Además del texto, el pedido ordenado entero (para sacarle el título, por ejemplo). */
   onDictado?: (brief: BriefListo) => void
   id: string
@@ -56,6 +61,10 @@ export function CampoDetalle({ valor, onCambiar, onDictado, id }: {
   function usar(brief: BriefListo) {
     onCambiar(brief.comoTexto.slice(0, MAX_DETALLE))
     onDictado?.(brief)
+    cerrarDictado()
+  }
+  function cerrarDictado() {
+    onDictando?.('')
     setDictando(false)
   }
 
@@ -70,7 +79,7 @@ export function CampoDetalle({ valor, onCambiar, onDictado, id }: {
         )}
       </div>
       {dictando ? (
-        <DictarBrief etiquetaUsar="Usar en la tarea" onListo={usar} onCancelar={() => setDictando(false)} />
+        <DictarBrief etiquetaUsar="Usar en la tarea" onListo={usar} onCancelar={cerrarDictado} onTexto={onDictando} />
       ) : (
         <textarea
           id={id}
@@ -105,7 +114,7 @@ export type PedidoDeTarea = {
 
 export function FormularioDeTarea({
   mundo, accion, personas, personasEstado, usuarioId, encabezado, idDetalle, quienInicial = '', enviando = false,
-  enMarco = true, onEnviar, onCancelar,
+  enMarco = true, onEnviar, onCancelar, cerrarRef, activo = true,
 }: {
   mundo: string | undefined
   /** El nombre de la acción. null: una tarjeta sin acción (desde Tableros). */
@@ -123,6 +132,11 @@ export function FormularioDeTarea({
   enMarco?: boolean
   onEnviar: (pedidos: PedidoDeTarea[], archivos: File[]) => void
   onCancelar: () => void
+  /** Se llena con el «cerrar» que pregunta si hay algo escrito: para la ✕,
+   *  tocar afuera y Escape de la ventana que lo contiene (NuevaTarjeta). */
+  cerrarRef?: MutableRefObject<(() => void) | null>
+  /** Si está a la vista: la ficha del calendario se esconde sin desmontarse. */
+  activo?: boolean
 }) {
   const sinAccion = accion === null
   const nombreDeLaAccion = accion ?? ''
@@ -139,6 +153,8 @@ export function FormularioDeTarea({
   const [vence, setVence] = useState('')
   const [descripcion, setDescripcion] = useState('')
   const [archivos, setArchivos] = useState<File[]>([])
+  // Lo que hay en la caja del dictado, antes de «Usar en la tarea».
+  const [dictado, setDictado] = useState('')
 
   const deAgencia = quien.startsWith('agencia:')
   const nombreAuto = elegidas.length === 1
@@ -150,6 +166,20 @@ export function FormularioDeTarea({
       : linkMalo
   const cuantas = Math.max(1, elegidas.length)
   const cosa = sinAccion ? ['tarjeta', 'tarjetas'] : ['tarea', 'tareas']
+
+  // Cerrar con algo escrito pregunta antes (H-183): Cancelar, Escape, «atrás»
+  // y, en Nueva tarjeta, la ✕ y tocar afuera.
+  const cancelar = useNoPerderLoEscrito({
+    hayAlgo: hayAlgoEscrito({ titulo, descripcion, dictado, vence, archivos, elegidas, quien, quienInicial, responsable }),
+    ocupado: enviando,
+    alSalir: onCancelar,
+    activo,
+  })
+  useEffect(() => {
+    if (!cerrarRef) return
+    cerrarRef.current = () => { void cancelar() }
+    return () => { cerrarRef.current = null }
+  }, [cerrarRef, cancelar])
 
   function enviar(e: React.FormEvent) {
     e.preventDefault()
@@ -185,7 +215,7 @@ export function FormularioDeTarea({
   return (
     <form
       onSubmit={enviar}
-      onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); onCancelar() } }}
+      onKeyDown={e => { if (e.key === 'Escape') { e.stopPropagation(); void cancelar() } }}
       className={enMarco
         ? 'mt-3 animate-scale-in space-y-3 rounded-2xl border border-brand-200 bg-brand-50/50 p-3.5 dark:border-brand-500/30 dark:bg-brand-500/[.06]'
         : 'space-y-3'}
@@ -195,7 +225,8 @@ export function FormularioDeTarea({
       <QueSePide
         valor={elegidas}
         onCambiar={setElegidas}
-        tipos={tipos}
+        // Sin acción no se ofrece «Otro» (H-182); los nombres siguen con todos.
+        tipos={tiposParaElegir(tipos, sinAccion)}
         error={catalogo.error}
         reintentar={catalogo.reintentar}
         otraCosa={elegidas.length === 0}
@@ -273,6 +304,7 @@ export function FormularioDeTarea({
         valor={descripcion}
         onCambiar={setDescripcion}
         onDictado={alDictar}
+        onDictando={setDictado}
       />
       <ElegirAdjuntos
         valor={archivos}
@@ -297,7 +329,7 @@ export function FormularioDeTarea({
 
       <div className="flex flex-wrap items-center justify-end gap-2">
         {falta && <p className="mr-auto text-xs text-slate-600 dark:text-slate-400">{falta}</p>}
-        <button type="button" onClick={onCancelar} className="min-h-[44px] rounded-xl px-4 text-sm font-semibold text-slate-600 transition hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-h-[40px]">
+        <button type="button" onClick={() => void cancelar()} className="min-h-[44px] rounded-xl px-4 text-sm font-semibold text-slate-600 transition hover:bg-slate-200/70 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-h-[40px]">
           Cancelar
         </button>
         <button

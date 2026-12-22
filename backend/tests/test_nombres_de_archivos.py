@@ -139,6 +139,16 @@ def test_la_base_generica_de_los_nombres():
     assert tipos.base_generica(None, [], None, None) == "Pieza"
     # Un tipo que ya no está en el catálogo: como sin tipo.
     assert tipos.base_generica("viejo", ["x"], "Algo viejo", None) == "Algo viejo"
+    # «Otro» (lo que guarda «Otra cosa» sin acción) cuenta como sin tipo: el
+    # nombre de la tarjeta, no «Otro» (H-182). En una acción, «Navidad - Otro»
+    # sigue dando «Otro».
+    assert tipos.base_generica("otro", [], "Placa redes Año Nuevo", None) == "Placa redes Año Nuevo"
+    assert tipos.base_generica("otro", [], "Navidad - Otro", "Navidad") == "Otro"
+    assert tipos.base_generica("otro", [], None, None) == "Pieza"
+    # El ZIP: con un tipo del catálogo, la acción y el tipo; con «Otro», el título.
+    assert tipos.base_del_zip("banners", "Navidad - Banners: Header", "Navidad") == "Navidad - Banners"
+    assert tipos.base_del_zip("otro", "Placa redes Año Nuevo", None) == "Placa redes Año Nuevo"
+    assert tipos.base_del_zip(None, "Video para pantallas", "Ciberlunes") == "Video para pantallas"
 
 
 def test_el_script_reconoce_las_tarjetas_de_destacados_de_antes():

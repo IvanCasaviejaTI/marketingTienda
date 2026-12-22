@@ -265,6 +265,12 @@ def pide_sku(clave: str | None) -> bool:
 # Hasta cuántas letras el título de una tarjeta sin tipo como base de un nombre.
 LARGO_TITULO_BASE = 60
 
+# «Otro»: el tipo que no dice nada de la pieza. Es el que guarda el servidor
+# para una tarjeta sin acción hecha con «Otra cosa» (sin_accion.TIPO_POR_DEFECTO).
+# Para los nombres de los archivos cuenta como sin tipo: la tarjeta «Placa
+# redes Año Nuevo» no puede dar «Otro 1080x1080.png» (H-182, 22/12/2026).
+GENERICO = "otro"
+
 
 def base_generica(clave: str | None, opciones: list[str] | None, titulo: str | None, accion: str | None) -> str:
     """La base del nombre de un archivo que no es de ninguna pieza del pedido
@@ -275,9 +281,9 @@ def base_generica(clave: str | None, opciones: list[str] | None, titulo: str | N
     - Con tipo y UNA sola opción tildada, sin medida: «<Tipo> <opción>»
       («Cartelería Stopper», «Cenefas A4», «Pantallas Vertical»).
     - Con tipo: el nombre del tipo («Banners», «Destacados»).
-    - Sin tipo («Otra cosa»): el título sin «<acción> - » adelante, hasta 60
-      letras; si queda vacío, «Pieza». Pura."""
-    t = tipo_de(clave)
+    - Sin tipo («Otra cosa») o con «Otro» (GENERICO): el título sin
+      «<acción> - » adelante, hasta 60 letras; si queda vacío, «Pieza». Pura."""
+    t = tipo_de(clave) if clave != GENERICO else None
     if t is not None:
         elegidas = [" ".join(str(o).split()) for o in (opciones or []) if str(o).strip()]
         if len(elegidas) == 1 and not piezas_del_pedido(clave, elegidas):
@@ -288,6 +294,15 @@ def base_generica(clave: str | None, opciones: list[str] | None, titulo: str | N
     if accion and titulo.startswith(f"{accion} -"):
         titulo = titulo[len(accion) + 2:].strip()
     return titulo[:LARGO_TITULO_BASE].strip() or "Pieza"
+
+
+def base_del_zip(clave: str | None, titulo: str | None, accion: str | None) -> str:
+    """La base del nombre del ZIP de una entrega: con un tipo del catálogo,
+    «<Acción> - <Tipo>» («Navidad - Banners»); sin tipo o con «Otro»
+    (GENERICO), el título de la tarjeta («Placa redes Año Nuevo»). Pura."""
+    if clave != GENERICO and tipo_de(clave) is not None:
+        return nombre_de_tarjeta(accion or "", clave)
+    return titulo or ""
 
 
 def resumen_de_opciones(opciones) -> str:

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { adjuntosApi, calendarioApi } from '@/lib/api'
@@ -57,8 +57,18 @@ export function NuevaTarjeta({ mundo, tablero, usuarioId, onCreada }: {
     setAbierta(true)
   }
 
+  // El formulario llena esto con su «cerrar», que pregunta antes si hay algo
+  // escrito (H-183): la ✕, tocar afuera y Escape pasan por ahí.
+  const cerrarRef = useRef<(() => void) | null>(null)
+
   function cerrar() {
     if (!enviando) setAbierta(false)
+  }
+
+  function pedirCerrar() {
+    if (enviando) return
+    if (cerrarRef.current) cerrarRef.current()
+    else setAbierta(false)
   }
 
   async function enviar(pedidos: PedidoDeTarea[], archivos: File[]) {
@@ -105,13 +115,15 @@ export function NuevaTarjeta({ mundo, tablero, usuarioId, onCreada }: {
       {abierta && (
         <div
           className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 sm:items-center sm:p-4"
-          onMouseDown={e => { if (e.target === e.currentTarget) cerrar() }}
+          // preventDefault: que el foco no se vaya al body, así Escape sigue
+          // respondiendo en la pregunta que se abre.
+          onMouseDown={e => { if (e.target === e.currentTarget) { e.preventDefault(); pedirCerrar() } }}
         >
           <div
             role="dialog"
             aria-modal="true"
             aria-labelledby="nueva-tarjeta-titulo"
-            onKeyDown={e => { if (e.key === 'Escape') cerrar() }}
+            onKeyDown={e => { if (e.key === 'Escape') pedirCerrar() }}
             className="max-h-[92dvh] w-full animate-scale-in overflow-y-auto rounded-t-2xl bg-white p-4 pb-[max(1rem,env(safe-area-inset-bottom))] shadow-xl dark:bg-slate-900 sm:max-w-xl sm:rounded-2xl sm:p-5"
           >
             <div className="mb-4 flex items-start gap-3">
@@ -121,7 +133,7 @@ export function NuevaTarjeta({ mundo, tablero, usuarioId, onCreada }: {
                   Para algo que no es de una acción del calendario: va al tablero de quien la hace, sin acción.
                 </p>
               </div>
-              <button type="button" onClick={cerrar} className="boton-icono -mr-2 -mt-1" aria-label="Cerrar sin crear">
+              <button type="button" onClick={pedirCerrar} className="boton-icono -mr-2 -mt-1" aria-label="Cerrar sin crear">
                 <X className="h-5 w-5" />
               </button>
             </div>
@@ -138,6 +150,7 @@ export function NuevaTarjeta({ mundo, tablero, usuarioId, onCreada }: {
               enMarco={false}
               onEnviar={enviar}
               onCancelar={cerrar}
+              cerrarRef={cerrarRef}
             />
           </div>
         </div>

@@ -85,3 +85,37 @@ export function borradorVigente(
   return b.fase === entrega.fase && b.ronda === entrega.ronda && !entrega.versiones.includes(b.versionId)
     && edad >= 0 && edad < VIDA_DEL_BORRADOR_MS
 }
+
+// ---------------------------------------------------------------------------
+// «Nueva tarjeta» y «Crear tarea» (FormularioDeTarea, H-183 del 22/12/2026):
+// con «atrás», la ✕ o tocar afuera se perdía lo escrito sin preguntar. Antes
+// de cerrar se pregunta solo si hay algo que perder; si no, cierra como
+// siempre. Esto dice cuándo hay algo.
+// ---------------------------------------------------------------------------
+
+/** Lo cargado en el formulario de una tarea nueva, tal como está. */
+export type LoDeUnaTareaNueva = {
+  titulo: string
+  descripcion: string
+  /** Lo escrito o dictado en «Dictar el pedido» que todavía no se usó. */
+  dictado?: string
+  vence: string
+  archivos: readonly unknown[]
+  elegidas: readonly unknown[]
+  /** "agencia:Publicis", "persona:12" o "". */
+  quien: string
+  /** Lo que venía elegido al abrir (la agencia del tablero que se miraba). */
+  quienInicial: string
+  responsable: string
+}
+
+/** Si cerrar el formulario pierde algo que la persona hizo: texto (no solo
+ *  espacios; también lo dictado que todavía no se usó), una fecha, archivos,
+ *  algún tipo elegido, el responsable, o haber cambiado quién la hace. La
+ *  agencia que ya venía elegida desde su tablero, sola, no cuenta: eso no lo
+ *  hizo la persona. */
+export function hayAlgoEscrito(f: LoDeUnaTareaNueva): boolean {
+  return f.titulo.trim() !== '' || f.descripcion.trim() !== '' || (f.dictado ?? '').trim() !== '' || f.vence !== ''
+    || f.archivos.length > 0 || f.elegidas.length > 0 || f.responsable !== ''
+    || f.quien !== f.quienInicial
+}

@@ -872,6 +872,7 @@
     "abrirMesPregunta": "Abrir o pedido de {{mes}} {{year}}?",
     "abrirMesDetalle": "A planilha é montada para todas as lojas e elas recebem um aviso de que já podem preencher. Um mês aberto não pode ser apagado.",
     "esteMes": "este mês",
+    "esteMesEtiqueta": "Este mês",
     "leyendaSinAbrir": "Em cinza: ainda não abertos.",
     "leyendaSinAbrirGestor": "Tracejados: ainda não abertos. Toque em um para abri-lo.",
     "volverAAbrir": "Reabrir",
@@ -2036,6 +2037,12 @@
       "abrir": "Abrir {{nombre}}",
       "bajar": "Baixar {{nombre}}",
       "noSePudoBajar": "Não foi possível baixar «{{nombre}}». Tente de novo."
+    },
+    "formularioDeTarea": {
+      "descartarPregunta": "Descartar o que você escreveu?",
+      "descartarDetalle": "O pedido que você estava montando será perdido.",
+      "descartar": "Descartar",
+      "seguir": "Continuar escrevendo"
     }
   },
   "clientesVip": {
