@@ -60,6 +60,11 @@ REGLAS = {
 }
 
 
+# Textos fijos que la pantalla traduce con su código (vip_textos.py, pedido #43).
+AVISO_ACCIONES_SIN_MEDIR = "Hubo acciones en esos meses pero ninguna medida todavía: la tendencia puede traer algo de su efecto."
+AVISO_POCAS_ACCIONES = "Con pocas acciones medidas el rango es ancho."
+
+
 def _r(x, d: int = 0):
     return None if x is None else round(x, d) if d else round(x)
 
@@ -201,8 +206,7 @@ def escenarios(serie: dict[date, int], ultimo: date, prediccion: dict | None, re
         "acciones_en_la_tendencia": {"clientes": n_ahora, "clientes_anio_anterior": n_antes,
                                      "venta_sacada": _r(quitar_ahora) if todas else None,
                                      "venta_sacada_anio_anterior": _r(quitar_antes) if todas else None,
-                                     "aviso": ("Hubo acciones en esos meses pero ninguna medida todavía: la tendencia "
-                                               "puede traer algo de su efecto." if sin_medir else None)},
+                                     "aviso": (AVISO_ACCIONES_SIN_MEDIR if sin_medir else None)},
         "error_medio_pct": round(100 * error, 1), "meses_probados": probados,
         "error_por_distancia": [{"meses": x["meses"], "error_pct": round(100 * x["error"], 1), "medido": x["medido"],
                                  "probados": x["probados"]} for x in distancias],
@@ -243,7 +247,7 @@ def escenarios(serie: dict[date, int], ultimo: date, prediccion: dict | None, re
                           "alcance_de": "elegido" if elegido else f"promedio de los últimos {MESES_ALCANCE} meses",
                           "meses": n, "suma": _r(extra), "suma_desde": _r(extra_lo), "suma_hasta": _r(extra_hi),
                           "por_tipo": por_tipo,
-                          "aviso": ("Con pocas acciones medidas el rango es ancho." if todas["acciones"] < 3 else None)}
+                          "aviso": (AVISO_POCAS_ACCIONES if todas["acciones"] < 3 else None)}
     if salida["sin_acciones"] is None:
         salida["con_acciones"] = None
     else:

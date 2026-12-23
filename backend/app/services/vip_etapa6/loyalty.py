@@ -40,6 +40,8 @@ REGLA = ("Asociación, no efecto: los que canjean ya eran distintos antes de can
          "de «entre … y …» es el rango donde está el número con 95% de confianza (depende de cuántos clientes hay de "
          "cada lado); el total combina los de cada quintil. Con menos de 10 clientes de un lado en un quintil, ese "
          "quintil dice solo cuántos son y no hay total.")
+SIN_COMPRAS_EN_LA_BASE = "Acá va: ningún VIP compró en la ventana de base."
+SIN_VIP_EN_LA_CARGA = "Acá va: la carga de Loyalty no trajo ningún cliente VIP; la pasa Fidelidad."
 CANJES_APROXIMADOS = ("El archivo de Loyalty no trae la cantidad de canjes (o la trae vacía): cada mes con puntos "
                       "canjeados cuenta como 1 canje.")
 
@@ -156,7 +158,7 @@ def canje_y_permanencia(d: Datos, T: int) -> dict:
     en_salida = (d.v_mes >= T - 2) & (d.v_mes <= T)
     ids = np.unique(d.v_id[en_base & (d.v_venta > 0)])
     if not len(ids):
-        return {"aca_va": "Acá va: ningún VIP compró en la ventana de base.", "regla": REGLA}
+        return {"aca_va": SIN_COMPRAS_EN_LA_BASE, "regla": REGLA}
     pos_b = np.searchsorted(ids, d.v_id[en_base])
     ok_b = (pos_b < len(ids)) & (ids[np.minimum(pos_b, len(ids) - 1)] == d.v_id[en_base])
     base = np.bincount(pos_b[ok_b], weights=d.v_venta[en_base][ok_b], minlength=len(ids))
@@ -266,7 +268,7 @@ def calcular(d: Datos) -> dict:
     meses_l = sorted(set(d.l_mes.tolist()))
     meses_v = sorted(set(d.v_mes.tolist()))
     if not meses_l:
-        return {"aca_va": "Acá va: la carga de Loyalty no trajo ningún cliente VIP; la pasa Fidelidad."}
+        return {"aca_va": SIN_VIP_EN_LA_CARGA}
     comunes = [m for m in meses_l if m in set(meses_v)]
     T = comunes[-1] if comunes else meses_l[-1]
     socios = np.unique(d.l_id)

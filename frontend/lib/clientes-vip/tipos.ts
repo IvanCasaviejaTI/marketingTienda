@@ -203,6 +203,8 @@ export type PiezaEtapa6Vip = {
   tarjeta: string
   columnas: string[]
   aca_va: string | null
+  /** El código de un «Acá va» fijo, para mostrarlo en el idioma de la pantalla (textos.ts). Lo mismo los demás `*_clave`. */
+  aca_va_clave?: string | null
   ultima: { id: number; fecha: string | null; filas: number; archivo: string; cobertura?: unknown; resultado: Record<string, unknown> } | null
   cobertura?: Record<string, unknown>
   [extra: string]: unknown
@@ -225,6 +227,7 @@ export type PersonaDeLaFichaVip = {
   fuente_sexo: string | null
   fuente_edad: string | null
   regla: string
+  regla_clave?: string | null
 }
 
 /** Cómo se reparte un grupo: `pct` de cada valor y el del «sin dato» van sobre todos los del grupo (suman 100%);
@@ -232,7 +235,8 @@ export type PersonaDeLaFichaVip = {
 export type RepartoPctVip = {
   con_dato: number; de: number; sin_dato: { etiqueta: string; pct: number | null }
   valores: { valor: string; pct: number | null; pct_de_los_con_dato: number | null }[]; base: string; regla?: string
-} | { aca_va: string; rearmando?: boolean }
+  regla_clave?: string | null
+} | { aca_va: string; aca_va_clave?: string | null; rearmando?: boolean }
 
 /** Un peso: exacto (`pct`) o, si la tienda vino con IVA, el rango [VIP × 1,00 / T, VIP × 1,22 / T] (hay venta exenta,
  *  de 10% y de 22%) y `pct` en el medio. */
@@ -249,16 +253,18 @@ export type CruceVip = {
 /** GET /tienda/peso: sin la venta de la tienda, solo `aca_va`. */
 export type PesoEnLaTiendaVip = {
   aca_va?: string
+  aca_va_clave?: string | null
   meses: (PesoVip & { mes: string; venta_vip: number; venta_tienda: number; con_iva: boolean
                       variacion_puntos: { valor: number; rango: [number, number] | null } | null
                       tienda_var_pct: number | null; vip_var_pct: number | null; frase: string | null
                       /** Un año vino con IVA y el otro sin IVA: la variación de la tienda no se compara. */
-                      aviso: string | null })[]
+                      aviso: string | null; aviso_clave?: string | null })[]
   mes?: string
   detalle?: { categoria: CruceVip; sucursal: CruceVip | null }
   con_iva?: boolean
   es_estimacion?: boolean
   regla?: string
+  regla_clave?: string | null
   aviso?: string | null
   sin_vip?: string[]
 }
@@ -277,6 +283,7 @@ export type SeleccionVip = {
   estado: { estado: string; error?: string | null; segundos?: number | null; pico_mb?: number | null; terminado?: string | null }
   regla_cargada: (ReglaDeSeleccionVip & { cargada?: string }) | null
   aca_va?: string | null
+  aca_va_clave?: string | null
   calculando?: boolean
   fallo?: boolean
   mensaje?: string
@@ -291,13 +298,13 @@ export type SeleccionVip = {
             coincidencias?: { desde: number; ventana: string; coincidencia: number }[] }
   hoy?: { ventana_entonces: string; ventana_hoy: string; seguirian: LadoDeSeleccionVip; saldrian: LadoDeSeleccionVip
           entrarian: LadoDeSeleccionVip; umbral_entonces: number | null; umbral_hoy: number | null
-          aviso_tope: string | null; regla: string }
+          aviso_tope: string | null; regla: string; regla_clave?: string | null }
   /** P está a la misma distancia antes de S que L después (`horizonte_trimestres`). */
-  caida?: { es_estimacion: true; regla: string; supuesto: string; ventanas: { S: string; L: string; P?: string }
+  caida?: { es_estimacion: true; regla: string; regla_clave?: string | null; supuesto: string; supuesto_clave?: string | null; ventanas: { S: string; L: string; P?: string }
             horizonte_trimestres?: number
             V_S: number; V_L: number; D: number; g: number | null; dejaron?: number; siguen_menos?: number
             A?: ParteDeLaCaidaVip; B?: ParteDeLaCaidaVip; C?: ParteDeLaCaidaVip; BC?: ParteDeLaCaidaVip
-            p?: number; p_rango?: [number, number]; aca_va?: string }
+            p?: number; p_rango?: [number, number]; aca_va?: string; aca_va_clave?: string | null }
 }
 
 /** Un intervalo: el valor y su rango del 95%. */
@@ -305,7 +312,7 @@ type ConRango = { diferencia_puntos: number | null; rango_puntos: [number | null
 
 /** GET /loyalty/resumen: sin Loyalty, `aca_va`; mientras se calcula, `calculando`; si falló, `fallo` y `mensaje`. */
 export type LoyaltyVip = {
-  aca_va?: string; calculando?: boolean; fallo?: boolean; mensaje?: string; desactualizado?: boolean
+  aca_va?: string; aca_va_clave?: string | null; calculando?: boolean; fallo?: boolean; mensaje?: string; desactualizado?: boolean
   estado: { estado: string; error?: string | null }
   /** El archivo no trajo la cantidad de canjes: cada mes con puntos canjeados cuenta como 1. */
   canjes_aproximados?: { filas: number; aviso: string }
@@ -314,8 +321,8 @@ export type LoyaltyVip = {
             vip_activos: number | null; pct_activos_que_canjearon: number | null }[]
   mes_pedido?: LoyaltyVip['meses'] extends (infer F)[] | undefined ? F | null : never
   canje_y_permanencia?: {
-    aca_va?: string; mes?: string; base?: string; despues?: string; clientes?: number; canjearon?: number
-    es_estimacion?: true; regla: string
+    aca_va?: string; aca_va_clave?: string | null; mes?: string; base?: string; despues?: string; clientes?: number
+    canjearon?: number; es_estimacion?: true; regla: string; regla_clave?: string | null
     por_quintil?: (Partial<ConRango> & { quintil: number; canjearon: number; no_canjearon: number
                    siguieron_canje_pct?: number; siguieron_sin_canje_pct?: number; diferencia_venta?: number
                    rango_venta?: [number, number]; sin_montos?: string
@@ -328,7 +335,8 @@ export type LoyaltyVip = {
   cobertura?: { socios_vip: number; vip: number; pct: number | null; desde: string; hasta: string; meses: number
                 faltan: string[] }
   /** Con el filtro general: lo del grupo en los meses del blob (solo totales; con menos de 10, solo cuántos son). */
-  grupo?: LoyaltyDeUnGrupoVip & { texto: string; sobre: string; mes_del_grupo: string; aviso?: string; regla?: string }
+  grupo?: LoyaltyDeUnGrupoVip & { texto: string; sobre: string; mes_del_grupo: string; aviso?: string; regla?: string
+                                  regla_clave?: string | null }
   /** Lo mismo de todos los VIP del perfil (la misma medida y los mismos meses): para comparar con el grupo. */
   todos_los_vip?: LoyaltyDeUnGrupoVip
 }
@@ -347,7 +355,7 @@ export type MarcaPropiaVip = {
 /** GET /salesforce/estado: nunca un valor de la configuración ni un documento, solo conteos. */
 export type SalesforceVip = {
   configurada: boolean; clave_de_cedulas: boolean; corriendo: boolean; automatica: boolean
-  aca_va?: string; aviso?: string
+  aca_va?: string; aca_va_clave?: string | null; aviso?: string
   ultima: { estado: string; error: string | null; terminado: string | null } | null
   cruce: {
     fecha: string; parcial: boolean; socios_vip_en_salesforce: number; contactos_leidos: number; cruzan: number
@@ -356,7 +364,8 @@ export type SalesforceVip = {
     /** De los nuestros: cruzaron (con la marca), sin cédula cargada (no se sabe nada) y con cédula sin cruce (socio
      *  sin la marca o contacto sin el documento: no se sabe cuál). */
     nuestros_con_la_marca: number; nuestros_sin_cedula: number; nuestros_con_cedula_sin_cruce: number
-    regla_marca: string; anios_completados: number; meses_de_tickets: string[]; regla_tickets: string
+    regla_marca: string; regla_marca_clave?: string | null; anios_completados: number; meses_de_tickets: string[]
+    regla_tickets: string; regla_tickets_clave?: string | null
     /** Solo meses cerrados. Con menos de 10 clientes en el mes, solo `clientes` y `aviso`. */
     tickets: ({ mes: string; clientes: number; aviso: string } | {
       mes: string; tickets: number; total: number; puntos: number; clientes: number
@@ -371,7 +380,7 @@ export type LoyaltyDeLaFichaVip = { desde: string; hasta: string; socio: boolean
                                     puntos_canjeados?: number; canjes?: number; ultimo_canje?: string | null }
 /** `socio` y `marca_vip` en null cuando no se sabe: sin cédula (`aca_va`) o con cédula y sin cruce (`texto`). */
 export type SalesforceDeLaFichaVip = { socio: boolean | null; marca_vip: boolean | null; actualizado?: string | null
-                                       texto?: string; aca_va?: string }
+                                       texto?: string; aca_va?: string; aca_va_clave?: string | null }
 
 /** Con menos de 10 clientes en el perfil, `composicion` es null y va `aviso` (solo cuántos son). */
 export type ComposicionDelGrupoVip = {

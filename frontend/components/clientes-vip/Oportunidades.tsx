@@ -19,6 +19,7 @@ import {
   TIPOS_DE_OFERTA, esGrupoChico, montoOChico, type Billetera, type CategoriaDeOfertas, type GrupoChico, type OfertasVip,
   type OportunidadCategoriaVip, type OportunidadesVip, type PrimeraCompra, type PuentesDeUnaCategoria, type Techo,
 } from "@/lib/clientes-vip/etapa5";
+import { textoServidor } from "@/lib/clientes-vip/textos";
 import { mesEn, type Filtro } from "@/lib/clientes-vip/filtro";
 import { numero, plata } from "@/lib/clientes-vip/tipos";
 import Ventana from "@/components/ui/Ventana";
@@ -139,7 +140,7 @@ function QueOfrecer({ o }: { o: OfertasVip }) {
       </Caja>
 
       {/* La regla de «Cuánto valen» es la del valor y «sin oferta»; la de las ofertas entera va en «Por categoría». */}
-      <Caja titulo={t("clientesVip.ofertas.valor")} estimacion regla={o.regla_valor}>
+      <Caja titulo={t("clientesVip.ofertas.valor")} estimacion regla={o.regla_valor} reglaClave={o.regla_valor_clave}>
         <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:divide-x sm:divide-slate-100 dark:sm:divide-slate-800">
           <div>
             <dt className={`text-xs ${NOTA}`}>{t("clientesVip.ofertas.valorMensual")}</dt>
@@ -162,11 +163,11 @@ function QueOfrecer({ o }: { o: OfertasVip }) {
         <p className={`mt-2 text-xs leading-relaxed ${NOTA}`}>{t("clientesVip.ofertas.confianzaQueEs")}</p>
       </Caja>
 
-      <Caja className="lg:col-span-2" titulo={t("clientesVip.ofertas.categorias")} sub={t("clientesVip.ofertas.categoriasSub")} estimacion regla={o.regla}>
+      <Caja className="lg:col-span-2" titulo={t("clientesVip.ofertas.categorias")} sub={t("clientesVip.ofertas.categoriasSub")} estimacion regla={o.regla} reglaClave={o.regla_clave}>
         <ul className="divide-y divide-slate-100 dark:divide-slate-800">
           {o.categorias.map((c) => <FilaDeCategoria key={c.clave} c={c} onAbrir={() => setCategoriaAbierta(c.clave)} />)}
         </ul>
-        {o.aviso_pocos && <p className={`mt-2 text-xs ${NOTA}`}>{o.aviso_pocos}</p>}
+        {o.aviso_pocos && <p className={`mt-2 text-xs ${NOTA}`}>{textoServidor(t, o.aviso_pocos, o.aviso_pocos_clave)}</p>}
       </Caja>
 
       <Caja className="lg:col-span-2" titulo={t("clientesVip.ofertas.subcategorias")} sub={t("clientesVip.ofertas.subcategoriasSub")}>
@@ -252,10 +253,10 @@ function FilaDeCategoria({ c, onAbrir }: { c: CategoriaDeOfertas; onAbrir: () =>
 // Dónde crecer
 // ---------------------------------------------------------------------------
 
-function TechoCaja({ techo, regla, conFiltro }: { techo: Techo; regla: string; conFiltro?: string }) {
+function TechoCaja({ techo, regla, reglaClave, conFiltro }: { techo: Techo; regla: string; reglaClave?: string; conFiltro?: string }) {
   const t = useT();
   return (
-    <Caja titulo={t("clientesVip.oportunidades.techo")} sub={t("clientesVip.oportunidades.techoSub")} estimacion regla={regla}>
+    <Caja titulo={t("clientesVip.oportunidades.techo")} sub={t("clientesVip.oportunidades.techoSub")} estimacion regla={regla} reglaClave={reglaClave}>
       <dl className="grid grid-cols-2 gap-3">
         <div><dt className={`text-xs ${NOTA}`}>{t("clientesVip.oportunidades.podrian75")}</dt>
           <dd className="text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100"><MontoOChico valor={techo.podrian_75} formato={plata} /></dd></div>
@@ -292,7 +293,7 @@ function BilleteraCaja({ b }: { b: Billetera }) {
   const pc = b.por_cliente;
   const ps = b.por_segmento;
   return (
-    <Caja titulo={t("clientesVip.oportunidades.billetera")} sub={t("clientesVip.oportunidades.billeteraSub")} regla={b.regla}>
+    <Caja titulo={t("clientesVip.oportunidades.billetera")} sub={t("clientesVip.oportunidades.billeteraSub")} regla={b.regla} reglaClave={b.regla_clave}>
       {pc && (
         <div>
           <p className={`text-xs ${NOTA}`}>{t("clientesVip.oportunidades.fuente", { fuente: pc.fuente, periodo: mesEn(pc.periodo, idioma) })}</p>
@@ -303,8 +304,8 @@ function BilleteraCaja({ b }: { b: Billetera }) {
           {pc.sow.p25 !== null && pc.sow.p75 !== null && <p className={`text-xs tabular-nums ${NOTA}`}>{t("clientesVip.oportunidades.sowRango", { p25: numero(pc.sow.p25, 1), p75: numero(pc.sow.p75, 1) })}</p>}
           <p className={`mt-1 text-xs ${NOTA}`}>{t("clientesVip.oportunidades.conDato", { n: numero(pc.clientes_con_dato), de: numero(pc.de) })}
             {pc.gasto_afuera !== null ? ` · ${t("clientesVip.oportunidades.gastoAfuera", { monto: plata(pc.gasto_afuera) })}` : ""}</p>
-          {pc.aviso && <p className="mt-2 text-xs font-medium text-amber-800 dark:text-amber-300">{pc.aviso}</p>}
-          {pc.aviso_pocos && <p className={`mt-1 text-xs ${NOTA}`}>{pc.aviso_pocos}</p>}
+          {pc.aviso && <p className="mt-2 text-xs font-medium text-amber-800 dark:text-amber-300">{textoServidor(t, pc.aviso, pc.aviso_clave)}</p>}
+          {pc.aviso_pocos && <p className={`mt-1 text-xs ${NOTA}`}>{textoServidor(t, pc.aviso_pocos, pc.aviso_pocos_clave)}</p>}
         </div>
       )}
       {ps && (
@@ -328,8 +329,8 @@ function BilleteraCaja({ b }: { b: Billetera }) {
               </tbody>
             </table>
           </div>
-          {ps.aviso && <p className="mt-2 text-xs font-medium text-amber-800 dark:text-amber-300">{ps.aviso}</p>}
-          {ps.aviso_pocos && <p className={`mt-1 text-xs ${NOTA}`}>{ps.aviso_pocos}</p>}
+          {ps.aviso && <p className="mt-2 text-xs font-medium text-amber-800 dark:text-amber-300">{textoServidor(t, ps.aviso, ps.aviso_clave)}</p>}
+          {ps.aviso_pocos && <p className={`mt-1 text-xs ${NOTA}`}>{textoServidor(t, ps.aviso_pocos, ps.aviso_pocos_clave)}</p>}
         </div>
       )}
       <BotonCargar modo="billetera_cliente" texto={t("clientesVip.oportunidades.cargarGasto")} />
@@ -343,7 +344,7 @@ function DondeCrecer({ o }: { o: OportunidadesVip }) {
   const cm = o.compran_de_menos;
   return (
     <div className="grid gap-4 lg:grid-cols-2">
-      <Caja className="lg:col-span-2" titulo={t("clientesVip.oportunidades.compranDeMenos")} estimacion regla={o.reglas.compra_de_menos}
+      <Caja className="lg:col-span-2" titulo={t("clientesVip.oportunidades.compranDeMenos")} estimacion regla={o.reglas.compra_de_menos} reglaClave={o.reglas_clave?.compra_de_menos}
             sub={t("clientesVip.oportunidades.compranDeMenosSub", { n: numero(cm.clientes) })}>
         <div className="flex flex-wrap items-baseline gap-x-3">
           <span className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100"><MontoOChico valor={cm.total} formato={(n) => `${plata(n)}${t("clientesVip.etapa5.porMes")}`} /></span>
@@ -367,9 +368,9 @@ function DondeCrecer({ o }: { o: OportunidadesVip }) {
           ))}
         </ul>
         {!!cm.nuevos_sin_comparar && <p className={`mt-2 text-xs ${NOTA}`}>{t("clientesVip.oportunidades.nuevosSinComparar", { n: numero(cm.nuevos_sin_comparar) })}</p>}
-        {cm.aviso_pocos && <p className={`mt-1 text-xs ${NOTA}`}>{cm.aviso_pocos}</p>}
+        {cm.aviso_pocos && <p className={`mt-1 text-xs ${NOTA}`}>{textoServidor(t, cm.aviso_pocos, cm.aviso_pocos_clave)}</p>}
       </Caja>
-      <TechoCaja techo={o.techo} regla={o.reglas.techo} conFiltro={o.no_se_filtra?.techo_por_quintil} />
+      <TechoCaja techo={o.techo} regla={o.reglas.techo} reglaClave={o.reglas_clave?.techo} conFiltro={o.no_se_filtra?.techo_por_quintil} />
       {o.billetera.disponible ? <BilleteraCaja b={o.billetera} /> : (
         <AcaVaE5 a={o.billetera} modo="billetera_cliente" boton={t("clientesVip.oportunidades.cargarGasto")}>
           {o.billetera.techo && <p className="text-xs">{t("clientesVip.oportunidades.mientrasTanto", { monto: plata(o.billetera.techo.podrian_75) })}</p>}
@@ -456,7 +457,7 @@ function PrimerasYPuentes({ o }: { o: OportunidadesVip }) {
     // 2.500 px vacíos, con su «Cómo se calcula» lejos de la tabla).
     <div className="grid items-start gap-4 lg:grid-cols-2">
       {o.no_se_filtra && <NoSeFiltra enLinea className="lg:col-span-2" motivo={o.no_se_filtra.primera_compra} />}
-      <Caja titulo={t("clientesVip.oportunidades.primera")} estimacion regla={o.reglas.primera_compra}>
+      <Caja titulo={t("clientesVip.oportunidades.primera")} estimacion regla={o.reglas.primera_compra} reglaClave={o.reglas_clave?.primera_compra}>
         {o.primera_compra.length ? (
           <>
             <TablaDePrimeras filas={primeras} onAbrir={setCategoriaAbierta} />
@@ -465,7 +466,7 @@ function PrimerasYPuentes({ o }: { o: OportunidadesVip }) {
           </>
         ) : <p className={`text-sm ${NOTA}`}>{t("clientesVip.oportunidades.sinPrimeras")}</p>}
       </Caja>
-      <Caja titulo={t("clientesVip.oportunidades.puentes")} sub={t("clientesVip.oportunidades.puentesSub")} estimacion regla={o.reglas.puentes}>
+      <Caja titulo={t("clientesVip.oportunidades.puentes")} sub={t("clientesVip.oportunidades.puentesSub")} estimacion regla={o.reglas.puentes} reglaClave={o.reglas_clave?.puentes}>
         {conPuentes.length ? (
           <div className="space-y-4">
             {puentes.map((p) => (
@@ -559,7 +560,7 @@ export function VentanaDeLaCategoria({ categoria }: { categoria: string }) {
             {/* Solo las reglas de lo que se muestra (antes venían todas: techo, primera compra y puentes aunque no estuvieran). */}
             <details className={`border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>
               <summary className="cursor-pointer font-medium text-slate-600 dark:text-slate-300">{t("clientesVip.etapa5.comoSeCalcula")}</summary>
-              <div className="mt-1 space-y-1">{Object.entries(c.reglas ?? {}).map(([k2, r]) => <p key={k2}>{r}</p>)}</div>
+              <div className="mt-1 space-y-1">{Object.entries(c.reglas ?? {}).map(([k2, r]) => <p key={k2}>{textoServidor(t, r, c.reglas_clave?.[k2])}</p>)}</div>
             </details>
           </div>
         )}

@@ -14,6 +14,7 @@ import {
 } from "@/lib/clientes-vip/etapa5";
 import { numero } from "@/lib/clientes-vip/tipos";
 import type { Traducir } from "@/lib/clientes-vip/filtro";
+import { textoServidor } from "@/lib/clientes-vip/textos";
 import { useVip, type ModoDeCarga } from "./ProveedorVip";
 import { AcaVa, Estimacion } from "./Gestion";
 import { CAJA, TITULO } from "./Piezas";
@@ -177,11 +178,14 @@ export function SegunElPedido<T>({ p, children, alto = "py-10" }: {
   );
 }
 
-/** Una caja con título, la etiqueta «Estimación» si va y la regla al pie. */
-export function Caja({ id, titulo, sub, estimacion = false, regla, children, className = "" }: {
-  id?: string; titulo: ReactNode; sub?: ReactNode; estimacion?: boolean; regla?: ReactNode; children: ReactNode; className?: string
+/** Una caja con título, la etiqueta «Estimación» si va y la regla al pie. Con `reglaClave` (el código que manda el
+ *  servidor al lado de una regla fija), la regla va en el idioma de la pantalla. */
+export function Caja({ id, titulo, sub, estimacion = false, regla, reglaClave, children, className = "" }: {
+  id?: string; titulo: ReactNode; sub?: ReactNode; estimacion?: boolean; regla?: ReactNode; reglaClave?: string | null
+  children: ReactNode; className?: string
 }) {
   const t = useT();
+  if (typeof regla === "string") regla = textoServidor(t, regla, reglaClave);
   return (
     <section id={id} className={`${CAJA} flex min-w-0 scroll-mt-28 flex-col p-4 sm:p-5 ${className}`}>
       <div className="flex items-start justify-between gap-3">
@@ -202,9 +206,10 @@ export function Caja({ id, titulo, sub, estimacion = false, regla, children, cla
 }
 
 /** El aviso de una parte que no se filtra (la venta por día y el margen vienen sin clientes). */
-export function SinFiltrar({ aviso }: { aviso: string }) {
+export function SinFiltrar({ aviso, clave }: { aviso: string; clave?: string | null }) {
+  const t = useT();
   return (
-    <p role="note" className="rounded-md border border-[#2a78d6]/40 bg-[#2a78d6]/5 px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200">{aviso}</p>
+    <p role="note" className="rounded-md border border-[#2a78d6]/40 bg-[#2a78d6]/5 px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200">{textoServidor(t, aviso, clave)}</p>
   );
 }
 

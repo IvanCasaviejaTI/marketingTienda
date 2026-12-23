@@ -18,6 +18,7 @@ import { clientesVipApi } from "@/lib/api";
 import {
   articulosDelMargen, cascada, esDeUnServidorViejo, type ComparacionDelMargen, type MargenVip,
 } from "@/lib/clientes-vip/etapa5";
+import { textoServidor } from "@/lib/clientes-vip/textos";
 import type { Gestion } from "@/lib/clientes-vip/gestion";
 import { mesEn } from "@/lib/clientes-vip/filtro";
 import { numero, plata } from "@/lib/clientes-vip/tipos";
@@ -103,9 +104,9 @@ export default function MargenPorArticulo({ g }: { g: Gestion }) {
   return (
     <Tarjeta titulo={t("clientesVip.margen.titulo")}
              sub={t("clientesVip.margen.sub")}
-             pie={m ? <p>{m.regla}</p> : undefined}>
+             pie={m ? <p>{textoServidor(t, m.regla, m.regla_clave)}</p> : undefined}>
       <div className="mb-3"><SelectorContra contra={contraMargen} onCambio={setContraMargen} /></div>
-      {hay && m && <p className={`mb-3 text-xs ${NOTA}`}>{m.aviso}</p>}
+      {hay && m && <p className={`mb-3 text-xs ${NOTA}`}>{textoServidor(t, m.aviso, m.aviso_clave)}</p>}
       <SegunElPedido p={p}>
         {(d) => d.comparacion.disponible ? (
           <>
@@ -208,7 +209,7 @@ function DetalleDelMargen({ m, onCategoria }: { m: MargenVip; onCategoria?: (c: 
       )}
       <div className={`space-y-1 border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>
         {c.fuente && <p>{t("clientesVip.margen.fuente", { mes: t(`clientesVip.margen.de.${c.fuente.mes ?? "nada"}`), comparacion: t(`clientesVip.margen.de.${c.fuente.comparacion ?? "nada"}`) })}</p>}
-        <p><span className="font-medium text-slate-600 dark:text-slate-300">{t("clientesVip.etapa5.comoSeCalcula")}</span> {m.regla}</p>
+        <p><span className="font-medium text-slate-600 dark:text-slate-300">{t("clientesVip.etapa5.comoSeCalcula")}</span> {textoServidor(t, m.regla, m.regla_clave)}</p>
       </div>
     </div>
   );
@@ -240,7 +241,7 @@ export function VentanaDelMargen() {
         ) : <span />}
         <SelectorContra contra={contraMargen} onCambio={setContraMargen} />
       </div>
-      {hay && todas.r?.datos && <p className={`mb-3 text-xs ${NOTA}`}>{todas.r.datos.aviso}</p>}
+      {hay && todas.r?.datos && <p className={`mb-3 text-xs ${NOTA}`}>{textoServidor(t, todas.r.datos.aviso, todas.r.datos.aviso_clave)}</p>}
       {categoria
         ? <SegunElPedido p={una}>{(m) => <DetalleDelMargen m={m} />}</SegunElPedido>
         : <SegunElPedido p={todas}>{(m) => <DetalleDelMargen m={m} onCategoria={setCategoria} />}</SegunElPedido>}

@@ -17,6 +17,7 @@
 //  - «Estimación», también si el rango sale solo del año anterior;
 //  - si falla el pedido, el error con «Reintentar» (antes, adentro de una caja de «Acá va», como si faltara un dato).
 import { Loader2, Table2 } from "lucide-react";
+import { textoServidor } from "@/lib/clientes-vip/textos";
 import { mesEn } from "@/lib/clientes-vip/filtro";
 import { mesCorto, numero, plata, type CruceVip, type PesoEnLaTiendaVip } from "@/lib/clientes-vip/tipos";
 import { enOrden, pesoDelMes, textoDeLaVariacion, textoDelPeso } from "@/lib/clientes-vip/etapa6";
@@ -76,7 +77,7 @@ export function IndicadorDelPeso({ g }: { g: Gestion }) {
       </div>
     );
   }
-  if (d.aca_va) return <AcaVaDelServidor compacto titulo={t(`${K}.titulo`)} texto={d.aca_va} />;
+  if (d.aca_va) return <AcaVaDelServidor compacto titulo={t(`${K}.titulo`)} texto={d.aca_va} clave={d.aca_va_clave} />;
   const fila = pesoDelMes(d.meses, g.mes);
   if (!fila) {
     return <AcaVaDelServidor compacto titulo={t(`${K}.titulo`)} texto={t(`${K}.sinElMes`, { mes: mesCorto(g.mes), hasta: mesCorto(d.meses[d.meses.length - 1].mes) })} />;
@@ -113,7 +114,7 @@ export function TarjetaDelPeso({ g }: { g: Gestion }) {
       </section>
     );
   }
-  if (d.aca_va) return <AcaVaDelServidor titulo={titulo} texto={d.aca_va} />;
+  if (d.aca_va) return <AcaVaDelServidor titulo={titulo} texto={d.aca_va} clave={d.aca_va_clave} />;
   const fila = pesoDelMes(d.meses, g.mes);
   if (!fila) {
     return <AcaVaDelServidor titulo={titulo} texto={t(`${K}.sinElMes`, { mes: mesEn(g.mes, idioma), hasta: mesEn(d.meses[d.meses.length - 1].mes, idioma) })} />;
@@ -135,7 +136,7 @@ export function TarjetaDelPeso({ g }: { g: Gestion }) {
         {t(fila.con_iva ? `${K}.deLaTiendaConIva` : `${K}.deLaTienda`, { vip: plata(fila.venta_vip), tienda: plata(fila.venta_tienda) })}
       </p>
       {/* Si un año vino con IVA y el otro sin IVA, no se compara: el aviso va en lugar de la variación y de la frase. */}
-      {fila.aviso ? <p className="mt-3 text-sm text-amber-800 dark:text-amber-300">{fila.aviso}</p> : (
+      {fila.aviso ? <p className="mt-3 text-sm text-amber-800 dark:text-amber-300">{textoServidor(t, fila.aviso, fila.aviso_clave)}</p> : (
         <>
           {variacion && <p className={`mt-3 text-sm tabular-nums ${TEXTO}`}>{t(`${K}.contraElAnio`, { variacion })}</p>}
           {fila.frase && <p className={`mt-1 text-sm leading-relaxed ${TEXTO}`}>{fila.frase}</p>}
@@ -151,7 +152,7 @@ export function TarjetaDelPeso({ g }: { g: Gestion }) {
       )}
       {(esEstimacion(fila) || d.regla) && (
         <AlPie>
-          {d.regla && <p>{d.regla}</p>}
+          {d.regla && <p>{textoServidor(t, d.regla, d.regla_clave)}</p>}
           {d.aviso && <p>{d.aviso}</p>}
         </AlPie>
       )}
@@ -207,7 +208,7 @@ export function PesoPorCategoria() {
       <TablaDelCruce titulo={t(`${K}.ventana.categoria`)} cruce={det.categoria} />
       {det.sucursal ? <TablaDelCruce titulo={t(`${K}.ventana.sucursal`)} cruce={det.sucursal} />
         : <p className={`text-sm ${NOTA}`}>{t(`${K}.ventana.sinSucursal`)}</p>}
-      {d.regla && <AlPie><p>{d.regla}</p></AlPie>}
+      {d.regla && <AlPie><p>{textoServidor(t, d.regla, d.regla_clave)}</p></AlPie>}
     </div>
   );
 }

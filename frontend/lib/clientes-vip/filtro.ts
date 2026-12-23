@@ -395,11 +395,12 @@ export type ValorDelReparto = { valor: string; clientes: number; pct: number | n
 /** Cómo se reparte el grupo en una dimensión: sobre cuántos hay dato y cada valor (la edad, con su regla). O el «Acá
  *  va» si falta. */
 export type Reparto =
-  | { con_dato: number; de: number; sin_dato: { etiqueta: string; clientes: number }; valores: ValorDelReparto[]; regla?: string }
+  | { con_dato: number; de: number; sin_dato: { etiqueta: string; clientes: number }; valores: ValorDelReparto[]; regla?: string
+      regla_clave?: string | null }
   /** `rearmando`: Fidelidad ya los cargó y el mes se está rearmando (la pantalla vuelve a mirar sola). */
-  | { aca_va: string; rearmando?: boolean }
+  | { aca_va: string; aca_va_clave?: string | null; rearmando?: boolean }
 
-export function esAcaVa(r: Reparto | null | undefined): r is { aca_va: string } {
+export function esAcaVa(r: Reparto | null | undefined): r is { aca_va: string; aca_va_clave?: string | null } {
   return !!r && (r as { aca_va?: string }).aca_va !== undefined
 }
 

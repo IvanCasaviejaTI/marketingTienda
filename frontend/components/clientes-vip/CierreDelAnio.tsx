@@ -16,6 +16,7 @@ import { useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ChevronRight, Loader2 } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
+import { textoServidor } from "@/lib/clientes-vip/textos";
 import { serieDelCierre, type EscenariosVip } from "@/lib/clientes-vip/etapa5";
 import { mesEn } from "@/lib/clientes-vip/filtro";
 import { ejeDePlata, mesCorto, numero, plata } from "@/lib/clientes-vip/tipos";
@@ -64,7 +65,7 @@ export function ResumenDelCierre({ e }: { e: EscenariosVip }) {
         </dl>
       ) : <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{e.aviso}</p>}
       {s && <p className={`mt-1 text-xs ${NOTA}`}>{t("clientesVip.cierre.realMas", { count: s.meses_proyectados, real: plata(s.real), n: s.meses_proyectados })}</p>}
-      {!c && e.acciones?.aviso && <p className={`mt-1 text-xs ${NOTA}`}>{e.acciones.aviso}</p>}
+      {!c && e.acciones?.aviso && <p className={`mt-1 text-xs ${NOTA}`}>{textoServidor(t, e.acciones.aviso, e.acciones.aviso_clave)}</p>}
       <button type="button" onClick={() => setVentanaCierre(true)} aria-haspopup="dialog"
               className={`mt-1 inline-flex min-h-[44px] items-center gap-1 text-sm md:min-h-[36px] ${LINK}`}>
         {t("clientesVip.cierre.verMesAMes")} <ChevronRight size={14} aria-hidden />
@@ -72,8 +73,8 @@ export function ResumenDelCierre({ e }: { e: EscenariosVip }) {
       {/* «Estimación» con su regla al pie (antes estaba recién adentro de «Ver mes a mes»). */}
       <details className={`mt-1 text-xs leading-relaxed ${NOTA}`}>
         <summary className="cursor-pointer font-medium text-slate-600 dark:text-slate-300">{t("clientesVip.etapa5.comoSeCalcula")}</summary>
-        <p className="mt-1">{e.reglas.sin_acciones}</p>
-        {c && <p className="mt-1">{e.reglas.con_acciones}</p>}
+        <p className="mt-1">{textoServidor(t, e.reglas.sin_acciones, e.reglas_clave?.sin_acciones)}</p>
+        {c && <p className="mt-1">{textoServidor(t, e.reglas.con_acciones, e.reglas_clave?.con_acciones)}</p>}
       </details>
     </div>
   );
@@ -173,11 +174,11 @@ function ElCierre({ e }: { e: EscenariosVip }) {
           {e.tendencia_con_acciones !== null && e.tendencia !== null && e.tendencia_con_acciones !== e.tendencia
             ? ` ${t("clientesVip.cierre.tendenciaCon", { pct: numero(100 * (e.tendencia_con_acciones - 1), 1) })}` : ""}
         </p>
-        {a?.aviso && <p className={`mt-1 text-xs ${NOTA}`}>{a.aviso}</p>}
+        {a?.aviso && <p className={`mt-1 text-xs ${NOTA}`}>{textoServidor(t, a.aviso, a.aviso_clave)}</p>}
       </div>
       <div className={`space-y-1 border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>
-        <p>{e.reglas.sin_acciones}</p>
-        <p>{e.reglas.con_acciones}</p>
+        <p>{textoServidor(t, e.reglas.sin_acciones, e.reglas_clave?.sin_acciones)}</p>
+        <p>{textoServidor(t, e.reglas.con_acciones, e.reglas_clave?.con_acciones)}</p>
       </div>
     </div>
   );
@@ -202,7 +203,7 @@ function ResumenSinBoton({ e }: { e: EscenariosVip }) {
               <dd className="text-xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">{plata(c.total)}</dd>
               <dd className={`text-xs tabular-nums ${NOTA}`}>{t("clientesVip.etapa5.entre", { desde: plata(c.desde), hasta: plata(c.hasta) })}</dd>
             </>
-          ) : <dd className="text-sm text-slate-600 dark:text-slate-300">{e.acciones?.aviso ?? "—"}</dd>}
+          ) : <dd className="text-sm text-slate-600 dark:text-slate-300">{textoServidor(t, e.acciones?.aviso, e.acciones?.aviso_clave) ?? "—"}</dd>}
         </div>
       </dl>
       <Estimacion />

@@ -16,6 +16,7 @@
 // el dato (y solo con el catálogo cargado); la regla deducida es «Deducida», en gris, con qué se usa mientras tanto (no
 // «Parcial» al lado de un «Acá va»); y un cálculo que falló dice «Falló», con el motivo.
 import { ArrowRight, FileUp } from "lucide-react";
+import { textoServidor } from "@/lib/clientes-vip/textos";
 import { accionDeLaPieza, avisoDeLaPieza, coberturaEnUnaLinea, estadoDeLaPieza, fechaEnMontevideo, pct, piezasEnOrden } from "@/lib/clientes-vip/etapa6";
 import { mesEn } from "@/lib/clientes-vip/filtro";
 import { numero, type PiezaEtapa6Vip } from "@/lib/clientes-vip/tipos";
@@ -39,7 +40,7 @@ function Fila({ p }: { p: PiezaEtapa6Vip }) {
   // variables del servidor, que no le sirven a quien mira.
   const sinConectar = p.clave === "salesforce" && p.configurada === false;
   const reglaDeducida = p.clave === "regla" && p.estado === "parcial";
-  const acaVa = sinConectar ? t(`${K}.sinConectar`) : reglaDeducida ? null : p.aca_va;
+  const acaVa = sinConectar ? t(`${K}.sinConectar`) : reglaDeducida ? null : textoServidor(t, p.aca_va, p.aca_va_clave);
   const calculo = (p.calculo ?? null) as { error?: string | null } | null;
   return (
     <li className="grid gap-x-6 gap-y-2 py-4 md:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] md:items-start">
