@@ -273,7 +273,8 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
   const todoResuelto = docs.length > 0 && docs.every((d) => d.resultado !== "pendiente");
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={step === "extracting" ? undefined : handleClose}>
+    // z-[70]: por encima de la mascota de Valentina (z-[60]), que en el celular tapaba «Falta: …» y Confirmar.
+    <div className="fixed inset-0 z-[70] bg-black/50 flex items-center justify-center p-4" onClick={step === "extracting" ? undefined : handleClose}>
       <div
         role="dialog"
         aria-modal="true"
