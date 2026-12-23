@@ -1,6 +1,6 @@
-quien=
-vuelta=
-que=
-desde=
-latido=
-solto=bruno 2026-12-23T16:09Z
+quien=bruno
+vuelta=356b5a11
+que=Pedido #47: La oficina con el horario real del Escuadrón
+desde=2026-12-23T17:07Z
+latido=2026-12-23T17:07Z
+solto=
