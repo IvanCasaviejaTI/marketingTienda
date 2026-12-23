@@ -20,3 +20,4 @@
 - 23/12 · En pruebas que comparan rutas con texto fijo, normalizar a «/»; se comprueba sin Windows con `path.win32`.
 - 23/12 · Levantar la web con `setsid` y apagarla por grupo (`kill -- -PGID`); el `npm` solo deja vivo al next-server.
 - 23/12 · `navegador.py --celular` es 390 px; para 360, un script propio.
+- 23/12 · H-187: cuando entre #263, sumar «Moneda» a `faltan` en FacturaUploadModal.tsx y sacar el salto de foco si sobra; la opción vacía muestra «— (U$S)» también con moneda reconocida (mostrar lo leído solo si quedó vacía)

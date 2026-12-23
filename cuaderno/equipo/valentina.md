@@ -30,3 +30,5 @@
 
 ## Lo que me contó la gente
 
+- 23/12 · H-187: no pude contar las monedas en uso en Finanzas (mi cuenta no tiene `facturacion.view`); preguntarle a Ivan si cargan facturas en otra moneda que UYU/USD
+- 23/12 · #48: mirar en la próxima corrida si AMV y Estación Hogar siguen con banners sin link
