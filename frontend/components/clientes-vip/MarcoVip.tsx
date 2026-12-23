@@ -20,15 +20,21 @@
 //
 // La etapa 5 (23/12/2026) suma dos herramientas (Días y canal, Oportunidades) y sus ventanas, una sola vez acá: el
 // margen por artículo, el cierre del año, una categoría de Oportunidades y anular una carga de costos o del gasto total.
+//
+// Etapa 6 (22/12/2026): la barra suma Selección y Loyalty (las que no entran van a «Más») y las ventanas nuevas: «Cómo
+// se compone» (desde Qué hacer), «Peso por categoría y sucursal» (desde Análisis) y «Regla de selección» (desde
+// Selección). La carga se abre con su tipo. Los saltos a las partes de Selección y de Loyalty, solo a las que están
+// dibujadas (partesQueSeVen): sin la venta de todos los clientes, «La regla · Hoy · La caída» no llevaban a ningún lado.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Download, FileUp, Filter, GitCompareArrows, Loader2, Lock, Star } from "lucide-react";
 import Ventana from "@/components/ui/Ventana";
 import {
-  DE_LA_GRILLA, HERRAMIENTAS, PARTES, USAN_LA_EXPLICACION, gruposDeLaGrilla, lineasDeEstado, pestanasQueEntran, scrollAlCambiar,
+  DE_LA_GRILLA, HERRAMIENTAS, USAN_LA_EXPLICACION, gruposDeLaGrilla, lineasDeEstado, pestanasQueEntran, scrollAlCambiar,
   type Herramienta,
 } from "@/lib/clientes-vip/herramientas";
 import { ICONO, tono } from "./aspecto";
 import { mesEn } from "@/lib/clientes-vip/filtro";
+import { partesQueSeVen } from "@/lib/clientes-vip/etapa6";
 import CargarArchivo from "./CargarArchivo";
 import CompararGrupos from "./CompararGrupos";
 import DescargarExcel from "./DescargarExcel";
@@ -37,6 +43,9 @@ import { FichaCliente } from "./ListaClientes";
 import RegistrarAccion from "./RegistrarAccion";
 import ValentinaEnClientesVip from "./ValentinaEnClientesVip";
 import { BandaDeCalidad } from "./Gestion";
+import Composicion from "./Composicion";
+import { PesoPorCategoria } from "./PesoEnLaTienda";
+import { VentanaDeLaRegla } from "./Seleccion";
 import { AvisoDeLaExplicacion } from "./Explicacion";
 import { CAJA } from "./Piezas";
 import EnlaceVip from "./EnlaceVip";
@@ -91,9 +100,9 @@ function usePestanasQueEntran(actual: number) {
 }
 
 function Barra() {
-  const { herramienta, t, hay, textoDelFiltroActual, tablero, setHojaHerramientas, setHojaDelFiltro, abrirComparar } = useVip();
+  const { herramienta, t, hay, textoDelFiltroActual, tablero, setHojaHerramientas, setHojaDelFiltro, abrirComparar, e6 } = useVip();
   const nombre = (h: Herramienta) => t(`clientesVip.herramientas.nombre.${h}`);
-  const partes = herramienta ? PARTES[herramienta] : undefined;
+  const partes = herramienta ? partesQueSeVen(herramienta, { seleccion: e6.seleccion.datos, loyalty: e6.loyalty.datos }) : undefined;
   const actual = herramienta ?? "resumen";
   const IconoActual = ICONO[actual];
   const { fila, regla, visibles, enMas } = usePestanasQueEntran(HERRAMIENTAS.indexOf(actual));
@@ -202,8 +211,12 @@ function MenuDeHerramientas() {
   const v = useVip();
   const { t, herramienta, idioma, setHojaHerramientas } = v;
   const etapa5 = useLineasE5();
-  const lineas = lineasDeEstado(t, idioma, { gestion: v.g, acciones: v.acciones.datos, tablero: v.tablero, grupo: v.infoDelGrupo, hayFiltro: v.hay, etapa5 });
+  const lineas = lineasDeEstado(t, idioma, {
+    gestion: v.g, acciones: v.acciones.datos, tablero: v.tablero, grupo: v.infoDelGrupo, hayFiltro: v.hay, etapa5,
+    seleccion: v.e6.seleccion.datos, loyalty: v.e6.loyalty.datos,
+  });
   const fila = `flex min-h-[44px] w-full flex-col items-start gap-0.5 py-3 pl-3 pr-2 text-left ${FOCO}`;
+  const partesDe = (h: Herramienta) => partesQueSeVen(h, { seleccion: v.e6.seleccion.datos, loyalty: v.e6.loyalty.datos });
   const cerrarY = (id?: string) => { setHojaHerramientas(false); if (id) setTimeout(() => llevarA(id), 150); };
   const lista = "divide-y divide-slate-200 dark:divide-slate-800";
   const filas = (cuales: readonly Herramienta[]) => cuales.map((h) => {
@@ -227,10 +240,10 @@ function MenuDeHerramientas() {
         ) : (
           <EnlaceVip a={h} reemplazar tono className={`${fila} ${borde} rounded-r-md hover:bg-slate-50 dark:hover:bg-slate-800/60`}>{contenido}</EnlaceVip>
         )}
-        {PARTES[h] && (
+        {partesDe(h) && (
           <ul aria-label={t("clientesVip.herramientas.partesDe", { herramienta: t(`clientesVip.herramientas.nombre.${h}`) })}
               className="mb-1 ml-3 flex flex-wrap gap-1.5 pl-2">
-            {PARTES[h]!.map((p) => {
+            {partesDe(h)!.map((p) => {
               const clase = "inline-flex min-h-[44px] items-center rounded-md border border-slate-200 px-3 text-sm text-slate-700 dark:border-slate-700 dark:text-slate-200";
               return (
                 <li key={p}>
@@ -374,7 +387,7 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
         <div className="hidden md:block">
           <FiltroGeneral filtro={filtro} onCambio={v.setFiltro} sucursales={perfil?.sucursales ?? null}
                          hayCanal={perfil?.hayCanal ?? true} sobre={sobre} aviso={aviso} ignorados={ignorados}
-                         cargando={hay && !v.gDelFiltro && !errorDelFiltroGestion}
+                         cargando={hay && !v.gDelFiltro && !errorDelFiltroGestion} persona={v.personaDelFiltro}
                          onComparar={tablero?.ultimo_mes ? v.abrirComparar : undefined} />
         </div>
       )}
@@ -447,7 +460,7 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
           <CompararGrupos mes={mes} a={v.aComparar} b={filtroB} bElegido={bElegido} version={version}
                           onCambiarB={v.cambiarB} onVolverB={v.volverB} onCompararCanales={v.compararCanales}
                           aEsDeLaComparacion={v.aEsDeLaComparacion} onVolverAlFiltro={v.volverAlFiltroEnComparar}
-                          sucursales={perfil?.sucursales ?? null} hayCanal={perfil?.hayCanal ?? true} />
+                          sucursales={perfil?.sucursales ?? null} hayCanal={perfil?.hayCanal ?? true} persona={v.personaDelFiltro} />
         </Ventana>
       )}
       {v.cargando && (
@@ -455,7 +468,7 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
                  bloqueada={v.cargaOcupada} avisoBloqueada={t("clientesVip.herramientas.esperarCarga")}
                  intentoDeCerrar={v.intentos.cargar ?? 0}>
           <CargarArchivo mesesCargados={tablero?.meses.map((m) => m.mes) ?? []} onCerrar={() => v.setCargando(false)}
-                         onCargado={v.despuesDeCargar} onOcupado={v.setCargaOcupada} modo={v.modoCarga}
+                         onCargado={v.despuesDeCargar} onOcupado={v.setCargaOcupada} inicial={v.cargando}
                          onCargadoExterno={(tipo) => v.despuesDeExterno(tipo)} />
         </Ventana>
       )}
@@ -472,7 +485,7 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
                  pie={<button type="button" onClick={() => v.setHojaDelFiltro(false)} className="btn-primary w-full min-h-[44px] text-sm">{t("clientesVip.filtro.listo")}</button>}>
           <FiltroGeneral id="filtro-general-hoja" sinCaja sinTitulo filtro={filtro} onCambio={v.setFiltro} sucursales={perfil?.sucursales ?? null}
                          hayCanal={perfil?.hayCanal ?? true} sobre={sobre} aviso={aviso} ignorados={ignorados}
-                         cargando={hay && !v.gDelFiltro && !errorDelFiltroGestion} />
+                         cargando={hay && !v.gDelFiltro && !errorDelFiltroGestion} persona={v.personaDelFiltro} />
         </Ventana>
       )}
       {v.hojaHerramientas && (
@@ -490,6 +503,21 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
       {v.ventanaCierre && <VentanaDelCierre />}
       {v.categoriaAbierta !== null && <VentanaDeLaCategoria categoria={v.categoriaAbierta} />}
       {v.anulando && <AnularCarga carga={v.anulando} />}
+      {/* Etapa 6: cómo se compone un grupo (Qué hacer), el peso por categoría y sucursal (Análisis) y la regla
+          (Selección). Se cierran al cambiar de herramienta y con «atrás». */}
+      {v.componiendo && (
+        <Ventana titulo={t("clientesVip.etapa6.composicion.titulo")} onCerrar={() => v.setComponiendo(null)} ancho="media">
+          <Composicion grupo={v.componiendo} />
+        </Ventana>
+      )}
+      {v.viendoPeso && (
+        <Ventana titulo={t("clientesVip.etapa6.peso.ventana.titulo")} onCerrar={() => v.setViendoPeso(false)} ancho="grande">
+          <PesoPorCategoria />
+        </Ventana>
+      )}
+      {v.editandoRegla && carga && (
+        <VentanaDeLaRegla onCerrar={() => v.setEditandoRegla(false)} onOcupado={v.setReglaOcupada} intentoDeCerrar={v.intentos.regla ?? 0} />
+      )}
       {v.ficha !== null && ultimoMes && (
         <FichaCliente id={v.ficha} ultimoMes={ultimoMes} queMideElRiesgo={g?.definiciones.riesgo} onCerrar={() => v.setFicha(null)} />
       )}

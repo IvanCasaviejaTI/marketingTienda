@@ -2,8 +2,11 @@
 
 Un filtro que aplica a todo el tablero a la vez: por sucursal principal, canal principal (Salón o Ecommerce),
 estado (Creciendo, Estable, Nuevo, Bajando, En riesgo, Perdido), quintil de gasto (Q5: el 20% que más gasta; Q0,
-los que no compraron en 12 meses) y tipo de cliente (el de la etapa 2). Sexo y edad no están en el archivo: «Acá
-va», los sube Fidelidad (tarjeta #14).
+los que no compraron en 12 meses) y tipo de cliente (el de la etapa 2). Etapa 6 (22/12/2026, tarjeta #14): también por
+sexo (femenino, masculino, otro) y tramo de edad (18_24 … 75_o_mas), que sube Fidelidad (clientes_vip_persona.py):
+mientras no estén, el filtro contesta 400 con el «Acá va»; con un perfil de antes (sin esas columnas), 409 «se está
+rearmando». Las categorías de un grupo de sexo y edad salen de la tajada por persona del cubo; con otro corte a la vez
+no se puede (PERSONA_Y_OTRO, como SUCURSAL_Y_OTRO).
 
 Quiénes entran: los clientes VIP con alguna fila en los 15 meses hasta el mes (los mismos de la lista de clientes:
 ver vip_resumenes/reglas.VENTANA_PERFIL). Cada uno tiene un valor elegible en cada corte (también quien no compró en
@@ -35,17 +38,25 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.services import clientes_vip_persona as persona_vip
 from app.services.clientes_vip_reglas import SEGMENTOS, clave_de_nombre, dias_del_mes, nombre_mes, sumar_meses
 from app.services.vip_resumenes import perfil as pf
 from app.services.vip_resumenes import reglas as reglas2
 
 logger = logging.getLogger(__name__)
 
-DIMENSIONES = ("sucursal", "canal", "estado", "quintil", "tipo")
-# Lo que no está en el archivo: se muestra con «Acá va» y no se puede filtrar todavía.
-FALTAN = ("sexo", "edad")
-ACA_VA_SEXO_Y_EDAD = ("Acá va: falta el sexo y la fecha de nacimiento de cada cliente; los sube Fidelidad "
-                      "(tarjeta #14 de la pizarra).")
+DIMENSIONES = ("sucursal", "canal", "estado", "quintil", "tipo", "sexo", "edad")
+# Las de la persona (etapa 6): vienen de vip_cliente_persona, no del archivo de compras.
+PERSONA = ("sexo", "edad")
+# Lo que no está en ningún archivo (desde la etapa 6, nada: sexo y edad ya se filtran si Fidelidad los cargó).
+FALTAN: tuple[str, ...] = ()
+ACA_VA_SEXO_Y_EDAD = persona_vip.ACA_VA
+REARMANDO_PERSONA = ("El sexo y la edad de ese mes se están rearmando (unos minutos después de cargarlos o de publicar "
+                     "la plataforma): probá de nuevo en un rato. Sin esos dos cortes, el filtro ya anda.")
+PERSONA_Y_OTRO = ("Con el sexo o la edad y otro corte juntos, las categorías del grupo no se pueden filtrar: sacá uno de "
+                  "los dos (sexo y edad solos, o los otros cortes sin ellos). Lo demás del grupo sí está filtrado.")
+SEXOS = dict(persona_vip.SEXO_SLUG)                         # femenino → 1
+EDADES = dict(persona_vip.TRAMO_SLUG)                       # 35_44 → 3
 ACA_VA_CANAL = ("Acá va: el archivo de esos meses no trae la venta online de cada cliente, así que no se sabe su "
                 "canal principal; lo pasa Fidelidad con el archivo.")
 SUCURSAL_Y_OTRO = ("Con la sucursal y otro corte juntos, esto no se puede filtrar: sacá uno de los dos (la sucursal "
@@ -87,6 +98,11 @@ class FiltroInvalido(ValueError):
     """Un valor del filtro que no existe (400)."""
 
 
+class FaltaPersona(FiltroInvalido):
+    """Piden sexo o edad y el perfil (o el cubo) no los tiene. Puede ser que Fidelidad todavía no los cargó (400, el
+    «Acá va») o que los cargó y el mes se está rearmando: eso lo mira la base (`persona_o_rearmando`)."""
+
+
 class SinPerfil(Exception):
     """No hay perfil de ese mes: el filtro no se puede aplicar (409). `estado` y `mensaje` dicen por qué."""
 
@@ -104,6 +120,8 @@ class Filtro:
     estado: str | None = None
     quintil: int | None = None      # 1 a 5, o 0: sin compras en 12 meses (ojo: 0 es falso; mirar «is None»)
     tipo: str | None = None
+    sexo: str | None = None         # femenino | masculino | otro (etapa 6)
+    edad: str | None = None         # el tramo: 18_24 … 75_o_mas (etapa 6)
 
     def vacio(self) -> bool:
         return all(getattr(self, d) is None for d in DIMENSIONES)
@@ -121,6 +139,22 @@ class Filtro:
     def sin_sucursal(self) -> "Filtro":
         return replace(self, sucursal=None)
 
+    def con_persona(self) -> bool:
+        return self.sexo is not None or self.edad is not None
+
+    def persona_y_otro(self) -> bool:
+        """Sexo o edad con otro corte que no es la sucursal (con la sucursal, manda SUCURSAL_Y_OTRO)."""
+        return self.con_persona() and any(getattr(self, d) is not None for d in DIMENSIONES
+                                          if d not in PERSONA and d != "sucursal")
+
+    def motivo_sin_categorias(self) -> str | None:
+        """Por qué las categorías del grupo no se pueden sacar del cubo (o None si se puede)."""
+        if self.sucursal_y_otro():
+            return SUCURSAL_Y_OTRO
+        if self.persona_y_otro():
+            return PERSONA_Y_OTRO
+        return None
+
     def parametros(self, prefijo: str = "") -> dict[str, str]:
         """Para el link (la pantalla lo pone en la URL): la sucursal va por su clave."""
         return {prefijo + d: str(getattr(self, d)) for d in DIMENSIONES if getattr(self, d) is not None}
@@ -128,8 +162,8 @@ class Filtro:
 
 def leer_filtro(params, prefijo: str = "") -> Filtro:
     """El filtro de los parámetros del pedido (o de lo que pide Valentina). Vacíos, no filtran. FiltroInvalido si
-    un valor no existe o si piden sexo o edad (todavía no están). La sucursal se valida contra el perfil del mes
-    (`elegir`): acá solo se limpia."""
+    un valor no existe. La sucursal se valida contra el perfil del mes (`elegir`): acá solo se limpia; si hay sexo y
+    edad cargados, también (`codigos`)."""
     def valor(nombre):
         x = params.get(prefijo + nombre)
         if x is None:
@@ -137,9 +171,6 @@ def leer_filtro(params, prefijo: str = "") -> Filtro:
         x = str(x).strip()
         return x or None
 
-    for nombre in FALTAN:
-        if valor(nombre):
-            raise FiltroInvalido(ACA_VA_SEXO_Y_EDAD)
     sucursal = valor("sucursal")
     if sucursal is not None:
         if len(sucursal) > MAX_SUCURSAL:
@@ -167,7 +198,19 @@ def leer_filtro(params, prefijo: str = "") -> Filtro:
         tipo = _slug(tipo)
         if tipo not in TIPOS:
             raise FiltroInvalido("Ese tipo de cliente no existe (va " + ", ".join(TIPOS) + ")")
-    return Filtro(sucursal=sucursal, canal=canal, estado=estado, quintil=quintil, tipo=tipo)
+    sexo = valor("sexo")
+    if sexo is not None:
+        # femenino, masculino u otro (también F, M, X, Mujer, Hombre: como en el archivo).
+        codigo, _ok = persona_vip.leer_sexo(sexo)
+        if codigo is None:
+            raise FiltroInvalido("El sexo va femenino, masculino u otro")
+        sexo = persona_vip.SLUG_DE_SEXO[codigo]
+    edad = valor("edad")
+    if edad is not None:
+        edad = _slug(edad)
+        if edad not in EDADES:
+            raise FiltroInvalido("La edad va por tramo: " + ", ".join(EDADES))
+    return Filtro(sucursal=sucursal, canal=canal, estado=estado, quintil=quintil, tipo=tipo, sexo=sexo, edad=edad)
 
 
 # ---------------------------------------------------------------------------
@@ -179,9 +222,10 @@ def codigo_de_sucursal(perfil_o_nombres, clave: str) -> int | None:
     return next((i for i, n in enumerate(nombres) if clave_de_nombre(n) == clave), None)
 
 
-def codigos(f: Filtro, sucursales: list[str], hay_canal: bool = True) -> dict:
+def codigos(f: Filtro, sucursales: list[str], hay_canal: bool = True, hay_persona: bool = True) -> dict:
     """Los códigos de cada dimensión del filtro (los del perfil y del cubo). FiltroInvalido si la sucursal no es
-    principal de nadie ese mes; FiltroInvalido con el «Acá va» si piden el canal y el archivo no lo trae."""
+    principal de nadie ese mes; FiltroInvalido con el «Acá va» si piden el canal y el archivo no lo trae, o el sexo o
+    la edad y Fidelidad todavía no los cargó."""
     salida: dict = {}
     if f.sucursal is not None:
         s = codigo_de_sucursal(sucursales, f.sucursal)
@@ -198,12 +242,21 @@ def codigos(f: Filtro, sucursales: list[str], hay_canal: bool = True) -> dict:
         salida["quintil"] = f.quintil
     if f.tipo is not None:
         salida["tipo"] = reglas2.TIPOS.index(TIPOS[f.tipo])
+    if f.con_persona() and not hay_persona:
+        raise FaltaPersona(ACA_VA_SEXO_Y_EDAD)
+    if f.sexo is not None:
+        salida["sexo"] = SEXOS[f.sexo]
+    if f.edad is not None:
+        salida["edad"] = EDADES[f.edad]
     return salida
 
 
 def posiciones(perfil: pf.Perfil, f: Filtro) -> list[int]:
-    """Dónde están, en el perfil, los clientes del grupo (en orden de número de cliente)."""
-    cod = codigos(f, perfil.sucursales, perfil.hay_canal)
+    """Dónde están, en el perfil, los clientes del grupo (en orden de número de cliente). Con sexo o edad y un perfil
+    de antes de la etapa 6 (sin esas columnas), SinPerfil «rearmando» (409)."""
+    if f.con_persona() and not perfil.tiene_persona:
+        raise SinPerfil("rearmando", REARMANDO_PERSONA)
+    cod = codigos(f, perfil.sucursales, perfil.hay_canal, perfil.hay_persona)
     cols = [(getattr(perfil, d), cod[d]) for d in DIMENSIONES if d in cod]
     if not cols:
         return list(range(len(perfil)))
@@ -211,6 +264,44 @@ def posiciones(perfil: pf.Perfil, f: Filtro) -> list[int]:
         (a, v), = cols
         return [i for i, x in enumerate(a) if x == v]
     return [i for i in range(len(perfil)) if all(a[i] == v for a, v in cols)]
+
+
+async def hay_persona_cargada(db: AsyncSession) -> bool:
+    """Si Fidelidad ya cargó el sexo o la fecha de nacimiento de alguien (vip_cliente_persona tiene filas). False si la
+    tabla todavía no está."""
+    try:
+        async with db.begin_nested():
+            return (await db.execute(text("SELECT EXISTS (SELECT 1 FROM vip_cliente_persona)"))).scalar() is True
+    except SQLAlchemyError:
+        return False
+
+
+async def con_la_persona_al_dia(db: AsyncSession, perfil: pf.Perfil, reparto: dict) -> dict:
+    """Si el perfil del mes todavía no trae el sexo y la edad pero Fidelidad ya los cargó, el mes se está rearmando: lo
+    dice con «rearmando» (la pantalla vuelve a mirar sola cada 20 s) en vez del «Acá va» que pide cargarlos. Antes, justo
+    después de subir «Sexo y edad», el Perfil seguía diciendo que faltaban y que los tenía que subir Fidelidad. Una
+    consulta chica, solo cuando el perfil no los trae."""
+    if perfil.tiene_persona and not perfil.hay_persona and await hay_persona_cargada(db):
+        for k in PERSONA:
+            if k in reparto:
+                reparto[k] = {"aca_va": REARMANDO_PERSONA, "rearmando": True}
+    return reparto
+
+
+async def persona_o_rearmando(db: AsyncSession, exc: FaltaPersona) -> Exception:
+    """Piden sexo o edad y el perfil del mes no los tiene: si Fidelidad ya los cargó, el mes se está rearmando (409,
+    «probá en un rato»); si no, el «Acá va» de siempre (400). Devuelve la excepción a tirar."""
+    if await hay_persona_cargada(db):
+        return SinPerfil("rearmando", REARMANDO_PERSONA)
+    return exc
+
+
+async def posiciones_en_la_base(db: AsyncSession, perfil: pf.Perfil, f: Filtro) -> list[int]:
+    """`posiciones`, pero si falta el sexo o la edad en el perfil mira la base: recién cargados, «se está rearmando»."""
+    try:
+        return posiciones(perfil, f)
+    except FaltaPersona as exc:
+        raise await persona_o_rearmando(db, exc) from None
 
 
 def elegir(perfil: pf.Perfil, f: Filtro) -> list[int]:
@@ -248,6 +339,10 @@ def texto(f: Filtro, sucursales: list[str] | None = None) -> str:
         partes.append(sucursales[s] if s is not None else f.sucursal)
     if f.tipo:
         partes.append(TIPOS[f.tipo])
+    if f.sexo:
+        partes.append(persona_vip.SEXOS[SEXOS[f.sexo]])
+    if f.edad:
+        partes.append(persona_vip.NOMBRES_TRAMO[EDADES[f.edad]] + " años")
     return " · ".join(partes) or "Todos los clientes VIP"
 
 
@@ -289,8 +384,9 @@ def describir(f: Filtro, perfil: pf.Perfil, n: int, mes: date, ultimo: date | No
 
 def perfil_del_grupo(perfil: pf.Perfil, pos: list[int]) -> dict:
     """Cómo se reparten los clientes del grupo (o todos) por sucursal principal, canal principal, quintil de gasto,
-    tipo y estado: clientes, % y venta de 12 meses de cada valor, y sobre cuántos hay dato. Sexo y edad, «Acá va».
-    No es mensual: es la foto de ese mes."""
+    tipo, estado y (etapa 6) sexo y tramo de edad: clientes, % y venta de 12 meses de cada valor, y sobre cuántos hay
+    dato. Sexo y edad sin cargar, «Acá va»; con un perfil de antes, que se está rearmando. No es mensual: es la foto de
+    ese mes."""
     n = len(pos)
     # Los valores del grupo, de una vez (itemgetter es C: con 10.000 clientes, milisegundos).
     if n == len(perfil):
@@ -336,8 +432,21 @@ def perfil_del_grupo(perfil: pf.Perfil, pos: list[int]) -> dict:
                          "Sin compras en 12 meses", orden=lambda x: x),
         "estado": repartir(perfil.estado, lambda x: reglas2.ESTADOS[x], reglas2.ESTADOS.index(reglas2.SIN_DATOS),
                            "Sin datos en los últimos 15 meses", orden=lambda x: x),
-        "sexo": {"aca_va": ACA_VA_SEXO_Y_EDAD}, "edad": {"aca_va": ACA_VA_SEXO_Y_EDAD},
+        **_persona_del_grupo(perfil, repartir),
     }
+
+
+def _persona_del_grupo(perfil: pf.Perfil, repartir) -> dict:
+    """El sexo y la edad del grupo: el reparto real si están cargados; si no, el «Acá va» (o que se está rearmando)."""
+    if not perfil.tiene_persona:
+        return {"sexo": {"aca_va": REARMANDO_PERSONA, "rearmando": True},
+                "edad": {"aca_va": REARMANDO_PERSONA, "rearmando": True}}
+    if not perfil.hay_persona:
+        return {"sexo": {"aca_va": ACA_VA_SEXO_Y_EDAD}, "edad": {"aca_va": ACA_VA_SEXO_Y_EDAD}}
+    edad = repartir(perfil.edad, lambda x: persona_vip.NOMBRES_TRAMO[x], 0, "Sin dato", orden=lambda x: x)
+    edad["regla"] = persona_vip.REGLA_EDAD
+    return {"sexo": repartir(perfil.sexo, lambda x: persona_vip.SEXOS[x], 0, "Sin dato", orden=lambda x: x),
+            "edad": edad}
 
 
 # ---------------------------------------------------------------------------
@@ -453,7 +562,7 @@ async def grupo(db: AsyncSession, mes: date | None, f: Filtro, puede_cargar: boo
         raise ValueError(f"No hay datos de {nombre_mes(mes)}")
     if p is None:
         raise await sin_perfil(db, mes, puede_cargar, not f.vacio() if filtrado is None else filtrado)
-    return mes, ultimo, p, posiciones(p, f)
+    return mes, ultimo, p, await posiciones_en_la_base(db, p, f)
 
 
 # ---------------------------------------------------------------------------
@@ -573,7 +682,7 @@ async def comparar(db: AsyncSession, mes: date | None, fa: Filtro, fb: Filtro, p
     No se guarda (una consulta, unos 50 a 100 ms)."""
     # Sin perfil, el motivo habla del filtro si alguno de los dos grupos tiene uno.
     mes, ultimo, p, pos_a = await grupo(db, mes, fa, puede_cargar, filtrado=not (fa.vacio() and fb.vacio()))
-    pos_b = posiciones(p, fb)
+    pos_b = await posiciones_en_la_base(db, p, fb)
     ids_a, ids_b = [p.ids[i] for i in pos_a], [p.ids[i] for i in pos_b]
     anterior = sumar_meses(mes, -12)
     pfs = {mes: p, **(await perfiles(db, [anterior]))}

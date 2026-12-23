@@ -1,7 +1,9 @@
 "use client";
 // El Perfil de los clientes VIP (etapa 3, Emilia, 21/12/2026). No es mensual: cómo se reparten los VIP (o los del
 // grupo del filtro de arriba) por sucursal principal, canal principal, quintil de gasto, tipo y estado, como estaban
-// en el mes que se mira, con sobre cuántos hay dato. Sexo y edad, con su «Acá va» (los sube Fidelidad, tarjeta #14).
+// en el mes que se mira, con sobre cuántos hay dato. Etapa 6 (#14): sexo y edad, con «con dato N de M» y la regla al
+// pie; mientras Fidelidad no los suba, cada una con el «Acá va» que manda el servidor (ya vienen en /gestion/perfil:
+// ningún pedido nuevo).
 // Lo arma el servidor con el perfil del mes (/clientes-vip/gestion/perfil): acá solo se dibuja.
 //
 // Una sola medida por barra (los clientes, en el azul de los datos), con el número escrito al lado: el ancho es
@@ -20,6 +22,7 @@ import {
 } from "@/lib/clientes-vip/filtro";
 import { numero, plata } from "@/lib/clientes-vip/tipos";
 import { AcaVa, Seccion, Tarjeta } from "./Gestion";
+import { AcaVaDelServidor } from "./Etapa6Piezas";
 
 const NOTA = "text-slate-500 dark:text-slate-400";
 const BARRA = "bg-[#2a78d6] dark:bg-[#3987e5]";
@@ -28,21 +31,26 @@ function RepartoTarjeta({ titulo, r, primeros, acaVa }: {
   titulo: string; r: Reparto
   /** Cuántos se ven de entrada (el resto, con «Ver las N»). */
   primeros?: number
-  /** Lo que falta si el reparto viene con «Acá va». */
+  /** Lo que falta si el reparto viene con «Acá va» (sin esto, el texto del servidor tal cual). */
   acaVa?: { falta: string; quien: string }
 }) {
   const { t: t0 } = useTranslation();
   const t = t0 as unknown as Traducir;
   const [todas, setTodas] = useState(false);
   if (esAcaVa(r)) {
-    return <AcaVa titulo={titulo} falta={acaVa?.falta ?? r.aca_va} quien={acaVa?.quien} />;
+    return acaVa ? <AcaVa titulo={titulo} falta={acaVa.falta} quien={acaVa.quien} /> : <AcaVaDelServidor titulo={titulo} texto={r.aca_va} />;
   }
   const visibles = primeros && !todas ? r.valores.slice(0, primeros) : r.valores;
   const w = anchos(visibles.map((v) => v.clientes));
   return (
     <Tarjeta titulo={titulo}
              sub={t("clientesVip.perfil.conDato", { n: numero(r.con_dato), de: numero(r.de) })}
-             pie={r.sin_dato.clientes > 0 ? t("clientesVip.perfil.sinDato", { etiqueta: etiquetaEn(t, r.sin_dato.etiqueta), n: numero(r.sin_dato.clientes) }) : undefined}>
+             pie={r.sin_dato.clientes > 0 || r.regla ? (
+               <>
+                 {r.sin_dato.clientes > 0 && <span className="block">{t("clientesVip.perfil.sinDato", { etiqueta: etiquetaEn(t, r.sin_dato.etiqueta), n: numero(r.sin_dato.clientes) })}</span>}
+                 {r.regla && <span className="block">{r.regla}</span>}
+               </>
+             ) : undefined}>
       {visibles.length ? (
         <ul className="space-y-2.5" aria-label={titulo}>
           {visibles.map((v, i) => {
@@ -125,8 +133,9 @@ export default function Perfil({ datos, cargando, error, filtrado, espera = fals
           <RepartoTarjeta titulo={t("clientesVip.perfil.tipo")} r={p.tipo} />
           <RepartoTarjeta titulo={t("clientesVip.perfil.estado")} r={p.estado} />
           <RepartoTarjeta titulo={t("clientesVip.perfil.sucursal")} r={p.sucursal} primeros={8} />
-          <AcaVa titulo={t("clientesVip.perfil.sexoYEdad")} falta={t("clientesVip.perfil.sexoYEdadFalta")}
-                 quien={t("clientesVip.perfil.sexoYEdadQuien")} cuando={t("clientesVip.perfil.sexoYEdadCuando")} />
+          {/* Etapa 6 (#14): sexo y edad, o el «Acá va» del servidor mientras Fidelidad no los suba. */}
+          <RepartoTarjeta titulo={t("clientesVip.perfil.sexo")} r={p.sexo} />
+          <RepartoTarjeta titulo={t("clientesVip.perfil.edad")} r={p.edad} />
         </div>
       )}
     </Seccion>

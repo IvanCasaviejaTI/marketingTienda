@@ -45,7 +45,7 @@ function Celda({ valor, debajo }: { valor: ReactNode; debajo?: ReactNode }) {
 }
 
 export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolverB, onCompararCanales, sucursales, hayCanal,
-  version, aEsDeLaComparacion = false, onVolverAlFiltro }: {
+  version, aEsDeLaComparacion = false, onVolverAlFiltro, persona }: {
   /** El mes que se mira (null: el último). */
   mes: string | null
   /** El grupo A: el filtro general o, con «Ecommerce contra Salón», ese (solo en la comparación). */
@@ -64,6 +64,8 @@ export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolv
   /** A no es el filtro del informe sino el de «Ecommerce contra Salón»: lo dice, con la vuelta al filtro. */
   aEsDeLaComparacion?: boolean
   onVolverAlFiltro?: () => void
+  /** Si el sexo y la edad se pueden usar en el grupo B (etapa 6: vs_sexo y vs_edad). */
+  persona?: { habilitado: boolean; motivo: string | null }
 }) {
   const { t: t0, i18n } = useTranslation();
   const t = t0 as unknown as Traducir;
@@ -145,7 +147,7 @@ export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolv
             por una línea. */}
         <div className="border-t border-slate-200 pt-3 dark:border-slate-800">
           <FiltroGeneral id="filtro-grupo-b" sinCaja filtro={b} onCambio={onCambiarB} sucursales={sucursales} hayCanal={hayCanal}
-                         etiqueta={t("clientesVip.filtro.grupoB")} conLink={false} cargando={cargando && !!r}
+                         etiqueta={t("clientesVip.filtro.grupoB")} conLink={false} cargando={cargando && !!r} persona={persona}
                          sobre={sobreB}
                          onLimpiar={bElegido ? onVolverB : undefined}
                          textoLimpiar={bElegido ? t("clientesVip.comparar.volverAlDeSiempre") : undefined} />

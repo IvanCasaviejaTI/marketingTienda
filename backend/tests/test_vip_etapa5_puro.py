@@ -531,7 +531,7 @@ def test_lo_que_lee_valentina_no_lleva_listas_de_articulos():
 def test_aca_va_dice_que_falta_quien_y_como():
     x = reglas.aca_va("Acá va: algo.", "el dato", "dónde se sube")
     assert x == {"aca_va": "Acá va: algo.", "falta": "el dato", "quien": "Fidelidad", "como": "dónde se sube"}
-    assert reglas.VERSION == 4 and reglas.huella_de_la_etapa5()
+    assert reglas.VERSION >= 4 and reglas.huella_de_la_etapa5()
 
 
 # ---------------------------------------------------------------------------

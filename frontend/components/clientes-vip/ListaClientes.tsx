@@ -20,6 +20,11 @@
 //
 // Etapa 5 (23/12/2026): la ficha suma «Qué ofrecerle» y la tira de 13 meses de estados (QueOfrecerle.tsx), pedidos a la
 // vez que el resto; la próxima categoría de Valentina va ahí, al lado de las ofertas, y no se repite abajo.
+//
+// Etapa 6 (#14 y #16): la ficha suma tres líneas con lo que ya trae /clientes/{id}: la persona (sexo, tramo y edad
+// aproximada, con sus fuentes y la regla; nunca la fecha), Loyalty (puntos, canjes y último canje, «de X a Y», o «Sin
+// movimientos») y Salesforce (socio con la marca VIP; sin cédula, el «Acá va»; con cédula y sin cruce, el texto; nada
+// si todavía no hubo sincronización). El «Acá va» de abajo queda solo para los 10 artículos.
 import { useEffect, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2, Search } from "lucide-react";
@@ -27,11 +32,13 @@ import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import Ventana from "@/components/ui/Ventana";
-import type { ClienteVip, LoQueVeValentina, MesDeCliente, PerfilDelCliente } from "@/lib/clientes-vip/tipos";
+import type {
+  ClienteVip, LoQueVeValentina, LoyaltyDeLaFichaVip, MesDeCliente, PerfilDelCliente, PersonaDeLaFichaVip, SalesforceDeLaFichaVip,
+} from "@/lib/clientes-vip/tipos";
 import { QUE_MIDE_EL_ESTADO, QUE_MIDE_LA_PROBABILIDAD, lecturaDelRiesgo } from "@/lib/clientes-vip/gestion";
 import { QUE_ES, mesCorto, mesLargo, mesesEntre, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
 import {
-  ESTADOS, canalDeLaFicha, claveDelFiltro, esVacio, quintilEnPalabras, type Filtro, type InfoDelFiltro,
+  ESTADOS, canalDeLaFicha, claveDelFiltro, esVacio, etiquetaEn, mesEn, quintilEnPalabras, type Filtro, type InfoDelFiltro,
 } from "@/lib/clientes-vip/filtro";
 import { fechaCorta, type AccionDelCliente } from "@/lib/clientes-vip/acciones";
 import QueOfrecerle, { usePedidoDelCliente, useValentinaEnOfrecer } from "./QueOfrecerle";
@@ -271,12 +278,71 @@ export default function ListaClientes({ filtro, onSacarFiltro, mes = null, onAbr
   );
 }
 
+/** Las tres líneas de la etapa 6 en la ficha: la persona, Loyalty y Salesforce. Sin dato de una, esa línea no va (o
+ *  va su «Acá va»); sin ninguna, nada. */
+function PersonaLoyaltySalesforce({ persona, loyalty, salesforce }: {
+  persona: PersonaDeLaFichaVip | null; loyalty: LoyaltyDeLaFichaVip | null; salesforce: SalesforceDeLaFichaVip | null
+}) {
+  const { t: t0, i18n } = useTranslation();
+  const t = t0 as unknown as Traducir;
+  const K = "clientesVip.etapa6.ficha";
+  const mes = (m: string | null | undefined) => (m ? mesEn(m, i18n.language) : "—");
+  const filas: { clave: string; titulo: string; texto: string; nota?: string }[] = [];
+  if (persona) {
+    const partes = [
+      persona.sexo ? etiquetaEn(t, persona.sexo) : null,
+      persona.tramo ? t(`${K}.tramo`, { tramo: etiquetaEn(t, persona.tramo) }) : null,
+      persona.edad_aproximada ? t(`${K}.edad`, { desde: persona.edad_aproximada.desde, hasta: persona.edad_aproximada.hasta }) : null,
+    ].filter(Boolean) as string[];
+    const fuentes = [
+      persona.fuente_sexo ? t(`${K}.fuenteSexo`, { fuente: persona.fuente_sexo }) : null,
+      persona.fuente_edad ? t(`${K}.fuenteEdad`, { fuente: persona.fuente_edad }) : null,
+    ].filter(Boolean).join(" · ");
+    filas.push({ clave: "persona", titulo: t(`${K}.persona`), texto: partes.join(" · ") || "—", nota: [fuentes, persona.regla].filter(Boolean).join(" ") });
+  }
+  if (loyalty) {
+    filas.push({
+      clave: "loyalty", titulo: t(`${K}.loyalty`),
+      texto: loyalty.socio
+        ? t(`${K}.loyaltyTexto`, {
+            ganados: numero(loyalty.puntos_ganados), canjeados: numero(loyalty.puntos_canjeados), canjes: numero(loyalty.canjes),
+            desde: mes(loyalty.desde), hasta: mes(loyalty.hasta) }) + (loyalty.ultimo_canje ? ` · ${t(`${K}.ultimoCanje`, { mes: mes(loyalty.ultimo_canje) })}` : "")
+        : loyalty.texto ?? t(`${K}.sinMovimientos`, { desde: mes(loyalty.desde), hasta: mes(loyalty.hasta) }),
+    });
+  }
+  if (salesforce) {
+    const texto = salesforce.socio ? t(salesforce.marca_vip ? `${K}.socioConMarca` : `${K}.socioSinMarca`)
+      : salesforce.aca_va ?? salesforce.texto ?? null;
+    if (texto) filas.push({ clave: "salesforce", titulo: t(`${K}.salesforce`), texto });
+  } else if (persona || loyalty) {
+    // Sin la conexión (o sin sincronizar) la API manda null: el «Acá va», como en Loyalty y en Datos (antes, nada).
+    filas.push({ clave: "salesforce", titulo: t(`${K}.salesforce`), texto: t(`${K}.salesforceAcaVa`) });
+  }
+  if (!filas.length) return null;
+  return (
+    <dl className="mt-5 divide-y divide-slate-100 border-y border-slate-100 text-sm dark:divide-slate-800 dark:border-slate-800">
+      {filas.map((f) => (
+        <div key={f.clave} className="grid gap-x-4 gap-y-0.5 py-2.5 sm:grid-cols-[8rem_minmax(0,1fr)]">
+          <dt className="text-xs text-slate-500 dark:text-slate-400 sm:pt-0.5">{f.titulo}</dt>
+          <dd className="min-w-0 text-slate-800 dark:text-slate-100">
+            {f.texto}
+            {f.nota && <span className="mt-0.5 block text-xs leading-relaxed text-slate-500 dark:text-slate-400">{f.nota}</span>}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
   id: number; ultimoMes: string; onCerrar: () => void; queMideElRiesgo?: string
 }) {
+  const { t: t0 } = useTranslation();
+  const t = t0 as unknown as Traducir;
   const [datos, setDatos] = useState<{
     cliente: ClienteVip | null; perfil?: PerfilDelCliente | null; valentina: LoQueVeValentina | null; meses: MesDeCliente[]
     acciones?: AccionDelCliente[]
+    persona?: PersonaDeLaFichaVip | null; loyalty?: LoyaltyDeLaFichaVip | null; salesforce?: SalesforceDeLaFichaVip | null
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   // La etapa 5 del cliente sale a la vez (no espera a la ficha).
@@ -342,6 +408,8 @@ export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
                 Quintil, canal, tipo y sucursal principal: como estaba en {mesLargo(p.mes)}, con sus compras de los 12 meses hasta ese mes. Q5 es el 20% que más gasta; Ecommerce, más de la mitad online.
               </p>
             )}
+            {/* Etapa 6: la persona, Loyalty y Salesforce (lo que ya trae la ficha; ningún pedido nuevo). */}
+            <PersonaLoyaltySalesforce persona={datos.persona ?? null} loyalty={datos.loyalty ?? null} salesforce={datos.salesforce ?? null} />
             {c && <ComoLeerElRiesgo c={c} v={datos.valentina} queMideElRiesgo={queMideElRiesgo} />}
             <div className="h-40 mt-6" role="img" aria-label="Venta del cliente por mes">
               <ResponsiveContainer width="100%" height="100%">
@@ -369,8 +437,7 @@ export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
             {/* Un servidor de antes no manda las acciones: entonces no va el bloque. */}
             {datos.acciones && <AccionesDelCliente acciones={datos.acciones} />}
             <p className="mt-5 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-              <AcaVaEnLinea />los 10 artículos que más compra (llegan con el detalle de productos que ya se carga) y su sexo y edad
-              (falta el sexo y la fecha de nacimiento; los sube Fidelidad, tarjeta #14).
+              <AcaVaEnLinea />{t("clientesVip.etapa6.ficha.articulos")}
             </p>
           </>
         )}

@@ -394,3 +394,134 @@ class VipEtapa5Guardada(Base):
     clave: Mapped[str] = mapped_column(String(200), primary_key=True)
     cuerpo: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+
+
+# ---------------------------------------------------------------------------
+# La etapa 6 (0131): sexo y edad, el peso en la venta de la tienda, Loyalty, marca propia y Salesforce. Con datos de
+# clientes: seguridad por fila, como las demás. Ver app/services/clientes_vip_otras_cargas.py.
+# ---------------------------------------------------------------------------
+
+class VipCargaExtra(Base):
+    """Una carga de la etapa 6 (0131), de cualquier tipo: persona, documentos, tienda, todos, loyalty, marca_propia o
+    salesforce. `meta`: solo conteos y opciones (los meses, si viene con IVA, qué columnas trajo, la cobertura, la
+    huella de la clave de las cédulas), nunca un valor de un cliente."""
+    __tablename__ = "vip_cargas_extra"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tipo: Mapped[str] = mapped_column(String(20), nullable=False)
+    archivo: Mapped[str] = mapped_column(String(255), nullable=False, default="")
+    filas_archivo: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
+    filas: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    # cargando → lista | fallo. Una que quedó «cargando» se cortó a la mitad.
+    estado: Mapped[str] = mapped_column(String(12), nullable=False, default="cargando")
+    meta: Mapped[dict] = mapped_column(JSON, nullable=False, default=dict)
+    subido_por_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    terminada_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class VipClientePersona(Base):
+    """El sexo y SOLO el año de nacimiento de cada cliente VIP (0131, etapa 6, tarjeta #14). sexo: 1 Femenino, 2
+    Masculino, 3 Otro (None: sin dato). fuente_*: «a» el archivo de Fidelidad, «s» Salesforce (el archivo manda)."""
+    __tablename__ = "vip_cliente_persona"
+
+    id_cliente: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    sexo: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    anio_nacimiento: Mapped[int | None] = mapped_column(SmallInteger, nullable=True)
+    fuente_sexo: Mapped[str | None] = mapped_column(String(1), nullable=True)
+    fuente_anio: Mapped[str | None] = mapped_column(String(1), nullable=True)
+    carga_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    actualizado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class VipTiendaMes(Base):
+    """La venta de la tienda (0131, etapa 6, #15), de inteligencia comercial: por mes, categoría y sucursal. '' es
+    «todas» (se guardan mes, mes × categoría y mes × sucursal). Sin clientes."""
+    __tablename__ = "vip_tienda_mes"
+
+    mes: Mapped[date] = mapped_column(Date, primary_key=True)
+    categoria: Mapped[str] = mapped_column(String(120), primary_key=True, default="")
+    sucursal: Mapped[str] = mapped_column(String(80), primary_key=True, default="")
+    venta: Mapped[int] = mapped_column(BigInteger, nullable=False)
+    margen: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    unidades: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    tickets: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    clientes: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    con_iva: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    carga_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class VipCargaParte(Base):
+    """Una parte (gzip) de una carga grande de la etapa 6 (la venta de todos los clientes, Loyalty). Se queda solo la
+    última carga «lista» de cada tipo."""
+    __tablename__ = "vip_carga_partes"
+
+    carga_id: Mapped[int] = mapped_column(ForeignKey("vip_cargas_extra.id", ondelete="CASCADE"), primary_key=True)
+    parte: Mapped[int] = mapped_column(Integer, primary_key=True)
+    filas: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    datos: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+
+
+class VipCalculo(Base):
+    """Lo calculado de la etapa 6, siempre agregado y sin ids (gzip JSON), con su huella y su estado: «tienda:peso»,
+    «seleccion», «loyalty», «salesforce:cruce» y «regla:seleccion» (la regla con que se eligió a los VIP)."""
+    __tablename__ = "vip_calculo"
+
+    clave: Mapped[str] = mapped_column(String(80), primary_key=True)
+    datos: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
+    huella: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    version: Mapped[int] = mapped_column(SmallInteger, nullable=False, default=1)
+    # pendiente → corriendo → lista | fallo
+    estado: Mapped[str] = mapped_column(String(12), nullable=False, default="lista")
+    error: Mapped[str | None] = mapped_column(String(400), nullable=True)
+    segundos: Mapped[float | None] = mapped_column(Float, nullable=True)
+    pico_mb: Mapped[float | None] = mapped_column(Float, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    terminado_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class VipClienteDocumento(Base):
+    """La cédula de un cliente VIP, SOLO como HMAC-SHA256 con la clave del servidor (VIP_CEDULA_SAL): para cruzar con
+    Salesforce. Hasta 2 filas por cliente (las dos formas de una cédula ambigua). fuente: «d» la carga de cédulas, «v»
+    la carga VIP. Ver app/services/clientes_vip_documento.py."""
+    __tablename__ = "vip_cliente_documento"
+
+    id_cliente: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    doc_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    fuente: Mapped[str] = mapped_column(String(1), nullable=False, default="d")
+    carga_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class VipArticuloMarca(Base):
+    """El catálogo de marca propia por artículo (comercial): completa la marca propia de las cargas que dicen «Sin
+    dato»."""
+    __tablename__ = "vip_articulo_marca"
+
+    sku: Mapped[str] = mapped_column(String(40), primary_key=True)
+    marca_propia: Mapped[bool] = mapped_column(Boolean, nullable=False)
+    marca: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    carga_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+
+class VipClienteSalesforce(Base):
+    """El cruce con Salesforce (solo lectura): el Id del socio de Loyalty (un seudónimo) y la marca VIP. Ni el contacto
+    ni el documento."""
+    __tablename__ = "vip_cliente_salesforce"
+
+    id_cliente: Mapped[int] = mapped_column(BigInteger, primary_key=True)
+    socio_id: Mapped[str] = mapped_column(String(18), nullable=False)
+    marca_vip: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    actualizado: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
+class VipPorCliente(Base):
+    """Los gzip de la etapa 6 que sí tienen ids (formato de la etapa 3, perfil.py): «seleccion:entran»,
+    «seleccion:salen», «loyalty:AAAA-MM» y «loyalty:clientes». Con seguridad por fila."""
+    __tablename__ = "vip_por_cliente"
+
+    clave: Mapped[str] = mapped_column(String(80), primary_key=True)
+    datos: Mapped[bytes] = mapped_column(LargeBinary, nullable=False)
+    huella: Mapped[str] = mapped_column(String(32), nullable=False)
+    clientes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    bytes: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())

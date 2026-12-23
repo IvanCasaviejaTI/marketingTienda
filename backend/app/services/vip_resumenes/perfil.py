@@ -10,6 +10,11 @@ API lo lee sin calcular nada pesado:
   aparte, por sucursal. Con él la API arma «Por categoría», la cascada, el tipo y las dejadas y descubiertas de
   un grupo sumando las celdas que cumplen, en milisegundos.
 
+Etapa 6 (22/12/2026, tarjeta #14): el perfil suma el sexo y el tramo de edad de cada cliente en ese mes (columnas
+«sexo» y «edad», con `hay_persona`, `sexos` y `tramos` en el meta) y el cubo suma una tajada por persona (sexo × tramo,
+como la de sucursal: celdas p_*, filas pf_* y desgloses pd_*). Un perfil de antes (sin esas columnas) se lee igual:
+`tiene_persona` es falso y el filtro por sexo o edad dice que se está rearmando.
+
 Los dos van en el mismo formato: gzip de [«VIPT», largo del encabezado (uint32), encabezado JSON, columnas]. Cada
 columna es un arreglo de números (little-endian) con su tipo y su largo en el encabezado. Solo la biblioteca
 estándar: lo usan el trabajo (que escribe con numpy) y la API (que no importa numpy).
@@ -23,6 +28,8 @@ import sys
 from array import array
 from bisect import bisect_left
 
+from app.services.clientes_vip_persona import NOMBRES_TRAMO as TRAMOS
+from app.services.clientes_vip_persona import SEXOS
 from app.services.vip_resumenes import reglas
 
 MAGIA = b"VIPT"
@@ -40,9 +47,14 @@ SIN_SUCURSAL = -1
 SIN_QUINTIL = 0             # no compró en los 12 meses: «sin compras en 12 meses» (Q0, se puede elegir)
 SIN_ONLINE = 255            # la parte online (0 a 100) de quien no compró en los 15 meses (o sin canal en el archivo)
 
-# Las columnas del perfil del mes, en este orden.
+# Las columnas del perfil del mes, en este orden. Sexo y edad (etapa 6): el código de clientes_vip_persona (0: sin dato).
 COLUMNAS_PERFIL = (("ids", "q"), ("sucursal", "h"), ("canal", "B"), ("estado", "B"), ("quintil", "B"),
-                   ("tipo", "B"), ("online", "B"), ("venta_12m", "q"))
+                   ("tipo", "B"), ("online", "B"), ("venta_12m", "q"), ("sexo", "B"), ("edad", "B"))
+# Las que puede no traer un perfil de antes de la etapa 6.
+COLUMNAS_PERSONA = ("sexo", "edad")
+# La tajada por persona del cubo: sexo (4: sin dato, F, M, Otro) × tramo (8: sin dato y los 7 tramos).
+N_SEXOS, N_TRAMOS = 4, 8
+N_PERSONA = N_SEXOS * N_TRAMOS
 
 # Las cuentas de cada categoría en cada celda del cubo: venta, clientes que la compraron y compras del mes (0), del
 # mes anterior (1) y del mismo mes del año anterior (2), de los MISMOS clientes (los de la celda en el mes); y las
@@ -116,12 +128,13 @@ def desempaquetar(blob: bytes) -> tuple[dict, dict[str, array]]:
 class Perfil:
     """El perfil de un mes, leído: los ids ordenados y, en la misma posición, los códigos de cada dimensión."""
 
-    __slots__ = ("meta", "ids", "sucursal", "canal", "estado", "quintil", "tipo", "online", "venta_12m")
+    __slots__ = ("meta", "ids", "sucursal", "canal", "estado", "quintil", "tipo", "online", "venta_12m", "sexo", "edad")
 
     def __init__(self, meta: dict, columnas: dict[str, array]):
         self.meta = meta
         for nombre, _t in COLUMNAS_PERFIL:
-            setattr(self, nombre, columnas[nombre])
+            # Un perfil de antes de la etapa 6 no trae sexo ni edad: quedan en None (se está rearmando).
+            setattr(self, nombre, columnas.get(nombre) if nombre in COLUMNAS_PERSONA else columnas[nombre])
 
     @property
     def mes(self) -> str:
@@ -134,6 +147,16 @@ class Perfil:
     @property
     def hay_canal(self) -> bool:
         return bool(self.meta.get("hay_canal"))
+
+    @property
+    def tiene_persona(self) -> bool:
+        """Si el perfil ya trae las columnas de sexo y edad (los de antes de la etapa 6, no: se está rearmando)."""
+        return self.sexo is not None and self.edad is not None
+
+    @property
+    def hay_persona(self) -> bool:
+        """Si Fidelidad ya cargó el sexo y la fecha de nacimiento (con el perfil ya rearmado)."""
+        return self.tiene_persona and bool(self.meta.get("hay_persona"))
 
     def __len__(self) -> int:
         return len(self.ids)
@@ -160,23 +183,31 @@ class Perfil:
                 "estado": reglas.ESTADOS[self.estado[i]],
                 "quintil": q if q != SIN_QUINTIL else None,
                 "tipo": reglas.TIPOS[self.tipo[i]],
-                "venta_12m": self.venta_12m[i]}
+                "venta_12m": self.venta_12m[i],
+                # Etapa 6: el sexo y el tramo de edad de ese mes (None si no hay dato o el perfil es de antes).
+                "sexo": SEXOS[self.sexo[i]] if self.hay_persona and self.sexo[i] else None,
+                "edad": TRAMOS[self.edad[i]] if self.hay_persona and self.edad[i] else None}
 
 
 def armar_perfil(mes: str, sucursales: list[str], hay_canal: bool, columnas: dict[str, object],
-                 huella: str = "") -> bytes:
+                 huella: str = "", hay_persona: bool = False) -> bytes:
     """El blob del perfil de un mes. `columnas`: las de COLUMNAS_PERFIL (bytes de numpy o listas), con los ids
-    ordenados."""
+    ordenados. Sin «sexo» o «edad», van en 0 (sin dato)."""
     n = None
     salida = []
+    largo = _bytes(columnas["ids"], "q")[1]
     for nombre, tipo in COLUMNAS_PERFIL:
-        b, k = _bytes(columnas[nombre], tipo)
+        valor = columnas.get(nombre)
+        if valor is None and nombre in COLUMNAS_PERSONA:
+            valor = bytes(largo)
+        b, k = _bytes(valor, tipo)
         if n is not None and k != n:
             raise ValueError(f"la columna {nombre} no tiene el largo de las demás")
         n = k
         salida.append((nombre, tipo, b))
-    meta = {"tipo": "perfil", "v": 1, "mes": mes, "clientes": n or 0, "sucursales": list(sucursales),
-            "hay_canal": bool(hay_canal), "huella": huella}
+    meta = {"tipo": "perfil", "v": 2, "mes": mes, "clientes": n or 0, "sucursales": list(sucursales),
+            "hay_canal": bool(hay_canal), "huella": huella, "hay_persona": bool(hay_persona), "sexos": SEXOS,
+            "tramos": TRAMOS}
     return empaquetar(meta, salida)
 
 

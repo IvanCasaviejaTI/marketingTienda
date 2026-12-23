@@ -9,18 +9,23 @@
 // lib/clientes-vip/filtro.ts; los nombres, en el idioma de la pantalla (clientesVip.filtro.valor).
 //
 // Cómo se acomoda (revisión del 22/12/2026): arriba, el título con «Limpiar» y «Copiar link» a la derecha; abajo, los
-// cinco desplegables y «Sexo y edad». En la notebook (1366 con el menú abierto) los seis entran en una fila; en el
-// celular van de a dos, con el quintil y el tipo a lo ancho (sus nombres son los más largos), y el título y el
-// «Acá va» se ven también ahí.
+// siete desplegables. En la notebook van en una fila (si no entran, en dos); en el celular, de a dos, con el estado, el
+// quintil y el tipo a lo ancho (sus nombres son los más largos), y el título se ve también ahí.
 //
 // Las herramientas (22/12/2026): al lado de «Copiar link», «Comparar con otro grupo» abre la ventana de comparar (el
 // grupo A es este filtro). En el celular, la fila va en una hoja a pantalla completa (`sinCaja`: sin su caja, que ya
 // está la de la ventana).
+//
+// Etapa 6 (#14): el «Sexo y edad · Acá va» pasa a ser dos desplegables de verdad, Sexo (femenino, masculino, otro) y
+// Edad (los tramos de 18 a 24 a 75 o más). Mientras el perfil diga «Acá va» (Fidelidad todavía no los subió) o que se
+// están rearmando, quedan apagados y el porqué va escrito debajo de la fila (en la notebook también: antes solo en el
+// title, y el «Acá va» que se veía en main se perdía), atado a los dos desplegables. Van al link (sexo=, edad=) y a
+// «Comparar» (vs_sexo, vs_edad).
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Check, Filter, GitCompareArrows, Link2, Loader2, X } from "lucide-react";
 import {
-  CANALES, ESTADOS, QUINTILES, SIN_FILTRO, TIPOS, claveDeSucursal, esVacio, nombreDelValor, quintilEn, sucursalYOtro,
+  CANALES, EDADES, ESTADOS, QUINTILES, SEXOS, SIN_FILTRO, TIPOS, claveDeSucursal, esVacio, nombreDelValor, quintilEn, sucursalYOtro,
   type Canal, type Filtro,
 } from "@/lib/clientes-vip/filtro";
 import { CAJA } from "./Piezas";
@@ -33,6 +38,7 @@ const SIN_ELEGIR = "border-slate-200 text-slate-600 dark:border-slate-700 dark:t
 export default function FiltroGeneral({
   filtro, onCambio, sucursales, hayCanal = true, sobre, aviso = null, cargando = false, etiqueta, conLink = true,
   onLimpiar, textoLimpiar, id = "filtro-general", ignorados = [], onComparar, sinCaja = false, sinTitulo = false,
+  persona = { habilitado: false, motivo: null },
 }: {
   filtro: Filtro
   onCambio: (f: Filtro) => void
@@ -60,9 +66,12 @@ export default function FiltroGeneral({
   sinCaja?: boolean
   /** Sin el título (la hoja del celular ya se llama así: se leía dos veces seguidas). */
   sinTitulo?: boolean
+  /** Si el sexo y la edad se pueden usar; si no, el «Acá va» del perfil (va en el title y, en la hoja, escrito). */
+  persona?: { habilitado: boolean; motivo: string | null }
 }) {
   const { t } = useTranslation();
   const [copiado, setCopiado] = useState<"si" | "no" | null>(null);
+  const porQuePersona = (conLink || sinTitulo) && !persona.habilitado ? (persona.motivo ?? t("clientesVip.filtro.acaVaSexoYEdad")) : null;
   const poner = <K extends keyof Filtro>(k: K, v: Filtro[K]) => onCambio({ ...filtro, [k]: v });
   // La sucursal elegida, con su nombre como viene en el perfil (el link puede traerla escrita de otra forma).
   const lista = [...(sucursales ?? [])].sort((a, b) => a.localeCompare(b, "es"));
@@ -128,19 +137,25 @@ export default function FiltroGeneral({
           {(Object.keys(CANALES) as Canal[]).map((c) => <option key={c} value={c}>{nombreDelValor(t, "canal", c)}</option>)}
         </select>
         <select value={filtro.estado ?? ""} onChange={(e) => poner("estado", e.target.value || null)}
-                aria-label={t("clientesVip.filtro.estado")} title={t("clientesVip.filtro.estado")} className={clase(!!filtro.estado)}>
+                aria-label={t("clientesVip.filtro.estado")} title={t("clientesVip.filtro.estado")} className={clase(!!filtro.estado, "col-span-2")}>
           <option value="">{t("clientesVip.filtro.estadoTodos")}</option>
           {Object.keys(ESTADOS).map((k) => <option key={k} value={k}>{nombreDelValor(t, "estado", k)}</option>)}
         </select>
-        {/* Sexo y edad: el lugar está, apagado, hasta que Fidelidad suba los datos (tarjeta #14). En el celular también
-            se ve el «Acá va» (antes quedaba un recuadro que no decía que faltaba el dato). */}
-        <span title={t("clientesVip.filtro.acaVaSexoYEdad")} aria-disabled="true"
-              className="flex min-w-0 items-center justify-center gap-1 rounded-lg border border-dashed border-slate-300 px-2 py-1.5 text-[13px] text-slate-500 dark:border-slate-600 dark:text-slate-400 sm:order-last sm:text-sm">
-          <span className="truncate">{t("clientesVip.filtro.sexoYEdad")}</span>
-          <span className="shrink-0 rounded-full border border-dashed border-slate-300 px-1.5 text-[10px] font-semibold uppercase tracking-wide dark:border-slate-600">
-            {t("clientesVip.filtro.acaVa")}
-          </span>
-        </span>
+        {/* Sexo y edad (etapa 6): apagados mientras el perfil diga «Acá va», con ese texto en el title. */}
+        <select value={filtro.sexo ?? ""} onChange={(e) => poner("sexo", e.target.value || null)}
+                aria-label={t("clientesVip.filtro.sexo")} title={persona.habilitado ? t("clientesVip.filtro.sexo") : (persona.motivo ?? t("clientesVip.filtro.acaVaSexoYEdad"))}
+                disabled={!persona.habilitado} aria-describedby={porQuePersona ? `${id}-persona` : undefined}
+                className={`${clase(!!filtro.sexo)} sm:order-last disabled:opacity-60`}>
+          <option value="">{t("clientesVip.filtro.sexoTodos")}</option>
+          {Object.keys(SEXOS).map((k) => <option key={k} value={k}>{nombreDelValor(t, "sexo", k)}</option>)}
+        </select>
+        <select value={filtro.edad ?? ""} onChange={(e) => poner("edad", e.target.value || null)}
+                aria-label={t("clientesVip.filtro.edad")} title={persona.habilitado ? t("clientesVip.filtro.edad") : (persona.motivo ?? t("clientesVip.filtro.acaVaSexoYEdad"))}
+                disabled={!persona.habilitado} aria-describedby={porQuePersona ? `${id}-persona` : undefined}
+                className={`${clase(!!filtro.edad)} sm:order-last disabled:opacity-60`}>
+          <option value="">{t("clientesVip.filtro.edadTodas")}</option>
+          {Object.keys(EDADES).map((k) => <option key={k} value={k}>{nombreDelValor(t, "edad", k)}</option>)}
+        </select>
         <select value={filtro.quintil ?? ""} onChange={(e) => poner("quintil", e.target.value !== "" ? Number(e.target.value) : null)}
                 aria-label={t("clientesVip.filtro.quintil")} title={t("clientesVip.filtro.quintil")}
                 className={clase(filtro.quintil !== null, "col-span-2")}>
@@ -168,8 +183,9 @@ export default function FiltroGeneral({
         {sucursalYOtro(filtro) && <p className={NOTA}>{t("clientesVip.filtro.sucursalYOtro")}</p>}
         {!hayCanal && <p className={NOTA}>{t("clientesVip.filtro.sinCanal")}</p>}
         {copiado === "no" && <p role="alert" className="text-red-700 dark:text-red-400">{t("clientesVip.filtro.noCopio")}</p>}
-        {/* Una vez por pantalla: en la fila del grupo B ya lo dice la de arriba. */}
-        {conLink && <p className={NOTA}>{t("clientesVip.filtro.acaVaSexoYEdad")}</p>}
+        {/* Por qué el sexo y la edad están apagados, escrito (una vez por pantalla: en la fila del grupo B ya lo dice la
+            de arriba). */}
+        {porQuePersona && <p id={`${id}-persona`} className={NOTA}>{porQuePersona}</p>}
       </div>
     </section>
   );

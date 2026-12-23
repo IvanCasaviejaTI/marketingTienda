@@ -65,6 +65,20 @@ export type { Ajustes, NumeroDudoso, OrdenDeFecha } from './formatos'
 /** [id_cliente, "AAAA-MM", venta, margen, unidades, tickets, dias, venta_ecommerce,
  *  venta_smart, venta_marca_propia, sucursal, categorias] — el orden que espera el servidor. */
 export type FilaResumen = [number, string, number, number, number, number, number, number, number, number, string | null, string | null]
+/** Una fila con la cédula (etapa 6, #16): el 13.º dato, opcional, que el servidor pasa a HMAC y no guarda. */
+export type FilaResumenConCedula = [...FilaResumen, string]
+
+/** Las filas para las tandas con la cédula de cada cliente en su primera fila (las demás, como siempre). Pura. */
+export function filasConCedula(filas: FilaResumen[], cedulas: [number, string][]): (FilaResumen | FilaResumenConCedula)[] {
+  const de = new Map(cedulas)
+  const puesta = new Set<number>()
+  return filas.map(f => {
+    const c = de.get(f[0])
+    if (c === undefined || puesta.has(f[0])) return f
+    puesta.add(f[0])
+    return [...f, c] as FilaResumenConCedula
+  })
+}
 
 /** [fecha "AAAA-MM-DD", venta, margen, compras, clientes distintos]: los totales de un día (sin clientes). */
 export type FilaDia = [string, number, number, number, number]
@@ -164,6 +178,9 @@ export type Resumen = {
   diasCanal: FilaDiaCanal[]
   /** Las filas que entran sin un día de verdad en la fecha («2026-11», «31/02/2026»): cuentan para el mes, no para los días. */
   sinDia: number
+  /** Si el archivo trae la cédula (etapa 6, opcional): [id_cliente, cédula], la primera de cada cliente. Va solo en las
+   *  tandas (filasConCedula), para cruzar con Salesforce: el servidor la pasa a HMAC y no la guarda. */
+  cedulas: [number, string][]
   /** Si producto_mes lleva el margen de cada artículo (el archivo trae el margen o el costo, y el sku). */
   margenPorArticulo: boolean
   /** De dónde sale el margen: la columna del margen, el costo de la línea, o ninguna. */
@@ -373,6 +390,7 @@ export class Resumidor {
   private idxCategoria = new Map<string, number>()
   // El detalle para Valentina (si el archivo trae las columnas opcionales)
   private opc: Partial<Record<Opcional, number>> = {}
+  private cedulas = new Map<number, string>()
   private mascaraTicket = [0, 0] // las categorías ya vistas en el ticket actual (64 bits en dos)
   private meses: string[] = []
   private idxMes = new Map<string, number>()
@@ -1129,6 +1147,10 @@ export class Resumidor {
     const categoria = this.unico(((c[i.categoria] ?? '').trim() || 'Sin categoría').replace(/=/g, '-'))
     const canal = this.canal(c[i.canal] ?? '')
     const mp = this.opc.marca_propia !== undefined ? marcaPropia(c[this.opc.marca_propia] ?? '') : 2
+    if (this.opc.cedula !== undefined && !this.cedulas.has(cliente)) {
+      const ced = (c[this.opc.cedula] ?? '').trim()
+      if (ced) this.cedulas.set(cliente, ced.slice(0, 30))
+    }
     // Sin número de ticket (no viene la columna o la celda está vacía), una compra es lo que un
     // cliente compró el mismo día, en la misma sucursal y por el mismo canal.
     const crudoTicket = this.sinTicket ? '' : (c[i.id_ticket] ?? '').trim()
@@ -1334,6 +1356,7 @@ export class Resumidor {
       lineasSinCosto: this.lineasSinCosto,
       // Un código (el texto, en clientesVip.carga.costoNoUsado: es, en y pt).
       costoNoUsado: this.sinUsarCosto && this.opc.costo !== undefined ? 'por_unidad' : null,
+      cedulas: [...this.cedulas],
     }
   }
 

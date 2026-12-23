@@ -10,6 +10,7 @@ from __future__ import annotations
 import hashlib
 import json
 
+from app.services.clientes_vip_persona import EDAD_MAXIMA, EDAD_MINIMA, SEXOS, TRAMOS
 from app.services.clientes_vip_reglas import SEGMENTOS, clave
 
 # La versión del cálculo: subirla rearma todos los meses (después de publicar, en la revisión de cada hora).
@@ -17,7 +18,9 @@ from app.services.clientes_vip_reglas import SEGMENTOS, clave
 # 3 (revisión de la etapa 3, 22/12/2026): el perfil es de los que compraron en los 15 meses (los de la lista) y quien
 # no compró en los 12 tiene igual su canal y su sucursal (de los 15): así los grupos suman el total.
 # 4 (etapa 5, 22/12/2026): los días, el margen por artículo, los estados mes a mes y las oportunidades de cada cliente.
-VERSION = 4
+# 5 (etapa 6, 22/12/2026): el perfil suma el sexo y el tramo de edad de cada cliente, el cubo una tajada por persona
+# (sexo × tramo) y la marca propia «Sin dato» se completa con el catálogo de marca propia (vip_articulo_marca).
+VERSION = 5
 
 # El tipo de cliente: el grupo con más venta en 12 meses tiene que pasar este peso; si no, «Mixto». (Emilia)
 UMBRAL_TIPO = 0.50
@@ -194,5 +197,7 @@ def huella_de_reglas() -> str:
              UMBRAL_ECOMMERCE, QUINTILES, VENTANA_PERFIL,
              sorted(GRUPO_DE_CATEGORIA.items()), [[g, list(p)] for g, p in PALABRAS_GRUPO],
              sorted(ACCION_POR_GRUPO.items()), sorted(ACCION_POR_CATEGORIA.items()), clave("Prueba Á=b"),
-             huella_de_la_etapa5()]
+             huella_de_la_etapa5(),
+             # Etapa 6: los tramos de edad y los sexos (cambiarlos rearma los perfiles y los cubos).
+             [list(t) for t in TRAMOS], SEXOS, EDAD_MINIMA, EDAD_MAXIMA]
     return hashlib.sha256(json.dumps(datos, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]

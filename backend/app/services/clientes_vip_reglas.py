@@ -55,6 +55,37 @@ def nombre_mes(d: date, con_anio: bool = True) -> str:
     return f"{MESES_ES[d.month - 1]} {d.year}" if con_anio else MESES_ES[d.month - 1]
 
 
+def mes_en_palabras(mes: str) -> str:
+    """«2026-11» → «noviembre 2026» (lo que se le muestra a la gente; las claves siguen AAAA-MM). Si no es un mes, tal
+    cual."""
+    try:
+        return nombre_mes(mes_de(str(mes)[:7]))
+    except (ValueError, TypeError):
+        return str(mes)
+
+
+def desde_hasta(desde: str, hasta: str) -> str:
+    """«de enero 2026 a noviembre 2026» (o «de noviembre 2026» si es un solo mes)."""
+    if desde == hasta:
+        return f"de {mes_en_palabras(desde)}"
+    return f"de {mes_en_palabras(desde)} a {mes_en_palabras(hasta)}"
+
+
+def trimestres_en_palabras(etiqueta: str) -> str:
+    """«2024-T4 a 2025-T3» → «octubre 2024 a septiembre 2025»; «2024-T4» → «octubre a diciembre 2024». Lo de adentro
+    (las claves, las pruebas) sigue con trimestres; esto es lo que se lee. Si no se entiende, tal cual."""
+    partes = [x.strip() for x in str(etiqueta).split(" a ")]
+    m = [re.fullmatch(r"(\d{4})-T([1-4])", x) for x in partes]
+    if not partes or len(partes) > 2 or not all(m):
+        return str(etiqueta)
+    a0, q0 = int(m[0].group(1)), int(m[0].group(2))
+    a1, q1 = int(m[-1].group(1)), int(m[-1].group(2))
+    primero, ultimo = MESES_ES[3 * (q0 - 1)], MESES_ES[3 * q1 - 1]
+    if a0 == a1:
+        return f"{primero} a {ultimo} {a1}"
+    return f"{primero} {a0} a {ultimo} {a1}"
+
+
 def dias_del_mes(d: date) -> int:
     return calendar.monthrange(d.year, d.month)[1]
 

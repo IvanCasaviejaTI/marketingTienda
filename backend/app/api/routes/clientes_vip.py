@@ -6,8 +6,10 @@
   GET  /clientes-vip/gestion/comparar?mes=&…&vs_… — comparar dos grupos del filtro general (etapa 3)
   GET  /clientes-vip/gestion/perfil?mes=&… — cómo se reparten los VIP (o un grupo): sucursal, canal, quintil, tipo
        El filtro general (etapa 3, 21/12/2026) va en /gestion, /gestion/explicacion, /gestion/grupo, /clientes,
-       /gestion/comparar y /gestion/perfil: sucursal, canal (salon | ecommerce), estado, quintil (1 a 5) y tipo.
-       400 si un valor no existe; 409, con el motivo, si todavía no hay perfil de ese mes.
+       /gestion/comparar y /gestion/perfil: sucursal, canal (salon | ecommerce), estado, quintil (1 a 5) y tipo;
+       desde la etapa 6, sexo (femenino | masculino | otro) y edad (18_24 … 75_o_mas). 400 si un valor no existe (o
+       sexo y edad todavía no se cargaron: el «Acá va»); 409, con el motivo, si todavía no hay perfil de ese mes.
+       Lo nuevo de la etapa 6 (otras cargas, la tienda, Loyalty, Salesforce), en clientes_vip_etapa6.py.
   GET  /clientes-vip/gestion/explicacion?mes=AAAA-MM — la etapa 2 del mes (productos y subcategorías), ya
                                              armada, en gzip; o en qué está si todavía se arma
   GET  /clientes-vip/gestion/explicacion/estado — qué meses están listos y cómo terminó la última corrida
@@ -15,7 +17,7 @@
   GET  /clientes-vip/gestion/articulos?mes=&contra=&categoria=&subcategoria= — bajar a artículo
   GET  /clientes-vip/gestion/donde?mes=&categoria=&subcategoria= — «Dónde compraron» por producto
   GET  /clientes-vip/clientes              — la lista (segmento, búsqueda, orden, página)
-  GET  /clientes-vip/clientes/{id}         — un cliente, mes a mes
+  GET  /clientes-vip/clientes/{id}         — un cliente, mes a mes (etapa 6: «persona», el sexo y la edad aproximada)
   GET  /clientes-vip/informes              — los informes de Valentina
   POST /clientes-vip/informes              — Valentina publica su informe (con su predicción)
   GET  /clientes-vip/numeros               — el resumen del último mes para arrancar a analizar
@@ -25,7 +27,9 @@
   POST /clientes-vip/memoria               — anotar algo nuevo
   PATCH /clientes-vip/memoria/{id}         — corregir o retirar una nota
   POST /clientes-vip/cargas                — empezar una carga (los meses que trae el archivo)
-  POST /clientes-vip/cargas/{id}/filas     — una tanda del resumen (hasta 5.000 filas)
+  POST /clientes-vip/cargas/{id}/filas     — una tanda del resumen (hasta 5.000 filas); desde la etapa 6,
+                                             con la cédula como 13.º dato opcional (a HMAC; nunca a
+                                             vip_cliente_mes)
   POST /clientes-vip/cargas/{id}/terminar  — los totales del mes (y de cada día, desde la 0121, y de cada día y
                                              canal, desde la 0130); rehace la foto de cada cliente (y después
                                              compacta lo que reemplazó)
@@ -199,8 +203,8 @@ async def perfil_de_los_vip(request: Request, mes: str | None = Query(None, max_
                             db: AsyncSession = Depends(get_db),
                             usuario: User = Depends(require_permission(vip.PERMISO_VER))):
     """El Perfil (no es mensual: la foto de un mes): cómo se reparten los VIP, o el grupo del filtro, por sucursal
-    principal, canal principal, quintil de gasto, tipo y estado, con sobre cuántos hay dato. Sexo y edad, «Acá va»
-    (los sube Fidelidad, tarjeta #14)."""
+    principal, canal principal, quintil de gasto, tipo y estado, con sobre cuántos hay dato. Sexo y edad, si Fidelidad
+    los cargó (si no, «Acá va»; recién cargados, «rearmando» mientras se rearma el mes)."""
     filtro = _filtro(request)
     try:
         elegido, ultimo, perfil, pos = await filtro_vip.grupo(db, _mes_pedido(mes), filtro,
@@ -219,7 +223,7 @@ async def perfil_de_los_vip(request: Request, mes: str | None = Query(None, max_
             {"clave": "", "texto": "Todos los clientes VIP", "clientes": len(perfil), "de": len(perfil),
              "sobre": filtro_vip.sobre_cuantos(len(perfil), len(perfil), elegido, False), "mes_del_perfil": perfil.mes},
             "sucursales": perfil.sucursales, "hay_canal": perfil.hay_canal,
-            "perfil": filtro_vip.perfil_del_grupo(perfil, pos),
+            "perfil": await filtro_vip.con_la_persona_al_dia(db, perfil, filtro_vip.perfil_del_grupo(perfil, pos)),
             "definiciones": gestion_vip.DEFINICIONES_DEL_FILTRO}
 
 
@@ -323,6 +327,12 @@ def _fila_valentina(v: VipClienteValentina) -> dict:
     }
 
 
+async def _salesforce_del_cliente(db: AsyncSession, id_cliente: int):
+    from app.services import clientes_vip_salesforce  # noqa: PLC0415
+
+    return await clientes_vip_salesforce.de_un_cliente(db, id_cliente)
+
+
 @router.get("/clientes/{id_cliente}")
 async def cliente(id_cliente: int, request: Request, db: AsyncSession = Depends(get_db),
                   usuario: User = Depends(require_permission(vip.PERMISO_VER))):
@@ -337,9 +347,16 @@ async def cliente(id_cliente: int, request: Request, db: AsyncSession = Depends(
     # Etapa 3 (Carolina): el quintil de gasto, el canal principal (con la parte online), el tipo y la sucursal
     # principal, del perfil del último mes (como los calculó el trabajo).
     _ultimo, _mes, _cargado, perfil = await filtro_vip.del_mes(db)
+    # Etapa 6 (#14): el sexo, el tramo de hoy y la edad aproximada como rango (nunca la fecha), con su fuente.
+    from app.services import clientes_vip_otras_cargas as otras  # noqa: PLC0415
+
     return {
         "cliente": _fila_cliente(c) if c else None,
         "perfil": perfil.de(id_cliente) if perfil is not None else None,
+        "persona": await otras.persona_de(db, id_cliente, hoy_en_uruguay().year),
+        # Etapa 6 (#16): Loyalty de 12 meses y si está como socio con la marca VIP en Salesforce. Nunca el documento.
+        "loyalty": await otras.loyalty_de(db, id_cliente),
+        "salesforce": await _salesforce_del_cliente(db, id_cliente),
         "valentina": _fila_valentina(suya) if suya else None,
         # Etapa 4: las acciones (no anuladas) en las que estuvo y de qué lado (recibió o control).
         "acciones": await acciones_vip.acciones_del_cliente(db, id_cliente),
@@ -600,10 +617,9 @@ async def empezar_carga(body: CargaNueva, db: AsyncSession = Depends(get_db), us
     return {"id": carga.id, "meses": carga.meses}
 
 
-class Tanda(BaseModel):
-    # [id_cliente, "AAAA-MM", venta, margen, unidades, tickets, dias,
-    #  venta_ecommerce, venta_smart, venta_marca_propia, sucursal, categorias]
-    filas: list[list[int | float | str | None]] = Field(..., min_length=1, max_length=vip.FILAS_POR_TANDA)
+# Una tanda: {"filas": [[id_cliente, "AAAA-MM", venta, margen, unidades, tickets, dias, venta_ecommerce, venta_smart,
+# venta_marca_propia, sucursal, categorias (, cédula)]]}. Desde la etapa 6 se lee del cuerpo crudo (y no con un modelo
+# de pydantic): el 422 de FastAPI repetiría lo que vino, y una cédula no puede volver en una respuesta.
 
 
 async def _carga_abierta(db: AsyncSession, carga_id: int) -> VipCarga:
@@ -616,8 +632,10 @@ async def _carga_abierta(db: AsyncSession, carga_id: int) -> VipCarga:
 
 
 def _fila(f: list, meses: dict[str, object], carga_id: int) -> dict:
-    if len(f) != 12:
-        raise ValueError("cada fila tiene 12 datos")
+    if not isinstance(f, list) or len(f) not in (12, 13):
+        raise ValueError("cada fila tiene 12 datos (13 con la cédula)")
+    if any(x is not None and not isinstance(x, (int, float, str)) for x in f):
+        raise ValueError("cada dato tiene que ser un número o un texto")
     id_cliente = int(f[0])
     if id_cliente <= 0:
         raise ValueError("número de cliente inválido")
@@ -633,14 +651,46 @@ def _fila(f: list, meses: dict[str, object], carga_id: int) -> dict:
     }
 
 
+def _cedulas_de_la_tanda(filas: list) -> tuple[list[tuple[int, list[str]]], dict]:
+    """Las cédulas que trae la tanda (el 13.º dato), ya en HMAC; los conteos. Sin la clave del servidor, ninguna."""
+    from app.services import clientes_vip_documento as documento  # noqa: PLC0415
+
+    con = [(f[0], f[12]) for f in filas if len(f) == 13 and f[12] not in (None, "")]
+    if not con:
+        return [], {}
+    clave = documento.clave_del_servidor()
+    if not clave:
+        return [], {"sin_clave": len(con), "aviso": documento.SIN_CLAVE}
+    pares, cuenta = [], {"guardadas": 0, "no_se_leyeron": 0}
+    for i, c in con:
+        try:
+            hs, nota = documento.hashes(c, clave)
+        except documento.DocumentoInvalido:
+            cuenta["no_se_leyeron"] += 1
+            continue
+        documento.contar(cuenta, nota)
+        pares.append((int(i), hs))
+        cuenta["guardadas"] += 1
+    return pares, cuenta
+
+
 @router.post("/cargas/{carga_id}/filas")
-async def subir_tanda(carga_id: int, body: Tanda, db: AsyncSession = Depends(get_db), _: User = Depends(puede_cargar)):
+async def subir_tanda(carga_id: int, request: Request, db: AsyncSession = Depends(get_db),
+                      _: User = Depends(puede_cargar)):
+    from app.services import clientes_vip_otras_cargas as otras  # noqa: PLC0415
+
     carga = await _carga_abierta(db, carga_id)
     meses = {m: vip.mes_de(m) for m in carga.meses}
     try:
-        filas = [_fila(f, meses, carga.id) for f in body.filas]
-    except (ValueError, TypeError) as exc:
+        cuerpo = otras.leer_cuerpo(await request.body())
+    except otras.CargaInvalida as exc:
+        raise HTTPException(400, str(exc)) from exc
+    try:
+        filas = [_fila(f, meses, carga.id) for f in cuerpo["filas"]]
+    except (ValueError, TypeError, OverflowError) as exc:
         raise HTTPException(400, f"Una fila no se pudo leer: {exc}") from exc
+    # Etapa 6 (#16): la cédula opcional va a vip_cliente_documento como HMAC; nunca a vip_cliente_mes.
+    pares, cedulas = _cedulas_de_la_tanda(cuerpo["filas"])
     tabla = VipClienteMes.__table__
     stmt = pg_insert(tabla)
     stmt = stmt.on_conflict_do_update(
@@ -648,9 +698,18 @@ async def subir_tanda(carga_id: int, body: Tanda, db: AsyncSession = Depends(get
         set_={c.name: stmt.excluded[c.name] for c in tabla.columns if c.name not in ("id_cliente", "mes")},
     )
     await db.execute(stmt, filas)
+    if pares:
+        from app.services import clientes_vip_documento as documento  # noqa: PLC0415
+
+        try:
+            async with db.begin_nested():
+                await documento.guardar(db, pares, "v", None)
+        except Exception as exc:  # noqa: BLE001  (sin la tabla de la 0131, la tanda sigue; nunca con el valor)
+            logger.warning("clientes_vip: las cédulas de la tanda no se guardaron (%s)", type(exc).__name__)
+            cedulas = {"no_se_guardaron": len(pares)}
     carga.filas += len(filas)
     await db.commit()
-    return {"filas": carga.filas}
+    return {"filas": carga.filas, **({"cedulas": cedulas} if cedulas else {})}
 
 
 class Dimension(BaseModel):
@@ -882,8 +941,8 @@ async def _explicacion_filtrada(request: Request, mes: str, elegido, filtro: fil
         raise HTTPException(404, "No hay datos de ese mes")
     if datos is None or cubo is None:
         return await _todavia_no(db, mes, elegido, usuario)
-    if filtro.sucursal_y_otro():
-        return {"estado": "no_se_puede", "mensaje": filtro_vip.SUCURSAL_Y_OTRO, "corrida": None}
+    if filtro.motivo_sin_categorias():
+        return {"estado": "no_se_puede", "mensaje": filtro.motivo_sin_categorias(), "corrida": None}
     marca = hashlib.sha256(f"{filtro.clave()}|{gestion_vip.HUELLA_DEL_CODIGO}".encode()).hexdigest()[:12]
     etag = f'"{huella}-{version}-{corrida or 0}-{marca}"'
     cabeceras = {"ETag": etag, "Cache-Control": "private, no-cache", "Vary": "Accept-Encoding"}
@@ -891,11 +950,22 @@ async def _explicacion_filtrada(request: Request, mes: str, elegido, filtro: fil
         return Response(status_code=304, headers=cabeceras)
     meta, columnas = lectura_vip.pf.leer_cubo(bytes(cubo))
     try:
-        cod = filtro_vip.codigos(filtro, meta["sucursales"], meta.get("hay_canal", True))
+        cod = filtro_vip.codigos(filtro, meta["sucursales"], meta.get("hay_canal", True),
+                                 bool(meta["hay_persona"]) if "hay_persona" in meta else True)
+    except filtro_vip.FaltaPersona as exc:
+        # Sexo y edad recién cargados y el mes todavía rearmándose: «se está rearmando», no el «Acá va».
+        error = await filtro_vip.persona_o_rearmando(db, exc)
+        if isinstance(error, filtro_vip.SinPerfil):
+            return {"estado": "armandose", "mensaje": error.mensaje, "corrida": None}
+        raise HTTPException(400, str(exc)) from exc
     except filtro_vip.FiltroInvalido as exc:
         raise HTTPException(400, str(exc)) from exc
     informe = json.loads(gzip.decompress(bytes(datos)))
-    salida = lectura_vip.explicacion_filtrada(informe, (meta, columnas), cod, {})
+    try:
+        salida = lectura_vip.explicacion_filtrada(informe, (meta, columnas), cod, {})
+    except lectura_vip.SinTajadaPersona:
+        # Un cubo de antes de la etapa 6 (sin la tajada por persona): se está rearmando.
+        return {"estado": "armandose", "mensaje": filtro_vip.REARMANDO_PERSONA, "corrida": None}
     # «De M»: los del perfil del mes (los mismos clientes que el filtro de arriba y la lista), no el panel de 24
     # meses del informe de la etapa 2.
     n = salida["panel"]["clientes"]

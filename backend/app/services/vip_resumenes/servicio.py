@@ -78,14 +78,41 @@ def _abs(d: date) -> int:
 # El plan, con la base
 # ---------------------------------------------------------------------------
 
+# Las tablas de la etapa 6 las crea la 0131, que en Render corre con el servidor ya atendiendo: hasta verlas, la
+# huella de persona va en un punto de guardado (sin la tabla, no suma nada: la huella queda como antes).
+_HAY_PERSONA = {"vista": False}
+_HAY_MARCA = {"vista": False}
+
+
+async def huellas_extra(db: AsyncSession) -> list:
+    """Lo que la etapa 6 suma a la base de la huella de cada mes: la de los datos de persona (y, desde la parte 3, la
+    del catálogo de marca propia). Vacía si no hay datos (o la tabla todavía no está)."""
+    extra = []
+    for nombre, sql, vista in (("persona", pl.SQL_HUELLA_PERSONA, _HAY_PERSONA),
+                               ("marca_propia", pl.SQL_HUELLA_MARCA, _HAY_MARCA)):
+        try:
+            if vista["vista"]:
+                n, h = (await db.execute(text(sql))).one()
+            else:
+                async with db.begin_nested():
+                    n, h = (await db.execute(text(sql))).one()
+                vista["vista"] = True
+        except SQLAlchemyError:
+            continue
+        if n:
+            extra.append([nombre, h])
+    return extra
+
+
 async def leer_plan(db: AsyncSession, forzar: bool = False) -> dict:
-    """El plan, con lo que hay hoy en la base. No lee los datos del detalle: tres consultas chicas."""
+    """El plan, con lo que hay hoy en la base. No lee los datos del detalle: cuatro consultas chicas."""
     cargas = pl.cargas_de((await db.execute(text("SELECT id, meses, estado FROM vip_cargas"))).all())
     indice = {(int(c), str(n)): (int(p), int(m)) for c, n, p, m in (await db.execute(text(
         "SELECT carga_id, nombre, count(*), max(id) FROM vip_detalle GROUP BY carga_id, nombre"))).all()}
     guardadas = {_abs(m): h for m, h in (await db.execute(text(
         "SELECT mes, huella FROM vip_resumen WHERE bloque = 'informe'"))).all()}
-    return pl.armar_plan(cargas, indice, guardadas, EXCLUIDOS, forzar, costos=await costos_por_mes(db))
+    return pl.armar_plan(cargas, indice, guardadas, EXCLUIDOS, forzar, costos=await costos_por_mes(db),
+                         extra=await huellas_extra(db))
 
 
 _HAY_COSTOS = {"vista": False}
@@ -383,6 +410,19 @@ async def medir_acciones(motivo: str) -> None:
         logger.warning("vip_resumenes: no se pudieron medir las acciones (%s): %s", motivo, type(exc).__name__)
 
 
+async def revisar_etapa6(motivo: str) -> None:
+    """La revisión de la etapa 6 (app/services/vip_etapa6/servicio.py). Nunca rompe el ciclo."""
+    try:
+        from app.services.vip_etapa6 import servicio as etapa6  # noqa: PLC0415
+
+        await etapa6.revisar(motivo)
+        from app.services import clientes_vip_salesforce  # noqa: PLC0415
+
+        await clientes_vip_salesforce.revisar_diaria(motivo)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("vip_resumenes: la revisión de la etapa 6 no terminó (%s)", type(exc).__name__)
+
+
 async def marcar_cortadas(antes_de: datetime | None = None) -> int:
     """Al arrancar: lo que quedó «corriendo» o «pendiente» de antes de este arranque es de un proceso que ya no
     existe. «corriendo» cuenta un corte (la relanza la revisión una vez); «pendiente» solo se vuelve a pedir."""
@@ -428,6 +468,9 @@ async def run_resumenes_vip_loop() -> None:
         await _revisar_sin_romper(motivo)
         # Y las acciones (etapa 4), para ponerse al día después de un reinicio o de un mes que terminó.
         await medir_acciones(motivo)
+        # Y lo de la etapa 6 (quiénes serían VIP hoy, Loyalty) que quedó desactualizado, y la lectura diaria de
+        # Salesforce (solo con VIP_SFMC_AUTO).
+        await revisar_etapa6(motivo)
         motivo = "revisión"
         await asyncio.sleep(CADA_S)
 

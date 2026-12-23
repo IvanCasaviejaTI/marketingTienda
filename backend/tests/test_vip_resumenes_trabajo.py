@@ -171,10 +171,11 @@ def test_de_punta_a_punta_y_despues_al_dia(base):
     # Etapa 5: los estados, los días y el margen de cada mes y las oportunidades del último (agregados, en vip_resumen) y
     # lo de cada cliente del último mes (con ids, en vip_cliente_oportunidad), en la misma transacción.
     from app.services.vip_resumenes import oportunidad as op
+    from app.services.vip_resumenes import reglas
 
     assert por["estados"] == 15 and por["dias"] == 15 and por["margen"] == 15 and por["oportunidades"] == 1
     oport = base.q("SELECT mes, huella, clientes, bytes, datos, version FROM vip_cliente_oportunidad")
-    assert len(oport) == 1 and oport[0]["mes"].strftime("%Y-%m") == "2026-03" and oport[0]["version"] == 4
+    assert len(oport) == 1 and oport[0]["mes"].strftime("%Y-%m") == "2026-03" and oport[0]["version"] == reglas.VERSION
     # Con la huella propia del mes (sin la ventana ni los costos), la misma que su bloque.
     bloque_o = base.q("SELECT huella FROM vip_resumen WHERE clave = 'oportunidades:2026-03'")[0]["huella"]
     assert oport[0]["huella"] == bloque_o and oport[0]["bytes"] == len(oport[0]["datos"])

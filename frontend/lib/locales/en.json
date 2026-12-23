@@ -2175,7 +2175,6 @@
       "ningunaSirve": "There are no rows left to load: fix the file and load it again.",
       "que": {
         "titulo": "What are you uploading?",
-        "cambiar": "Change what to upload",
         "mes": {
           "nombre": "The month's file",
           "que": "The VIP customers' purchases (Excel, CSV or zip), as always."
@@ -2193,10 +2192,38 @@
       "lineasSinCosto_one": "{{n}} line has no cost: its margin goes in as 0 and that item has no margin by item.",
       "lineasSinCosto_other": "{{n}} lines have no cost: their margin goes in as 0 and those items have no margin by item.",
       "costoNoUsado": "The cost column looks like the cost of one unit, not of the line: it is not used and the month stays as a file without margin.",
+      "aria": "Upload VIP customers file",
+      "intro": "VIP customers' purchases however you have them: the Excel (with all its sheets), the CSV or .txt (separated by semicolon, comma or tab) or the .zip that contains it. If I don't recognize a column, I ask you which one it is, and before uploading I show you what I read from each sheet. It is read on your computer: only the summary is uploaded.",
+      "loQueNoTrae": "What the file does not have:",
+      "revisaComoLoLei": "Check how I read it before uploading",
+      "mezcla": "In {{campo}} there are numbers written in two ways (for example «{{ejemplo}}»): check that column in the file.",
       "campo": {
+        "venta_neta_sin_iva": "the sales",
+        "margen_neto_sin_iva": "the margin",
+        "unidades": "the units",
         "costo": "Line cost without VAT"
       },
-      "esDeCostos": "This file looks like the cost per item (sku, month and cost), not the month's file. To upload it, tap «Change what to upload» and choose «The cost per item»."
+      "esDeCostos": "This file looks like the cost per item (sku, month and cost), not the month's file. To upload it as the cost, tap «The cost per item».",
+      "leyendo": "Reading {{nombre}}…",
+      "leyendoDeNuevo": "Reading {{nombre}} again…",
+      "porque": "I read it again because {{motivo}}.",
+      "filasLeidas": "{{n}} rows read · a one-year file takes about a minute",
+      "preparando": "Preparing the detail for Valentina…",
+      "partes": "({{n}} parts)",
+      "meses": "Months",
+      "clientes": "Customers",
+      "venta": "Sales",
+      "filasDeCompras": "Purchase rows",
+      "aMes": "{{desde}} to {{hasta}}",
+      "pisaUno": "There was already data for {{mes}}: it is replaced by this file.",
+      "pisaVarios": "There was already data for {{n}} of these months: it is replaced by this file.",
+      "cargarMes": "Upload the month",
+      "cargarMeses": "Upload the {{n}} months",
+      "cambiarColumnas": "Change columns",
+      "subiendo": "Uploading the summary…",
+      "listo": "Done: {{n}} customers with data up to {{mes}}.",
+      "valentina": "Valentina, the Escuadrón Lechuza economist, analyzes them on her next round (Monday to Friday, every hour from 8 to 18): her report shows up here and is emailed to those with access.",
+      "verTablero": "See the dashboard"
     },
     "excel": {
       "boton": "Download Excel",
@@ -2248,9 +2275,7 @@
       "quintilTodos": "Quintile: all",
       "tipo": "Customer type",
       "tipoTodos": "Type: all",
-      "sexoYEdad": "Sex and age",
-      "acaVa": "Goes here",
-      "acaVaSexoYEdad": "Sex and age go here: each customer's sex and date of birth are missing. Loyalty uploads them (card #14 on the board).",
+      "acaVaSexoYEdad": "Sex and age go here: each customer's sex and date of birth are missing. Loyalty uploads them.",
       "sinCanal": "The channel goes here: this month's file doesn't have each customer's online sales. Loyalty sends it with the file.",
       "sinSucursales": "The stores come with the month's profile.",
       "limpiar": "Clear",
@@ -2318,8 +2343,24 @@
         "sinDato": {
           "sinCompras15": "No purchases in 15 months",
           "sinSucursal": "No store",
-          "sinDatos15": "No data in the last 15 months"
-        }
+          "sinDatos15": "No data in the last 15 months",
+          "sinDato": "No data"
+        },
+        "sexo": {
+          "femenino": "Female",
+          "masculino": "Male",
+          "otro": "Other"
+        },
+        "edad": {
+          "18_24": "18 to 24 years",
+          "25_34": "25 to 34 years",
+          "35_44": "35 to 44 years",
+          "45_54": "45 to 54 years",
+          "55_64": "55 to 64 years",
+          "65_74": "65 to 74 years",
+          "75_o_mas": "75 or older"
+        },
+        "edadAnios": "{{tramo}}"
       },
       "sobre": "Based on {{n}} of {{de}} VIP customers ({{pct}}%), as they were in {{mes}}",
       "avisoEstado": {
@@ -2339,7 +2380,11 @@
       "filtrar": "Filter",
       "listo": "Done",
       "enLinea": "Filter: {{grupo}}",
-      "todos": "all VIPs"
+      "todos": "all VIPs",
+      "sexo": "Sex",
+      "sexoTodos": "Sex: all",
+      "edad": "Age",
+      "edadTodas": "Age: all"
     },
     "comparar": {
       "titulo": "Compare two groups",
@@ -2398,10 +2443,8 @@
       "ninguno": "No one in the group.",
       "canalFalta": "each customer's online sales in that month's file",
       "canalQuien": "Loyalty, with the file",
-      "sexoYEdad": "Sex and age",
-      "sexoYEdadFalta": "each customer's sex and date of birth",
-      "sexoYEdadQuien": "Loyalty (card #14 on the board)",
-      "sexoYEdadCuando": "With that, the breakdown by sex and age goes here and both are added to the general filter."
+      "sexo": "Sex",
+      "edad": "Age"
     },
     "acciones": {
       "titulo": "Actions",
@@ -2592,18 +2635,22 @@
         "clientes": "Customers",
         "datos": "Data",
         "dias": "Days/channel",
-        "oportunidades": "Opportunities"
+        "oportunidades": "Opportunities",
+        "seleccion": "Selection",
+        "loyalty": "Loyalty"
       },
       "paraQue": {
         "analisis": "How we did and what explains it: stores, categories, margin, channel and products.",
         "que-hacer": "The groups to act on, the predictions and the customers with the most sales at stake.",
         "acciones": "What Loyalty did to each group, with its control group and its result.",
-        "perfil": "Who is in the group: quintile, channel, type, status and store. And compare two groups.",
+        "perfil": "Who is in the group: sex, age, quintile, channel, type, status and branch. And compare two groups.",
         "clientes": "The full list, one by one, with each customer's card.",
-        "datos": "Data quality, the uploads and what each thing means.",
+        "datos": "Data quality, uploads, the other data (what is missing and who provides it) and what each thing means.",
         "resumen": "The month at a glance: the headline, the four indicators and the three answers.",
         "dias": "Which days and through which channel they buy: day of the week, day of the month, each channel and each day's sales.",
-        "oportunidades": "What to offer each customer, what they buy too little of, what they spend elsewhere, first purchase and bridge products."
+        "oportunidades": "What to offer each customer, what they buy too little of, what they spend elsewhere, first purchase and bridge products.",
+        "seleccion": "Who would be VIP today under Loyalty team's rule, who comes in, who drops out and how much of the drop comes from the selection.",
+        "loyalty": "VIP points and redemptions, whether those who redeem keep buying and how many are in Salesforce with the VIP flag."
       },
       "estado": {
         "analisisSube": "{{mes}}: {{venta}}, {{pct}}% more than in {{anterior}}",
@@ -2637,7 +2684,13 @@
         "diasSinDatos": "Sales by day missing",
         "conOferta": "{{n}} customers with something to offer",
         "conOfertaUno": "{{n}} customer with something to offer",
-        "grupoChico": "Group of fewer than 10 customers"
+        "grupoChico": "Group of fewer than 10 customers",
+        "acaVa": "Goes here: data missing",
+        "calculando": "Calculating…",
+        "fallo": "Could not be calculated",
+        "seleccion": "{{salen}} would drop out · {{entran}} would come in",
+        "loyalty": "{{pct}} of active customers redeemed in {{mes}}",
+        "loyaltyCobertura": "From {{desde}} to {{hasta}}"
       },
       "familia": {
         "entender": "Understand",
@@ -2696,7 +2749,18 @@
         "primera-compra": "First purchase and bridges",
         "perfil": "Who they are",
         "como-se-mueven": "How they move",
-        "microsegmentos": "More of the profile"
+        "microsegmentos": "More of the profile",
+        "regla": "The rule",
+        "hoy": "Today",
+        "caida": "The drop",
+        "puntos-y-canjes": "Points and redemptions",
+        "se-quedan": "Do they stay?",
+        "salesforce": "In Salesforce",
+        "calidad": "Quality",
+        "cargas": "Uploads",
+        "costos-y-gasto": "Costs and total spending",
+        "otros-datos": "Other data",
+        "definiciones": "Definitions"
       },
       "encabezado": {
         "informe": "{{mes}} report for management. Confidential.",
@@ -2733,7 +2797,9 @@
         "cargasFrase": "The files that were uploaded, by whom and when.",
         "ningunaCarga": "No file has been uploaded yet.",
         "definiciones": "Definitions",
-        "definicionesFrase": "What each thing and each rule means."
+        "definicionesFrase": "What each thing and each rule means.",
+        "otrosDatos": "Other data",
+        "otrosDatosFrase": "What stage 6 adds: what is there, what is missing and who provides it."
       },
       "perfil": {
         "masDelPerfil": "Micro-segments, trend and main store",
@@ -3216,6 +3282,440 @@
         "nombre": "States month to month",
         "que": "How many customers moved from each state (Growing, Stable, New, Declining, At risk, Lost) to each state between one month and the next, plus those who joined and left the list. Next month's expectation uses those proportions from the last 12 months."
       }
+    },
+    "etapa6": {
+      "entre": "between {{a}} and {{b}}",
+      "puntos": "{{n}} points",
+      "puntosConRango": "{{valor}} (between {{a}} and {{b}})",
+      "estadoPieza": {
+        "falta": "Missing",
+        "cargado": "Uploaded",
+        "parcial": "Partial",
+        "calculando": "Calculating",
+        "fallo": "Failed",
+        "deducida": "Inferred"
+      },
+      "cobertura": {
+        "persona": "Sex for {{sexo}} and age for {{edad}}, of {{de}} VIP",
+        "documentos": "ID number for {{n}} of {{de}} VIP",
+        "tienda": "{{n}} months, from {{desde}} to {{hasta}}",
+        "tiendaConIva": "{{n}} months, from {{desde}} to {{hasta}} (VAT included)",
+        "marcaPropia": "{{n}} items in the catalog",
+        "loyalty": "{{n}} months, from {{desde}} to {{hasta}}",
+        "todos": "{{n}} quarters · {{resumen}} customers in the summary, of {{total}} in the file"
+      },
+      "trayendo": "Loading…",
+      "calculando": "Being calculated.",
+      "seVuelveAMirar": "It is checked again every 20 seconds.",
+      "desactualizado": "This is the last calculation: the data changed and it is being recalculated.",
+      "reintentar": "Retry",
+      "cargarArchivo": "Upload file",
+      "seleccion": {
+        "noSeFiltra": "Not filtered: the selection covers all customers, not the group.",
+        "acaVa": {
+          "titulo": "Who would be VIP today",
+          "quien": "Sales of all customers come from business intelligence; the rule used to pick the VIPs, from the Loyalty team."
+        },
+        "regla": {
+          "titulo": "The rule",
+          "frase": "How the VIPs were picked: the rule uploaded by the Loyalty team or, until then, the one that best matches the list.",
+          "cargada": "Uploaded by the Loyalty team",
+          "deducida": "Inferred from sales (the Loyalty team's rule is missing)",
+          "cargadaEl": "on {{fecha}}",
+          "cambiar": "Change the rule",
+          "cargar": "Upload the rule",
+          "elige": "Picks",
+          "clientes": "{{n}} customers",
+          "vipQueElige": "Of the VIPs, it picks",
+          "elegidosQueSonVip": "Of those picked, VIP",
+          "coincidencia": "Match",
+          "pieCargada": "The match looks both ways: those picked who are VIP over those picked or the VIPs, whichever is larger.",
+          "pieDeducida": "Inferred: for each 4-quarter window, the top buyers (as many as today's VIPs); the window that best matches the list wins. The rule that counts is the Loyalty team's."
+        },
+        "hoy": {
+          "titulo": "Today",
+          "frase": "The same rule applied to the last complete window ({{hoy}}), against the selection window ({{entonces}}).",
+          "seguirian": "Would stay",
+          "saldrian": "Would drop out",
+          "entrarian": "Would come in",
+          "ventaEn": "Sales in {{ventana}}: {{plata}}",
+          "umbrales": "To get in it took {{entonces}} in {{ventanaEntonces}}; today, {{hoy}}.",
+          "bajarLista": "Download list",
+          "bajarDe": {
+            "entran": "Download list of those who would join",
+            "salen": "Download list of those who would leave"
+          },
+          "desactualizada": "The list is from the last calculation and the data changed.",
+          "bajarIgual": "Download anyway",
+          "cancelar": "Cancel",
+          "noSeBajo": "The list could not be downloaded. Try again.",
+          "grupoSalen": "Would not qualify today (they are VIP)",
+          "pocos": "Fewer than 10 customers: only how many."
+        },
+        "caida": {
+          "titulo": "The drop",
+          "frase": "How much VIP sales fell between the months they were chosen and the latest months, and where it comes from.",
+          "cayo": "VIP sales fell {{plata}}: from {{vs}} in {{S}} to {{vl}} in {{L}}.",
+          "crecio": "VIP sales grew {{plata}}: from {{vs}} in {{S}} to {{vl}} in {{L}}.",
+          "parte": {
+            "A": "Store trend",
+            "B": "Picked at their best moment",
+            "C": "Real loss of the group",
+            "BC": "Best moment and real loss, together"
+          },
+          "partes": "The parts of the drop",
+          "rango": "between {{a}} and {{b}}",
+          "conSigno": "The parts do not all go the same way: each one says whether it adds to the drop or reduces it.",
+          "ventanas": "Chosen: {{S}} · Latest months: {{L}}",
+          "ventanasConP": "Chosen: {{S}} · Latest months: {{L}} · Control (a group chosen the same way, earlier): {{P}}",
+          "horizonte": "The control group was chosen {{h}} quarters before: the same time that goes from the choice to the latest months.",
+          "horizonteUno": "The control group was chosen 1 quarter before: the same time that goes from the choice to the latest months.",
+          "juntas": "Without the control group, «best moment» and «real loss» go together.",
+          "dejaron": "Stopped buying",
+          "siguenMenos": "Still buying, but less",
+          "lado": {
+            "sumaCaida": "adds to the drop",
+            "achicaCaida": "reduces the drop",
+            "sumaCrecimiento": "adds to the growth",
+            "achicaCrecimiento": "reduces the growth"
+          }
+        },
+        "sobreQue": {
+          "titulo": "What it is based on",
+          "vip": "{{n}} of the {{de}} VIPs are in the file ({{pct}}).",
+          "trimestres": "{{n}} quarters: {{ventana}}.",
+          "resumen": "The file has {{total}} customers; the summary keeps {{resumen}} (those who were among the top {{tope}} buyers)."
+        },
+        "ventana": {
+          "titulo": "Selection rule",
+          "bajada": "How the VIPs were picked. It is saved and who would be VIP today is recalculated.",
+          "desde": "From (month)",
+          "hasta": "To (month)",
+          "criterio": "How they were picked",
+          "top": "The top buyers",
+          "monto": "Those who bought above an amount",
+          "n": "How many (empty: as many as today's VIPs)",
+          "montoMin": "Minimum amount, in pesos",
+          "mesesMin": "Minimum months with purchases (0 to 12)",
+          "nota": "Sales of all customers come by quarter: it is calculated with the whole quarters that cover the months (up to 4), a few minutes after saving.",
+          "guardar": "Save",
+          "guardando": "Saving…",
+          "cancelar": "Cancel",
+          "esperar": "The rule is being saved: wait until it finishes.",
+          "errorMeses": "The months to look at go from 1 to 12.",
+          "errorN": "How many goes from 1 to 200,000.",
+          "errorMonto": "The amount must be greater than zero.",
+          "errorMesesMin": "Minimum months go from 0 to 12.",
+          "noSeGuardo": "The rule could not be saved. Try again.",
+          "faltaDesde": "«From» is missing: the first month to look at.",
+          "faltaHasta": "«To» is missing: the last month to look at.",
+          "errorFormato": "Write the month as 10/2024 (or pick it in the calendar).",
+          "errorOrden": "«To» cannot be before «From».",
+          "errorTrimestres": "Those months touch {{n}} quarters and the rule uses 4 at most (sales of all customers come by quarter). Pick months starting in January, April, July or October, or fewer months.",
+          "errorMesesMinDeMas": "The minimum months with purchases ({{mm}}) cannot be more than the months looked at ({{meses}}, with whole quarters): nobody would qualify."
+        }
+      },
+      "loyalty": {
+        "titulo": "Points and redemptions",
+        "frase": "By month: the points VIPs earned and redeemed, the redemptions and what share of active customers redeemed.",
+        "cobertura": "From {{desde}} to {{hasta}} · {{n}} months",
+        "faltan": "Missing: {{meses}}",
+        "socios": "{{n}} of the {{de}} VIPs have Loyalty activity ({{pct}}).",
+        "grupo": "The group redeemed {{a}} and all VIPs {{b}} (from {{desde}} to {{hasta}}).",
+        "col": {
+          "mes": "Month",
+          "ganados": "Earned",
+          "canjeados": "Redeemed",
+          "canjes": "Redemptions",
+          "pctActivos": "% of active"
+        },
+        "sinMeses": "There are no Loyalty months yet.",
+        "pctActivosQueEs": "«% of active»: of the VIPs who bought that month, what share redeemed.",
+        "seQuedan": {
+          "titulo": "Do those who redeem stay?",
+          "frase": "VIPs who redeemed against those who did not, in each spending quintile: how many kept buying afterwards.",
+          "alcanza": "Since each upload adds months, uploading the missing months is enough.",
+          "lados": "· redeemed {{c}} (stayed {{s}}) · did not redeem {{n}} (stayed {{sn}})",
+          "como": "Base: {{base}} · after: {{despues}} · {{n}} customers, {{c}} redeemed.",
+          "ponderada": "Difference across all quintiles: of those who redeemed, how many more kept buying (in percentage points)",
+          "puntosDe": "percentage points",
+          "venta": "In sales per customer: {{valor}} (between {{a}} and {{b}})",
+          "porQuintil": "By spending quintile, from Q5 (top spenders) to Q1: the dot is the difference in percentage points; the line, its range; the vertical line, 0.",
+          "pocos": "{{c}} redeemed · {{n}} did not: fewer than 10 on one side, only how many",
+          "eje": "Scale in percentage points"
+        },
+        "sf": {
+          "titulo": "In Salesforce",
+          "frase": "How many of our VIPs are in Salesforce as Loyalty members with the VIP flag.",
+          "noSeLanzo": "Could not sync. Try again.",
+          "sinConexion": "Coming here: Salesforce (Marketing Cloud) still needs to be connected, read-only; Ivan connects it.",
+          "conLaMarca": "With the VIP flag",
+          "deLosNuestros": "Of our {{n}} VIPs",
+          "sinCedula": "No ID number",
+          "sinCedulaNota": "Unknown: the ID number is missing.",
+          "conCedulaSinCruce": "ID number, no match",
+          "conCedulaSinCruceNota": "Member without the flag or contact without the document.",
+          "socios": "VIP members in Salesforce",
+          "cruzan": "Matched",
+          "ambiguos": "Ambiguous",
+          "sinDocumento": "No document",
+          "documentoInvalido": "Invalid document",
+          "leidos": "Contacts read",
+          "porCampo": "How they were matched: {{d}} by ID number, {{c}} by contact code and {{e}} by member code.",
+          "parcial": "Partial read: it stopped at the page limit. What is missing comes in the next sync.",
+          "tickets": "Tickets of each closed month",
+          "col": {
+            "tickets": "Tickets",
+            "total": "Total",
+            "puntos": "Points",
+            "parte": "Share of VIP sales"
+          },
+          "clientes": "{{n}} customers",
+          "parte": "Estimate: {{rango}}",
+          "nuncaSincronizo": "The connection is there, but it has not synced yet.",
+          "sincronizando": "Syncing…",
+          "sincronizar": "Sync",
+          "ultima": "Last sync: {{fecha}} ({{estado}})",
+          "estado": {
+            "lista": "finished fine",
+            "fallo": "failed",
+            "corriendo": "running",
+            "pendiente": "pending",
+            "desactualizado": "outdated"
+          },
+          "fallo": "The last sync did not finish: {{error}}",
+          "faltaPermiso": "The last sync did not finish: Salesforce did not allow reading the data. The Marketing Cloud package may be missing the read permission; Ivan checks it.",
+          "soloLee": "Read only: nothing here writes to Salesforce."
+        }
+      },
+      "peso": {
+        "titulo": "Share of store sales",
+        "sinElMes": "Goes here: store sales do not include {{mes}} (they go up to {{hasta}}); business intelligence provides them.",
+        "indicador": "Share of store sales · {{mes}}",
+        "contraElAnio": "Against the previous year: {{variacion}}",
+        "verEnAnalisis": "See in Analysis",
+        "sub": "What share of the store's sales in {{mes}} came from VIPs.",
+        "deLaTienda": "{{vip}} of {{tienda}}",
+        "deLaTiendaConIva": "{{vip}} (excl. VAT) of {{tienda}} (incl. VAT)",
+        "noSeFiltra": "Not filtered: store sales come without customers.",
+        "verDetalle": "See by category and store",
+        "col": {
+          "valor": "Name",
+          "vip": "VIP sales",
+          "peso": "Share"
+        },
+        "ventaVip": "VIP sales: {{plata}}",
+        "noCruzanVip": "From the VIPs, not matched with the store: {{lista}}.",
+        "noCruzanTienda": "From the store, not matched with the VIPs: {{lista}}.",
+        "ventana": {
+          "titulo": "Share by category and store",
+          "bajada": "{{mes}}: what share of the store's sales came from VIPs, from highest to lowest.",
+          "categoria": "By category",
+          "sucursal": "By store",
+          "sinSucursal": "Store sales came without the store branch."
+        },
+        "total": "Store total",
+        "totalConIva": "Store total (incl. VAT)",
+        "noSeCompara": "Not compared with the previous year: one month came with VAT and the other without.",
+        "deTodos": "It is for all VIPs: not filtered (store sales come without customer).",
+        "vs": "vs {{mes}}",
+        "totalNoSeFiltra": "Store total (not filtered)",
+        "totalNoSeFiltraConIva": "Store total (with VAT, not filtered)",
+        "sinComparar": "— (the previous year came with a different VAT: not compared)"
+      },
+      "composicion": {
+        "titulo": "Composition",
+        "boton": "Composition",
+        "deLosConDato": "{{pct}} of those with data",
+        "conDato": "data for {{n}} of {{de}}",
+        "sobre": "Based on {{n}} customers · {{mes}}",
+        "dim": {
+          "sexo": "Sex",
+          "edad": "Age",
+          "quintil": "Spending quintile",
+          "canal": "Main channel",
+          "tipo": "Customer type"
+        },
+        "base": "Each bar adds up to 100% of the whole group, with «no data» at the end."
+      },
+      "otrosDatos": {
+        "titulo": "Other data",
+        "sinConectar": "Coming here: Salesforce (Marketing Cloud) still needs to be connected, read-only; Ivan connects it.",
+        "nombre": {
+          "persona": "Sex and age",
+          "documentos": "ID numbers",
+          "tienda": "Store sales",
+          "todos": "Sales of all customers",
+          "regla": "Selection rule",
+          "loyalty": "Loyalty",
+          "marca_propia": "Private label catalog",
+          "salesforce": "Salesforce connection"
+        },
+        "quien": {
+          "persona": "Provided by the Loyalty team",
+          "documentos": "Provided by the Loyalty team",
+          "tienda": "Provided by business intelligence",
+          "todos": "Provided by business intelligence",
+          "regla": "Provided by the Loyalty team",
+          "loyalty": "Provided by the Loyalty team",
+          "marca_propia": "Provided by Commercial",
+          "salesforce": "Turned on by Ivan"
+        },
+        "ultima": "Last upload: {{fecha}} · {{filas}} rows · {{archivo}}",
+        "marcaPropia": "{{n}} items in the catalog · of VIP sales in {{mes}}, the share that has the private label data goes from {{antes}} to {{despues}}",
+        "cambioLaClave": "The key changed: the ID numbers must be uploaded again",
+        "sinCarga": "Not uploaded yet.",
+        "cargar": "Upload",
+        "ir": {
+          "regla": "See the rule",
+          "salesforce": "See in Loyalty"
+        },
+        "historial": "History of other uploads",
+        "historialVacio": "None yet.",
+        "estadoCarga": {
+          "cargando": "unfinished",
+          "lista": "ready",
+          "fallo": "failed"
+        },
+        "filas": "{{n}} rows",
+        "reglaDeducida": "Until Loyalty Marketing loads its own, the rule inferred from sales is used (in Selection › The rule).",
+        "fallo": "The last calculation did not finish ({{error}}): the previous one is shown."
+      },
+      "otraCarga": {
+        "otros": "Other data",
+        "quien": {
+          "fidelidad": "Loyalty team",
+          "inteligencia": "Business intelligence",
+          "comercial": "Commercial"
+        },
+        "tipo": {
+          "persona": {
+            "nombre": "Sex and age",
+            "columnas": "customer number, sex, date of birth (or year)"
+          },
+          "documentos": {
+            "nombre": "ID numbers",
+            "columnas": "customer number, ID number"
+          },
+          "tienda": {
+            "nombre": "Store sales",
+            "columnas": "month, category, store (optional), sales"
+          },
+          "todos": {
+            "nombre": "Sales of all customers",
+            "columnas": "customer number, month, sales"
+          },
+          "loyalty": {
+            "nombre": "Loyalty",
+            "columnas": "customer number, month, points earned, points redeemed, redemptions"
+          },
+          "marca_propia": {
+            "nombre": "Private label catalog",
+            "columnas": "item, private label (yes or no), brand (optional)"
+          }
+        },
+        "noLeyo": "The browser could not read the file. Try again with an up-to-date Chrome or Edge.",
+        "noSubio": "The upload could not be finished. Try again: what was already there was not lost.",
+        "reemplazar": "It is the whole list (whatever is missing gets deleted)",
+        "reemplazarAyuda": "Unchecked, only the customers in the file are updated.",
+        "conIva": "VAT included?",
+        "conIvaAyuda": "If the sales column name says with or without VAT, the name wins.",
+        "tope": "How many customers to keep (the top buyers)",
+        "topeAyuda": "50,000 by default, up to 200,000.",
+        "topeInvalido": "From 100 to 200,000.",
+        "arrastrar": "Drag the file here or",
+        "elegir": "Choose file",
+        "seLeeAca": "The Excel, the CSV or the .zip that contains it. It is read on your computer: only what is needed is uploaded.",
+        "leyendo": "Reading {{nombre}}…",
+        "cancelar": "Cancel",
+        "revisar": "What I read: {{tipo}}",
+        "filas": "{{leidas}} rows in «{{archivo}}»; {{sube}} will be uploaded.",
+        "columnas": "Columns: {{columnas}}",
+        "contador": {
+          "sin_numero_de_cliente": "No customer number",
+          "fecha_no_leida": "Unreadable date of birth",
+          "repetidos": "Repeated (the last one counts)",
+          "mes_no_leido": "No readable month",
+          "sin_venta": "No sales",
+          "filas_de_total": "Total rows (not added)",
+          "sin_categoria": "No category",
+          "clientes": "Customers",
+          "en_el_resumen": "In the summary",
+          "sin_cedula": "No ID number",
+          "sin_codigo": "No item code",
+          "marca_propia_no_leida": "Unreadable private label",
+          "articulos": "Items"
+        },
+        "ningunaFila": "No rows left to upload: check the file's columns.",
+        "subir": "Upload",
+        "otro": "Choose another",
+        "subiendo": "Uploading… {{hecho}} of {{total}}",
+        "noCierres": "Do not close this tab until it finishes.",
+        "listo": "Done: «{{tipo}}» was uploaded.",
+        "coberturaPersona": "There is now sex for {{sexo}} and age for {{edad}}, of {{de}} VIP.",
+        "coberturaLoyalty": "This upload brought {{n}} months; Loyalty now has {{total}}, from {{desde}} to {{hasta}}.",
+        "despues": {
+          "persona": "The profile and the filter are rebuilt in a few minutes.",
+          "documentos": "They are used in the next Salesforce sync.",
+          "tienda": "The share of store sales is already calculated (Analysis and the Summary).",
+          "todos": "Who would be VIP today is calculated in a few minutes (Selection).",
+          "loyalty": "Loyalty is calculated in a few minutes.",
+          "marca_propia": "It is used the next time the months are built."
+        },
+        "subirCedulas": "Also upload the ID numbers ({{n}})",
+        "probar": "Try again",
+        "cerrar": "Close",
+        "cargarOtro": "Upload another file",
+        "coberturaDocumentos": "With ID number: {{n}} of the {{de}} VIP customers.",
+        "faltanColumnas": "I could not find {{columnas}} in the file. Is it the «{{tipo}}» file? Check that it has those columns (any name that makes sense).",
+        "y": " and ",
+        "o": " or ",
+        "columna": {
+          "id_cliente": "the customer number",
+          "sexo": "the sex",
+          "nacimiento": "the date of birth",
+          "fecha_nacimiento": "the date of birth",
+          "cedula": "the ID number",
+          "mes": "the month",
+          "categoria": "the category",
+          "venta": "the sales",
+          "sku": "the item code",
+          "marca_propia": "whether it is private label",
+          "ganados": "the points earned",
+          "canjeados": "the points redeemed",
+          "canjes": "the redemptions"
+        }
+      },
+      "ficha": {
+        "articulos": "the 10 items they buy most (they come with the product detail that is already uploaded).",
+        "persona": "Person",
+        "tramo": "{{tramo}}",
+        "edad": "{{desde}} or {{hasta}} years old",
+        "fuenteSexo": "sex: {{fuente}}",
+        "fuenteEdad": "age: {{fuente}}",
+        "loyalty": "Loyalty",
+        "loyaltyTexto": "{{ganados}} points earned · {{canjeados}} redeemed · {{canjes}} redemptions (from {{desde}} to {{hasta}})",
+        "ultimoCanje": "last redemption: {{mes}}",
+        "sinMovimientos": "No Loyalty activity from {{desde}} to {{hasta}}",
+        "salesforce": "Salesforce",
+        "socioConMarca": "Loyalty member with the VIP flag",
+        "socioSinMarca": "Loyalty member, not flagged as VIP",
+        "salesforceAcaVa": "Coming here: there is no Salesforce data yet (it needs to be connected or synced); Ivan does it."
+      },
+      "deA": "{{desde}} to {{hasta}}",
+      "puntosPorcentuales": "{{n}} percentage points",
+      "errores": {
+        "peso": "Could not load the share of store sales.",
+        "seleccion": "Could not load who would be VIP today.",
+        "loyalty": "Could not load Loyalty.",
+        "salesforce": "Could not load the Salesforce status.",
+        "estado": "Could not load what is missing.",
+        "marcaPropia": "Could not load the private label data.",
+        "historial": "Could not load the history of other uploads.",
+        "composicion": "Could not load the group breakdown."
+      },
+      "volverACalcular": "Calculate again",
+      "noSeRecalculo": "Could not request the calculation. Try again."
     }
   },
   "escuadron": {

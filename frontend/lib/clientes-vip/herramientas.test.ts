@@ -185,8 +185,9 @@ prueba('las líneas de estado de la entrada salen de lo que ya llegó', () => {
 
 prueba('sin lo que arma una línea, la tarjeta va sin línea (nada inventado); con filtro, los del grupo', () => {
   const nada = lineasDeEstado(es, 'es', { gestion: null, acciones: null, tablero: null, grupo: null, hayFiltro: false })
-  // Las ocho herramientas (sin la entrada), también las dos de la etapa 5: sin abrirlas, sin línea.
-  assert.deepEqual(Object.values(nada), [null, null, null, null, null, null, null, null])
+  // Las diez herramientas (sin la entrada): tampoco las dos de la etapa 5 sin abrirlas, ni Selección y Loyalty (etapa
+  // 6), que la entrada no pide.
+  assert.deepEqual(Object.values(nada), [null, null, null, null, null, null, null, null, null, null])
   // Con filtro pero sin el grupo todavía: no se dice el total de todos como si fuera del grupo.
   const esperando = lineasDeEstado(es, 'es', { ...base, hayFiltro: true, grupo: null })
   assert.equal(esperando['perfil'], null)
@@ -434,7 +435,8 @@ prueba('cerrar la hoja del filtro después de cambiarlo no pide el informe con e
   assert.equal(p.split('return () => { vigente = false; clearTimeout(pedir); };').length - 1, 2)
   // Y lo que ya llegó para ese mismo pedido (el filtro nuevo, pedido antes de cerrar la hoja) no se vuelve a pedir.
   assert.ok(p.includes('if (yaLlego.current.ok?.clave === pedido && yaLlego.current.fallo?.clave !== pedido) return;'))
-  assert.ok(p.includes('if (llego?.pedido === pedido && !llego.error) return;'))
+  // (Salvo que el servidor diga que el sexo y la edad recién cargados se están rearmando: ahí se vuelve a mirar.)
+  assert.ok(p.includes('if (llego?.pedido === pedido && !llego.error && !personaRearmandose(llego.datos)) return;'))
   const exp = leerArchivo('components/clientes-vip/Explicacion.tsx')
   assert.ok(exp.includes('const pedir = setTimeout(() => {') && exp.includes('clearTimeout(pedir);'))
   assert.ok(exp.includes('if (hecho.current === este) hecho.current = anterior;'))

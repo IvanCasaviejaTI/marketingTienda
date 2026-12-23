@@ -187,6 +187,39 @@ class FuenteAsyncpg:
         m = await self.conn.fetchval("SELECT min(mes) FROM vip_cliente_mes")
         return None if m is None else _abs(m)
 
+    async def marca_propia(self) -> dict[str, bool]:
+        """El catálogo de marca propia (etapa 6, #16): sku → si es de marca propia. Sin la tabla, nada."""
+        try:
+            filas = await self.conn.fetch("SELECT sku, marca_propia FROM vip_articulo_marca")
+        except Exception:  # noqa: BLE001  (la 0131 todavía no corrió)
+            return {}
+        return {f[0]: bool(f[1]) for f in filas}
+
+    async def personas(self):
+        """(ids, sexo, año de nacimiento) de cada cliente con algún dato (etapa 6). Sin la tabla, nada."""
+        try:
+            filas = await self.conn.fetch("SELECT id_cliente, coalesce(sexo, 0), coalesce(anio_nacimiento, 0) "
+                                          "FROM vip_cliente_persona ORDER BY id_cliente")
+        except Exception:  # noqa: BLE001  (la 0131 todavía no corrió)
+            return [], [], []
+        return [f[0] for f in filas], [f[1] for f in filas], [f[2] for f in filas]
+
+
+async def huellas_extra(conn) -> list:
+    """Lo mismo que servicio.huellas_extra (la huella de los datos de persona de la etapa 6), con asyncpg. Sin la tabla
+    (la 0131 todavía no corrió), nada."""
+    from app.services.vip_resumenes import plan as pl  # noqa: PLC0415
+
+    extra = []
+    for nombre, sql in (("persona", pl.SQL_HUELLA_PERSONA), ("marca_propia", pl.SQL_HUELLA_MARCA)):
+        try:
+            n, h = await conn.fetchrow(sql)
+        except Exception:  # noqa: BLE001  (la tabla todavía no está)
+            continue
+        if n:
+            extra.append([nombre, h])
+    return extra
+
 
 async def leer_plan(conn, excluidos, forzar: bool) -> dict:
     from app.services.vip_resumenes import plan as pl  # noqa: PLC0415
@@ -198,7 +231,7 @@ async def leer_plan(conn, excluidos, forzar: bool) -> dict:
     costos = {}
     if await conn.fetchval("SELECT to_regclass('vip_costo_mes') IS NOT NULL"):
         costos = {_abs(m): int(c) for m, c in await conn.fetch(pl.SQL_COSTOS)}
-    return pl.armar_plan(cargas, indice, guardadas, excluidos, forzar, costos=costos)
+    return pl.armar_plan(cargas, indice, guardadas, excluidos, forzar, costos=costos, extra=await huellas_extra(conn))
 
 
 # Los bloques que van por mes y se rehacen solo en los meses rearmados (el resto se rehace en cada corrida). Desde la

@@ -158,6 +158,9 @@ def test_solo_se_pueden_compactar_las_tablas_permitidas():
         "vip_resumen",  # la etapa 2 de Clientes VIP: cada corrida reescribe lo que arma
         "vip_cliente_perfil",  # y la etapa 3, el perfil de cada cliente de los meses que rearma
         "vip_cliente_oportunidad",  # y la etapa 5, lo que se le puede ofrecer a cada cliente del último mes
+        # La etapa 6 (0131): lo que cada carga o cada cálculo reemplaza entero.
+        "vip_cliente_persona", "vip_tienda_mes", "vip_carga_partes", "vip_por_cliente", "vip_cliente_documento",
+        "vip_articulo_marca", "vip_cliente_salesforce",
     }
     for tabla in ("users", "entrega_imagenes", 'rrss_validaciones"; DROP TABLE users; --'):
         with pytest.raises(ValueError):

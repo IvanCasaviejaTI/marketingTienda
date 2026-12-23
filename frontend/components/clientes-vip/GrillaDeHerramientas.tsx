@@ -60,6 +60,8 @@ export default function GrillaDeHerramientas() {
   const x = {
     gestion: v.g, acciones: v.acciones.datos, tablero: v.tablero, grupo: v.infoDelGrupo, hayFiltro: v.hay,
     perfil: v.perfilAlDia?.datos ?? null, filtro: v.filtro, informeAlDia: v.viendo, mes: v.mes ?? v.ultimoMes, etapa5,
+    // Etapa 6: lo de Selección y Loyalty, solo si ya llegó (la entrada no lo pide).
+    seleccion: v.e6.seleccion.datos, loyalty: v.e6.loyalty.datos,
   };
   const lineas = lineasDeEstado(t, idioma, x);
   const datos = datosDeLasTarjetas(t, idioma, x);

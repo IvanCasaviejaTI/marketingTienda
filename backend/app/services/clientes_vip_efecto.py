@@ -54,7 +54,7 @@ LADOS_DESPAREJOS = 3.0
 MAX_DIAS = 92           # entre el inicio y el fin de una acción
 EFECTO_BUSCADO = 0.05   # «para ver uno de 5% harían falta unos N por grupo»
 CANALES = ("mail", "sms", "llamada", "cupon", "otro")
-TIPOS = ("riesgo", "frecuencia", "dejaron", "descubrieron", "segmento")
+TIPOS = ("riesgo", "frecuencia", "dejaron", "descubrieron", "segmento", "no_calificarian")
 
 REGLA = ("Estimación. Se compara a los que recibieron contra su grupo de control (el sorteo de su lista: uno nuevo para "
          "cada acción al mismo grupo), a todos aunque a alguno no le haya llegado, descontando lo que cada uno compraba "

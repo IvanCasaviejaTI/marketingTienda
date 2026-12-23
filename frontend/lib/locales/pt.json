@@ -2175,7 +2175,6 @@
       "ningunaSirve": "Não sobrou nenhuma linha para carregar: corrija o arquivo e carregue de novo.",
       "que": {
         "titulo": "O que você vai carregar?",
-        "cambiar": "Mudar o que carregar",
         "mes": {
           "nombre": "O arquivo do mês",
           "que": "As compras dos clientes VIP (Excel, CSV ou zip), como sempre."
@@ -2193,10 +2192,38 @@
       "lineasSinCosto_one": "{{n}} linha não traz custo: sua margem vai em 0 e esse artigo fica sem margem por artigo.",
       "lineasSinCosto_other": "{{n}} linhas não trazem custo: sua margem vai em 0 e esses artigos ficam sem margem por artigo.",
       "costoNoUsado": "A coluna do custo parece ser o custo de uma unidade e não o da linha: não é usada e o mês fica como um arquivo sem margem.",
+      "aria": "Carregar arquivo de clientes VIP",
+      "intro": "As compras dos clientes VIP como você as tiver: o Excel (com todas as abas), o CSV ou o .txt (separado por ponto e vírgula, vírgula ou tabulação) ou o .zip que o traz. Se eu não reconhecer alguma coluna, pergunto qual é, e antes de carregar mostro o que li de cada aba. Lê-se no seu computador: só se sobe o resumo.",
+      "loQueNoTrae": "O que o arquivo não traz:",
+      "revisaComoLoLei": "Confira como li antes de carregar",
+      "mezcla": "Em {{campo}} há números escritos de duas formas (por exemplo «{{ejemplo}}»): confira essa coluna no arquivo.",
       "campo": {
+        "venta_neta_sin_iva": "a venda",
+        "margen_neto_sin_iva": "a margem",
+        "unidades": "as unidades",
         "costo": "Custo sem IVA da linha"
       },
-      "esDeCostos": "Este arquivo parece ser o do custo por artigo (sku, mês e custo), não o do mês. Para carregá-lo, toque em «Mudar o que carregar» e escolha «O custo por artigo»."
+      "esDeCostos": "Este arquivo parece ser o do custo por artigo (sku, mês e custo), não o do mês. Para carregá-lo como custo, toque em «O custo por artigo».",
+      "leyendo": "Lendo {{nombre}}…",
+      "leyendoDeNuevo": "Lendo de novo {{nombre}}…",
+      "porque": "Leio de novo porque {{motivo}}.",
+      "filasLeidas": "{{n}} linhas lidas · um arquivo de um ano leva cerca de um minuto",
+      "preparando": "Preparando o detalhe para a Valentina…",
+      "partes": "({{n}} partes)",
+      "meses": "Meses",
+      "clientes": "Clientes",
+      "venta": "Venda",
+      "filasDeCompras": "Linhas de compras",
+      "aMes": "{{desde}} a {{hasta}}",
+      "pisaUno": "Já havia dados de {{mes}}: são substituídos pelos deste arquivo.",
+      "pisaVarios": "Já havia dados de {{n}} destes meses: são substituídos pelos deste arquivo.",
+      "cargarMes": "Carregar o mês",
+      "cargarMeses": "Carregar os {{n}} meses",
+      "cambiarColumnas": "Mudar colunas",
+      "subiendo": "Subindo o resumo…",
+      "listo": "Pronto: {{n}} clientes com dados até {{mes}}.",
+      "valentina": "Valentina, a economista do Escuadrón Lechuza, analisa na próxima rodada (de segunda a sexta, a cada hora das 8 às 18): o relatório aparece aqui e chega por e-mail a quem tem acesso.",
+      "verTablero": "Ver o painel"
     },
     "excel": {
       "boton": "Baixar Excel",
@@ -2248,9 +2275,7 @@
       "quintilTodos": "Quintil: todos",
       "tipo": "Tipo de cliente",
       "tipoTodos": "Tipo: todos",
-      "sexoYEdad": "Sexo e idade",
-      "acaVa": "Vai aqui",
-      "acaVaSexoYEdad": "Aqui vão sexo e idade: faltam o sexo e a data de nascimento de cada cliente. A Fidelidade sobe esses dados (cartão #14 do quadro).",
+      "acaVaSexoYEdad": "Aqui vão sexo e idade: faltam o sexo e a data de nascimento de cada cliente. A Fidelidade sobe esses dados com «Sexo e idade» (em Carregar arquivo).",
       "sinCanal": "O canal vai aqui: o arquivo deste mês não traz a venda online de cada cliente. A Fidelidade envia com o arquivo.",
       "sinSucursales": "As lojas chegam com o perfil do mês.",
       "limpiar": "Limpar",
@@ -2318,8 +2343,24 @@
         "sinDato": {
           "sinCompras15": "Sem compras em 15 meses",
           "sinSucursal": "Sem loja",
-          "sinDatos15": "Sem dados nos últimos 15 meses"
-        }
+          "sinDatos15": "Sem dados nos últimos 15 meses",
+          "sinDato": "Sem dado"
+        },
+        "sexo": {
+          "femenino": "Feminino",
+          "masculino": "Masculino",
+          "otro": "Outro"
+        },
+        "edad": {
+          "18_24": "18 a 24 anos",
+          "25_34": "25 a 34 anos",
+          "35_44": "35 a 44 anos",
+          "45_54": "45 a 54 anos",
+          "55_64": "55 a 64 anos",
+          "65_74": "65 a 74 anos",
+          "75_o_mas": "75 anos ou mais"
+        },
+        "edadAnios": "{{tramo}}"
       },
       "sobre": "Sobre {{n}} de {{de}} clientes VIP ({{pct}}%), como estavam em {{mes}}",
       "avisoEstado": {
@@ -2339,7 +2380,11 @@
       "filtrar": "Filtrar",
       "listo": "Pronto",
       "enLinea": "Filtro: {{grupo}}",
-      "todos": "todos os VIP"
+      "todos": "todos os VIP",
+      "sexo": "Sexo",
+      "sexoTodos": "Sexo: todos",
+      "edad": "Idade",
+      "edadTodas": "Idade: todas"
     },
     "comparar": {
       "titulo": "Comparar dois grupos",
@@ -2398,10 +2443,8 @@
       "ninguno": "Ninguém no grupo.",
       "canalFalta": "a venda online de cada cliente no arquivo desse mês",
       "canalQuien": "a Fidelidade, com o arquivo",
-      "sexoYEdad": "Sexo e idade",
-      "sexoYEdadFalta": "o sexo e a data de nascimento de cada cliente",
-      "sexoYEdadQuien": "a Fidelidade (cartão #14 do quadro)",
-      "sexoYEdadCuando": "Com isso, a distribuição por sexo e por idade vai aqui e os dois entram no filtro geral."
+      "sexo": "Sexo",
+      "edad": "Idade"
     },
     "acciones": {
       "titulo": "Ações",
@@ -2592,18 +2635,22 @@
         "clientes": "Clientes",
         "datos": "Dados",
         "dias": "Dias e canal",
-        "oportunidades": "Oportunidades"
+        "oportunidades": "Oportunidades",
+        "seleccion": "Seleção",
+        "loyalty": "Loyalty"
       },
       "paraQue": {
         "analisis": "Como fomos e o que explica: lojas, categorias, margem, canal e produtos.",
         "que-hacer": "Os grupos para agir, as previsões e os clientes com mais venda em risco.",
         "acciones": "O que a Fidelidade fez com cada grupo, com seu grupo de controle e seu resultado.",
-        "perfil": "Quem são os do grupo: quintil, canal, tipo, estado e loja. E comparar dois grupos.",
+        "perfil": "Quem está no grupo: sexo, idade, quintil, canal, tipo, estado e filial. E comparar dois grupos.",
         "clientes": "A lista completa, um por um, com a ficha de cada cliente.",
-        "datos": "A qualidade dos dados, as cargas e o que quer dizer cada coisa.",
+        "datos": "A qualidade dos dados, as cargas, os outros dados (o que falta e quem envia) e o que significa cada coisa.",
         "resumen": "O mês num relance: a manchete, os quatro indicadores e as três respostas.",
         "dias": "Em que dias e por qual canal compram: o dia da semana, o dia do mês, cada canal e a venda de cada dia.",
-        "oportunidades": "O que oferecer a cada cliente, o que compram de menos, quanto gastam fora, a primeira compra e os produtos ponte."
+        "oportunidades": "O que oferecer a cada cliente, o que compram de menos, quanto gastam fora, a primeira compra e os produtos ponte.",
+        "seleccion": "Quem seria VIP hoje com a regra da Fidelidade, quem entra, quem sai e quanto da queda vem da seleção.",
+        "loyalty": "Pontos e resgates dos VIP, se quem resgata continua comprando e quantos estão no Salesforce com a marca VIP."
       },
       "estado": {
         "analisisSube": "{{mes}}: {{venta}}, {{pct}}% a mais que em {{anterior}}",
@@ -2637,7 +2684,13 @@
         "diasSinDatos": "Falta a venda por dia",
         "conOferta": "{{n}} clientes com algo para lhes oferecer",
         "conOfertaUno": "{{n}} cliente com algo para lhe oferecer",
-        "grupoChico": "Grupo de menos de 10 clientes"
+        "grupoChico": "Grupo de menos de 10 clientes",
+        "acaVa": "Vai aqui: falta um dado",
+        "calculando": "Calculando…",
+        "fallo": "Não foi possível calcular",
+        "seleccion": "Sairiam {{salen}} · entrariam {{entran}}",
+        "loyalty": "{{pct}} dos ativos resgataram em {{mes}}",
+        "loyaltyCobertura": "De {{desde}} a {{hasta}}"
       },
       "familia": {
         "entender": "Entender",
@@ -2696,7 +2749,18 @@
         "primera-compra": "Primeira compra e pontes",
         "perfil": "Quem são",
         "como-se-mueven": "Como se movem",
-        "microsegmentos": "Mais do perfil"
+        "microsegmentos": "Mais do perfil",
+        "regla": "A regra",
+        "hoy": "Hoje",
+        "caida": "A queda",
+        "puntos-y-canjes": "Pontos e resgates",
+        "se-quedan": "Eles ficam?",
+        "salesforce": "No Salesforce",
+        "calidad": "Qualidade",
+        "cargas": "Cargas",
+        "costos-y-gasto": "Custos e gasto total",
+        "otros-datos": "Outros dados",
+        "definiciones": "Definições"
       },
       "encabezado": {
         "informe": "Relatório de {{mes}} para a gerência. Confidencial.",
@@ -2733,7 +2797,9 @@
         "cargasFrase": "Os arquivos que foram carregados, por quem e quando.",
         "ningunaCarga": "Ainda não foi carregado nenhum arquivo.",
         "definiciones": "Definições",
-        "definicionesFrase": "O que quer dizer cada coisa e cada regra."
+        "definicionesFrase": "O que quer dizer cada coisa e cada regra.",
+        "otrosDatos": "Outros dados",
+        "otrosDatosFrase": "O que a etapa 6 soma: o que há, o que falta e quem envia."
       },
       "perfil": {
         "masDelPerfil": "Microssegmentos, tendência e loja principal",
@@ -3216,6 +3282,440 @@
         "nombre": "Estados de um mês para o outro",
         "que": "Quantos clientes passaram de cada estado (Crescendo, Estável, Novo, Caindo, Em risco, Perdido) para cada estado entre um mês e o seguinte, mais os que entraram e saíram da lista. O esperado do mês que vem usa essas proporções dos últimos 12 meses."
       }
+    },
+    "etapa6": {
+      "entre": "entre {{a}} e {{b}}",
+      "puntos": "{{n}} pontos",
+      "puntosConRango": "{{valor}} (entre {{a}} e {{b}})",
+      "estadoPieza": {
+        "falta": "Falta",
+        "cargado": "Carregado",
+        "parcial": "Parcial",
+        "calculando": "Calculando",
+        "fallo": "Falhou",
+        "deducida": "Deduzida"
+      },
+      "cobertura": {
+        "persona": "Sexo de {{sexo}} e idade de {{edad}}, de {{de}} VIP",
+        "documentos": "Documento de {{n}} de {{de}} VIP",
+        "tienda": "{{n}} meses, de {{desde}} a {{hasta}}",
+        "tiendaConIva": "{{n}} meses, de {{desde}} a {{hasta}} (com IVA)",
+        "marcaPropia": "{{n}} artigos no catálogo",
+        "loyalty": "{{n}} meses, de {{desde}} a {{hasta}}",
+        "todos": "{{n}} trimestres · {{resumen}} clientes no resumo, de {{total}} no arquivo"
+      },
+      "trayendo": "Carregando…",
+      "calculando": "Está sendo calculado.",
+      "seVuelveAMirar": "Volta a ser consultado a cada 20 segundos.",
+      "desactualizado": "É o último cálculo: os dados mudaram e está sendo recalculado.",
+      "reintentar": "Tentar de novo",
+      "cargarArchivo": "Carregar arquivo",
+      "seleccion": {
+        "noSeFiltra": "Não é filtrado: a seleção é de todos os clientes, não do grupo.",
+        "acaVa": {
+          "titulo": "Quem seria VIP hoje",
+          "quien": "A venda de todos os clientes vem da inteligência comercial; a regra com que se escolheram os VIP, da Fidelidade."
+        },
+        "regla": {
+          "titulo": "A regra",
+          "frase": "Como os VIP foram escolhidos: a regra que a Fidelidade carregou ou, enquanto não estiver, a que mais coincide com a lista.",
+          "cargada": "Carregada pela Fidelidade",
+          "deducida": "Deduzida da venda (falta a da Fidelidade)",
+          "cargadaEl": "em {{fecha}}",
+          "cambiar": "Mudar a regra",
+          "cargar": "Carregar a regra",
+          "elige": "Escolhe",
+          "clientes": "{{n}} clientes",
+          "vipQueElige": "Dos VIP, escolhe",
+          "elegidosQueSonVip": "Dos escolhidos, são VIP",
+          "coincidencia": "Coincidência",
+          "pieCargada": "A coincidência olha os dois lados: os escolhidos que são VIP sobre os escolhidos ou os VIP, o que for maior.",
+          "pieDeducida": "Deduzida: de cada janela de 4 trimestres, os que mais compraram (tantos quanto os VIP de hoje); ganha a que mais coincide com a lista. A que vale é a da Fidelidade."
+        },
+        "hoy": {
+          "titulo": "Hoje",
+          "frase": "A mesma regra aplicada à última janela completa ({{hoy}}), contra a da escolha ({{entonces}}).",
+          "seguirian": "Ficariam",
+          "saldrian": "Sairiam",
+          "entrarian": "Entrariam",
+          "ventaEn": "Venda em {{ventana}}: {{plata}}",
+          "umbrales": "Para entrar era preciso {{entonces}} em {{ventanaEntonces}}; hoje, {{hoy}}.",
+          "bajarLista": "Baixar lista",
+          "bajarDe": {
+            "entran": "Baixar lista dos que entrariam",
+            "salen": "Baixar lista dos que sairiam"
+          },
+          "desactualizada": "A lista é do último cálculo e os dados mudaram.",
+          "bajarIgual": "Baixar mesmo assim",
+          "cancelar": "Cancelar",
+          "noSeBajo": "Não foi possível baixar a lista. Tente de novo.",
+          "grupoSalen": "Não se qualificariam hoje (são VIP)",
+          "pocos": "Menos de 10 clientes: só quantos são."
+        },
+        "caida": {
+          "titulo": "A queda",
+          "frase": "Quanto caiu a venda dos VIP entre os meses em que foram escolhidos e os últimos, e de onde vem.",
+          "cayo": "A venda dos VIP caiu {{plata}}: de {{vs}} em {{S}} para {{vl}} em {{L}}.",
+          "crecio": "A venda dos VIP cresceu {{plata}}: de {{vs}} em {{S}} para {{vl}} em {{L}}.",
+          "parte": {
+            "A": "Tendência da loja",
+            "B": "Escolhidos no melhor momento",
+            "C": "Perda real do grupo",
+            "BC": "Melhor momento e perda real, juntos"
+          },
+          "partes": "As partes da queda",
+          "rango": "entre {{a}} e {{b}}",
+          "conSigno": "As partes não vão todas para o mesmo lado: cada uma diz se soma à queda ou a diminui.",
+          "ventanas": "Escolha: {{S}} · Últimos meses: {{L}}",
+          "ventanasConP": "Escolha: {{S}} · Últimos meses: {{L}} · Controle (um grupo escolhido igual, antes): {{P}}",
+          "horizonte": "O grupo de controle foi escolhido {{h}} trimestres antes: o mesmo tempo que vai da escolha aos últimos meses.",
+          "horizonteUno": "O grupo de controle foi escolhido 1 trimestre antes: o mesmo tempo que vai da escolha aos últimos meses.",
+          "juntas": "Sem o grupo de controle, «melhor momento» e «perda real» vão juntos.",
+          "dejaron": "Pararam de comprar",
+          "siguenMenos": "Continuam, mas compram menos",
+          "lado": {
+            "sumaCaida": "soma à queda",
+            "achicaCaida": "diminui a queda",
+            "sumaCrecimiento": "soma ao crescimento",
+            "achicaCrecimiento": "diminui o crescimento"
+          }
+        },
+        "sobreQue": {
+          "titulo": "Sobre o que se calcula",
+          "vip": "{{n}} dos {{de}} VIP estão no arquivo ({{pct}}).",
+          "trimestres": "{{n}} trimestres: {{ventana}}.",
+          "resumen": "O arquivo traz {{total}} clientes; o resumo guarda {{resumen}} (os que estiveram entre os {{tope}} que mais compraram)."
+        },
+        "ventana": {
+          "titulo": "Regra de seleção",
+          "bajada": "Como os VIP foram escolhidos. É salva e quem seria VIP hoje volta a ser calculado.",
+          "desde": "De (mês)",
+          "hasta": "Até (mês)",
+          "criterio": "Como foram escolhidos",
+          "top": "Os que mais compraram",
+          "monto": "Os que compraram a partir de um valor",
+          "n": "Quantos (vazio: tantos quanto os VIP de hoje)",
+          "montoMin": "Valor mínimo, em pesos",
+          "mesesMin": "Meses mínimos com compra (0 a 12)",
+          "nota": "A venda de todos os clientes vem por trimestre: calcula-se com os trimestres inteiros que cobrem os meses (até 4), alguns minutos depois de salvar.",
+          "guardar": "Salvar",
+          "guardando": "Salvando…",
+          "cancelar": "Cancelar",
+          "esperar": "A regra está sendo salva: espere terminar.",
+          "errorMeses": "Os meses que se olham vão de 1 a 12.",
+          "errorN": "Quantos vai de 1 a 200.000.",
+          "errorMonto": "O valor tem que ser maior que zero.",
+          "errorMesesMin": "Os meses mínimos vão de 0 a 12.",
+          "noSeGuardo": "Não foi possível salvar a regra. Tente de novo.",
+          "faltaDesde": "Falta «Desde»: o primeiro mês que se olha.",
+          "faltaHasta": "Falta «Até»: o último mês que se olha.",
+          "errorFormato": "Escreva o mês como 10/2024 (ou escolha no calendário).",
+          "errorOrden": "«Até» não pode ser antes de «Desde».",
+          "errorTrimestres": "Com esses meses a regra toca {{n}} trimestres e calcula com 4 no máximo (a venda de todos os clientes vem por trimestre). Escolha meses que comecem em janeiro, abril, julho ou outubro, ou menos meses.",
+          "errorMesesMinDeMas": "Os meses mínimos com compra ({{mm}}) não podem ser mais que os meses que se olham ({{meses}}, com os trimestres inteiros): ninguém se qualificaria."
+        }
+      },
+      "loyalty": {
+        "titulo": "Pontos e resgates",
+        "frase": "Por mês: os pontos que os VIP ganharam e resgataram, os resgates e que parte dos ativos resgatou.",
+        "cobertura": "De {{desde}} a {{hasta}} · {{n}} meses",
+        "faltan": "Faltam: {{meses}}",
+        "socios": "{{n}} dos {{de}} VIP têm movimentos do Loyalty ({{pct}}).",
+        "grupo": "O grupo resgatou {{a}} e todos os VIP {{b}} (de {{desde}} a {{hasta}}).",
+        "col": {
+          "mes": "Mês",
+          "ganados": "Ganhos",
+          "canjeados": "Resgatados",
+          "canjes": "Resgates",
+          "pctActivos": "% dos ativos"
+        },
+        "sinMeses": "Ainda não há meses do Loyalty.",
+        "pctActivosQueEs": "«% dos ativos»: dos VIP que compraram naquele mês, que parte resgatou.",
+        "seQuedan": {
+          "titulo": "Quem resgata fica?",
+          "frase": "Os VIP que resgataram contra os que não, em cada quintil de gasto: quantos continuaram comprando depois.",
+          "alcanza": "Como cada carga soma meses, basta subir os meses que faltam.",
+          "lados": "· resgataram {{c}} (ficou {{s}}) · não resgataram {{n}} (ficou {{sn}})",
+          "como": "Base: {{base}} · depois: {{despues}} · {{n}} clientes, {{c}} resgataram.",
+          "ponderada": "Diferença em todos os quintis: dos que resgataram, quantos mais continuaram comprando (em pontos percentuais)",
+          "puntosDe": "pontos percentuais",
+          "venta": "Em venda por cliente: {{valor}} (entre {{a}} e {{b}})",
+          "porQuintil": "Por quintil de gasto, de Q5 (os que mais gastam) a Q1: o ponto é a diferença em pontos percentuais; o traço, sua faixa; a linha vertical, o 0.",
+          "pocos": "resgataram {{c}} · não resgataram {{n}}: menos de 10 de um lado, só quantos são",
+          "eje": "Escala em pontos percentuais"
+        },
+        "sf": {
+          "titulo": "No Salesforce",
+          "frase": "Quantos dos nossos VIP estão no Salesforce como sócios do Loyalty com a marca VIP.",
+          "noSeLanzo": "Não foi possível sincronizar. Tente de novo.",
+          "sinConexion": "Aqui vai: falta conectar o Salesforce (Marketing Cloud), só para ler; quem conecta é o Ivan.",
+          "conLaMarca": "Com a marca VIP",
+          "deLosNuestros": "Dos nossos {{n}} VIP",
+          "sinCedula": "Sem documento",
+          "sinCedulaNota": "Não se sabe: falta o documento.",
+          "conCedulaSinCruce": "Com documento, sem cruzamento",
+          "conCedulaSinCruceNota": "Sócio sem a marca ou contato sem o documento.",
+          "socios": "Sócios VIP no Salesforce",
+          "cruzan": "Cruzam",
+          "ambiguos": "Ambíguos",
+          "sinDocumento": "Sem documento",
+          "documentoInvalido": "Documento inválido",
+          "leidos": "Contatos lidos",
+          "porCampo": "Como foram encontrados: {{d}} pelo documento, {{c}} pelo código do contato e {{e}} pelo código de sócio.",
+          "parcial": "Leitura parcial: parou no limite de páginas. O que falta entra na próxima sincronização.",
+          "tickets": "Tickets de cada mês fechado",
+          "col": {
+            "tickets": "Tickets",
+            "total": "Total",
+            "puntos": "Pontos",
+            "parte": "Parte da venda VIP"
+          },
+          "clientes": "{{n}} clientes",
+          "parte": "Estimativa: {{rango}}",
+          "nuncaSincronizo": "A conexão existe, mas ainda não sincronizou.",
+          "sincronizando": "Sincronizando…",
+          "sincronizar": "Sincronizar",
+          "ultima": "Última sincronização: {{fecha}} ({{estado}})",
+          "estado": {
+            "lista": "terminou bem",
+            "fallo": "falhou",
+            "corriendo": "rodando",
+            "pendiente": "pendente",
+            "desactualizado": "desatualizada"
+          },
+          "fallo": "A última sincronização não terminou: {{error}}",
+          "faltaPermiso": "A última sincronização não terminou: o Salesforce não deixou ler os dados. Pode faltar a permissão de leitura no pacote do Marketing Cloud; o Ivan verifica.",
+          "soloLee": "Só leitura: nada daqui escreve no Salesforce."
+        }
+      },
+      "peso": {
+        "titulo": "Peso na loja",
+        "sinElMes": "Vai aqui: a venda da loja não traz {{mes}} (vai até {{hasta}}); quem envia é a inteligência comercial.",
+        "indicador": "Peso na loja · {{mes}}",
+        "contraElAnio": "Contra o ano anterior: {{variacion}}",
+        "verEnAnalisis": "Ver em Análise",
+        "sub": "Que parte da venda da loja de {{mes}} veio dos VIP.",
+        "deLaTienda": "{{vip}} de {{tienda}}",
+        "deLaTiendaConIva": "{{vip}} (sem IVA) de {{tienda}} (com IVA)",
+        "noSeFiltra": "Não é filtrado: a venda da loja vem sem cliente.",
+        "verDetalle": "Ver por categoria e filial",
+        "col": {
+          "valor": "Nome",
+          "vip": "Venda VIP",
+          "peso": "Peso"
+        },
+        "ventaVip": "Venda VIP: {{plata}}",
+        "noCruzanVip": "Dos VIP, não cruzam com a loja: {{lista}}.",
+        "noCruzanTienda": "Da loja, não cruzam com os VIP: {{lista}}.",
+        "ventana": {
+          "titulo": "Peso por categoria e filial",
+          "bajada": "{{mes}}: que parte da venda da loja veio dos VIP, do maior ao menor.",
+          "categoria": "Por categoria",
+          "sucursal": "Por filial",
+          "sinSucursal": "A venda da loja veio sem filial."
+        },
+        "total": "Total da loja",
+        "totalConIva": "Total da loja (com IVA)",
+        "noSeCompara": "Não se compara com o ano anterior: um mês veio com IVA e o outro sem IVA.",
+        "deTodos": "É de todos os VIP: não se filtra (a venda da loja vem sem cliente).",
+        "vs": "vs {{mes}}",
+        "totalNoSeFiltra": "Total da loja (não se filtra)",
+        "totalNoSeFiltraConIva": "Total da loja (com IVA, não se filtra)",
+        "sinComparar": "— (o ano anterior veio com outro IVA: não se compara)"
+      },
+      "composicion": {
+        "titulo": "Composição",
+        "boton": "Composição",
+        "deLosConDato": "{{pct}} dos que têm o dado",
+        "conDato": "com dado {{n}} de {{de}}",
+        "sobre": "Sobre {{n}} clientes · {{mes}}",
+        "dim": {
+          "sexo": "Sexo",
+          "edad": "Idade",
+          "quintil": "Quintil de gasto",
+          "canal": "Canal principal",
+          "tipo": "Tipo de cliente"
+        },
+        "base": "Cada barra soma 100% sobre todos os do grupo, com o «sem dado» no final."
+      },
+      "otrosDatos": {
+        "titulo": "Outros dados",
+        "sinConectar": "Aqui vai: falta conectar o Salesforce (Marketing Cloud), só para ler; quem conecta é o Ivan.",
+        "nombre": {
+          "persona": "Sexo e idade",
+          "documentos": "Documentos",
+          "tienda": "Venda da loja",
+          "todos": "Venda de todos os clientes",
+          "regla": "Regra de seleção",
+          "loyalty": "Loyalty",
+          "marca_propia": "Catálogo de marca própria",
+          "salesforce": "Conexão com o Salesforce"
+        },
+        "quien": {
+          "persona": "Quem envia é a Fidelidade",
+          "documentos": "Quem envia é a Fidelidade",
+          "tienda": "Quem envia é a inteligência comercial",
+          "todos": "Quem envia é a inteligência comercial",
+          "regla": "Quem envia é a Fidelidade",
+          "loyalty": "Quem envia é a Fidelidade",
+          "marca_propia": "Quem envia é o Comercial",
+          "salesforce": "Quem liga é o Ivan"
+        },
+        "ultima": "Última carga: {{fecha}} · {{filas}} linhas · {{archivo}}",
+        "marcaPropia": "{{n}} artigos no catálogo · da venda VIP de {{mes}}, a parte que tem o dado de marca própria passa de {{antes}} a {{despues}}",
+        "cambioLaClave": "A chave mudou: é preciso subir os documentos de novo",
+        "sinCarga": "Ainda não foi carregado.",
+        "cargar": "Carregar",
+        "ir": {
+          "regla": "Ver a regra",
+          "salesforce": "Ver no Loyalty"
+        },
+        "historial": "Histórico de outras cargas",
+        "historialVacio": "Ainda não há nenhuma.",
+        "estadoCarga": {
+          "cargando": "pela metade",
+          "lista": "pronta",
+          "fallo": "falhou"
+        },
+        "filas": "{{n}} linhas",
+        "reglaDeducida": "Enquanto a Fidelização não carrega a sua, usa-se a deduzida da venda (em Seleção › A regra).",
+        "fallo": "O último cálculo não terminou ({{error}}): mostra-se o anterior."
+      },
+      "otraCarga": {
+        "otros": "Outros dados",
+        "quien": {
+          "fidelidad": "Fidelidade",
+          "inteligencia": "Inteligência comercial",
+          "comercial": "Comercial"
+        },
+        "tipo": {
+          "persona": {
+            "nombre": "Sexo e idade",
+            "columnas": "número do cliente, sexo, data de nascimento (ou ano)"
+          },
+          "documentos": {
+            "nombre": "Documentos",
+            "columnas": "número do cliente, documento"
+          },
+          "tienda": {
+            "nombre": "Venda da loja",
+            "columnas": "mês, categoria, filial (opcional), venda"
+          },
+          "todos": {
+            "nombre": "Venda de todos os clientes",
+            "columnas": "número do cliente, mês, venda"
+          },
+          "loyalty": {
+            "nombre": "Loyalty",
+            "columnas": "número do cliente, mês, pontos ganhos, pontos resgatados, resgates"
+          },
+          "marca_propia": {
+            "nombre": "Catálogo de marca própria",
+            "columnas": "artigo, marca própria (sim ou não), marca (opcional)"
+          }
+        },
+        "noLeyo": "O navegador não conseguiu ler o arquivo. Tente de novo com o Chrome ou o Edge atualizados.",
+        "noSubio": "Não foi possível terminar a carga. Tente de novo: o que já estava não se perdeu.",
+        "reemplazar": "É a lista inteira (o que não vier é apagado)",
+        "reemplazarAyuda": "Sem marcar, só os clientes do arquivo são atualizados.",
+        "conIva": "Com IVA?",
+        "conIvaAyuda": "Se o nome da coluna da venda diz com ou sem IVA, vale o nome.",
+        "tope": "Quantos clientes guardar (os que mais compraram)",
+        "topeAyuda": "50.000 por padrão, até 200.000.",
+        "topeInvalido": "Vai de 100 a 200.000.",
+        "arrastrar": "Arraste o arquivo aqui ou",
+        "elegir": "Escolher arquivo",
+        "seLeeAca": "O Excel, o CSV ou o .zip que o traz. É lido no seu computador: só sobe o necessário.",
+        "leyendo": "Lendo {{nombre}}…",
+        "cancelar": "Cancelar",
+        "revisar": "O que eu li: {{tipo}}",
+        "filas": "{{leidas}} linhas em «{{archivo}}»; sobem {{sube}}.",
+        "columnas": "Colunas: {{columnas}}",
+        "contador": {
+          "sin_numero_de_cliente": "Sem número de cliente",
+          "fecha_no_leida": "Data de nascimento que não foi lida",
+          "repetidos": "Repetidos (vale o último)",
+          "mes_no_leido": "Sem um mês que se entenda",
+          "sin_venta": "Sem venda",
+          "filas_de_total": "Linhas de totais (não somam)",
+          "sin_categoria": "Sem categoria",
+          "clientes": "Clientes",
+          "en_el_resumen": "No resumo",
+          "sin_cedula": "Sem documento",
+          "sin_codigo": "Sem código de artigo",
+          "marca_propia_no_leida": "Marca própria que não foi lida",
+          "articulos": "Artigos"
+        },
+        "ningunaFila": "Não sobrou nenhuma linha para subir: revise as colunas do arquivo.",
+        "subir": "Subir",
+        "otro": "Escolher outro",
+        "subiendo": "Subindo… {{hecho}} de {{total}}",
+        "noCierres": "Não feche esta aba até terminar.",
+        "listo": "Pronto: «{{tipo}}» foi carregado.",
+        "coberturaPersona": "Agora há sexo de {{sexo}} e idade de {{edad}}, de {{de}} VIP.",
+        "coberturaLoyalty": "Esta carga trouxe {{n}} meses; o Loyalty agora tem {{total}}, de {{desde}} a {{hasta}}.",
+        "despues": {
+          "persona": "O perfil e o filtro são refeitos em alguns minutos.",
+          "documentos": "São usados na próxima sincronização com o Salesforce.",
+          "tienda": "O peso na loja já está calculado (Análise e o Resumo).",
+          "todos": "Quem seria VIP hoje é calculado em alguns minutos (Seleção).",
+          "loyalty": "O Loyalty é calculado em alguns minutos.",
+          "marca_propia": "É usado na próxima vez que os meses forem montados."
+        },
+        "subirCedulas": "Subir também os documentos ({{n}})",
+        "probar": "Tentar de novo",
+        "cerrar": "Fechar",
+        "cargarOtro": "Carregar outro arquivo",
+        "coberturaDocumentos": "Com documento: {{n}} dos {{de}} clientes VIP.",
+        "faltanColumnas": "Não encontrei no arquivo {{columnas}}. É o arquivo de «{{tipo}}»? Confira se tem essas colunas (com o nome que for, desde que se entenda).",
+        "y": " e ",
+        "o": " ou ",
+        "columna": {
+          "id_cliente": "o número do cliente",
+          "sexo": "o sexo",
+          "nacimiento": "a data de nascimento",
+          "fecha_nacimiento": "a data de nascimento",
+          "cedula": "o documento",
+          "mes": "o mês",
+          "categoria": "a categoria",
+          "venta": "a venda",
+          "sku": "o código do artigo",
+          "marca_propia": "se é marca própria",
+          "ganados": "os pontos ganhos",
+          "canjeados": "os pontos resgatados",
+          "canjes": "os resgates"
+        }
+      },
+      "ficha": {
+        "articulos": "os 10 artigos que mais compra (chegam com o detalhe de produtos que já é carregado).",
+        "persona": "Pessoa",
+        "tramo": "{{tramo}}",
+        "edad": "{{desde}} ou {{hasta}} anos",
+        "fuenteSexo": "sexo: {{fuente}}",
+        "fuenteEdad": "idade: {{fuente}}",
+        "loyalty": "Loyalty",
+        "loyaltyTexto": "{{ganados}} pontos ganhos · {{canjeados}} resgatados · {{canjes}} resgates (de {{desde}} a {{hasta}})",
+        "ultimoCanje": "último resgate: {{mes}}",
+        "sinMovimientos": "Sem movimentos do Loyalty de {{desde}} a {{hasta}}",
+        "salesforce": "Salesforce",
+        "socioConMarca": "Sócio do Loyalty com a marca VIP",
+        "socioSinMarca": "Sócio do Loyalty, sem marcação de VIP",
+        "salesforceAcaVa": "Aqui vai: ainda não há dados do Salesforce (falta conectar ou sincronizar); quem faz é o Ivan."
+      },
+      "deA": "{{desde}} a {{hasta}}",
+      "puntosPorcentuales": "{{n}} pontos percentuais",
+      "errores": {
+        "peso": "Não foi possível trazer o peso na loja.",
+        "seleccion": "Não foi possível trazer quem seria VIP hoje.",
+        "loyalty": "Não foi possível trazer o Loyalty.",
+        "salesforce": "Não foi possível trazer o estado do Salesforce.",
+        "estado": "Não foi possível trazer o que falta.",
+        "marcaPropia": "Não foi possível trazer a marca própria.",
+        "historial": "Não foi possível trazer o histórico de outras cargas.",
+        "composicion": "Não foi possível trazer a composição do grupo."
+      },
+      "volverACalcular": "Calcular de novo",
+      "noSeRecalculo": "Não foi possível pedir o cálculo. Tente de novo."
     }
   },
   "escuadron": {

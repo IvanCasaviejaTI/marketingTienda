@@ -13,14 +13,21 @@
 // → qué hacer → qué ofrecer → qué hicimos): «Días y canal» y «Oportunidades». Lo demás de la etapa entra como partes de
 // las que ya había (el margen por artículo en Análisis, el cierre del año en Qué hacer, «Cómo se mueven» en Perfil y
 // «Costos y gasto total» en Datos), nunca apilado abajo de todo.
+//
+// La etapa 6 suma dos herramientas: Selección (quiénes serían VIP hoy con la regla de Fidelidad y
+// cuánto de la caída viene de la selección) y Loyalty (puntos y canjes, si los que canjean se quedan y Salesforce). Lo
+// demás de la etapa entra en las que ya estaban (el peso en la tienda en Análisis, sexo y edad en Perfil y en el
+// filtro, la composición de un grupo en Qué hacer, «Otros datos» en Datos): nada apilado abajo de todo.
 import type { AccionesVip } from './acciones'
 import { hayGrupoB, mesEn, nuevaBusqueda, type Filtro, type InfoDelFiltro, type PerfilVip, type Traducir } from './filtro'
-import { numero, plata } from './tipos'
+import { numero, plata, type LoyaltyVip, type SeleccionVip } from './tipos'
 
 export const RAIZ = '/clientes-vip'
 
 /** En el orden de la navegación. «resumen» es la entrada (/clientes-vip). */
-export const HERRAMIENTAS = ['resumen', 'analisis', 'dias', 'que-hacer', 'oportunidades', 'acciones', 'perfil', 'clientes', 'datos'] as const
+export const HERRAMIENTAS = [
+  'resumen', 'analisis', 'dias', 'que-hacer', 'oportunidades', 'acciones', 'perfil', 'clientes', 'seleccion', 'loyalty', 'datos',
+] as const
 export type Herramienta = (typeof HERRAMIENTAS)[number]
 
 /** Las herramientas de la grilla de la entrada (todas menos el Resumen, que es la entrada). */
@@ -43,6 +50,8 @@ export const FAMILIA: Record<HerramientaDeLaGrilla, Familia> = {
   'acciones': 'accionar',
   'perfil': 'conocer',
   'clientes': 'conocer',
+  'seleccion': 'entender',
+  'loyalty': 'conocer',
   'datos': 'datos',
 }
 
@@ -102,6 +111,11 @@ export const PARTES: Partial<Record<Herramienta, readonly string[]>> = {
   dias: ['dia-de-la-semana', 'dia-del-mes', 'canal', 'cada-dia'],
   oportunidades: ['que-ofrecer', 'donde-crecer', 'primera-compra'],
   perfil: ['perfil', 'como-se-mueven', 'microsegmentos'],
+  // Etapa 6: las dos herramientas nuevas y Datos, que suma «Costos y gasto total» (etapa 5) y «Otros datos» (etapa 6)
+  // entre las cargas y las definiciones.
+  seleccion: ['regla', 'hoy', 'caida'],
+  loyalty: ['puntos-y-canjes', 'se-quedan', 'salesforce'],
+  datos: ['calidad', 'cargas', 'costos-y-gasto', 'otros-datos', 'definiciones'],
 }
 
 /** El parámetro de la búsqueda que deja abierta la ventana de «Comparar dos grupos». */
@@ -215,6 +229,9 @@ export type LoQueYaLlego = {
   /** Las líneas de las dos herramientas de la etapa 5, de lo que ya está guardado (lib/clientes-vip/etapa5.ts,
    *  lineasDeEstadoE5): si no se abrieron, sin línea. */
   etapa5?: { dias: string | null; oportunidades: string | null }
+  /** Etapa 6: lo de Selección y de Loyalty, solo si ya llegó (la entrada no lo pide). */
+  seleccion?: SeleccionVip | null
+  loyalty?: LoyaltyVip | null
 }
 
 /** La línea de estado de cada tarjeta de la entrada, en el idioma de la pantalla; null si todavía no llegó lo que la
@@ -278,9 +295,30 @@ export function lineasDeEstado(t: Traducir, idioma: string | undefined, x: LoQue
     datos = partes.join(' · ')
   }
 
+  // Selección y Loyalty: solo si ya se abrieron (la entrada no pide nada de más). Lo que falta, lo que calcula o falló,
+  // en una palabra; si no, lo principal.
+  const deUnCalculo = (x: { aca_va?: string | null; calculando?: boolean; fallo?: boolean } | null | undefined) =>
+    !x ? null : x.aca_va ? k('acaVa') : x.calculando ? k('calculando') : x.fallo ? k('fallo') : undefined
+  const sel = x.seleccion
+  let seleccion = deUnCalculo(sel)
+  if (seleccion === undefined) {
+    seleccion = sel?.hoy
+      ? k('seleccion', { salen: numero(sel.hoy.saldrian.clientes), entran: numero(sel.hoy.entrarian.clientes) })
+      : null
+  }
+  const loy = x.loyalty
+  let loyalty = deUnCalculo(loy)
+  if (loyalty === undefined) {
+    const ultimo = loy?.meses?.length ? loy.meses[loy.meses.length - 1] : null
+    loyalty = ultimo && ultimo.pct_activos_que_canjearon !== null
+      ? k('loyalty', { pct: `${numero(ultimo.pct_activos_que_canjearon, 1)}%`, mes: mesEn(ultimo.mes, idioma) })
+      : loy?.cobertura ? k('loyaltyCobertura', { desde: mesEn(loy.cobertura.desde, idioma), hasta: mesEn(loy.cobertura.hasta, idioma) })
+      : null
+  }
+
   return {
     'analisis': analisis, 'dias': x.etapa5?.dias ?? null, 'que-hacer': queHacer, 'oportunidades': x.etapa5?.oportunidades ?? null,
-    'acciones': acciones, 'perfil': perfil, 'clientes': lista, 'datos': datos,
+    'acciones': acciones, 'perfil': perfil, 'clientes': lista, 'seleccion': seleccion, 'loyalty': loyalty, 'datos': datos,
   }
 }
 

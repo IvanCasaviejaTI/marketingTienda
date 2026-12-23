@@ -21,6 +21,10 @@
 // antes, sin el pie de promociones), el cierre del año de la Predicción sale de /escenarios (CierreDelAnio, por
 // `cierreDelServidor`) y la celda «Acá va» de las oportunidades pasa a ser el link a Oportunidades.
 //
+// Etapa 6 (22/12/2026): el cuarto indicador del Resumen y la tarjeta «Peso en la tienda» de ¿Cómo nos fue? los pone
+// quien llama (PesoEnLaTienda.tsx, con el pedido guardado en el proveedor); cada grupo para accionar (y el grupo del
+// filtro) suma «Cómo se compone», que abre su ventana.
+//
 // Los gráficos siguen el método de dataviz: un solo eje, colores en orden fijo
 // y validados en claro y oscuro (azul este año y naranja el anterior; azul lo
 // que suma y rojo lo que resta), leyenda, tooltip, y cada valor también
@@ -29,7 +33,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import { CartesianGrid, ErrorBar, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CheckCircle2, ChevronDown, ChevronUp, ClipboardPlus, Download, FilterX, Loader2, TriangleAlert } from "lucide-react";
+import { CheckCircle2, ChevronDown, ChevronUp, ClipboardPlus, Download, FilterX, Loader2, PieChart, TriangleAlert } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { clientesVipApi } from "@/lib/api";
 import type { Aporte, Efectos, Eventos, Expuesto, Factor, Gestion, Grupo, PrediccionesDelGrupo, PuntoAnual, Reparto } from "@/lib/clientes-vip/gestion";
@@ -44,6 +48,8 @@ import type { Prediccion } from "@/lib/clientes-vip/tipos";
 import { escenarioConAccion, escenarioEn, nombreDelSegmento, pesos, pesosConSigno, type AccionesVip } from "@/lib/clientes-vip/acciones";
 import { ejeDePlata, mesCorto, mesLargo, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
 import { CAJA, Cambio, TITULO } from "./Piezas";
+// Los botones de cada grupo, iguales a los de Selección (antes, más chicos y con otro radio).
+import { BOTON_CHICO, ROTULO_ESTIMACION } from "./Etapa6Piezas";
 import EnlaceVip from "./EnlaceVip";
 import { ICONO } from "./aspecto";
 import type { Herramienta } from "@/lib/clientes-vip/herramientas";
@@ -76,20 +82,19 @@ export function useOscuro(): boolean {
 // Las piezas
 // ---------------------------------------------------------------------------
 
-/** Lo inferido o estimado: bien visible. Sin `texto`, «Estimación» en el idioma de la pantalla. */
+/** Lo inferido o estimado: bien visible. Sin `texto`, «Estimación» en el idioma de la pantalla. El mismo rótulo que el
+ *  de la etapa 6 (Etapa6Piezas, ROTULO_ESTIMACION): antes eran dos, la pastilla en mayúsculas espaciadas y el de borde. */
 export function Estimacion({ texto }: { texto?: string }) {
   const { t } = useTranslation();
-  return (
-    <span className="inline-flex shrink-0 items-center rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-amber-800 dark:border-amber-600/60 dark:bg-amber-900/30 dark:text-amber-300">
-      {texto ?? t("clientesVip.estimacion")}
-    </span>
-  );
+  return <span className={ROTULO_ESTIMACION}>{texto ?? t("clientesVip.estimacion")}</span>;
 }
 
 /** Para registrar una acción a un grupo (etapa 4): la clave y el nombre del grupo, cuántos son y el filtro con que se
  *  arma (el mismo que «Bajar lista»). */
 export type GrupoAAccionar = { clave: string; nombre: string; clientes: number | null }
 export type AlRegistrar = (grupo: GrupoAAccionar, filtro: Filtro | null) => void
+/** Etapa 6: abrir «Cómo se compone» de un grupo (los mismos parámetros que «Bajar lista»). */
+export type AlComponer = (grupo: GrupoAAccionar, filtro: Filtro | null) => void
 
 /** El escenario «con acción» de la predicción (etapa 4): lo que sumaría mandarle a cada grupo una acción como las que
  *  ya se midieron y rindieron (al grupo entero, sin control), como techo. Si todavía no hay ninguna medida, si las
@@ -143,9 +148,22 @@ function BotonRegistrar({ onClick, nombre }: { onClick: () => void; nombre: stri
   return (
     <button type="button" onClick={onClick} title={t("clientesVip.acciones.registrar.botonTitulo")}
             aria-label={`${t("clientesVip.acciones.registrar.boton")}: ${nombre}`}
-            className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
-      <ClipboardPlus size={13} aria-hidden />
+            className={BOTON_CHICO}>
+      <ClipboardPlus size={14} aria-hidden />
       {t("clientesVip.acciones.registrar.boton")}
+    </button>
+  );
+}
+
+/** «Cómo se compone» de un grupo (etapa 6): abre la ventana con su sexo, edad, quintil, canal y tipo. */
+function BotonComponer({ onClick, nombre }: { onClick: () => void; nombre: string }) {
+  const { t: t0 } = useTranslation();
+  const t = t0 as unknown as Traducir;
+  return (
+    <button type="button" onClick={onClick} aria-label={`${t("clientesVip.etapa6.composicion.boton")}: ${nombre}`}
+            className={BOTON_CHICO}>
+      <PieChart size={14} aria-hidden />
+      {t("clientesVip.etapa6.composicion.boton")}
     </button>
   );
 }
@@ -488,7 +506,9 @@ function Respuesta({ n, pregunta, a, ancla, children, estimacion = false }: {
   );
 }
 
-export function Resumen({ g }: { g: Gestion }) {
+export function Resumen({ g, peso }: { g: Gestion
+  /** Etapa 6: el cuarto indicador, el peso de los VIP en la tienda (sin él, el «Acá va» de antes). */
+  peso?: ReactNode }) {
   const r = g.resumen;
   const a = r.acumulado;
   const anio = Number(g.mes.slice(0, 4));
@@ -506,9 +526,11 @@ export function Resumen({ g }: { g: Gestion }) {
         <Indicador titulo={`Venta acumulada ${anio}`} valor={plata(a.venta)} cambio={a.variacion} contra={`vs ${anio - 1}`} nota={notaAcum} />
         <Indicador titulo={`Margen ${anio}, en pesos`} valor={plata(a.margen)} cambio={a.variacion_margen} contra={`vs ${anio - 1}`}
                    nota={pctMargen === null ? deLosCostos ?? undefined : `${numero(pctMargen, 1)}% de la venta, sin IVA.${deLosCostos ? ` ${deLosCostos}` : ""}`} />
-        {/* El único «Acá va» de la venta de la tienda (también para el peso de los VIP en cada categoría). */}
-        <AcaVa compacto titulo="Peso de los VIP en la venta de la tienda" falta="la venta total de la tienda, por mes y por categoría"
-               quien="inteligencia comercial (Power BI)" />
+        {/* Etapa 6: el peso de los VIP en la venta de la tienda (o el «Acá va» del servidor), con el link a Análisis. */}
+        {peso ?? (
+          <AcaVa compacto titulo="Peso de los VIP en la venta de la tienda" falta="la venta total de la tienda, por mes y por categoría"
+                 quien="inteligencia comercial (Power BI)" />
+        )}
         <Indicador titulo={`Clientes activos · ${mesCorto(g.mes)}`} valor={numero(r.clientes.ahora)} cambio={r.clientes.variacion}
                    contra={`vs ${mesCorto(g.anterior)}`} nota="Los VIP que compraron al menos una vez en el mes." />
       </div>
@@ -579,10 +601,15 @@ function CanalYMarcaPropia({ g }: { g: Gestion }) {
   );
 }
 
-export function ComoNosFue({ g, onVerSucursales, esperada }: {
+export function ComoNosFue({ g, onVerSucursales, esperada, peso, tienda }: {
   g: Gestion; onVerSucursales?: () => void
   /** La venta esperada del mes que viene (la predicción), para el tramo punteado del gráfico. */
   esperada?: Prediccion | null
+  /** Etapa 6: la tarjeta «Peso en la tienda» (va al lado de la venta contra el año anterior). */
+  peso?: ReactNode
+  /** Etapa 6: la venta de la tienda del mes y del mismo mes del año anterior, si está (la fila «Total de la tienda»).
+   *  `sinComparar`: un año vino con IVA y el otro no (en lugar del año anterior y la variación, lo dice). */
+  tienda?: { nombre: string; ahora: number; antes: number | null; variacion: number | null; sinComparar?: string | null } | null
 }) {
   const v = g.resumen.venta;
   const anio = Number(g.mes.slice(0, 4));
@@ -631,14 +658,24 @@ export function ComoNosFue({ g, onVerSucursales, esperada }: {
                 {fila("Venta", v.ahora, v.antes, v.variacion, plata)}
                 {fila("Margen", m.ahora, m.antes, m.variacion, plata)}
                 {fila("Clientes activos", g.resumen.clientes.ahora, g.resumen.clientes.antes, g.resumen.clientes.variacion, (x) => numero(x))}
-                <tr>
-                  <td className="py-2 pr-2 text-slate-500 dark:text-slate-400">Total de la tienda</td>
-                  <td colSpan={3} className={`py-2 pl-2 text-right text-xs ${NOTA}`}>— (falta la venta de la tienda: ver el Resumen)</td>
-                </tr>
+                {tienda?.sinComparar ? (
+                  <tr>
+                    <td className="py-2 pr-2 font-medium text-slate-800 dark:text-slate-200">{tienda.nombre}</td>
+                    <td className="whitespace-nowrap py-2 pl-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{plata(tienda.ahora)}</td>
+                    <td colSpan={2} className={`py-2 pl-2 text-right text-xs ${NOTA}`}>{tienda.sinComparar}</td>
+                  </tr>
+                ) : tienda ? fila(tienda.nombre, tienda.ahora, tienda.antes, tienda.variacion, plata) : (
+                  <tr>
+                    <td className="py-2 pr-2 text-slate-500 dark:text-slate-400">Total de la tienda</td>
+                    <td colSpan={3} className={`py-2 pl-2 text-right text-xs ${NOTA}`}>— (falta la venta de la tienda: ver el Resumen)</td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
         </Tarjeta>
+
+        {peso}
 
         <Tarjeta titulo={`Venta VIP por mes, ${anio - 1} y ${anio}`} sub="Sin IVA. Pasá o tocá un mes para ver los dos años.">
           <GraficoAnual puntos={venta} mes={g.mes} formato={plata} eje={ejeVenta} desdeCero columna="Variación"
@@ -1044,7 +1081,7 @@ function accionPorEstado(segmento: string): string {
 }
 
 export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, filtro = null, acciones = null, onRegistrar,
-                             sucursales = [], cierreDelServidor }: {
+                             onComponer, sucursales = [], cierreDelServidor }: {
   g: Gestion
   /** El cierre del año de /escenarios (etapa 5, CierreDelAnio): en lugar del que calculaba el navegador. Con filtro,
    *  el link a la ventana con el de todos los VIP. */
@@ -1060,6 +1097,8 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
   acciones?: AccionesVip | null
   /** Registrar una acción a un grupo (etapa 4): abre el diálogo. */
   onRegistrar?: AlRegistrar
+  /** Cómo se compone un grupo (etapa 6): abre su ventana. */
+  onComponer?: AlComponer
   /** Las sucursales del mes (del perfil): el nombre de un segmento con una sucursal se escribe como el que guarda el
    *  servidor («Ciudad de la Costa», no la clave «ciudad de la costa»). */
   sucursales?: string[]
@@ -1100,7 +1139,7 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
           )}
         </Tarjeta>
 
-        {g.predicciones ? <PrediccionesDelGrupoTarjeta g={g} p={g.predicciones} filtro={filtro} acciones={acciones} onRegistrar={onRegistrar}
+        {g.predicciones ? <PrediccionesDelGrupoTarjeta g={g} p={g.predicciones} filtro={filtro} acciones={acciones} onRegistrar={onRegistrar} onComponer={onComponer}
                                                        sucursales={sucursales} extra={cierreDelServidor} /> : (
         <Tarjeta titulo="Predicción" estimacion
                  sub={prediccion.suya?.venta ? "De Valentina, con su margen de error. Sin acciones: la tendencia de hoy." : "Cálculo rápido de la plataforma: Valentina todavía no analizó este mes."}>
@@ -1182,7 +1221,7 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
         </Tarjeta>
         )}
 
-        <GruposParaAccionar g={g} filtro={filtro} onRegistrar={onRegistrar} />
+        <GruposParaAccionar g={g} filtro={filtro} onRegistrar={onRegistrar} onComponer={onComponer} />
 
         {etapa2}
 
@@ -1218,9 +1257,9 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
 
 /** Las predicciones de un grupo del filtro general (etapa 3, Emilia): la probabilidad de abandono, la venta esperada
  *  y la próxima categoría, y la lista para Salesforce (con la columna del grupo de control). Todo es estimación. */
-function PrediccionesDelGrupoTarjeta({ g, p, filtro, acciones, onRegistrar, sucursales = [], extra }: {
+function PrediccionesDelGrupoTarjeta({ g, p, filtro, acciones, onRegistrar, onComponer, sucursales = [], extra }: {
   g: Gestion; p: PrediccionesDelGrupo; filtro: Filtro | null; acciones?: AccionesVip | null; onRegistrar?: AlRegistrar
-  sucursales?: string[]
+  onComponer?: AlComponer; sucursales?: string[]
   /** Etapa 5: el link al cierre del año de todos los VIP (se pide recién al abrir su ventana). */
   extra?: ReactNode
 }) {
@@ -1309,6 +1348,10 @@ function PrediccionesDelGrupoTarjeta({ g, p, filtro, acciones, onRegistrar, sucu
           <BotonRegistrar nombre={textoDelGrupo(t, g.filtro, sucursales)}
                           onClick={() => onRegistrar({ clave: "segmento", nombre: nombreDelSegmento(t, g.filtro, sucursales), clientes: p.de }, filtro)} />
         )}
+        {onComponer && p.de > 0 && filtro && (
+          <BotonComponer nombre={textoDelGrupo(t, g.filtro, sucursales)}
+                         onClick={() => onComponer({ clave: "segmento", nombre: nombreDelSegmento(t, g.filtro, sucursales), clientes: p.de }, filtro)} />
+        )}
         <span className={`text-xs ${NOTA}`}>{t("clientesVip.filtro.predicciones.queTrae", { n: numero(p.de) })}</span>
       </div>
       {error && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-400">{error}</p>}
@@ -1323,8 +1366,9 @@ function PrediccionesDelGrupoTarjeta({ g, p, filtro, acciones, onRegistrar, sucu
 
 const DE_CATEGORIA = (clave: string) => clave.startsWith("dejaron:") || clave.startsWith("descubrieron:");
 
-function FilasDeGrupos({ grupos, bajando, onBajar, onRegistrar }: {
+function FilasDeGrupos({ grupos, bajando, onBajar, onRegistrar, onComponer }: {
   grupos: Grupo[]; bajando: string | null; onBajar: (gr: Grupo) => void; onRegistrar?: (gr: Grupo) => void
+  onComponer?: (gr: Grupo) => void
 }) {
   return (
     <>
@@ -1353,14 +1397,16 @@ function FilasDeGrupos({ grupos, bajando, onBajar, onRegistrar }: {
           <div role="cell" className="col-span-2 flex flex-wrap gap-1.5 md:col-span-1 md:flex-col md:items-end">
             {gr.clientes ? (
               <button type="button" onClick={() => onBajar(gr)} disabled={bajando !== null} title="Bajar la lista para Salesforce"
-                      aria-label={`Bajar la lista de ${gr.nombre}`}
-                      className="inline-flex items-center whitespace-nowrap gap-1.5 rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">
-                {bajando === gr.clave ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
+                      aria-label={`Bajar lista: ${gr.nombre}`}
+                      className={BOTON_CHICO}>
+                {bajando === gr.clave ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
                 Bajar lista
               </button>
             ) : null}
             {/* Etapa 4: registrar la acción que se le hace a este grupo, con su grupo de control. */}
             {gr.clientes && onRegistrar ? <BotonRegistrar nombre={gr.nombre} onClick={() => onRegistrar(gr)} /> : null}
+            {/* Etapa 6: cómo se compone el grupo (sexo, edad, quintil, canal y tipo), en su ventana. */}
+            {gr.clientes && onComponer ? <BotonComponer nombre={gr.nombre} onClick={() => onComponer(gr)} /> : null}
           </div>
         </div>
       ))}
@@ -1386,7 +1432,9 @@ async function bajarLista(clave: string, mes: string, filtro: Filtro | null): Pr
   setTimeout(() => URL.revokeObjectURL(url), 30_000);
 }
 
-function GruposParaAccionar({ g, filtro = null, onRegistrar }: { g: Gestion; filtro?: Filtro | null; onRegistrar?: AlRegistrar }) {
+function GruposParaAccionar({ g, filtro = null, onRegistrar, onComponer }: {
+  g: Gestion; filtro?: Filtro | null; onRegistrar?: AlRegistrar; onComponer?: AlComponer
+}) {
   const { t: t0 } = useTranslation();
   const t = t0 as unknown as Traducir;
   const [todos, setTodos] = useState<{ dejaron: boolean; descubrieron: boolean }>({ dejaron: false, descubrieron: false });
@@ -1417,6 +1465,11 @@ function GruposParaAccionar({ g, filtro = null, onRegistrar }: { g: Gestion; fil
     ? (gr: Grupo) => onRegistrar({ clave: gr.clave, nombre: g.filtro ? `${gr.nombre} (${g.filtro.texto})` : gr.nombre, clientes: gr.clientes },
                                  g.filtro ? filtro : null)
     : undefined;
+  // Cómo se compone: los mismos parámetros que «Bajar lista» (con el filtro, el grupo con el filtro).
+  const componer = onComponer
+    ? (gr: Grupo) => onComponer({ clave: gr.clave, nombre: g.filtro ? `${gr.nombre} (${g.filtro.texto})` : gr.nombre, clientes: gr.clientes },
+                                g.filtro ? filtro : null)
+    : undefined;
 
   // `relative`: el «Lista» solo para lectores de pantalla (sr-only) es absoluto; sin un padre posicionado se escapaba
   // del <main> que corre y estiraba la página entera (revisión final del 21/12/2026: la notebook se corría y quedaba
@@ -1445,7 +1498,7 @@ function GruposParaAccionar({ g, filtro = null, onRegistrar }: { g: Gestion; fil
         {encabezado("Grupo", "Venta en juego")}
         <div className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800 md:border-t-0">
           <FilasDeGrupos grupos={[...fijos, ...(todos.dejaron ? dejaron : dejaron.slice(0, 4))]} bajando={bajando} onBajar={bajar}
-                         onRegistrar={registrar} />
+                         onRegistrar={registrar} onComponer={componer} />
         </div>
       </div>
       {verMas(dejaron, "dejaron", "categorías dejadas")}
@@ -1460,7 +1513,7 @@ function GruposParaAccionar({ g, filtro = null, onRegistrar }: { g: Gestion; fil
           {encabezado("Categorías que descubrieron", "Venta ganada")}
           <div className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800 md:border-t-0">
             <FilasDeGrupos grupos={todos.descubrieron ? descubrieron : descubrieron.slice(0, 4)} bajando={bajando} onBajar={bajar}
-                           onRegistrar={registrar} />
+                           onRegistrar={registrar} onComponer={componer} />
           </div>
         </div>
       )}

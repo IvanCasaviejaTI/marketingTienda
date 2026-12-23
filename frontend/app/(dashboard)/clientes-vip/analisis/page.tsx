@@ -6,11 +6,15 @@
 // abiertos quedan al ir a otra herramienta y volver. El aviso de la etapa 2 lo pone el marco (en todas las herramientas
 // que la usan) y la barra fija lleva a cada una de las tres partes (PARTES, en lib/clientes-vip/herramientas.ts).
 // Etapa 5 (23/12/2026): «Margen: ¿por qué cambió?» es el margen por artículo (MargenPorArticulo: un pedido más, /margen).
+// Etapa 6: ¿Cómo nos fue? suma la tarjeta «Peso en la tienda» (con su ventana por categoría y sucursal) y la fila del
+// total de la tienda, con el mismo pedido guardado que el Resumen.
 import { Loader2 } from "lucide-react";
 import { useVip, useAncla } from "@/components/clientes-vip/ProveedorVip";
 import { CAJA, Dimensiones, Indicadores, InformeDelMes, MemoriaDeValentina } from "@/components/clientes-vip/Piezas";
 import { ComoNosFue, Desplegable, NoSeFiltra, QueLoExplica, Seccion, TodasLasSucursales } from "@/components/clientes-vip/Gestion";
 import { BloquesQueLoExplica, SubcategoriasDeDonde, TiposPorLoQueCompran } from "@/components/clientes-vip/Explicacion";
+import { TarjetaDelPeso } from "@/components/clientes-vip/PesoEnLaTienda";
+import { pesoDelMes } from "@/lib/clientes-vip/etapa6";
 import SinInforme from "@/components/clientes-vip/SinInforme";
 import MargenPorArticulo from "@/components/clientes-vip/MargenPorArticulo";
 import { indicadoresDeLaSerie } from "@/lib/clientes-vip/filtro";
@@ -22,7 +26,22 @@ const INFORME_NO_SE_FILTRA = "El informe de Valentina es de todos los VIP: no ca
 
 export default function AnalisisVip() {
   const { t, g, viendo, exp, tablero, hay, mes, abiertos, cambiarAbierto, abrir, informe, prediccion, gDelFiltro,
-          delMes, errorGestion } = useVip();
+          delMes, errorGestion, e6 } = useVip();
+  // La venta de la tienda del mes del informe (y la del mismo mes del año anterior), si está: la fila del total. Con el
+  // filtro también (antes decía «falta la venta de la tienda» al lado de la tarjeta que la mostraba), con «no se
+  // filtra» en el nombre: la venta de la tienda viene sin cliente. Si un año vino con IVA y el otro sin IVA, no se pone
+  // uno al lado del otro: lo dice.
+  const pesoMeses = e6.peso.datos?.meses;
+  const delMesDeLaTienda = g ? pesoDelMes(pesoMeses, g.mes) : null;
+  const delAnioAnterior = delMesDeLaTienda && g ? pesoDelMes(pesoMeses, g.anterior) : null;
+  const otroIva = !!delAnioAnterior && delAnioAnterior.con_iva !== delMesDeLaTienda?.con_iva;
+  const tienda = delMesDeLaTienda ? {
+    nombre: t(hay ? (delMesDeLaTienda.con_iva ? "clientesVip.etapa6.peso.totalNoSeFiltraConIva" : "clientesVip.etapa6.peso.totalNoSeFiltra")
+      : (delMesDeLaTienda.con_iva ? "clientesVip.etapa6.peso.totalConIva" : "clientesVip.etapa6.peso.total")),
+    ahora: delMesDeLaTienda.venta_tienda, antes: otroIva ? null : delAnioAnterior?.venta_tienda ?? null,
+    variacion: otroIva ? null : delMesDeLaTienda.tienda_var_pct,
+    sinComparar: otroIva ? t("clientesVip.etapa6.peso.sinComparar") : null,
+  } : null;
   useAncla(!!g || !!tablero);
   const sinInforme = <SinInforme />;
 
@@ -33,7 +52,8 @@ export default function AnalisisVip() {
         <div className={`space-y-10 transition-opacity ${viendo && !exp.viejo ? "" : "opacity-60"}`} aria-busy={!viendo || exp.viejo}>
           {/* La venta esperada (el tramo punteado) es la de todos los VIP: con el filtro no va. */}
           <ComoNosFue g={g} onVerSucursales={tablero ? () => abrir("detalle-sucursales") : undefined}
-                      esperada={g.filtro ? null : prediccion.suya?.venta ? prediccion.suya : prediccion.rapida} />
+                      esperada={g.filtro ? null : prediccion.suya?.venta ? prediccion.suya : prediccion.rapida}
+                      peso={<TarjetaDelPeso g={g} />} tienda={tienda} />
           <QueLoExplica g={g} etapa2={<BloquesQueLoExplica v={exp} />} porTipo={<TiposPorLoQueCompran v={exp} />}
                         margen={<MargenPorArticulo g={g} />} />
         </div>

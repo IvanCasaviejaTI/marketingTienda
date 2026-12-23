@@ -619,7 +619,7 @@ def test_una_vieja_registrada_tarde_se_mide_en_el_acto_y_la_de_un_mes_que_no_ter
         # Validaciones.
         for malo in (_accion(canal="paloma"), _accion(desde="2026-10-20", hasta="2026-10-05"),
                      _accion(desde="2026-01-01", hasta="2026-06-01"), _accion(desde="2019-05-01", hasta="2019-05-02"),
-                     _accion(filtro={"sexo": "f"}), _accion(filtro={"color": "azul"})):
+                     _accion(filtro={"sexo": "z"}), _accion(filtro={"color": "azul"})):
             r = await emi.post("/clientes-vip/acciones", json=malo)
             assert r.status_code == 400, (malo, r.text)
         assert (await emi.post("/clientes-vip/acciones", json=_accion(nombre="x"))).status_code == 422

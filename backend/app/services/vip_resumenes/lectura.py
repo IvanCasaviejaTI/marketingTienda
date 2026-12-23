@@ -277,29 +277,54 @@ class Suma:
             acc[j] += x
 
 
+PERSONA = ("sexo", "edad")
+
+
+class SinTajadaPersona(ValueError):
+    """El cubo es de antes de la etapa 6 o no hay datos de persona: no tiene la tajada por sexo y edad."""
+
+
+def _sumar_tajada(s: Suma, c: dict, pre: str, col: str, cumple) -> Suma:
+    """Las celdas, las filas y los desgloses de una tajada (la de sucursal, «s», o la de persona, «p») cuyo valor
+    cumple `cumple`."""
+    for i, x in enumerate(c[pre + "_" + col]):
+        if cumple(x):
+            s.celda(c[pre + "_tipo"][i], c[pre + "_estado"][i], c[pre + "_clientes"][i], c[pre + "_v0"][i],
+                    c[pre + "_v1"][i], c[pre + "_v2"][i], c[pre + "_mig1"][i * NT:(i + 1) * NT],
+                    c[pre + "_mig2"][i * NT:(i + 1) * NT])
+    F = [c[pre + "f_" + k] for k in pf.FILA]
+    for r, x in enumerate(c[pre + "f_" + col]):
+        if cumple(x):
+            s.fila(c[pre + "f_cat"][r], [v[r] for v in F])
+    for r, x in enumerate(c[pre + "d_" + col]):
+        if cumple(x):
+            k = c[pre + "d_cat"][r]
+            for que, n in (("dt", NT), ("de", NE), ("et", NT), ("ee", NE)):
+                s.desglose(que, k, c[pre + "d_" + que][r * n:(r + 1) * n])
+    return s
+
+
 def sumar_cubo(meta: dict, c: dict, cod: dict) -> Suma:
     """Las celdas del cubo que cumplen el filtro (`cod`: los códigos de clientes_vip_filtro.codigos), sumadas. Con
-    la sucursal sola, la tabla por sucursal; con la sucursal y otro corte, no se puede (ValueError)."""
+    la sucursal sola, la tabla por sucursal; con la sucursal y otro corte, no se puede (ValueError). Etapa 6: con el
+    sexo o la edad solos (o los dos), la tajada por persona; con otro corte a la vez, no se puede (ValueError); con un
+    cubo de antes o sin datos de persona, SinTajadaPersona."""
     s = Suma(meta.get("categorias"))
     FI = [c["f_" + k] for k in pf.FILA]
     if "sucursal" in cod:
         if len(cod) > 1:
             raise ValueError("sucursal y otro corte")
         suc = cod["sucursal"]
-        for i, x in enumerate(c["s_suc"]):
-            if x == suc:
-                s.celda(c["s_tipo"][i], c["s_estado"][i], c["s_clientes"][i], c["s_v0"][i], c["s_v1"][i],
-                        c["s_v2"][i], c["s_mig1"][i * NT:(i + 1) * NT], c["s_mig2"][i * NT:(i + 1) * NT])
-        SF = [c["sf_" + k] for k in pf.FILA]
-        for r, x in enumerate(c["sf_suc"]):
-            if x == suc:
-                s.fila(c["sf_cat"][r], [col[r] for col in SF])
-        for r, x in enumerate(c["sd_suc"]):
-            if x == suc:
-                k = c["sd_cat"][r]
-                for que, n in (("dt", NT), ("de", NE), ("et", NT), ("ee", NE)):
-                    s.desglose(que, k, c["sd_" + que][r * n:(r + 1) * n])
-        return s
+        return _sumar_tajada(s, c, "s", "suc", lambda x: x == suc)
+    if any(d in cod for d in PERSONA):
+        if any(d not in PERSONA for d in cod):
+            raise ValueError("persona y otro corte")
+        if "p_per" not in c:
+            raise SinTajadaPersona("el cubo no tiene la tajada por persona")
+        sexo, edad = cod.get("sexo"), cod.get("edad")
+        n_tramos = (meta.get("persona") or {}).get("tramos") or pf.N_TRAMOS
+        return _sumar_tajada(s, c, "p", "per", lambda x: (sexo is None or x // n_tramos == sexo)
+                             and (edad is None or x % n_tramos == edad))
     dims = [(c["c_" + d], v) for d, v in cod.items()]
     ini = c["c_ini"]
     for i in range(len(c["c_clientes"])):

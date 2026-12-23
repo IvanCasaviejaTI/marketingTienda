@@ -333,6 +333,21 @@ prueba('lo elegido se recuerda solo si con eso entró alguna compra', () => {
   assert.equal(paraRecordar(null, 3), null)
 })
 
+prueba('un archivo que identifica al cliente solo con «Cédula» o «CI»: es el número de cliente (dudoso), como antes', () => {
+  // Antes de la etapa 6, «Cédula» y «CI» eran nombres dudosos del número de cliente. Desde la etapa 6 son la columna
+  // opcional de la cédula: un archivo sin otra columna de cliente decía «falta id_cliente».
+  for (const nombre of ['Cédula', 'CI']) {
+    const a = adivinarColumnas([nombre, 'Fecha', 'Venta neta sin IVA', 'Sucursal', 'Canal', 'Categoría'])
+    assert.ok(a.mapa.id_cliente, nombre)
+    assert.equal(a.mapa.cedula, undefined, nombre)
+    assert.equal(a.dudas.id_cliente, 'dudosa', nombre)
+    assert.ok(!a.faltan.includes('id_cliente'), nombre)
+  }
+  // Con una columna de cliente, «Cédula» es la cédula (para Salesforce).
+  const b = adivinarColumnas(['Nro Cliente', 'Cédula', 'Fecha', 'Venta neta sin IVA'])
+  assert.ok(b.mapa.id_cliente && b.mapa.cedula && b.mapa.id_cliente !== b.mapa.cedula)
+})
+
 prueba('el costo de la línea, opcional y solo con nombres exactos (etapa 5)', () => {
   assert.equal(reconocer('Costo')?.campo, 'costo')
   assert.equal(reconocer('Costo neto s/IVA')?.campo, 'costo')

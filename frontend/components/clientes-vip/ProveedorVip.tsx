@@ -36,6 +36,22 @@
 // (/gestion/explicacion/estado, chico) cada 5 segundos y, cuando termina, sube la vuelta de la etapa 5: lo que está
 // abierto se vuelve a pedir solo (y mientras, el marco dice que se está armando). El cierre del año lleva además la
 // vuelta de las acciones: registrar, corregir o anular una acción lo cambia.
+//
+// La etapa 6 (#14, #15 y #16): lo que piden sus partes vive en useEtapa6 (cada herramienta lo suyo al abrirse, una vez
+// por mes, filtro y vuelta), las tres ventanas nuevas («Cómo se compone», «Peso por categoría y sucursal» y «Regla de
+// selección») entran al historial como las demás y el filtro sabe si el sexo y la edad se pueden usar
+// (`personaDelFiltro`: apagados mientras el perfil dice «Acá va»).
+//
+// La ventana de la carga es una sola para las dos etapas: `cargando` es false o la carga con que se abre (`ModoDeCarga`:
+// la del mes, el costo o el gasto total de la etapa 5, o uno de los otros datos de la etapa 6). `abrirCarga(modo)` (la
+// usan los «Acá va» de la etapa 5) y `setCargando(tipo)` (las herramientas de la etapa 6 y Datos) hacen lo mismo; sin
+// modo, la del mes. Adentro, una sola pregunta: «¿Qué vas a cargar?» (CargarArchivo).
+//
+// Después de subir «Sexo y edad» (la prueba del 23/12/2026: el Perfil, el filtro y «Cómo se compone» seguían diciendo
+// que faltaba hasta recargar la página): sube `vueltaPersona`, que va en el pedido del perfil, en el de Loyalty y en la
+// clave de la composición. Mientras el servidor dice que el mes se está rearmando («rearmando»), el perfil se vuelve a
+// pedir solo cada 20 segundos y, cuando llega con el sexo y la edad, sube otra vez: lo que dependía de eso se pide de
+// nuevo.
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
@@ -46,7 +62,7 @@ import { extractErrorDetail } from "@/lib/errors";
 import type { ClienteVip, Tablero } from "@/lib/clientes-vip/tipos";
 import { claveDelInforme, informeAMostrar, type Gestion } from "@/lib/clientes-vip/gestion";
 import {
-  SIN_FILTRO, aParametros, avisosDelGrupo, claveDelFiltro, corto, esServidorViejo, estadoDelError, esVacio,
+  SIN_FILTRO, aParametros, avisosDelGrupo, claveDelFiltro, corto, esAcaVa, esServidorViejo, estadoDelError, esVacio,
   filtroDeValentina, grupoBPorDefecto, hayGrupoB, ignoradosDelLink, leerFiltro, mesDelLink, nuevaBusqueda, sobreEn,
   textoDelFiltroEn, textoDelGrupo, type ComparacionDeGrupos, type Filtro, type InfoDelFiltro, type PerfilVip, type Traducir,
 } from "@/lib/clientes-vip/filtro";
@@ -61,13 +77,16 @@ import {
 } from "@/lib/ventana";
 import type { GrupoParaRegistrar } from "./RegistrarAccion";
 import { useExplicacion, type VistaDeLaExplicacion } from "./Explicacion";
+import { useEtapa6, type Etapa6, type GrupoParaComponer } from "./useEtapa6";
+import type { TipoDeArchivo } from "@/lib/clientes-vip/etapa6";
 import {
   ESPERA_DEL_TRABAJO_MS, ESPERA_PREPARANDO_MS, comoTomarElError, pasoDelTrabajo, type CargaExterna, type RespuestaE5,
 } from "@/lib/clientes-vip/etapa5";
 import type { TipoExterno } from "@/lib/clientes-vip/externos";
 
-/** Qué se va a cargar en la ventana «Cargar archivo»: arranca eligiendo, o ya en un modo (desde un «Acá va» o Datos). */
-export type ModoDeCarga = "elegir" | "mes" | TipoExterno;
+/** Con qué carga se abre la ventana «Cargar archivo»: la del mes, el costo o el gasto total (etapa 5) o uno de los otros
+ *  datos (etapa 6). Adentro se puede cambiar con «¿Qué vas a cargar?». */
+export type ModoDeCarga = "mes" | TipoExterno | TipoDeArchivo;
 /** Contra qué se compara el margen (la tarjeta de Análisis y su ventana usan el mismo). */
 export type ContraDelMargen = "anio_anterior" | "mes_anterior";
 /** Cuántas respuestas de la etapa 5 se guardan (todas las herramientas juntas). */
@@ -169,8 +188,22 @@ export type Vip = {
   setFicha: (id: number | null) => void
   registrando: GrupoParaRegistrar | null
   setRegistrando: (g: GrupoParaRegistrar | null) => void
-  cargando: boolean
-  setCargando: (si: boolean) => void
+  /** La ventana de la carga: cerrada o abierta con una carga (la del mes o, desde un «Acá va», Datos o una
+   *  herramienta, ya en otra). */
+  cargando: false | ModoDeCarga
+  setCargando: (x: false | ModoDeCarga) => void
+  /** Etapa 6: lo que se pidió (peso, selección, Loyalty, Salesforce, qué falta…) y sus ventanas. */
+  e6: Etapa6
+  componiendo: GrupoParaComponer | null
+  setComponiendo: (g: GrupoParaComponer | null) => void
+  viendoPeso: boolean
+  setViendoPeso: (si: boolean) => void
+  editandoRegla: boolean
+  setEditandoRegla: (si: boolean) => void
+  reglaOcupada: boolean
+  setReglaOcupada: (si: boolean) => void
+  /** Si el sexo y la edad del filtro se pueden usar (o, si no, el «Acá va» del perfil). */
+  personaDelFiltro: { habilitado: boolean; motivo: string | null }
   bajandoExcel: boolean
   setBajandoExcel: (si: boolean) => void
   hojaDelFiltro: boolean
@@ -206,8 +239,7 @@ export type Vip = {
   enCursoE5: Set<string>
   /** Después de cargar o anular el costo o el gasto total (`tipo`: «costos…» rearma los bloques; el gasto total no). */
   despuesDeExterno: (tipo?: string) => void
-  modoCarga: ModoDeCarga
-  /** Abre «Cargar archivo» (sin modo: arranca preguntando qué se va a cargar). */
+  /** Abre «Cargar archivo» ya en una carga (sin modo, la del mes); arriba siempre se puede elegir otra. */
   abrirCarga: (modo?: ModoDeCarga) => void
   contraMargen: ContraDelMargen
   setContraMargen: (c: ContraDelMargen) => void
@@ -307,7 +339,7 @@ export function useVip(): Vip {
 const LISTA_INICIAL: EstadoDeLaLista = { buscar: "", orden: "riesgo", pag: { filtros: "", n: 1 } };
 
 type NombreDeVentana = "ficha" | "registrar" | "cargar" | "excel" | "filtro" | "herramientas" | "margen" | "cierre" | "categoria"
-  | "anular";
+  | "anular" | "composicion" | "peso" | "regla";
 
 /** «Atrás» cierra la ventana abierta (lo puro en lib/ventana.ts). Al abrir una, un paso más en el historial, con la
  *  misma dirección y su marca; «atrás» lo saca y la ventana se cierra (si está trabajando, se queda y avisa). Si se
@@ -368,6 +400,12 @@ function useVentanasEnElHistorial(x: {
     window.addEventListener("popstate", alVolver, { capture: true });
     return () => window.removeEventListener("popstate", alVolver, { capture: true });
   }, []);
+}
+
+/** Si el perfil dice que el sexo y la edad recién cargados se están rearmando (el servidor lo marca con «rearmando»). */
+function personaRearmandose(p: PerfilVip | null | undefined): boolean {
+  const s = p?.perfil.sexo;
+  return !!s && esAcaVa(s) && !!s.rearmando;
 }
 
 /** Sube cada 20 segundos mientras `si`: para volver a pedir lo que espera que el perfil del mes termine de armarse. */
@@ -514,12 +552,21 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
   }, [traer, mirarDespuesDeUnaCarga]);
   useEffect(() => { if (ve) traer(); }, [ve, traer]);
 
-  // Mientras el perfil del mes se arma (409), el informe con filtro y el perfil se vuelven a pedir solos.
-  const pedidoPerfil = `${mes ?? ""}|${version}|${claveA}`;
+  // Mientras el perfil del mes se arma (409) o el sexo y la edad recién cargados se rearman, el informe con filtro y el
+  // perfil se vuelven a pedir solos.
+  const [vueltaPersona, setVueltaPersona] = useState(0);
+  const pedidoPerfil = `${mes ?? ""}|${version}.${vueltaPersona}|${claveA}`;
   const falloAlDia = fallo && fallo.clave === claveDelInforme(mes, version, claveA) ? fallo : null;
   const perfilAlDia = perfil && perfil.pedido === pedidoPerfil ? perfil : null;
+  const rearmando = personaRearmandose(perfilAlDia?.datos);
   const vueltaDelInforme = useVolverAPedir(ve && hayQueVolverAPedir(falloAlDia, false));
-  const vueltaDelPerfil = useVolverAPedir(ve && hayQueVolverAPedir(null, !!perfilAlDia?.espera));
+  const vueltaDelPerfil = useVolverAPedir(ve && (hayQueVolverAPedir(null, !!perfilAlDia?.espera) || rearmando));
+  // Cuando el perfil deja de decir «rearmando» (ya trae el sexo y la edad), lo que dependía de eso se vuelve a pedir.
+  const estabaRearmando = useRef(false);
+  useEffect(() => {
+    if (estabaRearmando.current && !rearmando && perfilAlDia?.datos) setVueltaPersona((n) => n + 1);
+    if (perfilAlDia?.datos || perfilAlDia?.error) estabaRearmando.current = rearmando;
+  }, [rearmando, perfilAlDia]);
 
   // Cada pedido sale un instante después (setTimeout 0): si en el mismo paso la dirección cambia otra vez, el del medio
   // no sale. Pasa al cerrar con «atrás» la hoja del filtro después de cambiarlo: Next dibuja un momento la dirección de
@@ -563,7 +610,7 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
     let vigente = true;
     const pedido = pedidoPerfil;
     const llego = yaLlego.current.perfil;
-    if (llego?.pedido === pedido && !llego.error) return;
+    if (llego?.pedido === pedido && !llego.error && !personaRearmandose(llego.datos)) return;
     const conFiltro = !esVacio(filtro);
     const pedir = setTimeout(() => clientesVipApi.perfil(mes, conFiltro ? filtro : null)
       .then(({ data }) => {
@@ -637,6 +684,12 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
   });
   const exp = useExplicacion(ve ? mesExp : null, version, hay ? filtro : null, usaExp);
 
+  // ── La etapa 6: cada herramienta pide lo suyo al abrirse (useEtapa6) ─────────────────────────────────────────
+  const alCargar = useCallback((tipo: TipoDeArchivo | "regla") => {
+    if (tipo === "persona") setVueltaPersona((n) => n + 1);
+  }, []);
+  const e6 = useEtapa6({ ve, herramienta, mes, version, filtro, claveA, hay, t, vueltaPersona, alCargar });
+
   // ── Lo guardado de «Comparar» y de la lista de clientes ────────────────────────────────────────────────────
   const [comparaciones, setComparaciones] = useState<ReadonlyMap<string, RespuestaDeComparar>>(() => new Map());
   const guardarComparacion = useCallback((clave: string, r: RespuestaDeComparar) => {
@@ -652,7 +705,11 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
   // ── Las ventanas ─────────────────────────────────────────────────────────────────────────────────────────
   const [ficha, setFicha] = useState<number | null>(null);
   const [registrando, setRegistrando] = useState<GrupoParaRegistrar | null>(null);
-  const [cargando, setCargando] = useState(false);
+  const [cargando, setCargando] = useState<false | ModoDeCarga>(false);
+  const [componiendo, setComponiendo] = useState<GrupoParaComponer | null>(null);
+  const [viendoPeso, setViendoPeso] = useState(false);
+  const [editandoRegla, setEditandoRegla] = useState(false);
+  const [reglaOcupada, setReglaOcupada] = useState(false);
   const [bajandoExcel, setBajandoExcel] = useState(false);
   const [hojaDelFiltro, setHojaDelFiltro] = useState(false);
   const [hojaHerramientas, setHojaHerramientas] = useState(false);
@@ -660,8 +717,7 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
   const [excelOcupado, setExcelOcupado] = useState(false);
   const [registroOcupado, setRegistroOcupado] = useState(false);
   const [intentos, setIntentos] = useState<Readonly<Record<string, number>>>({});
-  const [modoCarga, setModoCarga] = useState<ModoDeCarga>("elegir");
-  const abrirCarga = useCallback((modo: ModoDeCarga = "elegir") => { setModoCarga(modo); setCargando(true); }, []);
+  const abrirCarga = useCallback((modo: ModoDeCarga = "mes") => setCargando(modo), []);
   const [contraMargen, setContraMargen] = useState<ContraDelMargen>("anio_anterior");
   const [ventanaMargen, setVentanaMargen] = useState(false);
   const [ventanaCierre, setVentanaCierre] = useState(false);
@@ -681,21 +737,26 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
     setVentanaCierre(false);
     setCategoriaAbierta(null);
     setAnulando(null);
+    setComponiendo(null);
+    setViendoPeso(false);
+    if (!reglaOcupada) setEditandoRegla(false);
   }
   const busquedaDeAhora = params.toString();
   useVentanasEnElHistorial({
     abiertas: {
-      ficha: ficha !== null, registrar: !!registrando, cargar: cargando, excel: bajandoExcel, filtro: hojaDelFiltro,
+      ficha: ficha !== null, registrar: !!registrando, cargar: !!cargando, excel: bajandoExcel, filtro: hojaDelFiltro,
       herramientas: hojaHerramientas, margen: ventanaMargen, cierre: ventanaCierre, categoria: categoriaAbierta !== null,
-      anular: anulando !== null,
+      anular: anulando !== null, composicion: !!componiendo, peso: viendoPeso, regla: editandoRegla,
     },
     cerrar: {
       ficha: () => setFicha(null), registrar: () => setRegistrando(null), cargar: () => setCargando(false),
       excel: () => setBajandoExcel(false), filtro: () => setHojaDelFiltro(false), herramientas: () => setHojaHerramientas(false),
       margen: () => setVentanaMargen(false), cierre: () => setVentanaCierre(false), categoria: () => setCategoriaAbierta(null),
       anular: () => setAnulando(null),
+      composicion: () => setComponiendo(null), peso: () => setViendoPeso(false), regla: () => setEditandoRegla(false),
     },
-    trabajando: new Set([...(cargaOcupada ? ["cargar"] : []), ...(excelOcupado ? ["excel"] : []), ...(registroOcupado ? ["registrar"] : [])]),
+    trabajando: new Set([...(cargaOcupada ? ["cargar"] : []), ...(excelOcupado ? ["excel"] : []), ...(registroOcupado ? ["registrar"] : []),
+                         ...(reglaOcupada ? ["regla"] : [])]),
     url: busquedaDeAhora ? `${pathname}?${busquedaDeAhora}` : pathname,
     avisar: (n) => setIntentos((x) => ({ ...x, [n]: (x[n] ?? 0) + 1 })),
   });
@@ -792,6 +853,15 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
     else irA({ a: nuevo });
   }, [filtro, irA, irAHerramienta]);
 
+  // El sexo y la edad del filtro: se pueden usar si el perfil los trae; mientras dice «Acá va», apagados con ese texto.
+  // Si el link ya los trae, quedan para poder sacarlos.
+  const repartoSexo = perfil?.datos?.perfil.sexo;
+  const personaDelFiltro = useMemo(() => {
+    const ya = !!filtro.sexo || !!filtro.edad;
+    if (repartoSexo && esAcaVa(repartoSexo)) return { habilitado: ya, motivo: repartoSexo.aca_va };
+    return { habilitado: ya || !!repartoSexo, motivo: null };
+  }, [repartoSexo, filtro.sexo, filtro.edad]);
+
   const valor: Vip = {
     user, ve, carga, t, idioma,
     herramienta, mes, filtro, claveA, hay, filtroB, bElegido, comparar, aComparar, aEsDeLaComparacion: !!aDeLaComparacion,
@@ -805,9 +875,11 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
     ficha, setFicha, registrando, setRegistrando, cargando, setCargando, bajandoExcel, setBajandoExcel,
     hojaDelFiltro, setHojaDelFiltro, hojaHerramientas, setHojaHerramientas, cargaOcupada, setCargaOcupada,
     excelOcupado, setExcelOcupado, registroOcupado, setRegistroOcupado, intentos, deValentina,
-    e5, vueltaE5, versionAcciones, trabajoE5, mirarElTrabajo, guardarE5, borrarE5, enCursoE5, despuesDeExterno, modoCarga,
+    e5, vueltaE5, versionAcciones, trabajoE5, mirarElTrabajo, guardarE5, borrarE5, enCursoE5, despuesDeExterno,
     abrirCarga, contraMargen, setContraMargen,
     ventanaMargen, setVentanaMargen, ventanaCierre, setVentanaCierre, categoriaAbierta, setCategoriaAbierta, anulando, setAnulando,
+    e6, componiendo, setComponiendo, viendoPeso, setViendoPeso, editandoRegla, setEditandoRegla, reglaOcupada, setReglaOcupada,
+    personaDelFiltro,
   };
   return <ContextoVip.Provider value={valor}>{children}</ContextoVip.Provider>;
 }
