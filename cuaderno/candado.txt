@@ -1,6 +1,6 @@
-quien=
-vuelta=
-que=
-desde=
-latido=
-solto=bruno 2026-12-23T15:46Z
+quien=bruno
+vuelta=bcfce2c9
+que=Urgente: el carrusel de GDU en las campañas (Ivan, 23/12)
+desde=2026-12-23T15:49Z
+latido=2026-12-23T15:49Z
+solto=
