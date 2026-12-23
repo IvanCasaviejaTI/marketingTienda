@@ -1,5 +1,5 @@
 empezo=2026-12-23T05:01Z
-latido=2026-12-23T05:01Z
-trabajado_min=0
+latido=2026-12-23T05:02Z
+trabajado_min=5
 quien=sofia
-haciendo=Leyendo el encargo de la noche
+haciendo=Eligiendo la mejora de la noche (Redexpres, Finanzas y Medios)
