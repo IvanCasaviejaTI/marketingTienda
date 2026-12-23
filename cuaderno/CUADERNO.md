@@ -5,7 +5,7 @@ plataforma con las cuentas del equipo, la agencia y un local. Lo mantiene el
 Equipo nocturno cada noche (ver `.claude/skills/cuaderno-de-hallazgos/SKILL.md`
 en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detalle.
 
-**Resumen:** 119 abiertos (22/12: nuevos H-182…H-185; H-074 a Hechos; en curso H-183, H-182, H-047, H-181 en `nocturno/2026-12-22`; H-054 frenada) (21/12: nuevos H-177…H-181; en curso H-177, H-178, H-091, H-053 en `nocturno/2026-12-21`) · en curso: PR #198 (7) y PR #223 · 57 hechos · 1 descartado. Última noche: 18/12/2026 (viernes): recorrido de Sofía (puesta al día con `main` en 1fc36f9f: nada nocturno entró desde e923446f; #223 y #198 siguen esperando a Ivan; ciclo completo con «Verano en casa» (Banners Header + Carrito), la agencia en el celular con una imagen 1000×500 fuera de medida, una marca, reenvío del Carrito y aprobación; zona «Administración, perfil, ayuda, Don Tino»: alta de una persona, permisos y alcance «1 mes», desactivarla y entrar con ella, Olvidé mi contraseña, Mi perfil, Conectar mi calendario y Don Tino; barrido chico de 13 pantallas × 3 cuentas × notebook/celular claro, 78 capturas, 45 alertas: las 6 🔴 son las pantallas públicas de entrada (login, olvidé, nueva contraseña), falsas alarmas). 6 nuevos: H-172 🟡 (mismas piezas = mismo nombre, sin aviso), H-171 ⚪ (Escape no cierra «Conectar mi calendario»), de Lucía H-173 🟡, H-174 🟡 y H-175 ⚪, y de Martina H-176 🟡 («Archivos: todavía no hay» en una entrega con tres imágenes). Martina a ciegas: dar de baja a Carla lograda con dificultad (5/7, H-049 sube a 🟠); revisar «Verano en casa (semana 2)» lograda (6/7). H-065 a Hechos (ya no dice «Token»; lo que queda, en H-174). Siguen: H-049, H-061, H-142, H-163, H-014, H-066, H-104, H-129, H-003, H-165, H-079. Ninguno pasa a Hechos. Noche anterior: 17/12/2026 (jueves): recorrido de Sofía (puesta al día con `main` en e923446f; zona «Materiales, precios, cenefas»: cenefas de Redexpres de punta a punta con el Excel de ejemplo y `Base cenefa A4 1.pptx`, Convertidor con un Excel de gestión, Buscar precios y una lista de monitoreo; sin el ciclo con la agencia esta noche; barrido chico de 14 pantallas × 3 cuentas × notebook/celular claro, 84 capturas, 28 alertas 🟡, ninguna 🔴). 4 nuevos: H-167 🟠 (la Vigencia escrita no se usa si el Excel trae vigencia: la cenefa sale con otra fecha), H-168 🟠 («Más barato» de otro tamaño y 5244 «relevantes» en Buscar precios; Martina lo repitió), H-169 🟡 (el chat de Valentina se abre solo y tapa «Ver») y, de Martina, H-170 🟠 (seguir un precio: 20 sucursales con estrellita, se guarda una y no dice cómo avisa). Martina a ciegas: cenefas de Redexpres no terminada (la prueba no puede adjuntar archivos); arroz Saman 1 kg lograda con dificultad (23 pasos). Lucía: H-027 y H-138 siguen en el celular. H-118 confirmado. Pasan a Hechos H-161 y H-162 (#220, por merge) y H-045 (ya no pasa). Noche anterior: 16/12/2026 (miércoles): recorrido de Sofía (puesta al día con `main` en a69166e3; ciclo completo equipo↔agencia con «Reyes 2027» y la agencia en el celular, una imagen fuera de medida, una marca y el reenvío con las tres piezas; zona «Locales y Redexpres»: abrir Diciembre en la Planilla, buscar un local, el local carga y confirma su pedido desde el celular, sale y vuelve, «Volver a abrir», pedido de foto de colocación y la foto subida; barrido chico de 9 pantallas × 3 cuentas × notebook/celular claro/celular oscuro, 81 capturas, 26 alertas 🟡). 4 nuevos: H-161 🟠 (al local no le aparece en la campanita que abrieron o le reabrieron el pedido: el equipo lee «Le llegó el aviso»), H-162 🟡 (Estado y «Volver a abrir» fuera de la vista en la Planilla), H-163 🟡 (quien revisa no ve que una imagen está fuera de medida) y H-164 🟡 (en una notebook de 1366 la letra queda al 80%: 8–10 px lo más chico). Pasan a Hechos H-044, H-086 y H-099 (#112/#113, vistos en pantalla). Noche anterior: 15/12/2026 (martes): recorrido de Sofía (puesta al día con `main` en 77eaec82; ciclo completo equipo↔agencia con la agencia en el celular, una pieza que vence ese día, entrega por partes y una marca; zona «Entregas y tablero»: Mis tareas, campanita, ficha, revisar, «Sumar archivos»; «Copiar a otra fecha» para confirmar el #147; lo nuevo: Mi competencia y la oficina del Escuadrón; barrido con datos en notebook y celular claro, 228 capturas, 143 alertas: las 4 🔴 son las falsas de `/descargas/precios`). 7 nuevos: H-154 🟠 (agencia en el celular: «Sumar archivos» abre fuera de la vista; sube con Martina), de Lucía H-155 a H-159 🟡 (H-159 sube a 🟠 con Martina: Mi competencia al fondo del menú) y de Martina H-160 🟡 (Mi competencia no dice que no hubo nada de tu sección). Martina a ciegas: la agencia en el celular manda la pieza que faltó (con dificultad, 11 pasos, 6/7) y un comercial de Perfumería ve lo suyo en Mi competencia (con dificultad, 12 pasos, 6/7). Pasan a Hechos H-149, H-132, H-150, H-153, H-007 (#147) y H-143 (la oficina reemplazó a Clara). Noche anterior: 07/12/2026 (lunes): recorrido de Sofía (puesta al día con `main` en 6c144128; ciclo completo equipo↔agencia con la agencia en el celular y una pieza que vence ese día; zona «Calendario»: 5 acciones que se pisan, vistas Calendario, Lista y Equipo, el mes en el celular, «Copiar a otra fecha» al año que viene; barrido con datos en notebook y celular claro, 222 capturas, 75 alertas: las 2 🔴 son las falsas de `/descargas/precios`). 5 nuevos: H-149 🟠 (agencia en el celular: la ficha se rompe al tocar la marca; Martina lo repitió a ciegas), H-150 🟡 (fechas del año que viene sin año), H-153 🟡 (Martina: aviso de acción repetida al fondo al copiar), y de Lucía H-151 🟡 y H-152 🟡 (Packaging). Martina a ciegas: copiar la Navidad al año que viene (con dificultad, 5/7) y la agencia en el celular corrige y reenvía (con dificultad, 5/7). Pasan a Hechos H-141, H-147 (#144), H-133 y H-134 (#145). Noche anterior: 04/12/2026 (viernes): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular y una pieza que vence ese día; zona «Administración, perfil, ayuda, Don Tino»: alta de una persona y sus permisos por pantalla, «¿Olvidaste tu contraseña?» en el celular, Don Tino; barrido con datos en notebook y celular claro, 210 capturas, 75 alertas: las 2 🔴 son falsas, «/descargas/precios» es la página pública del link firmado de Valentina y solo dice «Este link no sirve»). 6 nuevos: H-147 🟠 (Martina a ciegas: alta que queda «automática» sin querer), H-143 🟠 (Lucía), H-142 🟡, H-144 🟡, H-145 🟡, H-146 🟡. Martina: alta de una persona lograda con dificultad (~23 pasos, 4/7); la agencia en el celular revisó qué le corrigieron (7 pasos, 6/7). Pasan a Hechos H-055 y H-089 (ya no pasan con lo de día: #108/#127). Noche anterior: 03/12/2026 (jueves): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular; zona «Materiales, precios, cenefas»; barrido con datos en notebook y celular claro), Lucía (revisión visual) y Martina a ciegas (pedir un video a la agencia: lograda con dificultad; cenefas de Redexpres: no terminada). 6 nuevos: H-141 🟠 (contraseña en la dirección si el login no terminó de cargar), H-138 🟠, H-137 🟡, H-139 🟡, H-140 🟡, H-136 ⚪. Pasan a Hechos H-002, H-131, H-135 (confirmados en pantalla), H-094 y H-098 (ya no pasan). Antes: 01/12, 5 nuevos (H-131…H-135).
+**Resumen:** 123 abiertos (23/12: nuevos H-186…H-192 de la sesión de romper Redexpres, Finanzas y Medios; en curso H-019, H-046, H-066 en `nocturno/2026-12-23`) (22/12: nuevos H-182…H-185; H-074 a Hechos; en curso H-183, H-182, H-047, H-181 en `nocturno/2026-12-22`; H-054 frenada) (21/12: nuevos H-177…H-181; en curso H-177, H-178, H-091, H-053 en `nocturno/2026-12-21`) · en curso: PR #198 (7) y PR #223 · 57 hechos · 1 descartado. Última noche: 18/12/2026 (viernes): recorrido de Sofía (puesta al día con `main` en 1fc36f9f: nada nocturno entró desde e923446f; #223 y #198 siguen esperando a Ivan; ciclo completo con «Verano en casa» (Banners Header + Carrito), la agencia en el celular con una imagen 1000×500 fuera de medida, una marca, reenvío del Carrito y aprobación; zona «Administración, perfil, ayuda, Don Tino»: alta de una persona, permisos y alcance «1 mes», desactivarla y entrar con ella, Olvidé mi contraseña, Mi perfil, Conectar mi calendario y Don Tino; barrido chico de 13 pantallas × 3 cuentas × notebook/celular claro, 78 capturas, 45 alertas: las 6 🔴 son las pantallas públicas de entrada (login, olvidé, nueva contraseña), falsas alarmas). 6 nuevos: H-172 🟡 (mismas piezas = mismo nombre, sin aviso), H-171 ⚪ (Escape no cierra «Conectar mi calendario»), de Lucía H-173 🟡, H-174 🟡 y H-175 ⚪, y de Martina H-176 🟡 («Archivos: todavía no hay» en una entrega con tres imágenes). Martina a ciegas: dar de baja a Carla lograda con dificultad (5/7, H-049 sube a 🟠); revisar «Verano en casa (semana 2)» lograda (6/7). H-065 a Hechos (ya no dice «Token»; lo que queda, en H-174). Siguen: H-049, H-061, H-142, H-163, H-014, H-066, H-104, H-129, H-003, H-165, H-079. Ninguno pasa a Hechos. Noche anterior: 17/12/2026 (jueves): recorrido de Sofía (puesta al día con `main` en e923446f; zona «Materiales, precios, cenefas»: cenefas de Redexpres de punta a punta con el Excel de ejemplo y `Base cenefa A4 1.pptx`, Convertidor con un Excel de gestión, Buscar precios y una lista de monitoreo; sin el ciclo con la agencia esta noche; barrido chico de 14 pantallas × 3 cuentas × notebook/celular claro, 84 capturas, 28 alertas 🟡, ninguna 🔴). 4 nuevos: H-167 🟠 (la Vigencia escrita no se usa si el Excel trae vigencia: la cenefa sale con otra fecha), H-168 🟠 («Más barato» de otro tamaño y 5244 «relevantes» en Buscar precios; Martina lo repitió), H-169 🟡 (el chat de Valentina se abre solo y tapa «Ver») y, de Martina, H-170 🟠 (seguir un precio: 20 sucursales con estrellita, se guarda una y no dice cómo avisa). Martina a ciegas: cenefas de Redexpres no terminada (la prueba no puede adjuntar archivos); arroz Saman 1 kg lograda con dificultad (23 pasos). Lucía: H-027 y H-138 siguen en el celular. H-118 confirmado. Pasan a Hechos H-161 y H-162 (#220, por merge) y H-045 (ya no pasa). Noche anterior: 16/12/2026 (miércoles): recorrido de Sofía (puesta al día con `main` en a69166e3; ciclo completo equipo↔agencia con «Reyes 2027» y la agencia en el celular, una imagen fuera de medida, una marca y el reenvío con las tres piezas; zona «Locales y Redexpres»: abrir Diciembre en la Planilla, buscar un local, el local carga y confirma su pedido desde el celular, sale y vuelve, «Volver a abrir», pedido de foto de colocación y la foto subida; barrido chico de 9 pantallas × 3 cuentas × notebook/celular claro/celular oscuro, 81 capturas, 26 alertas 🟡). 4 nuevos: H-161 🟠 (al local no le aparece en la campanita que abrieron o le reabrieron el pedido: el equipo lee «Le llegó el aviso»), H-162 🟡 (Estado y «Volver a abrir» fuera de la vista en la Planilla), H-163 🟡 (quien revisa no ve que una imagen está fuera de medida) y H-164 🟡 (en una notebook de 1366 la letra queda al 80%: 8–10 px lo más chico). Pasan a Hechos H-044, H-086 y H-099 (#112/#113, vistos en pantalla). Noche anterior: 15/12/2026 (martes): recorrido de Sofía (puesta al día con `main` en 77eaec82; ciclo completo equipo↔agencia con la agencia en el celular, una pieza que vence ese día, entrega por partes y una marca; zona «Entregas y tablero»: Mis tareas, campanita, ficha, revisar, «Sumar archivos»; «Copiar a otra fecha» para confirmar el #147; lo nuevo: Mi competencia y la oficina del Escuadrón; barrido con datos en notebook y celular claro, 228 capturas, 143 alertas: las 4 🔴 son las falsas de `/descargas/precios`). 7 nuevos: H-154 🟠 (agencia en el celular: «Sumar archivos» abre fuera de la vista; sube con Martina), de Lucía H-155 a H-159 🟡 (H-159 sube a 🟠 con Martina: Mi competencia al fondo del menú) y de Martina H-160 🟡 (Mi competencia no dice que no hubo nada de tu sección). Martina a ciegas: la agencia en el celular manda la pieza que faltó (con dificultad, 11 pasos, 6/7) y un comercial de Perfumería ve lo suyo en Mi competencia (con dificultad, 12 pasos, 6/7). Pasan a Hechos H-149, H-132, H-150, H-153, H-007 (#147) y H-143 (la oficina reemplazó a Clara). Noche anterior: 07/12/2026 (lunes): recorrido de Sofía (puesta al día con `main` en 6c144128; ciclo completo equipo↔agencia con la agencia en el celular y una pieza que vence ese día; zona «Calendario»: 5 acciones que se pisan, vistas Calendario, Lista y Equipo, el mes en el celular, «Copiar a otra fecha» al año que viene; barrido con datos en notebook y celular claro, 222 capturas, 75 alertas: las 2 🔴 son las falsas de `/descargas/precios`). 5 nuevos: H-149 🟠 (agencia en el celular: la ficha se rompe al tocar la marca; Martina lo repitió a ciegas), H-150 🟡 (fechas del año que viene sin año), H-153 🟡 (Martina: aviso de acción repetida al fondo al copiar), y de Lucía H-151 🟡 y H-152 🟡 (Packaging). Martina a ciegas: copiar la Navidad al año que viene (con dificultad, 5/7) y la agencia en el celular corrige y reenvía (con dificultad, 5/7). Pasan a Hechos H-141, H-147 (#144), H-133 y H-134 (#145). Noche anterior: 04/12/2026 (viernes): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular y una pieza que vence ese día; zona «Administración, perfil, ayuda, Don Tino»: alta de una persona y sus permisos por pantalla, «¿Olvidaste tu contraseña?» en el celular, Don Tino; barrido con datos en notebook y celular claro, 210 capturas, 75 alertas: las 2 🔴 son falsas, «/descargas/precios» es la página pública del link firmado de Valentina y solo dice «Este link no sirve»). 6 nuevos: H-147 🟠 (Martina a ciegas: alta que queda «automática» sin querer), H-143 🟠 (Lucía), H-142 🟡, H-144 🟡, H-145 🟡, H-146 🟡. Martina: alta de una persona lograda con dificultad (~23 pasos, 4/7); la agencia en el celular revisó qué le corrigieron (7 pasos, 6/7). Pasan a Hechos H-055 y H-089 (ya no pasan con lo de día: #108/#127). Noche anterior: 03/12/2026 (jueves): recorrido de Sofía (ciclo completo equipo↔agencia con la agencia en el celular; zona «Materiales, precios, cenefas»; barrido con datos en notebook y celular claro), Lucía (revisión visual) y Martina a ciegas (pedir un video a la agencia: lograda con dificultad; cenefas de Redexpres: no terminada). 6 nuevos: H-141 🟠 (contraseña en la dirección si el login no terminó de cargar), H-138 🟠, H-137 🟡, H-139 🟡, H-140 🟡, H-136 ⚪. Pasan a Hechos H-002, H-131, H-135 (confirmados en pantalla), H-094 y H-098 (ya no pasan). Antes: 01/12, 5 nuevos (H-131…H-135).
 
 > Arranque (24/11/2026): los confirmados salen del primer recorrido de prueba
 > del entorno y de leer el código; los «para confirmar» salen del mapa de la
@@ -17,6 +17,33 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 > **Pedido de Ivan (01/12, 14:35, por Claude de día), primero en la lista:** mándenle un mensaje corto y cálido a F. Gómez, de Tienda Inglesa, para darle ánimo: hoy fue un día feo. Firmado por el Escuadrón. La casilla es el usuario «fgomez» en el mismo dominio que la casilla de trabajo de Ivan (no va escrita entera: el cuaderno es público). Si sus reglas de correo no les dejan escribirle a alguien nuevo, avísenle a Ivan.
 
 ## En curso
+
+### H-066 · Las ventanas de Finanzas y Administración dejan una franja blanca arriba
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** Subir factura; Editar usuario, notebook
+- **Qué ve una persona:** todo se oscurece menos una franja blanca de 24 px arriba.
+- **Por qué importa:** parece un error de pantalla.
+- **Cómo repetirlo:** /facturacion → Subir factura.
+- **Evidencia:** ![H-046](auditoria-2026-11-25/img/H-046.jpg) (franja arriba)
+- **Visto:** 25/11 · 26/11 (sigue) · 27/11 (sigue en «Editar usuario») · 04/12 (sigue en «Editar usuario») · 18/12 (Sofía: sigue en «Editar usuario» de Administración: franja blanca arriba de todo sobre el fondo oscurecido) ![H-066](recorridos/2026-12-18/H-066.jpg)
+
+### H-046 · En Finanzas, «Confirmar» la factura queda gris y no dice qué falta
+- **Gravedad:** 🟠 Traba · **Quién:** equipo · **Dónde:** `/facturacion` → Subir factura, notebook
+- **Qué ve una persona:** completa todo y «Confirmar» sigue gris; ningún campo marcado obligatorio; se habilita recién al escribir «Concepto», abajo de todo.
+- **Por qué importa:** cree que la pantalla no anda.
+- **Cómo repetirlo:** Subir factura → PDF → completar todo menos Concepto.
+- **Evidencia:** ![H-046](auditoria-2026-11-25/img/H-046.jpg)
+- **Procesos 26/11:** con Cuenta, Monto y Proveedor completos, «Confirmar» gris; se habilita recién con «Nº de factura» y «Concepto», que no dicen ser obligatorios (captura 085 de Sofía) · proceso P46
+- **Visto:** 25/11 · 26/11 (sigue)
+
+### H-019 · Una foto panorámica de la góndola no se puede mandar, y el error no se entiende
+- **Gravedad:** 🟠 Traba · **Quién:** local · **Dónde:** Fotos para subir `/fotos`, celular claro
+- **Qué ve una persona:** el encargado saca una foto apaisada de la góndola entera y arriba sale en rojo «La miniatura es demasiado chica (240×52).». No sabe qué es «miniatura» ni qué tiene que hacer distinto; la foto no se manda.
+- **Por qué importa:** para mostrar una góndola o una cabecera larga lo natural es la foto panorámica; el local se queda sin poder cumplir el pedido y sin explicación (y marketing lo ve como atrasado).
+- **Cómo repetirlo:** equipo en Redexpres → acción → pestaña Fotos → «Pedir foto a 1 local». Local de prueba (celular) → Fotos → subir una imagen de 3000×600 o 1920×416 (más ancha que ~3,75 a 1). Con 1600×1200 anda bien («¡Listo! Tu foto se envió a marketing.»).
+- **Evidencia:** ![H-019](recorridos/2026-11-25/H-019.jpg)
+- **Idea de arreglo:** que la miniatura de una foto muy ancha no quede por debajo del mínimo (o no aplicarle el mínimo), y que cualquier rechazo diga qué hacer en criollo («Sacala de nuevo un poco más de cerca»).
+- **26/11:** Martina subió una panorámica de 4000×1200 (3,3 a 1) y anduvo, y se ve entera al ampliarla. Falta probar una más ancha que 3,75 a 1 para darlo por resuelto.
+- **Visto:** 25/11 · 16/12 (Sofía: sigue: una foto de 4000×800 al pedido de colocación da «La miniatura es demasiado chica (240×48).» en rojo ![H-019](recorridos/2026-12-16/H-019.jpg); una de 1200×900 sale bien)
 
 ### H-183 · Pidiendo una tarjeta en el celular, el «atrás» del teléfono borra todo lo escrito sin preguntar
 - **Gravedad:** 🟠 Traba · **Quién:** equipo · **Dónde:** Tablero `/entregas` → «Nueva tarjeta», celular (también «Crear tarea» en la ficha de la acción, que usa el mismo formulario)
@@ -176,6 +203,61 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Estado:** En curso (22/12), rama `nocturno/2026-12-22` (PR #244): mejora 3 (entró como reserva en lugar de H-054).
 
 ## Abiertos (de más a menos importante)
+
+### H-186 · Mi pedido: «Hojas Amarillas» con más de 50 letras da «Error al guardar» y lo escrito se pierde
+- **Gravedad:** 🟠 Traba · **Quién:** local (y equipo en la Planilla) · **Dueño:** Bruno · **Dónde:** `/redexpres` → Mi pedido, celular
+- **Qué ve una persona:** el encargado escribe una nota larga en «Hojas Amarillas» y al salir del campo lee «Error al guardar Nativo Florida»; lo escrito no queda.
+- **Por qué importa:** el local cree que anotó lo que necesita y marketing nunca lo ve; el error no dice que es por el largo.
+- **Cómo repetirlo:** local, celular 360 px, 60 letras en «Hojas Amarillas», salir del campo. El servidor da 500: la columna es `String(50)` (`backend/app/models/planilla_pedido.py:46`), el esquema no valida el largo y el campo no tiene `maxLength`.
+- **Evidencia:** ![H-186](recorridos/2026-12-23/H-186.jpg) (Ramiro, sesión de romper)
+- **Idea de arreglo:** `max_length=50` en el esquema (422 con un texto claro) y `maxLength` con contador en el campo.
+- **Visto:** 23/12 (Ramiro, copia)
+- **Estado:** Abierto.
+### H-187 · Finanzas: confirmar una factura acepta un monto negativo, una moneda inventada y una cuenta desactivada
+- **Gravedad:** 🟠 Traba · **Quién:** equipo · **Dueña:** Valentina (Sofía cuando termine Clientes VIP) · **Dónde:** `/facturacion` → Subir factura → Confirmar
+- **Qué ve una persona:** un monto de -500 se guarda y el tablero lo muestra como «$500», a nombre de una cuenta desactivada; no hay forma de borrar ese movimiento.
+- **Por qué importa:** un signo mal tipeado cambia el presupuesto al revés y queda para siempre.
+- **Cómo repetirlo:** subir un PDF y `POST /facturacion/documentos/{id}/confirmar` con monto -500, moneda «XXX» y una cuenta desactivada. Desde la pantalla también pasa el negativo (`canConfirm` no lo frena; no se hizo con clics).
+- **Evidencia:** ![H-187](recorridos/2026-12-23/H-187.jpg) (Ramiro)
+- **Idea de arreglo:** el servidor rechaza monto ≤ 0 (salvo que Ivan diga que hay notas de crédito), monedas fuera de la lista y cuentas desactivadas; la pantalla lo dice en la línea «Falta/Revisá». Antes, preguntar si existen las notas de crédito.
+- **Visto:** 23/12 (Ramiro, copia)
+- **Estado:** Abierto.
+### H-188 · Finanzas: por la API se crea una cuenta sin nombre, que queda primera y elegida; y se repiten nombres cambiando mayúsculas
+- **Gravedad:** 🟡 Desprolijo · **Dueña:** Valentina · **Dónde:** `POST /facturacion/cuentas`, tablero y Cuentas
+- **Qué ve una persona:** una fila «ACTIVA» en blanco en Cuentas (Martina la vio a ciegas y no supo qué era) y «Cuenta ñandú» junto a «CUENTA ÑANDÚ».
+- **Cómo repetirlo:** `{"nombre":"   "}` por la API (la pantalla sí recorta espacios); el mismo nombre en mayúsculas.
+- **Evidencia:** ![H-188](recorridos/2026-12-23/H-188.jpg) (Ramiro; Martina la encontró en la consigna 2)
+- **Idea de arreglo:** `strip` + mínimo 1 en el esquema y unicidad sin mayúsculas ni tildes.
+- **Visto:** 23/12 (Ramiro y Martina, copia)
+- **Estado:** Abierto.
+### H-189 · Dashboard de Medios: «últimos 30D días» y «Gasto total en 30D días»
+- **Gravedad:** ⚪ Detalle · **Dueño:** Ramiro · **Dónde:** `/dashboard` (Medios), notebook
+- **Qué ve una persona:** «últimos 30D días», «Gasto total en 30D días»; en personalizado, «últimos 2026-11-23 → 2026-12-23 días».
+- **Cómo repetirlo:** equipo → Dashboard → rango 30D y después personalizado.
+- **Evidencia:** ![H-189](recorridos/2026-12-23/H-189.jpg) (Ramiro)
+- **Idea de arreglo:** el texto toma el número de días (o «del 23/11 al 23/12»), no la etiqueta del botón.
+- **Visto:** 23/12 (Ramiro, copia)
+- **Estado:** Abierto.
+### H-190 · Redexpres y Finanzas: datos raros por la API dan «Internal server error» (500) en vez de decir qué está mal
+- **Gravedad:** 🟡 Desprolijo · **Dueño:** Bruno (Tomás revisa) · **Dónde:** `POST /redexpres/meses` (`year:"abc"` o enorme), `POST /redexpres/asignaciones` (`user_id` que no existe), un carácter nulo en «otros» del pedido o en el nombre de una cuenta
+- **Por qué importa:** hoy solo se llega por la API, pero cada 500 ensucia la salud y esconde el motivo. Además «otros» acepta 1 MB de texto y `pinchos:"1.000"` guarda 1.
+- **Evidencia:** respuestas de la API (Ramiro, copia); sin captura.
+- **Idea de arreglo:** validar en los esquemas (año en rango, usuario existente → 404/422, sin `\x00`, largo máximo).
+- **Visto:** 23/12 (Ramiro, copia)
+- **Estado:** Abierto.
+### H-191 · Mi pedido del local: «Este mes» parece un botón y no hace nada; la pantalla abre en otro mes
+- **Gravedad:** 🟡 Desprolijo · **Quién:** local · **Dueño:** Bruno · **Dónde:** `/redexpres` → Mi pedido, celular
+- **Qué ve una persona:** el cartelito «Este mes» parece un botón; lo toca y no pasa nada. La pantalla abrió en Enero 2027 (el único mes abierto) y Diciembre solo apareció cambiando el año. Tampoco le quedó claro si sin «Confirmar pedido» marketing ya ve lo cargado.
+- **Para confirmar:** al recargar, el 2 que puso decía 200; probablemente Ramiro usaba la misma cuenta a la vez (había letras que ella no escribió). Repetir con la cuenta sola.
+- **Evidencia:** ![H-191](recorridos/2026-12-23/H-191.jpg) (Martina a ciegas, consigna 1: lograda con dificultad, 5/7)
+- **Visto:** 23/12 (Martina, copia)
+- **Estado:** Abierto.
+### H-192 · Cargar una factura: Finanzas no se encuentra desde el inicio y sin PDF no hay forma de cargarla
+- **Gravedad:** 🟠 Traba · **Quién:** equipo · **Dueña:** Valentina · **Dónde:** inicio → Herramientas → Finanzas → Subir factura, notebook
+- **Qué ve una persona:** nada dice «factura» ni «gastos» al entrar; probó «Cuentas» antes que «Finanzas». Ya en la ventana, solo acepta PDF: una factura en papel o en foto no sabría cómo cargarla. «Analizar 1 factura con Valentina» aparece sin archivo y no sabe quién es Valentina. Arriba dice $500 y abajo «Todavía no hay datos cargados».
+- **Evidencia:** ![H-192](recorridos/2026-12-23/H-192.jpg) (Martina a ciegas, consigna 2: no terminada porque la prueba no adjunta archivos, 4/7)
+- **Visto:** 23/12 (Martina, copia)
+- **Estado:** Abierto.
 
 ### H-054 · «Cambiar el pedido» abre otro formulario, con otras palabras y las medidas vacías
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** ficha de la tarjeta → «Cambiar el pedido, las fases o quiénes aprueban», notebook
@@ -616,16 +698,6 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Visto:** 25/11 · 26/11 (sigue, más lugares) · 26/11 noche (sigue: reasignar la tarea a otra agencia) · 16/12 (Sofía: «abrir un mes» de la Planilla y «Volver a abrir» ya preguntan dentro de la pantalla; «Confirmar pedido» del local también. Quedan sin mirar esta noche: reasignar la agencia, borrar una cuenta y sacar un grupo en «Editar planilla»)
 - **Estado:** «Confirmar pedido» de Mi pedido ya pregunta dentro de la pantalla (PR #112, 01/12). Siguen: abrir un mes, reasignar la agencia, borrar una cuenta, sacar un grupo en «Editar planilla».
 
-### H-019 · Una foto panorámica de la góndola no se puede mandar, y el error no se entiende
-- **Gravedad:** 🟠 Traba · **Quién:** local · **Dónde:** Fotos para subir `/fotos`, celular claro
-- **Qué ve una persona:** el encargado saca una foto apaisada de la góndola entera y arriba sale en rojo «La miniatura es demasiado chica (240×52).». No sabe qué es «miniatura» ni qué tiene que hacer distinto; la foto no se manda.
-- **Por qué importa:** para mostrar una góndola o una cabecera larga lo natural es la foto panorámica; el local se queda sin poder cumplir el pedido y sin explicación (y marketing lo ve como atrasado).
-- **Cómo repetirlo:** equipo en Redexpres → acción → pestaña Fotos → «Pedir foto a 1 local». Local de prueba (celular) → Fotos → subir una imagen de 3000×600 o 1920×416 (más ancha que ~3,75 a 1). Con 1600×1200 anda bien («¡Listo! Tu foto se envió a marketing.»).
-- **Evidencia:** ![H-019](recorridos/2026-11-25/H-019.jpg)
-- **Idea de arreglo:** que la miniatura de una foto muy ancha no quede por debajo del mínimo (o no aplicarle el mínimo), y que cualquier rechazo diga qué hacer en criollo («Sacala de nuevo un poco más de cerca»).
-- **26/11:** Martina subió una panorámica de 4000×1200 (3,3 a 1) y anduvo, y se ve entera al ampliarla. Falta probar una más ancha que 3,75 a 1 para darlo por resuelto.
-- **Visto:** 25/11 · 16/12 (Sofía: sigue: una foto de 4000×800 al pedido de colocación da «La miniatura es demasiado chica (240×48).» en rojo ![H-019](recorridos/2026-12-16/H-019.jpg); una de 1200×900 sale bien)
-
 ### H-100 · Clientes VIP: con poca historia todos salen «Creciendo, riesgo 0», aunque hayan bajado
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo con Clientes VIP · **Dónde:** `/clientes-vip` → Clientes y ficha del cliente
 - **Qué ve una persona:** con 2 meses cargados, los 6 clientes «Creciendo», riesgo 0. El 900002 bajó de $ 2.500 a $ 400 (su gráfico lo muestra) y la ficha dice «Sus últimos 3 meses subieron más de 10% contra los 3 de antes».
@@ -660,15 +732,6 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Cómo repetirlo:** cuenta rol Usuario → /settings → Nueva conexión → datos cualquiera → su clave real → Guardar.
 - **Evidencia:** ![H-013](auditoria-2026-11-25/img/H-013.jpg)
 - **Visto:** 24/11 (código) · 25/11 (auditoría: confirmado en pantalla)
-
-### H-046 · En Finanzas, «Confirmar» la factura queda gris y no dice qué falta
-- **Gravedad:** 🟠 Traba · **Quién:** equipo · **Dónde:** `/facturacion` → Subir factura, notebook
-- **Qué ve una persona:** completa todo y «Confirmar» sigue gris; ningún campo marcado obligatorio; se habilita recién al escribir «Concepto», abajo de todo.
-- **Por qué importa:** cree que la pantalla no anda.
-- **Cómo repetirlo:** Subir factura → PDF → completar todo menos Concepto.
-- **Evidencia:** ![H-046](auditoria-2026-11-25/img/H-046.jpg)
-- **Procesos 26/11:** con Cuenta, Monto y Proveedor completos, «Confirmar» gris; se habilita recién con «Nº de factura» y «Concepto», que no dicen ser obligatorios (captura 085 de Sofía) · proceso P46
-- **Visto:** 25/11 · 26/11 (sigue)
 
 ### H-026 · En Campañas, Analytics y Conexiones el menú no marca dónde estás
 - **Gravedad:** 🟠 Traba · **Quién:** equipo · **Dónde:** `/campaigns`, `/canales`, `/settings`, notebook
@@ -923,14 +986,6 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Cómo repetirlo:** equipo → /facturacion con la base vacía.
 - **Evidencia:** hoja equipo-notebook-claro-2 (Lucía: V6-finanzas-vacio)
 - **Visto:** 25/11 (Lucía) · 25/11 (auditoría)
-
-### H-066 · Las ventanas de Finanzas y Administración dejan una franja blanca arriba
-- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** Subir factura; Editar usuario, notebook
-- **Qué ve una persona:** todo se oscurece menos una franja blanca de 24 px arriba.
-- **Por qué importa:** parece un error de pantalla.
-- **Cómo repetirlo:** /facturacion → Subir factura.
-- **Evidencia:** ![H-046](auditoria-2026-11-25/img/H-046.jpg) (franja arriba)
-- **Visto:** 25/11 · 26/11 (sigue) · 27/11 (sigue en «Editar usuario») · 04/12 (sigue en «Editar usuario») · 18/12 (Sofía: sigue en «Editar usuario» de Administración: franja blanca arriba de todo sobre el fondo oscurecido) ![H-066](recorridos/2026-12-18/H-066.jpg)
 
 ### H-028 · El Dashboard de medios mezcla inglés y textos con errores
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/dashboard`, notebook y celular
