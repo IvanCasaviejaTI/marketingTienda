@@ -1,6 +1,6 @@
-quien=bruno
-vuelta=bcfce2c9
-que=Pedido #46: La prueba de formularios del frontend falla en Windows
-desde=2026-12-23T15:07Z
-latido=2026-12-23T15:07Z
-solto=
+quien=
+vuelta=
+que=
+desde=
+latido=
+solto=bruno 2026-12-23T15:11Z
