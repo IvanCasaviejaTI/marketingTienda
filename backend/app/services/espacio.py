@@ -75,6 +75,10 @@ TABLAS_COMPACTABLES = frozenset({
     "vip_resumen", "vip_cliente_perfil",
     # La etapa 5: lo que se le puede ofrecer a cada cliente (se reescribe con cada corrida que rearma el último mes).
     "vip_cliente_oportunidad",
+    # La etapa 6: lo que cada carga reemplaza entero (sexo y edad; la tienda; las partes de las cargas grandes, de las que
+    # se queda solo la última; lo que tiene ids de cada cálculo).
+    "vip_cliente_persona", "vip_tienda_mes", "vip_carga_partes", "vip_por_cliente", "vip_cliente_documento",
+    "vip_articulo_marca", "vip_cliente_salesforce",
 })
 
 

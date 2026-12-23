@@ -13,6 +13,9 @@
 //
 // Las herramientas (22/12/2026): en el marco común de las ventanas (components/ui/Ventana.tsx: el foco queda adentro,
 // Escape cierra, el foco vuelve al botón y en el celular ocupa la pantalla). Al terminar, «Ver en Acciones».
+//
+// Etapa 6: se reusa para los VIP que hoy no calificarían (el grupo no_calificarian, desde Selección › Hoy). Si ese
+// cálculo no se pudo hacer, el servidor contesta 404 con el «Acá va»: va adentro de la ventana y no se registra nada.
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CheckCircle2, Download, Loader2, TriangleAlert } from "lucide-react";
@@ -50,7 +53,7 @@ export default function RegistrarAccion({ grupo, onCerrar, onRegistrada, onVerAc
   const t = t0 as unknown as Traducir;
   const idioma = i18n.language;
   const [x, setX] = useState({ nombre: "", que: "", canal: "mail" as CanalDeAccion, desde: hoy(), hasta: hoy() });
-  const [previa, setPrevia] = useState<{ pedido: string; datos: PreviaDeAccion | null; error: boolean } | null>(null);
+  const [previa, setPrevia] = useState<{ pedido: string; datos: PreviaDeAccion | null; error: boolean; acaVa?: string | null } | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [hecha, setHecha] = useState<{ id: number; medida: boolean } | null>(null);
@@ -68,7 +71,12 @@ export default function RegistrarAccion({ grupo, onCerrar, onRegistrada, onVerAc
     const conFechas = v ? { desde: x.desde, hasta: x.hasta } : {};
     clientesVipApi.previaAccion({ clave: grupo.clave, mes: grupo.mes, filtro: grupo.filtro, ...conFechas })
       .then(({ data }) => { if (vigente) setPrevia({ pedido, datos: data, error: false }); })
-      .catch(() => { if (vigente) setPrevia({ pedido, datos: null, error: true }); });
+      .catch((e) => {
+        if (!vigente) return;
+        // 404 con el «Acá va» (el grupo no se pudo calcular, como no_calificarian): se dice tal cual y no se registra.
+        const status = (e as { response?: { status?: number } } | null)?.response?.status;
+        setPrevia({ pedido, datos: null, error: true, acaVa: status === 404 ? extractErrorDetail(e, "") || null : null });
+      });
     return () => { vigente = false; };
     // Las fechas entran por la cantidad de meses (va en `pedido`).
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -139,7 +147,7 @@ export default function RegistrarAccion({ grupo, onCerrar, onRegistrada, onVerAc
   ) : (
     <>
       <button type="button" onClick={onCerrar} className={`btn-secondary ${BOTON} flex-1 md:flex-none`}>{t("clientesVip.acciones.cancelar")}</button>
-      <button type="button" onClick={registrar} disabled={!!falta || !!bloqueo || guardando} className={`btn-primary ${BOTON} flex-1 md:flex-none`}>
+      <button type="button" onClick={registrar} disabled={!!falta || !!bloqueo || guardando || !!p?.acaVa} className={`btn-primary ${BOTON} flex-1 md:flex-none`}>
         {guardando && <Loader2 size={14} className="animate-spin" aria-hidden />}
         {t(guardando ? "clientesVip.acciones.registrar.guardando" : "clientesVip.acciones.registrar.guardar")}
       </button>
@@ -167,6 +175,8 @@ export default function RegistrarAccion({ grupo, onCerrar, onRegistrada, onVerAc
             <div className="rounded-xl bg-slate-50 p-3 text-sm dark:bg-slate-800/60">
               {!p ? (
                 <p className={`flex items-center gap-2 text-xs ${NOTA}`}><Loader2 size={13} className="animate-spin" aria-hidden />{t("clientesVip.acciones.registrar.calculando")}</p>
+              ) : p.acaVa ? (
+                <p role="alert" className="text-sm text-slate-700 dark:text-slate-200">{p.acaVa}</p>
               ) : p.error || !p.datos ? (
                 <p className={`text-xs ${NOTA}`}>{t("clientesVip.acciones.registrar.noSePrevia")}</p>
               ) : (

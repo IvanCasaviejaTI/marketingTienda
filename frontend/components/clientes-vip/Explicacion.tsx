@@ -837,7 +837,7 @@ function DejadasYDescubiertas({ inf }: { inf: Explicacion }) {
     <Tarjeta className="lg:col-span-2" titulo="Categorías que dejaron y que descubrieron"
              sub="Según el detalle de compras de cada cliente (los mismos clientes), con cuántos son de cada tipo y de cada estado. Los grupos «Dejaron…» de arriba son según Valentina: pueden no coincidir."
              pie={<>
-               <p><AcaVaEnLinea />sexo y edad de quienes dejaron o descubrieron: falta el sexo y la fecha de nacimiento de cada cliente; los sube Fidelidad (tarjeta #14 de la pizarra).</p>
+               <p><AcaVaEnLinea />sexo y edad de quienes dejaron o descubrieron: falta el sexo y la fecha de nacimiento de cada cliente; los sube Fidelidad con «Sexo y edad» (en Cargar archivo).</p>
                <p>La lista para Salesforce de los que dejaron una categoría (según Valentina) se baja en «Grupos para accionar»; la de un grupo del filtro de arriba, en sus predicciones.</p>
              </>}>
       <div className="mb-3"><Rotulos textos={["Mismos clientes"]} /></div>

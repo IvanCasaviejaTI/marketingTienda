@@ -75,10 +75,16 @@ def test_los_parametros_van_con_listas_cerradas():
     cero = fv.leer_filtro({"quintil": "0"})
     assert cero.quintil == 0 and not cero.vacio() and cero.clave() == "quintil=0"
     assert fv.texto(cero) == "Sin compras en 12 meses" and fv.leer_filtro(cero.parametros()) == cero
-    # Sexo y edad no están en el archivo: «Acá va», con quién los pasa.
-    for nombre in ("sexo", "edad"):
+    # Sexo y edad (etapa 6): listas cerradas; el sexo, también como viene en el archivo (F, Mujer).
+    assert fv.leer_filtro({"sexo": "F"}).sexo == fv.leer_filtro({"sexo": "Mujer"}).sexo == "femenino"
+    assert fv.leer_filtro({"edad": "35_44", "sexo": "masculino"}).clave() == "edad=35_44;sexo=masculino"
+    for malo in ({"sexo": "Z"}, {"edad": "F"}, {"edad": "30_40"}, {"sexo": "x" * 200}):
+        with pytest.raises(fv.FiltroInvalido):
+            fv.leer_filtro(malo)
+    # Sin el dato cargado, el «Acá va» con quién lo pasa (al elegir, con el perfil del mes).
+    for nombre, valor in (("sexo", "F"), ("edad", "45_54")):
         with pytest.raises(fv.FiltroInvalido, match="Acá va: falta el sexo y la fecha de nacimiento.*Fidelidad"):
-            fv.leer_filtro({nombre: "F"})
+            fv.elegir(_perfil_chico(), fv.leer_filtro({nombre: valor}))
     # El grupo B de «Comparar» va con vs_ adelante.
     b = fv.leer_filtro({"canal": "ecommerce", "vs_canal": "salon"}, "vs_")
     assert b.canal == "salon" and b.clave() == "canal=salon"
@@ -134,7 +140,8 @@ def test_el_blob_va_y_vuelve():
     p = _perfil_chico()
     assert len(p) == 5 and p.mes == "2026-11" and p.posicion(13) == 2 and p.posicion(99) is None
     assert p.de(11) == {"mes": "2026-11", "hay_canal": True, "sucursal": "Atlántico", "canal": "Ecommerce",
-                        "online_pct": 80, "estado": "En riesgo", "quintil": 5, "tipo": "Frescos", "venta_12m": 900}
+                        "online_pct": 80, "estado": "En riesgo", "quintil": 5, "tipo": "Frescos", "venta_12m": 900,
+                        "sexo": None, "edad": None}       # sin sexo ni edad cargados (etapa 6)
     assert p.de(14)["canal"] is None and p.de(14)["quintil"] is None and p.de(14)["online_pct"] is None
     # Si el archivo no trae el canal, nadie tiene canal (no «todos de Salón»).
     assert _perfil_chico(hay_canal=False).de(12)["canal"] is None
@@ -169,7 +176,8 @@ def test_el_perfil_del_grupo_dice_sobre_cuantos_hay_dato():
     assert r["canal"]["con_dato"] == 4 and {x["valor"] for x in r["canal"]["valores"]} == {"Salón", "Ecommerce"}
     assert r["estado"]["sin_dato"]["clientes"] == 1                 # «Sin datos» va aparte
     assert sum(x["pct"] for x in r["tipo"]["valores"]) == pytest.approx(100, abs=0.2)
-    assert "Acá va" in r["sexo"]["aca_va"] and "#14" in r["edad"]["aca_va"]
+    assert "Acá va" in r["sexo"]["aca_va"] and "Fidelidad" in r["edad"]["aca_va"]   # el perfil no trae sexo ni edad
+    assert "#14" not in r["edad"]["aca_va"]                       # sin números de tarjeta: quien mira no los conoce
     assert "aca_va" in fv.perfil_del_grupo(_perfil_chico(False), [0, 1])["canal"]
     # Nunca un id en el perfil de un grupo.
     assert "11" not in json.dumps(fv.perfil_del_grupo(p, [0])).replace("2026-11", "")

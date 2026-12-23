@@ -17,6 +17,12 @@ mes. Llega un mes nuevo: cambia solo la suya. Se vuelve a cargar el mes m: cambi
 cambian todas. Desde la etapa 5, también la carga de costos por artículo que manda en cada mes (vip_costo_mes, la
 «lista» más nueva): subir o anular el costo del mes m cambia m a m+23, como recargar el mes. Sin costos, la huella es la
 de antes.
+
+Etapa 6 (22/12/2026): la base de la huella suma la de los datos de persona (el sexo y el año de cada cliente,
+`SQL_HUELLA_PERSONA`): si Fidelidad sube el archivo o Salesforce completa un año, se rearman los meses solos. Es un md5
+de los valores, así que solo cambia si cambia un dato. También la del catálogo de marca propia (`SQL_HUELLA_MARCA`).
+El SQL lo comparten la API (servicio.leer_plan) y el trabajo. No entra en la huella propia de las oportunidades de la
+etapa 5 (`huella_propia`): como una carga de costos, rearma los meses pero no borra las de los 2 meses anteriores.
 """
 from __future__ import annotations
 
@@ -28,6 +34,13 @@ from app.services.vip_resumenes import reglas
 
 CMC, CS, PM, PRODUCTOS = "cliente_mes_categoria", "cliente_subcategoria", "producto_mes", "productos"
 TABLAS = (CMC, CS, PM)
+
+# La huella de los datos de persona (etapa 6): un md5 de (id, sexo, año) ordenados. Unas 10.000 filas: milisegundos.
+SQL_HUELLA_PERSONA = ("SELECT count(*), md5(coalesce(string_agg(concat_ws(':', id_cliente, coalesce(sexo, 0), "
+                      "coalesce(anio_nacimiento, 0)), ',' ORDER BY id_cliente), '')) FROM vip_cliente_persona")
+# La del catálogo de marca propia (etapa 6, #16): hasta unos 50.000 artículos, unas decenas de milisegundos.
+SQL_HUELLA_MARCA = ("SELECT count(*), md5(coalesce(string_agg(concat_ws(':', sku, marca_propia), ',' ORDER BY sku), "
+                    "'')) FROM vip_articulo_marca")
 
 
 def mes_abs(t: str) -> int:
@@ -115,7 +128,7 @@ def huella_propia(T: int, dn: dict[str, dict[int, int]], indice: dict, por_mes: 
 
 def armar_plan(cargas: list[Carga], indice: dict[tuple[int, str], tuple[int, int]], guardadas: dict[int, str],
                excluidos=(), forzar: bool = False, huella_reglas: str | None = None,
-               costos: dict[int, int] | None = None) -> dict:
+               costos: dict[int, int] | None = None, extra: list | None = None) -> dict:
     """Qué hay que rearmar y qué hay que leer para eso.
 
     `guardadas`: mes → huella del informe guardado. Devuelve un dict con:
@@ -136,12 +149,19 @@ def armar_plan(cargas: list[Carga], indice: dict[tuple[int, str], tuple[int, int
     ultimo = con_detalle[-1]
     primero = min(cargados) if cargados else con_detalle[0]
     base_huella = [huella_reglas or reglas.huella_de_reglas(), sorted(int(x) for x in excluidos), primero]
+    # La huella propia de las oportunidades (etapa 5) no lleva lo de la etapa 6: subir sexo y edad o el catálogo de
+    # marca propia rearma los meses, pero no borra las oportunidades de los 2 meses anteriores al último.
+    base_propia = list(base_huella)
+    # Etapa 6: la huella de los datos de persona (y, desde la parte 3, la del catálogo de marca propia). Sin datos,
+    # no suma nada: la huella de cada mes queda como antes.
+    if extra:
+        base_huella.append(list(extra))
     por_mes = cargas_por_mes(cargas)
     desde_informes = ultimo - reglas.MESES_CON_INFORME + 1
     meses = [m for m in con_detalle if m >= desde_informes]
     costos = {int(m): int(c) for m, c in (costos or {}).items()}
     huellas = {T: huella_del_mes(T, dn, indice, por_mes, base_huella, costos) for T in meses}
-    propias = {T: huella_propia(T, dn, indice, por_mes, base_huella) for T in meses}
+    propias = {T: huella_propia(T, dn, indice, por_mes, base_propia) for T in meses}
     objetivo = [T for T in meses if forzar or guardadas.get(T) != huellas[T]]
     borrar = sorted(m for m in guardadas if m not in huellas)
     sin_detalle = [m for m in cargados if m not in dn[CMC] and m >= desde_informes]

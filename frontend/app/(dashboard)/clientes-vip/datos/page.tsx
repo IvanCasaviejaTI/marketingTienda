@@ -5,12 +5,15 @@
 // acá. Los títulos y las frases nuevas, en es, en y pt.
 // Etapa 5 (23/12/2026): después de «Cargas», «Costos y gasto total» (CargasExternas: un pedido al abrir Datos, /externos,
 // solo para quien carga) y, en Definiciones, las de la etapa 5.
+// Etapa 6: «Otros datos», entre las cargas y las definiciones: una fila por pieza de las tarjetas #14, #15 y #16 (qué
+// está, qué falta y quién lo pasa), con «Cargar» (abre la ventana ya en ese tipo) y el historial de otras cargas.
 import { FileUp } from "lucide-react";
 import { useVip, useAncla } from "@/components/clientes-vip/ProveedorVip";
 import { CAJA, Cargas } from "@/components/clientes-vip/Piezas";
 import { Glosario, PanelDeCalidad, Seccion } from "@/components/clientes-vip/Gestion";
 import { CalidadEtapa2, DefinicionesEtapa2 } from "@/components/clientes-vip/Explicacion";
 import SinInforme from "@/components/clientes-vip/SinInforme";
+import OtrosDatos from "@/components/clientes-vip/OtrosDatos";
 import CargasExternas, { DefinicionesEtapa5 } from "@/components/clientes-vip/CargasExternas";
 
 export default function DatosVip() {
@@ -44,6 +47,10 @@ export default function DatosVip() {
           <CargasExternas />
         </Seccion>
       )}
+
+      <Seccion id="otros-datos" titulo={t("clientesVip.herramientas.datos.otrosDatos")} frase={t("clientesVip.herramientas.datos.otrosDatosFrase")}>
+        <OtrosDatos />
+      </Seccion>
 
       <Seccion id="definiciones" titulo={t("clientesVip.herramientas.datos.definiciones")} frase={t("clientesVip.herramientas.datos.definicionesFrase")}>
         <div className={`${CAJA} p-5`}>{g ? <Glosario g={g} /> : <SinInforme />}</div>

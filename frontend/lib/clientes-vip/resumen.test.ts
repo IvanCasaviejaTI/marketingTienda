@@ -1,7 +1,7 @@
 // Pruebas del resumen de Clientes VIP: npm run test:clientes-vip
 import assert from 'node:assert/strict'
 import {
-  ArchivoInvalido, diasDelMes, FILAS_PARA_BUSCAR_CABECERA, HayQueElegirColumnas, HayQueReleer, mesDe, numero, problemaDelMes, Resumidor,
+  ArchivoInvalido, diasDelMes, filasConCedula, FILAS_PARA_BUSCAR_CABECERA, HayQueElegirColumnas, HayQueReleer, mesDe, numero, problemaDelMes, Resumidor,
   type OpcionesDeLectura, type ParteLeida, type Resumen,
 } from './resumen'
 
@@ -189,6 +189,19 @@ prueba('arma el detalle para Valentina: categoría por mes, subcategoría con su
   const catalogo = [...r.lineasDeDetalle('productos')]
   assert.equal(catalogo[1], '123;Algo;Almacén;Sub;MARCA;Marca propia')
   assert.equal(r.tieneDetalle('productos'), true)
+})
+
+prueba('la cédula (etapa 6): opcional, una por cliente, y va solo en la primera fila de cada cliente', () => {
+  const r = new Resumidor()
+  r.agregarTexto('id_cliente;id_ticket;fecha;sucursal;canal;categoria;unidades;venta_neta_sin_IVA;margen_neto_sin_IVA;Cédula\n' +
+                 '1;1;2026-01-01;A;Tienda Inglesa;X;1;10;1;1.234.567-2\n1;2;2026-02-01;A;Tienda Inglesa;X;1;10;1;\n' +
+                 '2;3;2026-01-05;A;Tienda Inglesa;X;1;5;1;\n')
+  const res = r.terminar()
+  assert.deepEqual(res.cedulas, [[1, '1.234.567-2']])
+  const tandas = filasConCedula(res.filas, res.cedulas)
+  assert.equal(tandas.filter(f => f.length === 13).length, 1)
+  assert.equal(tandas.find(f => f[0] === 1 && f.length === 13)?.[12], '1.234.567-2')
+  assert.ok(tandas.every(f => f.length === 12 || f[0] === 1))
 })
 
 prueba('sin las columnas opcionales, no hay detalle de subcategoría ni de productos (y no se rompe)', () => {

@@ -43,7 +43,7 @@ const leer = (a: string) => readFileSync(join(process.cwd(), a), 'utf8')
 const numero = (n: number) => String(Math.round(n))
 
 prueba('las dos herramientas nuevas tienen su ruta, su lugar en el menú (en el orden de la pregunta) y sus partes', () => {
-  assert.deepEqual([...HERRAMIENTAS], ['resumen', 'analisis', 'dias', 'que-hacer', 'oportunidades', 'acciones', 'perfil', 'clientes', 'datos'])
+  assert.deepEqual([...HERRAMIENTAS], ['resumen', 'analisis', 'dias', 'que-hacer', 'oportunidades', 'acciones', 'perfil', 'clientes', 'seleccion', 'loyalty', 'datos'])
   assert.equal(rutaDe('dias'), '/clientes-vip/dias')
   assert.equal(herramientaDeLaRuta('/clientes-vip/oportunidades?quintil=5#donde-crecer'), 'oportunidades')
   assert.deepEqual(PARTES.dias, ['dia-de-la-semana', 'dia-del-mes', 'canal', 'cada-dia'])
@@ -311,12 +311,17 @@ prueba('el «Acá va» del margen abre la carga que corresponde y el selector se
   assert.ok(aca > 0 && m.indexOf('<SelectorContra', aca) < m.indexOf('<AcaVaE5', aca))
   // De dónde sale el margen, a la vista en la tarjeta (no solo en la ventana).
   assert.ok(m.includes('<FuenteDelMargen c={d.comparacion} />'))
-  // En Datos los dos «Cargar archivo» preguntan qué se va a cargar; con Clientes VIP vacío, directo al del mes.
+  // En Datos los dos «Cargar archivo» abren la ventana con «¿Qué vas a cargar?» arriba (la del mes marcada); con
+  // Clientes VIP vacío, directo al del mes.
   assert.ok(leer('app/(dashboard)/clientes-vip/datos/page.tsx').includes('onClick={() => abrirCarga()}'))
   assert.ok(leer('components/clientes-vip/MarcoVip.tsx').includes('onClick={() => v.abrirCarga("mes")}'))
-  // Mientras sube el costo o el gasto total, «Cambiar qué cargar» no está.
+  // Una sola pregunta para las cargas de las dos etapas (el costo y el gasto total, con los de la etapa 6), y solo
+  // mientras se elige el archivo: mientras sube el costo o el gasto total no se puede cambiar de carga.
   const c = leer('components/clientes-vip/CargarArchivo.tsx')
-  assert.ok(c.includes('{!subiendo && (') && c.indexOf('{!subiendo && (') < c.indexOf('clientesVip.carga.que.cambiar'))
+  assert.ok(c.includes('{enElegir && <div className="mb-5"><QueArchivoEs') && c.includes('"costos", "billetera", ...TIPOS_DE_ARCHIVO'))
+  assert.ok(c.includes('<CargarExterno key={opcionDe(tipo)} modo={tipo} onOcupado={alOtraOcupada} onEnElegir={alOtraEnElegir}'))
+  assert.ok(leer('components/clientes-vip/CargarExterno.tsx').includes('onEnElegir?.(paso.tipo === "elegir")'))
+  assert.equal((c.match(/carga\.que\.titulo/g) ?? []).length, 2)    // el desplegable del celular y la de la notebook
 })
 
 prueba('los textos con número van con plural y las contracciones salen bien', () => {

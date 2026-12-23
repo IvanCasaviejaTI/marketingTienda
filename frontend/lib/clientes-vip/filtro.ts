@@ -2,9 +2,10 @@
 // Clientes VIP, etapa 3: el filtro general (Carolina y Emilia, Fidelidad, 21/12/2026).
 //
 // Un filtro que aplica a todo el tablero a la vez: sucursal principal, canal principal (Salón o Ecommerce),
-// estado, quintil de gasto (Q5: el 20% que más gasta) y tipo de cliente (el de la etapa 2). Sexo y edad van con
-// «Acá va»: los sube Fidelidad (tarjeta #14). Queda en la URL para compartir el link
-// (?mes=2026-11&canal=ecommerce&quintil=5, y vs_canal=salon para «Comparar»).
+// estado, quintil de gasto (Q5: el 20% que más gasta) y tipo de cliente (el de la etapa 2). Desde la etapa 6 (#14),
+// también sexo (femenino, masculino, otro) y tramo de edad (18_24 … 75_o_mas): los sube Fidelidad y, mientras no están,
+// el perfil dice «Acá va» y los dos cortes quedan apagados. Queda en la URL para compartir el link
+// (?mes=2026-11&canal=ecommerce&quintil=5&sexo=femenino, y vs_canal=salon para «Comparar»).
 //
 // Las listas cerradas y los textos son los mismos del servidor (backend/app/services/clientes_vip_filtro.py): la
 // pantalla manda los valores cortos (ecommerce, en_riesgo, almacen_y_limpieza) y la sucursal por su nombre. Lo que
@@ -13,7 +14,7 @@
 // ---------------------------------------------------------------------------
 import { mesLargo, numero, type PerfilDelCliente } from './tipos'
 
-export const DIMENSIONES = ['sucursal', 'canal', 'estado', 'quintil', 'tipo'] as const
+export const DIMENSIONES = ['sucursal', 'canal', 'estado', 'quintil', 'tipo', 'sexo', 'edad'] as const
 export type Dimension = (typeof DIMENSIONES)[number]
 
 export const CANALES = { salon: 'Salón', ecommerce: 'Ecommerce' } as const
@@ -30,6 +31,15 @@ export const TIPOS: Record<string, string> = {
   electro_y_no_alimentos: 'Electro y no alimentos', mixto: 'Mixto', sin_compras: 'Sin compras',
 }
 
+/** El sexo (etapa 6, #14), con su valor corto: el mismo de clientes_vip_persona.SEXO_SLUG. */
+export const SEXOS: Record<string, string> = { femenino: 'Femenino', masculino: 'Masculino', otro: 'Otro' }
+
+/** Los tramos de edad (etapa 6, #14), de menor a mayor: los mismos de clientes_vip_persona.TRAMOS. */
+export const EDADES: Record<string, string> = {
+  '18_24': '18 a 24', '25_34': '25 a 34', '35_44': '35 a 44', '45_54': '45 a 54', '55_64': '55 a 64', '65_74': '65 a 74',
+  '75_o_mas': '75 o más',
+}
+
 /** Del más alto al más bajo: Q5 es el 20% que más gasta. El 0: los que no compraron en 12 meses («Sin compras en 12
  *  meses»), que también se elige (si no, quedaban fuera de todo grupo de quintil y los quintiles no sumaban el total). */
 export const QUINTILES = [5, 4, 3, 2, 1, 0] as const
@@ -39,9 +49,11 @@ export const MAX_SUCURSAL = 80
 
 export type Filtro = {
   sucursal: string | null; canal: Canal | null; estado: string | null; quintil: number | null; tipo: string | null
+  /** Etapa 6 (#14): femenino | masculino | otro, y el tramo de edad (18_24 … 75_o_mas). */
+  sexo: string | null; edad: string | null
 }
 
-export const SIN_FILTRO: Filtro = { sucursal: null, canal: null, estado: null, quintil: null, tipo: null }
+export const SIN_FILTRO: Filtro = { sucursal: null, canal: null, estado: null, quintil: null, tipo: null, sexo: null, edad: null }
 
 /** Lo que el servidor dice del filtro en cada respuesta: el texto y sobre cuántos clientes se calcula. */
 export type InfoDelFiltro = {
@@ -85,6 +97,8 @@ export function leerFiltro(params: Parametros, prefijo = ''): Filtro {
   const estado = valor('estado')
   const quintil = valor('quintil')
   const tipo = valor('tipo')
+  const sexo = valor('sexo')
+  const edad = valor('edad')
   const q = quintil ? Number(quintil.toUpperCase().replace(/^Q/, '')) : NaN
   const c = canal ? corto(canal) : null
   const e = estado ? corto(estado) : null
@@ -95,6 +109,8 @@ export function leerFiltro(params: Parametros, prefijo = ''): Filtro {
     estado: e && e in ESTADOS ? e : null,
     quintil: Number.isInteger(q) && (QUINTILES as readonly number[]).includes(q) ? q : null,
     tipo: t && t in TIPOS ? t : null,
+    sexo: sexo && corto(sexo) in SEXOS ? corto(sexo) : null,
+    edad: edad && corto(edad) in EDADES ? corto(edad) : null,
   }
 }
 
@@ -191,6 +207,8 @@ export function textoDelFiltro(f: Filtro, sucursales: string[] = []): string {
     partes.push(sucursales.find((s) => claveDeSucursal(s) === k) ?? f.sucursal)
   }
   if (f.tipo) partes.push(TIPOS[f.tipo] ?? f.tipo)
+  if (f.sexo) partes.push(SEXOS[f.sexo] ?? f.sexo)
+  if (f.edad) partes.push(`${EDADES[f.edad] ?? f.edad} años`)
   return partes.join(' · ') || 'Todos los clientes VIP'
 }
 
@@ -266,7 +284,7 @@ export function estadoDelError(e: unknown): number | null {
 export type Traducir = (clave: string, valores?: Record<string, unknown>) => string
 
 /** «Salón», «En riesgo», «Almacén y limpieza»… en el idioma de la pantalla. Pura. */
-export function nombreDelValor(t: Traducir, dim: 'canal' | 'estado' | 'tipo', valor: string): string {
+export function nombreDelValor(t: Traducir, dim: 'canal' | 'estado' | 'tipo' | 'sexo' | 'edad', valor: string): string {
   return t(`clientesVip.filtro.valor.${dim}.${valor}`)
 }
 
@@ -286,6 +304,8 @@ export function textoDelFiltroEn(t: Traducir, f: Filtro, sucursales: string[] = 
     partes.push(sucursales.find((s) => claveDeSucursal(s) === k) ?? f.sucursal)
   }
   if (f.tipo) partes.push(nombreDelValor(t, 'tipo', f.tipo))
+  if (f.sexo) partes.push(nombreDelValor(t, 'sexo', f.sexo))
+  if (f.edad) partes.push(t('clientesVip.filtro.valor.edadAnios', { tramo: nombreDelValor(t, 'edad', f.edad) }))
   return partes.join(' · ') || t('clientesVip.filtro.valor.todos')
 }
 
@@ -336,6 +356,10 @@ const DEL_SERVIDOR: Record<string, string> = {
   ...Object.fromEntries(Object.entries(TIPOS).map(([k, n]) => [n, `tipo.${k}`])),
   'Sin compras en 12 meses': 'quintil.0', 'Sin compras en 15 meses': 'sinDato.sinCompras15',
   'Sin sucursal': 'sinDato.sinSucursal', 'Sin datos en los últimos 15 meses': 'sinDato.sinDatos15',
+  // Etapa 6 (#14): el sexo, los tramos de edad y el «Sin dato» de los dos.
+  ...Object.fromEntries(Object.entries(SEXOS).map(([k, n]) => [n, `sexo.${k}`])),
+  ...Object.fromEntries(Object.entries(EDADES).map(([k, n]) => [n, `edad.${k}`])),
+  'Sin dato': 'sinDato.sinDato',
 }
 
 /** Una etiqueta del Perfil que manda el servidor («Salón», «En riesgo», «Sin compras en 12 meses»…) en el idioma de la
@@ -351,6 +375,7 @@ export function filtroDeValentina(v: {
   segmento?: string | null; sucursal?: string | null; canal?: string | null; estado?: string | null
   quintil?: number | string | null; tipo?: string | null
 }): Filtro {
+  // Valentina no recibe el sexo ni la edad de ningún cliente (etapa 6): su filtro nunca los trae.
   const texto = (x: unknown) => (x === null || x === undefined ? null : String(x))
   return leerFiltro({
     get: (k: string) => {
@@ -367,10 +392,12 @@ export function filtroDeValentina(v: {
 
 export type ValorDelReparto = { valor: string; clientes: number; pct: number | null; venta_12m: number }
 
-/** Cómo se reparte el grupo en una dimensión: sobre cuántos hay dato y cada valor. O el «Acá va» si falta. */
+/** Cómo se reparte el grupo en una dimensión: sobre cuántos hay dato y cada valor (la edad, con su regla). O el «Acá
+ *  va» si falta. */
 export type Reparto =
-  | { con_dato: number; de: number; sin_dato: { etiqueta: string; clientes: number }; valores: ValorDelReparto[] }
-  | { aca_va: string }
+  | { con_dato: number; de: number; sin_dato: { etiqueta: string; clientes: number }; valores: ValorDelReparto[]; regla?: string }
+  /** `rearmando`: Fidelidad ya los cargó y el mes se está rearmando (la pantalla vuelve a mirar sola). */
+  | { aca_va: string; rearmando?: boolean }
 
 export function esAcaVa(r: Reparto | null | undefined): r is { aca_va: string } {
   return !!r && (r as { aca_va?: string }).aca_va !== undefined

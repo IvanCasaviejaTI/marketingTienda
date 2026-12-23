@@ -6,6 +6,9 @@
 // se comparte (el filtro, el mes, lo que se pidió, las ventanas) está en el layout: ver
 // components/clientes-vip/ProveedorVip.tsx y MarcoVip.tsx.
 //
+// Etapa 6: el cuarto indicador es el peso de los VIP en la tienda (el mismo pedido que Análisis) y la grilla suma
+// Selección y Loyalty; su línea de estado sale solo si lo de esa herramienta ya llegó (la entrada no lo pide).
+//
 // Los links de antes con ancla (#acciones, #perfil, #comparar, #detalle-clientes…) siguen andando: llevan a la
 // herramienta que corresponde, con su mes y su filtro (lib/clientes-vip/herramientas.ts, deAnclaVieja).
 import { useEffect } from "react";
@@ -14,6 +17,7 @@ import { Loader2 } from "lucide-react";
 import { deAnclaVieja } from "@/lib/clientes-vip/herramientas";
 import GrillaDeHerramientas from "@/components/clientes-vip/GrillaDeHerramientas";
 import { Resumen } from "@/components/clientes-vip/Gestion";
+import { IndicadorDelPeso } from "@/components/clientes-vip/PesoEnLaTienda";
 import { useVip } from "@/components/clientes-vip/ProveedorVip";
 
 export default function ResumenVip() {
@@ -31,7 +35,7 @@ export default function ResumenVip() {
       {!g && !v.errorGestion && <div className="py-16 flex justify-center"><Loader2 className="animate-spin text-slate-400" size={22} /></div>}
       {g && (
         <div className={`transition-opacity ${viendo ? "" : "opacity-60"}`} aria-busy={!viendo}>
-          <Resumen g={g} />
+          <Resumen g={g} peso={<IndicadorDelPeso g={g} />} />
         </div>
       )}
 

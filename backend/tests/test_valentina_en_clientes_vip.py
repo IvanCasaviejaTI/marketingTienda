@@ -36,7 +36,8 @@ def test_es_valentina_con_su_informe_y_su_memoria():
     assert "MESES CARGADOS: de 2025-12 a 2026-11" in s
 
 
-SIN_GENERAL = {"sucursal": None, "canal": None, "estado": None, "quintil": None, "tipo": None}
+# Etapa 6: también sexo y edad.
+SIN_GENERAL = {"sucursal": None, "canal": None, "estado": None, "quintil": None, "tipo": None, "sexo": None, "edad": None}
 
 
 def test_el_filtro_que_pone_en_la_lista_es_valido():
@@ -478,3 +479,17 @@ def test_tiene_tope_por_dia(cliente):
     estado["usados"] = 80
     r = c.post("/clientes-vip/valentina/hablar", json={"mensaje": "hola"})
     assert r.status_code == 429 and "Mañana seguimos" in r.json()["detail"]
+
+
+def test_valentina_filtra_por_sexo_y_edad_y_la_ficha_no_suma_nada_de_la_etapa_6():
+    """Etapa 6 (#14): sexo y tramo de edad son dimensiones más (listas cerradas); la ficha del chat no cambia."""
+    f = vv.filtro_valido({"sexo": "Femenino", "edad": "35_44"})
+    assert (f["sexo"], f["edad"]) == ("femenino", "35_44")
+    assert vv.filtro_general(f).clave() == "edad=35_44;sexo=femenino"
+    malo = vv.filtro_valido({"sexo": "nadie", "edad": "30_40"})
+    assert malo["sexo"] is None and malo["edad"] is None
+    for h in vv.HERRAMIENTAS:
+        if h["name"] in ("buscar_clientes", "mostrar_en_la_lista", "como_viene_un_grupo"):
+            assert {"sexo", "edad"} <= set(h["input_schema"]["properties"]), h["name"]
+        if h["name"] == "ficha_cliente":
+            assert set(h["input_schema"]["properties"]) == {"id_cliente"}

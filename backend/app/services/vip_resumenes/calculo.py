@@ -25,6 +25,12 @@ Va en fases que sueltan su memoria antes de la siguiente, con tipos chicos y de 
 Las reglas comunes (qué carga manda, «mismos clientes», venta por día, redondeo y cierre) están en el diseño
 y, resumidas, en el docstring de app/services/vip_resumenes/__init__.py. Todo es agregado: no sale ningún id
 de cliente, salvo en el perfil de cada mes de la etapa 3, que va en su propia tabla (vip_cliente_perfil).
+
+Etapa 6 (22/12/2026, tarjeta #14): el perfil de cada mes suma el sexo y el tramo de edad de cada cliente (el tramo,
+con la edad que cumple en el año de ese mes) y el cubo una tajada por persona (sexo × tramo), con los datos de
+vip_cliente_persona (`fuente.personas()`). Y (tarjeta #16) la marca propia que una carga trae «Sin dato» se completa
+con el catálogo de marca propia (vip_articulo_marca, `fuente.marca_propia()`); la calidad dice qué parte de la venta VIP
+por artículo tiene el dato, antes y después del catálogo.
 """
 from __future__ import annotations
 
@@ -41,6 +47,7 @@ from datetime import date
 
 import numpy as np
 
+from app.services import clientes_vip_persona as persona_vip
 from app.services.clientes_vip_reglas import MESES_ES, clave, clave_de_nombre, lmdi, perfil
 from app.services.vip_resumenes import dias as dias_
 from app.services.vip_resumenes import etapa5 as e5
@@ -478,23 +485,61 @@ def perfil_del_mes(cm: dict, T: int, B0: int, panel: np.ndarray) -> dict:
             "sucursales": nombres, "hay_canal": hay_canal}
 
 
+def alinear_personas(ids: np.ndarray, personas) -> dict:
+    """El sexo y el año de nacimiento de cada cliente de `ids` (en su orden; 0 sin dato), de lo que devuelve
+    `fuente.personas()`: (ids, sexo, año). `hay`: si hay algún dato cargado."""
+    NC = len(ids)
+    sexo = np.zeros(NC, np.uint8)
+    anio = np.zeros(NC, np.int16)
+    p_ids, p_sexo, p_anio = (personas or ([], [], []))[:3]
+    if len(p_ids) and NC:
+        p_ids = np.asarray(p_ids, np.int64)
+        orden = np.argsort(ids, kind="stable")
+        pos = np.searchsorted(ids[orden], p_ids)
+        ok = pos < NC
+        ok[ok] = ids[orden[pos[ok]]] == p_ids[ok]
+        donde = orden[pos[ok]]
+        sexo[donde] = np.clip(np.asarray(p_sexo, np.int64)[ok], 0, pf_.N_SEXOS - 1)
+        anio[donde] = np.asarray(p_anio, np.int64)[ok]
+    return {"sexo": sexo, "anio": anio, "hay": bool(len(p_ids))}
+
+
+# Desde qué edad empieza cada tramo después del primero (25, 35, ... 75).
+_CORTES_TRAMO = np.asarray([t[2] for t in persona_vip.TRAMOS[1:]], np.int64)
+
+
+def tramo_del_mes(anio_nac: np.ndarray, a: int) -> np.ndarray:
+    """El código del tramo de edad de cada cliente en el mes `a` (clientes_vip_persona.tramo, con numpy): la edad
+    que cumple en el año de ese mes; 0 sin año o con una edad de menos de 16 o de más de 105."""
+    edad = (a // 12) - anio_nac.astype(np.int64)
+    cod = 1 + np.searchsorted(_CORTES_TRAMO, edad, side="right")
+    ok = (anio_nac > 0) & (edad >= persona_vip.EDAD_MINIMA) & (edad <= persona_vip.EDAD_MAXIMA)
+    return np.where(ok, cod, 0).astype(np.uint8)
+
+
 def blob_del_perfil(cm: dict, a: int, panel: np.ndarray, pf: dict, estado: np.ndarray, tipo: np.ndarray,
-                    huella: str) -> tuple[bytes, int]:
-    """El perfil del mes en el formato de perfil.py: los clientes del panel, ordenados por número."""
+                    huella: str, persona: dict | None = None) -> tuple[bytes, int]:
+    """El perfil del mes en el formato de perfil.py: los clientes del panel, ordenados por número. Con `persona`
+    (etapa 6): el sexo y el tramo de edad de ese mes."""
     sel = np.flatnonzero(panel)
     o = sel[np.argsort(cm["ids"][sel], kind="stable")]
     cols = {"ids": cm["ids"][o].astype("<i8").tobytes(), "sucursal": pf["sucursal"][o].astype("<i2").tobytes(),
             "canal": pf["canal"][o].tobytes(), "estado": estado[o].astype(np.uint8).tobytes(),
             "quintil": pf["quintil"][o].tobytes(), "tipo": tipo[o].astype(np.uint8).tobytes(),
             "online": pf["online"][o].tobytes(), "venta_12m": pf["v12"][o].astype("<i8").tobytes()}
-    return pf_.armar_perfil(mes_txt(a), pf["sucursales"], pf["hay_canal"], cols, huella), len(o)
+    hay_persona = bool(persona and persona["hay"])
+    if persona is not None:
+        cols["sexo"] = persona["sexo"][o].astype(np.uint8).tobytes()
+        cols["edad"] = persona["edad"][o].astype(np.uint8).tobytes()
+    return pf_.armar_perfil(mes_txt(a), pf["sucursales"], pf["hay_canal"], cols, huella, hay_persona), len(o)
 
 
 class _Cubo:
     """Las cuentas del cubo de un mes, mientras se arman (ver perfil.py). Cada cliente del panel cae en una celda
     (canal × estado × quintil × tipo) y en una sucursal; los que no son del panel, en una de descarte."""
 
-    def __init__(self, K: int, panel: np.ndarray, pf: dict, estado: np.ndarray, tipo: np.ndarray):
+    def __init__(self, K: int, panel: np.ndarray, pf: dict, estado: np.ndarray, tipo: np.ndarray,
+                 persona: np.ndarray | None = None):
         NE, NQ, NT = len(reglas.ESTADOS), reglas.QUINTILES + 1, len(reglas.TIPOS)
         self.NE, self.NQ, self.NT, self.K = NE, NQ, NT, K
         self.G = len(pf_.CANALES) * NE * NQ * NT
@@ -513,11 +558,29 @@ class _Cubo:
         self.sd = {"dt": np.zeros(LS * NT), "de": np.zeros(LS * NE), "et": np.zeros(LS * NT), "ee": np.zeros(LS * NE)}
         self.c: dict = {}
         self.s: dict = {}
+        # Etapa 6: la tajada por persona (sexo × tramo: el código de cada cliente, 0 a 31), igual a la de sucursal.
+        # Sin datos de persona no se arma (el cubo queda como antes y el filtro por sexo o edad dice «Acá va»).
+        self.hay_persona = persona is not None
+        self.GP = pf_.N_PERSONA
+        per = (persona if persona is not None else np.zeros(len(panel))).astype(np.int64)
+        self.gp = np.where(panel, per, self.GP)
+        self.g3p = np.where(panel, (per * NE + estado) * NT + tipo, self.GP * NE * NT)
+        LP = (self.GP + 1) * K if self.hay_persona else 0
+        self.pf = {k: np.zeros(LP) for k in pf_.FILA}
+        self.pd = {"dt": np.zeros(LP * NT), "de": np.zeros(LP * NE), "et": np.zeros(LP * NT), "ee": np.zeros(LP * NE)}
+        self.p: dict = {}
+
+    def _tajadas(self):
+        """Los grupos de cada cliente y dónde se suman: las celdas, las sucursales y (si hay) las personas."""
+        salida = [(self.g, self.f), (self.gs, self.sf)]
+        if self.hay_persona:
+            salida.append((self.gp, self.pf))
+        return salida
 
     def mes(self, j: int, c_: np.ndarray, k_: np.ndarray, vs: np.ndarray, ts: np.ndarray) -> None:
         """Venta, clientes con venta y compras de cada cliente y categoría en el mes j (0: T, 1: T−1, 2: T−12)."""
         positivo = (vs > 0).astype(np.float64)
-        for grupo, dest in ((self.g, self.f), (self.gs, self.sf)):
+        for grupo, dest in self._tajadas():
             llave = grupo[c_] * self.K + k_
             n = len(dest["v0"])
             dest[f"v{j}"] += np.bincount(llave, weights=vs, minlength=n)
@@ -526,25 +589,30 @@ class _Cubo:
 
     def plata(self, que: str, clis: np.ndarray, cats: np.ndarray, pesos: np.ndarray) -> None:
         """La suma de lo que compraron las dejadas («d») o descubiertas («e»), sin la cuenta por trimestre."""
-        for grupo, dest in ((self.g, self.f), (self.gs, self.sf)):
+        for grupo, dest in self._tajadas():
             dest[que + "s"] += np.bincount(grupo[clis] * self.K + cats, weights=pesos, minlength=len(dest["v0"]))
 
     def dejadas_descubiertas(self, que: str, es: np.ndarray) -> None:
         K, NT, NE = self.K, self.NT, self.NE
         nz = np.flatnonzero(es.ravel())
         c_, k_ = nz // K, nz % K
-        for grupo, dest in ((self.g, self.f), (self.gs, self.sf)):
+        for grupo, dest in self._tajadas():
             dest[que + "n"] += np.bincount(grupo[c_] * K + k_, minlength=len(dest["v0"]))
-        llave = self.gs[c_] * K + k_
-        L = len(self.sf["v0"])
-        self.sd[que + "t"] += np.bincount(llave * NT + self.tipo[c_], minlength=L * NT)
-        self.sd[que + "e"] += np.bincount(llave * NE + self.estado[c_], minlength=L * NE)
+        desgloses = [(self.gs, self.sf, self.sd)] + ([(self.gp, self.pf, self.pd)] if self.hay_persona else [])
+        for grupo, filas, dest in desgloses:
+            llave = grupo[c_] * K + k_
+            L = len(filas["v0"])
+            dest[que + "t"] += np.bincount(llave * NT + self.tipo[c_], minlength=L * NT)
+            dest[que + "e"] += np.bincount(llave * NE + self.estado[c_], minlength=L * NE)
 
     def totales(self, vcm: np.ndarray, tipo: np.ndarray, T: int, M: int) -> None:
         """Por celda: clientes, la venta de vip_cliente_mes de T, T−1 y T−12 y la migración de tipo (cuántos
         eran de cada tipo en T−1 y en T−12)."""
         NT = self.NT
-        for grupo, G, dest in ((self.g, self.G, self.c), (self.g3, self.GS * self.NE * NT, self.s)):
+        grupos = [(self.g, self.G, self.c), (self.g3, self.GS * self.NE * NT, self.s)]
+        if self.hay_persona:
+            grupos.append((self.g3p, self.GP * self.NE * NT, self.p))
+        for grupo, G, dest in grupos:
             dest["clientes"] = np.bincount(grupo, minlength=G + 1)[:G]
             for j, m in enumerate((T, T - 1, T - 12)):
                 dest[f"v{j}"] = (np.bincount(grupo, weights=vcm[:, m], minlength=G + 1)[:G] if 0 <= m < M
@@ -570,7 +638,9 @@ class _Cubo:
 
         # Las categorías que usa el cubo, en orden de clave (así el cubo de un mes no depende de la corrida).
         rf, rs = filas(self.f, G), filas(self.sf, GS)
-        usadas = sorted(set((rf % K).tolist()) | set((rs % K).tolist()), key=lambda k: cat_clave[k])
+        rp = filas(self.pf, self.GP) if self.hay_persona else np.zeros(0, np.int64)
+        usadas = sorted(set((rf % K).tolist()) | set((rs % K).tolist()) | set((rp % K).tolist()),
+                        key=lambda k: cat_clave[k])
         nueva = np.full(max(K, 1), -1, np.int64)
         nueva[usadas] = np.arange(len(usadas))
         cols: list[tuple[str, str, object]] = []
@@ -605,10 +675,31 @@ class _Cubo:
         cols += [("sd_suc", "h", sin_sucursal(rd // K)), ("sd_cat", "h", nueva[rd % K].astype("<i2").tobytes())]
         for k, n in (("dt", NT), ("de", NE), ("et", NT), ("ee", NE)):
             cols.append(("sd_" + k, "i", enteros(self.sd[k].reshape(-1, n)[rd].ravel())))
+        # Etapa 6, por persona (sexo × tramo: el código va de 0 a 31): las celdas (persona × estado × tipo), las filas
+        # (persona × categoría) y los desgloses de las dejadas y descubiertas, como por sucursal.
+        if self.hay_persona:
+            GP = self.GP
+            p3 = np.flatnonzero(self.p["clientes"] > 0)
+            cols += [("p_per", "B", (p3 // (NE * NT)).astype(np.uint8).tobytes()),
+                     ("p_estado", "B", ((p3 // NT) % NE).astype(np.uint8).tobytes()),
+                     ("p_tipo", "B", (p3 % NT).astype(np.uint8).tobytes()),
+                     ("p_clientes", "i", enteros(self.p["clientes"][p3]))]
+            cols += [(f"p_v{j}", "q", enteros(self.p[f"v{j}"][p3], "q")) for j in range(3)]
+            cols += [(f"p_mig{j}", "i", enteros(self.p[f"mig{j}"][p3].ravel())) for j in (1, 2)]
+            cols += [("pf_per", "B", (rp // K).astype(np.uint8).tobytes()),
+                     ("pf_cat", "h", nueva[rp % K].astype("<i2").tobytes())]
+            cols += [("pf_" + k, pf_.TIPO_FILA.get(k, "i"), enteros(self.pf[k][rp], pf_.TIPO_FILA.get(k, "i")))
+                     for k in pf_.FILA]
+            rdp = np.flatnonzero((self.pf["dn"][:GP * K] != 0) | (self.pf["en"][:GP * K] != 0))
+            cols += [("pd_per", "B", (rdp // K).astype(np.uint8).tobytes()),
+                     ("pd_cat", "h", nueva[rdp % K].astype("<i2").tobytes())]
+            for k, n in (("dt", NT), ("de", NE), ("et", NT), ("ee", NE)):
+                cols.append(("pd_" + k, "i", enteros(self.pd[k].reshape(-1, n)[rdp].ravel())))
         # `clientes`: los del perfil del mes (el «de M» de «Sobre N de M» en la explicación con filtro).
         meta = {"tipo": "cubo", "v": 1, "mes": mes_txt(a), "huella": huella,
                 "clientes": int(self.c["clientes"].sum()),
                 "categorias": [cat_clave[k] for k in usadas], "sucursales": list(sucursales), "hay_canal": hay_canal,
+                "hay_persona": self.hay_persona, "persona": {"sexos": pf_.N_SEXOS, "tramos": pf_.N_TRAMOS},
                 "comparaciones": {"mes_anterior": mes_txt(a - 1), "anio_anterior": mes_txt(a - 12)}}
         return pf_.empaquetar(meta, cols)
 
@@ -690,6 +781,8 @@ async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor, primer_mes: 
     NC = len(ids)
     K = len(d.nombres.cat_clave)
     panel = ~cm["excl"]
+    # Etapa 6: el sexo y el año de nacimiento de cada cliente (ya con los que se sumaron recién).
+    pers = alinear_personas(ids, cm.pop("personas", None))
     med.fase("1a cliente_mes_categoria leída")
 
     grupos = [reglas.grupo_de(k) for k in d.nombres.cat_clave]
@@ -780,10 +873,20 @@ async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor, primer_mes: 
         panel_p = panel_del_perfil(cm, T, panel_a)
         pf = perfil_del_mes(cm, T, B0, panel_p)
         estado_T = cm["estados"][a]
-        blob, perfiles[a] = blob_del_perfil(cm, a, panel_p, pf, estado_T, tipo[:, T], p["huellas"][a])
+        # Etapa 6: el sexo y el tramo de edad de ese mes (la edad que cumple en el año del mes).
+        persona_T = {"hay": pers["hay"], "sexo": pers["sexo"], "edad": tramo_del_mes(pers["anio"], a)}
+        if a == max(p["objetivo"]):
+            cm["calidad_persona"] = {
+                "hay_persona": pers["hay"], "de": int(panel_p.sum()),
+                "con_sexo": int((panel_p & (pers["sexo"] > 0)).sum()),
+                "con_anio": int((panel_p & (pers["anio"] > 0)).sum()),
+                "con_edad": int((panel_p & (persona_T["edad"] > 0)).sum()),
+                "fechas_raras": int((panel_p & (pers["anio"] > 0) & (persona_T["edad"] == 0)).sum())}
+        blob, perfiles[a] = blob_del_perfil(cm, a, panel_p, pf, estado_T, tipo[:, T], p["huellas"][a], persona_T)
         apartado.poner(("perfil", a), blob)
         del blob
-        cub = _Cubo(K, panel_p, pf, estado_T, tipo[:, T])
+        codigo_persona = (pers["sexo"].astype(np.int64) * pf_.N_TRAMOS + persona_T["edad"]) if pers["hay"] else None
+        cub = _Cubo(K, panel_p, pf, estado_T, tipo[:, T], codigo_persona)
         dd[a] = {"dejadas": None, "descubiertas": None}
         falta_dej = [B0 + m for m in range(T - 11, T + 1) if m < 0 or not hay[m]]
         falta_desc = [B0 + m for m in range(T - 12, T + 1) if m < 0 or not hay[m]]
@@ -1330,12 +1433,14 @@ def _guardar_poco(cache: dict, llave, valor, tope: int = 8) -> None:
         cache.pop(next(iter(cache)))
 
 
-def marca_propia_del_mes(a: int, ar: dict, fte_pm: dict[int, int], cache: dict) -> np.ndarray:
+def marca_propia_del_mes(a: int, ar: dict, fte_pm: dict[int, int], cache: dict, catalogo: bool = True) -> np.ndarray:
     """La marca propia de cada artículo (0 propia, 1 otras, 2 sin dato): la de la carga más nueva, dentro de los
-    24 meses hasta `a`, que no diga «Sin dato» (la carga de noviembre 2026 dice «Sin dato» en todo)."""
+    24 meses hasta `a`, que no diga «Sin dato» (la carga de noviembre 2026 dice «Sin dato» en todo). Etapa 6: lo que
+    sigue sin dato se completa con el catálogo de marca propia (`ar["mp_catalogo"]`), salvo con `catalogo` falso."""
     candidatas = sorted({c for m, c in fte_pm.items() if a - reglas.VENTANA_MESES < m <= a and c in ar["catalogos"]},
                         reverse=True)
-    llave = ("mp", tuple(candidatas))
+    del_catalogo = ar.get("mp_catalogo") if catalogo else None
+    llave = ("mp", tuple(candidatas), del_catalogo is not None)
     if llave not in cache:
         x = np.full(ar["NS"], 2, np.int8)
         listo = np.zeros(ar["NS"], bool)
@@ -1344,8 +1449,30 @@ def marca_propia_del_mes(a: int, ar: dict, fte_pm: dict[int, int], cache: dict) 
             toma = ~listo & (v >= 0) & (v != 2)
             x[toma] = v[toma]
             listo |= toma
+        if del_catalogo is not None:
+            completa = (x == 2) & (del_catalogo >= 0)
+            x[completa] = del_catalogo[completa]
         _guardar_poco(cache, llave, x)
     return cache[llave]
+
+
+def cobertura_marca_propia(cx: "Contexto", a: int, articulos_del_catalogo: int) -> dict | None:
+    """Qué parte de la venta VIP por artículo del mes `a` tiene el dato de marca propia, antes y después del catálogo."""
+    ar, B0 = cx.ar, cx.d.B0
+    T = a - B0
+    if not (0 <= T < ar["venta"].shape[1]) or not ar["hay"][T]:
+        return None
+    fte_pm = cx.d.plan["fuente"][PM]
+    venta = ar["venta"][:, T].astype(np.float64)
+    total = float(venta.sum())
+    if total <= 0:
+        return None
+    antes = marca_propia_del_mes(a, ar, fte_pm, {}, catalogo=False)
+    despues = marca_propia_del_mes(a, ar, fte_pm, {})
+    return {"mes": mes_txt(a), "antes_pct": pct(float(venta[antes != 2].sum()), total),
+            "despues_pct": pct(float(venta[despues != 2].sum()), total),
+            "articulos_del_catalogo": articulos_del_catalogo,
+            "completados": int(((antes == 2) & (despues != 2) & (venta != 0)).sum())}
 
 
 # ---------------------------------------------------------------------------
@@ -2076,6 +2203,8 @@ async def calcular(plan: dict, fuente, *, excluidos=(), corrida: int = 0, calcul
     d = Datos(plan=plan, B0=plan["base"], M=plan["M"])
     excluidos = tuple(sorted(int(x) for x in excluidos))
     cm = await fase_cliente_mes(d, fuente, excluidos)
+    # Etapa 6: el sexo y el año de nacimiento (una fuente de antes, o sin la tabla, no los tiene).
+    cm["personas"] = await fuente.personas() if hasattr(fuente, "personas") else None
     primer = await fuente.primer_mes()
     primer_mes = primer if primer is not None else plan["primero"]
     med.fase("0 vip_cliente_mes")
@@ -2088,6 +2217,10 @@ async def calcular(plan: dict, fuente, *, excluidos=(), corrida: int = 0, calcul
     med.fase("1f estados mes a mes y días (etapa 5)")
     cs = await fase_subcategorias(d, fuente, cm, ca, med)
     ar = await fase_articulos(d, fuente, med)
+    # Etapa 6 (#16): el catálogo de marca propia completa lo que las cargas dicen «Sin dato».
+    catalogo_mp = await fuente.marca_propia() if hasattr(fuente, "marca_propia") else {}
+    ar["mp_catalogo"] = (np.fromiter(({True: 0, False: 1}.get(catalogo_mp.get(s), -1) for s in ar["skus"]), np.int8,
+                                     len(ar["skus"])) if catalogo_mp else None)
     VT = await fuente.totales_por_mes(excluidos)
     dims = await fuente.dimension_categoria(plan["objetivo"])
     # El margen del mes (de la etapa 1, por categoría) de cada mes rearmado y de sus dos comparaciones: dice si el
@@ -2144,6 +2277,10 @@ async def calcular(plan: dict, fuente, *, excluidos=(), corrida: int = 0, calcul
         "cargas_cortadas": plan.get("cortadas", []), "cargas_largas": plan.get("largas", []),
         "avisos_de_lectura": d.avisos_lectura,
         "categorias": K, "subcategorias": S, "articulos": ar["NS"], "clientes": int((~cm["excl"]).sum()),
+        # Etapa 6: sobre cuántos de los clientes del último mes hay sexo y edad, y cuántas fechas raras.
+        "persona": cm.get("calidad_persona"),
+        # Y qué parte de la venta VIP por artículo del último mes tiene la marca propia, antes y después del catálogo.
+        "marca_propia": cobertura_marca_propia(cx, plan["ultimo"], len(catalogo_mp)),
     }
     filas.append(("calidad", None, "calidad", gz(a_json(calidad)), plan["huella"]))
     med.fase("4b cortes, catálogo y diccionario")

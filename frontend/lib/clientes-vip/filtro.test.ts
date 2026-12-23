@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  CANALES, ESTADOS, QUINTILES, SIN_FILTRO, TIPOS, aParametros, anchos, avisosDelGrupo, canalDeLaFicha, claveDeSucursal,
+  CANALES, EDADES, ESTADOS, QUINTILES, SEXOS, SIN_FILTRO, TIPOS, aParametros, anchos, avisosDelGrupo, canalDeLaFicha, claveDeSucursal,
   claveDelFiltro, corto, cortes, esAcaVa, esServidorViejo, esVacio, etiquetaEn, filtroDeValentina, filtroDelInforme,
   grupoBPorDefecto, hayGrupoB, ignoradosDelLink, indicadoresDeLaSerie, leerFiltro, mesDelLink, mesEn, nombreDeLaLista,
   nuevaBusqueda, quintilEn, quintilEnPalabras, resumenDeClientes, sobreCuantos, sobreDelGrupoB, sobreEn, sucursalYOtro,
@@ -40,10 +40,35 @@ prueba('leer el filtro del link: valores cortos, con mayúsculas o con tildes', 
 })
 
 prueba('lo que no existe se ignora (un link viejo o mal copiado no rompe la pantalla)', () => {
+  // Desde la etapa 6 el sexo y la edad son cortes del filtro: solo con sus valores cortos (f o 40 no son ninguno).
   assert.deepEqual(leerFiltro(url('canal=tienda&quintil=6&estado=feliz&tipo=bebidas&sexo=f&edad=40')), SIN_FILTRO)
+  assert.deepEqual(ignoradosDelLink(url('sexo=f&edad=40')), ['sexo=f', 'edad=40'])
   assert.deepEqual(leerFiltro(url('quintil=7&quintil=Q&canal=')), SIN_FILTRO)
   assert.deepEqual(leerFiltro(url(`sucursal=${'x'.repeat(81)}`)), SIN_FILTRO)
   assert.ok(esVacio(leerFiltro(url(''))))
+})
+
+prueba('sexo y edad (etapa 6, #14): van al link, a la clave, a la API y a «Comparar» (vs_sexo, vs_edad)', () => {
+  // Los mismos valores cortos del servidor (clientes_vip_persona.SEXO_SLUG y TRAMOS).
+  assert.deepEqual(Object.keys(SEXOS), ['femenino', 'masculino', 'otro'])
+  assert.deepEqual(Object.keys(EDADES), ['18_24', '25_34', '35_44', '45_54', '55_64', '65_74', '75_o_mas'])
+  const a = leerFiltro(url('sexo=Femenino&edad=35_44'))
+  assert.deepEqual(a, f({ sexo: 'femenino', edad: '35_44' }))
+  assert.deepEqual(leerFiltro(url('edad=75%20o%20m%C3%A1s')), f({ edad: '75_o_mas' }))
+  // La clave, en el orden del servidor (Filtro.clave: las dimensiones ordenadas).
+  assert.equal(claveDelFiltro(f({ sexo: 'otro', canal: 'salon', edad: '18_24' })), 'canal=salon;edad=18_24;sexo=otro')
+  assert.deepEqual(aParametros(a), { sexo: 'femenino', edad: '35_44' })
+  assert.deepEqual(aParametros(f({ sexo: 'masculino' }), 'vs_'), { vs_sexo: 'masculino' })
+  // El link va y vuelve, con el grupo B de «Comparar».
+  const link = nuevaBusqueda('', { a, b: f({ sexo: 'masculino', edad: '35_44' }) })
+  assert.equal(link, 'sexo=femenino&edad=35_44&vs=1&vs_sexo=masculino&vs_edad=35_44')
+  assert.deepEqual(leerFiltro(url(link), 'vs_'), f({ sexo: 'masculino', edad: '35_44' }))
+  assert.equal(hayGrupoB(url('vs_edad=18_24')), true)
+  assert.equal(cortes(a), 2)
+  // En palabras, como `texto` del servidor («Femenino · 35 a 44 años»).
+  assert.equal(textoDelFiltro(f({ canal: 'ecommerce', sexo: 'femenino', edad: '35_44' })), 'Ecommerce · Femenino · 35 a 44 años')
+  // Valentina no los recibe ni los deja: su filtro nunca los trae.
+  assert.deepEqual(filtroDeValentina({ segmento: null, canal: 'salon' }), f({ canal: 'salon' }))
 })
 
 prueba('el grupo B de «Comparar» va con vs_ y no se mezcla con el A', () => {
@@ -237,7 +262,8 @@ prueba('los textos nuevos están en es, en y pt, con las mismas claves y sin pro
   const todo = JSON.stringify(es).toLowerCase()
   assert.ok(!todo.includes('promo'), 'nada de promociones (Emilia, 21/12/2026)')
   // Los «Acá va» dicen qué falta y quién lo pasa.
-  assert.match(String(es.filtro.acaVaSexoYEdad), /fecha de nacimiento.*Fidelidad \(tarjeta #14/)
+  assert.match(String(es.filtro.acaVaSexoYEdad), /fecha de nacimiento.*Fidelidad con «Sexo y edad»/)
+  assert.ok(!String(es.filtro.acaVaSexoYEdad).includes("#14"))   // sin números de tarjeta de la pizarra
 })
 
 prueba('en inglés y portugués, lo del servidor también va en el idioma de la pantalla', () => {
@@ -281,7 +307,16 @@ prueba('en inglés y portugués, lo del servidor también va en el idioma de la 
     for (const e of Object.keys(ESTADOS)) t(`clientesVip.filtro.valor.estado.${e}`)
     for (const k of Object.keys(TIPOS)) t(`clientesVip.filtro.valor.tipo.${k}`)
     for (const q of QUINTILES) quintilEn(t, q)
+    for (const k of Object.keys(SEXOS)) t(`clientesVip.filtro.valor.sexo.${k}`)
+    for (const k of Object.keys(EDADES)) t(`clientesVip.filtro.valor.edad.${k}`)
   }
+  // El sexo y la edad, en el idioma de la pantalla (y en castellano, lo del servidor).
+  const p = f({ sexo: 'femenino', edad: '75_o_mas' })
+  assert.equal(textoDelFiltroEn(es, p), textoDelFiltro(p))
+  assert.equal(textoDelFiltroEn(en, p), 'Female · 75 or older')
+  assert.equal(textoDelFiltroEn(pt, p), 'Feminino · 75 anos ou mais')
+  assert.equal(etiquetaEn(en, 'Sin dato'), 'No data')
+  assert.equal(etiquetaEn(pt, '18 a 24'), '18 a 24 anos')
 })
 
 console.log(`filtro: ${pasaron} pruebas OK`)

@@ -26,6 +26,9 @@ arma el navegador desde la etapa 5 (--sin-margen, como antes), y la base tiene l
 (inventadas, de la venta de cada mes). Al final dice cuánto pesan los bloques de la etapa 5 y las oportunidades de cada
 cliente (vip_cliente_oportunidad).
 
+Etapa 6 (22/12/2026): con --personas, también el sexo y el año de nacimiento (inventados) de cada cliente, así el
+perfil y el cubo salen con la tajada por persona (sexo × tramo de edad).
+
 Se niega a correr si la base no es TEST_DATABASE_URL o si es la de backend/.env (la de producción).
 """
 from __future__ import annotations
@@ -320,6 +323,10 @@ async def _vaciar(conn) -> None:
 
 async def _llenar(conn, d: dict) -> None:
     await _vaciar(conn)
+    if d.get("personas") is not None:
+        await conn.execute("TRUNCATE vip_cliente_persona")
+        await conn.copy_records_to_table("vip_cliente_persona", records=d["personas"], columns=[
+            "id_cliente", "sexo", "anio_nacimiento", "fuente_sexo", "fuente_anio"])
     cargas = [(1, "VIP 2025.xlsx", CARGAS[3]["meses"], "lista"), (2, "VIP ene-oct 2026.xlsx", CARGAS[4]["meses"], "lista"),
               (3, "VIP 2025 (de nuevo).xlsx", CARGAS[3]["meses"], "lista"),
               (4, "VIP ene-oct 2026 (de nuevo).xlsx", CARGAS[4]["meses"], "lista"),
@@ -444,6 +451,25 @@ class Vigia:
         self.hilo.join()
 
 
+def _personas(d: dict) -> list[tuple]:
+    """El sexo y el año de nacimiento (inventados, con semilla) de los clientes del detalle: 8% sin sexo, 10% sin año
+    y unos pocos con una fecha rara."""
+    ids = set()
+    for c in (4, 5):
+        for gz in d[c]["cliente_mes_categoria"]:
+            for linea in gzip.decompress(gz).decode().split(chr(10)):
+                if linea and linea[0].isdigit():
+                    ids.add(int(linea.split(";", 1)[0]))
+    rng = np.random.default_rng(SEMILLA + 6)
+    filas = []
+    for i in sorted(ids):
+        sexo = None if rng.random() < 0.08 else int(rng.choice([1, 2, 3], p=[0.55, 0.43, 0.02]))
+        anio = None if rng.random() < 0.10 else int(rng.integers(1935, 2005)) if rng.random() > 0.005 else 2018
+        if sexo or anio:
+            filas.append((i, sexo, anio, "a" if sexo else None, "a" if anio else None))
+    return filas
+
+
 async def _correr(url: str, forzar: bool) -> dict:
     from app.core import aparte
     from app.services.vip_resumenes import servicio
@@ -464,6 +490,8 @@ async def main(args) -> int:
 
     url = _url_segura()
     d = datos(Path(args.datos) if args.datos else None)
+    if args.personas:
+        d = {**d, "personas": _personas(d)}
     url_pg = url.replace("postgresql+asyncpg://", "postgresql://")
     conn = await asyncpg.connect(url_pg, statement_cache_size=0)
     resultados = {}
@@ -528,6 +556,7 @@ if __name__ == "__main__":
     p.add_argument("--sin-2027", action="store_true", help="sin el escenario de fin de 2027")
     p.add_argument("--dejar", action="store_true", help="no vaciar las tablas al terminar")
     p.add_argument("--sin-margen", action="store_true", help="producto_mes sin la columna «margen» (como antes)")
+    p.add_argument("--personas", action="store_true", help="con sexo y año de nacimiento inventados (etapa 6)")
     a = p.parse_args()
     CON_MARGEN = not a.sin_margen
     sys.exit(asyncio.run(main(a)))

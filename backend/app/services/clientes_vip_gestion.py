@@ -108,12 +108,14 @@ GRUPO_FRECUENCIA = "frecuencia"
 GRUPO_DEJARON = "dejaron:"            # + el nombre de la categoría, como viene en el archivo
 GRUPO_DESCUBRIERON = "descubrieron:"  # + el nombre de la categoría, como viene en el archivo
 GRUPO_SEGMENTO = "segmento"           # el grupo del filtro general (etapa 3); su control va por «segmento:<filtro>»
+GRUPO_NO_CALIFICARIAN = "no_calificarian"  # etapa 6 (#15): los VIP que con la regla de selección hoy no calificarían
 
 ACCIONES = {
     GRUPO_RIESGO: "Contacto personal o un beneficio para que se queden (por ejemplo, un cupón de lo que más compran).",
     GRUPO_FRECUENCIA: "Un beneficio por volver en la semana: descuento en la próxima compra o envío sin cargo.",
     GRUPO_DEJARON: "Cupón o recordatorio de {categoria} para que la vuelvan a comprar.",
     GRUPO_DESCUBRIERON: "Un beneficio en {categoria} para que la sigan comprando.",
+    GRUPO_NO_CALIFICARIAN: "Un beneficio para que vuelvan a su nivel de compra antes de la próxima selección.",
 }
 
 
@@ -426,6 +428,8 @@ def nombre_del_grupo(clave: str) -> str:
         return "Alto riesgo de abandono"
     if clave == GRUPO_FRECUENCIA:
         return "Bajaron la frecuencia"
+    if clave == GRUPO_NO_CALIFICARIAN:
+        return "No calificarían hoy"
     if clave.startswith(GRUPO_DEJARON) and clave[len(GRUPO_DEJARON):]:
         return f"Dejaron {clave[len(GRUPO_DEJARON):]}"
     if clave.startswith(GRUPO_DESCUBRIERON) and clave[len(GRUPO_DESCUBRIERON):]:
@@ -1543,7 +1547,8 @@ DEFINICIONES_DEL_FILTRO = {
     "esperada": filtro_vip.DEFINICION_ESPERADA,
     "categorias": ("Con filtro, las categorías salen del detalle de cada cliente y no de los totales del mes: pueden "
                    "diferir unas décimas de «Por categoría» sin filtro."),
-    "sexo_y_edad": "Acá va: falta el sexo y la fecha de nacimiento; los sube Fidelidad (tarjeta #14).",
+    "sexo_y_edad": ("El sexo y el año de nacimiento los sube Fidelidad («Sexo y edad», en Cargar archivo); si falta un "
+                    "dato, el cliente va en «Sin dato» y se dice sobre cuántos hay. " + filtro_vip.persona_vip.REGLA_EDAD),
 }
 # Lo que no se puede filtrar: se manda lo de todos (como sin filtro) y la pantalla pone en su lugar este aviso.
 NO_SE_FILTRA = {
@@ -1563,9 +1568,10 @@ class Grupo(NamedTuple):
     """Un grupo del filtro general, listo para armar su informe."""
     ids: list[int]
     base: dict                 # el informe sin filtro (lo que no se filtra se copia de acá)
-    cod: dict | None           # los códigos del cubo; None con la sucursal y otro corte (las categorías no se pueden)
+    cod: dict | None           # los códigos del cubo; None con la sucursal (o el sexo o la edad) y otro corte
     info: dict                 # lo que va en `filtro` (el texto, sobre cuántos)
     meses: list[date]          # los meses cargados
+    motivo: str | None = None  # por qué no se pueden las categorías (SUCURSAL_Y_OTRO o PERSONA_Y_OTRO)
 
 
 def _sin_margen(filas: list[dict], sin_clientes: str | None) -> list[dict]:
@@ -1610,11 +1616,15 @@ def _categorias_del_grupo(grupo: Grupo, cubo: bytes | None, fila: dict, fila_ant
     from app.services.vip_resumenes import lectura as lectura2  # noqa: PLC0415
 
     if grupo.cod is None:
-        return None, filtro_vip.SUCURSAL_Y_OTRO, True
+        return None, grupo.motivo or filtro_vip.SUCURSAL_Y_OTRO, True
+    armandose = ("Las categorías del grupo todavía se están armando (salen del detalle de cada cliente): unos "
+                 "minutos.")
     if cubo is None:
-        return None, ("Las categorías del grupo todavía se están armando (salen del detalle de cada cliente): unos "
-                      "minutos."), True
-    por_clave, _v0, _v2 = lectura2.categorias_del_grupo(cubo, grupo.cod)
+        return None, armandose, True
+    try:
+        por_clave, _v0, _v2 = lectura2.categorias_del_grupo(cubo, grupo.cod)
+    except lectura2.SinTajadaPersona:   # un cubo de antes de la etapa 6: se está rearmando
+        return None, armandose, True
     nombres = {reglas.clave(x["valor"]): x["valor"] for x in grupo.base.get("categorias") or []}
     afuera = {reglas.clave(x["valor"]) for x in (grupo.base.get("ausentes") or {}).get("categoria") or []}
     filas, clave_de = {}, {}
@@ -1875,15 +1885,16 @@ async def informe_filtrado(db: AsyncSession, mes: date | None, filtro: "filtro_v
         perfil = filtro_vip.pf.leer_perfil(bytes(blob)) if blob is not None else None
     if perfil is None:
         raise await filtro_vip.sin_perfil(db, m, puede_cargar)
-    pos = filtro_vip.posiciones(perfil, filtro)
+    pos = await filtro_vip.posiciones_en_la_base(db, perfil, filtro)
     ids = [perfil.ids[i] for i in pos]
     base_bytes = await informe(db, m)
     if base_bytes is None:  # se borró todo entre una consulta y la otra
         return None
     base = json.loads(base_bytes)
-    cod = None if filtro.sucursal_y_otro() else filtro_vip.codigos(filtro, perfil.sucursales, perfil.hay_canal)
+    motivo = filtro.motivo_sin_categorias()
+    cod = None if motivo else filtro_vip.codigos(filtro, perfil.sucursales, perfil.hay_canal, perfil.hay_persona)
     grupo = Grupo(ids=ids, base=base, cod=cod, info=filtro_vip.describir(filtro, perfil, len(ids), m, ultimo),
-                  meses=[vip.mes_de(x["mes"]) for x in base.get("serie") or []])
+                  meses=[vip.mes_de(x["mes"]) for x in base.get("serie") or []], motivo=motivo)
     datos = await gestion(db, m, hoy, grupo)
     if datos is None:
         return None
@@ -1927,6 +1938,9 @@ async def informe(db: AsyncSession, mes: date | None = None, filtro: "filtro_vip
 
 
 def _regla_del_grupo(clave: str) -> str:
+    if clave == GRUPO_NO_CALIFICARIAN:
+        return ("Son VIP y, con la regla de selección (la cargada por Fidelidad o la deducida), con su compra de la "
+                "última ventana completa hoy no calificarían.")
     if clave == GRUPO_RIESGO:
         return (f"Valentina les da {round(100 * RIESGO_ALTO)}% o más de probabilidad de dejar de comprar. "
                 "En juego: lo que compraron en los últimos 3 meses.")
@@ -1968,6 +1982,18 @@ async def ids_del_grupo(db: AsyncSession, clave: str, mes: date | None = None,
                 {**usado, **usado_filtro, "control": clave})
     if clave == GRUPO_SEGMENTO:
         raise ValueError("El grupo «segmento» es el del filtro general: elegí al menos un corte")
+    if clave == GRUPO_NO_CALIFICARIAN:
+        # Etapa 6 (#15): los VIP que con la regla de selección hoy no calificarían (lo calcula el trabajo aparte).
+        from app.services import clientes_vip_tienda  # noqa: PLC0415
+
+        ids, huella_calc, aviso = await clientes_vip_tienda.lista(db, "salen")
+        if ids is None:
+            # Si el cálculo no se pudo hacer (el número de cliente no cruza, la regla no llega), su «Acá va»: nunca un
+            # grupo de 0 clientes que parezca «nadie dejaría de calificar».
+            raise ValueError(aviso or ("Todavía no está calculado quiénes no calificarían hoy (hace falta la venta de "
+                                       "todos los clientes; la pasa inteligencia comercial)"))
+        return nombre_del_grupo(clave), ids, {"seleccion": huella_calc, "control": clave,
+                                              **({"desactualizada": True} if aviso else {})}
     nombre = nombre_del_grupo(clave)
     v, c = VipClienteValentina, VipCliente
     if clave == GRUPO_FRECUENCIA:

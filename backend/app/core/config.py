@@ -281,6 +281,18 @@ class Settings(BaseSettings):
     # revisión de cada hora (app/services/clientes_vip_acciones.py). Apagado:
     # se miden solo al registrarlas o editarlas.
     VIP_ACCIONES_AUTO: bool = True
+    # Clientes VIP, etapa 6 (22/12/2026): el tope de memoria del trabajo aparte que calcula quiénes serían VIP hoy y
+    # Loyalty (app/jobs/vip_etapa6.py), como el de la etapa 2.
+    VIP_ETAPA6_TOPE_MB: int = 250
+    # La clave de las cédulas (etapa 6, #16): se guardan SOLO como HMAC-SHA256 con esta clave, que vive en el entorno
+    # del servidor (nunca en el repo ni en la base). Vacía: no se guarda ninguna cédula (la API contesta 409). Si
+    # cambia, hay que volver a subir las cédulas. Ver app/services/clientes_vip_documento.py.
+    VIP_CEDULA_SAL: str = ""
+    # La conexión de solo lectura a Marketing Cloud para Clientes VIP (los SFMC_* de abajo): que se sincronice sola una
+    # vez por día (apagado: solo con «Sincronizar»), cuántos meses de tickets leer y el tope de páginas por lectura.
+    VIP_SFMC_AUTO: bool = False
+    VIP_SFMC_MESES_TICKETS: int = 2
+    VIP_SFMC_PAGINAS_MAX: int = 400
 
     # Database
     DATABASE_URL: str

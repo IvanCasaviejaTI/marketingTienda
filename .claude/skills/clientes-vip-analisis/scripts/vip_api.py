@@ -13,6 +13,7 @@ las pone la rutina en variables de entorno; no van en el repo (es público).
     python3 vip_api.py memoria                         # lo que aprendió (JSON)
     python3 vip_api.py acciones [--buscar "cupón"]     # las acciones de Fidelidad y cómo rindieron (solo totales)
     python3 vip_api.py etapa5 [--mes 2026-11]           # días, margen, oportunidades, ofertas, escenarios y estados (totales)
+    python3 vip_api.py etapa6                          # sexo y edad, la tienda, Loyalty y Salesforce (solo agregados)
     python3 vip_api.py anotar --tema "..." --texto "..." --fuente "mail de Ivan del 26/11"
     python3 vip_api.py retirar 12                      # una nota que dejó de valer (queda en el historial)
     python3 vip_api.py publicar --mes 2026-10 --informe informe.md --prediccion prediccion.json
@@ -149,6 +150,7 @@ def bajar(destino: str) -> None:
     (d / "memoria.json").write_text(json.dumps(_pedir("GET", "/clientes-vip/memoria"), ensure_ascii=False, indent=1), encoding="utf-8")
     (d / "acciones.json").write_text(json.dumps(acciones(), ensure_ascii=False, indent=1), encoding="utf-8")
     (d / "etapa5.json").write_text(json.dumps(etapa5(), ensure_ascii=False, indent=1), encoding="utf-8")
+    (d / "etapa6.json").write_text(json.dumps(etapa6(), ensure_ascii=False, indent=1), encoding="utf-8")
     indice = _pedir("GET", "/clientes-vip/detalle")
     (d / "detalle" / "indice.json").write_text(json.dumps(indice, ensure_ascii=False, indent=1), encoding="utf-8")
     for x in indice:
@@ -156,8 +158,17 @@ def bajar(destino: str) -> None:
         (d / "detalle" / nombre).write_bytes(
             _pedir("GET", f"/clientes-vip/detalle/{x['carga_id']}/{x['nombre']}", crudo=True, timeout=600))
     print(f"Listo en {d}: clientes_mes.csv, dimensiones.csv, clientes.csv, numeros.json, tablero.json, "
-          f"memoria.json, acciones.json, etapa5.json y {len(indice)} archivos de detalle (ver detalle/indice.json: qué meses trae "
+          f"memoria.json, acciones.json, etapa5.json, etapa6.json y {len(indice)} archivos de detalle (ver detalle/indice.json: qué meses trae "
           "cada carga).")
+
+
+def etapa6() -> dict:
+    """La etapa 6 (sexo y edad, el peso en la tienda, quiénes serían VIP hoy, Loyalty, marca propia y Salesforce): solo
+    agregados, con el «Acá va» de lo que falta. Si la plataforma todavía no la tiene, lo dice y sigue."""
+    try:
+        return _pedir("GET", "/clientes-vip/etapa6/resumen")
+    except SystemExit as e:
+        return {"nota": f"No se pudo traer la etapa 6: {e}"}
 
 
 def acciones(buscar: str | None = None) -> dict:
@@ -326,6 +337,7 @@ def main() -> None:
     sub.add_parser("memoria")
     ac = sub.add_parser("acciones"); ac.add_argument("--buscar")
     e5 = sub.add_parser("etapa5"); e5.add_argument("--mes")
+    sub.add_parser("etapa6")
     a = sub.add_parser("anotar"); a.add_argument("--tema", required=True); a.add_argument("--texto", required=True)
     a.add_argument("--fuente", default="")
     r = sub.add_parser("retirar"); r.add_argument("id", type=int)
@@ -345,6 +357,8 @@ def main() -> None:
         bajar(args.destino)
     elif args.cmd == "memoria":
         print(json.dumps(_pedir("GET", "/clientes-vip/memoria"), ensure_ascii=False, indent=1))
+    elif args.cmd == "etapa6":
+        print(json.dumps(etapa6(), ensure_ascii=False, indent=1))
     elif args.cmd == "acciones":
         print(json.dumps(acciones(args.buscar), ensure_ascii=False, indent=1))
     elif args.cmd == "etapa5":

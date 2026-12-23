@@ -32,11 +32,11 @@ prueba('cada herramienta tiene su familia (salvo el Resumen, que es la entrada),
   assert.deepEqual(Object.keys(TONO).sort(), [...FAMILIAS, 'resumen'].sort())
   assert.equal(familiaDe('resumen'), 'resumen')
   assert.equal(familiaDe('acciones'), 'accionar')
-  // Las de hoy: Análisis y Días y canal entienden; Qué hacer, Oportunidades y Acciones accionan; Perfil y Clientes
-  // conocen; Datos, los datos.
+  // Las de hoy: Análisis, Días y canal y Selección (de dónde viene la caída) entienden; Qué hacer, Oportunidades y
+  // Acciones accionan; Perfil, Clientes y Loyalty (cómo son los clientes) conocen; Datos, los datos.
   assert.deepEqual(FAMILIA, {
     'analisis': 'entender', 'dias': 'entender', 'que-hacer': 'accionar', 'oportunidades': 'accionar', 'acciones': 'accionar',
-    'perfil': 'conocer', 'clientes': 'conocer', 'datos': 'datos',
+    'perfil': 'conocer', 'clientes': 'conocer', 'seleccion': 'entender', 'loyalty': 'conocer', 'datos': 'datos',
   })
 })
 
@@ -184,12 +184,14 @@ prueba('el foco es el azul de siempre y no hay movimiento de adorno (y con «red
 prueba('con pocas herramientas, un solo grupo sin título; con muchas, uno por familia en su orden', () => {
   const seis = ['analisis', 'que-hacer', 'acciones', 'perfil', 'clientes', 'datos'] as const
   assert.deepEqual(gruposDeLaGrilla(seis), [{ familia: null, herramientas: [...seis] }])
+  assert.deepEqual(gruposDeLaGrilla(['analisis', 'perfil', 'datos']), [{ familia: null, herramientas: ['analisis', 'perfil', 'datos'] }])
   assert.equal(AGRUPAR_DESDE, 7)
-  // Con las dos de la etapa 5 son ocho: la grilla va por familia.
+  // Con las dos de la etapa 5 (Días y canal, Oportunidades) y las dos de la 6 (Selección, Loyalty) son diez: la grilla
+  // va por familia.
   assert.deepEqual(gruposDeLaGrilla(DE_LA_GRILLA), [
-    { familia: 'entender', herramientas: ['analisis', 'dias'] },
+    { familia: 'entender', herramientas: ['analisis', 'dias', 'seleccion'] },
     { familia: 'accionar', herramientas: ['que-hacer', 'oportunidades', 'acciones'] },
-    { familia: 'conocer', herramientas: ['perfil', 'clientes'] },
+    { familia: 'conocer', herramientas: ['perfil', 'clientes', 'loyalty'] },
     { familia: 'datos', herramientas: ['datos'] },
   ])
   // Nueve herramientas de prueba (como las que van a sumar las etapas 5 y 6), sin ninguna de «datos».

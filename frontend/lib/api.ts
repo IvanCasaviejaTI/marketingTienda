@@ -17,6 +17,8 @@ import type { Mencionable } from "@/lib/calendario/menciones";
 import type {
   ClienteVip, LoQueVeValentina, MesDeCliente as MesDeClienteVip, NotaDeMemoria, PerfilDelCliente as PerfilDelClienteVip,
   SegmentoResumen as SegmentoVip, Tablero as TableroVip,
+  ComposicionDelGrupoVip, EstadoEtapa6Vip, OtraCargaVip, PesoEnLaTiendaVip, ReglaDeSeleccionVip, SeleccionVip,
+  LoyaltyVip, MarcaPropiaVip, SalesforceVip, PersonaDeLaFichaVip, LoyaltyDeLaFichaVip, SalesforceDeLaFichaVip,
 } from "@/lib/clientes-vip/tipos";
 import type {
   FilaDia as FilaDiaVip, FilaDiaCanal as FilaDiaCanalVip, FilaDiaCategoria as FilaDiaCategoriaVip, FilaResumen as FilaResumenVip,
@@ -3527,7 +3529,9 @@ export const clientesVipApi = {
   /** La ficha: con el perfil del último mes (quintil de gasto, canal principal y su parte online, tipo; etapa 3). */
   cliente: (id: number) =>
     api.get<{ cliente: ClienteVip | null; perfil?: PerfilDelClienteVip | null; valentina: LoQueVeValentina | null
-              meses: MesDeClienteVip[]; acciones?: AccionDelClienteVip[] }>(
+              meses: MesDeClienteVip[]; acciones?: AccionDelClienteVip[]
+              /** Etapa 6: sexo, tramo y edad aproximada (nunca la fecha), Loyalty de los meses que trajo y Salesforce. */
+              persona?: PersonaDeLaFichaVip | null; loyalty?: LoyaltyDeLaFichaVip | null; salesforce?: SalesforceDeLaFichaVip | null }>(
       `/clientes-vip/clientes/${id}`, { timeout: 30_000 }),
   /** Las acciones de Fidelidad con su grupo de control y su resultado (etapa 4, 22/12/2026). Sin ids de cliente. */
   acciones: () => api.get<AccionesVip>("/clientes-vip/acciones", { timeout: 30_000 }),
@@ -3556,8 +3560,11 @@ export const clientesVipApi = {
   memoria: () => api.get<NotaDeMemoria[]>("/clientes-vip/memoria", { timeout: 30_000 }),
   empezar: (body: { archivo: string; meses: string[]; filas_archivo: number; filas: number }) =>
     api.post<{ id: number; meses: string[] }>("/clientes-vip/cargas", body, { timeout: 60_000 }),
-  tanda: (cargaId: number, filas: FilaResumenVip[]) =>
-    api.post<{ filas: number }>(`/clientes-vip/cargas/${cargaId}/filas`, { filas }, { timeout: 120_000 }),
+  /** Etapa 6: cada fila puede llevar la cédula (el 13.º dato); `cedulas` dice cuántas se guardaron o, sin la clave del
+   *  servidor (sin_clave), el aviso. */
+  tanda: (cargaId: number, filas: (FilaResumenVip | [...FilaResumenVip, string])[]) =>
+    api.post<{ filas: number; cedulas?: { sin_clave?: number; aviso?: string; guardadas?: number; no_se_leyeron?: number; no_se_guardaron?: number } }>(
+      `/clientes-vip/cargas/${cargaId}/filas`, { filas }, { timeout: 120_000 }),
   /** Una parte comprimida del detalle para Valentina. */
   detalle: (cargaId: number, p: ParteDetalle) =>
     api.post<{ bytes: number }>(`/clientes-vip/cargas/${cargaId}/detalle`, p.datos, {
@@ -3619,6 +3626,45 @@ export const clientesVipApi = {
       `/clientes-vip/externos/${id}/terminar`, {}, { timeout: 180_000 }),
   anularExterno: (id: number, motivo: string) =>
     api.post<{ id: number; estado: string; aviso: string }>(`/clientes-vip/externos/${id}/anular`, { motivo }, { timeout: 60_000 }),
+};
+
+/** Clientes VIP, etapa 6 (tarjetas #14, #15 y #16): las cargas nuevas, «qué falta», la tienda, Loyalty y Salesforce.
+ *  Las tandas van como {desde, filas} (el servidor lee el cuerpo crudo: los errores dicen el número de fila). */
+export const clientesVipEtapa6Api = {
+  estado: () => api.get<EstadoEtapa6Vip>("/clientes-vip/etapa6/estado", { timeout: 30_000 }),
+  cargas: () => api.get<{ cargas: OtraCargaVip[]; tipos: Record<string, { nombre: string; quien: string; columnas: string[]; tarjeta: string }> }>(
+    "/clientes-vip/otras-cargas", { timeout: 30_000 }),
+  empezar: (body: { tipo: string; archivo: string; filas_archivo: number; filas: number; opciones?: Record<string, unknown> }) =>
+    api.post<{ id: number; tipo: string; filas_por_tanda: number }>("/clientes-vip/otras-cargas", body, { timeout: 60_000 }),
+  tanda: (cargaId: number, desde: number, filas: unknown[][]) =>
+    api.post<{ filas: number; contadores: Record<string, number> }>(`/clientes-vip/otras-cargas/${cargaId}/filas`,
+      { desde, filas }, { timeout: 120_000 }),
+  terminar: (cargaId: number, cierre: Record<string, unknown> = {}) =>
+    api.post<Record<string, unknown>>(`/clientes-vip/otras-cargas/${cargaId}/terminar`, cierre, { timeout: 180_000 }),
+  composicion: (clave: string, mes?: string | null, filtro?: Record<string, string>) =>
+    api.get<ComposicionDelGrupoVip>("/clientes-vip/gestion/grupo/composicion",
+      { params: { clave, ...(mes ? { mes } : {}), ...(filtro ?? {}) }, timeout: 30_000 }),
+  // Parte 2 (#15): el peso en la tienda, la regla y quiénes serían VIP hoy.
+  peso: (mes?: string | null) =>
+    api.get<PesoEnLaTiendaVip>("/clientes-vip/tienda/peso", { params: mes ? { mes } : {}, timeout: 30_000 }),
+  seleccion: () => api.get<SeleccionVip>("/clientes-vip/tienda/seleccion", { timeout: 30_000 }),
+  guardarRegla: (regla: ReglaDeSeleccionVip) =>
+    api.put<{ regla: ReglaDeSeleccionVip; calculando: boolean }>("/clientes-vip/tienda/regla", regla, { timeout: 30_000 }),
+  /** «entran» (no son VIP y hoy entrarían) o «salen» (son VIP y hoy no calificarían): un CSV, queda anotado. 409 con
+   *  el «Acá va» en `detail` si el cálculo no se pudo hacer; la cabecera X-Lista-Desactualizada: 1 si cambiaron los
+   *  datos desde el cálculo. */
+  listaDeSeleccion: (quien: "entran" | "salen") =>
+    fetchConSesion(`/clientes-vip/tienda/seleccion/lista?quien=${quien}`, { cache: "no-store" }),
+  // Parte 3 (#16): Loyalty, marca propia y Salesforce (solo lectura).
+  loyalty: (mes?: string | null, filtro?: Record<string, string>) =>
+    api.get<LoyaltyVip>("/clientes-vip/loyalty/resumen", { params: { ...(mes ? { mes } : {}), ...(filtro ?? {}) }, timeout: 30_000 }),
+  marcaPropia: () => api.get<MarcaPropiaVip>("/clientes-vip/marca-propia/estado", { timeout: 30_000 }),
+  salesforce: () => api.get<SalesforceVip>("/clientes-vip/salesforce/estado", { timeout: 30_000 }),
+  /** 202 si arrancó; 409 (con el «Acá va» en `detail`) si falta configurar la conexión o la clave de las cédulas. */
+  sincronizarSalesforce: () => api.post<{ estado: "lanzada" | "ya_corre" }>("/clientes-vip/salesforce/sincronizar", {}, { timeout: 30_000 }),
+  /** «Volver a calcular» un cálculo que falló (Selección o Loyalty): 202 enseguida; 409 con el «Acá va» sin la carga. */
+  recalcular: (que: "seleccion" | "loyalty") =>
+    api.post<{ estado: "lanzada"; calculando: true }>("/clientes-vip/etapa6/recalcular", {}, { params: { que }, timeout: 30_000 }),
 };
 
 export const packagingApi = {

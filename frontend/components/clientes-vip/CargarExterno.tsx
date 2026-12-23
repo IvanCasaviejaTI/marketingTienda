@@ -30,8 +30,10 @@ type Paso =
   | { tipo: "listo"; texto: string; aviso: string | null; ojo?: string | null }
   | { tipo: "error"; mensaje: string; volver: Paso | null };
 
-export default function CargarExterno({ modo, onOcupado, onCargado, onCerrar }: {
+export default function CargarExterno({ modo, onOcupado, onEnElegir, onCargado, onCerrar }: {
   modo: TipoExterno; onOcupado?: (si: boolean) => void; onCargado: () => void; onCerrar: () => void
+  /** Si está eligiendo el archivo: solo ahí la ventana muestra «¿Qué vas a cargar?» (CargarArchivo). */
+  onEnElegir?: (si: boolean) => void
 }) {
   const t = useT();
   const { idioma, ultimoMes } = useVip();
@@ -43,6 +45,7 @@ export default function CargarExterno({ modo, onOcupado, onCargado, onCerrar }: 
   const ocupado = paso.tipo === "subiendo";
   useEffect(() => { onOcupado?.(ocupado); }, [ocupado, onOcupado]);
   useEffect(() => () => onOcupado?.(false), [onOcupado]);
+  useEffect(() => { onEnElegir?.(paso.tipo === "elegir"); }, [paso.tipo, onEnElegir]);
 
   async function leer(archivo: File) {
     setPaso({ tipo: "leyendo", nombre: archivo.name });

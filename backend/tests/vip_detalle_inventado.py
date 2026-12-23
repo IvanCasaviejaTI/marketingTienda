@@ -10,6 +10,10 @@
 - `FuenteEnMemoria`: lo que el trabajo lee de la base, sin base (para las pruebas del cálculo).
 - La etapa 5 (abajo): el margen de cada línea (venta × una tasa por categoría ± un ruido fijo), el canal de cada línea,
   la venta por día y por día y canal, el costo por artículo y mes y la billetera por cliente y por segmento.
+- `persona_inventada(cliente)`: el sexo y el año de nacimiento de la etapa 6 (con trampas: sin dato, una fecha rara y
+  alguien que cambia de tramo de un año al otro). La fuente los devuelve si `con_personas`.
+- `respuestas_etapa6_inventadas()`: lo que devuelve cada ruta de la etapa 6 (selección, Loyalty, Salesforce, el peso en la
+  tienda, «qué falta», la composición de un grupo), con y sin datos, para las capturas de la pantalla.
 
 Una línea: dict con cliente (int), fecha ('AAAA-MM-DD'), ticket, sku ('' si no tiene), producto, categoria,
 subcategoria, marca, mp ('si' | 'no' | ''), venta, unidades.
@@ -370,6 +374,19 @@ class FuenteEnMemoria:
     async def costos(self, mes: int, carga: int):
         return self.costos_guardados.get((mes, carga))
 
+    async def marca_propia(self):
+        """El catálogo de marca propia (etapa 6, #16): sku → si es de marca propia; vacío si no hay `catalogo_mp`."""
+        return dict(getattr(self, "catalogo_mp", {}))
+
+    async def personas(self):
+        """(ids, sexo, año) de vip_cliente_persona (etapa 6), inventados; vacío si no `con_personas`."""
+        if not getattr(self, "con_personas", False):
+            return [], [], []
+        ids = sorted({c for f in self.cm.values() for c in f} | {999_999})   # uno que no es VIP: no molesta
+        datos = [persona_inventada(c) for c in ids]
+        filas = [(c, s or 0, a or 0) for c, (s, a) in zip(ids, datos) if s or a]
+        return [f[0] for f in filas], [f[1] for f in filas], [f[2] for f in filas]
+
 
 # ---------------------------------------------------------------------------
 # La etapa 5: margen por línea, días por canal, costos por artículo y billetera (todo INVENTADO)
@@ -462,3 +479,194 @@ def billetera_cliente(clientes, gasto_vip: dict[int, float]) -> list[list]:
 
 
 BILLETERA_SEGMENTO = [["todos", "Todos", 150_000, 30], ["quintil", "Q5", 400_000, 6], ["canal", "Ecommerce", 120_000, 8]]
+
+
+def persona_inventada(cli: int) -> tuple[int | None, int | None]:
+    """(sexo 1 F, 2 M, 3 Otro o None; año de nacimiento o None), inventados. Trampas: 1003 sin nada, 1004 sin sexo,
+    1007 sin año, 1008 nació en 2015 (una fecha rara: menos de 16 años), 1011 nació en 1990 (34 en 2024, 35 en 2025:
+    cambia de «25 a 34» a «35 a 44») y 1012 en 1950 (75 en 2025: «75 o más»)."""
+    especiales = {1003: (None, None), 1004: (None, 1980), 1007: (2, None), 1008: (1, 2015), 1011: (1, 1990),
+                  1012: (2, 1950)}
+    if cli in especiales:
+        return especiales[cli]
+    sexo = (1, 2, 1, 3, 2)[cli % 5]
+    return sexo, 1945 + (cli * 7) % 60
+
+
+# ---------------------------------------------------------------------------
+# Etapa 6, la pantalla (22/12/2026): las respuestas de cada ruta, INVENTADAS, para las capturas de la pantalla
+# (Selección, Loyalty, el peso en la tienda, «Otros datos», la composición de un grupo y Salesforce). Tienen la forma de
+# lo que devuelven las rutas de clientes_vip_etapa6.py; los números son redondos y no salen de ningún dato.
+# ---------------------------------------------------------------------------
+
+def _reparto_inventado(valores: list[tuple[str, int]]) -> dict:
+    """Un reparto de la composición (el último valor es el «sin dato»), en porcentajes sobre todos."""
+    total = sum(n for _v, n in valores)
+    con = total - valores[-1][1]
+    return {"con_dato": con, "de": total,
+            "sin_dato": {"etiqueta": "Sin dato", "pct": round(100 * valores[-1][1] / total, 1)},
+            "valores": [{"valor": v, "pct": round(100 * n / total, 1), "pct_de_los_con_dato": round(100 * n / con, 1)}
+                        for v, n in valores[:-1]],
+            "base": "pct: sobre todos los del grupo"}
+
+
+def respuestas_etapa6_inventadas() -> dict[str, dict]:
+    """{nombre: respuesta}. Con y sin datos: «seleccion» y «seleccion_aca_va», «loyalty» y «loyalty_aca_va»,
+    «salesforce» y «salesforce_sin_conexion», «peso», «estado», «marca_propia», «composicion» y «otras_cargas»."""
+    tri = [f"{a}-T{q}" for a in (2024, 2025, 2026) for q in (1, 2, 3, 4)][:11]
+    seleccion = {
+        "estado": {"estado": "lista", "error": None, "segundos": 42, "pico_mb": 310, "terminado": "2026-12-22T15:10:00+00:00"},
+        "regla_cargada": {"desde": "2024-01", "hasta": "2024-12", "criterio": "top", "n": 2000, "meses_min": 6,
+                          "cargada": "2026-12-20T13:00:00+00:00"},
+        "desactualizado": False,
+        "calidad": {"vip": 2000, "vip_en_el_archivo": 1960, "pct": 98.0, "clientes_en_el_resumen": 48_000,
+                    "clientes_total": 310_000, "tope": 50_000, "trimestres": tri, "completos": [True] * len(tri),
+                    "aviso": "40 de los 2.000 VIP no están en el resumen del archivo: cuentan con venta 0."},
+        "regla": {"origen": "cargada",
+                  "texto": "Los 2.000 que más compraron de enero a diciembre 2024, con compra en 6 meses o más.",
+                  "ventana": "2024-T1 a 2024-T4", "coincidencia": 0.91, "elegidos": 2000, "vip_que_elige_pct": 91.0,
+                  "elegidos_que_son_vip_pct": 91.0},
+        "hoy": {"ventana_entonces": "2024-T1 a 2024-T4", "ventana_hoy": "2025-T4 a 2026-T3",
+                "seguirian": {"clientes": 1620, "venta_hoy": 610_000_000, "venta_entonces": 700_000_000},
+                "saldrian": {"clientes": 380, "venta_hoy": 60_000_000, "venta_entonces": 150_000_000},
+                "entrarian": {"clientes": 380, "venta_hoy": 140_000_000, "venta_entonces": 55_000_000},
+                "umbral_entonces": 180_000, "umbral_hoy": 195_000, "aviso_tope": None,
+                "regla": "Aplicar la misma regla a la última ventana completa: no es una estimación."},
+        "caida": {"es_estimacion": True, "regla": "Estimación. La caída se reparte en tres partes que suman exacto.",
+                  "supuesto": "Supuesto: a los VIP les pasa lo mismo que a los elegidos con la misma regla antes.",
+                  "ventanas": {"S": "2024-T1 a 2024-T4", "L": "2025-T4 a 2026-T3", "P": "2022-T2 a 2023-T1"},
+                  "horizonte_trimestres": 7, "V_S": 850_000_000, "V_L": 670_000_000, "D": 180_000_000, "g": 0.97,
+                  "dejaron": 95, "siguen_menos": 810,
+                  "A": {"valor": -20_000_000}, "B": {"valor": 120_000_000, "rango": [100_000_000, 140_000_000]},
+                  "C": {"valor": 80_000_000, "rango": [60_000_000, 100_000_000]}, "p": 0.85, "p_rango": [0.83, 0.88]},
+    }
+    seleccion_aca_va = {"estado": {"estado": "ninguno"}, "regla_cargada": None,
+                        "aca_va": ("Acá va: falta la venta por mes de todos los clientes (no solo los VIP); lo pasa "
+                                   "Inteligencia comercial.")}
+    meses = [f"2026-{m:02d}" for m in range(1, 12)]
+    loyalty = {
+        "estado": {"estado": "lista", "error": None}, "desactualizado": False, "T": "2026-11",
+        "meses": [{"mes": m, "puntos_ganados": 4_000_000 + 50_000 * i, "puntos_canjeados": 1_200_000 + 20_000 * i,
+                   "canjes": 900 + 10 * i, "socios_con_canje": 700 + 5 * i, "vip_activos": 1800,
+                   "pct_activos_que_canjearon": round(100 * (700 + 5 * i) / 1800, 1)} for i, m in enumerate(meses)],
+        "cobertura": {"socios_vip": 1700, "vip": 2000, "pct": 85.0, "desde": "2026-01", "hasta": "2026-11", "meses": 11,
+                      "faltan": []},
+        "canje_y_permanencia": {
+            "mes": "2026-11", "base": "2025-12 a 2026-05", "despues": "2026-09 a 2026-11", "clientes": 1900,
+            "canjearon": 760, "es_estimacion": True,
+            "regla": "Asociación, no efecto: los que canjean pueden ser los que igual iban a seguir.",
+            # Q1 con pocos que canjearon: solo cuántos son (la regla de «menos de 10»), y por eso no hay total.
+            "por_quintil": [{"quintil": q, "canjearon": 150, "no_canjearon": 230, "siguieron_canje_pct": 94.0 - q,
+                             "siguieron_sin_canje_pct": 88.0 - 2 * q, "diferencia_puntos": 6.0 + q,
+                             "rango_puntos": [1.0 + q, 11.0 + q]} for q in (5, 4, 3, 2)]
+                           + [{"quintil": 1, "canjearon": 6, "no_canjearon": 370,
+                               "pocos": "Menos de 10 de un lado: solo cuántos son."}],
+            "ponderada": None,
+            "sin_ponderada": "En algún quintil hay menos de 10 de un lado: no hay total (cada quintil va por separado).",
+        },
+    }
+    loyalty_aca_va = {"estado": {"estado": "ninguno"},
+                      "aca_va": "Acá va: faltan los puntos y los canjes de Loyalty por cliente y mes; lo pasa Fidelidad."}
+    salesforce = {
+        "configurada": True, "clave_de_cedulas": True, "corriendo": False, "automatica": False,
+        "ultima": {"estado": "lista", "error": None, "terminado": "2026-12-22T14:30:00+00:00"},
+        "cruce": {"fecha": "2026-12-22T14:30:00+00:00", "parcial": False, "socios_vip_en_salesforce": 1500,
+                  "contactos_leidos": 1500, "cruzan": 1380,
+                  "por_campo": {"documento": 1300, "contact_key": 60, "external_id": 20},
+                  "ambiguos": 4, "sin_documento": 70, "documento_invalido": 12, "nuestros_vip": 2000,
+                  "nuestros_con_la_marca": 1380, "nuestros_sin_cedula": 300, "nuestros_con_cedula_sin_cruce": 320,
+                  "regla_marca": "Solo se leen los socios con la marca VIP: si alguien no cruza, no se sabe por qué.",
+                  "anios_completados": 1, "meses_de_tickets": ["2026-10", "2026-11"],
+                  "regla_tickets": "La parte de la venta VIP que está en los tickets de Loyalty, como rango (con o sin IVA).",
+                  "tickets": [{"mes": "2026-10", "tickets": 5200, "total": 41_000_000, "puntos": 410_000, "clientes": 1100,
+                               "venta_vip_de_esos_clientes": 52_000_000,
+                               "pct_de_la_venta_vip": {"es_estimacion": True, "rango": [61.0, 74.5], "regla": "÷ 1,22 a ÷ 1,00"}},
+                              {"mes": "2026-11", "clientes": 8, "aviso": "Menos de 10 clientes en el mes: solo cuántos son."}],
+                  "muestra_de_lineas": {"tickets_de_la_muestra": 200, "lineas": 1800, "con_articulo": 1700,
+                                        "en_el_catalogo": 1500}},
+    }
+    salesforce_sin_conexion = {
+        "configurada": False, "clave_de_cedulas": False, "corriendo": False, "automatica": False, "ultima": None,
+        "cruce": None,
+        "aca_va": "Acá va: falta conectar Salesforce (Marketing Cloud), solo para leer; lo conecta Ivan.",
+    }
+    peso_meses = []
+    todos_los_meses = [f"2025-{x:02d}" for x in range(1, 13)] + [f"2026-{x:02d}" for x in range(1, 12)]
+    for i, m in enumerate(todos_los_meses):
+        pct = round(9.0 + 0.05 * i, 2)
+        con_anio = i >= 12
+        peso_meses.append({
+            "mes": m, "venta_vip": 60_000_000 + 500_000 * i, "venta_tienda": 600_000_000 + 2_000_000 * i, "con_iva": True,
+            "pct": pct, "rango": [round(pct - 0.9, 2), round(pct + 0.9, 2)],
+            "variacion_puntos": {"valor": 0.6, "rango": [-0.4, 1.6]} if con_anio else None,
+            "tienda_var_pct": 4.0 if con_anio else None, "vip_var_pct": 10.9 if con_anio else None,
+            "frase": ("Contra el mismo mes del año anterior, la tienda creció 4,0% y los VIP crecieron 10,9%: +6,9 puntos "
+                      "es lo propio del grupo.") if con_anio else None,
+            "aviso": None})
+    categorias = ["Almacén", "Frescos", "Bebidas", "Limpieza"]
+    peso = {"meses": peso_meses, "mes": "2026-11", "con_iva": True, "es_estimacion": True,
+            "regla": "El peso es la venta VIP sobre la de la tienda. La tienda vino con IVA: va como rango.",
+            "aviso": None, "sin_vip": [],
+            "detalle": {"categoria": {"filas": [{"valor": n, "vip": 9_000_000 - 1_000_000 * k, "tienda": 90_000_000,
+                                                 "pct": 10.0 - k, "rango": [9.2 - k, 11.0 - k]}
+                                                for k, n in enumerate(categorias)],
+                                      "no_cruzan": {"vip": [{"valor": "Sin categoría", "venta": 400_000,
+                                                             "pct_de_la_venta_vip": 0.6}], "tienda": []}},
+                        "sucursal": None}}
+    falta_cedula = "Acá va: falta la cédula de cada cliente VIP; lo pasa Fidelidad."
+    falta_regla = "Acá va: falta la regla con que se eligió a los VIP; lo pasa Fidelidad."
+    falta_loyalty = "Acá va: faltan los puntos y los canjes de Loyalty por cliente y mes; lo pasa Fidelidad."
+    piezas = [
+        {"clave": "persona", "nombre": "Sexo y edad", "estado": "cargado", "quien": "Fidelidad", "tarjeta": "#14",
+         "columnas": [], "aca_va": None, "cobertura": {"con_sexo": 1800, "con_anio": 1700, "de": 2000},
+         "ultima": {"id": 3, "fecha": "2026-12-22T13:05:00+00:00", "filas": 1900, "archivo": "sexo_y_edad.xlsx",
+                    "resultado": {}}},
+        {"clave": "documentos", "nombre": "Cédulas", "estado": "falta", "quien": "Fidelidad", "tarjeta": "#16",
+         "columnas": [], "aca_va": falta_cedula, "ultima": None, "cobertura": {"con_cedula": 0, "de": 2000}},
+        {"clave": "tienda", "nombre": "Venta de la tienda", "estado": "cargado", "quien": "Inteligencia comercial",
+         "tarjeta": "#15", "columnas": [], "aca_va": None,
+         "cobertura": {"meses": 23, "desde": "2025-01", "hasta": "2026-11", "con_iva": True},
+         "ultima": {"id": 4, "fecha": "2026-12-22T13:20:00+00:00", "filas": 900, "archivo": "venta_tienda.csv",
+                    "resultado": {}}},
+        {"clave": "todos", "nombre": "Venta de todos los clientes", "estado": "calculando",
+         "quien": "Inteligencia comercial", "tarjeta": "#15", "columnas": [], "aca_va": None,
+         "ultima": {"id": 5, "fecha": "2026-12-22T14:00:00+00:00", "filas": 48_000, "archivo": "todos.zip",
+                    "resultado": {}, "cobertura": {"trimestres": 11, "clientes_en_el_resumen": 48_000,
+                                                   "clientes_total": 310_000}}},
+        {"clave": "regla", "nombre": "Regla de selección", "estado": "parcial", "quien": "Fidelidad", "tarjeta": "#15",
+         "columnas": [], "aca_va": falta_regla, "ultima": None},
+        {"clave": "loyalty", "nombre": "Loyalty", "estado": "falta", "quien": "Fidelidad", "tarjeta": "#16",
+         "columnas": [], "aca_va": falta_loyalty, "ultima": None},
+        {"clave": "marca_propia", "nombre": "Catálogo de marca propia", "estado": "cargado", "quien": "Comercial",
+         "tarjeta": "#16", "columnas": [], "aca_va": None, "cobertura": {"articulos": 3200},
+         "ultima": {"id": 6, "fecha": "2026-12-21T18:00:00+00:00", "filas": 3200, "archivo": "catalogo.xlsx",
+                    "resultado": {}}},
+        {"clave": "salesforce", "nombre": "Conexión a Salesforce", "estado": "falta", "quien": "Ivan", "tarjeta": "#16",
+         "columnas": [], "configurada": False, "ultima": None, "aca_va": salesforce_sin_conexion["aca_va"]},
+    ]
+    estado = {"piezas": piezas, "faltan": [p["clave"] for p in piezas if p["estado"] == "falta"]}
+    marca_propia = {"articulos": 3200, "de_marca_propia": 800,
+                    "regla": "La marca propia de cada artículo sale de la carga más nueva.",
+                    "cobertura": {"mes": "2026-11", "antes_pct": 82.0, "despues_pct": 97.5, "articulos_del_catalogo": 3200,
+                                  "completados": 450}}
+    composicion = {
+        "grupo": "Bajaron la frecuencia", "clave": "frecuencia", "mes": "2026-11", "clientes_del_grupo": 400,
+        "en_el_perfil": 400, "sobre": "Sobre 400 de 400 clientes del grupo (los que están en el perfil de noviembre 2026)",
+        "composicion": {
+            "sexo": _reparto_inventado([("Femenino", 210), ("Masculino", 150), ("Otro", 4), ("Sin dato", 36)]),
+            "edad": _reparto_inventado([("18 a 24", 10), ("25 a 34", 40), ("35 a 44", 90), ("45 a 54", 100),
+                                        ("55 a 64", 80), ("65 a 74", 40), ("75 o más", 10), ("Sin dato", 30)]),
+            "quintil": _reparto_inventado([("Q5", 90), ("Q4", 85), ("Q3", 80), ("Q2", 75), ("Q1", 70),
+                                           ("Sin compras en 12 meses", 0)]),
+            "canal": _reparto_inventado([("Salón", 300), ("Ecommerce", 80), ("Sin dato", 20)]),
+            "tipo": _reparto_inventado([("Frescos", 120), ("Almacén y limpieza", 160), ("Mixto", 110), ("Sin dato", 10)]),
+        }}
+    otras_cargas = {"cargas": [{"id": 6, "tipo": "marca_propia", "archivo": "catalogo.xlsx", "filas": 3200,
+                                "filas_archivo": 3210, "estado": "lista", "creada": "2026-12-21T17:58:00+00:00",
+                                "terminada": "2026-12-21T18:00:00+00:00", "contadores": {}, "resultado": {},
+                                "opciones": {}}],
+                    "tipos": {}}
+    return {"seleccion": seleccion, "seleccion_aca_va": seleccion_aca_va, "loyalty": loyalty,
+            "loyalty_aca_va": loyalty_aca_va, "salesforce": salesforce, "salesforce_sin_conexion": salesforce_sin_conexion,
+            "peso": peso, "estado": estado, "marca_propia": marca_propia, "composicion": composicion,
+            "otras_cargas": otras_cargas}

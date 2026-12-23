@@ -19,6 +19,16 @@ Lo de «nunca datos de un cliente» de un grupo lo cumplen las herramientas, no 
 filtro general, `buscar_clientes` devuelve cuántos son y no las filas de cada uno (revisión del
 22/12/2026).
 
+Etapa 6 (22/12/2026, tarjeta #14): el filtro general suma sexo y tramo de edad (si Fidelidad ya los cargó; si no, la
+herramienta devuelve el «Acá va») y como_viene_un_grupo trae su reparto. Nada de la etapa 6 de un cliente en el chat:
+ficha_cliente no suma nada y buscar_clientes saca el sexo y el tramo de edad del perfil de cada fila (`sin_persona`).
+
+Etapa 6, parte 3 (#16): `loyalty_y_salesforce` contesta los totales de Loyalty (puntos, canjes, canje y permanencia) y
+el cruce de solo lectura con Salesforce: solo conteos.
+
+Etapa 6, parte 2 (#15): `tienda_y_seleccion` contesta el peso de los VIP en la venta de la tienda, quiénes serían VIP
+hoy y el control de la caída: solo totales, nunca la lista.
+
 Etapa 4 (22/12/2026): contesta «¿cómo rindió la acción X?» con `acciones_y_resultados` (las acciones de
 Fidelidad con su grupo de control y su resultado): solo totales, y sin montos si un lado tiene menos de 10.
 
@@ -86,11 +96,27 @@ def _quintil(valor) -> int | None:
     return int(texto) if texto.isdecimal() and int(texto) in filtro_vip.QUINTILES else None
 
 
+# Lo de la persona (etapa 6) de un cliente no va al chat: ni a la API del modelo ni a la respuesta.
+CAMPOS_DE_PERSONA = ("sexo", "edad")
+
+
+def sin_persona(filas: list[dict]) -> list[dict]:
+    """Las filas de la lista de clientes sin el sexo ni el tramo de edad del perfil de cada una. Pura."""
+    salida = []
+    for f in filas:
+        perfil = f.get("perfil")
+        if isinstance(perfil, dict) and any(k in perfil for k in CAMPOS_DE_PERSONA):
+            f = {**f, "perfil": {k: v for k, v in perfil.items() if k not in CAMPOS_DE_PERSONA}}
+        salida.append(f)
+    return salida
+
+
 def filtro_valido(entrada: dict, meses: list[str] | None = None) -> dict:
     """Lo que Valentina pide poner en la pantalla, limpio: una búsqueda corta, un orden de los que hay, un mes
     cargado (o ninguno: todos los meses) y el filtro general (etapa 3) con valores de las listas cerradas: sucursal
-    principal, canal (salon o ecommerce), estado, quintil (1 a 5: 5 es el 20% que más gasta) y tipo. Lo que no existe
-    queda afuera. `segmento` es el estado (lo de antes: así la pantalla de antes lo sigue poniendo). Pura."""
+    principal, canal (salon o ecommerce), estado, quintil (1 a 5: 5 es el 20% que más gasta), tipo y (etapa 6) sexo y
+    tramo de edad. Lo que no existe queda afuera. `segmento` es el estado (lo de antes: así la pantalla de antes lo
+    sigue poniendo). Pura."""
     estado = _de_la_lista(entrada.get("estado") or entrada.get("segmento"), filtro_vip.ESTADOS)
     buscar = " ".join(str(entrada.get("buscar") or "").split())[:40]
     orden = entrada.get("orden") if entrada.get("orden") in ORDENES else "riesgo"
@@ -98,7 +124,9 @@ def filtro_valido(entrada: dict, meses: list[str] | None = None) -> dict:
     return {"segmento": filtro_vip.ESTADOS[estado] if estado else None, "buscar": buscar, "orden": orden,
             "mes": mes_valido(entrada.get("mes"), meses), "sucursal": sucursal,
             "canal": _de_la_lista(entrada.get("canal"), filtro_vip.CANALES), "estado": estado,
-            "quintil": _quintil(entrada.get("quintil")), "tipo": _de_la_lista(entrada.get("tipo"), filtro_vip.TIPOS)}
+            "quintil": _quintil(entrada.get("quintil")), "tipo": _de_la_lista(entrada.get("tipo"), filtro_vip.TIPOS),
+            "sexo": _de_la_lista(entrada.get("sexo"), filtro_vip.SEXOS),
+            "edad": _de_la_lista(entrada.get("edad"), filtro_vip.EDADES)}
 
 
 def filtro_general(pedido: dict) -> filtro_vip.Filtro:
@@ -117,6 +145,10 @@ _DIMENSIONES = {
                 "description": "Quintil de gasto de 12 meses: 5 es el 20% que más gasta («el quintil más alto»), 1 el "
                                "que menos; 0, los que no compraron en esos 12 meses"},
     "tipo": {"type": "string", "enum": list(filtro_vip.TIPOS.values()), "description": "Tipo de cliente por lo que compra"},
+    "sexo": {"type": "string", "enum": list(filtro_vip.SEXOS),
+             "description": "Sexo (lo sube Fidelidad; si todavía no está, la herramienta lo dice)"},
+    "edad": {"type": "string", "enum": list(filtro_vip.EDADES),
+             "description": "Tramo de edad (la que cumple en el año del mes: puede errar en 1 año en el borde)"},
 }
 
 HERRAMIENTAS = [
@@ -215,6 +247,28 @@ HERRAMIENTAS = [
         "input_schema": {"type": "object", "properties": {
             "buscar": {"type": "string", "description": "Parte del nombre de la acción o del grupo"}}},
     },
+    {
+        "name": "tienda_y_seleccion",
+        "description": (
+            "El peso de los clientes VIP en la venta de toda la tienda (por mes, categoría y sucursal, con la variación "
+            "en puntos), quiénes serían VIP hoy con la misma regla (cuántos seguirían, saldrían y entrarían) y el "
+            "control de la caída: cuánto de lo que cayó la venta VIP es la tendencia de la tienda, cuánto es haberlos "
+            "elegido en su mejor año (regresión a la media) y cuánto es pérdida real, con su rango (una estimación). "
+            "Solo totales. Si falta un dato, dice qué falta y quién lo pasa."
+        ),
+        "input_schema": {"type": "object", "properties": {"mes": _MES}},
+    },
+    {
+        "name": "loyalty_y_salesforce",
+        "description": (
+            "Loyalty de los clientes VIP: puntos ganados y canjeados y canjes por mes, qué parte de los VIP activos "
+            "canjeó, y si los que canjean siguen comprando más que los que no (una asociación, no un efecto: con su "
+            "rango, por quintil de gasto); y el cruce de solo lectura con Salesforce: cuántos socios VIP hay, cuántos "
+            "cruzan, por qué campo, cuántos de los nuestros tienen la marca VIP y qué parte de la venta está en sus "
+            "tickets. Solo totales. Si falta un dato, dice qué falta y quién lo pasa."
+        ),
+        "input_schema": {"type": "object", "properties": {}},
+    },
 ]
 
 
@@ -232,8 +286,14 @@ def sistema(tablero: dict, notas: list[dict]) -> str:
         "qué dejaste a la vista. Si te preguntan cómo viene un grupo (por canal, quintil de gasto, estado, "
         "sucursal principal o tipo), usá como_viene_un_grupo: de un grupo contestás con totales y porcentajes, sin "
         "nombrar ni dar el número de ningún cliente ni datos de uno solo; si el grupo es chico (menos de 10), solo "
-        "cuántos son. «El quintil más alto» es el 5 (el 20% que más gasta). Sexo y edad todavía no están: los sube "
-        "Fidelidad. Si te preguntan cómo rindió una acción («¿cómo rindió la acción X?»), usá acciones_y_resultados "
+        "cuántos son. «El quintil más alto» es el 5 (el 20% que más gasta). Sexo y tramo de edad se filtran como los otros "
+        "cortes si Fidelidad ya los subió (si no, la herramienta te dice qué falta y quién lo pasa); la edad sale del año "
+        "de nacimiento y puede errar en 1 año en el borde de un tramo. Si te preguntan cuánto pesan los VIP en la venta de "
+        "la tienda, quiénes serían VIP hoy o por qué cayó la venta VIP, usá tienda_y_seleccion: la caída se reparte en "
+        "tendencia de la tienda, regresión a la media (haberlos elegido en su mejor año) y pérdida real, y las dos "
+        "últimas son una estimación con su rango y su supuesto. Si te preguntan por Loyalty (puntos, canjes) o por el cruce "
+        "con Salesforce, usá loyalty_y_salesforce: que los que canjean sigan comprando más es una asociación, no un "
+        "efecto. Si te preguntan cómo rindió una acción («¿cómo rindió la acción X?»), usá acciones_y_resultados "
         "(aunque el nombre de la acción diga una categoría, un canal o un grupo: no es como_viene_un_grupo y no le "
         "cambies el filtro a la pantalla) y "
         "contá el resultado de la venta con su rango, que es una estimación y, si el grupo era chico, que solo se "
@@ -298,8 +358,9 @@ async def _herramienta(db, nombre: str, entrada: dict, anotar: Callable[[str, st
                                         "usá como_viene_un_grupo; para que la persona los vea en la pantalla, "
                                         "mostrar_en_la_lista.")},
                               ensure_ascii=False, default=str)
-        return json.dumps({"total": lista["total"], "mes": pedido["mes"], "sobre": sobre, "clientes": lista["filas"]},
-                          ensure_ascii=False, default=str)
+        # El sexo y el tramo de edad de cada cliente no van al chat (sí en la pantalla, a quien tiene el permiso).
+        return json.dumps({"total": lista["total"], "mes": pedido["mes"], "sobre": sobre,
+                           "clientes": sin_persona(lista["filas"])}, ensure_ascii=False, default=str)
     if nombre == "ficha_cliente":
         id_cliente = int(entrada.get("id_cliente") or 0)
         await anotar("clientes_vip.valentina.ficha", str(id_cliente))
@@ -358,6 +419,14 @@ async def _herramienta(db, nombre: str, entrada: dict, anotar: Callable[[str, st
         datos = await e5.resumen_para_valentina(db, vip.mes_de(pedido["mes"]) if pedido["mes"] else None, general, (que,))
         await anotar("clientes_vip.valentina.etapa5", f"{que}:{general.clave() or 'todos'}"[:60])
         return json.dumps(datos["secciones"][que], ensure_ascii=False, default=str)[:12000]
+    if nombre == "loyalty_y_salesforce":
+        datos = await loyalty_y_salesforce(db)
+        await anotar("clientes_vip.valentina.loyalty", "totales")
+        return json.dumps(datos, ensure_ascii=False, default=str)
+    if nombre == "tienda_y_seleccion":
+        datos = await tienda_y_seleccion(db, entrada.get("mes"))
+        await anotar("clientes_vip.valentina.tienda", str(entrada.get("mes") or "ultimo")[:20])
+        return json.dumps(datos, ensure_ascii=False, default=str)
     if nombre == "mostrar_en_la_lista":
         filtro.clear()
         filtro.update(filtro_valido(entrada, meses))
@@ -388,6 +457,67 @@ async def _herramienta(db, nombre: str, entrada: dict, anotar: Callable[[str, st
             return f"Listo: la pantalla ya está en {filtro['mes']} (la lista y los números de arriba)."
         return "Listo: la lista de la pantalla ya muestra eso."
     return json.dumps({"error": f"Herramienta desconocida: {nombre}"})
+
+
+async def tienda_y_seleccion(db, mes=None) -> dict:
+    """Para Valentina (y etapa6.json): el peso en la tienda y la selección, solo totales (nunca un id ni la lista)."""
+    from app.services import clientes_vip_otras_cargas as otras  # noqa: PLC0415
+    from app.services import clientes_vip_tienda as tienda  # noqa: PLC0415
+
+    try:
+        if not await otras.hay_tablas(db):
+            return {"error": otras.PREPARANDO}
+        peso = await tienda.peso(db, str(mes)[:7] if mes else None, guardar=False)
+        sel = await tienda.seleccion_guardada(db)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("valentina_vip: tienda_y_seleccion no se pudo leer (%s)", type(exc).__name__)
+        return {"error": "No pude leer la tienda y la selección ahora."}
+    salida: dict = {}
+    if peso.get("aca_va"):
+        salida["peso"] = {"aca_va": peso["aca_va"]}
+    else:
+        detalle = peso.get("detalle") or {}
+        salida["peso"] = {
+            "regla": peso["regla"], "es_estimacion": peso["es_estimacion"], "mes": peso["mes"],
+            # Con el aviso: si un mes vino con IVA y el otro sin IVA, no se comparan (y Valentina lo tiene que decir).
+            "meses": [{k: x.get(k) for k in ("mes", "pct", "rango", "variacion_puntos", "frase", "aviso")}
+                      for x in peso["meses"][-13:]],
+            "por_categoria": [{k: f[k] for k in ("valor", "pct", "rango")}
+                              for f in ((detalle.get("categoria") or {}).get("filas") or [])[:15]],
+            "por_sucursal": [{k: f[k] for k in ("valor", "pct", "rango")}
+                             for f in ((detalle.get("sucursal") or {}).get("filas") or [])[:15]],
+            "no_cruzan": (detalle.get("categoria") or {}).get("no_cruzan")}
+    # Lo mismo que GET /tienda/seleccion: falta la carga («Acá va»), se está calculando, falló (con su motivo) o lo
+    # calculado (desactualizado si se está recalculando). Antes, sin datos guardados, decía siempre que faltaba la
+    # carga, aunque estuviera calculándose o hubiera fallado.
+    salida["seleccion"] = {k: sel.get(k) for k in ("aca_va", "calculando", "fallo", "mensaje", "desactualizado", "regla",
+                                                   "hoy", "caida", "calidad") if sel.get(k) is not None}
+    regla = salida["seleccion"].get("regla")
+    if isinstance(regla, dict):
+        salida["seleccion"]["regla"] = {k: v for k, v in regla.items() if k != "coincidencias"}
+    return salida
+
+
+async def loyalty_y_salesforce(db) -> dict:
+    """Para Valentina (y etapa6.json): Loyalty y el cruce con Salesforce, solo totales y conteos (nunca un id)."""
+    from app.services import clientes_vip_otras_cargas as otras  # noqa: PLC0415
+    from app.services import clientes_vip_salesforce as salesforce  # noqa: PLC0415
+
+    try:
+        if not await otras.hay_tablas(db):
+            return {"error": otras.PREPARANDO}
+        loy = await otras.resumen_de_loyalty(db, None, None)
+        sf = await salesforce.estado(db)
+        mp = await otras.estado_marca_propia(db)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("valentina_vip: loyalty_y_salesforce no se pudo leer (%s)", type(exc).__name__)
+        return {"error": "No pude leer Loyalty y Salesforce ahora."}
+    # Con «fallo» y su «mensaje» (antes se perdían y Valentina recibía solo meses: []).
+    loyalty = ({k: loy.get(k) for k in ("aca_va", "calculando", "fallo", "mensaje", "desactualizado", "T",
+                                        "canje_y_permanencia", "cobertura", "canjes_aproximados") if k in loy}
+               | {"meses": (loy.get("meses") or [])[-13:]})
+    return {"loyalty": loyalty, "marca_propia": mp,
+            "salesforce": {k: sf.get(k) for k in ("configurada", "aca_va", "aviso", "ultima", "cruce") if k in sf}}
 
 
 async def hablar(mensaje: str, historial: list[dict], db, user_id: int,

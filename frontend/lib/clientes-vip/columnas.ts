@@ -24,8 +24,9 @@ export const COLUMNAS = [
  *  Excel de noviembre no la trae): sin ella, la venta va a «Sin dato». El costo
  *  de la línea (etapa 5): si el archivo no trae el margen pero trae el costo,
  *  margen = venta − costo (solo con nombres exactos: «Costo», «Costo neto sin
- *  IVA», «Costo de venta», «CMV»; uno con IVA o por unidad no se toma solo). */
-export const OPCIONALES = ['sku', 'producto', 'subcategoria', 'marca', 'marca_propia', 'costo'] as const
+ *  IVA», «Costo de venta», «CMV»; uno con IVA o por unidad no se toma solo). La
+ *  cédula (etapa 6): solo para cruzar con Salesforce (ver ALIAS). */
+export const OPCIONALES = ['sku', 'producto', 'subcategoria', 'marca', 'marca_propia', 'costo', 'cedula'] as const
 
 export type Columna = (typeof COLUMNAS)[number]
 export type Opcional = (typeof OPCIONALES)[number]
@@ -129,7 +130,7 @@ const NOMBRES: Record<Campo, string[]> = {
   id_cliente: [
     'id cliente', 'nro cliente', 'cod cliente', 'cliente id', 'cliente nro', 'cliente cod', 'id socio', 'nro socio',
     'cod socio', 'socio', 'tarjeta cliente', 'nro tarjeta cliente', 'customer id',
-    'nro tarjeta?', 'cliente?', 'customer?', 'cedula?', 'ci?',
+    'nro tarjeta?', 'cliente?', 'customer?',
   ],
   id_ticket: [
     'id ticket', 'nro ticket', 'ticket', 'ticket id', 'ticket nro', 'id comprobante', 'nro comprobante', 'comprobante',
@@ -166,6 +167,9 @@ const NOMBRES: Record<Campo, string[]> = {
   subcategoria: ['subcategoria', 'subseccion', 'subrubro', 'subfamilia', 'subdepartamento', 'subcategory'],
   marca: ['marca', 'nombre marca', 'brand'],
   marca_propia: ['marca propia', 'es marca propia', 'propia', 'private label'],
+  // Etapa 6 (#16): la cédula de cada cliente, opcional, solo para cruzar con Salesforce (el servidor la pasa a HMAC
+  // al recibirla y no la guarda). Antes «Cédula» era un nombre dudoso del cliente: ahora es este dato.
+  cedula: ['cedula', 'nro cedula', 'cedula identidad', 'ci', 'documento identidad', 'nro documento identidad'],
   // El costo de la línea, solo con estos nombres (sin IVA o sin decirlo): «Costo unitario» o «Costo de envío» no.
   costo: ['costo neto', 'costo', 'costo de venta', 'costo venta', 'cmv', 'costo mercaderia vendida'],
 }
@@ -355,6 +359,13 @@ export function adivinarColumnas(nombres: readonly string[]): Adivinanza {
     if (!m || r.orden < m.orden) mejor.set(r.campo, { k, ...r, empate: false })
     else if (r.orden === m.orden) m.empate = true
   })
+  // Un archivo que identifica al cliente solo con «Cédula» o «CI» (sin otra columna de cliente): como antes de la
+  // etapa 6, esa columna es el número de cliente, dudoso (se pregunta), y no la cédula para Salesforce.
+  const ced = mejor.get('cedula')
+  if (ced && !mejor.has('id_cliente')) {
+    mejor.delete('cedula')
+    mejor.set('id_cliente', { ...ced, dudosa: true, conIva: false, empate: false })
+  }
   const mapa: Mapa = {}
   const dudas: Partial<Record<Campo, Duda>> = {}
   for (const [campo, m] of mejor) {

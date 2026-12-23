@@ -47,12 +47,6 @@ RUTAS_SIN_ENTRADA: dict[str, str] = {}
 RUTAS_POR_LLEGAR: dict[str, str] = {
     **{f"{m} /api/v1/escuadron/{r}": "feat/escuadron-proactivo (#252): el uso de cada agente"
        for m, r in (("GET", "uso"), ("GET", "uso/contactos"))},
-    **{f"{m} /api/v1/clientes-vip/{r}": "feat/vip-etapa6: Clientes VIP, etapa 6"
-       for m, r in (("GET", "etapa6/estado"), ("GET", "etapa6/resumen"), ("GET", "otras-cargas"), ("POST", "otras-cargas"),
-                    ("POST", "otras-cargas/{}/filas"), ("POST", "otras-cargas/{}/terminar"), ("GET", "tienda/peso"),
-                    ("GET", "tienda/seleccion"), ("GET", "tienda/seleccion/lista"), ("PUT", "tienda/regla"),
-                    ("GET", "loyalty/resumen"), ("GET", "marca-propia/estado"), ("GET", "salesforce/estado"),
-                    ("POST", "salesforce/sincronizar"), ("GET", "gestion/grupo/composicion"))},
 }
 
 
