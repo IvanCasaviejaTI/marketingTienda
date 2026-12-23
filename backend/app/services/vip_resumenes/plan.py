@@ -183,6 +183,6 @@ def para_el_trabajo(plan: dict) -> dict:
 
 
 # La carga de costos que manda en cada mes (etapa 5): la «lista» más nueva (anular la última vuelve a la anterior). La
-# usan el trabajo y la API (la tabla es de la 0125: quien la lee mira antes que exista).
+# usan el trabajo y la API (la tabla es de la 0130: quien la lee mira antes que exista).
 SQL_COSTOS = ("SELECT c.mes, max(c.carga_id) FROM vip_costo_mes c JOIN vip_cargas_externas e ON e.id = c.carga_id "
               "WHERE e.estado = 'lista' GROUP BY c.mes")

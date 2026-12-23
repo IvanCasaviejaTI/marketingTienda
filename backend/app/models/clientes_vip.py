@@ -291,11 +291,11 @@ class VipAccionResultado(Base):
 
 
 # ---------------------------------------------------------------------------
-# La etapa 5 (0125): días y canal, margen por artículo, oportunidades, ofertas, escenarios y estados
+# La etapa 5 (0130): días y canal, margen por artículo, oportunidades, ofertas, escenarios y estados
 # ---------------------------------------------------------------------------
 
 class VipDiaCanal(Base):
-    """La venta VIP de cada día y canal (0125), sin clientes: el día de la semana de cada canal. La carga la rehace
+    """La venta VIP de cada día y canal (0130), sin clientes: el día de la semana de cada canal. La carga la rehace
     para los meses que trae (como vip_dia)."""
     __tablename__ = "vip_dia_canal"
 
@@ -307,7 +307,7 @@ class VipDiaCanal(Base):
 
 
 class VipClienteOportunidad(Base):
-    """Lo que se le puede ofrecer a cada cliente en un mes (0125, etapa 5): un gzip en el formato de la etapa 3 (tipo
+    """Lo que se le puede ofrecer a cada cliente en un mes (0130, etapa 5): un gzip en el formato de la etapa 3 (tipo
     «oportunidad», ver app/services/vip_resumenes/oportunidad.py) con los ids ordenados, las 2 ofertas, la brecha con sus
     parecidos, el techo estimado y lo que compra de menos. Tiene ids: va en su propia tabla, con seguridad por fila."""
     __tablename__ = "vip_cliente_oportunidad"
@@ -323,7 +323,7 @@ class VipClienteOportunidad(Base):
 
 
 class VipCargaExterna(Base):
-    """Una carga de un dato que no viene en el archivo del mes (0125): el costo por artículo y mes («costos») o el
+    """Una carga de un dato que no viene en el archivo del mes (0130): el costo por artículo y mes («costos») o el
     gasto total del cliente contando lo de afuera («billetera», por cliente o por segmento), con su fuente. Va aparte de
     vip_cargas: el plan, el tablero y la huella leen esa. cargando → lista → (anulada)."""
     __tablename__ = "vip_cargas_externas"
@@ -348,7 +348,7 @@ class VipCargaExterna(Base):
 
 
 class VipCostoMes(Base):
-    """El costo unitario de cada artículo en un mes (0125), de una tanda de una carga de costos: un gzip de
+    """El costo unitario de cada artículo en un mes (0130), de una tanda de una carga de costos: un gzip de
     «sku;costo_unitario» por mes y tanda. Lo lee solo el trabajo aparte (todas las tandas del mes, en orden). Manda la
     carga «lista» más nueva de cada mes; quedan las 2 últimas."""
     __tablename__ = "vip_costo_mes"
@@ -363,7 +363,7 @@ class VipCostoMes(Base):
 
 
 class VipBilleteraCliente(Base):
-    """El gasto mensual total de un cliente contando lo que gasta afuera (0125), de una fuente externa, por período y
+    """El gasto mensual total de un cliente contando lo que gasta afuera (0130), de una fuente externa, por período y
     carga (cada tanda se escribe con su carga; se lee solo la de una carga «lista»). Tiene ids: seguridad por fila."""
     __tablename__ = "vip_billetera_cliente"
 
@@ -374,7 +374,7 @@ class VipBilleteraCliente(Base):
 
 
 class VipBilleteraSegmento(Base):
-    """El gasto mensual total de un segmento contando lo de afuera (0125), de una fuente externa, por período."""
+    """El gasto mensual total de un segmento contando lo de afuera (0130), de una fuente externa, por período."""
     __tablename__ = "vip_billetera_segmento"
 
     periodo: Mapped[date] = mapped_column(Date, primary_key=True)
@@ -386,7 +386,7 @@ class VipBilleteraSegmento(Base):
 
 
 class VipEtapa5Guardada(Base):
-    """Lo que la API de la etapa 5 arma una sola vez (0125): los eventos del Calendario sobre la venta diaria, los
+    """Lo que la API de la etapa 5 arma una sola vez (0130): los eventos del Calendario sobre la venta diaria, los
     escenarios y lo de un grupo del filtro, por versión y clave, hasta que cambian los datos. Igual de confidencial."""
     __tablename__ = "vip_etapa5_guardada"
 

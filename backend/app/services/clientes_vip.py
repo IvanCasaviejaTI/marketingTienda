@@ -86,7 +86,7 @@ def meses_de_carga(textos: list[str], hoy: date) -> list[date]:
 # días son unas 365 filas y, con 40 categorías, unas 15.000: entran en el cierre de la carga.
 DIAS_POR_CARGA = 36 * 31
 DIAS_CATEGORIA_POR_CARGA = 36 * 31 * 64
-# La venta por día y canal (etapa 5, 0125): [fecha, canal, venta, margen, compras], como la arma el navegador
+# La venta por día y canal (etapa 5, 0130): [fecha, canal, venta, margen, compras], como la arma el navegador
 # (`diasCanal` en frontend/lib/clientes-vip/resumen.ts). Los canales son los de la carga del mes.
 CANALES_DIA = ("Tienda Inglesa", "E-commerce", "Smart", "Sin clasificar")
 DIAS_CANAL_POR_CARGA = 36 * 31 * len(CANALES_DIA)

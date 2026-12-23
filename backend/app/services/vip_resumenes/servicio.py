@@ -92,7 +92,7 @@ _HAY_COSTOS = {"vista": False}
 
 
 async def costos_por_mes(db: AsyncSession) -> dict[int, int]:
-    """La carga de costos que manda en cada mes (etapa 5). Vacío si la tabla todavía no está (la 0125 corriendo con el
+    """La carga de costos que manda en cada mes (etapa 5). Vacío si la tabla todavía no está (la 0130 corriendo con el
     servidor ya atendiendo): en un punto de guardado solo hasta verla una vez."""
     sql = text(pl.SQL_COSTOS)
     if _HAY_COSTOS["vista"]:
@@ -321,7 +321,7 @@ async def _revisar_una_vez(motivo: str, forzar: bool, corrida_id: int | None, do
 
 
 async def _borrar_perfiles(db: AsyncSession, params: dict) -> None:
-    """Los perfiles de la etapa 3 de esos meses y las oportunidades de la etapa 5 (las tablas son de la 0123 y la 0125:
+    """Los perfiles de la etapa 3 de esos meses y las oportunidades de la etapa 5 (las tablas son de la 0123 y la 0130:
     mientras la migración corre, no están)."""
     for tabla in ("vip_cliente_perfil", "vip_cliente_oportunidad"):
         try:

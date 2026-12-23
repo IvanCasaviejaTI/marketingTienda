@@ -32,15 +32,15 @@ un punto de guardado y la sección dice que se está preparando (ver app/service
 Es un derivado de los datos VIP: como de la 0120 a la 0124, con seguridad por fila prendida y sin permisos para
 `anon` ni `authenticated` (la API de datos de Supabase).
 
-Revision ID: 0125
-Revises: 0124
+Revision ID: 0130
+Revises: 0129
 Create Date: 2026-12-22
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0125"
-down_revision = "0124"
+revision = "0130"
+down_revision = "0129"
 branch_labels = None
 depends_on = None
 
