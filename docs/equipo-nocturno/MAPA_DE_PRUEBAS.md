@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **282 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 103 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **284 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 103 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -29,7 +29,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Listas de monitoreo, Relacionadas, Buscar pares y Mi surtido](#listas) | jueves | 21 | 5 | Pricing y comerciales que siguen precios de la competencia |
 | [Productos Tienda Inglesa y la ficha de cadenas](#productos-ti) | jueves | 4 | 0 | Pricing y quien necesita el catálogo del e-commerce |
 | [Mi competencia, las campañas y los precios de la semana](#competencia) | jueves | 11 | 4 | Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta) |
-| [Clientes VIP (confidencial)](#clientes-vip) | miércoles | 16 | 1 | Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso» |
+| [Clientes VIP (confidencial)](#clientes-vip) | miércoles | 18 | 1 | Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso» |
 | [La oficina del Escuadrón, la pizarra, la biblioteca y Tus pedidos](#escuadron) | viernes | 14 | 6 | Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente |
 | [Los chats de los agentes](#chats) | viernes | 3 | 0 | Todas las personas, en el chat de cada herramienta |
 
@@ -4298,6 +4298,23 @@ Noche: miércoles.
   - La prueba de humo NUNCA baja listas (confidencial).
 - **Datos:** crea audit_logs. · se limpia: Nada.
 
+### Días y canal, margen, oportunidades, qué ofrecer, cierre del año y estados (etapa 5)
+
+`clientes-vip.etapa5` · crítica media · funcion · sin IA · solo en la copia
+
+- **API:** `GET /api/v1/clientes-vip/dias` · `GET /api/v1/clientes-vip/margen` · `GET /api/v1/clientes-vip/oportunidades` · `GET /api/v1/clientes-vip/oportunidades/categoria` · `GET /api/v1/clientes-vip/ofertas` · `GET /api/v1/clientes-vip/ofertas/lista` · `GET /api/v1/clientes-vip/clientes/{id}/etapa5` · `GET /api/v1/clientes-vip/escenarios` · `GET /api/v1/clientes-vip/estados`
+- **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
+- **Permiso:** clientes_vip.view
+- **Qué hace:** La etapa 5 (Fidelidad, sin promociones): la venta por día de la semana, por día del mes y por canal, con los eventos del Calendario; cuánto del cambio del margen es precio, costo, volumen y mezcla; lo que compran de menos contra clientes parecidos, el techo, la billetera (si se cargó), la primera compra y los productos puente; qué ofrecerle a cada cliente con su confianza y la lista para accionar; el cierre del año con y sin acciones; y los estados mes a mes. Lo estimado va con «Estimación» y su regla, y sin montos de partes de menos de 10 clientes.
+- **Camino feliz:** En la copia, con datos de ejemplo: cada pedido contesta en segundos; lo que espera un dato muestra el «Acá va» con qué falta, quién lo pasa y cómo.
+- **Casos borde:**
+  - Un mes cargado antes de la etapa 5: el margen por artículo y el canal por día dicen «Volver a cargar» o «Acá va».
+  - Un grupo del filtro con menos de 10 clientes: sin montos.
+  - Las oportunidades de un mes que no es de los 3 últimos: 409 con el motivo.
+- **Cómo intentar romperla:**
+  - ?mes=2026-13 (400); un mes sin datos (404); un valor del filtro que no existe (400); sexo o edad en el filtro (400 con el «Acá va»); ?alcance=-1 (422); una categoría que no existe (404); mientras corre la 0130 (503).
+- **Datos:** crea audit_logs (la ficha y la lista para accionar). · se limpia: Nada.
+
 ### Acciones con su grupo de control y su resultado
 
 `clientes-vip.acciones` · crítica media · funcion · sin IA · solo en la copia
@@ -4346,6 +4363,22 @@ Noche: miércoles.
   - Vacío; un .pdf renombrado; CSV con «;» y coma decimal; fechas ambiguas; un ZIP con 20 CSV; 300 MB; cerrar a mitad; una tanda a una carga terminada (409); base casi llena (507).
 - **Datos:** crea Miles de filas. · se limpia: No se puede borrar: nunca en producción.
 
+### Cargar el costo por artículo y el gasto total con lo de afuera (billetera)
+
+`clientes-vip.cargas-externas` · crítica media · funcion · sin IA · solo en la copia
+
+- **API:** `POST /api/v1/clientes-vip/externos` · `POST /api/v1/clientes-vip/externos/{id}/filas` · `POST /api/v1/clientes-vip/externos/{id}/terminar` · `GET /api/v1/clientes-vip/externos` · `POST /api/v1/clientes-vip/externos/{id}/anular`
+- **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
+- **Permiso:** clientes_vip.view y clientes_vip.cargar
+- **Qué hace:** Lee en el navegador un archivo con el costo por artículo y mes, o con el gasto mensual total del cliente contando lo de afuera (por cliente o por segmento), con su fuente; lo sube en tandas de 5.000 y, al terminar, los costos rearman los meses que los usan. Anular con motivo vuelve a la carga anterior.
+- **Camino feliz:** En la copia, con un archivo de costos inventado de un mes: terminar, el aviso de que el mes se rearma y, después, el margen por artículo de ese mes.
+- **Casos borde:**
+  - Una billetera que da más de 100% (se avisa: la fuente puede venir con IVA o ser anual).
+  - Anular la última carga de costos de un mes: manda la anterior.
+- **Cómo intentar romperla:**
+  - Fuente de 2 letras (422); una tanda a una carga terminada (409); un costo negativo o sin número; un número de cliente de más de 2^63−1 (400); base casi llena (507); motivo de anular de 2 letras (422).
+- **Datos:** crea Cargas externas con sus filas. · se limpia: Anularla.
+
 ### Chat con Valentina en Clientes VIP
 
 `clientes-vip.valentina` · crítica media · funcion · usa IA · solo en la copia
@@ -4366,7 +4399,7 @@ Noche: miércoles.
 
 `clientes-vip.lo-de-valentina` · crítica media · api · usa IA · solo en la copia
 
-- **API:** `POST /api/v1/clientes-vip/informes` · `GET /api/v1/clientes-vip/informes` · `POST /api/v1/clientes-vip/memoria` · `GET /api/v1/clientes-vip/memoria` · `PATCH /api/v1/clientes-vip/memoria/{id}` · `POST /api/v1/clientes-vip/valentina/clientes` · `GET /api/v1/clientes-vip/numeros` · `GET /api/v1/clientes-vip/detalle` · `GET /api/v1/clientes-vip/detalle/{carga}/{nombre}`
+- **API:** `POST /api/v1/clientes-vip/informes` · `GET /api/v1/clientes-vip/informes` · `POST /api/v1/clientes-vip/memoria` · `GET /api/v1/clientes-vip/memoria` · `PATCH /api/v1/clientes-vip/memoria/{id}` · `POST /api/v1/clientes-vip/valentina/clientes` · `GET /api/v1/clientes-vip/numeros` · `GET /api/v1/clientes-vip/detalle` · `GET /api/v1/clientes-vip/detalle/{carga}/{nombre}` · `GET /api/v1/clientes-vip/etapa5/resumen`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** Leer: clientes_vip.view. Publicar: clientes_vip.view y clientes_vip.cargar (la cuenta de Valentina)
 - **Qué hace:** La rutina baja los números y el detalle y publica su informe del mes, lo que ve de cada cliente y su memoria.

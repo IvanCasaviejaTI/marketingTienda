@@ -8676,6 +8676,46 @@
    "ia_rotacion": null
   },
   {
+   "clave": "clientes-vip.etapa5",
+   "area": "clientes-vip",
+   "tipo": "funcion",
+   "pantalla": "Días y canal, margen, oportunidades, qué ofrecer, cierre del año y estados (etapa 5)",
+   "ruta": null,
+   "api": [
+    "GET /api/v1/clientes-vip/dias",
+    "GET /api/v1/clientes-vip/margen",
+    "GET /api/v1/clientes-vip/oportunidades",
+    "GET /api/v1/clientes-vip/oportunidades/categoria",
+    "GET /api/v1/clientes-vip/ofertas",
+    "GET /api/v1/clientes-vip/ofertas/lista",
+    "GET /api/v1/clientes-vip/clientes/{id}/etapa5",
+    "GET /api/v1/clientes-vip/escenarios",
+    "GET /api/v1/clientes-vip/estados"
+   ],
+   "quien": "Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»",
+   "permiso": "clientes_vip.view",
+   "que_hace": "La etapa 5 (Fidelidad, sin promociones): la venta por día de la semana, por día del mes y por canal, con los eventos del Calendario; cuánto del cambio del margen es precio, costo, volumen y mezcla; lo que compran de menos contra clientes parecidos, el techo, la billetera (si se cargó), la primera compra y los productos puente; qué ofrecerle a cada cliente con su confianza y la lista para accionar; el cierre del año con y sin acciones; y los estados mes a mes. Lo estimado va con «Estimación» y su regla, y sin montos de partes de menos de 10 clientes.",
+   "camino_feliz": "En la copia, con datos de ejemplo: cada pedido contesta en segundos; lo que espera un dato muestra el «Acá va» con qué falta, quién lo pasa y cómo.",
+   "casos_borde": [
+    "Un mes cargado antes de la etapa 5: el margen por artículo y el canal por día dicen «Volver a cargar» o «Acá va».",
+    "Un grupo del filtro con menos de 10 clientes: sin montos.",
+    "Las oportunidades de un mes que no es de los 3 últimos: 409 con el motivo."
+   ],
+   "como_romperla": [
+    "?mes=2026-13 (400); un mes sin datos (404); un valor del filtro que no existe (400); sexo o edad en el filtro (400 con el «Acá va»); ?alcance=-1 (422); una categoría que no existe (404); mientras corre la 0130 (503)."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "audit_logs (la ficha y la lista para accionar).",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_copia",
+   "humo": [],
+   "umbral_ms": 15000,
+   "ia_rotacion": null
+  },
+  {
    "clave": "clientes-vip.acciones",
    "area": "clientes-vip",
    "tipo": "funcion",
@@ -8779,6 +8819,41 @@
    "ia_rotacion": null
   },
   {
+   "clave": "clientes-vip.cargas-externas",
+   "area": "clientes-vip",
+   "tipo": "funcion",
+   "pantalla": "Cargar el costo por artículo y el gasto total con lo de afuera (billetera)",
+   "ruta": null,
+   "api": [
+    "POST /api/v1/clientes-vip/externos",
+    "POST /api/v1/clientes-vip/externos/{id}/filas",
+    "POST /api/v1/clientes-vip/externos/{id}/terminar",
+    "GET /api/v1/clientes-vip/externos",
+    "POST /api/v1/clientes-vip/externos/{id}/anular"
+   ],
+   "quien": "Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»",
+   "permiso": "clientes_vip.view y clientes_vip.cargar",
+   "que_hace": "Lee en el navegador un archivo con el costo por artículo y mes, o con el gasto mensual total del cliente contando lo de afuera (por cliente o por segmento), con su fuente; lo sube en tandas de 5.000 y, al terminar, los costos rearman los meses que los usan. Anular con motivo vuelve a la carga anterior.",
+   "camino_feliz": "En la copia, con un archivo de costos inventado de un mes: terminar, el aviso de que el mes se rearma y, después, el margen por artículo de ese mes.",
+   "casos_borde": [
+    "Una billetera que da más de 100% (se avisa: la fuente puede venir con IVA o ser anual).",
+    "Anular la última carga de costos de un mes: manda la anterior."
+   ],
+   "como_romperla": [
+    "Fuente de 2 letras (422); una tanda a una carga terminada (409); un costo negativo o sin número; un número de cliente de más de 2^63−1 (400); base casi llena (507); motivo de anular de 2 letras (422)."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Cargas externas con sus filas.",
+    "limpieza": "Anularla."
+   },
+   "donde": "solo_copia",
+   "humo": [],
+   "umbral_ms": 15000,
+   "ia_rotacion": null
+  },
+  {
    "clave": "clientes-vip.valentina",
    "area": "clientes-vip",
    "tipo": "funcion",
@@ -8824,7 +8899,8 @@
     "POST /api/v1/clientes-vip/valentina/clientes",
     "GET /api/v1/clientes-vip/numeros",
     "GET /api/v1/clientes-vip/detalle",
-    "GET /api/v1/clientes-vip/detalle/{carga}/{nombre}"
+    "GET /api/v1/clientes-vip/detalle/{carga}/{nombre}",
+    "GET /api/v1/clientes-vip/etapa5/resumen"
    ],
    "quien": "Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»",
    "permiso": "Leer: clientes_vip.view. Publicar: clientes_vip.view y clientes_vip.cargar (la cuenta de Valentina)",
