@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import {
   EFECTOS_DEL_MARGEN, MIRADAS_SIN_VERLO, POCOS, TIPOS_DE_OFERTA, articulosDelMargen, cascada, claveE5, columnasDeLaPrevia,
   comoTomarElError, diaCorto, esChico, esGrupoChico, estadoDeLaCarga, fechaConDia, lineasDeEstadoE5, mandaEn, matrizALista,
-  montoOChico, nivelDeConfianza, pareceDeCostos, pasoDelTrabajo, plataEntera, serieDelCierre, serieDiaria, tituloDelAcaVa,
+  montoOChico, nivelDeConfianza, ocultaEnCelular, pareceDeCostos, pasoDelTrabajo, plataEntera, serieDelCierre, serieDiaria, tituloDelAcaVa,
   yaPasaElTecho, type DiasVip, type EscenariosVip, type EstadosVip, type OfertasVip,
 } from './etapa5'
 import { DE_LA_GRILLA, HERRAMIENTAS, PARTES, herramientaDeLaRuta, lineasDeEstado, rutaDe } from './herramientas'
@@ -443,6 +443,30 @@ prueba('el margen del mes que sale del costo cargado se dice al lado del margen 
     .includes('noviembre 2026 y de noviembre 2025') )
   const g = leer('components/clientes-vip/Gestion.tsx')
   assert.ok(g.split('fuenteDelMargen(').length - 1 >= 2)
+})
+
+prueba('Oportunidades más corta en el celular: categorías, subcategorías y quintiles arrancan cerrados (pedido #44)', () => {
+  // Pura: la fila que pasa el límite se esconde hasta 767 px mientras el bloque está cerrado; abierto, nunca.
+  assert.equal(ocultaEnCelular(0, 5, false), '')
+  assert.equal(ocultaEnCelular(4, 5, false), '')
+  assert.equal(ocultaEnCelular(5, 5, false), 'max-md:hidden')
+  assert.equal(ocultaEnCelular(11, 5, false), 'max-md:hidden')
+  assert.equal(ocultaEnCelular(11, 5, true), '')
+  assert.equal(ocultaEnCelular(0, 5, true), '')
+  const o = leer('components/clientes-vip/Oportunidades.tsx')
+  // Solo CSS: en notebook queda igual (sin matchMedia) y el botón no aparece.
+  assert.ok(!o.includes('matchMedia'))
+  assert.ok(o.includes('ocultaEnCelular(i, CATEGORIAS_EN_CELULAR, todasLasCategorias)'))
+  assert.ok(o.includes('ocultaEnCelular(i, SUBCATEGORIAS_EN_CELULAR, todasLasSubcategorias)'))
+  assert.ok(o.includes('function VerMasEnCelular(') && o.includes('min-h-[44px] text-sm md:hidden'))
+  assert.ok(o.includes('aria-expanded={abierto}'))
+  assert.ok(o.includes('`mt-3 overflow-x-auto ${verQuintiles ? "" : "max-md:hidden"}`'))
+  for (const t of [es, en, pt]) {
+    for (const k of ['verTodosPuentes', 'verTodasLasSubcategorias', 'verPorQuintil', 'verMenos']) assert.ok(t(`clientesVip.oportunidades.${k}`), k)
+  }
+  assert.equal(es('clientesVip.oportunidades.verTodasLasSubcategorias', { n: '15' }), 'Ver las 15 subcategorías')
+  assert.equal(en('clientesVip.oportunidades.verTodasLasSubcategorias', { n: '15' }), 'See all 15 subcategories')
+  assert.equal(pt('clientesVip.oportunidades.verPorQuintil'), 'Ver por quintil')
 })
 
 console.log(`etapa5: ${pasaron} pruebas OK`)
