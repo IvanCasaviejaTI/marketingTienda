@@ -28,6 +28,7 @@ import { numero } from "@/lib/clientes-vip/tipos";
 import { Estimacion, NoSeFiltra, Seccion } from "./Gestion";
 import { CAJA, TITULO } from "./Piezas";
 import EnlaceVip from "./EnlaceVip";
+import { ESTADO_DE_ACCION, tono } from "./aspecto";
 
 const NOTA = "text-slate-500 dark:text-slate-400";
 const BOTON = "inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800";
@@ -52,12 +53,17 @@ export function bajarListaDeAccion(id: number): Promise<void> {
   return clientesVipApi.listaDeAccion(id).then((r) => guardarDescarga(r, `vip_accion_${id}.csv`));
 }
 
-function colorDelEstado(a: Accion): string {
-  // «Medida», en el teal de Accionar (lib/clientes-vip/aspecto.ts, TONO.accionar): dice lo mismo que la tarjeta de
-  // Acciones de la entrada (22/12/2026).
-  if (a.estado === "medida") return "border-[#0d9488]/40 bg-[#0d9488]/10 text-slate-800 dark:border-[#0d9488]/60 dark:bg-[#0d9488]/15 dark:text-slate-100";
-  if (a.estado === "anulada") return "border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300";
-  return "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-600/60 dark:bg-amber-900/30 dark:text-amber-200";
+/** El estado de una acción: ícono y palabra, como en la tarjeta de Acciones de la entrada (22/12/2026). El aspecto
+ *  vive en un solo lugar (components/clientes-vip/aspecto.tsx, ESTADO_DE_ACCION) y «medida» toma el color de Accionar
+ *  con tono("acciones"): si cambia en lib/clientes-vip/aspecto.ts, cambia acá también. */
+function EstadoDeLaAccion({ a, texto }: { a: Accion; texto: string }) {
+  const { icono: Icono, color } = ESTADO_DE_ACCION[a.estado];
+  return (
+    <span {...tono("acciones")}
+          className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-white px-2 py-0.5 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+      <Icono size={14} aria-hidden className={`shrink-0 ${color}`} />{texto}
+    </span>
+  );
 }
 
 /** Una medida: los dos grupos y la diferencia con su rango. En el celular, una debajo de la otra. */
@@ -326,9 +332,7 @@ function TarjetaDeAccion({ a, onCambio }: { a: Accion; onCambio: () => void }) {
             {t(`clientesVip.acciones.canal.${a.canal}`)} · {t("clientesVip.acciones.fechas", { desde: fechaCorta(a.desde), hasta: fechaCorta(a.hasta) })}
           </p>
         </div>
-        <span className={`inline-flex shrink-0 items-center rounded-full border px-2 py-0.5 text-xs font-medium ${colorDelEstado(a)}`}>
-          {estadoEn(t, idioma, a)}
-        </span>
+        <EstadoDeLaAccion a={a} texto={estadoEn(t, idioma, a)} />
       </div>
       <p className="mt-2 break-words text-sm text-slate-700 dark:text-slate-300">{a.que}</p>
       <p className={`mt-1 text-xs leading-relaxed ${NOTA}`}>

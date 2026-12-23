@@ -15,11 +15,14 @@
 // Con vida (22/12/2026, Ivan: «la vista de clientes VIP sigue siendo tara»): cada pestaña, el botón del celular y cada
 // fila del menú llevan el ícono de su herramienta y el color de su familia (components/clientes-vip/aspecto.tsx): la
 // activa, subrayada en ese color; el nombre, siempre en tinta. Con 7 o más herramientas el menú se agrupa por familia.
-import { useEffect, useRef, type ReactNode } from "react";
+// Las pestañas que no entran en la fila (a 768 px con los íconos, o con las herramientas de las etapas 5 y 6) van a
+// «Más», que abre el mismo menú con todas; la de ahora queda siempre a la vista (pestanasQueEntran).
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Download, FileUp, Filter, GitCompareArrows, Loader2, Lock, Star } from "lucide-react";
 import Ventana from "@/components/ui/Ventana";
 import {
-  DE_LA_GRILLA, HERRAMIENTAS, PARTES, USAN_LA_EXPLICACION, gruposDeLaGrilla, lineasDeEstado, scrollAlCambiar, type Herramienta,
+  DE_LA_GRILLA, HERRAMIENTAS, PARTES, USAN_LA_EXPLICACION, gruposDeLaGrilla, lineasDeEstado, pestanasQueEntran, scrollAlCambiar,
+  type Herramienta,
 } from "@/lib/clientes-vip/herramientas";
 import { ICONO, tono } from "./aspecto";
 import { mesEn } from "@/lib/clientes-vip/filtro";
@@ -49,30 +52,71 @@ function irAlFiltro() {
   document.querySelector<HTMLElement>("#filtro-general select")?.focus({ preventScroll: true });
 }
 
+/** Las pestañas que entran en la fila de la notebook: mide cada una (en la regla, invisible) y el ancho de la fila,
+ *  cada vez que cambian (la ventana, el menú del costado, el filtro, el idioma o la letra cuando termina de cargar).
+ *  Antes de medir, todas. */
+function usePestanasQueEntran(actual: number) {
+  const fila = useRef<HTMLUListElement>(null);
+  const regla = useRef<HTMLUListElement>(null);
+  const [entran, setEntran] = useState<{ visibles: number[]; enMas: number } | null>(null);
+  useLayoutEffect(() => {
+    const lista = fila.current;
+    const medidas = regla.current;
+    if (!lista || !medidas || typeof ResizeObserver === "undefined") return;
+    const medir = () => {
+      const items = [...medidas.children] as HTMLElement[];
+      const anchos = items.slice(0, HERRAMIENTAS.length).map((el) => el.getBoundingClientRect().width);
+      const mas = items[HERRAMIENTAS.length]?.getBoundingClientRect().width ?? 0;
+      const separacion = parseFloat(getComputedStyle(lista).columnGap) || 0;
+      // Oculta (el celular), la fila mide 0: no hay nada que acomodar.
+      if (!lista.clientWidth) return;
+      const nuevo = pestanasQueEntran(anchos, lista.clientWidth - 1, mas, separacion, actual);
+      setEntran((antes) => (antes && antes.enMas === nuevo.enMas && antes.visibles.join() === nuevo.visibles.join() ? antes : nuevo));
+    };
+    medir();
+    const observador = new ResizeObserver(medir);
+    observador.observe(lista);
+    observador.observe(medidas);
+    return () => observador.disconnect();
+  }, [actual]);
+  return { fila, regla, visibles: entran?.visibles ?? HERRAMIENTAS.map((_, i) => i), enMas: entran?.enMas ?? 0 };
+}
+
 function Barra() {
   const { herramienta, t, hay, textoDelFiltroActual, tablero, setHojaHerramientas, setHojaDelFiltro, abrirComparar } = useVip();
   const nombre = (h: Herramienta) => t(`clientesVip.herramientas.nombre.${h}`);
   const partes = herramienta ? PARTES[herramienta] : undefined;
   const actual = herramienta ?? "resumen";
   const IconoActual = ICONO[actual];
+  const { fila, regla, visibles, enMas } = usePestanasQueEntran(HERRAMIENTAS.indexOf(actual));
   const botonCel = "flex min-h-[44px] items-center gap-2 rounded-md border bg-white text-sm dark:bg-slate-900";
+  const pestana = "-mb-px flex h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-sm";
   // Se pega al borde de arriba de <main>: el top negativo es su relleno (pt-3, sm:pt-5, lg:pt-6), y los márgenes
   // negativos, el de los costados. Con top-0 quedaba a 19 px del borde y lo de abajo se veía pasar por esa franja.
   return (
     <nav data-vip-barra aria-label={t("clientesVip.herramientas.navegacion")}
          className="sticky -top-3 z-20 -mx-3 border-b border-slate-200 bg-slate-50 px-3 dark:border-slate-800 dark:bg-slate-950 sm:-top-5 sm:-mx-5 sm:px-5 lg:-top-6 lg:-mx-6 lg:px-6">
-      {/* Notebook: pestañas subrayadas y, con filtro, el grupo a la derecha. */}
-      <div className="hidden md:block">
+      {/* Notebook: las pestañas que entran (las demás, en «Más») y, con filtro, el grupo a la derecha. */}
+      <div className="relative hidden md:block">
+        {/* La regla: cada pestaña como se ve elegida (en negrita, la más ancha) y «Más», para medir lo que ocupan. */}
+        <ul ref={regla} aria-hidden className="pointer-events-none invisible absolute left-0 top-0 flex h-0 w-max gap-1 overflow-hidden">
+          {HERRAMIENTAS.map((h) => {
+            const Icono = ICONO[h];
+            return <li key={h} className={`${pestana} shrink-0 font-semibold`}><Icono size={16} className="shrink-0" />{nombre(h)}</li>;
+          })}
+          <li className={`${pestana} shrink-0`}>{t("clientesVip.herramientas.mas", { n: HERRAMIENTAS.length })}<ChevronDown size={16} className="shrink-0" /></li>
+        </ul>
         <div className="flex items-end justify-between gap-4">
-          <ul className="flex min-w-0 items-end gap-1">
-            {HERRAMIENTAS.map((h) => {
+          <ul ref={fila} className="flex min-w-0 flex-1 items-end gap-1 overflow-x-clip">
+            {visibles.map((i) => {
+              const h = HERRAMIENTAS[i];
               const Icono = ICONO[h];
               const esta = h === herramienta;
               // El ícono: en el color de su familia si es la activa o al pasar el mouse; si no, gris.
               const colorDelIcono = esta ? "text-[color:var(--vip-acento)]" : "text-slate-500 group-hover:text-[color:var(--vip-acento)] dark:text-slate-400 dark:group-hover:text-[color:var(--vip-acento)]";
               return (
-                <li key={h}>
-                  <EnlaceVip a={h} actual={esta} tono className={`group -mb-px flex h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-sm transition-colors duration-150 ${FOCO} ${esta
+                <li key={h} className="shrink-0">
+                  <EnlaceVip a={h} actual={esta} tono className={`group ${pestana} transition-colors duration-150 ${FOCO} ${esta
                     ? "border-[color:var(--vip-acento)] font-semibold text-slate-900 dark:text-slate-100"
                     : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-slate-100"}`}>
                     <Icono size={16} aria-hidden className={`shrink-0 transition-colors duration-150 ${colorDelIcono}`} />
@@ -81,10 +125,20 @@ function Barra() {
                 </li>
               );
             })}
+            {enMas > 0 && (
+              <li className="shrink-0">
+                <button type="button" onClick={() => setHojaHerramientas(true)} aria-haspopup="dialog"
+                        aria-label={t("clientesVip.herramientas.masAria", { n: enMas })}
+                        className={`${pestana} border-transparent text-slate-600 transition-colors duration-150 hover:border-slate-300 hover:text-slate-900 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-slate-100 ${FOCO}`}>
+                  {t("clientesVip.herramientas.mas", { n: enMas })}
+                  <ChevronDown size={16} aria-hidden className="shrink-0" />
+                </button>
+              </li>
+            )}
           </ul>
           {hay && (
             <button type="button" onClick={irAlFiltro} title={t("clientesVip.herramientas.irAlFiltro")}
-                    className="mb-2 flex min-w-0 max-w-[40%] items-center gap-1.5 rounded-md border border-[#2a78d6] bg-[#2a78d6]/10 px-2.5 py-1 text-xs font-medium text-slate-800 dark:border-[#5ea2ee] dark:bg-[#3987e5]/15 dark:text-slate-100">
+                    className="mb-2 flex min-w-0 max-w-[40%] shrink-0 items-center gap-1.5 rounded-md border border-[#2a78d6] bg-[#2a78d6]/10 px-2.5 py-1 text-xs font-medium text-slate-800 dark:border-[#5ea2ee] dark:bg-[#3987e5]/15 dark:text-slate-100">
               <Filter size={12} aria-hidden className="shrink-0" />
               <span className="truncate">{t("clientesVip.filtro.activo", { texto: textoDelFiltroActual })}</span>
             </button>

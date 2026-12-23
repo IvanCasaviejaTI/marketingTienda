@@ -86,6 +86,13 @@ prueba('Análisis: la venta del mes, contra el año anterior, y las columnas de 
   assert.equal(m.alturas[11], 1)
   assert.deepEqual(m.etiquetas, ['dic 25', 'nov 26'])
   assert.equal(m.eje, 'extremos')
+  // El período, escrito a la izquierda (a la derecha flota la burbuja de Valentina), y el valor de cada columna: al
+  // pasar el mouse y para el lector de pantalla.
+  assert.equal(m.periodo, 'dic 25 a nov 26')
+  assert.equal(m.titulo, 'Venta de cada mes')
+  assert.equal(m.nombres.length, MESES_DE_LA_SERIE)
+  assert.deepEqual([m.nombres[0], m.nombres[11]], ['dic 25', 'nov 26'])
+  assert.deepEqual([llano(m.valores[0]), llano(m.valores[11])], ['$ 25,5 M', '$ 31 M'])
   // Baja y sin el año anterior.
   const g = base.gestion!
   assert.equal(datosDeLasTarjetas(es, 'es', { ...base, gestion: { ...g, resumen: { venta: { ahora: 900_000, variacion: -3.25 } } } })['analisis']!.bajada,
@@ -95,6 +102,7 @@ prueba('Análisis: la venta del mes, contra el año anterior, y las columnas de 
   // En inglés y en portugués.
   assert.equal(datosDeLasTarjetas(en, 'en', base)['analisis']!.bajada, 'November 2026 sales, 8,6% more than in November 2025')
   assert.deepEqual(columnas(datosDeLasTarjetas(en, 'en', base)['analisis']!.mini).etiquetas, ['Dec 25', 'Nov 26'])
+  assert.equal(columnas(datosDeLasTarjetas(en, 'en', base)['analisis']!.mini).periodo, 'Dec 25 to Nov 26')
   assert.equal(datosDeLasTarjetas(pt, 'pt', base)['analisis']!.bajada, 'Venda de novembro de 2026, 8,6% a mais que em novembro de 2025')
 })
 
@@ -163,6 +171,9 @@ prueba('Perfil: cuánto de la venta de 12 meses hace el quintil 5 (sin el quinti
   assert.equal(m.resaltada, 4)
   assert.deepEqual(m.alturas.map((a) => Math.round(a * 100)), [8, 15, 25, 44, 100])
   assert.equal(m.eje, 'cada')
+  // Cuánto hace cada quintil, escrito: al pasar el mouse y para el lector de pantalla.
+  assert.deepEqual(m.valores, ['4%', '8%', '13%', '23%', '52%'])
+  assert.equal(m.titulo, 'Parte de la venta de 12 meses de cada quintil')
   // Sin perfil, con «Acá va», filtrando por quintil o con un solo quintil: sin número (queda la línea de estado).
   assert.equal(datosDeLasTarjetas(es, 'es', { ...base, perfil: null })['perfil'], undefined)
   assert.equal(datosDeLasTarjetas(es, 'es', { ...base, perfil: perfil({ aca_va: 'Falta el quintil' }) })['perfil'], undefined)
@@ -170,8 +181,20 @@ prueba('Perfil: cuánto de la venta de 12 meses hace el quintil 5 (sin el quinti
   assert.equal(pesoDelQuintil5({ perfil: perfil(quintiles([['Q5', 10], ['Sin compras en 12 meses', 3]])), filtro: SIN_FILTRO }), null)
   // Sin el Q5 en el grupo (un filtro por estado, por ejemplo), tampoco.
   assert.equal(pesoDelQuintil5({ perfil: perfil(quintiles([['Q2', 10], ['Q1', 3]])), filtro: SIN_FILTRO }), null)
-  // Con filtro por otra cosa, el del grupo.
-  assert.equal(datosDeLasTarjetas(es, 'es', { ...base, hayFiltro: true, filtro: { ...SIN_FILTRO, canal: 'ecommerce' } })['perfil']!.numero, '52%')
+  // Con filtro por otra cosa, el del grupo; y el quintil 5 es de todos los VIP: en el grupo puede no ser el 20%, y lo
+  // dice con lo que es (la revisión: con el Q5 en el 35% del grupo, decía «el 20% que más gasta»).
+  const conFiltro: LoQueYaLlego = { ...base, hayFiltro: true, filtro: { ...SIN_FILTRO, canal: 'ecommerce' } }
+  const grupo = datosDeLasTarjetas(es, 'es', conFiltro)['perfil']!
+  assert.equal(grupo.numero, '52%')
+  assert.equal(grupo.bajada, 'de la venta de 12 meses del grupo la hacen sus clientes del quintil 5, el 20% del grupo')
+  const q = quintiles(QUINTILES)
+  const masQ5 = perfil({ ...q, valores: (q as Extract<Reparto, { valores: unknown }>).valores.map((v) => (v.valor === 'Q5' ? { ...v, clientes: 840 } : v)) })
+  assert.equal(datosDeLasTarjetas(es, 'es', { ...conFiltro, perfil: masQ5 })['perfil']!.bajada,
+    'de la venta de 12 meses del grupo la hacen sus clientes del quintil 5, el 35% del grupo')
+  assert.equal(datosDeLasTarjetas(en, 'en', { ...conFiltro, perfil: masQ5 })['perfil']!.bajada,
+    "of the group's 12-month sales come from its quintile 5 customers, 35% of the group")
+  // Sin filtro, la definición (el 20% de todos los VIP que más gasta), aunque el reparto diga otra cosa.
+  assert.equal(datosDeLasTarjetas(es, 'es', { ...base, perfil: masQ5 })['perfil']!.bajada, 'de la venta de 12 meses la hace el quintil 5, el 20% que más gasta')
 })
 
 prueba('Clientes: sin filtro, todos los VIP; con filtro, los del grupo (y sin el grupo todavía, sin número)', () => {
@@ -196,6 +219,7 @@ prueba('Datos: los avisos en el lugar del número, hasta qué mes, las cargas (l
   assert.equal(m.faltan, 2)
   assert.equal(m.textoFaltan, '2 meses sin cargar')
   assert.deepEqual([m.desde, m.hasta], ['ene 25', 'nov 26'])
+  assert.equal(m.periodo, 'ene 25 a nov 26')
   const sin = datosDeLasTarjetas(es, 'es', { ...base, gestion: { ...base.gestion!, calidad: { avisos: [] } } })['datos']!
   assert.equal(sin.estado, 'ok')
   assert.equal(sin.numero, 'Sin avisos')
@@ -213,6 +237,29 @@ prueba('Datos: los avisos en el lugar del número, hasta qué mes, las cargas (l
   assert.equal(diaYMes('2026-12-23T02:59:00Z', 'es'), '22/12')
   assert.equal(diaYMes('2026-12-23T03:00:00Z', 'es'), '23/12')
   assert.equal(mesCortoEn('2026-05', 'pt'), 'mai 26')
+})
+
+prueba('mientras llega el informe de un filtro nuevo: lo que es del de antes lo dice o no se muestra; lo demás, igual', () => {
+  const esperando: LoQueYaLlego = { ...base, hayFiltro: true, grupo: { clave: 'canal=ecommerce', texto: 'Ecommerce', mes_del_perfil: '2026-11', clientes: 312, de: 2_400, sobre: '' },
+    informeAlDia: false, mes: '2026-11' }
+  const d = datosDeLasTarjetas(es, 'es', esperando)
+  // Análisis y Qué hacer son del informe de antes: «Actualizando…».
+  assert.equal(d['analisis']!.viejo, true)
+  assert.equal(d['que-hacer']!.viejo, true)
+  // Las acciones y el tablero son de ahora: sin marca.
+  assert.equal(d['acciones']!.viejo, undefined)
+  assert.equal(d['datos']!.viejo, undefined)
+  // Los avisos son del archivo del mes (no cambian con el filtro): del mismo mes, valen.
+  assert.equal(d['datos']!.estado, 'aviso')
+  // De otro mes, no se dice nada hasta que llegue.
+  const otroMes = datosDeLasTarjetas(es, 'es', { ...esperando, mes: '2026-10' })['datos']!
+  assert.equal(otroMes.estado, undefined)
+  assert.equal(otroMes.numero, undefined)
+  // Los clientes del grupo ya son de ahora; «los 10 con más venta expuesta» era del informe de antes: no va.
+  assert.equal(d['clientes']!.numero, '312')
+  assert.equal(d['clientes']!.bajada, undefined)
+  // Al día, nada viejo.
+  for (const dato of Object.values(datosDeLasTarjetas(es, 'es', { ...esperando, informeAlDia: true }))) assert.equal(dato!.viejo, undefined)
 })
 
 prueba('sin nada de lo que ya llegó, ninguna tarjeta tiene número (nada inventado)', () => {
@@ -238,7 +285,8 @@ prueba('los números y los mini gráficos no piden nada nuevo: salen de lo que e
 prueba('los textos nuevos están en es, en y pt (nada fijo en el componente) y «Ver el detalle» ya no está fijo', () => {
   const claves = ['dato.ventaSube', 'dato.ventaBaja', 'dato.ventaSinCambio', 'dato.grupoUnidad', 'dato.gruposUnidad', 'dato.ventaEnJuego',
     'dato.accionUnidad', 'dato.accionesUnidad', 'dato.q5', 'dato.delGrupo', 'dato.primeros', 'dato.sinAvisos',
-    'dato.mesSinCargar', 'dato.mesesSinCargar', 'dato.ultimaCarga', 'verDetalleEn', 'familia.conocer']
+    'dato.mesSinCargar', 'dato.mesesSinCargar', 'dato.ultimaCarga', 'verDetalleEn', 'familia.conocer', 'dato.q5DelGrupo',
+    'dato.serieVenta', 'dato.serieQuintil', 'dato.actualizando', 'masAria']
   for (const k of claves) {
     const textos = [es, en, pt].map((t) => t(`clientesVip.herramientas.${k}`))
     assert.equal(new Set(textos).size, 3, k)
@@ -246,6 +294,9 @@ prueba('los textos nuevos están en es, en y pt (nada fijo en el componente) y �
   // «clientes VIP» es igual en castellano y en portugués: solo que esté.
   for (const t of [es, en, pt]) assert.ok(t('clientesVip.herramientas.dato.clientesVip').includes('VIP'))
   for (const t of [es, en, pt]) assert.ok(t('clientesVip.herramientas.verDetalleEn', { herramienta: 'X' }).includes('X'))
+  // El período y «Más» (en castellano y en portugués, «a» y casi igual): que estén y lleven sus números.
+  for (const t of [es, en, pt]) assert.ok(/^\S+ \S+ \S+$/.test(t('clientesVip.herramientas.dato.periodo', { desde: 'X', hasta: 'Y' }).replace('X', 'a').replace('Y', 'b')))
+  for (const t of [es, en, pt]) assert.ok(t('clientesVip.herramientas.mas', { n: 3 }).includes('3'))
   const gestion = leerArchivo('components/clientes-vip/Gestion.tsx')
   assert.ok(!gestion.includes('>Ver el detalle<') && gestion.includes('clientesVip.herramientas.verDetalleEn'))
   for (const a of ['components/clientes-vip/GrillaDeHerramientas.tsx', 'components/clientes-vip/MiniGraficos.tsx']) {

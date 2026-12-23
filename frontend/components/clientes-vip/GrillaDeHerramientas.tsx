@@ -4,10 +4,12 @@
 // detalles?». Antes: seis tarjetas iguales, gris sobre gris, con una línea de estado chiquita.
 //
 // Cada tarjeta lleva la rayita de arriba y el ícono en el color de su familia (lib/clientes-vip/aspecto.ts y
-// components/clientes-vip/aspecto.tsx), su nombre, para qué sirve (en el celular, solo en el menú: la grilla se acorta)
-// y abajo, si ya llegó, el número que importa con un mini gráfico (lib/clientes-vip/tarjetas.ts: nada se pide de nuevo
-// ni se inventa). Sin fondos tintados, sombras, degradés ni movimiento de adorno: al pasar el mouse el borde toma el
-// color de la familia y la flecha se corre 2 px (quieta con «reducir movimiento»). El foco va en el azul de siempre.
+// components/clientes-vip/aspecto.tsx), su nombre, para qué sirve (también en el celular: sin eso, «Qué hacer» y
+// «Acciones» no se distinguían sin abrirlas) y abajo, si ya llegó, el número que importa con un mini gráfico
+// (lib/clientes-vip/tarjetas.ts: nada se pide de nuevo ni se inventa). Sin fondos tintados, sombras, degradés ni
+// movimiento de adorno: al pasar el mouse el borde toma el color de la familia y la flecha se corre 2 px (quieta con
+// «reducir movimiento»). El foco va en el azul de siempre. Mientras llega el informe de un filtro nuevo, solo las
+// tarjetas que muestran el de antes dicen «Actualizando…»; ninguna se apaga (el texto sigue en su contraste).
 //
 // Es un sistema: una herramienta nueva (las de las etapas 5 y 6) entra con su familia y su ícono y la grilla la pinta
 // sola; con 7 o más se agrupa por familia, con un título cada una (gruposDeLaGrilla).
@@ -31,7 +33,7 @@ const TARJETA = [
   "dark:focus-visible:ring-[#5ea2ee] dark:ring-offset-slate-950",
 ].join(" ");
 
-function Tarjeta({ h, dato, linea, tenue }: { h: HerramientaDeLaGrilla; dato?: DatoDeTarjeta; linea: string | null; tenue: boolean }) {
+function Tarjeta({ h, dato, linea }: { h: HerramientaDeLaGrilla; dato?: DatoDeTarjeta; linea: string | null }) {
   const { t } = useVip();
   const Icono = ICONO[h];
   return (
@@ -42,9 +44,9 @@ function Tarjeta({ h, dato, linea, tenue }: { h: HerramientaDeLaGrilla; dato?: D
         <ChevronRight size={16} aria-hidden
                       className="ml-auto shrink-0 text-slate-500 transition-transform duration-150 ease-suave group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0 dark:text-slate-400" />
       </span>
-      <span className={`mt-1 hidden text-sm leading-relaxed sm:block ${TEXTO_2}`}>{t(`clientesVip.herramientas.paraQue.${h}`)}</span>
-      {dato ? <DatoDeLaTarjeta d={dato} tenue={tenue} />
-        : linea ? <span className={`mt-auto block pt-3 text-xs tabular-nums ${TEXTO_2}`}>{linea}</span> : null}
+      <span className={`mt-1 block text-sm leading-snug sm:leading-relaxed ${TEXTO_2}`}>{t(`clientesVip.herramientas.paraQue.${h}`)}</span>
+      {dato ? <DatoDeLaTarjeta d={dato} />
+        : linea ? <span className={`mt-auto block pt-3 text-sm tabular-nums ${TEXTO_2}`}>{linea}</span> : null}
     </EnlaceVip>
   );
 }
@@ -54,7 +56,7 @@ export default function GrillaDeHerramientas() {
   const { t, idioma } = v;
   const x = {
     gestion: v.g, acciones: v.acciones.datos, tablero: v.tablero, grupo: v.infoDelGrupo, hayFiltro: v.hay,
-    perfil: v.perfilAlDia?.datos ?? null, filtro: v.filtro,
+    perfil: v.perfilAlDia?.datos ?? null, filtro: v.filtro, informeAlDia: v.viendo, mes: v.mes ?? v.ultimoMes,
   };
   const lineas = lineasDeEstado(t, idioma, x);
   const datos = datosDeLasTarjetas(t, idioma, x);
@@ -65,8 +67,8 @@ export default function GrillaDeHerramientas() {
           {grupo.familia && <h3 className={`mb-3 text-sm font-semibold ${TINTA}`}>{t(`clientesVip.herramientas.familia.${grupo.familia}`)}</h3>}
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {grupo.herramientas.map((h) => (
-              <li key={h} className="min-w-0">
-                <Tarjeta h={h} dato={datos[h]} linea={lineas[h]} tenue={!!v.g && !v.viendo} />
+              <li key={h} className="min-w-0" aria-busy={datos[h]?.viejo ? true : undefined}>
+                <Tarjeta h={h} dato={datos[h]} linea={lineas[h]} />
               </li>
             ))}
           </ul>

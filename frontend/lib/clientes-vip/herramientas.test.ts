@@ -7,8 +7,8 @@ import { join } from 'node:path'
 import {
   ANCLAS_VIEJAS, ESPERA_DEL_PERFIL_MS, HERRAMIENTAS, MAX_GUARDADAS, PARTES, RAIZ, USAN_LA_EXPLICACION, busquedaAlAbrirComparar,
   cargaTrabada, claveDeLaComparacion, claveDeLaLista, comparaAbierto, conComparar, deAnclaVieja, faltaElInforme,
-  guardarRespuesta, hayQueVolverAPedir, herramientaDeLaRuta, lineasDeEstado, linkA, mesDeLaExplicacion, rutaDe,
-  scrollAlCambiar, type LoQueYaLlego,
+  guardarRespuesta, hayQueVolverAPedir, herramientaDeLaRuta, lineasDeEstado, linkA, mesDeLaExplicacion, pestanasQueEntran,
+  rutaDe, scrollAlCambiar, type LoQueYaLlego,
 } from './herramientas'
 import { SIN_FILTRO, leerFiltro, nuevaBusqueda, type Traducir } from './filtro'
 import type { AccionesVip } from './acciones'
@@ -441,6 +441,36 @@ prueba('cerrar la hoja del filtro después de cambiarlo no pide el informe con e
   // Y la dirección de la hoja (con el filtro nuevo) se guarda mientras su paso está arriba: cuando llega el «atrás»,
   // Next ya dibujó la de antes.
   assert.ok(p.includes('if (ventanasDelHistorial(window.history.state).length) urlDeLaVentana.current = x.url;'))
+})
+
+prueba('la barra de la notebook: si no entran todas, las primeras con «Más» al final, y la de ahora siempre a la vista', () => {
+  // Lo que midió la revisión a 768 px: las pestañas ocupan 595 px y la fila mide entre 447 y 583.
+  const anchos = [96, 92, 104, 93, 77, 85, 72]
+  const total = anchos.reduce((a, b) => a + b, 0) + 4 * 6
+  assert.equal(total, 643)
+  // Entran todas: todas, sin «Más».
+  assert.deepEqual(pestanasQueEntran(anchos, 643, 70, 4, 0), { visibles: [0, 1, 2, 3, 4, 5, 6], enMas: 0 })
+  // A 583: las primeras que entran con «Más» (70 px) al lado.
+  const a583 = pestanasQueEntran(anchos, 583, 70, 4, 0)
+  assert.deepEqual(a583, { visibles: [0, 1, 2, 3, 4], enMas: 2 })
+  // Lo que se ve nunca pasa del ancho.
+  const mide = (v: number[]) => v.reduce((a, i) => a + anchos[i], 0) + 70 + 4 * v.length
+  assert.ok(mide(a583.visibles) <= 583)
+  // Con el filtro (447): menos pestañas; si la de ahora (Datos, la 6) quedaba en «Más», toma el lugar de la última.
+  assert.deepEqual(pestanasQueEntran(anchos, 447, 70, 4, 0), { visibles: [0, 1, 2], enMas: 4 })
+  assert.deepEqual(pestanasQueEntran(anchos, 447, 70, 4, 6), { visibles: [0, 1, 6], enMas: 4 })
+  // Muy angosto: la de ahora sola y el resto en «Más».
+  assert.deepEqual(pestanasQueEntran(anchos, 120, 70, 4, 4), { visibles: [4], enMas: 6 })
+  // Dieciséis herramientas (las de las etapas 5 y 6) a 1366: no entran todas y tampoco se corta ninguna.
+  const dieciseis = new Array(16).fill(90)
+  const r = pestanasQueEntran(dieciseis, 1000, 70, 4, 12)
+  assert.ok(r.enMas > 0 && r.visibles.includes(12) && r.visibles.length + r.enMas === 16)
+  assert.ok(r.visibles.length * 90 + 70 + 4 * r.visibles.length <= 1000)
+  // La barra la usa, con la regla que mide cada pestaña y el botón «Más» que abre el menú con todas.
+  const marco = readFileSync(join(process.cwd(), 'components/clientes-vip/MarcoVip.tsx'), 'utf8')
+  assert.ok(marco.includes('pestanasQueEntran(anchos, lista.clientWidth - 1, mas, separacion, actual)'))
+  assert.ok(marco.includes('t("clientesVip.herramientas.masAria", { n: enMas })') && marco.includes('onClick={() => setHojaHerramientas(true)}'))
+  assert.ok(marco.includes('overflow-x-clip'))
 })
 
 console.log(`herramientas: ${pasaron} pruebas OK`)

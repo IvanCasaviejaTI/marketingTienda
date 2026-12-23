@@ -6,7 +6,7 @@
 // `reemplazar`: desde una ventana (el menú de las herramientas del celular) el link reemplaza el paso de la ventana en
 // el historial, así «atrás» después vuelve a la herramienta de antes y no a un paso muerto.
 // `tono`: el link toma el color de la familia de su herramienta (components/clientes-vip/aspecto.tsx); adentro, las
-// clases usan var(--vip-acento) y var(--vip-tenue).
+// clases usan var(--vip-acento) y var(--vip-resto).
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
