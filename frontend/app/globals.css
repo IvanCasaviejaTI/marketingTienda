@@ -244,3 +244,12 @@
 #calendario-pantalla:fullscreen.dark {
   background-color: rgb(2 6 23); /* slate-950 */
 }
+
+/* El color de cada herramienta de Clientes VIP (su familia: entender, accionar,
+   conocer o los datos). Los valores viven en un solo lugar, en TypeScript
+   (lib/clientes-vip/aspecto.ts, TONO, con su prueba de contraste): cada
+   elemento con data-vip-tono los trae en su style (--vip-c y --vip-tc en
+   claro, --vip-o y --vip-to en oscuro) y acá solo se elige el del modo.
+   Las clases usan --vip-acento y --vip-tenue. */
+[data-vip-tono] { --vip-acento: var(--vip-c); --vip-tenue: var(--vip-tc); }
+.dark [data-vip-tono] { --vip-acento: var(--vip-o); --vip-tenue: var(--vip-to); }
