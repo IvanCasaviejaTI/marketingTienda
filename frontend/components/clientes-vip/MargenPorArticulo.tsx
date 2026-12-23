@@ -7,7 +7,12 @@
 // una es un paso adentro de la ventana, con «Volver a todas») y los saltos de precio. Sin margen por artículo, queda lo
 // de la etapa 1 (por categoría) con su «Acá va»; si el mes se cargó antes de la etapa 5, «Volver a cargar el mismo
 // archivo». Si /margen falla o el servidor es uno de antes, la tarjeta de la etapa 1, como estaba.
-import { useState } from "react";
+//
+// Lo que encontró la prueba de Fidelidad (23/12/2026): con «Acá va» en una comparación, el selector igual se ve (la
+// otra puede estar armada); el «Acá va» abre la carga que corresponde (el archivo del mes si hay que volver a cargarlo;
+// si no, el costo por artículo); la tarjeta dice de dónde sale el margen (del archivo o de los costos cargados); en el
+// celular las tablas de la ventana entran en 390 px; y al entrar o salir de una categoría el foco queda en la ventana.
+import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
 import {
@@ -18,7 +23,7 @@ import { mesEn } from "@/lib/clientes-vip/filtro";
 import { numero, plata } from "@/lib/clientes-vip/tipos";
 import Ventana from "@/components/ui/Ventana";
 import { usePedidoE5, useVip, type ContraDelMargen } from "./ProveedorVip";
-import { AcaVaE5, LINK, NOTA, SegunElPedido, useClavesE5, useT } from "./Etapa5Comun";
+import { AcaVaE5, Alternar, LINK, NOTA, SegunElPedido, useClavesE5, useT } from "./Etapa5Comun";
 import { BarrasDeVariacion, MargenPorCategoria, Tarjeta } from "./Gestion";
 
 const conSigno = (n: number) => `${n > 0 ? "+" : n < 0 ? "−" : ""}${plata(Math.abs(n))}`;
@@ -34,15 +39,18 @@ export function usePedidoMargen(contra: ContraDelMargen, categoria: string | nul
 
 function SelectorContra({ contra, onCambio }: { contra: ContraDelMargen; onCambio: (c: ContraDelMargen) => void }) {
   const t = useT();
+  return <Alternar opciones={["anio_anterior", "mes_anterior"] as const} valor={contra} onCambio={onCambio}
+                   etiqueta={t("clientesVip.margen.contra")} texto={(c) => t(`clientesVip.margen.${c}`)} />;
+}
+
+/** De dónde sale el margen de cada mes (del archivo o de los costos cargados), a la vista en la tarjeta. */
+function FuenteDelMargen({ c }: { c: ComparacionDelMargen }) {
+  const t = useT();
+  if (!c.fuente) return null;
   return (
-    <div className="inline-flex gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800" role="tablist" aria-label={t("clientesVip.margen.contra")}>
-      {(["anio_anterior", "mes_anterior"] as const).map((c) => (
-        <button key={c} type="button" role="tab" aria-selected={contra === c} onClick={() => onCambio(c)}
-                className={`min-h-[36px] rounded-md px-2.5 text-xs ${contra === c ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100" : "text-slate-600 dark:text-slate-300"}`}>
-          {t(`clientesVip.margen.${c}`)}
-        </button>
-      ))}
-    </div>
+    <p className={`mt-2 text-xs ${NOTA}`}>
+      {t("clientesVip.margen.fuente", { mes: t(`clientesVip.margen.de.${c.fuente.mes ?? "nada"}`), comparacion: t(`clientesVip.margen.de.${c.fuente.comparacion ?? "nada"}`) })}
+    </p>
   );
 }
 
@@ -81,11 +89,14 @@ export default function MargenPorArticulo({ g }: { g: Gestion }) {
   const c = m?.comparacion;
   if (c && !c.disponible && c.aca_va) {
     const recargar = c.volver_a_cargar ?? [];
+    // El selector va igual: la otra comparación puede estar armada (cada una se arma por separado).
     return (
       <div className="space-y-3">
+        <SelectorContra contra={contraMargen} onCambio={setContraMargen} />
         {g.margen_por_categoria !== undefined && <MargenPorCategoria g={g} />}
-        <AcaVaE5 a={{ aca_va: c.aca_va, falta: c.falta ?? "", quien: c.quien ?? "", como: c.como }} modo="mes" compacto
-                 boton={recargar.length ? t("clientesVip.margen.volverACargar", { mes: recargar.map((x) => mesEn(x, idioma)).join(", ") }) : undefined} />
+        {/* Si hay que volver a cargar un mes, el archivo del mes; si falta el margen, el costo por artículo. */}
+        <AcaVaE5 a={{ aca_va: c.aca_va, falta: c.falta ?? "", quien: c.quien ?? "", como: c.como }} modo={recargar.length ? "mes" : "costos"} compacto
+                 boton={recargar.length ? t("clientesVip.margen.volverACargar", { mes: recargar.map((x) => mesEn(x, idioma)).join(", ") }) : t("clientesVip.externos.cargarCostos")} />
       </div>
     );
   }
@@ -99,6 +110,7 @@ export default function MargenPorArticulo({ g }: { g: Gestion }) {
         {(d) => d.comparacion.disponible ? (
           <>
             <Cascada c={d.comparacion} idioma={idioma} />
+            <FuenteDelMargen c={d.comparacion} />
             <button type="button" onClick={() => setVentanaMargen(true)} aria-haspopup="dialog"
                     className={`mt-3 inline-flex min-h-[44px] items-center gap-1 text-sm md:min-h-[36px] ${LINK}`}>
               {t("clientesVip.margen.verPorArticulo")} <ChevronRight size={14} aria-hidden />
@@ -118,31 +130,33 @@ function TablaDeArticulos({ c, cual }: { c: ComparacionDelMargen; cual: "precio"
   const t = useT();
   const filas = articulosDelMargen(c.columnas_articulos, cual === "precio" ? c.por_precio : c.por_costo);
   if (!filas.length) return <p className={`text-sm ${NOTA}`}>{t("clientesVip.margen.sinArticulos")}</p>;
+  const columna = t(cual === "precio" ? "clientesVip.margen.precioPorUnidad" : "clientesVip.margen.costoPorUnidad");
+  // En el celular, el precio (o el costo) va abajo del artículo y la tabla queda en dos columnas: entra en 390 px con el
+  // efecto a la vista (antes medía 416 px y se veía «+$» cortado, sin el título «Efecto»).
   return (
-    <div className="overflow-x-auto">
-      <table className="w-full min-w-[26rem] text-xs tabular-nums">
-        <thead className={NOTA}>
-          <tr>
-            <th className="py-1 text-left font-normal">{t("clientesVip.margen.articulo")}</th>
-            <th className="py-1 text-right font-normal">{t(cual === "precio" ? "clientesVip.margen.precioPorUnidad" : "clientesVip.margen.costoPorUnidad")}</th>
-            <th className="py-1 text-right font-normal">{t("clientesVip.margen.efectoCol")}</th>
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-200">
-          {filas.map((a) => {
-            const antes = cual === "precio" ? a.precioAntes : a.costoAntes;
-            const ahora = cual === "precio" ? a.precio : a.costo;
-            return (
-              <tr key={a.sku}>
-                <td className="py-1.5 pr-2">{a.producto || a.sku}<span className={`block ${NOTA}`}>{a.categoria}</span></td>
-                <td className="py-1.5 text-right">{plata(antes)} → {plata(ahora)}</td>
-                <td className={`py-1.5 text-right font-medium ${a.efecto < 0 ? "text-[#c23b3a] dark:text-[#e66767]" : ""}`}>{conSigno(a.efecto)}</td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-    </div>
+    <table className="w-full text-xs tabular-nums">
+      <thead className={NOTA}>
+        <tr>
+          <th className="py-1 text-left font-normal">{t("clientesVip.margen.articulo")}</th>
+          <th className="hidden py-1 text-right font-normal sm:table-cell">{columna}</th>
+          <th className="py-1 text-right font-normal">{t("clientesVip.margen.efectoCol")}</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-200">
+        {filas.map((a) => {
+          const antes = cual === "precio" ? a.precioAntes : a.costoAntes;
+          const ahora = cual === "precio" ? a.precio : a.costo;
+          return (
+            <tr key={a.sku}>
+              <td className="py-1.5 pr-2">{a.producto || a.sku}<span className={`block ${NOTA}`}>{a.categoria}</span>
+                <span className={`block sm:hidden ${NOTA}`}>{columna}: {plata(antes)} → {plata(ahora)}</span></td>
+              <td className="hidden whitespace-nowrap py-1.5 text-right sm:table-cell">{plata(antes)} → {plata(ahora)}</td>
+              <td className={`whitespace-nowrap py-1.5 text-right font-medium ${a.efecto < 0 ? "text-[#c23b3a] dark:text-[#e66767]" : ""}`}>{conSigno(a.efecto)}</td>
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
   );
 }
 
@@ -206,10 +220,19 @@ export function VentanaDelMargen() {
   const [categoria, setCategoria] = useState<string | null>(null);
   const todas = usePedidoMargen(contraMargen);
   const una = usePedidoMargen(contraMargen, categoria, categoria !== null);
+  // Al entrar a una categoría o volver a todas, el botón que se tocó desaparece: el foco va al principio de lo nuevo
+  // (si no, quedaba en el body y el lector de pantalla no decía nada).
+  const inicio = useRef<HTMLDivElement>(null);
+  const primera = useRef(true);
+  useEffect(() => {
+    if (primera.current) { primera.current = false; return; }
+    inicio.current?.focus();
+  }, [categoria]);
   return (
     <Ventana titulo={categoria ?? t("clientesVip.margen.ventana")} bajada={t("clientesVip.margen.ventanaBajada")}
              onCerrar={() => setVentanaMargen(false)} ancho="grande">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+      <div ref={inicio} tabIndex={-1} aria-live="polite" aria-label={categoria ?? t("clientesVip.margen.ventana")}
+           className="mb-4 flex flex-wrap items-center justify-between gap-2 focus:outline-none">
         {categoria ? (
           <button type="button" onClick={() => setCategoria(null)} className={`inline-flex min-h-[44px] items-center gap-1 text-sm md:min-h-[36px] ${LINK}`}>
             <ChevronLeft size={15} aria-hidden /> {t("clientesVip.margen.volverATodas")}

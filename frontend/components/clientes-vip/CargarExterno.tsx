@@ -6,13 +6,19 @@
 // período; subir en tandas de 5.000 (mientras sube la ventana no se cierra y «atrás» avisa que hay que esperar) y
 // terminar: con costos, los meses y «se rearman en unos minutos»; con el gasto total, los períodos y cuántos clientes o
 // segmentos. Los errores del servidor (507 base llena, 400 con la fila y el motivo, 409) se muestran tal cual.
+//
+// Lo que encontró la prueba (23/12/2026): cada paso dice qué se está cargando; «Arrastrá el archivo acá o» como en la
+// carga del mes; las primeras filas con el nombre de cada columna y los números como plata y meses; los campos con la
+// letra de 16 px en el teléfono (.campo: si no, el iPhone agranda la página) y su borde a la vista; y el gasto total
+// por cliente dice cuántos números de cliente coinciden con los de Clientes VIP (si ninguno, que es otra numeración).
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, CheckCircle2, FileUp, Loader2 } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import { TIPO_Y_ALCANCE, leerArchivoExterno, tandas, type ResultadoExterno, type TipoExterno } from "@/lib/clientes-vip/externos";
 import { mesEn } from "@/lib/clientes-vip/filtro";
-import { numero } from "@/lib/clientes-vip/tipos";
+import { numero, plata } from "@/lib/clientes-vip/tipos";
+import { columnasDeLaPrevia } from "@/lib/clientes-vip/etapa5";
 import { NOTA, useT } from "./Etapa5Comun";
 import { useVip } from "./ProveedorVip";
 
@@ -21,7 +27,7 @@ type Paso =
   | { tipo: "leyendo"; nombre: string }
   | { tipo: "revisar"; archivo: File; r: ResultadoExterno }
   | { tipo: "subiendo"; hecho: number; total: number }
-  | { tipo: "listo"; texto: string; aviso: string | null }
+  | { tipo: "listo"; texto: string; aviso: string | null; ojo?: string | null }
   | { tipo: "error"; mensaje: string; volver: Paso | null };
 
 export default function CargarExterno({ modo, onOcupado, onCargado, onCerrar }: {
@@ -62,11 +68,18 @@ export default function CargarExterno({ modo, onOcupado, onCargado, onCerrar }: 
         setPaso({ tipo: "subiendo", hecho: i + 2, total });
       }
       const { data } = await clientesVipApi.terminarExterno(c.id);
-      const texto = tipo === "costos"
+      const cuantos = data.clientes ?? data.segmentos ?? 0;
+      let texto = tipo === "costos"
         ? t("clientesVip.externos.listoCostos", { meses: (data.meses ?? []).map((m) => mesEn(m, idioma)).join(", ") })
         : t(tipo === "billetera_cliente" ? "clientesVip.externos.listoClientes" : "clientesVip.externos.listoSegmentos", {
-          periodos: (data.periodos ?? []).map((m) => mesEn(m, idioma)).join(", "), n: numero(data.clientes ?? data.segmentos ?? 0) });
-      setPaso({ tipo: "listo", texto, aviso: data.aviso });
+          count: cuantos, periodos: (data.periodos ?? []).map((m) => mesEn(m, idioma)).join(", "), n: numero(cuantos) });
+      // Por cliente: cuántos son clientes VIP; si ninguno, otra numeración (la carga no sirve así).
+      let ojo: string | null = null;
+      if (tipo === "billetera_cliente" && data.coinciden !== undefined) {
+        if (data.coinciden === 0) ojo = t("clientesVip.externos.ningunoCoincide");
+        else texto += ` ${t("clientesVip.externos.coinciden", { n: numero(data.coinciden) })}`;
+      }
+      setPaso({ tipo: "listo", texto, aviso: data.aviso, ojo });
       onCargado();
     } catch (e) {
       setPaso({ tipo: "error", mensaje: extractErrorDetail(e, t("clientesVip.externos.noSeSubio")), volver: { tipo: "revisar", archivo, r } });
@@ -74,8 +87,18 @@ export default function CargarExterno({ modo, onOcupado, onCargado, onCerrar }: 
   }
 
   const fuenteOk = fuente.trim().length >= 3 && fuente.trim().length <= 160;
+  const columnas = columnasDeLaPrevia(tipo);
+  const celda = (x: unknown, col: string) => x === null || x === undefined || x === "" ? "—"
+    : col === "mes" ? mesEn(String(x).slice(0, 7), idioma)
+    : col === "costo_unitario" ? `$ ${numero(Number(x), 2)}`
+    : col === "gasto_mensual" ? plata(Number(x))
+    : col === "clientes" ? numero(Number(x)) : String(x);
   return (
-    <section aria-label={t(`clientesVip.externos.tipo.${tipo}`)}>
+    <section aria-labelledby="carga-externa-titulo">
+      {/* Qué se está cargando, en todos los pasos (antes solo lo decía el aria-label). */}
+      <h3 id="carga-externa-titulo" className="mb-3 text-sm font-semibold text-slate-900 dark:text-slate-100">
+        {t("clientesVip.externos.cargandoQue", { que: t(`clientesVip.externos.tipo.${tipo}`) })}
+      </h3>
       {paso.tipo === "elegir" && (
         <div>
           {tipo !== "costos" && (
@@ -95,7 +118,10 @@ export default function CargarExterno({ modo, onOcupado, onCargado, onCerrar }: 
           <div className="mt-3 rounded-xl border-2 border-dashed border-slate-200 px-6 py-8 text-center dark:border-slate-700"
                onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); const f = e.dataTransfer.files?.[0]; if (f) leer(f); }}>
             <FileUp size={22} className="mx-auto mb-3 text-slate-400" aria-hidden />
-            <button type="button" onClick={() => input.current?.click()} className="btn-primary min-h-[44px] text-sm">{t("clientesVip.externos.elegirArchivo")}</button>
+            <p className="flex flex-wrap items-center justify-center gap-2 text-sm text-slate-600 dark:text-slate-300">
+              <span>{t("clientesVip.externos.arrastrar")}</span>
+              <button type="button" onClick={() => input.current?.click()} className="btn-primary min-h-[44px] text-sm">{t("clientesVip.externos.elegirArchivo")}</button>
+            </p>
             <input ref={input} type="file" accept=".csv,.txt,.tsv,.xlsx,.xlsm" className="hidden"
                    onChange={(e) => { const f = e.target.files?.[0]; if (f) leer(f); e.target.value = ""; }} />
           </div>
@@ -125,7 +151,7 @@ export default function CargarExterno({ modo, onOcupado, onCargado, onCerrar }: 
             </div>
             {r.descartadas > 0 && (
               <div className="text-sm text-amber-800 dark:text-amber-300">
-                <p>{t("clientesVip.externos.noEntran", { n: numero(r.descartadas) })}</p>
+                <p>{t("clientesVip.externos.noEntran", { count: r.descartadas, n: numero(r.descartadas) })}</p>
                 <ul className="mt-1 list-disc pl-5">
                   {Object.entries(r.motivos).map(([m, n]) => <li key={m}>{t(`clientesVip.externos.motivo.${m}`)}: {numero(n ?? 0)}</li>)}
                 </ul>
@@ -138,8 +164,13 @@ export default function CargarExterno({ modo, onOcupado, onCargado, onCerrar }: 
               <p className={`text-xs ${NOTA}`}>{t("clientesVip.externos.primeras")}</p>
               <div className="mt-1 overflow-x-auto">
                 <table className="w-full text-xs tabular-nums">
+                  <thead className={NOTA}>
+                    <tr>{columnas.slice(0, Math.max(...r.filas.slice(0, 5).map((f) => f.length), 0)).map((c) => (
+                      <th key={c} className="py-1 pr-3 text-left font-normal">{t(`clientesVip.externos.campo.${c}`)}</th>
+                    ))}</tr>
+                  </thead>
                   <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-200">
-                    {r.filas.slice(0, 5).map((f, i) => <tr key={i}>{f.map((x, j) => <td key={j} className="py-1 pr-3">{x === null ? "—" : String(x)}</td>)}</tr>)}
+                    {r.filas.slice(0, 5).map((f, i) => <tr key={i}>{f.map((x, j) => <td key={j} className="py-1 pr-3">{celda(x, columnas[j] ?? "")}</td>)}</tr>)}
                   </tbody>
                 </table>
               </div>
@@ -147,20 +178,19 @@ export default function CargarExterno({ modo, onOcupado, onCargado, onCerrar }: 
             {sinPeriodo && (
               <label className="block text-sm text-slate-700 dark:text-slate-200">
                 <span>{t("clientesVip.externos.periodo")}</span>
-                <input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} required
-                       className="mt-1 block min-h-[44px] rounded-md border border-slate-200 bg-transparent px-2 text-sm dark:border-slate-700" />
+                <input type="month" value={periodo} onChange={(e) => setPeriodo(e.target.value)} required className="campo mt-1 w-auto" />
               </label>
             )}
             <label className="block text-sm text-slate-700 dark:text-slate-200">
               <span>{t("clientesVip.externos.fuenteLabel")}</span>
               <input type="text" value={fuente} onChange={(e) => setFuente(e.target.value)} maxLength={160} required
                      placeholder={t(tipo === "costos" ? "clientesVip.externos.fuenteEjemploCostos" : "clientesVip.externos.fuenteEjemploBilletera")}
-                     className="mt-1 block min-h-[44px] w-full rounded-md border border-slate-200 bg-transparent px-2 text-sm dark:border-slate-700" />
+                     className="campo mt-1" />
               <span className={`text-xs ${NOTA}`}>{t("clientesVip.externos.fuenteAyuda")}</span>
             </label>
             <div className="flex flex-wrap gap-2">
               <button type="button" onClick={() => subir(paso.archivo, r)} disabled={!fuenteOk || !periodoOk} className="btn-primary min-h-[44px] text-sm disabled:opacity-50">
-                {t("clientesVip.externos.cargar", { n: numero(r.filas.length) })}
+                {t("clientesVip.externos.cargar", { count: r.filas.length, n: numero(r.filas.length) })}
               </button>
               <button type="button" onClick={() => setPaso({ tipo: "elegir" })} className="min-h-[44px] rounded-lg px-3 text-sm text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
                 {t("clientesVip.externos.otroArchivo")}
@@ -185,6 +215,7 @@ export default function CargarExterno({ modo, onOcupado, onCargado, onCerrar }: 
           <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-emerald-600" aria-hidden />
           <div className="text-sm text-slate-700 dark:text-slate-200">
             <p className="font-medium">{paso.texto}</p>
+            {paso.ojo && <p className="mt-1 font-medium text-amber-800 dark:text-amber-300">{paso.ojo}</p>}
             {paso.aviso && <p className={`mt-0.5 ${NOTA}`}>{paso.aviso}</p>}
             <button type="button" onClick={onCerrar} className="btn-primary mt-3 min-h-[44px] text-sm">{t("clientesVip.externos.listo")}</button>
           </div>

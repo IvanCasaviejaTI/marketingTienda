@@ -8,14 +8,18 @@
 // clientes): con filtro, el aviso arriba. Sin datos, cada cuadro con su «Acá va» y, para quien carga, el botón.
 // Un solo pedido al abrirse (GET /dias), guardado por mes y vuelta. Los gráficos siguen el método de dataviz (azul de
 // la paleta validada, la base en gris, un solo eje y la tabla al lado de cada uno).
+//
+// Lo que encontró la prueba (23/12/2026): la plata de las tablas va entera, toda en la misma unidad (antes «$ 1 M» al
+// lado de «$ 995.457»); el día elegido y el del gráfico dicen el día de la semana («jueves 5 de noviembre»); «Del 26 a
+// fin de mes» entra en una línea; y las dos cajas de Canal no se estiran (el «Cómo se calcula» queda abajo de su tabla).
 import { useState } from "react";
 import { Bar, CartesianGrid, Cell, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { clientesVipApi } from "@/lib/api";
-import { serieDiaria, type DiasVip, type FilaDeSemana, type Semana } from "@/lib/clientes-vip/etapa5";
+import { diaCorto, fechaConDia, plataEntera, serieDiaria, type DiasVip, type FilaDeSemana, type Semana } from "@/lib/clientes-vip/etapa5";
 import { ejeDePlata, numero, plata } from "@/lib/clientes-vip/tipos";
 import { mesEn } from "@/lib/clientes-vip/filtro";
 import { usePedidoE5, useVip } from "./ProveedorVip";
-import { AcaVaE5, Caja, LINK, NOTA, SegunElPedido, SinFiltrar, useClavesE5, useT } from "./Etapa5Comun";
+import { AcaVaE5, Alternar, Caja, LINK, NOTA, SegunElPedido, SinFiltrar, useClavesE5, useT } from "./Etapa5Comun";
 import { Seccion, useOscuro } from "./Gestion";
 import EnlaceVip from "./EnlaceVip";
 
@@ -98,13 +102,9 @@ function DiaDeLaSemana({ s, regla }: { s: Semana; regla: string }) {
     <Caja titulo={t("clientesVip.dias.semana.caja")} regla={regla}
           sub={cual === "mes" ? t("clientesVip.dias.semana.subMes", { dias: b.dias, venta: plata(b.venta_por_dia) })
             : t("clientesVip.dias.semana.subDoce", { meses: s.meses_en_doce, dias: numero(b.dias), venta: plata(b.venta_por_dia) })}>
-      <div className="mb-3 inline-flex gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800" role="tablist" aria-label={t("clientesVip.dias.semana.caja")}>
-        {(["mes", "doce"] as const).map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={cual === k} onClick={() => setCual(k)}
-                  className={`min-h-[36px] rounded-md px-3 text-xs ${cual === k ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100" : "text-slate-600 dark:text-slate-300"}`}>
-            {t(k === "mes" ? "clientesVip.dias.semana.elMes" : "clientesVip.dias.semana.doceMeses")}
-          </button>
-        ))}
+      <div className="mb-3">
+        <Alternar opciones={["mes", "doce"] as const} valor={cual} onCambio={setCual} etiqueta={t("clientesVip.dias.semana.caja")}
+                  texto={(k) => t(k === "mes" ? "clientesVip.dias.semana.elMes" : "clientesVip.dias.semana.doceMeses")} />
       </div>
       {mejor && <p className="mb-3 text-sm text-slate-700 dark:text-slate-200">{t("clientesVip.dias.semana.mejor", { dia: mejor.nombre, indice: numero(mejor.indice) })}</p>}
       <ul className="space-y-2">
@@ -116,7 +116,7 @@ function DiaDeLaSemana({ s, regla }: { s: Semana; regla: string }) {
             <span className={`col-start-2 text-xs tabular-nums sm:col-start-3 sm:text-right ${NOTA}`}>
               <span className="font-medium text-slate-800 dark:text-slate-100">{numero(f.indice)}</span>
               {f.indice_desde !== null && f.indice_hasta !== null ? ` (${numero(f.indice_desde)}–${numero(f.indice_hasta)})` : ""}
-              {" · "}{plata(f.venta)}
+              {" · "}{plataEntera(f.venta)}
               {conAnterior && f.variacion !== null && f.variacion !== undefined ? ` · ${f.variacion > 0 ? "+" : ""}${numero(f.variacion, 1)}%` : ""}
             </span>
           </li>
@@ -145,12 +145,12 @@ function DiaDelMesCuadro({ d }: { d: DiasVip }) {
   const x = d.dia_del_mes;
   const ext = extremo(x.tramos);
   return (
-    <Caja titulo={t("clientesVip.dias.delMes.caja")} sub={t("clientesVip.dias.delMes.sub", { meses: x.meses })} regla={d.reglas.dia_del_mes}>
+    <Caja titulo={t("clientesVip.dias.delMes.caja")} sub={t("clientesVip.dias.delMes.sub", { count: x.meses, meses: x.meses })} regla={d.reglas.dia_del_mes}>
       <ul className="space-y-2.5">
         {x.tramos.map((tr) => {
           return (
-            <li key={tr.nombre} className="grid grid-cols-[5.5rem_1fr_auto] items-center gap-3">
-              <span className="text-sm text-slate-700 dark:text-slate-200">{tr.nombre}</span>
+            <li key={tr.nombre} className="grid grid-cols-[minmax(5.5rem,auto)_1fr_auto] items-center gap-3">
+              <span className="whitespace-nowrap text-sm text-slate-700 dark:text-slate-200">{tr.nombre}</span>
               <BarraAlrededorDe100 indice={tr.indice} desde={tr.desde} hasta={tr.hasta} ext={ext}
                                    etiqueta={t("clientesVip.dias.delMes.tramo", { tramo: tr.nombre, indice: numero(tr.indice) })} />
               <span className="whitespace-nowrap text-right text-xs tabular-nums text-slate-700 dark:text-slate-200">
@@ -175,7 +175,7 @@ function Canal({ d }: { d: DiasVip }) {
   const cm = d.canal.mes;
   const cs = d.canal.semana;
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className="grid items-start gap-4 lg:grid-cols-2">
       {cm.disponible ? (
         <Caja titulo={t("clientesVip.dias.canal.peso")} regla={d.reglas.canal}
               sub={t("clientesVip.dias.canal.pesoSub", { mes: mesEn(d.mes, idioma), anterior: mesEn(cm.anio_anterior, idioma) })}>
@@ -194,7 +194,7 @@ function Canal({ d }: { d: DiasVip }) {
                 {cm.filas.map((f) => (
                   <tr key={f.canal} className="text-slate-700 dark:text-slate-200">
                     <td className="py-1.5">{f.canal}</td>
-                    <td className="py-1.5 text-right">{plata(f.venta)}</td>
+                    <td className="py-1.5 text-right">{plataEntera(f.venta)}</td>
                     <td className="py-1.5 text-right font-medium">{numero(f.peso, 1)}%</td>
                     <td className={`py-1.5 text-right ${NOTA}`}>{f.peso_anio_anterior === null ? "—" : `${numero(f.peso_anio_anterior, 1)}%`}</td>
                     <td className="py-1.5 text-right">{f.variacion === null ? "—" : `${f.variacion > 0 ? "+" : ""}${numero(f.variacion, 1)}%`}</td>
@@ -271,8 +271,8 @@ function CadaDia({ d }: { d: DiasVip }) {
             <YAxis tickFormatter={eje} width={60} tickLine={false} axisLine={false} tick={{ fontSize: 10 }} className="[&_text]:fill-slate-500 dark:[&_text]:fill-slate-400" />
             <Tooltip cursor={{ className: "fill-slate-100 dark:fill-slate-800" }}
                      contentStyle={{ fontSize: 12 }}
-                     formatter={(v, n) => [plata(Number(v)), n === "base" ? t("clientesVip.dias.diaria.base") : t("clientesVip.dias.diaria.venta")]}
-                     labelFormatter={(f) => String(f)} />
+                     formatter={(v, n) => [plataEntera(Number(v)), n === "base" ? t("clientesVip.dias.diaria.base") : t("clientesVip.dias.diaria.venta")]}
+                     labelFormatter={(f) => fechaConDia(String(f), idioma)} />
             <Bar dataKey="venta" radius={[4, 4, 0, 0]} isAnimationActive={false} cursor="pointer">
               {serie.map((x) => <Cell key={x.fecha} fill={x.eventos.length ? conEvento : color} fillOpacity={elegido && elegido !== x.fecha ? 0.55 : 1} />)}
             </Bar>
@@ -282,18 +282,17 @@ function CadaDia({ d }: { d: DiasVip }) {
       </div>
       <label className="mt-3 flex flex-wrap items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
         <span>{t("clientesVip.dias.diaria.elegir")}</span>
-        <select value={elegido ?? ""} onChange={(e) => setElegido(e.target.value || null)}
-                className="min-h-[44px] rounded-md border border-slate-200 bg-transparent px-2 text-sm dark:border-slate-700 md:min-h-[36px]">
+        <select value={elegido ?? ""} onChange={(e) => setElegido(e.target.value || null)} className="campo w-auto">
           <option value="">—</option>
-          {serie.map((x) => <option key={x.fecha} value={x.fecha}>{x.fecha.slice(8, 10)}{x.eventos.length ? ` · ${t("clientesVip.dias.diaria.conEvento").toLowerCase()}` : ""}</option>)}
+          {serie.map((x) => <option key={x.fecha} value={x.fecha}>{diaCorto(x.fecha, idioma)}{x.eventos.length ? ` · ${t("clientesVip.dias.diaria.conEvento").toLowerCase()}` : ""}</option>)}
         </select>
       </label>
       {dia && (
         <div role="status" className="mt-3 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-700">
-          <p className="font-medium text-slate-900 dark:text-slate-100">{dia.fecha}</p>
+          <p className="font-medium text-slate-900 dark:text-slate-100">{fechaConDia(dia.fecha, idioma).replace(/^./, (c) => c.toUpperCase())}</p>
           <p className="mt-0.5 tabular-nums text-slate-700 dark:text-slate-200">
-            {t("clientesVip.dias.diaria.vendio", { venta: plata(dia.venta) })}
-            {dia.base !== null ? ` · ${t("clientesVip.dias.diaria.contraBase", { base: plata(dia.base), pct: dia.contraBase === null ? "—" : `${dia.contraBase > 0 ? "+" : ""}${numero(dia.contraBase, 1)}` })}` : ""}
+            {t("clientesVip.dias.diaria.vendio", { venta: plataEntera(dia.venta) })}
+            {dia.base !== null ? ` · ${t("clientesVip.dias.diaria.contraBase", { base: plataEntera(dia.base), pct: dia.contraBase === null ? "—" : `${dia.contraBase > 0 ? "+" : ""}${numero(dia.contraBase, 1)}` })}` : ""}
           </p>
           {dia.eventos.length ? (
             <p className={`mt-1 text-xs ${NOTA}`}>{t("clientesVip.dias.diaria.eventosDelDia", { eventos: dia.eventos.join(", ") })}</p>
@@ -317,9 +316,9 @@ function CadaDia({ d }: { d: DiasVip }) {
             <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-200">
               {serie.map((x) => (
                 <tr key={x.fecha}>
-                  <td className="py-1">{x.fecha.slice(8, 10)}{x.eventos.length ? " ●" : ""}</td>
-                  <td className="py-1 text-right">{plata(x.venta)}</td>
-                  <td className="py-1 text-right">{plata(x.base)}</td>
+                  <td className="whitespace-nowrap py-1">{diaCorto(x.fecha, idioma)}{x.eventos.length ? " ●" : ""}</td>
+                  <td className="py-1 text-right">{plataEntera(x.venta)}</td>
+                  <td className="py-1 text-right">{plataEntera(x.base)}</td>
                   <td className="py-1 text-right">{x.contraBase === null ? "—" : numero(x.contraBase, 1)}</td>
                 </tr>
               ))}

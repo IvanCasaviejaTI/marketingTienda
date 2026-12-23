@@ -37,7 +37,7 @@ import { claveDelFiltro, nombreDeLaLista, textoDelGrupo, type Filtro, type Tradu
 import {
   NOMBRE_DEL_FACTOR, ausentesEnPalabras, noSeFiltra, bandaPlegada, barrasDivergentes, cierreDelAnio, comoNosFue, conEsperada, dondeCambio, ejeRedondo,
   errorPromedio, fechasDelEvento, firmaDeAvisos, fraseComoNosFue, fraseDeEventos, fraseQueHacemos, fraseQueLoExplica, lasQueMasMovieron,
-  margenPct, medicionEnPalabras, parteDeLaVariacion, periodoDePrueba, plataConSigno, porcentaje, puntos, puntosDelMargen, queHacemos,
+  fuenteDelMargen, margenPct, medicionEnPalabras, parteDeLaVariacion, periodoDePrueba, plataConSigno, porcentaje, puntos, puntosDelMargen, queHacemos,
   queLoExplica, resumenDelGrupo, seccionDelInforme, serieAnual, titular, variacionDelMes,
 } from "@/lib/clientes-vip/gestion";
 import type { Prediccion } from "@/lib/clientes-vip/tipos";
@@ -151,19 +151,26 @@ function BotonRegistrar({ onClick, nombre }: { onClick: () => void; nombre: stri
 }
 
 /** El lugar de un bloque que todavía no tiene datos: qué falta, quién lo pasa y qué llega con eso. */
-export function AcaVa({ titulo, falta, quien, cuando, children, compacto = false }: {
-  titulo: string; falta: string; quien?: string; cuando?: string; children?: ReactNode; compacto?: boolean
+export function AcaVa({ titulo, falta, quien, cuando, children, compacto = false, marca = "Acá va", pie, despues }: {
+  titulo: string; falta?: string; quien?: string; cuando?: string; children?: ReactNode; compacto?: boolean
+  /** La marca, traducida (la etapa 5 pasa la de su idioma). */
+  marca?: string
+  /** En lugar de «Falta… Lo tiene que pasar…» (la etapa 5: falta, quién y cómo, traducidos). */
+  pie?: ReactNode
+  /** Lo que va al final (el botón de carga). */
+  despues?: ReactNode
 }) {
   return (
     <div className={`rounded-2xl border-[1.5px] border-dashed border-slate-300 dark:border-slate-700 ${compacto ? "p-4" : "p-5"} min-w-0`}>
-      <span className="inline-block rounded-full border border-slate-300 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-600 dark:text-slate-400">
-        Acá va
+      <span className="inline-block rounded-full border border-slate-300 px-2 py-0.5 text-xs font-semibold text-slate-500 dark:border-slate-600 dark:text-slate-400">
+        {marca}
       </span>
-      <h3 className={`${compacto ? "text-xs font-medium text-slate-600 dark:text-slate-300" : TITULO} mt-2`}>{titulo}</h3>
+      <h3 className={`${compacto ? "text-sm font-medium text-slate-700 dark:text-slate-200" : TITULO} mt-2`}>{titulo}</h3>
       {children && <div className="mt-1 text-sm text-slate-600 dark:text-slate-300">{children}</div>}
       <p className={`mt-2 text-xs leading-relaxed ${NOTA}`}>
-        Falta {falta}.{quien ? ` Lo tiene que pasar ${quien}.` : ""}{cuando ? ` ${cuando}` : ""}
+        {pie ?? <>Falta {falta}.{quien ? ` Lo tiene que pasar ${quien}.` : ""}{cuando ? ` ${cuando}` : ""}</>}
       </p>
+      {despues}
     </div>
   );
 }
@@ -490,13 +497,15 @@ export function Resumen({ g }: { g: Gestion }) {
     : a.meses_comparados < a.meses ? `${periodo}. La variación compara los ${a.meses_comparados} meses que hay de ${anio - 1}.`
     : `${periodo}, contra los mismos meses de ${anio - 1}${a.por_dia ? ", por día" : ""}.`;
   const pctMargen = a.venta > 0 ? (100 * a.margen) / a.venta : null;
+  // Etapa 5: si el margen del mes sale del costo por artículo cargado (el archivo no lo traía), se dice al lado.
+  const deLosCostos = fuenteDelMargen(r.margen, g.mes, g.anterior);
   return (
     <Seccion id="resumen" titulo="Resumen">
       <p className="max-w-4xl text-lg leading-snug text-slate-900 dark:text-slate-100 sm:text-xl">{titular(g)}</p>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Indicador titulo={`Venta acumulada ${anio}`} valor={plata(a.venta)} cambio={a.variacion} contra={`vs ${anio - 1}`} nota={notaAcum} />
         <Indicador titulo={`Margen ${anio}, en pesos`} valor={plata(a.margen)} cambio={a.variacion_margen} contra={`vs ${anio - 1}`}
-                   nota={pctMargen === null ? undefined : `${numero(pctMargen, 1)}% de la venta, sin IVA.`} />
+                   nota={pctMargen === null ? deLosCostos ?? undefined : `${numero(pctMargen, 1)}% de la venta, sin IVA.${deLosCostos ? ` ${deLosCostos}` : ""}`} />
         {/* El único «Acá va» de la venta de la tienda (también para el peso de los VIP en cada categoría). */}
         <AcaVa compacto titulo="Peso de los VIP en la venta de la tienda" falta="la venta total de la tienda, por mes y por categoría"
                quien="inteligencia comercial (Power BI)" />
@@ -581,6 +590,7 @@ export function ComoNosFue({ g, onVerSucursales, esperada }: {
   const margen = serieAnual(g.serie, g.mes, margenPct);
   const m = g.resumen.margen;
   const cambioDelMargen = puntosDelMargen(m);
+  const deLosCostos = fuenteDelMargen(m, g.mes, g.anterior);
   const total = v.diferencia ?? 0;
   const movieron = lasQueMasMovieron(g.sucursales, 5);
   const sucursales = total >= 0 && movieron.sumaron.length ? movieron.sumaron : movieron.restaron;
@@ -637,7 +647,7 @@ export function ComoNosFue({ g, onVerSucursales, esperada }: {
         </Tarjeta>
 
         <Tarjeta titulo="Margen porcentual: cambio contra el año anterior"
-                 sub={m.pct === null ? "Margen sobre la venta, sin IVA." : `En ${mesLargo(g.mes)} fue ${numero(m.pct, 1)}% de la venta${cambioDelMargen === null ? "" : ` (${puntos(cambioDelMargen)} contra ${mesCorto(g.anterior)})`}.`}>
+                 sub={`${m.pct === null ? "Margen sobre la venta, sin IVA." : `En ${mesLargo(g.mes)} fue ${numero(m.pct, 1)}% de la venta${cambioDelMargen === null ? "" : ` (${puntos(cambioDelMargen)} contra ${mesCorto(g.anterior)})`}.`}${deLosCostos ? ` ${deLosCostos}` : ""}`}>
           <GraficoAnual puntos={margen} mes={g.mes} formato={(x) => `${numero(x, 1)}%`} eje={(x) => `${numero(x, 1)}%`} desdeCero={false}
                         columna="Cambio" etiqueta={`Margen sobre la venta por mes, ${anio} contra ${anio - 1}`} />
         </Tarjeta>

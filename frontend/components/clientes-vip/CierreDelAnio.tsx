@@ -7,9 +7,14 @@
 // página). «Ver mes a mes» abre la ventana: lo real y las dos proyecciones con su banda (se abre hacia fin de año), el
 // control «Clientes por mes que reciben una acción» (cada valor queda guardado), el error según la distancia y la
 // tendencia con y sin las acciones.
+//
+// Lo que encontró la prueba (23/12/2026): el cierre ya no es una cajita adentro de la tarjeta (va con una línea arriba)
+// y lleva su «Cómo se calcula»; los plurales («1 mes»); en el celular la tabla entra en 390 px (lo real y lo proyectado
+// van en una sola columna: nunca hay los dos en el mismo mes); y al «Aplicar» otro número de clientes, el formulario y
+// el cierre de antes quedan a la vista mientras llega el nuevo (antes desaparecían y el foco se perdía).
 import { useState } from "react";
 import { Area, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Loader2 } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
 import { serieDelCierre, type EscenariosVip } from "@/lib/clientes-vip/etapa5";
 import { mesEn } from "@/lib/clientes-vip/filtro";
@@ -37,7 +42,7 @@ export function ResumenDelCierre({ e }: { e: EscenariosVip }) {
   const s = e.sin_acciones;
   const c = e.con_acciones;
   return (
-    <div className="mt-4 rounded-xl border border-slate-100 p-3 dark:border-slate-800">
+    <div className="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800">
       <div className="flex items-start justify-between gap-3">
         <p className={`text-xs ${NOTA}`}>{t("clientesVip.cierre.titulo", { anio: e.anio })}</p>
         <Estimacion />
@@ -58,12 +63,18 @@ export function ResumenDelCierre({ e }: { e: EscenariosVip }) {
           )}
         </dl>
       ) : <p className="mt-1 text-sm text-slate-600 dark:text-slate-300">{e.aviso}</p>}
-      {s && <p className={`mt-1 text-xs ${NOTA}`}>{t("clientesVip.cierre.realMas", { real: plata(s.real), n: s.meses_proyectados })}</p>}
+      {s && <p className={`mt-1 text-xs ${NOTA}`}>{t("clientesVip.cierre.realMas", { count: s.meses_proyectados, real: plata(s.real), n: s.meses_proyectados })}</p>}
       {!c && e.acciones?.aviso && <p className={`mt-1 text-xs ${NOTA}`}>{e.acciones.aviso}</p>}
       <button type="button" onClick={() => setVentanaCierre(true)} aria-haspopup="dialog"
               className={`mt-1 inline-flex min-h-[44px] items-center gap-1 text-sm md:min-h-[36px] ${LINK}`}>
         {t("clientesVip.cierre.verMesAMes")} <ChevronRight size={14} aria-hidden />
       </button>
+      {/* «Estimación» con su regla al pie (antes estaba recién adentro de «Ver mes a mes»). */}
+      <details className={`mt-1 text-xs leading-relaxed ${NOTA}`}>
+        <summary className="cursor-pointer font-medium text-slate-600 dark:text-slate-300">{t("clientesVip.etapa5.comoSeCalcula")}</summary>
+        <p className="mt-1">{e.reglas.sin_acciones}</p>
+        {c && <p className="mt-1">{e.reglas.con_acciones}</p>}
+      </details>
     </div>
   );
 }
@@ -130,32 +141,29 @@ function ElCierre({ e }: { e: EscenariosVip }) {
     <div className="space-y-5">
       <ResumenSinBoton e={e} />
       <Grafico e={e} />
-      <div className="overflow-x-auto">
-        <table className="w-full min-w-[26rem] text-xs tabular-nums">
-          <thead className={NOTA}><tr>
-            <th className="py-1 text-left font-normal">{t("clientesVip.cierre.mes")}</th>
-            <th className="py-1 text-right font-normal">{t("clientesVip.cierre.real")}</th>
-            <th className="py-1 text-right font-normal">{t("clientesVip.cierre.sinAcciones")}</th>
-            <th className="py-1 text-right font-normal">{t("clientesVip.cierre.error")}</th>
-            {e.con_acciones && <th className="py-1 text-right font-normal">{t("clientesVip.cierre.conAcciones")}</th>}
-          </tr></thead>
-          <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-200">
-            {e.meses.map((m) => (
-              <tr key={m.mes}>
-                <td className="py-1">{mesEn(m.mes, idioma)}</td>
-                <td className="py-1 text-right">{m.real === null ? "" : plata(m.real)}</td>
-                <td className="py-1 text-right">{m.real === null ? <>{plata(m.sin_acciones)}{m.desde !== null && m.desde !== undefined && m.hasta !== null && m.hasta !== undefined ? <span className={`block ${NOTA}`}>{plata(m.desde)}–{plata(m.hasta)}</span> : null}</> : ""}</td>
-                <td className="py-1 text-right">{m.error_pct !== undefined ? `±${numero(m.error_pct, 1)}%` : ""}</td>
-                {e.con_acciones && <td className="py-1 text-right">{m.con_acciones !== undefined && m.con_acciones !== null ? plata(m.con_acciones) : ""}</td>}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      {/* Lo real y lo proyectado en una sola columna (nunca hay los dos en el mismo mes): entra en 390 px. */}
+      <table className="w-full text-xs tabular-nums">
+        <thead className={NOTA}><tr>
+          <th className="py-1 text-left font-normal">{t("clientesVip.cierre.mes")}</th>
+          <th className="py-1 text-right font-normal">{t("clientesVip.cierre.venta")}<span className="block">{t("clientesVip.cierre.sinAcciones").toLowerCase()}</span></th>
+          <th className="py-1 text-right font-normal">{t("clientesVip.cierre.error")}</th>
+          {e.con_acciones && <th className="py-1 text-right font-normal">{t("clientesVip.cierre.conAcciones")}</th>}
+        </tr></thead>
+        <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-200">
+          {e.meses.map((m) => (
+            <tr key={m.mes}>
+              <td className="py-1">{mesEn(m.mes, idioma)}{m.real === null ? <span className={`block ${NOTA}`}>{t("clientesVip.cierre.proyectada")}</span> : null}</td>
+              <td className="py-1 text-right">{m.real !== null ? plata(m.real) : <>{plata(m.sin_acciones)}{m.desde !== null && m.desde !== undefined && m.hasta !== null && m.hasta !== undefined ? <span className={`block ${NOTA}`}>{plata(m.desde)}–{plata(m.hasta)}</span> : null}</>}</td>
+              <td className="py-1 text-right">{m.error_pct !== undefined ? `±${numero(m.error_pct, 1)}%` : ""}</td>
+              {e.con_acciones && <td className="py-1 text-right">{m.con_acciones !== undefined && m.con_acciones !== null ? plata(m.con_acciones) : ""}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
       <div>
         <h3 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">{t("clientesVip.cierre.errorTitulo")}</h3>
         <p className={`text-xs ${NOTA}`}>
-          {e.error_por_distancia.map((x) => t(x.medido ? "clientesVip.cierre.errorA" : "clientesVip.cierre.errorASinMedir", { n: x.meses, pct: numero(x.error_pct, 1), probados: x.probados })).join(" · ")}
+          {e.error_por_distancia.map((x) => t(x.medido ? "clientesVip.cierre.errorA" : "clientesVip.cierre.errorASinMedir", { count: x.meses, n: x.meses, pct: numero(x.error_pct, 1), probados: x.probados })).join(" · ")}
         </p>
       </div>
       <div>
@@ -209,7 +217,12 @@ export function VentanaDelCierre() {
   const [alcance, setAlcance] = useState<number | null>(null);
   const [texto, setTexto] = useState("");
   const p = usePedidoEscenarios(alcance);
-  const e = p.r?.datos ?? null;
+  // Mientras llega el de otro número de clientes, el de antes (el formulario no desaparece y el foco queda en él).
+  const [anterior, setAnterior] = useState<EscenariosVip | null>(null);
+  const llegado = p.r?.datos ?? null;
+  // Se mira al dibujar (el patrón de React para guardar lo que llegó, sin un efecto).
+  if (llegado && anterior !== llegado) setAnterior(llegado);
+  const e = llegado ?? anterior;
   const aplicar = () => {
     const n = Number(texto.replace(/\./g, "").trim());
     setAlcance(texto.trim() === "" ? null : Number.isFinite(n) && n >= 0 ? Math.round(n) : alcance);
@@ -223,13 +236,16 @@ export function VentanaDelCierre() {
             <span>{t("clientesVip.cierre.alcance")}</span>
             <input type="number" min={0} inputMode="numeric" value={texto} onChange={(ev) => setTexto(ev.target.value)}
                    placeholder={e.acciones.clientes_por_mes !== undefined ? numero(e.acciones.clientes_por_mes) : ""}
-                   className="min-h-[44px] w-40 rounded-md border border-slate-200 bg-transparent px-2 text-sm tabular-nums dark:border-slate-700 md:min-h-[36px]" />
+                   className="campo w-40 tabular-nums" />
           </label>
-          <button type="submit" className="btn-secondary min-h-[44px] text-sm md:min-h-[36px]">{t("clientesVip.cierre.aplicar")}</button>
+          <button type="submit" className="btn-secondary inline-flex min-h-[44px] items-center gap-2 text-sm md:min-h-[36px]">
+            {p.cargando && <Loader2 size={14} className="animate-spin" aria-hidden />}{t("clientesVip.cierre.aplicar")}
+          </button>
           <p className={`w-full text-xs ${NOTA}`}>{e.acciones.alcance_de ? t("clientesVip.cierre.alcanceDe", { de: e.acciones.alcance_de }) : ""}</p>
         </form>
       ) : null}
-      <SegunElPedido p={p}>{(x) => <ElCierre e={x} />}</SegunElPedido>
+      {llegado || !anterior ? <SegunElPedido p={p}>{(x) => <ElCierre e={x} />}</SegunElPedido>
+        : <div aria-busy className="opacity-60"><ElCierre e={anterior} /></div>}
     </Ventana>
   );
 }

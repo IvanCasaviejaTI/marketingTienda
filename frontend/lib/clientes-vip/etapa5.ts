@@ -242,10 +242,18 @@ export type OportunidadesVip = {
   billetera: Billetera
   no_se_filtra?: { primera_compra: string; puentes: string; techo_por_quintil: string }
 }
+export type SubcategoriaAOfrecer = {
+  subcategoria: string; categoria: string; clientes: number; valor_mensual: number | null
+  producto: { sku: string; nombre: string } | null; pocos_clientes?: boolean
+}
 export type OportunidadCategoriaVip = {
   mes: string; categoria: string; estimacion: boolean
   primera_compra: PrimeraCompra | null; puentes: PuentesDeUnaCategoria | null; compran_de_menos: FilaCompranDeMenos | null
-  ofertas: CategoriaDeOfertas | null; reglas: Record<string, string>
+  ofertas: (CategoriaDeOfertas & { subcategorias?: SubcategoriaAOfrecer[] }) | null
+  /** Solo las reglas de lo que la ventana muestra. */
+  reglas: Record<string, string>
+  /** Lo que la categoría no tiene, dicho (las ofertas, compra de menos, la primera compra o los puentes). */
+  no_tiene?: Record<string, string>
 }
 export type TipoDeOferta = 'compra_de_menos' | 'puente' | 'volver'
 export const TIPOS_DE_OFERTA: TipoDeOferta[] = ['compra_de_menos', 'puente', 'volver']
@@ -266,10 +274,16 @@ export type OfertasVip = {
   clientes: number; con_oferta: number; por_tipo: Record<TipoDeOferta, number>
   valor_mensual: number | null; sin_oferta: number | null; sin_oferta_desde: number | null; sin_oferta_hasta: number | null; sin_medir: number
   categorias: CategoriaDeOfertas[]
-  subcategorias: { subcategoria: string; categoria: string; clientes: number; valor_mensual: number | null; producto: { sku: string; nombre: string } | null; pocos_clientes?: boolean }[]
+  subcategorias: SubcategoriaAOfrecer[]
 }
 
 export type NivelDeConfianza = 'Alta' | 'Media' | 'Baja'
+
+/** Si el techo de sus parecidos queda por debajo de lo que el cliente ya gasta: la ficha lo dice (antes mostraba «Techo
+ *  $ 20.400» al lado de «Gasto por mes $ 46.652» sin una palabra). Pura. */
+export function yaPasaElTecho(gasto: number | null | undefined, p75: number | null | undefined): boolean {
+  return gasto !== null && gasto !== undefined && p75 !== null && p75 !== undefined && p75 > 0 && gasto >= p75
+}
 
 /** El nivel de una confianza (la probabilidad de que la compre SIN oferta): Alta desde 40%, Media desde 20%, Baja
  *  por debajo. Sin medir (sin la prueba hacia atrás): null, y la pantalla dice «Sin medir». Pura. */
@@ -299,7 +313,7 @@ export type ClienteEtapa5Vip = {
   }
   aviso?: string | null
   estados: { mes: string; estado: string | null }[]
-  billetera: ({ disponible: false } & AcaVaDelServidor) | { periodo: string; gasto_total_mensual: number; fuente: string; sow: number | null; gasto_afuera: number; disponible?: undefined }
+  billetera: ({ disponible: false } & AcaVaDelServidor) | { periodo: string; gasto_total_mensual: number; fuente: string; sow: number | null; gasto_afuera: number; disponible?: undefined; aviso?: string | null }
   valentina: { proxima_categoria: string; probabilidad: number | null; potencial_mensual: number | null; mes: string | null; estimacion: boolean } | null
 }
 
@@ -390,6 +404,17 @@ export type CargaExterna = {
   id: number; tipo: 'costos' | 'billetera'; alcance: 'articulo' | 'cliente' | 'segmento'; archivo: string; fuente: string
   meses: string[]; filas: number; estado: string; subida_por: string | null; creada: string | null; terminada: string | null
   anulada: string | null; motivo: string | null; manda_en: string[] | null
+  /** Los meses de la carga cuyo archivo trae su margen: ahí no se usa el costo. */
+  no_se_usa_en?: string[] | null
+}
+
+/** Cómo se dice el estado de una carga externa: «en uso», «reemplazada», «anulada» o «a medias» (la que quedó
+ *  cargando). Y si se puede anular: también la que quedó a medias (el servidor la deja anular). Pura. */
+export function estadoDeLaCarga(estado: string): { clave: 'lista' | 'reemplazada' | 'anulada' | 'cargando'; anulable: boolean } {
+  if (estado === 'lista') return { clave: 'lista', anulable: true }
+  if (estado === 'reemplazada') return { clave: 'reemplazada', anulable: true }
+  if (estado === 'anulada') return { clave: 'anulada', anulable: false }
+  return { clave: 'cargando', anulable: true }
 }
 export type ExternosVip = { cargas: CargaExterna[]; costos_por_mes: Record<string, number>; como: { costos: string; billetera: string } }
 
@@ -417,7 +442,8 @@ export function lineasDeEstadoE5(t: (k: string, v?: Record<string, unknown>) => 
     if (s.disponible) {
       const filas = s.mes.filas
       const mejor = filas.reduce<FilaDeSemana | null>((m, f) => (!m || f.indice > m.indice ? f : m), null)
-      dias = mejor ? k('diasMejor', { dia: mejor.nombre, indice: x.numero(mejor.indice) }) : null
+      // En palabras: cuánto arriba de un día promedio (antes, «Martes (106)»: un número sin unidad).
+      dias = mejor ? k('diasMejor', { dia: mejor.nombre.toLowerCase(), pct: x.numero(Math.max(0, mejor.indice - 100)) }) : null
     } else {
       dias = k('diasSinDatos')
     }
@@ -429,4 +455,70 @@ export function lineasDeEstadoE5(t: (k: string, v?: Record<string, unknown>) => 
     else oportunidades = k(o.con_oferta === 1 ? 'conOfertaUno' : 'conOferta', { n: x.numero(o.con_oferta) })
   }
   return { dias, oportunidades }
+}
+
+// ---------------------------------------------------------------------------
+// El trabajo aparte: cuándo volver a pedir lo de la etapa 5 (la prueba de Fidelidad, 23/12/2026)
+// ---------------------------------------------------------------------------
+
+/** Cada cuánto se mira si terminó el trabajo aparte. */
+export const ESPERA_DEL_TRABAJO_MS = 5_000
+/** Cuántas miradas sin verlo andar, después de una carga, antes de dar por hecho que ya terminó (el trabajo se pide al
+ *  terminar la carga, un instante después de la respuesta). */
+export const MIRADAS_SIN_VERLO = 3
+const ARMANDO = ['armandose', 'esperando_turno', 'pendiente']
+
+/** Qué hacer con lo que dice /gestion/explicacion/estado mientras se mira el trabajo aparte: seguir mirando, «listo»
+ *  (volver a pedir lo de la etapa 5: el bloque nuevo ya está) o parar (no había nada armándose). Después de una carga
+ *  (`porUnaCarga`) siempre termina en «listo»; si se mira por un 409 «se está armando», solo si se lo vio andar (si no,
+ *  un 409 que no se arregla solo, como «se cargó sin el detalle», pediría otra vez sin fin). Pura. */
+export function pasoDelTrabajo(x: {
+  estado: string; corrida: { estado: string } | null; vioCorriendo: boolean; miradas: number; porUnaCarga: boolean
+}): { paso: 'seguir' | 'listo' | 'parar'; corriendo: boolean } {
+  const corriendo = ARMANDO.includes(x.estado) || (!!x.corrida && ['pendiente', 'corriendo'].includes(x.corrida.estado))
+  if (corriendo) return { paso: 'seguir', corriendo }
+  if (x.vioCorriendo) return { paso: 'listo', corriendo }
+  if (x.porUnaCarga) return { paso: x.miradas >= MIRADAS_SIN_VERLO ? 'listo' : 'seguir', corriendo }
+  return { paso: 'parar', corriendo }
+}
+
+/** «jueves 5 de noviembre» (en el idioma de la pantalla) de una fecha AAAA-MM-DD: el día de la semana importa en Días y
+ *  canal. Pura. */
+export function fechaConDia(fecha: string, idioma: string | undefined): string {
+  const [a, m, d] = fecha.split('-').map(Number)
+  if (!a || !m || !d) return fecha
+  const local = !idioma || idioma.startsWith('es') ? 'es-UY' : idioma
+  return new Intl.DateTimeFormat(local, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })
+    .format(new Date(Date.UTC(a, m - 1, d)))
+}
+
+/** «jue 05» para la lista de días. Pura. */
+export function diaCorto(fecha: string, idioma: string | undefined): string {
+  const [a, m, d] = fecha.split('-').map(Number)
+  if (!a || !m || !d) return fecha
+  const local = !idioma || idioma.startsWith('es') ? 'es-UY' : idioma
+  const dia = new Intl.DateTimeFormat(local, { weekday: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(a, m - 1, d)))
+  return `${dia.replace(/\.$/, '')} ${String(d).padStart(2, '0')}`
+}
+
+/** La plata entera, sin pasar a millones: en una tabla con montos de un lado y otro del millón, todos en la misma
+ *  unidad (antes, «$ 1 M» al lado de «$ 995.457»). Pura. */
+export function plataEntera(n: number | null | undefined): string {
+  if (n === null || n === undefined || !Number.isFinite(n)) return '—'
+  return `$ ${Math.round(n).toLocaleString('es-UY')}`
+}
+
+/** Los nombres de las columnas de la vista previa de una carga externa (en el orden de sus filas). Pura. */
+export function columnasDeLaPrevia(tipo: 'costos' | 'billetera_cliente' | 'billetera_segmento'): string[] {
+  if (tipo === 'costos') return ['sku', 'mes', 'costo_unitario']
+  if (tipo === 'billetera_cliente') return ['id_cliente', 'gasto_mensual', 'mes']
+  return ['dimension', 'valor', 'gasto_mensual', 'clientes', 'mes']
+}
+
+/** Si el archivo del mes que se eligió parece ser el del costo por artículo (sku, mes y costo, sin cliente ni venta):
+ *  la carga del mes lo dice y lleva a «El costo por artículo». Pura. */
+export function pareceDeCostos(encabezados: readonly string[]): boolean {
+  const n = encabezados.map((h) => h.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim())
+  const tiene = (...xs: string[]) => n.some((h) => xs.some((x) => h === x || h.includes(x)))
+  return tiene('sku', 'articulo', 'codigo') && tiene('costo') && !tiene('cliente', 'venta', 'importe')
 }

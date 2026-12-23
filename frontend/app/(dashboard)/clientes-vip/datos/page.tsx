@@ -27,8 +27,10 @@ export default function DatosVip() {
 
       {tablero && (
         <Seccion id="cargas" titulo={t("clientesVip.herramientas.datos.cargas")} frase={t("clientesVip.herramientas.datos.cargasFrase")}>
+          {/* El mismo que el de arriba: pregunta qué se va a cargar (el «Acá va» del margen manda a «Cargar archivo ›
+              El costo por artículo»). */}
           {carga && (
-            <button type="button" onClick={() => abrirCarga("mes")} className="btn-secondary flex min-h-[44px] items-center gap-2 text-sm md:min-h-[40px]">
+            <button type="button" onClick={() => abrirCarga()} className="btn-secondary flex min-h-[44px] items-center gap-2 text-sm md:min-h-[40px]">
               <FileUp size={15} aria-hidden /> {t("clientesVip.herramientas.encabezado.cargar")}
             </button>
           )}

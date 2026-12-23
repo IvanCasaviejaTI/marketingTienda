@@ -2189,8 +2189,14 @@
           "que": "Quanto gastam no total por mês (por cliente ou por segmento), de uma pesquisa ou um estudo: para a parte da carteira."
         }
       },
-      "lineasSinCosto": "{{n}} linhas não trazem custo: sua margem vai em 0 e esses artigos ficam sem margem por artigo.",
-      "sinMargenPorArticulo": "Este arquivo não traz a margem nem o custo de cada linha: a margem por artigo desse mês vai ficar em «Aqui vai»."
+      "sinMargenPorArticulo": "Este arquivo não traz a margem nem o custo de cada linha: a margem por artigo desse mês vai ficar em «Aqui vai».",
+      "lineasSinCosto_one": "{{n}} linha não traz custo: sua margem vai em 0 e esse artigo fica sem margem por artigo.",
+      "lineasSinCosto_other": "{{n}} linhas não trazem custo: sua margem vai em 0 e esses artigos ficam sem margem por artigo.",
+      "costoNoUsado": "A coluna do custo parece ser o custo de uma unidade e não o da linha: não é usada e o mês fica como um arquivo sem margem.",
+      "campo": {
+        "costo": "Custo sem IVA da linha"
+      },
+      "esDeCostos": "Este arquivo parece ser o do custo por artigo (sku, mês e custo), não o do mês. Para carregá-lo, toque em «Mudar o que carregar» e escolha «O custo por artigo»."
     },
     "excel": {
       "boton": "Baixar Excel",
@@ -2627,7 +2633,7 @@
         "sinAvisos": "sem avisos",
         "carga": "{{n}} carga",
         "cargas": "{{n}} cargas",
-        "diasMejor": "O dia que mais vende: {{dia}} ({{indice}})",
+        "diasMejor": "O dia que mais vende: {{dia}}, {{pct}}% acima de um dia médio",
         "diasSinDatos": "Falta a venda por dia",
         "conOferta": "{{n}} clientes com algo para lhes oferecer",
         "conOfertaUno": "{{n}} cliente com algo para lhe oferecer",
@@ -2754,7 +2760,10 @@
       "porMes": " por mês",
       "volverAProbar": "Tentar de novo",
       "cargando": "Carregando",
-      "servidorViejo": "Esta parte chega com a versão nova do servidor: tente de novo em alguns minutos."
+      "servidorViejo": "Esta parte chega com a versão nova do servidor: tente de novo em alguns minutos.",
+      "armando": "O novo está sendo montado (alguns minutos): estas partes se atualizam sozinhas quando terminar.",
+      "sinDato": "sem dado",
+      "hayMas": "Role a tabela para o lado para ver o resto."
     },
     "dias": {
       "noSeTrajo": "Não foi possível trazer os dias e o canal.",
@@ -2779,9 +2788,10 @@
         "titulo": "Dia do mês",
         "frase": "Se compram mais no começo ou no fim do mês, sem pesar em que dia da semana cai.",
         "caja": "Por trecho do mês (índice)",
-        "sub": "Média de {{meses}} meses.",
         "tramo": "Dias {{tramo}}: índice {{indice}}",
-        "leer": "100 é o normal para seu dia da semana: acima de 100 (azul) vende mais, abaixo (vermelho) menos. A linha fina é o intervalo."
+        "leer": "100 é o normal para seu dia da semana: acima de 100 (azul) vende mais, abaixo (vermelho) menos. A linha fina é o intervalo.",
+        "sub_one": "De {{meses}} mês.",
+        "sub_other": "Média de {{meses}} meses."
       },
       "canal": {
         "titulo": "Canal",
@@ -2867,11 +2877,11 @@
       "categorias": "Por categoria",
       "pctDeA": "de {{antes}}% a {{ahora}}% da venda",
       "saltos": "{{n}} artigos com um salto de preço grande ({{venta}} de venda): possível mudança de apresentação.",
-      "fuente": "A margem do mês vem de {{mes}}; a da comparação, de {{comparacion}}.",
+      "fuente": "A margem do mês vem {{mes}}; a da comparação, {{comparacion}}.",
       "de": {
-        "archivo": "o arquivo do mês",
-        "costos": "os custos carregados",
-        "nada": "nenhum lugar"
+        "archivo": "do arquivo do mês",
+        "costos": "dos custos carregados",
+        "nada": "de lugar nenhum"
       }
     },
     "ofertas": {
@@ -2882,20 +2892,19 @@
       "aQuienesSub": "{{n}} de {{de}} clientes têm algo para lhes oferecer.",
       "tipo": {
         "compra_de_menos": "Compra de menos",
-        "puente": "Ponte",
-        "volver": "Voltar"
+        "puente": "Por um produto ponte",
+        "volver": "Voltar a comprar"
       },
-      "tiposNota": "Um cliente pode ter duas ofertas de tipos diferentes.",
+      "tiposNota": "Conta clientes: um com suas duas ofertas de tipos diferentes está nos dois, então a soma pode passar do total.",
       "bajar": "Baixar lista para agir",
       "bajarNota": "Um CSV com os números de cliente: fica registrado quem o baixou.",
-      "noSeBajo": "Não foi possível baixar a lista.",
+      "noSeBajo": "Não foi possível baixar a lista. Tente de novo.",
       "valor": "Quanto valem",
       "valorMensual": "Valor por mês, se comprarem",
       "valorMensualNota": "O que somariam por mês se comprarem o que se oferece.",
       "sinOferta": "Sem oferta",
       "sinOfertaNota": "o que se espera que comprem mesmo sem oferta (não é o que oferecer soma)",
-      "sinMedirN": "{{n}} ofertas sem medir (sem teste retroativo: são necessários 18 meses seguidos com detalhe) ficam fora de «Sem oferta».",
-      "confianzaQueEs": "Confiança Alta ≥ 40%, Média 20–40%, Baixa < 20%: a probabilidade de comprar SEM oferta (medida pelo teste retroativo), não o efeito de oferecer (isso mede Ações com seu grupo de controle).",
+      "confianzaQueEs": "«Compraria igual» é a probabilidade de o cliente comprar essa categoria nos próximos 3 meses SEM que a ofereçam. Não diz se a oferta é boa: uma «Baixa» é justamente a que mais pode somar se for oferecida. O que oferecer soma é medido por Ações com seu grupo de controle.",
       "nivel": {
         "Alta": "Alta",
         "Media": "Média",
@@ -2904,7 +2913,6 @@
       "sinMedir": "Sem medir",
       "categorias": "Por categoria",
       "categoriasSub": "Toque uma para ver seu detalhe.",
-      "clientesN": "{{n}} clientes",
       "subcategorias": "As subcategorias a oferecer",
       "subcategoriasSub": "Com seu produto representativo (o mais comprado nessa subcategoria).",
       "subcategoria": "Subcategoria",
@@ -2912,13 +2920,19 @@
       "representativo": "produto representativo",
       "clientes": "Clientes",
       "valorCorto": "Valor por mês",
-      "calibracion": "Como a confiança foi medida (calibração)",
-      "calibracionNota": "O teste retroativo: dos que tinham cada oferta há 3 meses, quantos a compraram sem que lhes fosse oferecida.",
+      "calibracion": "Como «compraria igual» foi medido",
+      "calibracionNota": "As mesmas ofertas foram montadas com o que se sabia há 3 meses e se viu quantos a compraram depois, sem que ninguém a oferecesse.",
       "tipoCol": "Tipo",
-      "banda": "Faixa",
+      "banda": "Grupo",
       "casos": "Casos",
       "compraron": "Compraram",
-      "usaTipo": "faixa com poucos casos: usa a taxa do seu tipo"
+      "usaTipo": "faixa com poucos casos: usa a taxa do seu tipo",
+      "nivelPill": "Compraria igual: {{nivel}}",
+      "nivelPillAyuda": "Probabilidade de comprar sem que a ofereçam (não é quão boa é a oferta).",
+      "clientesN_one": "{{n}} cliente",
+      "clientesN_other": "{{n}} clientes",
+      "sinMedirN_one": "{{n}} oferta sem medir (para medi-la são necessários 18 meses seguidos com o detalhe de produtos) fica fora de «Sem oferta».",
+      "sinMedirN_other": "{{n}} ofertas sem medir (para medi-las são necessários 18 meses seguidos com o detalhe de produtos) ficam fora de «Sem oferta»."
     },
     "oportunidades": {
       "noSeTrajo": "Não foi possível trazer as oportunidades.",
@@ -2929,21 +2943,21 @@
       "noLaCompran": "{{n}} não a compram",
       "nuevosSinComparar": "{{n}} clientes começaram a comprar há menos de 12 meses: ainda não se comparam.",
       "techo": "Quanto poderiam gastar (teto)",
-      "techoSub": "Se gastassem como os que mais gastam entre os clientes como eles (P75 e P90).",
-      "podrian75": "Até o P75, por mês",
-      "podrian90": "Até o P90, por mês",
+      "techoSub": "Se gastassem como os que mais gastam entre os clientes como eles: como o cliente 75 de cada 100 (ou o 90).",
+      "podrian75": "Como o 75 de cada 100, por mês",
+      "podrian90": "Como o 90 de cada 100, por mês",
       "techoDe": "{{n}} clientes que hoje gastam {{gasto}} por mês.",
       "techoNoEsAfuera": "O teto não é o que gastam fora: é quanto gastam na Tienda Inglesa os que mais gastam entre os parecidos.",
       "quintil": "Quintil",
       "billetera": "Sua carteira (quanto gastam no total)",
-      "billeteraSub": "A parte do gasto total que fica na Tienda Inglesa (share of wallet).",
+      "billeteraSub": "A parte do gasto total que fica na Tienda Inglesa.",
       "fuente": "Fonte: {{fuente}} · {{periodo}}",
       "sowRango": "A metade dos clientes, entre {{p25}}% e {{p75}}%.",
       "conDato": "{{n}} de {{de}} clientes com dado",
       "gastoAfuera": "gastam fora {{monto}} por mês",
       "segmento": "Segmento",
       "gastoTotal": "Gasto total por mês",
-      "sow": "Parte na TI",
+      "sow": "Parte na Tienda Inglesa",
       "cargarGasto": "Carregar o gasto total",
       "mientrasTanto": "Enquanto isso, o teto estimado: poderiam gastar {{monto}} a mais por mês (não é o que gastam fora).",
       "primeraTitulo": "Primeira compra e pontes",
@@ -2957,23 +2971,29 @@
       "vuelven": "Voltam",
       "medidos": "{{n}} medidos",
       "puentes": "Produtos ponte",
-      "puentesSub": "O que compraram no mês anterior os que entraram numa categoria, contra os que não entraram (lift).",
+      "puentesSub": "O que compraram no mês anterior os que entraram numa categoria, e quantas vezes mais que os que não entraram.",
       "hacia": "Para {{categoria}} ({{n}} entraram)",
       "puentesHacia": "Pontes ({{n}} entraram)",
       "productoRepresentativo": "Produto representativo: {{producto}}",
-      "lift": "lift {{lift}} (desde {{desde}})",
+      "lift": "{{lift}} vezes mais que o resto (pelo menos {{desde}})",
       "tasa3": "{{pct}}% entra em 3 meses",
       "sinPuentes": "Ainda não há pontes com casos suficientes.",
       "ventanaBajada": "O detalhe da categoria, de todos os clientes VIP.",
       "desdeQueHacer": "O que compram de menos, quanto poderiam gastar, a primeira compra e os produtos ponte, com o que oferecer a cada um:",
-      "verOportunidades": "Ver Oportunidades"
+      "verOportunidades": "Ver Oportunidades",
+      "verTodosPuentes": "Ver as {{n}} categorias",
+      "verMenos": "Ver menos",
+      "verTodasLasPrimeras": "Ver as {{n}}",
+      "queOfrecerAdentro": "O que oferecer dentro da categoria",
+      "noTiene": "O que esta categoria não tem",
+      "mediana": "Metade dos clientes com dado deixa mais que isto na Tienda Inglesa.",
+      "ningunoConDato": "Nenhum cliente de Clientes VIP tem o gasto total: verifique se os números de cliente do arquivo são os mesmos (em Dados › Custos e gasto total)."
     },
     "cierre": {
       "noSeTrajo": "Não foi possível trazer o fechamento do ano.",
       "titulo": "Fechamento de {{anio}}",
       "sinAcciones": "Sem ações",
       "conAcciones": "Com ações",
-      "realMas": "O vendido até hoje ({{real}}) mais {{n}} meses projetados.",
       "verMesAMes": "Ver mês a mês",
       "deTodos": "Fechamento do ano de todos os VIP",
       "deTodosBajada": "É de todos os clientes VIP, não do grupo do filtro.",
@@ -2989,12 +3009,18 @@
       "aplicar": "Aplicar",
       "alcanceDe": "Sem escolher: {{de}}.",
       "errorTitulo": "Quanto erra segundo a distância",
-      "errorA": "a {{n}} meses ±{{pct}}% ({{probados}} testados)",
-      "errorASinMedir": "a {{n}} meses ±{{pct}}% (estimado)",
       "tendenciaTitulo": "A tendência",
       "tendencia": "Sem as ações, os últimos 3 meses estão {{pct}}% contra os mesmos do ano anterior.",
       "tendenciaCon": "Com as ações dentro daria {{pct}}%.",
-      "sinTendencia": "Não há com o que calcular a tendência."
+      "sinTendencia": "Não há com o que calcular a tendência.",
+      "realMas_one": "O vendido até hoje ({{real}}) mais {{n}} mês projetado.",
+      "realMas_other": "O vendido até hoje ({{real}}) mais {{n}} meses projetados.",
+      "errorA_one": "a {{n}} mês ±{{pct}}% ({{probados}} testados)",
+      "errorA_other": "a {{n}} meses ±{{pct}}% ({{probados}} testados)",
+      "errorASinMedir_one": "a {{n}} mês ±{{pct}}% (estimado)",
+      "errorASinMedir_other": "a {{n}} meses ±{{pct}}% (estimado)",
+      "venta": "Venda",
+      "proyectada": "projetada"
     },
     "estados": {
       "noSeTrajo": "Não foi possível trazer como se movem.",
@@ -3003,13 +3029,13 @@
       "matriz": "De um mês para o outro",
       "matrizSub": "De {{anterior}} a {{mes}}",
       "verClientes": "Clientes",
-      "verDelta": "Δ venda",
-      "deA": "De ↓ / para →",
-      "matrizLeer": "Cada linha é o estado anterior e cada coluna o atual; mais escuro, mais clientes.",
+      "verDelta": "Mudança na venda",
+      "deA": "Estava ↓ · Está →",
+      "matrizLeer": "Cada linha é o estado anterior e cada coluna o atual; quanto mais intenso o azul, mais clientes.",
       "menosDe10Es": "«<10» é menos de 10 clientes.",
       "de": "De",
       "pasaronA": "De {{estado}} passaram para…",
-      "delta": "Δ venda {{monto}}",
+      "delta": "Mudança na venda: {{monto}}",
       "nadie": "Ninguém nesse estado.",
       "sinMatriz": "Ainda não há dois meses seguidos para comparar.",
       "esperado": "O esperado para {{mes}}",
@@ -3019,9 +3045,11 @@
       "enJuego": "A venda em jogo",
       "enJuegoSub": "O que compram por mês os que podem passar a um estado pior, vezes sua probabilidade.",
       "clientesProb": "{{n}} clientes · {{pct}}% de probabilidade",
-      "prueba": "O teste retroativo",
-      "pruebaSub": "Quanto errou o esperado nos últimos {{n}} meses.",
-      "erro": "errou {{pct}}% ({{n}} clientes)"
+      "prueba": "Quanto acertou antes",
+      "erro": "errou {{pct}}% ({{n}} clientes)",
+      "pruebaSub_one": "Quanto errou o esperado no último mês.",
+      "pruebaSub_other": "Quanto errou o esperado nos últimos {{n}} meses.",
+      "enJuegoRegla": "Para cada estado que não é «Em risco» nem «Perdido»: o que seus clientes compram por mês (12 meses ÷ 12) × a probabilidade de passar a «Em risco» ou «Perdido» no mês que vem, tirada de como todos os clientes VIP se moveram nos últimos meses. É o que se perderia se passarem, não o que vai se perder."
     },
     "externos": {
       "noSeTrajo": "Não foi possível trazer as cargas de custos e gasto total.",
@@ -3038,14 +3066,15 @@
         "billetera_segmento": "Gasto total por segmento"
       },
       "estado": {
-        "lista": "pronta",
+        "lista": "em uso",
         "anulada": "anulada",
         "abierta": "pela metade",
-        "otro": "pela metade"
+        "otro": "pela metade",
+        "reemplazada": "substituída por uma mais nova",
+        "cargando": "pela metade"
       },
       "fuente": "Fonte: {{fuente}}",
       "meses": "Meses: {{meses}}",
-      "filas": "{{n}} linhas",
       "mandaEn": "vale em {{meses}}",
       "noManda": "já não vale em nenhum mês",
       "quien": "Carregada por {{quien}}, {{cuando}}",
@@ -3087,7 +3116,6 @@
         "valor": "valor",
         "clientes": "clientes"
       },
-      "noEntran": "{{n}} linhas não entram:",
       "motivo": {
         "sinSku": "sem sku",
         "skuRaro": "sku estranho",
@@ -3109,15 +3137,26 @@
       "fuenteAyuda": "De onde vem o dado, de 3 a 160 caracteres.",
       "fuenteEjemploCostos": "Por exemplo: sistema de custos, dezembro de 2026",
       "fuenteEjemploBilletera": "Por exemplo: pesquisa de domicílios 2026",
-      "cargar": "Carregar {{n}} linhas",
       "otroArchivo": "Escolher outro",
       "subiendo": "Enviando…",
       "noCierres": "Não feche esta janela até terminar.",
       "listoCostos": "Pronto: custos de {{meses}}.",
-      "listoClientes": "Pronto: gasto total de {{n}} clientes ({{periodos}}).",
       "listoSegmentos": "Pronto: gasto total de {{n}} segmentos ({{periodos}}).",
       "noSeSubio": "Não foi possível terminar a carga. Tente de novo.",
-      "probarDeNuevo": "Tentar de novo"
+      "probarDeNuevo": "Tentar de novo",
+      "filas_one": "{{n}} linha",
+      "filas_other": "{{n}} linhas",
+      "noEntran_one": "{{n}} linha não entra:",
+      "noEntran_other": "{{n}} linhas não entram:",
+      "cargar_one": "Carregar {{n}} linha",
+      "cargar_other": "Carregar {{n}} linhas",
+      "listoClientes_one": "Pronto: gasto total de {{n}} cliente ({{periodos}}).",
+      "listoClientes_other": "Pronto: gasto total de {{n}} clientes ({{periodos}}).",
+      "coinciden": "{{n}} são clientes VIP.",
+      "ningunoCoincide": "Atenção: nenhum número de cliente do arquivo coincide com os de Clientes VIP. Vem com outra numeração? Se for assim, anule esta carga em Dados e carregue o arquivo com os mesmos números.",
+      "noSeUsaEn": "não é usado em {{meses}}: o arquivo desse mês traz sua margem",
+      "cargandoQue": "Você vai carregar: {{que}}",
+      "arrastrar": "Arraste o arquivo aqui ou"
     },
     "ficha": {
       "noSeTrajo": "Não foi possível trazer o que lhe oferecer.",
@@ -3135,13 +3174,17 @@
       "gastoMensual": "Gasto por mês",
       "compraDeMenos": "Compra de menos",
       "nada": "nada",
-      "techo75": "Teto P75",
-      "techo90": "Teto P90",
+      "techo75": "Teto (75 de 100)",
+      "techo90": "Teto (90 de 100)",
       "podria": "poderia {{monto}} a mais",
       "billetera": "Sua carteira",
       "billeteraDato": "Gasto total {{total}} por mês · {{sow}}% na Tienda Inglesa · {{afuera}} fora",
       "estados": "Seu estado, os últimos 13 meses",
-      "fuera": "fora da lista"
+      "fuera": "fora da lista",
+      "techoDebajo": "Já gasta mais que o teto dos parecidos: pelo gasto não há espaço para crescer; o que resta é o que não compra.",
+      "gastoMensualNota": "média dos meses em que comprou (até 12)",
+      "estadosLista": "Mês a mês",
+      "regla": "As ofertas saem de comparar o cliente com 30 parecidos (mesmo quintil de gasto e canal): o que eles compram e ele não (ou muito menos), uma categoria que costuma vir depois do que comprou no mês passado (um produto ponte) ou uma que comprava e deixou. «Compraria igual» é a probabilidade de comprá-la sem que a ofereçam, medida com o que aconteceu em meses anteriores. O teto é o que gastam por mês os que mais gastam entre os parecidos."
     },
     "definiciones": {
       "titulo": "Oportunidades, carteira e estados",

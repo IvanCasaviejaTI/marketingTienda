@@ -29,6 +29,13 @@
 // segundos. Las ventanas nuevas (el margen por artículo, el cierre del año, una categoría y anular una carga) suman su
 // paso al historial como las demás, y la carga arranca en el modo que se pida (el archivo del mes, el costo o el gasto
 // total).
+//
+// Lo que encontró la prueba de Fidelidad (23/12/2026): lo de la etapa 5 lo arma el trabajo aparte DESPUÉS de cada carga
+// (la del mes, la del costo o anular un costo), y hasta que termina el servidor contesta el bloque de antes (con 200) o
+// un 409 «se está armando». Ahora, después de una carga (o con un 409 que se arma solo), se mira el estado del trabajo
+// (/gestion/explicacion/estado, chico) cada 5 segundos y, cuando termina, sube la vuelta de la etapa 5: lo que está
+// abierto se vuelve a pedir solo (y mientras, el marco dice que se está armando). El cierre del año lleva además la
+// vuelta de las acciones: registrar, corregir o anular una acción lo cambia.
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
@@ -54,7 +61,9 @@ import {
 } from "@/lib/ventana";
 import type { GrupoParaRegistrar } from "./RegistrarAccion";
 import { useExplicacion, type VistaDeLaExplicacion } from "./Explicacion";
-import { ESPERA_PREPARANDO_MS, comoTomarElError, type CargaExterna, type RespuestaE5 } from "@/lib/clientes-vip/etapa5";
+import {
+  ESPERA_DEL_TRABAJO_MS, ESPERA_PREPARANDO_MS, comoTomarElError, pasoDelTrabajo, type CargaExterna, type RespuestaE5,
+} from "@/lib/clientes-vip/etapa5";
 import type { TipoExterno } from "@/lib/clientes-vip/externos";
 
 /** Qué se va a cargar en la ventana «Cargar archivo»: arranca eligiendo, o ya en un modo (desde un «Acá va» o Datos). */
@@ -182,13 +191,21 @@ export type Vip = {
   deValentina: (f: FiltroDeValentina) => void
   // La etapa 5: lo guardado, la vuelta de sus pedidos y sus ventanas
   e5: ReadonlyMap<string, RespuestaE5>
-  /** La vuelta de los pedidos de la etapa 5: sube con cada carga (la del mes, la del costo o la del gasto total). */
+  /** La vuelta de los pedidos de la etapa 5: sube con cada carga (la del mes, la del costo o la del gasto total) y
+   *  cuando termina el trabajo aparte que la sigue. */
   vueltaE5: string
+  /** La vuelta de las acciones (el cierre del año «con acciones» cambia con ellas). */
+  versionAcciones: number
+  /** Si el trabajo aparte está armando lo nuevo (después de una carga): el marco lo dice. */
+  trabajoE5: boolean
+  /** Mirar el trabajo aparte (un 409 «se está armando»): cuando termine, lo de la etapa 5 se vuelve a pedir solo. */
+  mirarElTrabajo: () => void
   guardarE5: (clave: string, r: RespuestaE5) => void
   borrarE5: (clave: string) => void
   /** Si un pedido de la etapa 5 ya salió (para no pedir dos veces lo mismo a la vez). */
   enCursoE5: Set<string>
-  despuesDeExterno: () => void
+  /** Después de cargar o anular el costo o el gasto total (`tipo`: «costos…» rearma los bloques; el gasto total no). */
+  despuesDeExterno: (tipo?: string) => void
   modoCarga: ModoDeCarga
   /** Abre «Cargar archivo» (sin modo: arranca preguntando qué se va a cargar). */
   abrirCarga: (modo?: ModoDeCarga) => void
@@ -251,7 +268,7 @@ export function useAncla(listo: boolean) {
  *  una sola vez aunque lo pidan dos partes a la vez (clave null: no se pide). Con 503 («se está preparando») se
  *  vuelve a pedir solo cada 20 segundos; un 409 o un 404 queda como explicación (sin rojo). */
 export function usePedidoE5<T>(clave: string | null, pedir: () => Promise<{ data: T }>, textoDelError: string) {
-  const { e5, guardarE5, borrarE5, enCursoE5 } = useVip();
+  const { e5, guardarE5, borrarE5, enCursoE5, mirarElTrabajo } = useVip();
   const r = clave ? (e5.get(clave) as RespuestaE5<T> | undefined) : undefined;
   const ultimo = useRef({ pedir, e5, textoDelError });
   useLayoutEffect(() => { ultimo.current = { pedir, e5, textoDelError }; });
@@ -273,6 +290,10 @@ export function usePedidoE5<T>(clave: string | null, pedir: () => Promise<{ data
     const t = setTimeout(() => { borrarE5(clave); setVuelta((v) => v + 1); }, ESPERA_PREPARANDO_MS);
     return () => clearTimeout(t);
   }, [espera, clave, borrarE5]);
+  // Un 409 «se está armando»: se mira el trabajo y, cuando termina, se vuelve a pedir solo (antes había que tocar
+  // «Volver a probar»). Si no había nada armándose, no se vuelve a pedir.
+  const armandose = !!r?.explicacion && r.status === 409;
+  useEffect(() => { if (armandose) mirarElTrabajo(); }, [armandose, mirarElTrabajo]);
   const reintentar = useCallback(() => { if (clave) { borrarE5(clave); setVuelta((v) => v + 1); } }, [clave, borrarE5]);
   return { r: r ?? null, cargando: !!clave && !r, reintentar };
 }
@@ -484,7 +505,13 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
       .catch((e) => setErrorTablero(extractErrorDetail(e, "No se pudo traer el tablero.")))
       .finally(() => setTableroAlDia(true));
   }, []);
-  const despuesDeCargar = useCallback(() => { setTableroAlDia(false); traer(); setVersion((v) => v + 1); }, [traer]);
+  // Lo que sigue a una carga: el trabajo aparte (se mira hasta que termina; ver más abajo).
+  const [trabajo, setTrabajo] = useState<{ vuelta: number; porUnaCarga: boolean } | null>(null);
+  const mirarDespuesDeUnaCarga = useCallback(() => setTrabajo((antes) => ({ vuelta: (antes?.vuelta ?? 0) + 1, porUnaCarga: true })), []);
+  const mirarElTrabajo = useCallback(() => setTrabajo((antes) => antes ?? { vuelta: 1, porUnaCarga: false }), []);
+  const despuesDeCargar = useCallback(() => {
+    setTableroAlDia(false); traer(); setVersion((v) => v + 1); mirarDespuesDeUnaCarga();
+  }, [traer, mirarDespuesDeUnaCarga]);
   useEffect(() => { if (ve) traer(); }, [ve, traer]);
 
   // Mientras el perfil del mes se arma (409), el informe con filtro y el perfil se vuelven a pedir solos.
@@ -685,8 +712,42 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
   // Los pedidos que ya salieron (un Set estable: no se dibuja con él, solo se mira al pedir).
   const [enCursoE5] = useState(() => new Set<string>());
   const [versionExterno, setVersionExterno] = useState(0);
-  const despuesDeExterno = useCallback(() => setVersionExterno((v) => v + 1), []);
-  const vueltaE5 = `${version}.${versionExterno}`;
+  const despuesDeExterno = useCallback((tipo?: string) => {
+    setVersionExterno((v) => v + 1);
+    // El costo rearma los bloques del margen en el trabajo aparte: se lo mira hasta que termina.
+    if (!tipo || tipo.startsWith("costos")) mirarDespuesDeUnaCarga();
+  }, [mirarDespuesDeUnaCarga]);
+  // El trabajo aparte: se mira su estado hasta que termina (pasoDelTrabajo) y entonces sube la vuelta de la etapa 5.
+  const [versionTrabajo, setVersionTrabajo] = useState(0);
+  const [trabajoE5, setTrabajoE5] = useState(false);
+  useEffect(() => {
+    if (!trabajo || !ve) return;
+    let vigente = true;
+    let espera: ReturnType<typeof setTimeout> | undefined;
+    let miradas = 0;
+    let vioCorriendo = false;
+    const mirar = () => {
+      clientesVipApi.explicacionEstado()
+        .then(({ data }) => {
+          if (!vigente) return;
+          miradas++;
+          const r = pasoDelTrabajo({ estado: data.estado, corrida: data.corrida, vioCorriendo, miradas, porUnaCarga: trabajo.porUnaCarga });
+          vioCorriendo = vioCorriendo || r.corriendo;
+          if (r.paso === "seguir") {
+            setTrabajoE5(trabajo.porUnaCarga || r.corriendo);
+            espera = setTimeout(mirar, ESPERA_DEL_TRABAJO_MS);
+            return;
+          }
+          setTrabajoE5(false);
+          setTrabajo(null);
+          if (r.paso === "listo") setVersionTrabajo((v) => v + 1);
+        })
+        .catch(() => { if (vigente) espera = setTimeout(mirar, ESPERA_DEL_TRABAJO_MS); });
+    };
+    espera = setTimeout(mirar, trabajo.porUnaCarga ? 2_000 : 0);
+    return () => { vigente = false; if (espera) clearTimeout(espera); };
+  }, [trabajo, ve]);
+  const vueltaE5 = `${version}.${versionExterno}.${versionTrabajo}`;
 
   const deValentina = useCallback((f: FiltroDeValentina) => {
     setListaEstado((antes) => ({ ...antes, buscar: f.buscar, orden: f.orden }));
@@ -744,7 +805,8 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
     ficha, setFicha, registrando, setRegistrando, cargando, setCargando, bajandoExcel, setBajandoExcel,
     hojaDelFiltro, setHojaDelFiltro, hojaHerramientas, setHojaHerramientas, cargaOcupada, setCargaOcupada,
     excelOcupado, setExcelOcupado, registroOcupado, setRegistroOcupado, intentos, deValentina,
-    e5, vueltaE5, guardarE5, borrarE5, enCursoE5, despuesDeExterno, modoCarga, abrirCarga, contraMargen, setContraMargen,
+    e5, vueltaE5, versionAcciones, trabajoE5, mirarElTrabajo, guardarE5, borrarE5, enCursoE5, despuesDeExterno, modoCarga,
+    abrirCarga, contraMargen, setContraMargen,
     ventanaMargen, setVentanaMargen, ventanaCierre, setVentanaCierre, categoriaAbierta, setCategoriaAbierta, anulando, setAnulando,
   };
   return <ContextoVip.Provider value={valor}>{children}</ContextoVip.Provider>;
