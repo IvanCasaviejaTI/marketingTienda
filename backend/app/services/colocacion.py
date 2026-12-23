@@ -193,7 +193,9 @@ class Imagen:
     alto: int
 
 
-def validar_imagen(datos: bytes, maximo: int = MAX_BYTES_FOTO, que: str = "La foto") -> Imagen:
+def validar_imagen(
+    datos: bytes, maximo: int = MAX_BYTES_FOTO, que: str = "La foto", min_lado: int = MIN_LADO
+) -> Imagen:
     """La foto si es una JPEG, PNG o WebP de verdad y de un tamaño razonable.
     Si no, ImagenInvalida con el mensaje para la persona.
 
@@ -229,9 +231,20 @@ def validar_imagen(datos: bytes, maximo: int = MAX_BYTES_FOTO, que: str = "La fo
         raise ImagenInvalida(f"{que} está dañada o incompleta. Probá sacarla de nuevo.")
     if formato != _FORMATO_DE_PILLOW[tipo]:
         raise ImagenInvalida(f"{que} no es una imagen JPEG, PNG o WebP.")
-    if min(ancho, alto) < MIN_LADO:
+    if min(ancho, alto) < min_lado:
         raise ImagenInvalida(f"{que} es demasiado chica ({ancho}×{alto}).")
     return Imagen(tipo=tipo, ancho=ancho, alto=alto)
+
+
+def validar_miniatura(datos: bytes) -> Imagen:
+    """La miniatura que manda el teléfono, con su propio tope de peso.
+
+    Sin lado mínimo (H-019): el teléfono la achica a 240 px de lado mayor, así
+    que una panorámica (5:1) llega de 240×48 y con el mínimo de la foto se
+    rechazaba aunque la foto estuviera bien. La foto entera ya pasó por
+    `validar_imagen` con su mínimo; acá solo importa que sea una imagen de
+    verdad y que no pese de más."""
+    return validar_imagen(datos, MAX_BYTES_MINIATURA, "La miniatura", min_lado=1)
 
 
 def hacer_miniatura(datos: bytes) -> bytes:
