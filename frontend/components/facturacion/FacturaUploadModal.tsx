@@ -132,6 +132,7 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
   const [pagina, setPagina] = useState(0);
   const docsRef = useRef<DocForm[]>([]);
   const monedaRef = useRef<HTMLSelectElement>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
 
   const [cuentas, setCuentas] = useState<FacturacionCuenta[]>([]);
   useEffect(() => {
@@ -201,6 +202,12 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
 
   // Carga el PDF de la página actual la primera vez que se visita.
   const current = docs[pagina] as DocForm | undefined;
+
+  // El error del servidor va al pie del cuerpo, que se desplaza: si la persona
+  // está arriba del modal al confirmar, no lo veía. Se lo trae a la vista.
+  useEffect(() => {
+    if (current?.error) errorRef.current?.scrollIntoView({ block: "nearest" });
+  }, [current?.error]);
   useEffect(() => {
     if (step !== "review" || !current || current.pdfUrl || current.pdfLoading) return;
     const docId = current.documento.id;
@@ -558,9 +565,10 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
                     value={current.moneda}
                     onChange={(e) => updateDoc(pagina, { moneda: e.target.value })}
                     aria-invalid={current.moneda === "" ? true : undefined}
-                    className={`input text-sm ${current.moneda === "" ? "border-red-400 dark:border-red-500" : ""}`}
+                    className={`input text-sm ${current.moneda === "" ? "border-red-500 focus:border-red-500 focus:ring-red-500/30 dark:border-red-500 dark:focus:border-red-500" : ""}`}
                   >
-                    <option value="" disabled>—</option>
+                    {/* Vacía es que Valentina leyó otra moneda: se muestra cuál, para que se entienda por qué. */}
+                    <option value="" disabled>{ex?.moneda ? `— (${ex.moneda})` : "—"}</option>
                     {MONEDAS.map((m) => (
                       <option key={m} value={m}>{m}</option>
                     ))}
@@ -592,7 +600,7 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
                 )}
               </div>
 
-              {current.error && <p className="text-sm text-red-600 dark:text-red-400">{current.error}</p>}
+              {current.error && <p ref={errorRef} className="text-sm text-red-600 dark:text-red-400">{current.error}</p>}
             </>
           )}
 
