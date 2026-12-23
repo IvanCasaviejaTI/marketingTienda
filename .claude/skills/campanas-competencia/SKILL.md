@@ -313,7 +313,7 @@ variables no pasan de un comando al otro).
 Si el chequeo salió con 1, primero el aviso a Ivan, solo a él:
 
 ```bash
-CORREO_CASILLA=<casilla del Escuadrón> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C enviar \
+CORREO_ENVIO=plataforma CORREO_CASILLA=<casilla del Escuadrón> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C enviar \
   --para <Ivan> --permitidos <Ivan> --asunto "⚠️ Campañas · 08/12: falta algo" \
   --cuerpo $S/aviso.md --nombre Valentina
 ```
@@ -326,7 +326,7 @@ ADJ=(--adjunto $S/campanas_$F.xlsx); ASUNTO="🏷️ Campañas de la competencia
 if [ "$(date -d "$F" +%u)" = 1 ] && [ -f $S/campanas_gdu_$F.pptx ]; then
   ADJ+=(--adjunto $S/campanas_gdu_$F.pptx); ASUNTO="$ASUNTO · con la presentación de GDU"
 fi
-CORREO_CASILLA=<casilla del Escuadrón> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C enviar \
+CORREO_ENVIO=plataforma CORREO_CASILLA=<casilla del Escuadrón> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C enviar \
   --para <los de la rutina> --permitidos <los de la rutina, Ivan incluido> \
   --asunto "$ASUNTO" --cuerpo $S/mail.md --nombre Valentina \
   "${ADJ[@]}"

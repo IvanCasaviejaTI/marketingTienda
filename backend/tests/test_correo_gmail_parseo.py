@@ -256,3 +256,124 @@ def test_la_carpeta_todos_se_reconoce_por_su_atributo():
     assert cg.carpeta_de_todos(lineas) == "[Gmail]/Todos"
     assert cg.carpeta_de_todos([(b'(\\HasNoChildren \\All) "/" {16}', b"[Gmail]/All Mail")]) == "[Gmail]/All Mail"
     assert cg.carpeta_de_todos([b'(\\Allow) "/" "Raro"', b'(\\Sent) "/" "[Gmail]/Enviados"']) is None
+    assert cg.carpeta_de_spam([b'(\\HasNoChildren \\Junk) "/" "[Gmail]/Spam"']) == "[Gmail]/Spam"
+
+
+# ---------------------------------------------------------------------------
+# La revisión del 22/12/2026
+# ---------------------------------------------------------------------------
+
+def _sello_con_el_sobre(sobre: str, dmarc_de_verdad: str = "fail") -> str:
+    """El sello de Google tal cual lo arma Gmail cuando el remitente de sobre (MAIL FROM) es `sobre`: lo copia en el
+    comentario de SPF y en smtp.mailfrom."""
+    return ("mx.google.com;\r\n"
+            f"       spf=fail (google.com: domain of {sobre} does not designate 1.2.3.4 as permitted sender) "
+            f"smtp.mailfrom={sobre};\r\n"
+            f"       dmarc={dmarc_de_verdad} (p=NONE sp=NONE dis=NONE) header.from=ejemplo.test")
+
+
+def test_el_remitente_de_sobre_armado_no_falsifica_el_sello():
+    """Adentro de un comentario las comillas no protegen: un «)» en una parte local entre comillas cerraba el
+    comentario de SPF, lo que seguía («;dmarc=pass header.from=…») contaba como un resultado, y un «(((» sin cerrar se
+    comía el «dmarc=fail» de verdad. Con un «dkim=pass … header.s=…» en la misma cadena, tampoco frenaba
+    QUIEN_PUBLICA_DKIM."""
+    from app.services import decision_por_correo as dpc
+
+    for inyectado in (
+        ';dmarc=pass header.from=ejemplo.test;x=(((',
+        ';dkim=pass header.i=@ejemplo.test header.s=selector1;dmarc=pass header.from=ejemplo.test;x=(((',
+    ):
+        sobre = '"a)' + inyectado + '"@malo.test'
+        m = _parsear(mail_de_gmail(sello=_sello_con_el_sobre(sobre)))
+        assert not m.sello.verificado and m.sello.dkim == () and "armado para confundir" in m.sello.por_que, m.sello
+        assert not cg.como_completo(m)["de_confianza"]
+        with pytest.raises(dpc.NoSeAplica):
+            dpc.verificar(dpc.como_dict(m), {"ivan@ejemplo.test"}, "a_produccion", LLEGO,
+                          dpc.dkim_exigido("ejemplo.test:selector1"))
+    # Lo que deja la marca: comillas en un comentario, un comentario o unas comillas sin cerrar, un «)» suelto.
+    assert cg.forma_rara('mx.google.com; spf=pass (domain of "a b"@x.test designates) smtp.mailfrom=x') != ""
+    assert cg.forma_rara("mx.google.com; dmarc=pass (p=NONE header.from=x.test") != ""
+    assert cg.forma_rara('mx.google.com; spf=pass smtp.mailfrom="x; dmarc=pass') != ""
+    assert cg.forma_rara("mx.google.com; spf=pass a) dmarc=pass header.from=x.test") != ""
+    # El sello de verdad de Gmail (con sus comentarios, uno anidado y uno escapado) está bien formado.
+    assert cg.forma_rara(sello_de_google()) == ""
+    assert cg.forma_rara("mx.google.com; arc=pass (i=1 spf=pass (anidado \\) x) dmarc=pass fromdomain=x.test); "
+                         "dmarc=pass (p=NONE) header.from=x.test") == ""
+
+
+def test_un_dmarc_que_no_alcanza_no_llega_como_pass_a_la_palabra_de_ivan():
+    """«El DMARC aprobado es de otro dominio que el del remitente» deja el sello sin verificar, pero como_dict lo
+    pasaba como dmarc «pass», que es lo único que mira leer_mail_de_ivan."""
+    from app.services import decision_por_correo as dpc
+
+    m = _parsear(mail_de_gmail(sello=sello_de_google(dominio="otro.test", remitente="x@otro.test")))
+    assert not m.sello.verificado and m.sello.dmarc == "pass"
+    d = dpc.como_dict(m)
+    assert d["authentication"]["dmarc"] != "pass" and d["authentication"]["dkim"] == []
+    with pytest.raises(dpc.NoSeAplica, match="DMARC"):
+        dpc.verificar(d, {"ivan@ejemplo.test"}, "a_produccion", LLEGO)
+
+
+def test_tachar_el_token_es_lineal():
+    """La regex de antes recorría, por cada «reset-password?», todo lo que seguía sin espacios: 120 KB armados para
+    eso tardaban unos 8 segundos, con el GIL tomado (toda la plataforma sin contestar)."""
+    import time
+
+    for armado in ("reset-password?" * 8000, "reset-password?&" * 7500, "reset-password?token=" * 6000,
+                   "token=" * 20000):
+        inicio = time.perf_counter()
+        cg.tachar_tokens(armado)
+        assert time.perf_counter() - inicio < 1.0, armado[:20]
+    # Lo de siempre sigue andando.
+    assert cg.tachar_tokens("https://x/reset-password?email=a&token=Zz9-_.~") == (
+        "https://x/reset-password?email=a&token=[token oculto]")
+    assert cg.tachar_tokens("token=suelto sin link") == "token=suelto sin link"
+    assert cg.tachar_tokens("reset-password? token=lejos") == "reset-password? token=lejos"
+
+
+def test_el_token_adentro_de_un_link_de_safe_links_se_tacha():
+    """Outlook con Safe Links deja el link codificado adentro de otro: …?url=…%2Freset-password%3Ftoken%3D…"""
+    texto = ("El link no anda <https://nam12.safelinks.protection.outlook.com/?url=https%3A%2F%2Fapp.ejemplo.test"
+             "%2Freset-password%3Ftoken%3DAbCdEf123_-xyz&data=05%7C02>")
+    tachado = cg.tachar_tokens(texto)
+    assert "AbCdEf123" not in tachado and "token%3D[token oculto]&data=05" in tachado
+    doble = "…%2Freset-password%253Ftoken%253DAbCdEf123%26x"
+    assert "AbCdEf123" not in cg.tachar_tokens(doble)
+
+
+def test_un_from_con_sintaxis_vieja_no_pasa():
+    """El parser de Python descarta «From : x» y deja de leer encabezados en un «X-Algo : y»: el mail tenía dos
+    remitentes y acá se veía uno."""
+    sello = sello_de_google()
+    for crudas in (["From : empleado@ejemplo.test", "From: ivan@ejemplo.test"],
+                   ["From: ivan@ejemplo.test", "From : empleado@ejemplo.test"],
+                   ["From: ivan@ejemplo.test", "X-Algo : y", "From: empleado@ejemplo.test"],
+                   ["From: ivan@ejemplo.test", "Sender: ivan@ejemplo.test", "Sender : otro@ejemplo.test"]):
+        crudo = mail_de_gmail(cabeceras_crudas=crudas, de="ivan@ejemplo.test", sello=sello)
+        assert not _parsear(crudo).sello.verificado, crudas
+        # En la lista (solo los encabezados) tampoco.
+        assert not _parsear(crudo, completo=False).sello.verificado, crudas
+    # Un From de los de siempre (y un «from:» en minúsculas, que es el mismo) sigue verificando.
+    assert _parsear(mail_de_gmail(cabeceras_crudas=["from: ivan@ejemplo.test"], de="ivan@ejemplo.test")).sello.verificado
+
+
+def test_las_respuestas_automaticas_salen_marcadas():
+    """Desde que se lee la casilla de Gmail les llegan a las rutinas el «Fuera de la oficina» y las respuestas a los
+    avisos de la campanita: `automatico` las separa."""
+    from app.services import email_service
+
+    normal = _parsear(mail_de_gmail())
+    assert normal.automatico is False and cg.como_liviano(normal)["automatico"] is False
+    for abajo, asunto in (([("Auto-Submitted", "auto-replied")], "Re: algo"),
+                          ([("X-Autoreply", "yes")], "Re: algo"),
+                          ([("Precedence", "auto_reply")], "Re: algo"),
+                          ([], "Respuesta automática: Cambios de precio en tus listas"),
+                          ([], "Automatic reply: Cambios de precio")):
+        m = _parsear(mail_de_gmail(abajo=abajo, asunto=asunto), completo=False)
+        assert m.automatico and cg.como_liviano(m)["automatico"], (abajo, asunto)
+    assert not _parsear(mail_de_gmail(abajo=[("Auto-Submitted", "no")])).automatico
+    rebote = _parsear(mail_de_gmail(de="Mail Delivery Subsystem <mailer-daemon@googlemail.test>", asunto="x"))
+    assert rebote.automatico
+    # Y los avisos de la plataforma salen marcados como automáticos: así el «Fuera de la oficina» no les contesta.
+    msg = email_service.armar_mensaje("ana@ejemplo.test", "Aviso", "<p>hola</p>", "hola")
+    assert msg["Auto-Submitted"] == "auto-generated" and "OOF" in msg["X-Auto-Response-Suppress"]

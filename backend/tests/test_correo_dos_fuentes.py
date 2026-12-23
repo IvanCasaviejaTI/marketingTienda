@@ -66,10 +66,15 @@ class Plataforma:
         self.pedidos: list[tuple] = []
         self.enviados: list[dict] = []
         self.falla: str | None = None
+        self.no_se_abren: set[str] = set()  # están en la lista, pero no vuelven de /recibidos/leer
+        self.hay_mas = False
+        self.spam = 0
 
     def agregar(self, id_, de, asunto, texto="", *, message_id, horas=1.0, de_confianza=True, verificado=True,
-                tipo="recibido", para=None, cc=None, responder_a=None, de_nombre="", html="", referencias=""):
+                tipo="recibido", para=None, cc=None, responder_a=None, de_nombre="", html="", referencias="",
+                automatico=False, responde_al_escuadron=False):
         self.mails[id_] = {
+            "automatico": automatico, "responde_al_escuadron": responde_al_escuadron,
             "id": id_, "fuente": "gmail", "tipo": tipo, "message_id": message_id, "de": de, "de_nombre": de_nombre,
             "para": para or [self.casilla], "cc": cc or [], "recibido_en": [self.casilla], "asunto": asunto,
             "fecha": hace(horas), "fecha_cabecera": hace(horas), "en_respuesta_a": "", "referencias": referencias,
@@ -97,11 +102,11 @@ class Plataforma:
             q = urllib.parse.parse_qs(consulta)
             propios = q["propios"] == ["true"]
             assert dt.datetime.fromisoformat(q["desde"][0]).tzinfo is not None
-            return {"casilla": self.casilla, "hay_mas": False,
+            return {"casilla": self.casilla, "hay_mas": self.hay_mas, "spam_de_confianza": self.spam,
                     "mails": [self._liviano(m) for m in self.mails.values() if propios or m["tipo"] == "recibido"]}
         if camino == "/escuadron/correo/recibidos/leer":
             assert len(cuerpo["ids"]) <= 10
-            esta = [self.mails[i] for i in cuerpo["ids"] if i in self.mails
+            esta = [self.mails[i] for i in cuerpo["ids"] if i in self.mails and i not in self.no_se_abren
                     and (cuerpo["propios"] or self.mails[i]["tipo"] == "recibido")]
             return {"mails": esta, "no_estan": [i for i in cuerpo["ids"] if i not in {m["id"] for m in esta}]}
         if camino.startswith("/escuadron/correo/recibidos/"):
@@ -124,9 +129,9 @@ class Resend:
         self.falla = False
         self.lista_con_message_id = True
 
-    def agregar(self, id_, de, asunto, texto, *, message_id, horas=1.0, para=RESEND):
+    def agregar(self, id_, de, asunto, texto, *, message_id, horas=1.0, para=RESEND, dmarc="pass"):
         self.mails[id_] = {"id": id_, "from": de, "to": [para], "subject": asunto, "created_at": hace(horas),
-                           "text": texto, "headers": {"to": para}, "authentication": {"dmarc": "pass"},
+                           "text": texto, "headers": {"to": para}, "authentication": {"dmarc": dmarc},
                            "message_id": message_id}
         return self
 
@@ -134,6 +139,8 @@ class Resend:
         self.pedidos.append(ruta)
         if self.falla:
             raise SystemExit("Resend respondió 401: restricted_api_key")
+        if ruta.startswith("/emails?"):
+            return {"data": []}  # lo mandado por Resend antes del 21/12/2026: nada, en estas pruebas
         if ruta == "/emails/receiving?limit=100":
             campos = ("id", "from", "to", "subject", "created_at") + (("message_id",) if self.lista_con_message_id
                                                                      else ())
@@ -208,8 +215,20 @@ def test_correo_casilla_tiene_que_ser_la_que_lee_la_plataforma(todo, monkeypatch
         correo.leer(str(tmp_path / "p.txt"), 14)
 
 
-def test_si_gmail_no_contesta_leer_frena(todo, tmp_path):
-    correo, plataforma, _ = todo(CORREO_CASILLA_RESEND=RESEND)
+def test_si_gmail_no_contesta_sigue_con_resend_y_si_no_hay_resend_frena(todo, tmp_path, capsys):
+    """La revisión del 22/12/2026: con Gmail caído (un 503 de IMAP, la clave, la casilla ocupada) `leer` cortaba
+    entero, también lo de Resend, que andaba. Ahora, con Resend prendido, sigue con Resend y lo dice en stderr."""
+    correo, plataforma, resend = todo(CORREO_CASILLA_RESEND=RESEND)
+    resend.agregar(UUID, "Emi <emi@ejemplo.test>", "Re: Pedido", "Dale", message_id="<v@ejemplo.test>")
+    plataforma.falla = "Gmail no contestó"
+    assert [m["id"] for m in correo.leer(str(tmp_path / "p.txt"), 14)] == [UUID]
+    assert "No pude leer la casilla de Gmail" in capsys.readouterr().err
+    # CORREO_CASILLA que no es la de la plataforma, con Resend prendido: también sigue con Resend.
+    plataforma.falla = None
+    plataforma.casilla = "otra@gmail.test"
+    assert [m["id"] for m in correo.leer(str(tmp_path / "p.txt"), 14)] == [UUID]
+    # Sin Resend, frena: no hay de dónde leer.
+    correo, plataforma, _ = todo()
     plataforma.falla = "Gmail no contestó"
     with pytest.raises(SystemExit, match="Gmail no contestó"):
         correo.leer(str(tmp_path / "p.txt"), 14)
@@ -348,3 +367,192 @@ def test_lo_mandado_por_gmail_sin_responder_a_no_es_privado(todo):
     assert correo._es_propia(VALENTINA_VIEJA) and correo._es_propia(CASILLA)
     assert correo.a_quienes({"de": "emi@ejemplo.test", "para": [VALENTINA_VIEJA, CASILLA], "cc": []}) == [
         "emi@ejemplo.test"]
+
+
+# ---------------------------------------------------------------------------
+# La revisión del 22/12/2026
+# ---------------------------------------------------------------------------
+
+def test_un_message_id_copiado_no_tapa_la_respuesta_de_verdad(todo, tmp_path):
+    """Alguien que vio el Message-ID de una respuesta de Ivan que fue a Resend (estaba en copia) manda a la casilla de
+    Gmail un mail con ese mismo Message-ID. Antes la copia de Gmail ganaba siempre: la rutina veía solo ese mail
+    (retenido) y, marcado, la respuesta de Ivan en Resend se marcaba sin que nadie la leyera."""
+    correo, plataforma, resend = todo(CORREO_CASILLA_RESEND=RESEND)
+    resend.agregar(UUID, "Ivan <ivan@ejemplo.test>", "Re: Pedido", "A PRODUCCIÓN", message_id="<CAivan@ejemplo.test>")
+    plataforma.agregar("gm-66", "malo@afuera.test", "Re: Pedido", "", message_id="<CAivan@ejemplo.test>",
+                       de_confianza=False)
+    procesados = tmp_path / "procesados.txt"
+    assert {m["id"] for m in correo.leer(str(procesados), 14)} == {"gm-66", UUID}
+    # Marcado el de afuera, la respuesta de Ivan sigue viniendo (no se marca sola).
+    procesados.write_text("gm-66\n", encoding="utf-8")
+    assert [m["id"] for m in correo.leer(str(procesados), 14)] == [UUID]
+    assert UUID not in procesados.read_text(encoding="utf-8").split()
+    # Con el mismo remitente, pero la copia de Gmail sin verificar (un From falso): tampoco la tapa.
+    correo, plataforma, resend = todo(CORREO_CASILLA_RESEND=RESEND)
+    resend.agregar(UUID, "Ivan <ivan@ejemplo.test>", "Re: Pedido", "A PRODUCCIÓN", message_id="<CAivan@ejemplo.test>")
+    plataforma.agregar("gm-67", "ivan@ejemplo.test", "Re: Pedido", "", message_id="<CAivan@ejemplo.test>",
+                       de_confianza=False, verificado=False)
+    procesados.write_text("gm-67\n", encoding="utf-8")
+    assert [m["id"] for m in correo.leer(str(procesados), 14)] == [UUID]
+
+
+def test_una_copia_de_resend_armada_no_marca_la_de_gmail(todo, tmp_path):
+    """Al revés: una copia procesada en Resend con el Message-ID de un mail de Ivan en Gmail marca la de Gmail solo
+    si es del mismo remitente y, abierta, de confianza."""
+    procesados = tmp_path / "procesados.txt"
+    for de, dmarc in (("Malo <malo@afuera.test>", "pass"), ("Ivan <ivan@ejemplo.test>", "fail")):
+        correo, plataforma, resend = todo(CORREO_CASILLA_RESEND=RESEND)
+        plataforma.agregar("gm-10", "ivan@ejemplo.test", "Re: Pedido", "NO", message_id="<CAivan@ejemplo.test>")
+        resend.agregar(UUID, de, "Re: Pedido", "x", message_id="<CAivan@ejemplo.test>", dmarc=dmarc)
+        procesados.write_text(UUID + "\n", encoding="utf-8")
+        assert [m["id"] for m in correo.leer(str(procesados), 14)] == ["gm-10"], de
+        assert "gm-10" not in procesados.read_text(encoding="utf-8").split()
+
+
+def test_buscar_no_saca_la_copia_de_resend_por_un_message_id_copiado(todo):
+    correo, plataforma, resend = todo(CORREO_CASILLA_RESEND=RESEND)
+    resend.agregar(UUID, "Ivan <ivan@ejemplo.test>", "Re: Informe de noviembre", "Va bien",
+                   message_id="<CAivan@ejemplo.test>")
+    plataforma.agregar("gm-66", "malo@afuera.test", "Re: Informe de noviembre", "", message_id="<CAivan@ejemplo.test>",
+                       de_confianza=False)
+    r = correo.buscar(["Informe de noviembre"], pausa_s=0)
+    assert [m["id"] for m in r["mails"]] == [UUID] and r["mails"][0]["texto_nuevo"] == "Va bien"
+    # La copia de confianza del mismo remitente en Gmail sí reemplaza a la de Resend (sin repetir).
+    correo, plataforma, resend = todo(CORREO_CASILLA_RESEND=RESEND)
+    resend.agregar(UUID, "Ivan <ivan@ejemplo.test>", "Re: Informe de noviembre", "Va bien",
+                   message_id="<CAivan@ejemplo.test>")
+    plataforma.agregar("gm-10", "ivan@ejemplo.test", "Re: Informe de noviembre", "Va bien",
+                       message_id="<CAivan@ejemplo.test>")
+    assert [m["id"] for m in correo.buscar(["Informe de noviembre"], pausa_s=0)["mails"]] == ["gm-10"]
+
+
+def test_correo_casilla_con_la_de_resend_sigue_leyendo(todo, tmp_path, capsys):
+    """Las instrucciones de Valentina decían «CORREO_CASILLA=<tu casilla>», y su casilla era la de Resend: `leer`
+    cortaba en cada vuelta («CORREO_CASILLA no es la casilla que lee la plataforma») y no leía ni Gmail ni Resend.
+    Ahora esa dirección cuenta como la de Resend de antes y la de Gmail se toma de la plataforma."""
+    correo, plataforma, resend = todo(CORREO_CASILLA=RESEND, CORREO_VE_PRIVADO="1")
+    assert correo.resend_prendido() and correo.CASILLA_GMAIL == ""
+    plataforma.agregar("gm-1", "emi@ejemplo.test", "Clientes VIP: el tablero", "Hola", message_id="<a@ejemplo.test>",
+                       cc=["ivan@ejemplo.test", CASILLA])
+    resend.agregar(UUID, "Emi <emi@ejemplo.test>", "Re: VIP", "Hola", message_id="<v@ejemplo.test>")
+    assert {m["id"] for m in correo.leer(str(tmp_path / "p.txt"), 14)} == {"gm-1", UUID}
+    assert "CORREO_CASILLA tiene la dirección de Resend" in capsys.readouterr().err
+    # Contesta desde su rutina, sin sumar a la casilla de Gmail ni a la de Resend.
+    correo.responder("gm-1", "Te contesto.", nombre="Valentina")
+    assert plataforma.enviados[-1]["para"] == ["emi@ejemplo.test"] and plataforma.enviados[-1]["cc"] == [
+        "ivan@ejemplo.test"]
+    # `ver` en una vuelta nueva (sin pasar por la lista) también aprende la casilla.
+    correo, plataforma, _ = todo(CORREO_CASILLA=RESEND)
+    plataforma.agregar("gm-2", "emi@ejemplo.test", "Pedido", "Hola", message_id="<b@ejemplo.test>")
+    assert correo.ver("gm-2")["id"] == "gm-2"
+
+
+def test_un_mail_de_confianza_que_no_se_pudo_abrir_no_vuelve_vacio(todo, tmp_path, capsys):
+    """Si uno de confianza no vuelve de /recibidos/leer, `leer` usaba lo de la lista: de_confianza true, sin texto y
+    sin `retenido`, y la rutina lo marcaba sin haberlo leído."""
+    correo, plataforma, _ = todo()
+    plataforma.agregar("gm-1", "emi@ejemplo.test", "Pedido", "Quiero un filtro", message_id="<a@ejemplo.test>")
+    plataforma.agregar("gm-2", "emi@ejemplo.test", "Otro", "Hola", message_id="<b@ejemplo.test>")
+    plataforma.no_se_abren = {"gm-1"}
+    procesados = tmp_path / "p.txt"
+    assert [m["id"] for m in correo.leer(str(procesados), 14)] == ["gm-2"]
+    assert "no se pudo abrir" in capsys.readouterr().err and not procesados.exists()
+    plataforma.no_se_abren = set()
+    assert {m["id"] for m in correo.leer(str(procesados), 14)} == {"gm-1", "gm-2"}
+    # Lo que viene solo de la lista, de confianza, queda retenido (nunca «de confianza y vacío»).
+    solo_lista = Plataforma._liviano(plataforma.mails["gm-1"])
+    assert correo._armar(correo._crudo_de_gmail(solo_lista))["retenido"] == "no se pudo abrir"
+
+
+def test_apagado_resend_lo_mandado_en_la_transicion_no_es_privado(todo):
+    """En la transición todo salió con «responder a» la casilla de Resend del Escuadrón. Sacada la variable, esa
+    dirección ya no era de la rutina y `buscar` mostraba cada informe del Escuadrón de esos días como privado."""
+    correo, plataforma, _ = todo()
+    assert not correo.resend_prendido()
+    plataforma.agregar("gm-1", CASILLA, "🌙 Informe de noviembre", "Emilia, va el informe.",
+                       message_id="<i@gmail.test>", tipo="mandado", de_nombre="Clara · Escuadrón Lechuza",
+                       para=["emi@ejemplo.test"], responder_a=[RESEND], horas=5)
+    (informe,) = correo.buscar(["Informe de noviembre"])["mails"]
+    assert informe["privado"] is False and informe["texto_nuevo"] == "Emilia, va el informe."
+    # La de Valentina (otra del mismo dominio) sigue siendo de su rutina.
+    assert correo._responde_a_otra_casilla([VALENTINA_VIEJA], vacio_es_la_casilla=True) is True
+    assert correo._responde_a_otra_casilla([RESEND], vacio_es_la_casilla=True) is False
+
+
+def test_buscar_avisa_si_la_lista_quedo_corta_o_hay_mails_en_spam(todo):
+    correo, plataforma, _ = todo()
+    plataforma.agregar("gm-2", "emi@ejemplo.test", "Re: Informe de noviembre", "Gracias", message_id="<r@x.test>")
+    plataforma.hay_mas = True
+    plataforma.spam = 2
+    avisos = " ".join(correo.buscar(["Informe de noviembre"])["avisos"])
+    assert "más mails de esos días de los que entran" in avisos and "2 mails de gente de confianza en Spam" in avisos
+
+
+def test_responder_no_contesta_una_respuesta_automatica(todo, tmp_path):
+    correo, plataforma, _ = todo()
+    plataforma.agregar("gm-9", "emi@ejemplo.test", "Respuesta automática: Cambios de precio", "Estoy de vacaciones",
+                       message_id="<oof@ejemplo.test>", automatico=True)
+    (m,) = correo.leer(str(tmp_path / "p.txt"), 14)
+    assert m["automatico"] is True and m["responde_al_escuadron"] is False
+    with pytest.raises(SystemExit, match="respuesta automática"):
+        correo.responder("gm-9", "Gracias", nombre="Clara")
+    assert plataforma.enviados == []
+
+
+def _vip_api():
+    import importlib.util
+
+    ruta = RAIZ / ".claude" / "skills" / "clientes-vip-analisis" / "scripts" / "vip_api.py"
+    spec = importlib.util.spec_from_file_location("vip_api_procesados", ruta)
+    modulo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(modulo)
+    return modulo
+
+
+def test_la_lista_de_valentina_entra_en_sus_notas_y_guarda_lo_mas_nuevo(monkeypatch, tmp_path):
+    """La lista de mails ya contestados de Valentina vive en notas de memoria de hasta 4000 caracteres, y se guardaban
+    «los últimos 300» en orden alfabético: 300 ids «gm-» son unos 6900 caracteres, el PATCH daba 422 y la lista quedaba
+    congelada (en la vuelta siguiente, los mismos mails otra vez)."""
+    vip = _vip_api()
+    notas: dict[int, dict] = {}
+    pedidos: list[tuple] = []
+
+    def pedir(metodo, ruta, cuerpo=None, **_):
+        pedidos.append((metodo, ruta))
+        if metodo == "GET":
+            return [dict(n) for n in notas.values() if n["activo"]]
+        texto = (cuerpo or {}).get("texto")
+        if texto is not None and not 5 <= len(texto) <= 4000:
+            raise SystemExit(f"La plataforma respondió 422 en {ruta}: texto de {len(texto)} caracteres")
+        if metodo == "POST":
+            nid = len(notas) + 1
+            notas[nid] = {"id": nid, "tema": cuerpo["tema"], "texto": texto, "activo": True}
+            return notas[nid]
+        nid = int(ruta.rsplit("/", 1)[1])
+        notas[nid].update({k: v for k, v in cuerpo.items()})
+        return notas[nid]
+
+    monkeypatch.setattr(vip, "_pedir", pedir)
+    # Una nota de antes (ids sueltos) se sigue leyendo.
+    notas[1] = {"id": 1, "tema": vip.TEMA_PROCESADOS, "texto": f"{UUID} r-viejo", "activo": True}
+    archivo = tmp_path / "procesados.txt"
+    assert vip.procesados(str(archivo)) == 2 and archivo.read_text(encoding="utf-8").split() == [UUID, "r-viejo"]
+    # 1200 ids de Gmail, en el orden en que se fueron marcando (el más nuevo al final).
+    ids = [f"gm-{1786543210987654321 + i * 7919}" for i in range(1200)]
+    archivo.write_text("\n".join([UUID, "r-viejo"] + ids) + "\n", encoding="utf-8")
+    guardados = vip.guardar_procesados(str(archivo))
+    activas = [n for n in notas.values() if n["activo"]]
+    assert all(len(n["texto"]) <= 4000 for n in activas) and len(activas) <= vip.NOTAS_PROCESADOS
+    assert guardados >= 900
+    # Se guardó lo más nuevo: al bajarla, están los últimos marcados, en su orden.
+    vip.procesados(str(archivo))
+    bajados = archivo.read_text(encoding="utf-8").split()
+    assert bajados == ids[-len(bajados):] and len(bajados) == guardados
+    # Con menos ids, las notas que sobran se retiran (no quedan ids viejos colgados).
+    archivo.write_text("gm-5\nr-nuevo\n", encoding="utf-8")
+    assert vip.guardar_procesados(str(archivo)) == 2
+    assert [n["texto"] for n in notas.values() if n["activo"]] == ["#mails gm-5 r-nuevo".replace("gm-5", ".g5")]
+    vip.procesados(str(archivo))
+    assert archivo.read_text(encoding="utf-8").split() == ["gm-5", "r-nuevo"]
+    for i in ("gm-1786543210987654321", UUID, "r-1", "gm-0"):
+        assert vip.descomprimir_id(vip.comprimir_id(i)) == i

@@ -4494,7 +4494,7 @@ Noche: viernes.
   - Un mail con un adjunto de varios MB: se baja hasta 1 MB y vuelve con recortado: true.
   - Un id de Resend de antes: 422 «contestá el mail nuevo».
 - **Cómo intentar romperla:**
-  - Una persona admin o el superadmin (403); un id raro o de Resend (422); desde del futuro o de hace más de 400 días (422); pedir un «Recuperá tu contraseña» por su id (404, nunca su texto); un Authentication-Results falso agregado por el remitente (no verificado); Gmail lento o caído (502); IMAP apagado o la clave cambiada (503).
+  - Una persona admin o el superadmin (403); un id raro o de Resend (422); desde del futuro o de hace más de 400 días (422); pedir un «Recuperá tu contraseña» por su id (404, nunca su texto); un Authentication-Results falso agregado por el remitente o un remitente de sobre armado con comillas y paréntesis (no verificado); un «Fuera de la oficina» (automatico: true); con propios y cientos de avisos de la campanita, lo recibido sigue entrando (lo propio se filtra antes del tope); Gmail lento o caído (502); la contraseña de aplicación cambiada (503 con lo que contestó Gmail).
 - **Datos:** crea Nada (lee la casilla en solo lectura). · se limpia: Nada.
 
 ### La pizarra
@@ -4543,7 +4543,7 @@ Noche: viernes.
   - La palabra clave por mail y el botón a la vez: una sola decisión.
 - **Cómo intentar romperla:**
   - Otra cuenta (403); sin PR (403); decisión inventada (422); cambiarla mientras el publicador trabaja.
-  - Por mail: un reenvío, un mail viejo, una palabra que no está sola en la primera línea, otro PR o un mail de otra persona (422 con el motivo y queda en el AuditLog); el mismo mail dos veces (nueva: false); un id de Resend de antes (422: «contestá el mail nuevo»); un sello falso agregado por el remitente (422); sin la casilla de Gmail configurada o con IMAP apagado (503); Gmail caído (502).
+  - Por mail: un reenvío, un mail viejo, una palabra que no está sola en la primera línea, otro PR o un mail de otra persona (422 con el motivo y queda en el AuditLog); el mismo mail dos veces (nueva: false); un id de Resend de antes (422: «contestá el mail nuevo»); un sello falso agregado por el remitente o armado en el remitente de sobre (422); sin la casilla de Gmail configurada o con la contraseña de aplicación cambiada (503); Gmail caído (502).
 - **Datos:** crea La decisión. · se limpia: Nada.
 
 ### Pedidos que llegan por mail (las rutinas)

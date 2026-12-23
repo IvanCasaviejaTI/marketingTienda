@@ -125,11 +125,19 @@ def remitente_con_nombre(nombre: str) -> str:
 
 def armar_mensaje(to: str, subject: str, html: str, plain: str) -> EmailMessage:
     """El mail con las dos versiones: texto para los clientes que no muestran
-    HTML y HTML para el resto."""
+    HTML y HTML para el resto.
+
+    Son mails automáticos (los avisos de la campanita, el resumen de precios,
+    «Recuperá tu contraseña») y salen de la casilla del Escuadrón, que desde el
+    22/12/2026 las rutinas leen: van marcados como automáticos (Auto-Submitted,
+    RFC 3834, y X-Auto-Response-Suppress, el de Exchange) para que el «Fuera de
+    la oficina» de quien los recibe no conteste (la revisión del 22/12/2026)."""
     msg = EmailMessage()
     msg["From"] = remitente()
     msg["To"] = to
     msg["Subject"] = subject
+    msg["Auto-Submitted"] = "auto-generated"
+    msg["X-Auto-Response-Suppress"] = "OOF, AutoReply"
     msg.set_content(plain)
     msg.add_alternative(html, subtype="html")
     return msg

@@ -83,13 +83,22 @@ verifica leyendo la casilla.
 | `IMAP_HOST` | `imap.gmail.com` (el valor por defecto; tiene que ser Gmail) |
 | `IMAP_PORT` | `993` (SSL; el valor por defecto) |
 | `ESCUADRON_CORREO_DOMINIOS` | los dominios en los que se confía (por defecto, el de Tienda Inglesa) |
-| `QUIEN_PUBLICA_DKIM` | opcional: la firma DKIM del buzón de Ivan (`dominio:selector`) |
+| `QUIEN_PUBLICA_DKIM` | opcional: las firmas DKIM del buzón de Ivan (`dominio:selector`, separadas por coma). Si el buzón está en Microsoft 365, **los dos selectores**: `dominio:selector1,dominio:selector2` (Microsoft firma con uno o con otro y los rota; con uno solo, después de la rotación todos sus «A PRODUCCIÓN» dan 422) |
 
-En la casilla de Gmail: **IMAP prendido** (Configuración → Reenvío y correo
-POP/IMAP) y la etiqueta **«Todos» visible en IMAP** (Configuración →
-Etiquetas). La plataforma la abre en solo lectura: no marca nada como leído
-ni borra nada. `RESEND_RECIBIDOS_API_KEY` ya no se usa (si sigue cargada en
-Render, no molesta).
+En la casilla de Gmail: la etiqueta **«Todos» visible en IMAP**
+(Configuración → Etiquetas → «Todos» con «Mostrar en IMAP») y la
+**contraseña de aplicación** vigente (la misma de `SMTP_PASSWORD`). En las
+cuentas de Gmail IMAP está siempre prendido: desde 2025 ya no hay un
+interruptor. Si Gmail no deja entrar, el 503 dice lo que contestó Gmail:
+«Invalid credentials» es la contraseña de aplicación (cambió o se revocó);
+«Please log in via your web browser» o «Too many simultaneous connections»
+es Google frenando el acceso, no la contraseña. Conviene un filtro en la
+casilla («Nunca enviar a spam» para el dominio de Tienda): Spam no está en
+«Todos», así que lo que cae ahí no le llega a ninguna rutina (la lista dice
+cuántos mails de gente de confianza hay en Spam). La plataforma abre la
+casilla en solo lectura: no marca nada como leído ni borra nada.
+`RESEND_RECIBIDOS_API_KEY` ya no se usa (si sigue cargada en Render, no
+molesta).
 
 En Azure no cambia nada: es la misma casilla y las mismas variables, con el
 secreto en la Container App. Si más adelante se quiere mandar desde el tenant

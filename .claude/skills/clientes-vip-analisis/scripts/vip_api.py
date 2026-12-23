@@ -33,6 +33,8 @@ Sin dependencias: solo la biblioteca estándar.
 from __future__ import annotations
 
 import argparse
+import base64
+import binascii
 import csv
 import datetime as dt
 import json
@@ -41,6 +43,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from pathlib import Path
 
 API = os.environ.get("VIP_API", "https://core-tienda-api.onrender.com/api/v1").rstrip("/")
@@ -197,31 +200,108 @@ def clientes(mes: str, ruta: str) -> int:
 
 
 TEMA_PROCESADOS = "_correo_procesado"
+# La lista de mails ya contestados vive en notas de memoria de hasta 4000 caracteres (la ruta /clientes-vip/memoria).
+# Hasta el 22/12/2026 se guardaban «los últimos 300» en orden alfabético en una sola nota: 300 ids de Gmail («gm-» y
+# 19 números) son unos 6900 caracteres, el PATCH daba 422, la lista guardada quedaba congelada y en la vuelta
+# siguiente `leer` le volvía a traer los mismos mails (la revisión del 22/12/2026). Ahora: los más nuevos primero
+# (el orden del archivo, que `marcar` va sumando al final), comprimidos (un id de Gmail, «.g» y el número en base 36;
+# uno de Resend, «.r» y el UUID en base64) y repartidos en hasta NOTAS_PROCESADOS notas de TOPE_NOTA caracteres
+# (unos 1000 ids, varias semanas de correo). Lo que no entra son los más viejos, que `leer --dias 14` ya no trae.
+TOPE_NOTA = 3990
+NOTAS_PROCESADOS = 4
+CABECERA_PROCESADOS = "#mails"
+_CIFRAS_36 = "0123456789abcdefghijklmnopqrstuvwxyz"
 
 
-def _nota_procesados() -> dict | None:
-    return next((m for m in _pedir("GET", "/clientes-vip/memoria") if m["tema"] == TEMA_PROCESADOS), None)
+def comprimir_id(id_: str) -> str:
+    """Un id de mail, más corto: «gm-<número>» → «.g<base 36>»; un UUID de Resend → «.r<base64url>»; otro, igual.
+    Pura."""
+    if id_.startswith("gm-") and id_[3:].isdigit() and len(id_) <= 23:
+        n, salida = int(id_[3:]), ""
+        while True:
+            n, r = divmod(n, 36)
+            salida = _CIFRAS_36[r] + salida
+            if not n:
+                break
+        return ".g" + salida
+    try:
+        u = uuid.UUID(id_)
+    except ValueError:
+        return id_
+    if str(u) != id_.lower():
+        return id_
+    return ".r" + base64.urlsafe_b64encode(u.bytes).decode().rstrip("=")
+
+
+def descomprimir_id(t: str) -> str:
+    """Lo contrario de comprimir_id (un id que no viene comprimido, igual). Pura."""
+    try:
+        if t.startswith(".g"):
+            return f"gm-{int(t[2:], 36)}"
+        if t.startswith(".r"):
+            return str(uuid.UUID(bytes=base64.urlsafe_b64decode(t[2:] + "==")))
+    except (ValueError, binascii.Error):
+        return t
+    return t
+
+
+def _notas_procesados() -> list[dict]:
+    """Las notas de la lista, en el orden en que se crearon (la primera tiene los más nuevos)."""
+    return sorted((m for m in _pedir("GET", "/clientes-vip/memoria") if m.get("tema") == TEMA_PROCESADOS),
+                  key=lambda m: m.get("id") or 0)
+
+
+def repartir_procesados(ids: list[str]) -> list[str]:
+    """Los textos de las notas: los ids del archivo (el más nuevo al final), sin repetir, los más nuevos primero,
+    comprimidos y repartidos en hasta NOTAS_PROCESADOS textos de hasta TOPE_NOTA caracteres (el primero con los más
+    nuevos; adentro de cada uno, del más viejo al más nuevo). Pura."""
+    nuevos_primero = [comprimir_id(i) for i in dict.fromkeys(reversed(ids))]
+    trozos: list[list[str]] = []
+    actual: list[str] = []
+    largo = len(CABECERA_PROCESADOS)
+    for c in nuevos_primero:
+        if largo + 1 + len(c) > TOPE_NOTA:
+            trozos.append(actual)
+            actual, largo = [], len(CABECERA_PROCESADOS)
+            if len(trozos) == NOTAS_PROCESADOS:
+                break
+        actual.append(c)
+        largo += 1 + len(c)
+    if actual and len(trozos) < NOTAS_PROCESADOS:
+        trozos.append(actual)
+    return [" ".join([CABECERA_PROCESADOS] + list(reversed(t))) for t in trozos]
+
+
+def ids_de_las_notas(textos: list[str]) -> list[str]:
+    """Los ids de los textos de las notas (el primero con los más nuevos), en el orden del archivo: el más nuevo al
+    final. Una nota de antes (ids sueltos, sin cabecera) se lee igual. Pura."""
+    salida: list[str] = []
+    for texto in reversed(textos):
+        salida += [descomprimir_id(t) for t in texto.split() if not t.startswith("#")]
+    return list(reversed(list(dict.fromkeys(reversed(salida)))))
 
 
 def procesados(ruta: str) -> int:
-    nota = _nota_procesados()
-    ids = (nota["texto"].split() if nota else [])
+    ids = ids_de_las_notas([str(n.get("texto") or "") for n in _notas_procesados()])
     Path(ruta).write_text("\n".join(ids) + ("\n" if ids else ""), encoding="utf-8")
     return len(ids)
 
 
 def guardar_procesados(ruta: str) -> int:
-    ids = sorted(set(Path(ruta).read_text(encoding="utf-8").split())) if Path(ruta).exists() else []
+    ids = Path(ruta).read_text(encoding="utf-8").split() if Path(ruta).exists() else []
     if not ids:
         return 0
-    texto = " ".join(ids[-300:])  # los últimos alcanzan: leer mira 14 días
-    nota = _nota_procesados()
-    if nota:
-        _pedir("PATCH", f"/clientes-vip/memoria/{nota['id']}", {"texto": texto})
-    else:
-        _pedir("POST", "/clientes-vip/memoria", {"tema": TEMA_PROCESADOS, "texto": texto,
-                                                 "fuente": "lista técnica: mails ya contestados"})
-    return len(ids)
+    textos = repartir_procesados(ids)
+    notas = _notas_procesados()
+    for i, texto in enumerate(textos):
+        if i < len(notas):
+            _pedir("PATCH", f"/clientes-vip/memoria/{notas[i]['id']}", {"texto": texto})
+        else:
+            _pedir("POST", "/clientes-vip/memoria", {"tema": TEMA_PROCESADOS, "texto": texto,
+                                                     "fuente": "lista técnica: mails ya contestados"})
+    for sobra in notas[len(textos):]:
+        _pedir("PATCH", f"/clientes-vip/memoria/{sobra['id']}", {"activo": False})
+    return len(ids_de_las_notas(textos))
 
 
 def main() -> None:
