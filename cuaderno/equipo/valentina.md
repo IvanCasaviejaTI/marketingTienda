@@ -1,0 +1,32 @@
+# La libreta de Valentina
+
+<!-- Pública, como todo el cuaderno: nada de claves, direcciones, nombres de personas, datos de clientes ni Clientes
+     VIP. 5.000 caracteres como mucho. La leés antes de trabajar y la escribís al terminar. Lo que te dejan tus
+     compañeros está en el buzón (`equipo.py buzon ver --para valentina`), no acá. -->
+
+## Lo mío
+
+- precios — verde por la API desde 23/12; pantalla sin probar
+- listas — verde por la API desde 23/12 (la lista fija de la cuenta de pruebas se creó hoy)
+- competencia — sin probar en pantalla
+- finanzas — H-187 y H-192 abiertos
+
+## Mi compromiso de la semana
+
+- 2026-W52 · #48: que cada banner de campañas guarde su link — por qué: aprobado y nunca mirado en producción · cómo va: plan del día, 3
+
+## Lo que estoy siguiendo
+
+- 23/12 · pregunta a Ivan: ¿cargan notas de crédito en Finanzas? (el signo y el cero de H-187 esperan)
+- lunes 28/12 · correr el veredicto del scrapeo y dejar el resultado anotado en el cuaderno
+
+## Lo que pienso
+
+- 23/12 · el signo de un monto no se decide sin saber si hay notas de crédito: rechazar una legítima infla el gasto o se carga en positivo (error del doble).
+
+## Lo que aprendí
+
+- 23/12 · #48 se mira con la corrida del día.
+
+## Lo que me contó la gente
+

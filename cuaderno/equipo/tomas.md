@@ -1,0 +1,31 @@
+# La libreta de Tomás
+
+<!-- Pública, como todo el cuaderno: nada de claves, direcciones, nombres de personas, datos de clientes ni Clientes
+     VIP. 5.000 caracteres como mucho. La leés antes de trabajar y la escribís al terminar. Lo que te dejan tus
+     compañeros está en el buzón (`equipo.py buzon ver --para tomas`), no acá. -->
+
+## Lo mío
+
+- general — verde (servidor y entrar) desde 23/12
+- admin — sin probar en producción (la cuenta de pruebas no tiene permiso, a propósito)
+
+## Mi compromiso de la semana
+
+- 2026-W52 · registro de acciones donde falta (primera tanda: Tareas y RRSS/mailing) — por qué: sin registro no se sabe qué se usa · cómo va: plan del día, 4
+
+## Lo que estoy siguiendo
+
+- 23/12 · #46: CI no corre en main tras el publicador; PR aparte «🛠️ Cambia cómo trabajamos» (plan del día, 6)
+- H-013 sigue de primera reserva
+
+## Lo que pienso
+
+- 23/12 · el registro va sin contenido: la tabla no tiene purga y la base es de 500 MB.
+
+## Lo que aprendí
+
+- 23/12 · «otras» = menos de 3 personas, no es falla.
+- 23/12 · lo que mergea el GITHUB_TOKEN no dispara workflows: por eso CI no corre en main después del publicador.
+
+## Lo que me contó la gente
+
