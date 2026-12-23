@@ -53,3 +53,25 @@ export function teclaEnCantidad(cortado: boolean, tecla: string): { bloquear: bo
   if (/^[0-9]$/.test(tecla)) return { bloquear: cortado, avisar: false, cortado }
   return { bloquear: false, avisar: false, cortado: false }
 }
+
+/**
+ * Cuántas letras entran en una casilla de texto (H-186, 23/12/2026). «Hojas
+ * Amarillas» se guarda en una columna de 50 en la base: con 51 el servidor
+ * fallaba y el local perdía lo escrito. Los demás textos de la planilla el
+ * servidor los corta en 200. Pura.
+ */
+export function largoMaximo(key: string): number {
+  return key === 'hojas_amarillas' ? 50 : 200
+}
+
+/** Desde cuántas letras se muestra el contador debajo de la casilla. */
+export const CONTADOR_DESDE = 40
+
+/**
+ * El contador «43/50» debajo de una casilla de texto, o null si todavía no
+ * hace falta (menos de 40 letras). `alTope` es para pintarlo de ámbar. Pura.
+ */
+export function contadorDeLargo(valor: string, max: number): { texto: string; alTope: boolean } | null {
+  if (valor.length < CONTADOR_DESDE) return null
+  return { texto: `${valor.length}/${max}`, alTope: valor.length >= max }
+}

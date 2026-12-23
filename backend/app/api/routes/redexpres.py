@@ -389,7 +389,15 @@ async def update_row(
         if value is None:
             return None
         if col.get("texto"):
-            return str(value)[:200]
+            texto = str(value)
+            # Hojas Amarillas es la única columna de texto con tope en la base
+            # (String(50)): si se pasa, Postgres revienta con 500 y el local
+            # pierde lo escrito (H-186). Se frena antes con un 422 que se lee.
+            if key == "hojas_amarillas":
+                tope = PlanillaPedido.__table__.c.hojas_amarillas.type.length
+                if len(texto) > tope:
+                    raise HTTPException(status_code=422, detail=f"«{col['label']}» admite hasta {tope} caracteres")
+            return texto[:200]
         if isinstance(value, bool) or not isinstance(value, int) or value < 0:
             raise HTTPException(status_code=422, detail=f"«{col['label']}» tiene que ser un número entero desde 0")
         if col.get("max") is not None and value > col["max"]:
@@ -398,7 +406,7 @@ async def update_row(
 
     for field, value in cambios.items():
         if field in est.BUILTIN and value is not None:
-            _chequear(field, value)
+            value = _chequear(field, value)
         setattr(row, field, value)
     if extras_nuevos:
         actuales = dict(row.extras or {})

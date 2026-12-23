@@ -859,6 +859,7 @@
     },
     "miPedido": {
       "guardado": "Saved",
+      "letras": "{{actual}}/{{max}} letters",
       "noSeGuardo": "Not saved",
       "reintentar": "Retry",
       "revisaLaCantidad": "Not saved: check the quantity",
