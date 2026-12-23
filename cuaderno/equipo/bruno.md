@@ -1,0 +1,22 @@
+# La libreta de Bruno
+
+<!-- Pública, como todo el cuaderno: nada de claves, direcciones, nombres de personas, datos de clientes ni Clientes
+     VIP. 5.000 caracteres como mucho. -->
+
+## Lo mío
+
+- `redexpres` (Mi pedido y Planilla) — verde en la copia desde 23/12 (H-186, `equipo/2026-12-23`)
+- `tablero`, `productos-ti`, Colocación, Fotos, Descargar los precios — sin probar desde esta libreta
+
+## Lo que estoy siguiendo
+
+- 23/12 · H-186 en `equipo/2026-12-23` — espera el PR del día y la decisión de Ivan.
+- 23/12 · Mi pedido: un 422 de texto se muestra como «revisá las cantidades» (con `maxLength` no se llega desde la pantalla).
+- 23/12 · Emoji: el navegador cuenta 2 y el servidor 1 (entran 25); un emoji compuesto al borde queda cortado.
+- 23/12 · Ya venía así: recargar antes de los 800 ms del guardado pierde lo escrito; en la Planilla no se ve «Guardado».
+
+## Aprendido
+
+- 23/12 · En pruebas que comparan rutas con texto fijo, normalizar a «/»; se comprueba sin Windows con `path.win32`.
+- 23/12 · Levantar la web con `setsid` y apagarla por grupo (`kill -- -PGID`); el `npm` solo deja vivo al next-server.
+- 23/12 · `navegador.py --celular` es 390 px; para 360, un script propio.
