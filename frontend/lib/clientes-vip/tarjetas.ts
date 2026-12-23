@@ -5,7 +5,9 @@
 //
 // Todo sale de lo que la pantalla YA pidió (el informe del mes, las acciones, el perfil y el tablero que trae el
 // proveedor): ningún pedido nuevo a la API para adornar. Si a una tarjeta le falta su dato, va sin número ni dibujo
-// (su rayita, su ícono, su nombre y para qué sirve): nunca un número inventado ni un esqueleto. Los textos, en
+// (su rayita, su ícono, su nombre y para qué sirve): nunca un número inventado ni un esqueleto. Mientras llega el
+// informe de un filtro o un mes nuevo, lo que sale del informe de antes lo dice («Actualizando…», `viejo`) o no se
+// muestra; lo que ya es del pedido de ahora (las acciones, el tablero) se ve como siempre. Los textos, en
 // clientesVip.herramientas (es, en y pt). Puro y probado (tarjetas.test.ts); se dibuja en
 // components/clientes-vip/GrillaDeHerramientas.tsx y MiniGraficos.tsx.
 import { esAcaVa, mesEn, type Traducir } from './filtro'
@@ -14,16 +16,23 @@ import { mesCorto, mesesEntre, numero, plata } from './tipos'
 
 export type EstadoDeAccion = 'esperando' | 'medida' | 'anulada'
 
-/** Los mini gráficos (marcas finas, una sola serie, sin ejes de más): columnas (la elegida llena, las demás tenues),
- *  un ranking de barras, una barra partida por estado y la tira de los meses cargados. Las alturas y los anchos van de
- *  0 a 1. */
+/** Los mini gráficos (marcas finas, una sola serie, sin ejes de más): columnas (la elegida en el color de su familia,
+ *  las demás en el gris de RESTO), un ranking de barras, una barra partida por estado y la tira de los meses cargados.
+ *  Las alturas y los anchos van de 0 a 1. */
 export type Mini =
   | { tipo: 'columnas'; alturas: number[]; resaltada: number; etiquetas: string[]
-      /** 'extremos': el primer y el último rótulo, a los costados; 'cada': uno abajo de cada columna. */
-      eje: 'extremos' | 'cada' }
+      /** 'extremos': el período, escrito a la izquierda (`periodo`); 'cada': un rótulo abajo de cada columna. */
+      eje: 'extremos' | 'cada'
+      /** El nombre y el valor escrito de cada columna: el título de cada una al pasar el mouse y, con `titulo`, lo que
+       *  lee el lector de pantalla (las columnas van con aria-hidden). */
+      nombres: string[]; valores: string[]; titulo?: string
+      /** «dic 25 a nov 26» (con eje 'extremos'). */
+      periodo?: string }
   | { tipo: 'ranking'; filas: { nombre: string; ancho: number; monto: string }[]; pie: string }
   | { tipo: 'estados'; partes: { estado: EstadoDeAccion; n: number; texto: string }[] }
-  | { tipo: 'meses'; cargado: boolean[]; desde: string; hasta: string; faltan: number; textoFaltan: string | null }
+  | { tipo: 'meses'; cargado: boolean[]; desde: string; hasta: string; faltan: number; textoFaltan: string | null
+      /** «ene 25 a nov 26». */
+      periodo?: string }
 
 /** Lo que va abajo en una tarjeta: el número (o el estado, en Datos), su unidad, una bajada y el mini gráfico. */
 export type DatoDeTarjeta = {
@@ -33,6 +42,8 @@ export type DatoDeTarjeta = {
   /** En Datos, en el lugar del número: con avisos o sin avisos (va con su ícono y su palabra). */
   estado?: 'aviso' | 'ok'
   mini?: Mini
+  /** Sale del informe de antes: el del filtro o el mes nuevo todavía no llegó (la tarjeta dice «Actualizando…»). */
+  viejo?: boolean
 }
 
 /** Cuántos meses dibuja la columna de Análisis, cuántos la tira de Datos y cuántos grupos el ranking de Qué hacer. */
@@ -67,6 +78,7 @@ export function columnasDeLaVenta(serie: readonly { mes: string; venta: number }
   return {
     tipo: 'columnas', alturas: hasta.map((s) => Math.max(0, s.venta) / max), resaltada: i >= 0 ? i : hasta.length - 1,
     etiquetas: [mesCortoEn(hasta[0].mes, idioma), mesCortoEn(hasta[hasta.length - 1].mes, idioma)], eje: 'extremos',
+    nombres: hasta.map((s) => mesCortoEn(s.mes, idioma)), valores: hasta.map((s) => plata(s.venta)),
   }
 }
 
@@ -84,27 +96,35 @@ export function rankingDeGrupos(
   return { tipo: 'ranking', filas: con.map((g) => ({ nombre: g.nombre, ancho: g.venta / max, monto: plata(g.venta) })), pie }
 }
 
-/** Qué parte de la venta de 12 meses hace el quintil 5 y las columnas de Q1 a Q5. Solo con el reparto por quintil
- *  del perfil (no con «Acá va»), sin filtrar por quintil (sería un solo quintil) y con 2 o más quintiles con número:
- *  el 0 (sin compras en 12 meses) queda afuera. Pura. */
-export function pesoDelQuintil5(x: Pick<LoQueYaLlego, 'perfil' | 'filtro'>): { pct: number; mini: Mini } | null {
+/** Qué parte de la venta de 12 meses hace el quintil 5, qué parte de los clientes del grupo son (el quintil es de
+ *  todos los VIP: dentro de un grupo, el Q5 no tiene por qué ser el 20%) y las columnas de Q1 a Q5. Solo con el
+ *  reparto por quintil del perfil (no con «Acá va»), sin filtrar por quintil (sería un solo quintil) y con 2 o más
+ *  quintiles con número: el 0 (sin compras en 12 meses) queda afuera. Pura. */
+export function pesoDelQuintil5(x: Pick<LoQueYaLlego, 'perfil' | 'filtro'>): { pct: number; pctClientes: number | null; mini: Mini } | null {
   if (!x.perfil || (x.filtro?.quintil ?? null) !== null) return null
   const r = x.perfil.perfil.quintil
   if (esAcaVa(r)) return null
   const venta = [0, 0, 0, 0, 0]
   let hay = 0
+  let clientesQ5 = 0
   for (const v of r.valores) {
     const q = /^Q([1-5])$/.exec(v.valor)
     if (!q) continue
     venta[Number(q[1]) - 1] += Math.max(0, v.venta_12m)
+    if (q[1] === '5') clientesQ5 += Math.max(0, v.clientes)
     hay++
   }
   const total = venta.reduce((a, b) => a + b, 0)
   if (hay < 2 || !(total > 0) || !(venta[4] > 0)) return null
   const max = Math.max(...venta)
+  const etiquetas = ['Q1', 'Q2', 'Q3', 'Q4', 'Q5']
   return {
     pct: (100 * venta[4]) / total,
-    mini: { tipo: 'columnas', alturas: venta.map((v) => v / max), resaltada: 4, etiquetas: ['Q1', 'Q2', 'Q3', 'Q4', 'Q5'], eje: 'cada' },
+    pctClientes: r.de > 0 ? (100 * clientesQ5) / r.de : null,
+    mini: {
+      tipo: 'columnas', alturas: venta.map((v) => v / max), resaltada: 4, etiquetas, eje: 'cada',
+      nombres: etiquetas, valores: venta.map((v) => `${numero((100 * v) / total)}%`),
+    },
   }
 }
 
@@ -143,6 +163,10 @@ export function datosDeLasTarjetas(t: Traducir, idioma: string | undefined, x: L
   const segun = (n: number, uno: string, varios: string, valores: Record<string, unknown> = {}) => k(n === 1 ? uno : varios, { n: numero(n), ...valores })
   const datos: Partial<Record<HerramientaDeLaGrilla, DatoDeTarjeta>> = {}
 
+  // Mientras llega el informe del filtro o del mes nuevo, `g` es el de antes.
+  const alDia = x.informeAlDia !== false
+  const viejo = alDia ? {} : { viejo: true }
+
   // Análisis: la venta del mes, contra el mismo mes del año anterior, y la de cada mes (del grupo, con filtro).
   if (g) {
     const v = g.resumen.venta
@@ -150,8 +174,11 @@ export function datosDeLasTarjetas(t: Traducir, idioma: string | undefined, x: L
     const bajada = v.variacion === null
       ? k('dato.ventaSinCambio', { mes })
       : k(v.variacion >= 0 ? 'dato.ventaSube' : 'dato.ventaBaja', { mes, pct: numero(Math.abs(v.variacion), 1), anterior: mesEn(g.anterior, idioma) })
-    const mini = g.serie ? columnasDeLaVenta(g.serie, g.mes, idioma) : null
-    datos['analisis'] = { numero: plata(v.ahora), bajada, ...(mini ? { mini } : {}) }
+    const columnas = g.serie ? columnasDeLaVenta(g.serie, g.mes, idioma) : null
+    const mini = columnas?.tipo === 'columnas'
+      ? { ...columnas, titulo: k('dato.serieVenta'), periodo: k('dato.periodo', { desde: columnas.etiquetas[0], hasta: columnas.etiquetas[1] }) }
+      : null
+    datos['analisis'] = { numero: plata(v.ahora), bajada, ...(mini ? { mini } : {}), ...viejo }
   }
 
   // Qué hacer: los grupos para accionar (la misma regla de la línea de estado) y los 3 con más venta en juego.
@@ -161,7 +188,7 @@ export function datosDeLasTarjetas(t: Traducir, idioma: string | undefined, x: L
     datos['que-hacer'] = {
       numero: numero(grupos), unidad: k(grupos === 1 ? 'dato.grupoUnidad' : 'dato.gruposUnidad'),
       ...(g.expuestos.length ? { bajada: segun(g.expuestos.length, 'estado.expuesto', 'estado.expuestos') } : {}),
-      ...(mini ? { mini } : {}),
+      ...(mini ? { mini } : {}), ...viejo,
     }
   }
 
@@ -189,9 +216,15 @@ export function datosDeLasTarjetas(t: Traducir, idioma: string | undefined, x: L
     }
   }
 
-  // Perfil: cuánto de la venta de 12 meses hace el quintil 5 (del grupo, con filtro).
+  // Perfil: cuánto de la venta de 12 meses hace el quintil 5. Con filtro, la del grupo, y cuántos del grupo son del
+  // quintil 5 (que es de todos los VIP: en un grupo no tiene por qué ser el 20%).
   const q5 = pesoDelQuintil5(x)
-  if (q5) datos['perfil'] = { numero: `${numero(q5.pct)}%`, bajada: k('dato.q5'), mini: q5.mini }
+  if (q5 && q5.mini.tipo === 'columnas') {
+    const bajada = x.hayFiltro && q5.pctClientes !== null
+      ? k('dato.q5DelGrupo', { pct: numero(q5.pctClientes) })
+      : k('dato.q5')
+    datos['perfil'] = { numero: `${numero(q5.pct)}%`, bajada, mini: { ...q5.mini, titulo: k('dato.serieQuintil') } }
+  }
 
   // Clientes: sin filtro, todos los VIP del tablero; con filtro, los del grupo (cuando ya llegó).
   const clientes = x.hayFiltro ? x.grupo?.clientes ?? null : x.tablero?.clientes ?? null
@@ -199,7 +232,8 @@ export function datosDeLasTarjetas(t: Traducir, idioma: string | undefined, x: L
     datos['clientes'] = {
       numero: numero(clientes),
       unidad: x.hayFiltro ? k(clientes === 1 ? 'dato.delGrupoUno' : 'dato.delGrupo') : k(clientes === 1 ? 'dato.clienteVip' : 'dato.clientesVip'),
-      ...(g?.expuestos.length ? { bajada: k('dato.primeros', { n: numero(Math.min(10, g.expuestos.length)) }) } : {}),
+      // Los expuestos son del informe: el de antes no es de este grupo.
+      ...(alDia && g?.expuestos.length ? { bajada: k('dato.primeros', { n: numero(Math.min(10, g.expuestos.length)) }) } : {}),
     }
   }
 
@@ -215,14 +249,18 @@ export function datosDeLasTarjetas(t: Traducir, idioma: string | undefined, x: L
       if (dia) partes.push(k('dato.ultimaCarga', { fecha: dia }))
     }
     const tira = x.tablero?.meses ? tiraDeMeses(x.tablero.meses, x.tablero.ultimo_mes, idioma) : null
-    const avisos = g ? g.calidad.avisos.length : null
+    // La calidad es del archivo del mes (no cambia con el filtro): la del informe de antes vale si es del mismo mes.
+    const avisos = g && (alDia || g.mes === x.mes) ? g.calidad.avisos.length : null
     datos['datos'] = {
       ...(avisos === null ? {} : avisos
         ? { numero: segun(avisos, 'estado.aviso', 'estado.avisos'), estado: 'aviso' as const }
         : { numero: k('dato.sinAvisos'), estado: 'ok' as const }),
       bajada: partes.join(' · '),
       ...(tira ? {
-        mini: { tipo: 'meses' as const, ...tira, textoFaltan: tira.faltan ? segun(tira.faltan, 'dato.mesSinCargar', 'dato.mesesSinCargar') : null },
+        mini: {
+          tipo: 'meses' as const, ...tira, periodo: k('dato.periodo', { desde: tira.desde, hasta: tira.hasta }),
+          textoFaltan: tira.faltan ? segun(tira.faltan, 'dato.mesSinCargar', 'dato.mesesSinCargar') : null,
+        },
       } : {}),
     }
   }

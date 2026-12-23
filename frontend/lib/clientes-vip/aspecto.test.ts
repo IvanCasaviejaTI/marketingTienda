@@ -1,12 +1,13 @@
 // Pruebas del aspecto de las herramientas de Clientes VIP (22/12/2026): npm run test:clientes-vip
 // Cada herramienta tiene su familia (su color) y su ícono, definidos en un solo lugar; los tonos pasan 3:1 contra la
-// tarjeta y contra la barra, en claro y en oscuro; la grilla y el menú se agrupan solos cuando hay muchas herramientas;
-// el color nunca va solo ni en el texto, y el foco sigue en el azul de siempre.
+// tarjeta, la barra y con el mouse encima, en claro y en oscuro; no se parecen a los colores de estado ni entre sí; lo
+// que no es lo elegido en un mini gráfico también pasa 3:1; la grilla y el menú se agrupan solos cuando hay muchas
+// herramientas; el color nunca va solo ni en el texto, y el foco sigue en el azul de siempre.
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  FONDO_DE_LA_BARRA, PARTE_DEL_TENUE, SUPERFICIE, TONO, contraste, familiaDe, mezcla, variablesDeTono,
+  ENCIMA, ESTADOS_RESERVADOS, FONDO_DE_LA_BARRA, RESTO, SUPERFICIE, TONO, contraste, distancia, familiaDe, variablesDeTono,
 } from './aspecto'
 import {
   AGRUPAR_DESDE, DE_LA_GRILLA, FAMILIA, FAMILIAS, HERRAMIENTAS, gruposDeLaGrilla, type Familia,
@@ -19,6 +20,9 @@ function prueba(nombre: string, fn: () => void) {
   console.log('  ✓', nombre)
 }
 const leer = (a: string) => readFileSync(join(process.cwd(), a), 'utf8')
+const MODOS = ['claro', 'oscuro'] as const
+/** Las familias con color (el gris de «datos» es lo de atrás). */
+const CON_COLOR = ['entender', 'accionar', 'conocer'] as const
 
 prueba('cada herramienta tiene su familia (salvo el Resumen, que es la entrada), y solo de las cuatro', () => {
   assert.deepEqual([...DE_LA_GRILLA], HERRAMIENTAS.filter((h) => h !== 'resumen'))
@@ -43,52 +47,97 @@ prueba('cada herramienta tiene su ícono, en un solo lugar (components/clientes-
   for (const [, i] of pares) assert.ok(importados.includes(i), i)
 })
 
-prueba('los tonos pasan 3:1 contra la tarjeta y contra la barra, en claro y en oscuro', () => {
+prueba('los tonos pasan 3:1 contra la tarjeta, la barra y con el mouse encima, en claro y en oscuro', () => {
   for (const [f, t] of Object.entries(TONO)) {
-    for (const fondo of [SUPERFICIE.claro, FONDO_DE_LA_BARRA.claro]) assert.ok(contraste(t.claro, fondo) >= 3, `${f} claro sobre ${fondo}: ${contraste(t.claro, fondo).toFixed(2)}`)
-    for (const fondo of [SUPERFICIE.oscuro, FONDO_DE_LA_BARRA.oscuro]) assert.ok(contraste(t.oscuro, fondo) >= 3, `${f} oscuro sobre ${fondo}: ${contraste(t.oscuro, fondo).toFixed(2)}`)
+    for (const fondo of [SUPERFICIE.claro, FONDO_DE_LA_BARRA.claro, ENCIMA.claro]) assert.ok(contraste(t.claro, fondo) >= 3, `${f} claro sobre ${fondo}: ${contraste(t.claro, fondo).toFixed(2)}`)
+    for (const fondo of [SUPERFICIE.oscuro, FONDO_DE_LA_BARRA.oscuro, ENCIMA.oscuro]) assert.ok(contraste(t.oscuro, fondo) >= 3, `${f} oscuro sobre ${fondo}: ${contraste(t.oscuro, fondo).toFixed(2)}`)
   }
   // Los números de la propuesta, para que no se muevan sin querer.
   assert.equal(contraste(TONO.entender.claro, '#ffffff').toFixed(2), '4.42')
-  assert.equal(contraste(TONO.conocer.claro, '#f8fafc').toFixed(2), '3.40')
-  assert.equal(contraste(TONO.accionar.oscuro, '#0f172a').toFixed(2), '4.77')
+  assert.equal(contraste(TONO.accionar.claro, '#ffffff').toFixed(2), '6.85')
+  assert.equal(contraste(TONO.conocer.oscuro, '#0f172a').toFixed(2), '4.45')
+  assert.equal(contraste(TONO.accionar.oscuro, ENCIMA.oscuro).toFixed(2), '3.31')
   // La fórmula de WCAG: negro sobre blanco, 21.
   assert.equal(contraste('#000000', '#ffffff'), 21)
 })
 
-prueba('el tenue es la mezcla al 35% del acento sobre la tarjeta (ya calculada: sin color-mix ni opacidad)', () => {
-  assert.equal(PARTE_DEL_TENUE, 0.35)
-  for (const [f, t] of Object.entries(TONO)) {
-    assert.equal(t.tenueClaro, mezcla(t.claro, SUPERFICIE.claro, PARTE_DEL_TENUE), `${f} claro`)
-    assert.equal(t.tenueOscuro, mezcla(t.oscuro, SUPERFICIE.oscuro, PARTE_DEL_TENUE), `${f} oscuro`)
+prueba('ningún tono de familia se parece a un color de estado (ámbar = esperando, verde = bien, rojo = error)', () => {
+  // Lo que encontró la revisión: el naranja de «Conocer» era casi el ámbar de «1 aviso» y el teal de «Accionar», casi
+  // el verde de «Sin avisos».
+  assert.ok(distancia('#ea580c', '#d97706') < 7 && distancia('#ea580c', '#d97706', 'deutan') < 2)
+  assert.ok(distancia('#0d9488', '#059669') < 5)
+  for (const modo of MODOS) {
+    const e = ESTADOS_RESERVADOS[modo]
+    for (const f of CON_COLOR) {
+      const c = TONO[f][modo]
+      for (const estado of [e.esperando, e.bien]) {
+        assert.ok(distancia(c, estado) >= 15, `${f} ${modo} ↔ ${estado}: ${distancia(c, estado).toFixed(1)}`)
+        for (const v of ['protan', 'deutan'] as const) assert.ok(distancia(c, estado, v) >= 6, `${f} ${modo} ↔ ${estado} (${v})`)
+      }
+      // El rojo solo sale en los errores (nunca en las tarjetas): el magenta queda a 11,5 y lo cuidan el ícono y el nombre.
+      assert.ok(distancia(c, e.error) >= 11, `${f} ${modo} ↔ ${e.error}: ${distancia(c, e.error).toFixed(1)}`)
+    }
   }
-  assert.equal(mezcla('#2a78d6', '#ffffff', 0.35), '#b4d0f1')
+})
+
+prueba('las familias se distinguen entre sí, todas contra todas, como pide dataviz (--pairs all)', () => {
+  for (const modo of MODOS) {
+    for (let i = 0; i < CON_COLOR.length; i++) {
+      for (let j = i + 1; j < CON_COLOR.length; j++) {
+        const [a, b] = [TONO[CON_COLOR[i]][modo], TONO[CON_COLOR[j]][modo]]
+        // Visión normal: 15 o más (el piso duro de dataviz).
+        assert.ok(distancia(a, b) >= 15, `${CON_COLOR[i]}↔${CON_COLOR[j]} ${modo}: ${distancia(a, b).toFixed(1)}`)
+        // Con daltonismo, 6 o más: entre 6 y 8 vale solo con el nombre y el ícono al lado (que van siempre).
+        for (const v of ['protan', 'deutan'] as const) assert.ok(distancia(a, b, v) >= 6, `${CON_COLOR[i]}↔${CON_COLOR[j]} ${modo} (${v}): ${distancia(a, b, v).toFixed(1)}`)
+      }
+    }
+  }
+  // Los números del validador de dataviz, para que no se muevan sin querer.
+  assert.equal(distancia(TONO.accionar.claro, TONO.conocer.claro).toFixed(1), '16.3')
+  assert.equal(distancia(TONO.entender.oscuro, TONO.accionar.oscuro, 'deutan').toFixed(1), '6.5')
+})
+
+prueba('lo que no es lo elegido en un mini gráfico es un gris de 3:1 o más (WCAG 1.4.11), distinto del de Datos', () => {
+  for (const fondo of [SUPERFICIE.claro, ENCIMA.claro]) assert.ok(contraste(RESTO.claro, fondo) >= 3, `resto claro sobre ${fondo}`)
+  for (const fondo of [SUPERFICIE.oscuro, ENCIMA.oscuro]) assert.ok(contraste(RESTO.oscuro, fondo) >= 3, `resto oscuro sobre ${fondo}`)
+  assert.equal(contraste(RESTO.claro, '#ffffff').toFixed(2), '3.24')
+  assert.equal(contraste(RESTO.oscuro, '#0f172a').toFixed(2), '3.43')
+  // Lo elegido se separa del resto por el color (gris contra un tono con color: el peor, el azul, a 14,5) y además por
+  // el lugar: es la última columna o Q5, con su rótulo en negrita.
+  for (const modo of MODOS) for (const f of CON_COLOR) assert.ok(distancia(TONO[f][modo], RESTO[modo]) >= 14, `${f} ${modo} ↔ resto: ${distancia(TONO[f][modo], RESTO[modo]).toFixed(1)}`)
+  assert.notEqual(RESTO.claro, TONO.datos.claro)
+  assert.notEqual(RESTO.oscuro, TONO.datos.oscuro)
 })
 
 prueba('las variables de cada herramienta son las de su familia (y el Resumen, en tinta)', () => {
-  assert.deepEqual(variablesDeTono('perfil'), { '--vip-c': '#ea580c', '--vip-o': '#ea580c', '--vip-tc': '#f8c5aa', '--vip-to': '#5c2e20' })
+  assert.deepEqual(variablesDeTono('perfil'), { '--vip-c': '#b0175f', '--vip-o': '#db4781', '--vip-rc': '#8190a6', '--vip-ro': '#5e6e84' })
   assert.equal(variablesDeTono('clientes')['--vip-c'], variablesDeTono('perfil')['--vip-c'])
+  assert.equal(variablesDeTono('acciones')['--vip-c'], TONO.accionar.claro)
   assert.equal(variablesDeTono('resumen')['--vip-c'], '#0f172a')
   assert.equal(variablesDeTono('resumen')['--vip-o'], '#f1f5f9')
   // globals.css solo elige el valor del modo (nunca un color suelto).
   const css = leer('app/globals.css')
-  assert.ok(css.includes('[data-vip-tono] { --vip-acento: var(--vip-c); --vip-tenue: var(--vip-tc); }'))
-  assert.ok(css.includes('.dark [data-vip-tono] { --vip-acento: var(--vip-o); --vip-tenue: var(--vip-to); }'))
+  assert.ok(css.includes('[data-vip-tono] { --vip-acento: var(--vip-c); --vip-resto: var(--vip-rc); }'))
+  assert.ok(css.includes('.dark [data-vip-tono] { --vip-acento: var(--vip-o); --vip-resto: var(--vip-ro); }'))
 })
 
-prueba('los colores de las familias viven en un solo lugar: ni la grilla, ni la barra, ni el menú los repiten', () => {
+prueba('los colores de las familias viven en un solo lugar: ni la grilla, ni la barra, ni el menú, ni Acciones los repiten', () => {
   const archivos = ['components/clientes-vip/GrillaDeHerramientas.tsx', 'components/clientes-vip/MiniGraficos.tsx',
-    'components/clientes-vip/MarcoVip.tsx', 'components/clientes-vip/aspecto.tsx', 'app/(dashboard)/clientes-vip/page.tsx', 'app/globals.css']
-  // El azul de Entender es también el de «tocá acá / estás acá» (el foco, el chip del filtro) y el gris de Datos, el de
-  // lo de atrás: esos se repiten a propósito. Los demás, y todos los tenues, solo en aspecto.ts.
-  const tonos = [TONO.accionar.claro, TONO.accionar.oscuro, TONO.conocer.claro, TONO.conocer.oscuro,
-    ...Object.values(TONO).flatMap((t) => [t.tenueClaro, t.tenueOscuro])]
+    'components/clientes-vip/MarcoVip.tsx', 'components/clientes-vip/aspecto.tsx', 'components/clientes-vip/Acciones.tsx',
+    'app/(dashboard)/clientes-vip/page.tsx', 'app/globals.css']
+  // El azul de Entender es también el de «tocá acá / estás acá» (el foco, el chip del filtro): ese se repite a
+  // propósito. Los demás, el gris de lo no elegido y los de antes (el teal y el naranja), solo en aspecto.ts.
+  const tonos = [TONO.accionar.claro, TONO.accionar.oscuro, TONO.conocer.claro, TONO.conocer.oscuro, TONO.datos.claro,
+    RESTO.claro, RESTO.oscuro, '#0d9488', '#ea580c']
   for (const a of archivos) {
     const texto = leer(a).toLowerCase()
     for (const c of tonos) assert.ok(!texto.includes(c), `${a}: ${c}`)
   }
-  // La pastilla «Medida» de adentro de Acciones va en el teal de Accionar (el mismo de la tarjeta).
-  assert.ok(leer('components/clientes-vip/Acciones.tsx').includes(`border-[${TONO.accionar.claro}]/40 bg-[${TONO.accionar.claro}]/10`))
+  // La pastilla del estado de adentro de Acciones usa el mismo aspecto que la tarjeta (ícono y palabra) y el color de
+  // Accionar con tono("acciones"): si cambia en TONO, cambia en los dos lados.
+  const acciones = leer('components/clientes-vip/Acciones.tsx')
+  assert.ok(acciones.includes('ESTADO_DE_ACCION[a.estado]') && acciones.includes('{...tono("acciones")}'))
+  assert.ok(leer('components/clientes-vip/MiniGraficos.tsx').includes('ESTADO_DE_ACCION[p.estado].tramo'))
 })
 
 prueba('el color nunca va en el texto ni solo: solo en íconos, rayas y marcas, siempre con el nombre escrito', () => {
@@ -101,6 +150,19 @@ prueba('el color nunca va en el texto ni solo: solo en íconos, rayas y marcas, 
   // El nombre de la herramienta, escrito en tinta al lado de su ícono (que va con aria-hidden).
   assert.ok(grilla.includes('t(`clientesVip.herramientas.nombre.${h}`)'))
   assert.ok(/<Icono size=\{18\} strokeWidth=\{1\.75\} aria-hidden/.test(grilla))
+  // Y para qué sirve, también en el celular (sin «hidden»): «Qué hacer» y «Acciones» se distinguen sin abrirlas.
+  assert.ok(grilla.includes('t(`clientesVip.herramientas.paraQue.${h}`)'))
+  assert.ok(!/hidden[^"`]*sm:block/.test(grilla))
+})
+
+prueba('mientras llega el informe nuevo nada se apaga: el texto sigue en su contraste y lo viejo lo dice', () => {
+  for (const a of ['components/clientes-vip/GrillaDeHerramientas.tsx', 'components/clientes-vip/MiniGraficos.tsx']) {
+    assert.ok(!/opacity-\d/.test(leer(a)), a)
+  }
+  const mini = leer('components/clientes-vip/MiniGraficos.tsx')
+  assert.ok(mini.includes('d.viejo') && mini.includes('clientesVip.herramientas.dato.actualizando'))
+  // El dato nuevo va en 14 px (text-sm), no en 12 (text-xs: con la letra al 80%, 9,6 px).
+  assert.ok(!mini.includes('text-xs'))
 })
 
 prueba('el foco es el azul de siempre y no hay movimiento de adorno (y con «reducir movimiento», quieto)', () => {

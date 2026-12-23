@@ -2630,7 +2630,12 @@
         "sinAvisos": "No warnings",
         "mesSinCargar": "{{n}} month not loaded",
         "mesesSinCargar": "{{n}} months not loaded",
-        "ultimaCarga": "the latest on {{fecha}}"
+        "ultimaCarga": "the latest on {{fecha}}",
+        "q5DelGrupo": "of the group's 12-month sales come from its quintile 5 customers, {{pct}}% of the group",
+        "serieVenta": "Sales by month",
+        "serieQuintil": "Share of 12-month sales by quintile",
+        "periodo": "{{desde}} to {{hasta}}",
+        "actualizando": "Updating…"
       },
       "verDetalleEn": "See the detail in {{herramienta}}",
       "masDelMes": "More on the month",
@@ -2641,6 +2646,8 @@
       "esperarCarga": "The file is being uploaded: wait for it to finish before closing.",
       "esperarExcel": "The Excel file is downloading: to stop it, tap «Cancel».",
       "abrirMenu": "Switch tool. Now: {{actual}}",
+      "mas": "{{n}} more",
+      "masAria": "See the other {{n}} tools",
       "irAlFiltro": "Go to the filter",
       "partesDe": "Parts of {{herramienta}}",
       "partes": {

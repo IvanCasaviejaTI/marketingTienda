@@ -59,6 +59,31 @@ export function gruposDeLaGrilla<T extends string = HerramientaDeLaGrilla>(
 /** Las de la grilla, en el orden de la navegación. */
 export const DE_LA_GRILLA = HERRAMIENTAS.filter((h): h is HerramientaDeLaGrilla => h !== 'resumen')
 
+/** Qué pestañas entran en la barra de la notebook (la revisión del 22/12/2026: con los íconos, a 768 px «Datos» quedaba
+ *  cortada contra el borde y el botón del filtro tapaba «Clientes»; con las herramientas de las etapas 5 y 6 tampoco
+ *  iban a entrar a 1366). Si entran todas, todas; si no, las primeras que entran con el botón «Más» al final (abre el
+ *  menú con todas) y la de ahora siempre a la vista, en su lugar. `anchos`: lo que mide cada pestaña; `disponible`: el
+ *  ancho de la fila; `mas`: lo que mide el botón; `separacion`: el espacio entre una y otra. Devuelve las que se ven
+ *  (índices, en orden) y cuántas quedan en «Más». Pura. */
+export function pestanasQueEntran(
+  anchos: readonly number[], disponible: number, mas: number, separacion: number, actual: number,
+): { visibles: number[]; enMas: number } {
+  const n = anchos.length
+  const mide = (cuales: readonly number[], conMas: boolean) =>
+    cuales.reduce((a, i) => a + anchos[i], 0) + (conMas ? mas : 0) + separacion * Math.max(0, cuales.length + (conMas ? 1 : 0) - 1)
+  const todas = anchos.map((_, i) => i)
+  if (!n || mide(todas, false) <= disponible) return { visibles: todas, enMas: 0 }
+  for (let k = n - 1; k >= 1; k--) {
+    // Las primeras k; si la de ahora quedó afuera, toma el lugar de la última.
+    const cuales = todas.slice(0, k)
+    if (actual >= k && actual < n) cuales[k - 1] = actual
+    if (mide(cuales, true) <= disponible) return { visibles: cuales, enMas: n - k }
+  }
+  // Ni una entra con «Más»: la de ahora sola (o la primera) y el resto en «Más».
+  const una = actual >= 0 && actual < n ? actual : 0
+  return { visibles: [una], enMas: n - 1 }
+}
+
 /** Las que usan la etapa 2 (productos y subcategorías): se pide recién cuando se abre una de estas. */
 export const USAN_LA_EXPLICACION: ReadonlySet<Herramienta> = new Set<Herramienta>(['analisis', 'que-hacer', 'perfil', 'datos'])
 
@@ -173,6 +198,10 @@ export type LoQueYaLlego = {
   perfil?: PerfilVip | null
   /** El filtro general de ahora. */
   filtro?: Filtro | null
+  /** false mientras `gestion` es el informe del pedido de antes (todavía llega el del filtro o el mes nuevo). */
+  informeAlDia?: boolean
+  /** El mes que se mira ahora. */
+  mes?: string | null
 }
 
 /** La línea de estado de cada tarjeta de la entrada, en el idioma de la pantalla; null si todavía no llegó lo que la

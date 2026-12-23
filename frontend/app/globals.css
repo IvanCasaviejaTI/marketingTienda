@@ -246,10 +246,11 @@
 }
 
 /* El color de cada herramienta de Clientes VIP (su familia: entender, accionar,
-   conocer o los datos). Los valores viven en un solo lugar, en TypeScript
-   (lib/clientes-vip/aspecto.ts, TONO, con su prueba de contraste): cada
-   elemento con data-vip-tono los trae en su style (--vip-c y --vip-tc en
-   claro, --vip-o y --vip-to en oscuro) y acá solo se elige el del modo.
-   Las clases usan --vip-acento y --vip-tenue. */
-[data-vip-tono] { --vip-acento: var(--vip-c); --vip-tenue: var(--vip-tc); }
-.dark [data-vip-tono] { --vip-acento: var(--vip-o); --vip-tenue: var(--vip-to); }
+   conocer o los datos) y el gris de lo que no es lo elegido en un mini
+   gráfico. Los valores viven en un solo lugar, en TypeScript
+   (lib/clientes-vip/aspecto.ts, TONO y RESTO, con su prueba de contraste):
+   cada elemento con data-vip-tono los trae en su style (--vip-c y --vip-rc en
+   claro, --vip-o y --vip-ro en oscuro) y acá solo se elige el del modo.
+   Las clases usan --vip-acento y --vip-resto. */
+[data-vip-tono] { --vip-acento: var(--vip-c); --vip-resto: var(--vip-rc); }
+.dark [data-vip-tono] { --vip-acento: var(--vip-o); --vip-resto: var(--vip-ro); }

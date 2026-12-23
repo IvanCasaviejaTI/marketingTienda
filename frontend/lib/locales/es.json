@@ -2717,7 +2717,12 @@
         "sinAvisos": "Sin avisos",
         "mesSinCargar": "{{n}} mes sin cargar",
         "mesesSinCargar": "{{n}} meses sin cargar",
-        "ultimaCarga": "la última el {{fecha}}"
+        "ultimaCarga": "la última el {{fecha}}",
+        "q5DelGrupo": "de la venta de 12 meses del grupo la hacen sus clientes del quintil 5, el {{pct}}% del grupo",
+        "serieVenta": "Venta de cada mes",
+        "serieQuintil": "Parte de la venta de 12 meses de cada quintil",
+        "periodo": "{{desde}} a {{hasta}}",
+        "actualizando": "Actualizando…"
       },
       "verDetalleEn": "Ver el detalle en {{herramienta}}",
       "masDelMes": "Más del mes",
@@ -2728,6 +2733,8 @@
       "esperarCarga": "Se está subiendo el archivo: esperá a que termine para cerrar.",
       "esperarExcel": "Se está bajando el Excel: para cortarlo, tocá «Cancelar».",
       "abrirMenu": "Cambiar de herramienta. Ahora: {{actual}}",
+      "mas": "{{n}} más",
+      "masAria": "Ver las otras {{n}} herramientas",
       "irAlFiltro": "Ir al filtro",
       "partesDe": "Partes de {{herramienta}}",
       "partes": {

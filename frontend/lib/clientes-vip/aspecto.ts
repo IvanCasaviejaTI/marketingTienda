@@ -5,38 +5,55 @@
 // pestaña activa y la raya de la fila del menú del celular. El texto nunca va en el color de la familia (va en tinta o
 // en texto-2) y el color nunca dice algo solo: siempre hay ícono y nombre escrito al lado.
 //
-// Los tres tonos con color salen de la paleta de dataviz y pasan su validador (validate_palette.js --pairs all), en
-// claro sobre #ffffff y en oscuro sobre #0f172a (y contra el fondo de la barra, #f8fafc y #020617): peor par con
-// daltonismo, #ea580c↔#0d9488, ΔE 13,8; peor par con visión normal, 16,4 en claro y 16,1 en oscuro. El gris de «datos»
-// no es un tono de la paleta: es «lo de atrás». Un cuarto tono con color no pasa el piso de visión normal: las
-// herramientas nuevas entran en una de estas cuatro familias (lib/clientes-vip/herramientas.ts, FAMILIA).
+// Los tonos no repiten los colores de estado de la plataforma (ámbar = esperando o aviso, verde = bien, rojo = error):
+// la revisión encontró el naranja de antes casi igual al ámbar de «1 aviso» (ΔE 6,7; 1,6 con deuteranopia) y el teal,
+// casi igual al verde de «Sin avisos» (ΔE 4,9). Por eso, con el azul de dataviz (#2a78d6 / #3987e5, el primero de su
+// paleta) van un violeta y un magenta calculados en OKLCH (tono 308 y 0), validados con el script de dataviz
+// (validate_palette.js --pairs all) contra la tarjeta y el fondo de la barra:
+//   - claro, #2a78d6 · #7c3aad · #b0175f sobre #ffffff: ALL CHECKS PASS; peor par con visión normal ΔE 16,3, con
+//     deuteranopia 8,4.
+//   - oscuro, #3987e5 · #9457bd · #db4781 sobre #0f172a y #020617: ALL CHECKS PASS; visión normal 15,7, deuteranopia
+//     6,5 (en la franja de 6 a 8: vale porque el nombre y el ícono van siempre al lado).
+// Contra los estados (ESTADOS_RESERVADOS), ninguna familia queda a menos de ΔE 15 del ámbar ni del verde; del rojo, el
+// magenta queda a 11,5 (el rojo solo sale en los errores, nunca en las tarjetas). Las pruebas lo cuidan
+// (aspecto.test.ts). El gris de «datos» no es un tono de la paleta: es «lo de atrás».
 //
-// El tenue (las columnas que no son la elegida, como en el gráfico mensual de Piezas) es la mezcla al 35% del acento
-// sobre la tarjeta, ya calculada: sin color-mix() ni opacidad sobre una variable (Safari viejo y el JIT de Tailwind).
-// Queda entre 1,5 y 1,9:1 contra la tarjeta: va siempre con su número escrito al lado (la regla de alivio de dataviz).
+// RESTO es lo que no es lo elegido en un mini gráfico (las columnas de los otros meses, Q1 a Q4): un gris de 3:1 o
+// más contra la tarjeta (WCAG 1.4.11), el mismo en todas las familias. Lo elegido va en el color de su familia.
 //
 // Cómo llega a la pantalla: cada tarjeta, pestaña, fila del menú y link lleva `data-vip-tono` y el style de
-// variablesDeTono(h); globals.css elige el valor claro u oscuro (--vip-acento y --vip-tenue) y las clases lo usan con
-// text-[color:var(--vip-acento)], bg-[color:var(--vip-tenue)]… Las pruebas (aspecto.test.ts) cuidan el contraste.
+// variablesDeTono(h); globals.css elige el valor claro u oscuro (--vip-acento y --vip-resto) y las clases lo usan con
+// text-[color:var(--vip-acento)], bg-[color:var(--vip-resto)]…
 import { FAMILIA, type Familia, type Herramienta } from './herramientas'
 
-export type Tono = { claro: string; oscuro: string; tenueClaro: string; tenueOscuro: string }
+export type Tono = { claro: string; oscuro: string }
 
-/** La tarjeta y el fondo de la barra de las herramientas, en cada modo (slate de Tailwind, como el resto). */
+/** La tarjeta y el fondo de la barra de las herramientas, en cada modo (slate de Tailwind, como el resto). Con el
+ *  mouse encima, la tarjeta pasa a ENCIMA (slate-50 en claro; en oscuro, slate-800 al 60% sobre slate-900). */
 export const SUPERFICIE = { claro: '#ffffff', oscuro: '#0f172a' } as const
 export const FONDO_DE_LA_BARRA = { claro: '#f8fafc', oscuro: '#020617' } as const
-
-/** Cuánto del acento lleva el tenue (el mismo 35% de las columnas no elegidas de Piezas). */
-export const PARTE_DEL_TENUE = 0.35
+export const ENCIMA = { claro: '#f8fafc', oscuro: '#182234' } as const
 
 /** Los tonos. El Resumen va en tinta: es la entrada, no una familia. */
 export const TONO: Record<Familia | 'resumen', Tono> = {
-  resumen: { claro: '#0f172a', oscuro: '#f1f5f9', tenueClaro: '#abaeb4', tenueOscuro: '#5e6572' },
-  entender: { claro: '#2a78d6', oscuro: '#3987e5', tenueClaro: '#b4d0f1', tenueOscuro: '#1e3e6b' },
-  accionar: { claro: '#0d9488', oscuro: '#0d9488', tenueClaro: '#aadad5', tenueOscuro: '#0e434b' },
-  conocer: { claro: '#ea580c', oscuro: '#ea580c', tenueClaro: '#f8c5aa', tenueOscuro: '#5c2e20' },
-  datos: { claro: '#64748b', oscuro: '#94a3b8', tenueClaro: '#c9ced6', tenueOscuro: '#3e485c' },
+  resumen: { claro: '#0f172a', oscuro: '#f1f5f9' },
+  entender: { claro: '#2a78d6', oscuro: '#3987e5' },
+  accionar: { claro: '#7c3aad', oscuro: '#9457bd' },
+  conocer: { claro: '#b0175f', oscuro: '#db4781' },
+  datos: { claro: '#64748b', oscuro: '#94a3b8' },
 }
+
+/** Lo que no es lo elegido en un mini gráfico: un gris de 3:1 o más contra la tarjeta (y con el mouse encima). Lo
+ *  elegido se separa por el color y, en claro, también por la luz; en oscuro un tono de familia no puede quedar mucho
+ *  más claro que un gris de 3:1, así que ayudan el lugar (lo elegido es el último mes, o Q5 con su rótulo en negrita). */
+export const RESTO: Tono = { claro: '#8190a6', oscuro: '#5e6e84' }
+
+/** Los colores de estado de la plataforma (Tailwind amber-600/400, emerald-600/400 y red-600/400), en cada modo: son de
+ *  los estados y ningún tono de familia se les parece. */
+export const ESTADOS_RESERVADOS = {
+  claro: { esperando: '#d97706', bien: '#059669', error: '#dc2626' },
+  oscuro: { esperando: '#fbbf24', bien: '#34d399', error: '#f87171' },
+} as const
 
 /** La familia de una herramienta («resumen» para la entrada). Pura. */
 export function familiaDe(h: Herramienta): Familia | 'resumen' {
@@ -45,36 +62,60 @@ export function familiaDe(h: Herramienta): Familia | 'resumen' {
 
 /** Las cuatro variables del tono de una herramienta, para el style del elemento que lleva `data-vip-tono`
  *  (globals.css elige claro u oscuro). Pura. */
-export function variablesDeTono(h: Herramienta): Record<'--vip-c' | '--vip-o' | '--vip-tc' | '--vip-to', string> {
+export function variablesDeTono(h: Herramienta): Record<'--vip-c' | '--vip-o' | '--vip-rc' | '--vip-ro', string> {
   const t = TONO[familiaDe(h)]
-  return { '--vip-c': t.claro, '--vip-o': t.oscuro, '--vip-tc': t.tenueClaro, '--vip-to': t.tenueOscuro }
+  return { '--vip-c': t.claro, '--vip-o': t.oscuro, '--vip-rc': RESTO.claro, '--vip-ro': RESTO.oscuro }
 }
 
 // ---------------------------------------------------------------------------
-// Las cuentas (para las pruebas: el contraste de WCAG y la mezcla del tenue)
+// Las cuentas (para las pruebas: el contraste de WCAG y la distancia entre colores de dataviz)
 // ---------------------------------------------------------------------------
 
-function rgb(hex: string): [number, number, number] {
+function lineal(hex: string): [number, number, number] {
   const h = hex.replace('#', '')
-  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16)) as [number, number, number]
-}
-
-/** La mezcla de `color` sobre `fondo`, con `parte` de color (0 a 1), en hex. Pura. */
-export function mezcla(color: string, fondo: string, parte: number): string {
-  const a = rgb(color)
-  const b = rgb(fondo)
-  return `#${a.map((c, i) => Math.round(b[i] + (c - b[i]) * parte).toString(16).padStart(2, '0')).join('')}`
+  return [0, 2, 4].map((i) => {
+    const s = parseInt(h.slice(i, i + 2), 16) / 255
+    return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+  }) as [number, number, number]
 }
 
 /** El contraste de WCAG 2 entre dos colores (1 a 21). Pura. */
 export function contraste(x: string, y: string): number {
   const luz = (hex: string) => {
-    const [r, g, b] = rgb(hex).map((c) => {
-      const s = c / 255
-      return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-    })
+    const [r, g, b] = lineal(hex)
     return 0.2126 * r + 0.7152 * g + 0.0722 * b
   }
   const [a, b] = [luz(x), luz(y)].sort((m, n) => n - m)
   return (a + 0.05) / (b + 0.05)
+}
+
+// La simulación de Machado, Oliveira y Fernandes (2009) a severidad 1, la misma del validador de dataviz.
+const DALTONISMO = {
+  protan: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  deutan: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]],
+} as const
+
+function oklab(hex: string, vision?: keyof typeof DALTONISMO): [number, number, number] {
+  let [r, g, b] = lineal(hex)
+  if (vision) {
+    const M = DALTONISMO[vision]
+    const lim = (c: number) => Math.max(0, Math.min(1, c))
+    ;[r, g, b] = [0, 1, 2].map((i) => lim(M[i][0] * r + M[i][1] * g + M[i][2] * b))
+  }
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  return [
+    0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s,
+  ]
+}
+
+/** La distancia entre dos colores como la mide dataviz: ΔE en OKLab ×100, con visión normal o simulando protanopia o
+ *  deuteranopia. Pura. */
+export function distancia(x: string, y: string, vision?: keyof typeof DALTONISMO): number {
+  const a = oklab(x, vision)
+  const b = oklab(y, vision)
+  return 100 * Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 }
