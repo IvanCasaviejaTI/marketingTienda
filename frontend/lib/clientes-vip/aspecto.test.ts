@@ -32,8 +32,12 @@ prueba('cada herramienta tiene su familia (salvo el Resumen, que es la entrada),
   assert.deepEqual(Object.keys(TONO).sort(), [...FAMILIAS, 'resumen'].sort())
   assert.equal(familiaDe('resumen'), 'resumen')
   assert.equal(familiaDe('acciones'), 'accionar')
-  // Las de hoy: Análisis entiende; Qué hacer y Acciones accionan; Perfil y Clientes conocen; Datos, los datos.
-  assert.deepEqual(FAMILIA, { 'analisis': 'entender', 'que-hacer': 'accionar', 'acciones': 'accionar', 'perfil': 'conocer', 'clientes': 'conocer', 'datos': 'datos' })
+  // Las de hoy: Análisis y Días y canal entienden; Qué hacer, Oportunidades y Acciones accionan; Perfil y Clientes
+  // conocen; Datos, los datos.
+  assert.deepEqual(FAMILIA, {
+    'analisis': 'entender', 'dias': 'entender', 'que-hacer': 'accionar', 'oportunidades': 'accionar', 'acciones': 'accionar',
+    'perfil': 'conocer', 'clientes': 'conocer', 'datos': 'datos',
+  })
 })
 
 prueba('cada herramienta tiene su ícono, en un solo lugar (components/clientes-vip/aspecto.tsx)', () => {
@@ -178,8 +182,16 @@ prueba('el foco es el azul de siempre y no hay movimiento de adorno (y con «red
 })
 
 prueba('con pocas herramientas, un solo grupo sin título; con muchas, uno por familia en su orden', () => {
-  assert.deepEqual(gruposDeLaGrilla(DE_LA_GRILLA), [{ familia: null, herramientas: [...DE_LA_GRILLA] }])
+  const seis = ['analisis', 'que-hacer', 'acciones', 'perfil', 'clientes', 'datos'] as const
+  assert.deepEqual(gruposDeLaGrilla(seis), [{ familia: null, herramientas: [...seis] }])
   assert.equal(AGRUPAR_DESDE, 7)
+  // Con las dos de la etapa 5 son ocho: la grilla va por familia.
+  assert.deepEqual(gruposDeLaGrilla(DE_LA_GRILLA), [
+    { familia: 'entender', herramientas: ['analisis', 'dias'] },
+    { familia: 'accionar', herramientas: ['que-hacer', 'oportunidades', 'acciones'] },
+    { familia: 'conocer', herramientas: ['perfil', 'clientes'] },
+    { familia: 'datos', herramientas: ['datos'] },
+  ])
   // Nueve herramientas de prueba (como las que van a sumar las etapas 5 y 6), sin ninguna de «datos».
   const de: Record<string, Familia> = {
     margen: 'entender', escenarios: 'entender', oportunidades: 'accionar', estados: 'conocer', ofrecer: 'accionar',

@@ -11,7 +11,7 @@ import {
   lineasDeEstadoE5, mandaEn, matrizALista, montoOChico, nivelDeConfianza, serieDelCierre, serieDiaria, tituloDelAcaVa,
   type DiasVip, type EscenariosVip, type EstadosVip, type OfertasVip,
 } from './etapa5'
-import { HERRAMIENTAS, PARTES, herramientaDeLaRuta, lineasDeEstado, rutaDe } from './herramientas'
+import { DE_LA_GRILLA, HERRAMIENTAS, PARTES, herramientaDeLaRuta, lineasDeEstado, rutaDe } from './herramientas'
 import type { Traducir } from './filtro'
 
 let pasaron = 0
@@ -55,17 +55,12 @@ prueba('las dos herramientas nuevas tienen su ruta, su lugar en el menú (en el 
       for (const t of [es, en, pt]) assert.ok(t(`clientesVip.herramientas.partes.${p}`).length > 3, p)
     }
   }
-  // El menú del celular y la barra de la notebook salen de HERRAMIENTAS: con eso, las nuevas están en los dos.
+  // La barra de la notebook sale de HERRAMIENTAS (las que no entran van a «Más») y el menú del celular, de la grilla
+  // por familia (DE_LA_GRILLA): con eso, las nuevas están en los dos.
   const marco = leer('components/clientes-vip/MarcoVip.tsx')
-  assert.equal(marco.split('HERRAMIENTAS.map((h) =>').length - 1, 2)
-})
-
-prueba('con nueve pestañas, el grupo del filtro baja a la segunda fila (al lado ya no entraba a 1366)', () => {
-  const marco = leer('components/clientes-vip/MarcoVip.tsx')
-  const pestanas = marco.indexOf('HERRAMIENTAS.map((h) =>')
-  const fila2 = marco.indexOf('{(partes || hay) && (')
-  const chip = marco.indexOf('onClick={irAlFiltro}')
-  assert.ok(pestanas > 0 && fila2 > pestanas && chip > fila2, 'el chip va en la segunda fila, después de las pestañas')
+  assert.ok(marco.includes('HERRAMIENTAS.map((h) =>') && marco.includes('pestanasQueEntran('))
+  assert.ok(marco.includes('gruposDeLaGrilla(DE_LA_GRILLA)'))
+  assert.ok(DE_LA_GRILLA.includes('dias') && DE_LA_GRILLA.includes('oportunidades'))
 })
 
 prueba('las claves de lo guardado: cambian con el mes, el filtro, lo de más y la vuelta', () => {
@@ -204,8 +199,9 @@ prueba('la entrada no pide nada: las líneas de las dos nuevas salen de lo guard
   const todas = lineasDeEstado(es, 'es', { gestion: null, acciones: null, tablero: null, grupo: null, hayFiltro: false, etapa5: l })
   assert.equal(todas.dias, l.dias)
   assert.equal(todas.oportunidades, l.oportunidades)
-  const entrada = leer('app/(dashboard)/clientes-vip/page.tsx')
-  assert.ok(entrada.includes('useLineasE5()') && !entrada.includes('clientesVipApi') && !entrada.includes('usePedidoE5'))
+  const grilla = leer('components/clientes-vip/GrillaDeHerramientas.tsx')
+  assert.ok(grilla.includes('useLineasE5()') && !grilla.includes('clientesVipApi') && !grilla.includes('usePedidoE5'))
+  assert.ok(!leer('app/(dashboard)/clientes-vip/page.tsx').includes('clientesVipApi'))
 })
 
 prueba('cada herramienta pide solo lo suyo al abrirse, una vez por clave, y el detalle recién cuando se toca', () => {
