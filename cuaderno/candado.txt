@@ -2,5 +2,5 @@ quien=bruno
 vuelta=5ef644a6
 que=Plan del día 2: H-187 (moneda y cuenta desactivada en Finanzas)
 desde=2026-12-23T18:08Z
-latido=2026-12-23T18:08Z
+latido=2026-12-23T18:28Z
 solto=
