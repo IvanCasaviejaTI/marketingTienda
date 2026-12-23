@@ -38,12 +38,25 @@ def _cuenta(*permisos, clave_fija=False, super_=False, uid=165):
 AGENTE = _cuenta("escuadron.contar", "clientes_vip.view", clave_fija=True)
 
 
+class _Resultado:
+    def scalars(self):
+        return self
+
+    def all(self):
+        return []
+
+
 class _Sesion(SimpleNamespace):
+    """Una base de mentira: el AuditLog está vacío (nada salió por /correo/enviar)."""
+
     async def commit(self):
         pass
 
     async def rollback(self):
         pass
+
+    async def execute(self, *_a, **_k):
+        return _Resultado()
 
 
 @pytest.fixture
@@ -60,11 +73,12 @@ def api(monkeypatch):
     monkeypatch.setattr(limiter, "enabled", False)
     estado = SimpleNamespace(usuario=AGENTE, llamadas=[], error=None)
 
-    async def listar(desde, propios=False, limite=200):
+    async def listar(desde, propios=False, limite=200, es_del_escuadron=None):
         estado.llamadas.append(("listar", desde, propios, limite))
+        estado.filtro = es_del_escuadron
         if estado.error:
             raise estado.error
-        return {"casilla": CASILLA, "desde": desde.isoformat(), "hay_mas": False,
+        return {"casilla": CASILLA, "desde": desde.isoformat(), "hay_mas": False, "spam_de_confianza": 0,
                 "mails": [{"id": "gm-1", "tipo": "recibido", "message_id": "<a@x.test>"}]}
 
     async def abrir(ids, propios=False):
@@ -106,8 +120,8 @@ def test_solo_la_cuenta_de_agente_lee_la_casilla(api):
     api.usuario = AGENTE
     r_lista, r_leer, r_uno = _las_tres(api.c)
     assert r_lista.status_code == 200 and r_lista.json()["casilla"] == CASILLA
-    assert r_leer.status_code == 200 and r_leer.json() == {"mails": [{"id": "gm-1", "tipo": "recibido", "texto": "hola"}],
-                                                           "no_estan": []}
+    assert r_leer.status_code == 200 and r_leer.json() == {
+        "mails": [{"id": "gm-1", "tipo": "recibido", "texto": "hola", "responde_al_escuadron": False}], "no_estan": []}
     assert r_uno.status_code == 200 and r_uno.json()["id"] == "gm-1"
     # Sin sesión: 401 (sin el atajo de la cuenta).
     api.app.dependency_overrides.pop(api.get_current_user)
@@ -139,6 +153,19 @@ def test_las_validaciones(api):
     assert api.llamadas[-1][1] == datetime(2026, 12, 21, 10, 0, tzinfo=timezone.utc) and api.llamadas[-1][3] == 5
     c.post(f"{RAIZ_RUTA}/leer", json={"ids": ["gm-1", "gm-1", "gm-2"], "propios": False})
     assert api.llamadas[-1] == ("abrir", ["gm-1", "gm-2"], False)
+
+
+def test_con_propios_la_casilla_filtra_lo_propio_antes_del_tope(api):
+    """La revisión del 22/12/2026: el filtro de lo que salió por /correo/enviar iba después del tope de 500, y los
+    avisos de la campanita llenaban la lista. Ahora la ruta le pasa a la casilla con qué filtrar."""
+    desde = (AHORA - timedelta(days=1)).isoformat()
+    assert api.c.get(RAIZ_RUTA, params={"desde": desde}).status_code == 200
+    assert api.filtro is None
+    r = api.c.get(RAIZ_RUTA, params={"desde": desde, "propios": "true"})
+    assert r.status_code == 200 and callable(api.filtro)
+    # La base de mentira no tiene nada en el AuditLog: nada de lo propio salió por la plataforma.
+    assert api.filtro("<informe@gmail.test>") is False and api.filtro("") is False
+    assert r.json()["mails"][0]["responde_al_escuadron"] is False and r.json()["spam_de_confianza"] == 0
 
 
 def test_los_404_502_y_503(api):
@@ -211,6 +238,54 @@ def test_de_lo_propio_vuelve_solo_lo_que_salio_por_la_plataforma(monkeypatch):
         r = await agente.get(f"{RAIZ_RUTA}/gm-12", params={"propios": "true"})
         assert r.status_code == 200 and r.json()["tipo"] == "mandado" and r.json()["texto"]
         assert (await agente.get(f"{RAIZ_RUTA}/gm-12")).status_code == 404
+
+    try:
+        correr(prueba)
+    finally:
+        g.cerrar()
+
+
+@_con_base
+def test_responde_al_escuadron_y_las_respuestas_automaticas(monkeypatch):
+    """Desde que se lee la casilla de Gmail, les llega a las rutinas también lo que se contesta a los avisos de la
+    campanita y a «Recuperá tu contraseña», y el «Fuera de la oficina»: cada mail dice si contesta un mail del
+    Escuadrón (el AuditLog de /correo/enviar) y si es automático (la revisión del 22/12/2026)."""
+    g = Gmail()
+    monkeypatch.setattr(cg, "_fabrica", g.fabrica)
+    monkeypatch.setattr(cg, "_carpeta_conocida", None)
+    monkeypatch.setattr(cg, "_carpeta_spam", None, raising=False)
+    for clave, valor in {"SMTP_USER": CASILLA, "SMTP_PASSWORD": CLAVE, "EMAIL_FROM": "Core Tienda <onboarding@example.com>",
+                         "ESCUADRON_CORREO_DOMINIOS": "ejemplo.test", "QUIEN_PUBLICA_CORREOS": ""}.items():
+        monkeypatch.setattr(cg.settings, clave, valor)
+    ahora = datetime.now(timezone.utc)
+    informe = "<0c1d2e3f-7dec-11d0-a765-00a0c91e6bf6@gmail.test>"
+    g.agregar(mail_de_gmail(de="Emi <emi@ejemplo.test>", asunto="Re: 🌙 Informe", message_id="<r1@ejemplo.test>",
+                            en_respuesta_a=informe, referencias=informe), msgid=31, llego=ahora - timedelta(hours=1))
+    g.agregar(mail_de_gmail(de="Emi <emi@ejemplo.test>", asunto="RE: Recuperá tu contraseña",
+                            message_id="<r2@ejemplo.test>", en_respuesta_a="<reset-9@gmail.test>"), msgid=32,
+              llego=ahora - timedelta(hours=2))
+    g.agregar(mail_de_gmail(de="Emi <emi@ejemplo.test>", asunto="Respuesta automática: Cambios de precio",
+                            message_id="<r3@ejemplo.test>", en_respuesta_a="<aviso-3@gmail.test>",
+                            abajo=[("Auto-Submitted", "auto-replied")]), msgid=33, llego=ahora - timedelta(hours=3))
+
+    async def prueba(d):
+        agente_u = await _persona(d, "Valentina Agente", permisos=("escuadron.contar",))
+        async with d.Sesion() as s:
+            (await s.get(User, agente_u.id)).clave_fija = True
+            s.add(AuditLog(user_id=agente_u.id, action=dpc.CORREO_ENVIADO, resource="correo",
+                           resource_id="0c1d2e3f-7dec-11d0-a765-00a0c91e6bf6",
+                           details={"destinatarios": 1, "asunto": "🌙 Informe", "mid": dpc.huella(informe)}))
+            await s.commit()
+        agente = Cliente(d.http, agente_u)
+        r = await agente.get(RAIZ_RUTA, params={"desde": (ahora - timedelta(days=1)).isoformat()})
+        assert r.status_code == 200, r.text
+        por_id = {m["id"]: m for m in r.json()["mails"]}
+        assert por_id["gm-31"]["responde_al_escuadron"] is True and por_id["gm-31"]["automatico"] is False
+        assert por_id["gm-32"]["responde_al_escuadron"] is False and por_id["gm-32"]["automatico"] is False
+        assert por_id["gm-33"]["responde_al_escuadron"] is False and por_id["gm-33"]["automatico"] is True
+        r = await agente.post(f"{RAIZ_RUTA}/leer", json={"ids": ["gm-31", "gm-33"]})
+        abiertos = {m["id"]: m for m in r.json()["mails"]}
+        assert abiertos["gm-31"]["responde_al_escuadron"] is True and abiertos["gm-33"]["automatico"] is True
 
     try:
         correr(prueba)

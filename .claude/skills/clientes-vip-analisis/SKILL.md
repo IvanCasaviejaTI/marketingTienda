@@ -23,7 +23,7 @@ pip install -q pandas numpy scipy statsmodels scikit-learn matplotlib 2>/dev/nul
    el día después de la carga (Ivan, 25/11/2026: «al siguiente día… entrar a la
    plataforma y verificar»): si se cargó hoy, mañana. `cargado_el` dice cuándo.
 2. `python3 $V procesados $S/procesados.txt` (los mails que ya contestaste)
-   y `CORREO_CASILLA=<tu casilla>
+   y `CORREO_CASILLA=<la casilla de Gmail del Escuadrón>
    CORREO_VE_PRIVADO=1 python3 $C leer --procesados $S/procesados.txt
    --con-lo-privado-del-equipo`. Si hay mails, hacé **Conversar**.
    - **Tu casilla es la del Escuadrón** (una sola para todo el equipo desde
@@ -43,8 +43,10 @@ pip install -q pandas numpy scipy statsmodels scikit-learn matplotlib 2>/dev/nul
      mails de Clientes VIP. Las demás rutinas del equipo no lo ven: les llega
      vacío y lo dejan para vos.
    - **Todo por Gmail** (22/12/2026, Ivan: «¿no podemos hacer todo por
-     Gmail?»): `CORREO_CASILLA=<tu casilla>` es la casilla de Gmail del
-     Escuadrón, y para leer el script entra a la plataforma con la cuenta de
+     Gmail?»): `CORREO_CASILLA=<la casilla de Gmail del Escuadrón>` es esa, la de
+     Gmail (no la de Resend de antes, que hasta el 22/12 era «tu casilla»;
+     si quedó esa, el script lee igual y avisa en stderr que hay que
+     corregirlo), y para leer el script entra a la plataforma con la cuenta de
      agente (`VIP_API`, `VIP_EMAIL` y `VIP_CLAVE`, que tu rutina ya tiene).
      `CORREO_RESPONDER_A` ya no va. Mientras dure la transición (las
      respuestas a los mails de antes del 22/12 llegan a Resend), sumá
@@ -159,7 +161,7 @@ Mínimo, todos los meses:
    script, sin ningún dato de los clientes).
 3. **El mail**, a Ivan y a Emilia (las dos direcciones de tu rutina, en
    `--para` y en `--permitidos`):
-   `CORREO_CASILLA=<tu casilla> CORREO_VE_PRIVADO=1 CORREO_COPIA_SIEMPRE=<Ivan> python3 $C enviar
+   `CORREO_ENVIO=plataforma CORREO_CASILLA=<la casilla de Gmail del Escuadrón> CORREO_VE_PRIVADO=1 CORREO_COPIA_SIEMPRE=<Ivan> python3 $C enviar
    --para <...> --permitidos <las mismas> --asunto "📈 Clientes VIP · <mes año>"
    --cuerpo $S/mail.md --nombre Valentina --privado` (las variables en la
    misma línea: no quedan de un comando al otro). Ivan va siempre en copia; con
@@ -211,7 +213,7 @@ Para cada mail de `leer`:
 
 1. **¿Quién escribe?** Contestás si `de_confianza` es true (alguien de Tienda
    Inglesa, verificado). Si no, lo marcás y seguís
-   (`CORREO_CASILLA=<tu casilla> CORREO_VE_PRIVADO=1 python3 $C marcar <id> --procesados $S/procesados.txt`).
+   (`CORREO_CASILLA=<la casilla de Gmail del Escuadrón> CORREO_VE_PRIVADO=1 python3 $C marcar <id> --procesados $S/procesados.txt`).
    - **Si no es de Clientes VIP** (`privado` false): no es tuyo en esta
      rutina, lo contesta el Escuadrón en su turno de correo. Marcalo y
      seguí, sin contestar.
@@ -297,7 +299,7 @@ Para cada mail de `leer`:
      armen el hilo y traigan lo que se hizo y lo que falta):
      - **Lo contestás vos.** Hacé el resumen como dice `correo-del-equipo`,
        «Cuando te suman a un hilo»: lo citado (`texto_citado`) para entender
-       de qué se habla; buscar con `CORREO_CASILLA=<tu casilla>
+       de qué se habla; buscar con `CORREO_CASILLA=<la casilla de Gmail del Escuadrón>
        CORREO_VE_PRIVADO=1 python3 $C buscar --archivo $S/buscar.json`, con
        el asunto escrito en el JSON; la pizarra y los PR. Qué se pidió, qué
        se hizo (con el número de pedido o el PR) y qué falta. **Sin datos
@@ -343,7 +345,7 @@ Para cada mail de `leer`:
    - ¿Lo que dice es un dato, una opinión, una corrección o un pedido?
    - Verificalo con los datos (bajalos si hace falta) o con una búsqueda.
 4. **Contestá con criterio**, a todos los del hilo:
-   `CORREO_CASILLA=<tu casilla> CORREO_VE_PRIVADO=1 CORREO_COPIA_SIEMPRE=<Ivan> python3 $C responder
+   `CORREO_ENVIO=plataforma CORREO_CASILLA=<la casilla de Gmail del Escuadrón> CORREO_VE_PRIVADO=1 CORREO_COPIA_SIEMPRE=<Ivan> python3 $C responder
    --a <id> --cuerpo $S/respuesta.md --nombre Valentina
    --procesados $S/procesados.txt --privado` (`--privado` siempre, como el
    mail del informe; sin `--permitidos`: la respuesta va a todos los que

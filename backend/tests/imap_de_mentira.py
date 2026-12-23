@@ -153,8 +153,12 @@ class Gmail:
     `literales` el tamaño de cada literal que se mandó en un FETCH."""
 
     def __init__(self, *, carpeta: str = "[Gmail]/Todos", capacidades: str = "IMAP4rev1 X-GM-EXT-1 UIDPLUS",
-                 clave: str = CLAVE, usuario: str = CASILLA):
+                 clave: str = CLAVE, usuario: str = CASILLA, carpeta_spam: str = "[Gmail]/Spam"):
         self.mails: list[MailGuardado] = []
+        # Spam: Gmail no lo pone en «Todos»; cada conexión elige con EXAMINE qué carpeta mira.
+        self.spam: list[MailGuardado] = []
+        self.carpeta_spam = carpeta_spam
+        self.rechazo_del_login = "[AUTHENTICATIONFAILED] Invalid credentials (Failure)"
         self.carpeta = carpeta
         self.capacidades = capacidades
         self.clave = clave
@@ -189,10 +193,12 @@ class Gmail:
     def fabrica(self, _host, _puerto, timeout):
         return imaplib.IMAP4("127.0.0.1", self.puerto, timeout=timeout)
 
-    def agregar(self, crudo: bytes, *, msgid: int, llego: datetime, etiquetas: list[str] | None = None) -> str:
-        uid = (max((m.uid for m in self.mails), default=0)) + 1
-        self.mails.append(MailGuardado(uid=uid, msgid=msgid, crudo=crudo, llego=llego,
-                                       etiquetas=list(etiquetas or ["\\Inbox"])))
+    def agregar(self, crudo: bytes, *, msgid: int, llego: datetime, etiquetas: list[str] | None = None,
+                spam: bool = False) -> str:
+        donde = self.spam if spam else self.mails
+        uid = (max((m.uid for m in donde), default=0)) + 1
+        donde.append(MailGuardado(uid=uid, msgid=msgid, crudo=crudo, llego=llego,
+                                  etiquetas=list(etiquetas or (["\\Spam"] if spam else ["\\Inbox"]))))
         return f"gm-{msgid}"
 
     # --- el protocolo -------------------------------------------------------------
@@ -202,6 +208,7 @@ class Gmail:
             self.conexiones += 1
             self.a_la_vez += 1
             self.max_a_la_vez = max(self.max_a_la_vez, self.a_la_vez)
+        sel = {"mails": self.mails}
         try:
             h.wfile.write(b"* OK Gimap de mentira listo\r\n")
             while True:
@@ -218,7 +225,7 @@ class Gmail:
                 self.comandos.append(f"{comando} {args}".strip())
                 if self.cortar_en and comando.endswith(self.cortar_en):
                     return
-                salida = self._responder(tag, comando, args)
+                salida = self._responder(tag, comando, args, sel)
                 h.wfile.write(salida)
                 h.wfile.flush()
                 if comando == "LOGOUT":
@@ -229,33 +236,40 @@ class Gmail:
             with self._candado:
                 self.a_la_vez -= 1
 
-    def _responder(self, tag: str, comando: str, args: str) -> bytes:
+    def _responder(self, tag: str, comando: str, args: str, sel: dict | None = None) -> bytes:
         ok = f"{tag} OK listo\r\n".encode()
+        sel = sel if sel is not None else {"mails": self.mails}
         if comando == "CAPABILITY":
             return f"* CAPABILITY {self.capacidades}\r\n".encode() + ok
         if comando == "LOGIN":
             partes = _tokens(args)
             if len(partes) == 2 and _sin_comillas(partes[0]) == self.usuario and _sin_comillas(partes[1]) == self.clave:
                 return ok
-            return f"{tag} NO [AUTHENTICATIONFAILED] Invalid credentials (Failure)\r\n".encode()
+            return f"{tag} NO {self.rechazo_del_login}\r\n".encode()
         if comando == "LIST":
             return ('* LIST (\\HasNoChildren) "/" "INBOX"\r\n'
                     '* LIST (\\HasChildren \\Noselect) "/" "[Gmail]"\r\n'
                     + (f'* LIST (\\All \\HasNoChildren) "/" "{self.carpeta}"\r\n' if self.carpeta else "")
+                    + (f'* LIST (\\HasNoChildren \\Junk) "/" "{self.carpeta_spam}"\r\n' if self.carpeta_spam else "")
                     + '* LIST (\\HasNoChildren \\Sent) "/" "[Gmail]/Enviados"\r\n').encode() + ok
         if comando in ("EXAMINE", "SELECT"):
-            if not self.carpeta or _sin_comillas(args.strip()) != self.carpeta:
+            nombre = _sin_comillas(args.strip())
+            if self.carpeta and nombre == self.carpeta:
+                sel["mails"] = self.mails
+            elif self.carpeta_spam and nombre == self.carpeta_spam:
+                sel["mails"] = self.spam
+            else:
                 return f"{tag} NO [NONEXISTENT] Unknown Mailbox\r\n".encode()
-            return (f"* FLAGS (\\Seen)\r\n* {len(self.mails)} EXISTS\r\n* OK [UIDVALIDITY 7] UIDs valid.\r\n"
+            return (f"* FLAGS (\\Seen)\r\n* {len(sel['mails'])} EXISTS\r\n* OK [UIDVALIDITY 7] UIDs valid.\r\n"
                     f"{tag} OK [READ-ONLY] seleccionada\r\n").encode()
         if comando == "UID SEARCH":
-            uids = [m.uid for m in self.mails if self._cumple(m, _tokens(args))]
+            uids = [m.uid for m in sel["mails"] if self._cumple(m, _tokens(args))]
             return ("* SEARCH" + "".join(f" {u}" for u in uids) + "\r\n").encode() + ok
         if comando == "UID FETCH":
             if self.demora:
                 time.sleep(self.demora)
             conjunto, _, items = args.partition(" ")
-            return self._fetch(conjunto, items) + ok
+            return self._fetch(conjunto, items, sel["mails"]) + ok
         if comando == "LOGOUT":
             return b"* BYE hasta luego\r\n" + ok
         if comando == "NOOP":
@@ -290,7 +304,7 @@ class Gmail:
             todo = todo and r
         return todo
 
-    def _fetch(self, conjunto: str, items: str) -> bytes:
+    def _fetch(self, conjunto: str, items: str, mails: list[MailGuardado] | None = None) -> bytes:
         pedidos: set[int] = set()
         for parte in conjunto.split(","):
             if ":" in parte:
@@ -299,7 +313,7 @@ class Gmail:
             else:
                 pedidos.add(int(parte))
         salida = b""
-        for seq, m in enumerate(self.mails, start=1):
+        for seq, m in enumerate(self.mails if mails is None else mails, start=1):
             if m.uid not in pedidos:
                 continue
             etiquetas = " ".join('"' + e.replace("\\", "\\\\") + '"' if " " in e or e == "\\Sent" else e

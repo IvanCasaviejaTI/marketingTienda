@@ -524,14 +524,22 @@ def como_dict(m: correo_gmail.Mail) -> dict:
     los demás (la de antes, cuando se leía en Resend): from, subject, created_at (el INTERNALDATE), text, html,
     message_id, headers y authentication (dmarc «pass» solo si el sello de Google lo verificó). Pura."""
     sello = m.sello
+    # «pass» solo si el sello lo verificó todo. Un DMARC en pass que no alcanza (de otro dominio que el del From, o
+    # con el sello o los encabezados armados para confundir) no puede llegar como «pass»: leer_mail_de_ivan mira solo
+    # este campo (la revisión del 22/12/2026: «el DMARC aprobado es de otro dominio» llegaba como pass).
+    if sello.verificado:
+        dmarc = "pass"
+    elif sello.dmarc and sello.dmarc != "pass":
+        dmarc = sello.dmarc
+    else:
+        dmarc = "sin verificar" if sello.dmarc else "sin sello"
     return {
         "id": m.id, "from": m.de_cabecera, "subject": m.asunto, "created_at": m.llego, "text": m.texto,
         "html": m.html, "message_id": m.message_id,
         "headers": {"date": m.fecha_cabecera_cruda, "sender": m.sender, "in-reply-to": m.en_respuesta_a,
                     "references": m.referencias, "message-id": m.message_id},
-        "authentication": {"dmarc": "pass" if sello.verificado else (sello.dmarc or "sin sello"),
-                           "motivo": sello.por_que,
-                           "dkim": [{"dominio": a, "selector": b} for a, b in sello.dkim]},
+        "authentication": {"dmarc": dmarc, "motivo": sello.por_que,
+                           "dkim": [{"dominio": a, "selector": b} for a, b in sello.dkim] if sello.verificado else []},
     }
 
 

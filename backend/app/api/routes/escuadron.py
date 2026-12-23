@@ -808,9 +808,56 @@ async def _solo_lo_que_salio(db: AsyncSession, mails: list[dict]) -> list[dict]:
     mandados = [str(m.get("message_id") or "") for m in mails if m.get("tipo") == "mandado"]
     if not mandados:
         return mails
-    salieron = await decision_por_correo.salieron_por_la_plataforma(db, mandados)
+    salieron = await _salieron(db, mandados)
     return [m for m in mails
             if m.get("tipo") != "mandado" or str(m.get("message_id") or "").strip().lower() in salieron]
+
+
+# De a cuántos Message-ID se pregunta al AuditLog (un IN de la base).
+_TANDA_DE_IDS = 1000
+# De References se miran los últimos (los más cercanos al mail): con eso alcanza para saber si es un hilo del Escuadrón.
+_REFERENCIAS_QUE_SE_MIRAN = 10
+
+
+async def _salieron(db: AsyncSession, message_ids: list[str]) -> set[str]:
+    ids = list(dict.fromkeys(message_ids))
+    salida: set[str] = set()
+    for i in range(0, len(ids), _TANDA_DE_IDS):
+        salida |= await decision_por_correo.salieron_por_la_plataforma(db, ids[i:i + _TANDA_DE_IDS])
+    return salida
+
+
+def _ids_del_hilo(m: dict) -> list[str]:
+    """Los Message-ID a los que contesta un mail: el de In-Reply-To y los últimos de References. Pura."""
+    return (decision_por_correo.ids_de_cabecera(str(m.get("en_respuesta_a") or ""), tope=1)
+            + decision_por_correo.ids_de_cabecera(str(m.get("referencias") or ""))[-_REFERENCIAS_QUE_SE_MIRAN:])
+
+
+async def _con_el_hilo(db: AsyncSession, mails: list[dict]) -> list[dict]:
+    """A cada mail le suma `responde_al_escuadron`: si contesta (In-Reply-To o References) un mail que el Escuadrón
+    mandó por /escuadron/correo/enviar (el AuditLog). Desde el 22/12/2026 le llega a la casilla también lo que se
+    contesta a los avisos de la campanita, al resumen de precios y a «Recuperá tu contraseña», que salen de la misma
+    casilla: con esto, y con `automatico`, la rutina sabe qué es para el Escuadrón (la revisión del 22/12/2026)."""
+    por_mail = [_ids_del_hilo(m) for m in mails]
+    salieron = await _salieron(db, [i for ids in por_mail for i in ids]) if any(por_mail) else set()
+    for m, ids in zip(mails, por_mail):
+        m["responde_al_escuadron"] = any(i in salieron for i in ids)
+    return mails
+
+
+async def _lo_que_salio_desde(db: AsyncSession, desde: datetime) -> set[str]:
+    """Las huellas de los Message-ID de lo que salió por /escuadron/correo/enviar desde `desde` (con un día de aire):
+    con eso la casilla filtra lo propio antes del tope de la lista."""
+    filas = (await db.execute(
+        select(AuditLog.details).where(AuditLog.action == CORREO_ENVIADO,
+                                       AuditLog.created_at >= desde - timedelta(days=1))
+    )).scalars().all()
+    return {str(d.get("mid")) for d in filas if isinstance(d, dict) and d.get("mid")}
+
+
+def _salio_de(huellas: set[str]):
+    """Message-ID → si está entre esas huellas (lo que salió por /escuadron/correo/enviar). Pura."""
+    return lambda message_id: bool(message_id) and decision_por_correo.huella(message_id) in huellas
 
 
 @router.get("/correo/recibidos")
@@ -824,10 +871,11 @@ async def correo_recibidos(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Lo que llegó a la casilla de Gmail del Escuadrón desde `desde` (por la fecha en que lo recibió Gmail), los más
-    nuevos primero, hasta `limite`: {casilla, desde, hay_mas, mails}, cada uno sin texto (id «gm-…», de, para, cc,
-    asunto, fecha, message_id, en_respuesta_a, referencias, verificado, de_confianza…). Con `propios`, también lo que
-    mandó el Escuadrón por /correo/enviar (tipo «mandado»). Solo la cuenta de agente. 503 si falta configurar algo
-    (SMTP_USER y SMTP_PASSWORD, IMAP o «Todos» en la casilla) o la casilla está ocupada; 502 si Gmail no contesta."""
+    nuevos primero, hasta `limite`: {casilla, desde, hay_mas, spam_de_confianza, mails}, cada uno sin texto (id
+    «gm-…», de, para, cc, asunto, fecha, message_id, en_respuesta_a, referencias, verificado, de_confianza,
+    automatico, responde_al_escuadron…). Con `propios`, también lo que mandó el Escuadrón por /correo/enviar (tipo
+    «mandado», hasta otros `limite`: se filtra antes del tope). Solo la cuenta de agente. 503 si falta configurar
+    algo (SMTP_USER y SMTP_PASSWORD, «Todos» en la casilla) o la casilla está ocupada; 502 si Gmail no contesta."""
     ahora = datetime.now(timezone.utc)
     if desde.tzinfo is None:
         desde = desde.replace(tzinfo=timezone.utc)
@@ -835,14 +883,16 @@ async def correo_recibidos(
         raise HTTPException(status_code=422, detail=DESDE_DEL_FUTURO)
     if desde < ahora - timedelta(days=MAX_DIAS_RECIBIDOS):
         raise HTTPException(status_code=422, detail=DESDE_MUY_VIEJO)
+    es_del_escuadron = _salio_de(await _lo_que_salio_desde(db, desde)) if propios else None
     # Se suelta la conexión con la base mientras se lee Gmail (commit: el rollback vencería la cuenta).
     await db.commit()
     try:
-        lista = await correo_gmail.listar(desde, propios=propios, limite=limite)
+        lista = await correo_gmail.listar(desde, propios=propios, limite=limite, es_del_escuadron=es_del_escuadron)
     except correo_gmail.ErrorDeLaCasilla as exc:
         raise HTTPException(status_code=exc.codigo, detail=exc.motivo) from None
     if propios:
         lista["mails"] = await _solo_lo_que_salio(db, lista["mails"])
+    lista["mails"] = await _con_el_hilo(db, lista["mails"])
     return lista
 
 
@@ -857,7 +907,7 @@ async def _abrir_recibidos(db: AsyncSession, ids: list[str], propios: bool) -> t
         ids_visibles = {m["id"] for m in visibles}
         no_estan = no_estan + [m["id"] for m in mails if m["id"] not in ids_visibles]
         mails = visibles
-    return mails, no_estan
+    return await _con_el_hilo(db, mails), no_estan
 
 
 @router.post("/correo/recibidos/leer")

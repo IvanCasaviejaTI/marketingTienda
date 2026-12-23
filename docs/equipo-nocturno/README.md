@@ -262,7 +262,13 @@ hay **una sola casilla del equipo, la de Gmail del Escuadrón** (las
 respuestas al mail de campañas también llegan ahí y las contesta el turno de
 correo, como Valentina). La casilla de Resend de antes se sigue leyendo solo
 mientras dure la transición (`CORREO_CASILLA_RESEND` en la rutina), para no
-perder las respuestas a los mails viejos. Se contesta a todos los que están en el hilo,
+perder las respuestas a los mails viejos. De la misma casilla salen los avisos
+de la campanita, el resumen de precios y «Recuperá tu contraseña»: lo que les
+contestan también llega ahí, y cada mail dice si es una respuesta automática
+(`automatico`, no se contesta) y si contesta un mail del Escuadrón
+(`responde_al_escuadron`). Lo que Gmail manda a Spam no está en «Todos»: la
+lista dice cuántos mails de gente de confianza hay ahí, para avisarle a Ivan.
+Se contesta a todos los que están en el hilo,
 como una persona: quien se suma recibe y quien se saca no, sin listas de
 acceso (Ivan, 21/12/2026). De lunes
 a viernes, de 8 a 18 (hora de Montevideo), una rutina de día lee el correo

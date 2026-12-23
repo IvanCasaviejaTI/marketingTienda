@@ -33,6 +33,7 @@ def gmail(monkeypatch):
     g = Gmail()
     monkeypatch.setattr(cg, "_fabrica", g.fabrica)
     monkeypatch.setattr(cg, "_carpeta_conocida", None)
+    monkeypatch.setattr(cg, "_carpeta_spam", None, raising=False)
     for clave, valor in {"SMTP_USER": CASILLA, "SMTP_PASSWORD": CLAVE, "EMAIL_FROM": "Core Tienda <onboarding@example.com>",
                          "ESCUADRON_CORREO_DOMINIOS": "ejemplo.test", "QUIEN_PUBLICA_CORREOS": "ivan@ejemplo.test",
                          "IMAP_HOST": "imap.gmail.test", "IMAP_PORT": 993}.items():
@@ -264,3 +265,87 @@ def test_leer_para_decidir_trae_el_mail_y_los_de_ivan_mas_nuevos(gmail):
     assert e.codigo == 422 and e.motivo == cg.NO_ESTA
     e = _error(cg.leer_para_decidir("4ef2a1c0-9b7d-4c1e-8a2b-1234567890ab", {"ivan@ejemplo.test"}))
     assert e.codigo == 422 and "Resend" in e.motivo
+
+
+# ---------------------------------------------------------------------------
+# La revisión del 22/12/2026
+# ---------------------------------------------------------------------------
+
+def test_los_mails_de_afuera_no_tapan_la_palabra_mas_nueva_de_ivan(gmail):
+    """SEARCH FROM encuentra la dirección de Ivan también en el nombre visible. Con ocho mails de afuera así (o con
+    su dirección exacta pero sin pasar DMARC) después de su «NO», ese «NO» quedaba fuera de los ocho que se abren."""
+    from imap_de_mentira import sello_de_google
+
+    gmail.agregar(mail_de_gmail(texto="A PRODUCCIÓN\n", message_id="<m9@ejemplo.test>"), msgid=401,
+                  llego=AHORA - timedelta(minutes=60))
+    gmail.agregar(mail_de_gmail(texto="NO\n", message_id="<m930@ejemplo.test>"), msgid=402,
+                  llego=AHORA - timedelta(minutes=30))
+    for i in range(cg.TOPE_MAS_NUEVOS):
+        gmail.agregar(mail_de_gmail(de='"ivan@ejemplo.test" <promo@afuera.test>', texto="reset-password?" * 50,
+                                    message_id=f"<x{i}@afuera.test>"), msgid=500 + i,
+                      llego=AHORA - timedelta(minutes=20 - i))
+        gmail.agregar(mail_de_gmail(de="Ivan <ivan@ejemplo.test>", texto="A PRODUCCIÓN\n",
+                                    sello=sello_de_google(dmarc="fail"), message_id=f"<falso{i}@malo.test>"),
+                      msgid=600 + i, llego=AHORA - timedelta(minutes=10 - i))
+    mail, nuevos = _correr(cg.leer_para_decidir("gm-401", {"ivan@ejemplo.test"}))
+    assert [m.id for m in nuevos] == ["gm-402"]
+    # Ninguno de los de afuera se abrió entero (solo sus encabezados).
+    abiertos = [c for c in gmail.comandos if c.startswith("UID SEARCH X-GM-MSGID")]
+    assert abiertos == ["UID SEARCH X-GM-MSGID 401", "UID SEARCH X-GM-MSGID 402"]
+
+
+def test_lo_propio_no_le_saca_lugar_a_lo_recibido(gmail):
+    """`buscar` pide la lista con lo propio y un tope de 500: de la casilla salen también los avisos de la campanita y
+    el resumen de precios, cientos por semana. Con el tope antes del filtro, lo recibido hace más de unos días
+    quedaba afuera sin que nadie lo notara."""
+    gmail.agregar(mail_de_gmail(de="Lucía <lucia@ejemplo.test>", asunto="Re: Pedido", message_id="<lu@ejemplo.test>"),
+                  msgid=700, llego=AHORA - timedelta(days=10))
+    for i in range(520):
+        gmail.agregar(mail_de_gmail(de=f"Core Tienda <{CASILLA}>", para="emi@ejemplo.test", asunto=f"Aviso {i}",
+                                    message_id=f"<aviso{i}@gmail.test>"), msgid=1000 + i,
+                      llego=AHORA - timedelta(hours=100 - i / 10), etiquetas=["\\Sent"])
+    gmail.agregar(mail_de_gmail(de=f"Clara · Escuadrón Lechuza <{CASILLA}>", para="emi@ejemplo.test",
+                                asunto="🌙 Informe", message_id="<informe@gmail.test>"), msgid=2000,
+                  llego=AHORA - timedelta(days=20), etiquetas=["\\Sent"])
+    r = _correr(cg.listar(AHORA - timedelta(days=60), propios=True, limite=500,
+                          es_del_escuadron=lambda mid: mid == "<informe@gmail.test>"))
+    assert [(m["id"], m["tipo"]) for m in r["mails"]] == [("gm-700", "recibido"), ("gm-2000", "mandado")]
+    assert r["hay_mas"] is False
+    # Lo propio se miró primero solo con su Message-ID; los encabezados enteros, solo del que salió por la plataforma.
+    uid = {m.msgid: m.uid for m in gmail.mails}
+    enteros = {c.split(" ")[2] for c in gmail.comandos if c.startswith("UID FETCH") and "AUTHENTICATION-RESULTS" in c}
+    assert enteros == {str(uid[700]), str(uid[2000])}
+
+
+def test_la_lista_cuenta_lo_de_confianza_que_cayo_en_spam(gmail):
+    """Gmail no pone Spam en «Todos»: una respuesta de alguien de Tienda que cae ahí no la veía nadie."""
+    gmail.agregar(mail_de_gmail(asunto="Re: Informe", message_id="<a@ejemplo.test>"), msgid=101,
+                  llego=AHORA - timedelta(hours=1))
+    gmail.agregar(mail_de_gmail(de="Emi <emi@ejemplo.test>", message_id="<s1@ejemplo.test>"), msgid=801,
+                  llego=AHORA - timedelta(hours=2), spam=True)
+    gmail.agregar(mail_de_gmail(de="Promo <promo@afuera.test>", message_id="<s2@afuera.test>"), msgid=802,
+                  llego=AHORA - timedelta(hours=2), spam=True)
+    gmail.agregar(mail_de_gmail(de="Emi <emi@ejemplo.test>", message_id="<s3@ejemplo.test>"), msgid=803,
+                  llego=AHORA - timedelta(days=5), spam=True)
+    r = _correr(cg.listar(AHORA - timedelta(days=1)))
+    assert [m["id"] for m in r["mails"]] == ["gm-101"] and r["spam_de_confianza"] == 1
+    assert 'EXAMINE "[Gmail]/Spam"' in gmail.comandos and gmail.comandos[-1] == "LOGOUT"
+    # Sin Spam visible por IMAP, la lista sale igual (sin el número).
+    gmail.carpeta_spam = ""
+    cg._carpeta_conocida = None
+    cg._carpeta_spam = None
+    r = _correr(cg.listar(AHORA - timedelta(days=1)))
+    assert [m["id"] for m in r["mails"]] == ["gm-101"] and r["spam_de_confianza"] is None
+
+
+def test_la_clave_rechazada_dice_lo_que_contesto_gmail(gmail, monkeypatch):
+    """Gmail rechaza el LOGIN por la contraseña, pero también por «Too many simultaneous connections» o «Please log
+    in via your web browser»: el detalle dice cuál (sin direcciones), y ya no manda a buscar un interruptor de IMAP
+    que en Gmail no existe."""
+    monkeypatch.setattr(cg.settings, "SMTP_PASSWORD", "otra-clave")
+    e = _error(cg.listar(AHORA))
+    assert e.codigo == 503 and "Invalid credentials" in e.motivo and "otra-clave" not in e.motivo
+    assert "POP/IMAP" not in e.motivo
+    gmail.rechazo_del_login = f"[ALERT] Too many simultaneous connections for {CASILLA}. (Failure)"
+    e = _error(cg.listar(AHORA))
+    assert "Too many simultaneous connections" in e.motivo and CASILLA not in e.motivo

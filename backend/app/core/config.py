@@ -356,7 +356,8 @@ class Settings(BaseSettings):
     SMTP_PASSWORD: str = ""
     SMTP_SEGURIDAD: str = "starttls"
     # Dónde se lee la casilla del Escuadrón (IMAP con SSL). Tiene que ser Gmail: el id de cada mail es el suyo
-    # (X-GM-MSGID) y la carpeta es la que marca con \All («Todos»). En la casilla: IMAP prendido y «Todos» visible.
+    # (X-GM-MSGID) y la carpeta es la que marca con \All («Todos»). En la casilla: «Todos» con «Mostrar en IMAP»
+    # (en Gmail IMAP está siempre prendido: no hay interruptor).
     IMAP_HOST: str = "imap.gmail.com"
     IMAP_PORT: int = 993
     # Los dominios de quienes se confía en el correo del Escuadrón (separados por coma): un mail verificado por el
@@ -366,7 +367,9 @@ class Settings(BaseSettings):
     # Opcional: las firmas DKIM del buzón de Ivan («dominio:selector», separadas por coma). Si viene, la palabra
     # clave de Ivan por mail exige además, en el sello de Google, un dkim=pass con ese dominio y uno de esos
     # selectores: así no alcanza con otro servicio que manda con el dominio de Tienda
-    # (app/services/decision_por_correo.py). Se fija con su primer mail real.
+    # (app/services/decision_por_correo.py). Con un buzón de Microsoft 365 van los dos selectores
+    # («dominio:selector1,dominio:selector2»): Microsoft firma con uno o con otro y los rota, y con uno solo, después
+    # de la rotación todos los mails de Ivan darían 422.
     QUIEN_PUBLICA_DKIM: str = ""
     # SendGrid — Single Sender Verification en sendgrid.com, sin necesitar
     # dominio propio (ver EMAIL_FROM)
