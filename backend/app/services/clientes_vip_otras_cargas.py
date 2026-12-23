@@ -70,6 +70,14 @@ PIEZAS = {
 TIPOS_DE_ARCHIVO: dict[str, "Tipo"] = {}
 
 
+# Textos fijos que la pantalla traduce con su código (vip_textos.py, pedido #43).
+AVISO_CAMBIO_LA_CLAVE = "Cambió la clave de las cédulas en el servidor: hay que volver a subirlas."
+ACA_VA_SIN_SINCRONIZAR = "Acá va: la conexión está configurada pero todavía no se sincronizó (botón «Sincronizar»)."
+REGLA_MARCA_PROPIA = ("La marca propia de cada artículo sale de la carga más nueva que no diga «Sin dato»; lo que sigue "
+                      "sin dato se completa con el catálogo de marca propia. La cobertura es la parte de la venta VIP por "
+                      "artículo del último mes que tiene el dato, antes y después del catálogo.")
+
+
 def aca_va(pieza: str) -> str:
     """«Acá va: falta X; lo pasa Y». Sin el número de tarjeta de la pizarra: quien mira no la conoce."""
     p = PIEZAS[pieza]
@@ -965,10 +973,10 @@ async def _estado_documentos(db: AsyncSession, ultimas: dict) -> dict:
              "clave_configurada": bool(clave)}
     huella = (((c.meta or {}).get("opciones") or {}).get("huella_clave")) if c else None
     if clave and huella and huella != documento.huella_de_la_clave(clave):
-        extra["aviso"] = "Cambió la clave de las cédulas en el servidor: hay que volver a subirlas."
+        extra["aviso"] = AVISO_CAMBIO_LA_CLAVE
         return pieza("documentos", "falta", _ultima(c), **extra)
     if not clave:
-        return {**pieza("documentos", "falta", _ultima(c), **extra), "aca_va": "Acá va: " + documento.SIN_CLAVE}
+        return {**pieza("documentos", "falta", _ultima(c), **extra), "aca_va": documento.ACA_VA_SIN_CLAVE}
     return pieza("documentos", "cargado" if n else "falta", _ultima(c), **extra)
 
 
@@ -1002,7 +1010,7 @@ async def _estado_salesforce(db: AsyncSession, ultimas: dict) -> dict:
     if e.get("aca_va"):
         salida["aca_va"] = e["aca_va"]
     elif est == "falta":
-        salida["aca_va"] = "Acá va: la conexión está configurada pero todavía no se sincronizó (botón «Sincronizar»)."
+        salida["aca_va"] = ACA_VA_SIN_SINCRONIZAR
     return salida
 
 ESTADOS["documentos"] = _estado_documentos
@@ -1120,9 +1128,7 @@ async def estado_marca_propia(db: AsyncSession) -> dict:
     fila = (await db.execute(text("SELECT datos FROM vip_resumen WHERE clave = 'calidad'"))).first()
     cobertura = json.loads(gz_.decompress(bytes(fila[0]))).get("marca_propia") if fila else None
     salida = {"articulos": int(n), "de_marca_propia": int(propias), "cobertura": cobertura,
-              "regla": ("La marca propia de cada artículo sale de la carga más nueva que no diga «Sin dato»; lo que "
-                        "sigue sin dato se completa con el catálogo de marca propia. La cobertura es la parte de la venta "
-                        "VIP por artículo del último mes que tiene el dato, antes y después del catálogo.")}
+              "regla": REGLA_MARCA_PROPIA}
     if not n:
         salida["aca_va"] = aca_va("marca_propia")
     return salida

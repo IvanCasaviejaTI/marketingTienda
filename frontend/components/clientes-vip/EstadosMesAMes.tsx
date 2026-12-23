@@ -7,6 +7,7 @@
 // Un pedido al abrir Perfil (GET /estados, con el filtro), guardado por mes, filtro y vuelta.
 import { useState } from "react";
 import { clientesVipApi } from "@/lib/api";
+import { textoServidor } from "@/lib/clientes-vip/textos";
 import { esGrupoChico, matrizALista, POCOS, type EstadosVip, type GrupoChico } from "@/lib/clientes-vip/etapa5";
 import { mesEn } from "@/lib/clientes-vip/filtro";
 import { numero, plata } from "@/lib/clientes-vip/tipos";
@@ -71,8 +72,8 @@ function Matriz({ e }: { e: EstadosVip }) {
         </table>
       </div>
       <p className={`mt-2 text-xs ${NOTA}`}>{t("clientesVip.estados.matrizLeer")}</p>
-      {m.aviso_pocos && <p className={`mt-1 text-xs ${NOTA}`}>{m.aviso_pocos} {t("clientesVip.estados.menosDe10Es")}</p>}
-      {m.aviso && <p className={`mt-1 text-xs ${NOTA}`}>{m.aviso}</p>}
+      {m.aviso_pocos && <p className={`mt-1 text-xs ${NOTA}`}>{textoServidor(t, m.aviso_pocos, m.aviso_pocos_clave)} {t("clientesVip.estados.menosDe10Es")}</p>}
+      {m.aviso && <p className={`mt-1 text-xs ${NOTA}`}>{textoServidor(t, m.aviso, m.aviso_clave)}</p>}
     </div>
   );
 }
@@ -123,7 +124,7 @@ function Estados({ e }: { e: EstadosVip }) {
         ) : !e.motivo && <p className={`text-sm ${NOTA}`}>{t("clientesVip.estados.sinMatriz")}</p>}
       </Caja>
       {e.esperado && (
-        <Caja titulo={t("clientesVip.estados.esperado", { mes: mesEn(e.esperado.mes, idioma) })} estimacion regla={e.regla}>
+        <Caja titulo={t("clientesVip.estados.esperado", { mes: mesEn(e.esperado.mes, idioma) })} estimacion regla={e.regla} reglaClave={e.regla_clave}>
           <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
             {e.esperado.estados.map((x) => (
               <li key={x.estado} className="flex items-baseline justify-between gap-3 py-1.5">
@@ -139,7 +140,7 @@ function Estados({ e }: { e: EstadosVip }) {
               </li>
             ))}
           </ul>
-          {e.esperado.aviso && <p className={`mt-2 text-xs ${NOTA}`}>{e.esperado.aviso}</p>}
+          {e.esperado.aviso && <p className={`mt-2 text-xs ${NOTA}`}>{textoServidor(t, e.esperado.aviso, e.esperado.aviso_clave)}</p>}
           {e.P?.aviso && <p className={`mt-1 text-xs ${NOTA}`}>{e.P.aviso}</p>}
         </Caja>
       )}
@@ -156,7 +157,7 @@ function Estados({ e }: { e: EstadosVip }) {
                 </li>
               ))}
             </ul>
-            {e.en_juego.aviso_pocos && <p className={`mt-2 text-xs ${NOTA}`}>{e.en_juego.aviso_pocos}</p>}
+            {e.en_juego.aviso_pocos && <p className={`mt-2 text-xs ${NOTA}`}>{textoServidor(t, e.en_juego.aviso_pocos, e.en_juego.aviso_pocos_clave)}</p>}
           </Caja>
         )}
         {e.prueba_hacia_atras && (

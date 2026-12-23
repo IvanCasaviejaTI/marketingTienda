@@ -85,6 +85,7 @@ from app.services import clientes_vip_gestion as gestion_vip
 from app.services.vip_resumenes import lectura as lectura_vip
 from app.services.vip_resumenes import servicio as resumenes_vip
 from app.services.espacio import compactar_en_segundo_plano, hay_lugar, transaccion_actual
+from app.services.vip_textos import con_claves
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/clientes-vip", tags=["clientes-vip"])
@@ -195,7 +196,7 @@ async def comparar_grupos(request: Request, mes: str | None = Query(None, max_le
         raise HTTPException(404, str(exc)) from exc
     await _anotar_acceso(db, usuario, request, "clientes_vip.gestion.comparar", datos["mes"],
                          {"a": a.clave(), "b": b.clave()})
-    return datos
+    return con_claves(datos)
 
 
 @router.get("/gestion/perfil")
@@ -218,13 +219,13 @@ async def perfil_de_los_vip(request: Request, mes: str | None = Query(None, max_
     if not filtro.vacio():
         await _anotar_acceso(db, usuario, request, "clientes_vip.gestion.perfil", filtro.clave()[:60],
                              {"filtro": filtro.clave(), "mes": perfil.mes})
-    return {"mes": perfil.mes, "ultimo_mes": ultimo.strftime("%Y-%m"),
+    return con_claves({"mes": perfil.mes, "ultimo_mes": ultimo.strftime("%Y-%m"),
             "filtro": filtro_vip.describir(filtro, perfil, len(pos), elegido, ultimo) if not filtro.vacio() else
             {"clave": "", "texto": "Todos los clientes VIP", "clientes": len(perfil), "de": len(perfil),
              "sobre": filtro_vip.sobre_cuantos(len(perfil), len(perfil), elegido, False), "mes_del_perfil": perfil.mes},
             "sucursales": perfil.sucursales, "hay_canal": perfil.hay_canal,
             "perfil": await filtro_vip.con_la_persona_al_dia(db, perfil, filtro_vip.perfil_del_grupo(perfil, pos)),
-            "definiciones": gestion_vip.DEFINICIONES_DEL_FILTRO}
+            "definiciones": gestion_vip.DEFINICIONES_DEL_FILTRO})
 
 
 @router.get("/gestion/grupo")
@@ -316,7 +317,7 @@ async def periodo(mes: str = Query(..., max_length=7), db: AsyncSession = Depend
     """Lo de un mes elegido: por categoría, sucursal, canal y marca propia, como
     si ese fuera el último cargado (el tablero muestra el último)."""
     elegido = _mes_pedido(mes)
-    return {"mes": mes, "dimensiones": await vip.dimensiones(db, elegido)}
+    return con_claves({"mes": mes, "dimensiones": await vip.dimensiones(db, elegido)})
 
 
 def _fila_valentina(v: VipClienteValentina) -> dict:
@@ -350,7 +351,7 @@ async def cliente(id_cliente: int, request: Request, db: AsyncSession = Depends(
     # Etapa 6 (#14): el sexo, el tramo de hoy y la edad aproximada como rango (nunca la fecha), con su fuente.
     from app.services import clientes_vip_otras_cargas as otras  # noqa: PLC0415
 
-    return {
+    return con_claves({
         "cliente": _fila_cliente(c) if c else None,
         "perfil": perfil.de(id_cliente) if perfil is not None else None,
         "persona": await otras.persona_de(db, id_cliente, hoy_en_uruguay().year),
@@ -370,7 +371,7 @@ async def cliente(id_cliente: int, request: Request, db: AsyncSession = Depends(
              ]}
             for m in meses
         ],
-    }
+    })
 
 
 @router.get("/informes")
@@ -1016,7 +1017,7 @@ async def bajar_a_articulos(request: Request, mes: str = Query(..., max_length=7
         raise HTTPException(404, str(exc)) from exc
     await _anotar_acceso(db, usuario, request, "clientes_vip.articulos.ver", f"{mes}/{categoria}",
                          {"contra": contra, "subcategoria": subcategoria})
-    return datos
+    return con_claves(datos)
 
 
 @router.get("/gestion/donde")
@@ -1035,7 +1036,7 @@ async def donde_por_producto(request: Request, mes: str = Query(..., max_length=
         raise HTTPException(404, str(exc)) from exc
     await _anotar_acceso(db, usuario, request, "clientes_vip.donde.ver", f"{mes}/{categoria}",
                          {"subcategoria": subcategoria})
-    return datos
+    return con_claves(datos)
 
 
 # ---------------------------------------------------------------------------
@@ -1098,7 +1099,7 @@ async def acciones(tareas: BackgroundTasks, db: AsyncSession = Depends(get_db),
     datos = await acciones_vip.listar(db, usuario.id, puede_tener(usuario, vip.PERMISO_CARGAR))
     if datos.get("hay_para_medir") and acciones_vip.automatico():
         tareas.add_task(acciones_vip.medir_pendientes, "al mirar las acciones")
-    return datos
+    return con_claves(datos)
 
 
 @router.get("/acciones/resumen")
@@ -1128,7 +1129,7 @@ async def acciones_previa(request: Request, clave: str = Query(..., min_length=3
         raise HTTPException(404, str(exc)) from exc
     await _anotar_acceso(db, usuario, request, "clientes_vip.accion.previa", clave,
                          {"filtro": datos["grupo"]["filtro"] or None, "clientes": datos["recibirian"] + datos["control"]})
-    return datos
+    return con_claves(datos)
 
 
 @router.post("/acciones", status_code=201)

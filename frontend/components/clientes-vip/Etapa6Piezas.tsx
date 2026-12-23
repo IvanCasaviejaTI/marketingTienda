@@ -7,6 +7,8 @@ import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2, RotateCw } from "lucide-react";
 import type { ColorDelPunto, QueMostrar } from "@/lib/clientes-vip/etapa6";
+import { textoServidor } from "@/lib/clientes-vip/textos";
+import type { Traducir } from "@/lib/clientes-vip/filtro";
 
 export const NOTA = "text-slate-500 dark:text-slate-400";
 export const TEXTO = "text-slate-700 dark:text-slate-200";
@@ -43,12 +45,15 @@ export function RotuloEstimacion() {
   return <span className={ROTULO_ESTIMACION}>{t("clientesVip.estimacion")}</span>;
 }
 
-/** El lugar de lo que todavía no tiene su dato: el texto del servidor tal cual («Acá va: falta…; lo pasa…») y, si se
- *  puede hacer algo (cargar el archivo), el botón. `compacto`: una caja más chica; `enLinea`: adentro de una tarjeta,
+/** El lugar de lo que todavía no tiene su dato: el texto del servidor («Acá va: falta…; lo pasa…») y, si se puede
+ *  hacer algo (cargar el archivo), el botón. Con `clave` (el código de un texto fijo), en el idioma de la pantalla; sin
+ *  ella, el castellano del servidor (textos.ts). `compacto`: una caja más chica; `enLinea`: adentro de una tarjeta,
  *  sin caja (ninguna caja adentro de otra), con la raya punteada al costado. */
-export function AcaVaDelServidor({ titulo, texto, children, compacto = false, enLinea = false, id }: {
-  titulo?: string; texto: string; children?: ReactNode; compacto?: boolean; enLinea?: boolean; id?: string
+export function AcaVaDelServidor({ titulo, texto: delServidor, clave, children, compacto = false, enLinea = false, id }: {
+  titulo?: string; texto: string; clave?: string | null; children?: ReactNode; compacto?: boolean; enLinea?: boolean; id?: string
 }) {
+  const { t } = useTranslation();
+  const texto = textoServidor(t as unknown as Traducir, delServidor, clave);
   if (enLinea) {
     return (
       <div id={id} className="min-w-0 border-l-2 border-dashed border-slate-300 pl-3 dark:border-slate-600">

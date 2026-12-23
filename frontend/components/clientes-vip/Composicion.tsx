@@ -50,7 +50,7 @@ function claseDelColor(dim: DimensionDeComposicion, valor: string): string {
 
 function Barra({ dim, titulo, r }: { dim: DimensionDeComposicion; titulo: string; r: RepartoPctVip }) {
   const { t } = useVip();
-  if ("aca_va" in r) return <AcaVaDelServidor compacto titulo={titulo} texto={r.aca_va} />;
+  if ("aca_va" in r) return <AcaVaDelServidor compacto titulo={titulo} texto={r.aca_va} clave={r.aca_va_clave} />;
   const tramos = barraAl100(r) ?? [];
   const nombre = (valor: string) => etiquetaEn(t, valor);
   const ayuda = (x: (typeof tramos)[number]) => x.sinDato ? `${nombre(x.valor)}: ${pct(x.pct)}`

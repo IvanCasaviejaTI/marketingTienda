@@ -28,6 +28,7 @@ import { ClipboardPlus, Download, Loader2, Pencil } from "lucide-react";
 import { clientesVipEtapa6Api } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import Ventana from "@/components/ui/Ventana";
+import { textoServidor } from "@/lib/clientes-vip/textos";
 import { plataConSigno } from "@/lib/clientes-vip/gestion";
 import { numero, plata, type LadoDeSeleccionVip, type SeleccionVip } from "@/lib/clientes-vip/tipos";
 import {
@@ -211,7 +212,7 @@ function Hoy({ d }: { d: SeleccionVip }) {
           <p>{t(`${K}.hoy.umbrales`, { entonces: sinCortes(plata(h.umbral_entonces)), ventanaEntonces: ventanas.entonces, hoy: sinCortes(plata(h.umbral_hoy)) })}</p>
         )}
         {h.aviso_tope && <p className="text-amber-800 dark:text-amber-300">{h.aviso_tope}</p>}
-        <p>{h.regla}</p>
+        <p>{textoServidor(t, h.regla, h.regla_clave)}</p>
       </div>
     </Seccion>
   );
@@ -290,7 +291,7 @@ function LaCaida({ d }: { d: SeleccionVip }) {
           <p className={`mt-1 text-xs ${NOTA}`}>{t(h === 1 ? `${K}.caida.horizonteUno` : `${K}.caida.horizonte`, { h })}</p>
         )}
         {/* Sin P (el archivo no llega tan atrás): B y C van juntas y el «Acá va» dice cuántos trimestres faltan. */}
-        {c.aca_va && <div className="mt-4"><AcaVaDelServidor enLinea texto={c.aca_va} /></div>}
+        {c.aca_va && <div className="mt-4"><AcaVaDelServidor enLinea texto={c.aca_va} clave={c.aca_va_clave} /></div>}
         {juntas && !c.aca_va && <p className={`mt-3 text-xs ${NOTA}`}>{t(`${K}.caida.juntas`)}</p>}
         {(c.dejaron !== undefined || c.siguen_menos !== undefined) && (
           <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-100 pt-3 dark:border-slate-800">
@@ -303,8 +304,8 @@ function LaCaida({ d }: { d: SeleccionVip }) {
           </dl>
         )}
         <AlPie>
-          <p>{c.regla}</p>
-          <p>{c.supuesto}</p>
+          <p>{textoServidor(t, c.regla, c.regla_clave)}</p>
+          <p>{textoServidor(t, c.supuesto, c.supuesto_clave)}</p>
         </AlPie>
       </div>
     </section>
@@ -344,7 +345,7 @@ export default function Seleccion() {
     <div className="space-y-10">
       {hay && <NoSeFiltra enLinea motivo={t(`${K}.noSeFiltra`)} />}
       {que === "aca_va" && d?.aca_va && (
-        <AcaVaDelServidor titulo={t(`${K}.acaVa.titulo`)} texto={d.aca_va}>
+        <AcaVaDelServidor titulo={t(`${K}.acaVa.titulo`)} texto={d.aca_va} clave={d.aca_va_clave}>
           <p className={`basis-full text-sm ${NOTA}`}>{t(`${K}.acaVa.quien`)}</p>
           {carga && (d.regla?.aca_va
             ? <button type="button" onClick={() => v.setEditandoRegla(true)} className={BOTON_CHICO}><Pencil size={14} aria-hidden /> {t(`${K}.regla.cargar`)}</button>

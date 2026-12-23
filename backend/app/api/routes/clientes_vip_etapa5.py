@@ -43,6 +43,7 @@ from app.services import clientes_vip_externos as externos
 from app.services import clientes_vip_filtro as filtro_vip
 from app.services.espacio import hay_lugar
 from app.services.vip_resumenes import servicio as resumenes_vip
+from app.services.vip_textos import con_claves
 
 router = APIRouter(prefix="/clientes-vip", tags=["clientes-vip"])
 CONTRAS = ("anio_anterior", "mes_anterior")
@@ -81,7 +82,7 @@ async def dias(mes: str | None = Query(None, max_length=7), db: AsyncSession = D
                _: User = Depends(require_permission(vip.PERMISO_VER))):
     """Día de la semana, día del mes y tramos, canal y la venta de cada día con su base y los eventos del Calendario.
     Sin filtrar (la venta por día viene sin clientes): la respuesta lo dice (`sin_filtrar`, `aviso`)."""
-    return await _hacer(db, e5.dias(db, _mes_pedido(mes)))
+    return con_claves(await _hacer(db, e5.dias(db, _mes_pedido(mes))))
 
 
 @router.get("/margen")
@@ -92,7 +93,7 @@ async def margen(mes: str | None = Query(None, max_length=7), contra: str = Quer
     categoría y los artículos que más pesaron. Sin margen por artículo, lo de categoría y «Acá va»."""
     if contra not in CONTRAS:
         raise HTTPException(400, "contra va anio_anterior o mes_anterior")
-    return await _hacer(db, e5.margen(db, _mes_pedido(mes), contra, categoria))
+    return con_claves(await _hacer(db, e5.margen(db, _mes_pedido(mes), contra, categoria)))
 
 
 @router.get("/oportunidades")
@@ -104,7 +105,7 @@ async def oportunidades(request: Request, mes: str | None = Query(None, max_leng
     filtro = _filtro(request)
     datos = await _hacer(db, e5.oportunidades(db, _mes_pedido(mes), filtro, _puede(usuario)))
     await _anotar_filtro(db, usuario, request, "clientes_vip.oportunidades.filtrar", filtro, mes)
-    return datos
+    return con_claves(datos)
 
 
 @router.get("/oportunidades/categoria")
@@ -113,7 +114,7 @@ async def oportunidad_categoria(categoria: str = Query(..., min_length=1, max_le
                                 _: User = Depends(require_permission(vip.PERMISO_VER))):
     """El detalle de una categoría: entradas, retención, los 5 puentes con su lift, su rango y el producto
     representativo, lo que compran de menos y las ofertas."""
-    return await _hacer(db, e5.oportunidad_categoria(db, _mes_pedido(mes), categoria))
+    return con_claves(await _hacer(db, e5.oportunidad_categoria(db, _mes_pedido(mes), categoria)))
 
 
 @router.get("/ofertas")
@@ -124,7 +125,7 @@ async def ofertas(request: Request, mes: str | None = Query(None, max_length=7),
     filtro = _filtro(request)
     datos = await _hacer(db, e5.ofertas(db, _mes_pedido(mes), filtro, _puede(usuario)))
     await _anotar_filtro(db, usuario, request, "clientes_vip.ofertas.filtrar", filtro, mes)
-    return datos
+    return con_claves(datos)
 
 
 @router.get("/ofertas/lista")
@@ -154,7 +155,7 @@ async def cliente(id_cliente: int, request: Request, db: AsyncSession = Depends(
     estado mes a mes y la próxima categoría de Valentina al lado. Queda registrado."""
     datos = await _hacer(db, e5.cliente(db, id_cliente))
     await _anotar_acceso(db, usuario, request, "clientes_vip.cliente.etapa5", str(id_cliente))
-    return datos
+    return con_claves(datos)
 
 
 @router.get("/escenarios")
@@ -163,7 +164,7 @@ async def escenarios(alcance: int | None = Query(None, ge=0, le=1_000_000), db: 
     """El cierre del año del mes siguiente al último cargado, sin y con acciones, mes a mes, con rango, por tipo de
     acción y con las reglas. Si no hay acciones medidas, lo dice. `alcance`: los clientes por mes que reciben una
     acción (sin él, el promedio de los últimos 6 meses)."""
-    return await _hacer(db, e5.escenarios(db, alcance))
+    return con_claves(await _hacer(db, e5.escenarios(db, alcance)))
 
 
 @router.get("/estados")
@@ -174,7 +175,7 @@ async def estados(request: Request, mes: str | None = Query(None, max_length=7),
     filtro = _filtro(request)
     datos = await _hacer(db, e5.estados(db, _mes_pedido(mes), filtro, _puede(usuario)))
     await _anotar_filtro(db, usuario, request, "clientes_vip.estados.filtrar", filtro, mes)
-    return datos
+    return con_claves(datos)
 
 
 @router.get("/etapa5/resumen")

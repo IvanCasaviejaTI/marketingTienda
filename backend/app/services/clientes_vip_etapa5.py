@@ -52,14 +52,30 @@ COMO_BILLETERA = ("Subir el gasto mensual total (con lo que gastan afuera, sin I
                   "un estudio de mercado).")
 GRUPO_CHICO_TEXTO = (f"El grupo tiene menos de {GRUPO_CHICO} clientes: no se dan montos (sería describir a esos "
                      "clientes). Probá con un grupo más grande.")
-REGLA_SOW = ("La parte de la billetera (share of wallet) es el gasto VIP mensual (12 meses ÷ 12) sobre el gasto mensual "
-             "total de la fuente. «Gasto afuera» es lo que la fuente dice que gastan de más que en Tienda Inglesa. Si "
-             "pasa de 100%, puede ser que la fuente venga con IVA o sea anual: se avisa.")
+# La de antes del 22/12/2026 (la de abajo la reemplazó): la traen los resúmenes guardados antes y la pantalla la
+# traduce igual (vip_textos.py).
+REGLA_SOW_DE_ANTES = ("La parte de la billetera (share of wallet) es el gasto VIP mensual (12 meses ÷ 12) sobre el gasto mensual "
+                      "total de la fuente. «Gasto afuera» es lo que la fuente dice que gastan de más que en Tienda "
+                      "Inglesa. Si pasa de 100%, puede ser que la fuente venga con IVA o sea anual: se avisa.")
 NO_SE_FILTRA = {
     "primera_compra": "No se filtra: las primeras compras y los puentes son de todos los clientes VIP.",
     "puentes": "No se filtra: los puentes se miden con todos los clientes VIP (con un grupo quedan muy pocos casos).",
     "techo_por_quintil": "Con filtro, el techo va sumado para el grupo.",
 }
+
+
+# Textos fijos que la pantalla traduce con su código (vip_textos.py, pedido #43).
+AVISO_CASCADA_DE_LA_CATEGORIA = ("La cascada es la de esta categoría sola (su volumen y su mezcla, los de sus artículos). El índice "
+                                 "de cantidades, la cobertura y los saltos de precio son del mes entero: no van acá.")
+AVISO_CELDAS_CHICAS = "Las celdas con menos de 10 clientes van sin Δventa."
+AVISO_SEGMENTO_MAS_DE_100 = "Algún segmento da más de 100%: puede ser que la fuente venga con IVA o sea anual."
+AVISO_OPORTUNIDADES_SIN_ARMAR = "Las oportunidades de cada cliente todavía no están armadas."
+AVISO_CLIENTE_MAS_DE_100 = ("Da más de 100%: gasta más en Tienda Inglesa que el total que dice la fuente. Puede ser que la "
+                            "fuente venga con IVA, sea anual o sea de otro período.")
+AVISO_ENTRO_A_LA_LISTA = ("Del grupo de este mes: la fila «Entró a la lista» son los del grupo que no estaban en la lista el "
+                          "mes anterior. «Salió de la lista» no aplica (el grupo se arma con los de este mes).")
+AVISO_MATRIZ_DE_TODOS = ("Con la matriz de todos los clientes VIP (P), sin las entradas a la lista y sin rango: un grupo "
+                         "tiene muy pocos casos para armar la suya.")
 
 
 class SinBloque(Exception):
@@ -332,8 +348,7 @@ def margen_de_una_categoria(comp: dict, cat: dict) -> dict:
         "categorias": [cat],
         "por_precio": [a for a in comp.get("por_precio") or [] if a[2] == nombre],
         "por_costo": [a for a in comp.get("por_costo") or [] if a[2] == nombre],
-        "aviso_categoria": ("La cascada es la de esta categoría sola (su volumen y su mezcla, los de sus artículos). El "
-                            "índice de cantidades, la cobertura y los saltos de precio son del mes entero: no van acá."),
+        "aviso_categoria": AVISO_CASCADA_DE_LA_CATEGORIA,
     }
 
 
@@ -453,7 +468,7 @@ def tapar_matriz(matriz: dict | None) -> dict | None:
             if 0 < cl[f][c] < GRUPO_CHICO and dv[f][c] is not None:
                 dv[f][c] = None
                 tapadas += 1
-    return {**matriz, "delta_venta": dv, **({"aviso_pocos": "Las celdas con menos de 10 clientes van sin Δventa."}
+    return {**matriz, "delta_venta": dv, **({"aviso_pocos": AVISO_CELDAS_CHICAS}
                                             if tapadas else {})}
 
 
@@ -877,8 +892,7 @@ async def billetera(db: AsyncSession, mes: date, perfil: pf.Perfil | None, pos: 
                             "gasto_afuera": round(max(0.0, g - vip_mes) * cuantos) if vip_mes is not None else None,
                             "mas_de_100": bool(s and s > 100), **({"pocos_clientes": True} if pocos else {})})
         salida["por_segmento"] = {"periodo": str(f_seg[0])[:7], **fuente(f_seg), "filas": filas_s,
-                                  "aviso": ("Algún segmento da más de 100%: puede ser que la fuente venga con IVA o sea "
-                                            "anual." if any(f["mas_de_100"] for f in filas_s) else None),
+                                  "aviso": (AVISO_SEGMENTO_MAS_DE_100 if any(f["mas_de_100"] for f in filas_s) else None),
                                   "aviso_pocos": POCOS_TEXTO if any(f.get("pocos_clientes") for f in filas_s) else None}
     salida["techo"] = techo
     await _guardar(db, version, clave, salida)
@@ -1087,7 +1101,7 @@ async def cliente(db: AsyncSession, id_cliente: int) -> dict:
     salida: dict = {"id_cliente": id_cliente, "estimacion": True}
     if o is None:
         salida["oportunidades"] = None
-        salida["aviso"] = "Las oportunidades de cada cliente todavía no están armadas."
+        salida["aviso"] = AVISO_OPORTUNIDADES_SIN_ARMAR
     else:
         i = o.posicion(id_cliente)
         if i is None:
@@ -1130,8 +1144,7 @@ async def cliente(db: AsyncSession, id_cliente: int) -> dict:
         salida["billetera"] = {"periodo": _texto_mes(b[0]), "gasto_total_mensual": int(b[1]), "fuente": b[2],
                                "sow": sow, "gasto_afuera": max(0, int(b[1]) - g),
                                # Lo mismo que en Oportunidades: más de 100% no cierra (gasta más acá que en total).
-                               "aviso": ("Da más de 100%: gasta más en Tienda Inglesa que el total que dice la fuente. "
-                                         "Puede ser que la fuente venga con IVA, sea anual o sea de otro período."
+                               "aviso": (AVISO_CLIENTE_MAS_DE_100
                                          if sow is not None and sow > 100 else None)}
     else:
         salida["billetera"] = {"disponible": False, **reglas.aca_va(
@@ -1246,8 +1259,7 @@ async def estados(db: AsyncSession, mes: date | None, filtro: filtro_vip.Filtro,
     # Δventa de una celda con menos de 10 clientes: sin el monto (describiría a esos clientes).
     salida["matriz"] = tapar_matriz({
         "clientes": m, "delta_venta": delta, "en_el_mes": n_T,
-        "aviso": ("Del grupo de este mes: la fila «Entró a la lista» son los del grupo que no estaban en la lista el mes "
-                  "anterior. «Salió de la lista» no aplica (el grupo se arma con los de este mes).")})
+        "aviso": AVISO_ENTRO_A_LA_LISTA})
     salida["prueba_hacia_atras"] = None
     if not b.get("P"):
         salida.update({"esperado": None, "en_juego": None})
@@ -1261,8 +1273,7 @@ async def estados(db: AsyncSession, mes: date | None, filtro: filtro_vip.Filtro,
     salida.update({
         "esperado": {"mes": _texto_mes(sumar_meses(mes_, 1)),
                      "estados": [{"estado": b["columnas"][j], "clientes": round(esperado[j])} for j in range(7)],
-                     "aviso": ("Con la matriz de todos los clientes VIP (P), sin las entradas a la lista y sin rango: un "
-                               "grupo tiene muy pocos casos para armar la suya.")},
+                     "aviso": AVISO_MATRIZ_DE_TODOS},
         "en_juego": tapar_en_juego({"filas": en_juego, "total": sum(x["venta_en_juego"] for x in en_juego)}),
     })
     return salida

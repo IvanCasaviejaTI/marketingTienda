@@ -100,8 +100,10 @@ export type EventoDelMes = {
   medicion: MedicionDeEvento | null; sin_medir: string | null
 }
 export type DiasVip = {
-  mes: string; ultimo_mes: string; sin_filtrar: boolean; aviso: string
+  mes: string; ultimo_mes: string; sin_filtrar: boolean; aviso: string; aviso_clave?: string | null
   reglas: { semana: string; dia_del_mes: string; canal: string; diaria: string }
+  /** El código de cada regla fija, para mostrarla en el idioma de la pantalla (textos.ts). Lo mismo los demás. */
+  reglas_clave?: Partial<Record<'semana' | 'dia_del_mes' | 'canal' | 'diaria', string>>
   meses_con_dias: string[]; meses_sin_dias: string[]
   semana: ConAcaVa<Semana>
   dia_del_mes: ConAcaVa<DiaDelMes>
@@ -156,7 +158,9 @@ export type MargenSinArticulo = {
   por_categoria?: unknown; por_categoria_regla?: string
 } & Partial<AcaVaDelServidor>
 export type MargenVip = {
-  mes: string; ultimo_mes: string; contra: 'anio_anterior' | 'mes_anterior'; sin_filtrar: boolean; aviso: string; regla: string
+  mes: string; ultimo_mes: string; contra: 'anio_anterior' | 'mes_anterior'; sin_filtrar: boolean; aviso: string; aviso_clave?: string | null; regla: string
+  /** El código de la regla fija, para mostrarla en el idioma de la pantalla (textos.ts). */
+  regla_clave?: string | null
   fuente_del_mes: string | null; comparacion: ComparacionDelMargen | MargenSinArticulo
 }
 export type ArticuloDelMargen = {
@@ -218,15 +222,15 @@ export type Puente = {
 }
 export type PuentesDeUnaCategoria = { categoria: string; clave: string; entraron: number; puentes: Puente[] }
 export type CuantilesSow = { mediana: number | null; p25: number | null; p75: number | null }
-export type Billetera = ({ disponible: false; techo: Techo | null; regla: string } & AcaVaDelServidor) | {
-  disponible: true; regla: string; techo: Techo | null
+export type Billetera = ({ disponible: false; techo: Techo | null; regla: string; regla_clave?: string | null } & AcaVaDelServidor) | {
+  disponible: true; regla: string; regla_clave?: string | null; techo: Techo | null
   por_cliente?: {
     periodo: string; fuente: string; archivo: string; cargada: string; clientes_con_dato: number; de: number
-    sow: CuantilesSow; gasto_afuera: number | null; mas_de_100: number; aviso: string | null; aviso_pocos: string | null
+    sow: CuantilesSow; gasto_afuera: number | null; mas_de_100: number; aviso: string | null; aviso_clave?: string | null; aviso_pocos: string | null; aviso_pocos_clave?: string | null
     por_segmento: Record<string, ({ valor: string; clientes: number; pocos_clientes?: boolean } & CuantilesSow)[]>
   }
   por_segmento?: {
-    periodo: string; fuente: string; archivo: string; cargada: string; aviso: string | null; aviso_pocos: string | null
+    periodo: string; fuente: string; archivo: string; cargada: string; aviso: string | null; aviso_clave?: string | null; aviso_pocos: string | null; aviso_pocos_clave?: string | null
     filas: { dimension: string; valor: string; gasto_mensual_fuente: number; clientes_fuente: number | null; clientes_vip: number
              gasto_vip_mensual: number | null; sow: number | null; gasto_afuera: number | null; mas_de_100: boolean; pocos_clientes?: boolean }[]
   }
@@ -234,8 +238,9 @@ export type Billetera = ({ disponible: false; techo: Techo | null; regla: string
 export type OportunidadesVip = {
   mes: string; ultimo_mes: string; estimacion: boolean; filtro: InfoDelFiltro | null
   reglas: Record<'compra_de_menos' | 'techo' | 'primera_compra' | 'puentes' | 'ofertas', string>
+  reglas_clave?: Partial<Record<'compra_de_menos' | 'techo' | 'primera_compra' | 'puentes' | 'ofertas', string>>
   clientes: number; activos: number
-  compran_de_menos: { filas: FilaCompranDeMenos[]; total: number | null; desde: number | null; hasta: number | null; clientes: number; nuevos_sin_comparar?: number; aviso_pocos?: string | null }
+  compran_de_menos: { filas: FilaCompranDeMenos[]; total: number | null; desde: number | null; hasta: number | null; clientes: number; nuevos_sin_comparar?: number; aviso_pocos?: string | null; aviso_pocos_clave?: string | null }
   techo: Techo
   primera_compra: PrimeraCompra[]
   puentes: PuentesDeUnaCategoria[]
@@ -252,6 +257,7 @@ export type OportunidadCategoriaVip = {
   ofertas: (CategoriaDeOfertas & { subcategorias?: SubcategoriaAOfrecer[] }) | null
   /** Solo las reglas de lo que la ventana muestra. */
   reglas: Record<string, string>
+  reglas_clave?: Record<string, string>
   /** Lo que la categoría no tiene, dicho (las ofertas, compra de menos, la primera compra o los puentes). */
   no_tiene?: Record<string, string>
 }
@@ -269,8 +275,9 @@ export type Calibracion = {
 }
 export type OfertasVip = {
   mes: string; ultimo_mes: string; filtro: InfoDelFiltro | null; regla: string; regla_valor: string; estimacion: boolean
+  regla_clave?: string | null; regla_valor_clave?: string | null
   calibracion: Record<TipoDeOferta, Calibracion>; niveles: { alta: number; media: number }; sin_prueba: boolean
-  aviso_sin_prueba?: string | null; aviso_pocos?: string | null
+  aviso_sin_prueba?: string | null; aviso_pocos?: string | null; aviso_pocos_clave?: string | null
   clientes: number; con_oferta: number; por_tipo: Record<TipoDeOferta, number>
   valor_mensual: number | null; sin_oferta: number | null; sin_oferta_desde: number | null; sin_oferta_hasta: number | null; sin_medir: number
   categorias: CategoriaDeOfertas[]
@@ -326,15 +333,16 @@ export type MesDelEscenario = {
   distancia?: number; error_pct?: number; desde?: number | null; hasta?: number | null
 }
 export type AccionesDelEscenario = {
-  medidas: number; aviso: string | null; efecto_por_cliente_mes?: number; desde?: number; hasta?: number
+  medidas: number; aviso: string | null; aviso_clave?: string | null; efecto_por_cliente_mes?: number; desde?: number; hasta?: number
   clientes_por_mes?: number; alcance_elegido?: boolean; alcance_de?: string; meses?: number; suma?: number | null
   suma_desde?: number | null; suma_hasta?: number | null
   por_tipo?: { tipo: string; efecto: number; desde: number; hasta: number; acciones: number; clientes_por_mes: number; suma: number | null }[]
 }
 export type EscenariosVip = {
   anio: number; ultimo_mes: string; estimacion: boolean; reglas: { sin_acciones: string; con_acciones: string } & Record<string, string>
+  reglas_clave?: Partial<Record<'sin_acciones' | 'con_acciones', string>>
   tendencia: number | null; tendencia_con_acciones: number | null
-  acciones_en_la_tendencia: { clientes: number; clientes_anio_anterior: number; venta_sacada: number | null; venta_sacada_anio_anterior: number | null; aviso: string | null } | null
+  acciones_en_la_tendencia: { clientes: number; clientes_anio_anterior: number; venta_sacada: number | null; venta_sacada_anio_anterior: number | null; aviso: string | null; aviso_clave?: string | null } | null
   error_medio_pct: number | null; meses_probados?: number
   error_por_distancia: { meses: number; error_pct: number; medido: boolean; probados: number }[]
   meses: MesDelEscenario[]; faltan: string[]; aviso: string | null
@@ -377,12 +385,12 @@ export function serieDelCierre(e: Pick<EscenariosVip, 'meses' | 'acciones' | 'ul
 export type EstadosVip = {
   disponible: boolean; mes: string; anterior?: string; ultimo_mes: string; filtro: InfoDelFiltro | null
   filas: string[]; columnas: string[]; motivo?: string | null
-  matriz?: { clientes: number[][]; delta_venta: (number | null)[][]; en_el_mes: number[]; en_el_anterior?: number[]; aviso: string | null; aviso_pocos?: string | null }
+  matriz?: { clientes: number[][]; delta_venta: (number | null)[][]; en_el_mes: number[]; en_el_anterior?: number[]; aviso: string | null; aviso_clave?: string | null; aviso_pocos?: string | null; aviso_pocos_clave?: string | null }
   P?: { matrices: number; desde: string; hasta: string; proporciones: number[][]; entradas_promedio: number[]; aviso: string | null } | null
-  esperado?: { mes: string; estados: { estado: string; clientes: number; desde?: number | null; hasta?: number | null; hoy?: number }[]; entradas?: number; aviso: string | null } | null
+  esperado?: { mes: string; estados: { estado: string; clientes: number; desde?: number | null; hasta?: number | null; hoy?: number }[]; entradas?: number; aviso: string | null; aviso_clave?: string | null } | null
   prueba_hacia_atras?: { meses: { mes: string; matrices: number; proyectado: number[]; real: number[] }[]; errores: { estado: string; error_medio: number | null; error_pct: number | null }[] } | null
-  en_juego?: { filas: { estado: string; clientes: number; gasto_mensual: number | null; probabilidad: number | null; clientes_esperados?: number | null; venta_en_juego: number | null; pocos_clientes?: boolean }[]; total: number | null; aviso_pocos?: string | null } | null
-  estimacion?: boolean; regla?: string
+  en_juego?: { filas: { estado: string; clientes: number; gasto_mensual: number | null; probabilidad: number | null; clientes_esperados?: number | null; venta_en_juego: number | null; pocos_clientes?: boolean }[]; total: number | null; aviso_pocos?: string | null; aviso_pocos_clave?: string | null } | null
+  estimacion?: boolean; regla?: string; regla_clave?: string | null
 }
 
 /** Una fila de la matriz leída como lista («De Bajando pasaron a…»), para el celular: cada destino con cuántos, la

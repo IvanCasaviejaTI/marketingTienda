@@ -34,6 +34,8 @@ TEXTO_HUELLA = "core-tienda/clientes-vip/huella-de-la-clave-de-las-cedulas"
 PAISES_UY = {"", "UY", "URY", "URUGUAY", "858", "ORIENTAL", "ROU"}
 SIN_CLAVE = ("Falta configurar la clave de las cédulas en el servidor (VIP_CEDULA_SAL): sin ella no se guarda ninguna "
              "cédula. La configura Ivan en Render.")
+# El «Acá va» de lo mismo (Otros datos › Cédulas y Salesforce): la pantalla lo traduce (vip_textos.py).
+ACA_VA_SIN_CLAVE = "Acá va: " + SIN_CLAVE
 
 
 class DocumentoInvalido(ValueError):

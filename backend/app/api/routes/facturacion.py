@@ -192,8 +192,19 @@ async def confirmar_documento(
     db: AsyncSession = Depends(get_db),
 ):
     documento = await _get_documento_or_404(db, documento_id)
-    await _get_cuenta_or_404(db, payload.cuenta_id)  # 404 claro en vez de un IntegrityError de la FK
+    cuenta = await _get_cuenta_or_404(db, payload.cuenta_id)  # 404 claro en vez de un IntegrityError de la FK
+    # Se valida acá y no con un field_validator: el 422 de pydantic llega como
+    # lista y el modal lo muestra ilegible; este llega como una frase. Si algún
+    # día hay una ruta para editar un movimiento o un canje, validar solo si la
+    # cuenta o la moneda cambiaron: lo que ya está guardado no se revalida
+    # (regla de la reunión del 23/12/2026, H-187).
+    if not cuenta.activa:
+        raise HTTPException(status_code=422, detail="Esa cuenta está desactivada: elegí una cuenta activa")
     datos = payload.model_dump()
+    try:
+        datos["moneda"] = documentos_service.moneda_valida(payload.moneda)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="La moneda tiene que ser UYU (pesos) o USD (dólares)")
     try:
         registro = documentos_service.confirmar_documento(
             db, documento, payload.tipo, datos, current_user.id,

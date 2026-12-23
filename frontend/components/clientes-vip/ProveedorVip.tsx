@@ -59,6 +59,7 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
 import { clientesVipApi, type FiltroDeValentina } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
+import { textoServidor } from "@/lib/clientes-vip/textos";
 import type { ClienteVip, Tablero } from "@/lib/clientes-vip/tipos";
 import { claveDelInforme, informeAMostrar, type Gestion } from "@/lib/clientes-vip/gestion";
 import {
@@ -858,9 +859,9 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
   const repartoSexo = perfil?.datos?.perfil.sexo;
   const personaDelFiltro = useMemo(() => {
     const ya = !!filtro.sexo || !!filtro.edad;
-    if (repartoSexo && esAcaVa(repartoSexo)) return { habilitado: ya, motivo: repartoSexo.aca_va };
+    if (repartoSexo && esAcaVa(repartoSexo)) return { habilitado: ya, motivo: textoServidor(t, repartoSexo.aca_va, repartoSexo.aca_va_clave) };
     return { habilitado: ya || !!repartoSexo, motivo: null };
-  }, [repartoSexo, filtro.sexo, filtro.edad]);
+  }, [repartoSexo, filtro.sexo, filtro.edad, t]);
 
   const valor: Vip = {
     user, ve, carga, t, idioma,
