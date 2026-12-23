@@ -539,7 +539,7 @@ export default function PlanillaPedidosPage() {
                                 {contador && (
                                   <p
                                     className={clsx(
-                                      "text-[10px] leading-tight tabular-nums",
+                                      "text-xs leading-tight tabular-nums",
                                       contador.alTope ? "font-semibold text-amber-800 dark:text-amber-300" : "text-slate-500 dark:text-slate-400"
                                     )}
                                   >

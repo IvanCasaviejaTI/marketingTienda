@@ -252,11 +252,13 @@ export default function MiPedidoPage() {
     return (
       <p
         className={clsx(
-          "mt-1 text-[11px] tabular-nums",
+          "mt-1 text-xs tabular-nums",
           contador.alTope ? "font-semibold text-amber-800 dark:text-amber-300" : "text-slate-500 dark:text-slate-400"
         )}
       >
-        {contador.texto}
+        {/* Con «letras» (Lucía, H-186): «45/50» solo, al lado de «Hojas
+            Amarillas», se lee como 45 hojas de 50. */}
+        {t("redexpres.miPedido.letras", { actual: valor.length, max })}
       </p>
     );
   }
