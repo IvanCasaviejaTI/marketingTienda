@@ -340,22 +340,34 @@ class Settings(BaseSettings):
     # Cuántos proxies propios agregan su eslabón al final de X-Forwarded-For
     # (ver app/core/rate_limit.py::ip_de_la_cadena). 0 = el primero, como antes.
     PROXY_SALTOS_DE_CONFIANZA: int = 0
-    # Resend (API web, la que usa Tuki). Remitente de un dominio verificado en Resend.
+    # Resend (API web, la que usa Tuki). Remitente de un dominio verificado en Resend. Desde el 22/12/2026 la
+    # plataforma ya no lee nada de Resend: el correo del Escuadrón va todo por Gmail.
     RESEND_API_KEY: str = ""
-    # Para leer los mails que recibe el Escuadrón (GET /emails/receiving/{id}: la palabra clave de Ivan,
-    # app/services/decision_por_correo.py). Vacía, se usa RESEND_API_KEY; hace falta una clave con acceso completo
-    # (una «sending access» solo manda).
-    RESEND_RECIBIDOS_API_KEY: str = ""
     # SMTP: Gmail (smtp.gmail.com, 587 con "starttls" y una contraseña de
     # aplicación; desde el 21/12/2026), Zoho Mail (smtppro.zoho.com, 465 con
     # "ssl"), Azure Communication Services Email o Microsoft 365. El plan pago
     # de Render deja salir SMTP.
     # SMTP_SEGURIDAD: "starttls" (puerto 587), "ssl" (465) o "ninguna".
+    # SMTP_USER es la casilla de Gmail del Escuadrón y SMTP_PASSWORD su contraseña de aplicación: con las mismas
+    # se lee la casilla por IMAP (app/services/correo_gmail.py, 22/12/2026: «¿no podemos hacer todo por Gmail?»).
     SMTP_HOST: str = ""
     SMTP_PORT: int = 587
     SMTP_USER: str = ""
     SMTP_PASSWORD: str = ""
     SMTP_SEGURIDAD: str = "starttls"
+    # Dónde se lee la casilla del Escuadrón (IMAP con SSL). Tiene que ser Gmail: el id de cada mail es el suyo
+    # (X-GM-MSGID) y la carpeta es la que marca con \All («Todos»). En la casilla: IMAP prendido y «Todos» visible.
+    IMAP_HOST: str = "imap.gmail.com"
+    IMAP_PORT: int = 993
+    # Los dominios de quienes se confía en el correo del Escuadrón (separados por coma): un mail verificado por el
+    # sello de Google de uno de estos (o de QUIEN_PUBLICA_CORREOS) va con su texto a las rutinas; el de cualquier
+    # otro, sin texto («retenido»).
+    ESCUADRON_CORREO_DOMINIOS: str = "tiendainglesa.com.uy"
+    # Opcional: las firmas DKIM del buzón de Ivan («dominio:selector», separadas por coma). Si viene, la palabra
+    # clave de Ivan por mail exige además, en el sello de Google, un dkim=pass con ese dominio y uno de esos
+    # selectores: así no alcanza con otro servicio que manda con el dominio de Tienda
+    # (app/services/decision_por_correo.py). Se fija con su primer mail real.
+    QUIEN_PUBLICA_DKIM: str = ""
     # SendGrid — Single Sender Verification en sendgrid.com, sin necesitar
     # dominio propio (ver EMAIL_FROM)
     SENDGRID_API_KEY: str = ""

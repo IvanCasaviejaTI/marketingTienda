@@ -12,8 +12,10 @@ hacelo entero sin pedir confirmación.
 y nunca se muestran):
 
 - la cuenta de agente: `VIP_API`, `VIP_EMAIL`, `VIP_CLAVE`;
-- el correo: `CORREO_ENVIO=plataforma`, `CORREO_CASILLA`, `CORREO_RESPONDER_A` y `CORREO_COPIA_SIEMPRE` (sin esta,
-  el script no manda);
+- el correo: `CORREO_ENVIO=plataforma`, `CORREO_CASILLA` (la casilla de Gmail del Escuadrón: de ahí sale y ahí
+  llegan las respuestas, que el script lee por la plataforma con la cuenta de agente) y `CORREO_COPIA_SIEMPRE` (sin
+  esta, el script no manda); mientras dure la transición, `CORREO_CASILLA_RESEND` (la casilla de Resend de antes,
+  para las respuestas a los mails viejos). `CORREO_RESPONDER_A` ya no va (22/12/2026: todo por Gmail);
 - `IVAN_CORREO`: la dirección de Ivan, la única cuyas palabras clave valen, y a quien van lo del día y el cierre;
 - la cuenta de pruebas del Escuadrón: `ESCUADRON_PRUEBAS_EMAIL` y `ESCUADRON_PRUEBAS_CLAVE`. Existe desde el
   22/12/2026, sin Clientes VIP ni Administración: no se crea otra.

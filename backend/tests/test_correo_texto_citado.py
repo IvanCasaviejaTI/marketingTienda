@@ -19,7 +19,11 @@ def correo(monkeypatch):
     monkeypatch.setenv("CORREO_DOMINIOS", "ejemplo.test")
     monkeypatch.setenv("CORREO_COPIA_SIEMPRE", "ivan@ejemplo.test")
     import correo as modulo
-    return importlib.reload(modulo)
+    modulo = importlib.reload(modulo)
+    # Todo por Gmail (22/12/2026): estas pruebas son de la casilla de Resend de antes (la transición); la de Gmail
+    # llega vacía (sus pruebas, en test_correo_dos_fuentes.py).
+    monkeypatch.setattr(modulo, "_gmail_lista", lambda *a, **k: {"casilla": "", "hay_mas": False, "mails": []})
+    return modulo
 
 
 GMAIL = (

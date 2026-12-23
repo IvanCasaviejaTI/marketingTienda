@@ -35,7 +35,11 @@ def correo(monkeypatch):
     monkeypatch.setenv("CORREO_DOMINIOS", "ejemplo.test")
     monkeypatch.setenv("CORREO_COPIA_SIEMPRE", "ivan@ejemplo.test")
     import correo as modulo
-    return importlib.reload(modulo)
+    modulo = importlib.reload(modulo)
+    # Todo por Gmail (22/12/2026): estas pruebas son de la casilla de Resend de antes (la transición); la de Gmail
+    # llega vacía (sus pruebas, en test_correo_dos_fuentes.py).
+    monkeypatch.setattr(modulo, "_gmail_lista", lambda *a, **k: {"casilla": "", "hay_mas": False, "mails": []})
+    return modulo
 
 
 def _recibido(id_, de, para, asunto, dias, texto="", cabeceras=None):
@@ -272,8 +276,16 @@ def test_si_no_deja_ver_lo_mandado_sigue_con_lo_recibido(correo, monkeypatch):
     r = correo.buscar(["Tablero de Clientes VIP", "Informe de noviembre"])
     assert [m["id"] for m in r["mails"]] == ["r1", "r2", "r3"]
     assert "No pude ver los mails mandados" in r["avisos"][0]
+    # Con las dos listas de Resend caídas sigue con la casilla de Gmail (22/12/2026); si tampoco se puede leer Gmail,
+    # no hay nada que mirar: frena.
     _resend(correo, monkeypatch, *_el_hilo_de_emilia(correo), falla=("/emails?", "/emails/receiving?"))
-    with pytest.raises(SystemExit, match="recibidos.*mandados"):
+    assert correo.buscar(["Informe de noviembre"])["mails"] == []
+
+    def sin_gmail(*_a, **_k):
+        raise SystemExit("La plataforma respondió 503")
+
+    monkeypatch.setattr(correo, "_gmail_lista", sin_gmail)
+    with pytest.raises(SystemExit, match="Gmail.*recibidos.*mandados"):
         correo.buscar(["Informe de noviembre"])
 
 
@@ -351,7 +363,11 @@ def con_gmail(monkeypatch):
     monkeypatch.setenv("CORREO_DOMINIOS", "ejemplo.test")
     monkeypatch.setenv("CORREO_COPIA_SIEMPRE", "ivan@ejemplo.test")
     import correo as modulo
-    yield importlib.reload(modulo)
+    modulo = importlib.reload(modulo)
+    # Todo por Gmail (22/12/2026): estas pruebas son de la casilla de Resend de antes (la transición); la de Gmail
+    # llega vacía (sus pruebas, en test_correo_dos_fuentes.py).
+    monkeypatch.setattr(modulo, "_gmail_lista", lambda *a, **k: {"casilla": "", "hay_mas": False, "mails": []})
+    yield modulo
     monkeypatch.delenv("CORREO_ENVIO")
     monkeypatch.delenv("CORREO_CASILLA")
     importlib.reload(modulo)
@@ -383,12 +399,21 @@ def test_con_la_casilla_de_gmail_trae_lo_que_el_equipo_mando_antes(con_gmail, mo
     assert "/emails/s2" not in pedidos
 
 
-def test_por_la_plataforma_avisa_que_lo_mandado_despues_no_esta_en_resend(con_gmail, monkeypatch):
+def test_si_no_se_pudo_leer_gmail_avisa_que_lo_mandado_despues_no_esta_en_resend(con_gmail, monkeypatch):
+    """Desde el 22/12/2026 lo mandado por la plataforma se ve en la casilla de Gmail: el aviso va solo si Gmail no se
+    pudo leer."""
     correo = con_gmail
     _resend(correo, monkeypatch, *_lo_que_mando_la_casilla_vieja(correo))
+    assert correo.buscar(["Informe de noviembre"])["avisos"] == []
+
+    def sin_gmail(*_a, **_k):
+        raise SystemExit("La plataforma respondió 503")
+
+    monkeypatch.setattr(correo, "_gmail_lista", sin_gmail)
     avisos = correo.buscar(["Informe de noviembre"])["avisos"]
-    assert len(avisos) == 1 and "21/12/2026" in avisos[0] and "plataforma" in avisos[0]
-    assert "texto_citado" in avisos[0]  # dónde está lo que dijo el equipo después: citado en las respuestas
+    assert len(avisos) == 2 and "casilla de Gmail" in avisos[0]
+    assert "21/12/2026" in avisos[1] and "plataforma" in avisos[1]
+    assert "texto_citado" in avisos[1]  # dónde está lo que dijo el equipo después: citado en las respuestas
 
 
 def test_por_resend_no_hay_aviso_de_la_plataforma(correo, monkeypatch):

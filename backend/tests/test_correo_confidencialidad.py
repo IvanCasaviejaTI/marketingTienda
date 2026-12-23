@@ -103,7 +103,11 @@ def _modulo(monkeypatch, casilla: str, ve_privado: str | None):
     else:
         monkeypatch.setenv("CORREO_VE_PRIVADO", ve_privado)
     import correo
-    return importlib.reload(correo)
+    correo = importlib.reload(correo)
+    # Todo por Gmail (22/12/2026): estas pruebas son de la casilla de Resend de antes (la transición); la de Gmail
+    # llega vacía (sus pruebas, en test_correo_dos_fuentes.py).
+    monkeypatch.setattr(correo, "_gmail_lista", lambda *a, **k: {"casilla": "", "hay_mas": False, "mails": []})
+    return correo
 
 
 @pytest.fixture

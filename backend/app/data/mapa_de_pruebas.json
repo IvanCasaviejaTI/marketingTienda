@@ -9046,6 +9046,39 @@
    "umbral_ms": 15000,
    "ia_rotacion": null
   },
+ {
+  "clave": "escuadron.correo-entrada",
+  "area": "escuadron",
+  "tipo": "api",
+  "pantalla": "Buzón de entrada del correo (las rutinas)",
+  "ruta": null,
+  "api": [
+   "GET /api/v1/escuadron/correo/recibidos",
+   "POST /api/v1/escuadron/correo/recibidos/leer",
+   "GET /api/v1/escuadron/correo/recibidos/{correo_id}"
+  ],
+  "quien": "Las rutinas con la cuenta de agente",
+  "permiso": "Solo la cuenta de agente de las rutinas",
+  "que_hace": "Desde el 22/12/2026 (todo por Gmail) la plataforma lee por IMAP la casilla de Gmail del Escuadrón, en solo lectura, y se la pasa a las rutinas: la lista desde una fecha, sin texto, y los mails enteros por su id (gm-…). El texto va solo si el mail es de confianza (el sello de Google y el dominio); de lo propio, solo lo que salió por /correo/enviar.",
+  "camino_feliz": "Con la cuenta de agente, GET /escuadron/correo/recibidos con desde = hace 3 días y limite = 50 devuelve 200 con la casilla y los mails (solo lee: en Gmail no cambia nada).",
+  "casos_borde": [
+   "Un mail con un adjunto de varios MB: se baja hasta 1 MB y vuelve con recortado: true.",
+   "Un id de Resend de antes: 422 «contestá el mail nuevo»."
+  ],
+  "como_romperla": [
+   "Una persona admin o el superadmin (403); un id raro o de Resend (422); desde del futuro o de hace más de 400 días (422); pedir un «Recuperá tu contraseña» por su id (404, nunca su texto); un Authentication-Results falso agregado por el remitente (no verificado); Gmail lento o caído (502); IMAP apagado o la clave cambiada (503)."
+  ],
+  "usa_ia": false,
+  "critica": "alta",
+  "datos": {
+   "crea": "Nada (lee la casilla en solo lectura).",
+   "limpieza": "Nada."
+  },
+  "donde": "solo_lectura_en_produccion",
+  "humo": [],
+  "umbral_ms": 30000,
+  "ia_rotacion": null
+ },
   {
    "clave": "escuadron.pizarra",
    "area": "escuadron",
@@ -9122,7 +9155,7 @@
     "POST /api/v1/escuadron/pizarra/decision-por-mail"
    ],
    "quien": "Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente",
-   "permiso": "Botón: solo Ivan, con el cambio hecho. Por mail: solo la cuenta de agente de las rutinas (el servidor verifica en Resend que el mail sea de Ivan)",
+   "permiso": "Botón: solo Ivan, con el cambio hecho. Por mail: solo la cuenta de agente de las rutinas (el servidor lee el mail en la casilla de Gmail del Escuadrón y verifica con el sello de Google que sea de Ivan)",
    "que_hace": "El publicador de GitHub lo hace cada 5 minutos y la tarjeta pasa sola a la biblioteca. Desde el 22/12/2026 la palabra clave de Ivan por mail vale lo mismo que el botón: la pasa la rutina del correo y el servidor mira que el mail sea de Ivan, reciente, no un reenvío, con la palabra sola en la primera línea y sobre ese PR.",
    "camino_feliz": "No se puede probar con la cuenta de pruebas (solo Ivan): revisión manual de que tras un «A producción» la tarjeta pasa a la biblioteca en menos de 10 minutos.",
    "casos_borde": [
@@ -9131,7 +9164,7 @@
    ],
    "como_romperla": [
     "Otra cuenta (403); sin PR (403); decisión inventada (422); cambiarla mientras el publicador trabaja.",
-    "Por mail: un reenvío, un mail viejo, una palabra que no está sola en la primera línea, otro PR o un mail de otra persona (422 con el motivo y queda en el AuditLog); el mismo mail dos veces (nueva: false); sin la clave de Resend (503)."
+    "Por mail: un reenvío, un mail viejo, una palabra que no está sola en la primera línea, otro PR o un mail de otra persona (422 con el motivo y queda en el AuditLog); el mismo mail dos veces (nueva: false); un id de Resend de antes (422: «contestá el mail nuevo»); un sello falso agregado por el remitente (422); sin la casilla de Gmail configurada o con IMAP apagado (503); Gmail caído (502)."
    ],
    "usa_ia": false,
    "critica": "alta",

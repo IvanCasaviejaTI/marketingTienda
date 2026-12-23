@@ -251,14 +251,18 @@ el informe contando qué pasó y mandalo igual por mail.
 Por mail, como con cualquier compañero (Ivan, 25/11/2026: «la idea es que
 empiecen a formar parte de nuestro equipo»). El informe sale con el nombre
 de quien escribe y quien quiera le responde **a todos**, sumando en copia a
-quien haga falta. Desde el 21/12/2026 sale por Gmail, con la cuenta del
-Escuadrón: el dominio de antes (tenovastudio.com) venció y de ahí no sale más
-nada. Las rutinas van a mandar a través de la plataforma (el buzón de salida,
-`POST /escuadron/correo/enviar` con `CORREO_ENVIO=plataforma`, entra con su
-propio PR) y Resend queda solo para recibir: hay **una sola casilla del
-equipo, la del Escuadrón** (la de Valentina queda para hilos viejos; las
+quien haga falta. Desde el 22/12/2026 el correo va **todo por Gmail**, con la
+cuenta del Escuadrón (Ivan: «¿no podemos hacer todo por Gmail? Prescindir de
+Resend»; el dominio de antes, tenovastudio.com, venció el 21/12/2026). Las
+rutinas mandan a través de la plataforma (el buzón de salida, `POST
+/escuadron/correo/enviar` con `CORREO_ENVIO=plataforma`), los mails salen sin
+«responder a» y las respuestas vuelven a la misma casilla, que la plataforma
+lee por IMAP y les pasa a las rutinas (`GET /escuadron/correo/recibidos`):
+hay **una sola casilla del equipo, la de Gmail del Escuadrón** (las
 respuestas al mail de campañas también llegan ahí y las contesta el turno de
-correo, como Valentina). Se contesta a todos los que están en el hilo,
+correo, como Valentina). La casilla de Resend de antes se sigue leyendo solo
+mientras dure la transición (`CORREO_CASILLA_RESEND` en la rutina), para no
+perder las respuestas a los mails viejos. Se contesta a todos los que están en el hilo,
 como una persona: quien se suma recibe y quien se saca no, sin listas de
 acceso (Ivan, 21/12/2026). De lunes
 a viernes, de 8 a 18 (hora de Montevideo), una rutina de día lee el correo

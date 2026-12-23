@@ -66,7 +66,8 @@ class PizarraEscuadron(Base):
     # corte vacío (vale decision_at).
     decision_llego_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     decision_corte_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # Los pedidos que llegan por mail (0118): de qué mail salieron (el id de Resend) y a qué casilla del
+    # Los pedidos que llegan por mail (0118): de qué mail salieron (el id del mail: «gm-…» desde el 22/12/2026, el
+    # de Resend antes) y a qué casilla del
     # Escuadrón llegaron, para mandar el plan en ese hilo y que la respuesta vuelva al mismo agente.
     correo_id: Mapped[str | None] = mapped_column(String(100), nullable=True)
     correo_casilla: Mapped[str | None] = mapped_column(String(200), nullable=True)

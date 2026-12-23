@@ -76,6 +76,9 @@ def _correo(monkeypatch, responder_a=ESCUADRON, ve_privado=None):
         monkeypatch.delenv("CORREO_VE_PRIVADO", raising=False)
     import correo
     correo = importlib.reload(correo)
+    # Todo por Gmail (22/12/2026): estas pruebas son de la casilla de Resend de antes (la transición); la de Gmail
+    # llega vacía (sus pruebas, en test_correo_dos_fuentes.py).
+    monkeypatch.setattr(correo, "_gmail_lista", lambda *a, **k: {"casilla": "", "hay_mas": False, "mails": []})
     recibidos = {m["id"]: m for m in _mails()}
     enviados = []
 
@@ -123,7 +126,9 @@ def test_el_turno_de_correo_lee_las_respuestas_en_su_casilla_y_en_la_vieja_de_ca
     assert "2x1 de Ta-Ta" in leidos["m1"]["texto_citado"] and leidos["m1"]["responde_a"] == "Valentina"
     # La que nombra Clientes VIP: privada, la contesta Valentina desde su rutina.
     assert leidos["m4"]["privado"] is True and leidos["m4"]["de_campanas"] is True
-    assert correo._casillas_compartidas() == set() and correo._mis_casillas() == {ESCUADRON, CAMPANAS}
+    # La de Gmail (CORREO_CASILLA) también es suya (22/12/2026: todo por Gmail).
+    assert correo._casillas_compartidas() == set() and correo._mis_casillas() == {ESCUADRON, CAMPANAS,
+                                                                                  "equipo@manda.test"}
 
 
 def test_lo_contesta_valentina_a_todos_los_del_hilo_sin_la_casilla_vieja(monkeypatch):
@@ -188,7 +193,9 @@ def test_los_skills_dicen_que_las_contesta_el_turno_de_correo():
     campanas, correo = _texto(SKILL_CAMPANAS), _texto(SKILL_CORREO)
     # La rutina de campañas solo manda, con la casilla del Escuadrón.
     assert "**Esta rutina no lee ni contesta respuestas: solo manda el mail del día**" in campanas
-    assert "<casilla de campañas>" not in campanas and campanas.count("CORREO_RESPONDER_A=<casilla del Escuadrón>") == 2
+    assert "<casilla de campañas>" not in campanas and campanas.count("CORREO_CASILLA=<casilla del Escuadrón>") == 2
+    # Todo por Gmail (22/12/2026): ningún comando pide la respuesta a Resend.
+    assert "CORREO_RESPONDER_A=<" not in campanas
     assert "$C leer" not in campanas and "CORREO_CASILLAS_COMPARTIDAS" not in campanas
     # El turno de correo contesta como Valentina, con lo que dice el skill de campañas.
     assert "$PC bajar --destino $CA --tope 0 --sin-oficina" in campanas

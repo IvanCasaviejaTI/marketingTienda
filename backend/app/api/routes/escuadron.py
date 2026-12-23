@@ -22,9 +22,13 @@
 - POST /escuadron/correo/enviar: el «buzón de salida» del Escuadrón (21/12/2026). Las rutinas (solo la
   cuenta de agente) le pasan un mail ya armado y sale con el proveedor de la plataforma
   (app/services/email_service.py, enviar_mail): su dominio de envío venció y su nube no llega a un SMTP.
+- GET /escuadron/correo/recibidos, POST /escuadron/correo/recibidos/leer y GET /escuadron/correo/recibidos/{id}:
+  el «buzón de entrada» (22/12/2026: «¿no podemos hacer todo por Gmail?»). Las rutinas (solo la cuenta de agente)
+  leen por acá la casilla de Gmail del Escuadrón, que la plataforma lee por IMAP
+  (app/services/correo_gmail.py): la lista desde una fecha, sin texto, y los mails enteros por su id («gm-…»).
 - POST /escuadron/pizarra/decision-por-mail: la palabra clave de Ivan por mail (22/12/2026), que vale lo
   mismo que el botón de la tarjeta. La pasa la rutina del correo (solo la cuenta de agente); el servidor
-  verifica el mail en Resend. Ver app/services/decision_por_correo.py.
+  verifica el mail en la casilla de Gmail. Ver app/services/decision_por_correo.py.
 - GET /escuadron/uso y /escuadron/uso/contactos: lo que la gente hace en la plataforma, por área y sin nombres, y
   a quién de Tienda le puede escribir el dueño de un área (22/12/2026: la cuenta de agente o un admin). Ver
   app/services/escuadron_uso.py.
@@ -79,8 +83,8 @@ from app.core.rate_limit import ip_de_quien_pide, limiter
 from app.models.audit_log import AuditLog
 from app.models.user import User
 from app.services import (
-    agentes, decision_por_correo, email_service, escuadron, escuadron_archivo, escuadron_mundo, escuadron_pizarra,
-    escuadron_uso, guia, ia_cliente,
+    agentes, correo_gmail, decision_por_correo, email_service, escuadron, escuadron_archivo, escuadron_mundo,
+    escuadron_pizarra, escuadron_uso, guia, ia_cliente,
 )
 
 logger = logging.getLogger(__name__)
@@ -255,8 +259,9 @@ class DecisionDeIvan(BaseModel):
 
 
 class DecisionPorMail(BaseModel):
-    """La palabra clave de Ivan en un mail (22/12/2026): qué mail (el id de Resend, el de `correo.py leer`), qué
-    decisión y de qué PR; con `pedido_id`, la tarjeta de la pizarra. Lo demás lo mira el servidor en el mail."""
+    """La palabra clave de Ivan en un mail (22/12/2026): qué mail (el id de la casilla de Gmail, «gm-…», el de
+    `correo.py leer`), qué decisión y de qué PR; con `pedido_id`, la tarjeta de la pizarra. Lo demás lo mira el
+    servidor en el mail."""
     correo_id: str = Field(..., min_length=1, max_length=escuadron_pizarra.MAX_CORREO_ID,
                            pattern=escuadron_pizarra.PATRON_CORREO_ID)
     decision: Literal["a_pruebas", "a_produccion", "no"]
@@ -521,15 +526,17 @@ async def decidir_por_mail(
 ) -> dict:
     """La palabra clave de Ivan por mail, como si hubiera tocado el botón (Ivan, 22/12/2026: «NO ENTIENDO POR QUÉ no
     pueden publicar desde el mail, me parece cualquiera»): la pasa la rutina del correo (solo la cuenta de agente) y
-    la hace el publicador en unos minutos, como la del botón. El servidor lee el mail de Resend y mira él mismo que
-    sea de Ivan, reciente, no un reenvío, con esa palabra clave sola en la primera línea, sobre ese PR y sin otra
-    palabra suya más nueva (app/services/decision_por_correo.py). Si el PR no tiene tarjeta (los de la noche), se
-    arma, solo si el Escuadrón lo mandó por mail.
+    la hace el publicador en unos minutos, como la del botón. El servidor lee el mail en la casilla de Gmail del
+    Escuadrón (por IMAP) y mira él mismo que sea de Ivan (el sello de Google), reciente, no un reenvío, con esa
+    palabra clave sola en la primera línea, sobre ese PR y sin otra palabra suya más nueva
+    (app/services/decision_por_correo.py). Si el PR no tiene tarjeta (los de la noche), se arma, solo si el
+    Escuadrón lo mandó por mail.
 
     Devuelve la tarjeta, con `nueva` (false: ese mail ya se había aplicado y no se volvió a poner) y
-    `tarjeta_nueva`. 422 si el mail no decide eso (el detalle dice por qué; queda en el AuditLog); 503 si falta
-    configurar algo en Render (la clave de Resend, QUIEN_PUBLICA_CORREOS) o la clave es de otra cuenta; 502 si Resend
-    no contestó."""
+    `tarjeta_nueva`. 422 si el mail no decide eso (el detalle dice por qué; queda en el AuditLog), también si el id
+    es de Resend (un mail viejo: que Ivan conteste el mail nuevo) o si el mail no está en la casilla; 503 si falta
+    configurar algo en Render (SMTP_USER y SMTP_PASSWORD, QUIEN_PUBLICA_CORREOS) o Gmail no deja entrar por IMAP; 502
+    si Gmail no contestó."""
     # Antes de cualquier rollback (que vence la cuenta): para anotar lo que no se aplicó.
     agente = SimpleNamespace(id=current_user.id)
     try:
@@ -760,6 +767,130 @@ async def enviar_correo(
         with contextlib.suppress(Exception):
             await db.rollback()
     return {"id": id_archivo, "message_id": id_ if id_.startswith("<") else None, "proveedor": cual}
+
+
+# ---------------------------------------------------------------------------
+# El buzón de entrada: la casilla de Gmail del Escuadrón, leída por IMAP (22/12/2026)
+# ---------------------------------------------------------------------------
+# Ivan (22/12/2026): «¿no podemos hacer todo por Gmail? Prescindir de Resend». La nube de las rutinas no llega a
+# imap.gmail.com (solo sale HTTPS): leen por acá, con la cuenta de agente, como mandan por /correo/enviar. Lo que
+# hace cada ruta, lo que nunca devuelve y por qué, en app/services/correo_gmail.py.
+
+# Hasta cuántos días para atrás se puede pedir la lista.
+MAX_DIAS_RECIBIDOS = 400
+DESDE_DEL_FUTURO = "«desde» no puede ser del futuro."
+DESDE_MUY_VIEJO = f"«desde» puede ser de hasta {MAX_DIAS_RECIBIDOS} días atrás."
+
+
+class LeerRecibidos(BaseModel):
+    """Los mails que se abren (hasta correo_gmail.TOPE_ABRIR, con un solo login) y si van también los propios (los
+    que mandó el Escuadrón por /correo/enviar)."""
+    ids: list[str] = Field(..., min_length=1, max_length=correo_gmail.TOPE_ABRIR)
+    propios: bool = False
+
+
+def _ids_de_gmail(ids: list[str]) -> list[str]:
+    """Los ids sin repetir; 422 si alguno no es de Gmail («gm-…»), con el texto de Resend si es un UUID."""
+    salida: list[str] = []
+    for i in ids:
+        try:
+            correo_gmail.validar_id(i)
+        except correo_gmail.ErrorDeLaCasilla as exc:
+            raise HTTPException(status_code=exc.codigo, detail=exc.motivo) from None
+        if i.strip() not in salida:
+            salida.append(i.strip())
+    return salida
+
+
+async def _solo_lo_que_salio(db: AsyncSession, mails: list[dict]) -> list[dict]:
+    """De lo propio (tipo «mandado»), solo lo que salió por /escuadron/correo/enviar (su Message-ID en el AuditLog):
+    nunca un «Recuperá tu contraseña» ni un aviso de la campanita, que salen de la misma casilla."""
+    mandados = [str(m.get("message_id") or "") for m in mails if m.get("tipo") == "mandado"]
+    if not mandados:
+        return mails
+    salieron = await decision_por_correo.salieron_por_la_plataforma(db, mandados)
+    return [m for m in mails
+            if m.get("tipo") != "mandado" or str(m.get("message_id") or "").strip().lower() in salieron]
+
+
+@router.get("/correo/recibidos")
+@limiter.limit("30/minute")
+async def correo_recibidos(
+    request: Request,
+    desde: datetime = Query(..., description="Desde cuándo (ISO, con zona; sin zona es UTC)"),
+    propios: bool = False,
+    limite: int = Query(200, ge=1, le=correo_gmail.TOPE_LISTA),
+    current_user: User = Depends(solo_las_rutinas),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Lo que llegó a la casilla de Gmail del Escuadrón desde `desde` (por la fecha en que lo recibió Gmail), los más
+    nuevos primero, hasta `limite`: {casilla, desde, hay_mas, mails}, cada uno sin texto (id «gm-…», de, para, cc,
+    asunto, fecha, message_id, en_respuesta_a, referencias, verificado, de_confianza…). Con `propios`, también lo que
+    mandó el Escuadrón por /correo/enviar (tipo «mandado»). Solo la cuenta de agente. 503 si falta configurar algo
+    (SMTP_USER y SMTP_PASSWORD, IMAP o «Todos» en la casilla) o la casilla está ocupada; 502 si Gmail no contesta."""
+    ahora = datetime.now(timezone.utc)
+    if desde.tzinfo is None:
+        desde = desde.replace(tzinfo=timezone.utc)
+    if desde > ahora + timedelta(minutes=10):
+        raise HTTPException(status_code=422, detail=DESDE_DEL_FUTURO)
+    if desde < ahora - timedelta(days=MAX_DIAS_RECIBIDOS):
+        raise HTTPException(status_code=422, detail=DESDE_MUY_VIEJO)
+    # Se suelta la conexión con la base mientras se lee Gmail (commit: el rollback vencería la cuenta).
+    await db.commit()
+    try:
+        lista = await correo_gmail.listar(desde, propios=propios, limite=limite)
+    except correo_gmail.ErrorDeLaCasilla as exc:
+        raise HTTPException(status_code=exc.codigo, detail=exc.motivo) from None
+    if propios:
+        lista["mails"] = await _solo_lo_que_salio(db, lista["mails"])
+    return lista
+
+
+async def _abrir_recibidos(db: AsyncSession, ids: list[str], propios: bool) -> tuple[list[dict], list[str]]:
+    await db.commit()
+    try:
+        mails, no_estan = await correo_gmail.abrir(ids, propios=propios)
+    except correo_gmail.ErrorDeLaCasilla as exc:
+        raise HTTPException(status_code=exc.codigo, detail=exc.motivo) from None
+    if propios:
+        visibles = await _solo_lo_que_salio(db, mails)
+        ids_visibles = {m["id"] for m in visibles}
+        no_estan = no_estan + [m["id"] for m in mails if m["id"] not in ids_visibles]
+        mails = visibles
+    return mails, no_estan
+
+
+@router.post("/correo/recibidos/leer")
+@limiter.limit("60/minute")
+async def correo_recibidos_leer(
+    request: Request,
+    body: LeerRecibidos,
+    current_user: User = Depends(solo_las_rutinas),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Los mails enteros de esos ids (hasta 10, con un solo login): {mails, no_estan}. Cada uno con lo de la lista más
+    texto, html (solo si no hay texto), adjuntos (los nombres), recortado, retenido y autenticacion. El texto va solo
+    si es de confianza (verificado por el sello de Google y de ESCUADRON_CORREO_DOMINIOS o de Ivan); si no,
+    `retenido`. Un id de Resend da 422 («contestá el mail nuevo»)."""
+    mails, no_estan = await _abrir_recibidos(db, _ids_de_gmail(body.ids), body.propios)
+    return {"mails": mails, "no_estan": no_estan}
+
+
+@router.get("/correo/recibidos/{correo_id}")
+@limiter.limit("60/minute")
+async def correo_recibido(
+    request: Request,
+    correo_id: str,
+    propios: bool = False,
+    current_user: User = Depends(solo_las_rutinas),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Un mail entero por su id («gm-…»), como en /correo/recibidos/leer. 404 si no está en la casilla o no se puede
+    mostrar (un propio que no salió por /correo/enviar, un borrador); 422 si el id es de Resend o no se entiende."""
+    mails, _ = await _abrir_recibidos(db, _ids_de_gmail([correo_id]), propios)
+    if not mails:
+        raise HTTPException(status_code=404, detail=correo_gmail.NO_ESTA)
+    return mails[0]
 
 
 @router.get("/archivo")

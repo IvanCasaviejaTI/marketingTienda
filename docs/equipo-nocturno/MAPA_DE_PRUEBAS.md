@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **281 funciones** en **20 áreas**: 79 críticas (las usa gente todos los días), 48 con IA y 103 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **282 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 103 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -30,7 +30,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Productos Tienda Inglesa y la ficha de cadenas](#productos-ti) | jueves | 4 | 0 | Pricing y quien necesita el catálogo del e-commerce |
 | [Mi competencia, las campañas y los precios de la semana](#competencia) | jueves | 11 | 4 | Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta) |
 | [Clientes VIP (confidencial)](#clientes-vip) | miércoles | 16 | 1 | Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso» |
-| [La oficina del Escuadrón, la pizarra, la biblioteca y Tus pedidos](#escuadron) | viernes | 13 | 5 | Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente |
+| [La oficina del Escuadrón, la pizarra, la biblioteca y Tus pedidos](#escuadron) | viernes | 14 | 6 | Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente |
 | [Los chats de los agentes](#chats) | viernes | 3 | 0 | Todas las personas, en el chat de cada herramienta |
 
 Dónde se prueba cada cosa:
@@ -4481,6 +4481,22 @@ Noche: viernes.
   - Una persona admin con escuadron.contar (403); adjuntos de más (413); 51 destinatarios (422); pasar el tope (429); Gmail caído (502). La prueba avisa una vez por falla nueva.
 - **Datos:** crea Auditoría (sin direcciones). · se limpia: Nada.
 
+### Buzón de entrada del correo (las rutinas)
+
+`escuadron.correo-entrada` · crítica alta · api · sin IA · en producción solo se mira; lo que escribe, en la copia
+
+- **API:** `GET /api/v1/escuadron/correo/recibidos` · `POST /api/v1/escuadron/correo/recibidos/leer` · `GET /api/v1/escuadron/correo/recibidos/{correo_id}`
+- **Quién:** Las rutinas con la cuenta de agente
+- **Permiso:** Solo la cuenta de agente de las rutinas
+- **Qué hace:** Desde el 22/12/2026 (todo por Gmail) la plataforma lee por IMAP la casilla de Gmail del Escuadrón, en solo lectura, y se la pasa a las rutinas: la lista desde una fecha, sin texto, y los mails enteros por su id (gm-…). El texto va solo si el mail es de confianza (el sello de Google y el dominio); de lo propio, solo lo que salió por /correo/enviar.
+- **Camino feliz:** Con la cuenta de agente, GET /escuadron/correo/recibidos con desde = hace 3 días y limite = 50 devuelve 200 con la casilla y los mails (solo lee: en Gmail no cambia nada).
+- **Casos borde:**
+  - Un mail con un adjunto de varios MB: se baja hasta 1 MB y vuelve con recortado: true.
+  - Un id de Resend de antes: 422 «contestá el mail nuevo».
+- **Cómo intentar romperla:**
+  - Una persona admin o el superadmin (403); un id raro o de Resend (422); desde del futuro o de hace más de 400 días (422); pedir un «Recuperá tu contraseña» por su id (404, nunca su texto); un Authentication-Results falso agregado por el remitente (no verificado); Gmail lento o caído (502); IMAP apagado o la clave cambiada (503).
+- **Datos:** crea Nada (lee la casilla en solo lectura). · se limpia: Nada.
+
 ### La pizarra
 
 `escuadron.pizarra` · crítica alta · funcion · sin IA · en producción solo se mira; lo que escribe, en la copia
@@ -4519,7 +4535,7 @@ Noche: viernes.
 
 - **API:** `POST /api/v1/escuadron/pizarra/{id}/decision` · `POST /api/v1/escuadron/pizarra/decision-por-mail`
 - **Quién:** Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente
-- **Permiso:** Botón: solo Ivan, con el cambio hecho. Por mail: solo la cuenta de agente de las rutinas (el servidor verifica en Resend que el mail sea de Ivan)
+- **Permiso:** Botón: solo Ivan, con el cambio hecho. Por mail: solo la cuenta de agente de las rutinas (el servidor lee el mail en la casilla de Gmail del Escuadrón y verifica con el sello de Google que sea de Ivan)
 - **Qué hace:** El publicador de GitHub lo hace cada 5 minutos y la tarjeta pasa sola a la biblioteca. Desde el 22/12/2026 la palabra clave de Ivan por mail vale lo mismo que el botón: la pasa la rutina del correo y el servidor mira que el mail sea de Ivan, reciente, no un reenvío, con la palabra sola en la primera línea y sobre ese PR.
 - **Camino feliz:** No se puede probar con la cuenta de pruebas (solo Ivan): revisión manual de que tras un «A producción» la tarjeta pasa a la biblioteca en menos de 10 minutos.
 - **Casos borde:**
@@ -4527,7 +4543,7 @@ Noche: viernes.
   - La palabra clave por mail y el botón a la vez: una sola decisión.
 - **Cómo intentar romperla:**
   - Otra cuenta (403); sin PR (403); decisión inventada (422); cambiarla mientras el publicador trabaja.
-  - Por mail: un reenvío, un mail viejo, una palabra que no está sola en la primera línea, otro PR o un mail de otra persona (422 con el motivo y queda en el AuditLog); el mismo mail dos veces (nueva: false); sin la clave de Resend (503).
+  - Por mail: un reenvío, un mail viejo, una palabra que no está sola en la primera línea, otro PR o un mail de otra persona (422 con el motivo y queda en el AuditLog); el mismo mail dos veces (nueva: false); un id de Resend de antes (422: «contestá el mail nuevo»); un sello falso agregado por el remitente (422); sin la casilla de Gmail configurada o con IMAP apagado (503); Gmail caído (502).
 - **Datos:** crea La decisión. · se limpia: Nada.
 
 ### Pedidos que llegan por mail (las rutinas)

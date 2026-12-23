@@ -12,7 +12,10 @@ pedir confirmación.
 **Las variables** las tiene la rutina, que las exporta en cada comando que las use (nunca se muestran):
 
 - la cuenta de agente: `VIP_API`, `VIP_EMAIL`, `VIP_CLAVE`;
-- el correo: `CORREO_ENVIO=plataforma`, `CORREO_CASILLA`, `CORREO_RESPONDER_A`, `CORREO_COPIA_SIEMPRE`;
+- el correo: `CORREO_ENVIO=plataforma`, `CORREO_CASILLA` (la casilla de Gmail del Escuadrón: de ahí sale y ahí
+  llegan las respuestas; para leer hace falta también la cuenta de agente), `CORREO_COPIA_SIEMPRE`; mientras
+  dure la transición, `CORREO_CASILLA_RESEND` (la casilla de Resend de antes). `CORREO_RESPONDER_A` ya no va
+  (22/12/2026: todo por Gmail);
 - `IVAN_CORREO`: a quien va el informe (por ahora, solo Ivan);
 - la cuenta de pruebas del Escuadrón: `ESCUADRON_PRUEBAS_EMAIL` y `ESCUADRON_PRUEBAS_CLAVE`. Existe desde el
   22/12/2026, sin Clientes VIP ni Administración: no se crea otra.

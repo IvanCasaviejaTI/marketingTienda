@@ -24,6 +24,13 @@ administra que genere una contraseña nueva.
 La dirección del remitente es siempre la configurada (`EMAIL_FROM`, o la
 casilla de `SMTP_USER` si EMAIL_FROM no se configuró: `remitente`). Quien
 pide un mail (el Escuadrón) elige solo el nombre que se ve.
+
+Desde el 22/12/2026 el correo del Escuadrón va todo por Gmail (Ivan: «¿no
+podemos hacer todo por Gmail? Prescindir de Resend»): Gmail manda (SMTP, acá)
+y recibe. Los mails del Escuadrón salen sin «responder a» (salvo que la
+rutina lo pida), así las respuestas llegan a la misma casilla, y la plataforma
+la lee por IMAP con la misma cuenta y la misma contraseña de aplicación
+(`casilla_del_escuadron`; app/services/correo_gmail.py).
 """
 from __future__ import annotations
 
@@ -98,6 +105,13 @@ def remitente() -> str:
     if (not configurado or _REMITENTE_DE_EJEMPLO in configurado) and "@" in usuario:
         return f"{NOMBRE_DE_LA_PLATAFORMA} <{usuario}>"
     return configurado
+
+
+def casilla_del_escuadron() -> str:
+    """La casilla de Gmail del Escuadrón: la cuenta con la que se entra al SMTP (SMTP_USER), en minúsculas. Con la
+    misma cuenta y la misma contraseña de aplicación se la lee por IMAP (app/services/correo_gmail.py). Vacía si
+    no está configurada."""
+    return (settings.SMTP_USER or "").strip().lower()
 
 
 def remitente_con_nombre(nombre: str) -> str:
