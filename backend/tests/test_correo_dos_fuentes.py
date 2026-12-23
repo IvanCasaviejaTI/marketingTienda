@@ -243,8 +243,9 @@ def test_resend_se_prende_con_su_variable_o_con_un_responder_a_viejo(todo):
     assert not correo.resend_prendido() and correo.responder_a() == []
     correo, *_ = todo(CORREO_CASILLA_RESEND=RESEND)
     assert correo.resend_prendido() and correo.responder_a() == [] and RESEND in correo._mis_casillas()
+    # Un CORREO_RESPONDER_A viejo de Resend se sigue leyendo, pero nunca se pide como respuesta: la respuesta va al Gmail.
     correo, *_ = todo(CORREO_RESPONDER_A=RESEND)
-    assert correo.resend_prendido() and correo.responder_a() == [RESEND]
+    assert correo.resend_prendido() and correo.responder_a() == [] and RESEND in correo._mis_casillas()
     # Un CORREO_RESPONDER_A que es la misma casilla de Gmail no prende nada.
     correo, *_ = todo(CORREO_RESPONDER_A=CASILLA)
     assert not correo.resend_prendido() and correo.responder_a() == [CASILLA]
@@ -323,10 +324,14 @@ def test_ver_y_responder_segun_la_forma_del_id(todo, tmp_path):
                        cc=["ivan@ejemplo.test", VALENTINA_VIEJA, "beto@ejemplo.test"])
     correo.responder("gm-8", "Te contesto.", nombre="Valentina")
     assert plataforma.enviados[-1]["cc"] == ["ivan@ejemplo.test", "beto@ejemplo.test"]
-    # Con un CORREO_RESPONDER_A viejo todavía en la rutina, se respeta.
+    # Con un CORREO_RESPONDER_A viejo de Resend todavía en la rutina, no se pide: la respuesta va al Gmail.
     correo, plataforma, _ = todo(CORREO_RESPONDER_A=RESEND)
     correo.enviar(["emi@ejemplo.test"], [], "Hola", "Texto")
-    assert plataforma.enviados[-1]["reply_to"] == [RESEND]
+    assert plataforma.enviados[-1]["reply_to"] == []
+    # Uno que no es de Resend (otra casilla del equipo), sí.
+    correo, plataforma, _ = todo(CORREO_RESPONDER_A="equipo@ejemplo.test")
+    correo.enviar(["emi@ejemplo.test"], [], "Hola", "Texto")
+    assert plataforma.enviados[-1]["reply_to"] == ["equipo@ejemplo.test"]
 
 
 def test_buscar_ve_lo_que_mando_el_escuadron_por_gmail(todo):

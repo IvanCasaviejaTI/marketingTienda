@@ -1258,9 +1258,13 @@ def remitente(nombre: str | None = None) -> str:
 
 
 def responder_a() -> list[str]:
-    """El «responder a» de lo que sale: vacío desde el 22/12/2026 (la respuesta vuelve al From, la casilla de Gmail);
-    si la rutina todavía tiene CORREO_RESPONDER_A, se respeta. Pura."""
-    return [AGENTES_RESPONDER_A] if AGENTES_RESPONDER_A else []
+    """El «responder a» de lo que sale: vacío desde el 22/12/2026 (la respuesta vuelve al From, la casilla de Gmail).
+    Si la rutina todavía tiene CORREO_RESPONDER_A, se respeta, salvo que sea una dirección de Resend: esa solo se lee
+    mientras dure la transición y nunca se pide como respuesta (Ivan, 22/12/2026: «prescindir de Resend»; si no, su
+    palabra clave llegaría a Resend y la plataforma ya no la puede comprobar). Pura."""
+    if not AGENTES_RESPONDER_A or AGENTES_RESPONDER_A.lower().endswith(DOMINIO_PUBLICO_DE_RESEND):
+        return []
+    return [AGENTES_RESPONDER_A]
 
 
 # Adjuntos (01/12/2026): solo para el informe semanal de precios, que lleva su
