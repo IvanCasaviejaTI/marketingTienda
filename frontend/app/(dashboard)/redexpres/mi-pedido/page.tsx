@@ -11,7 +11,7 @@ import SelectorMes from "@/components/redexpres/SelectorMes";
 import EditorPlanilla from "@/components/redexpres/EditorPlanilla";
 import { useEstructura, valorDeColumna, payloadDeEdicion } from "@/lib/redexpres/estructura";
 import { conEdicion, sinLoGuardado, type Ediciones } from "@/lib/redexpres/ediciones";
-import { limpiarCantidad, teclaEnCantidad } from "@/lib/redexpres/cantidades";
+import { contadorDeLargo, largoMaximo, limpiarCantidad, teclaEnCantidad } from "@/lib/redexpres/cantidades";
 import { esMesPasado, estadoDelPedido, mesParaAbrir } from "@/lib/redexpres/estado";
 import { estadoDelGuardado } from "@/lib/redexpres/guardado";
 
@@ -244,6 +244,23 @@ export default function MiPedidoPage() {
   // Lo que se ve debajo de la casilla. El <p aria-live> está siempre (vacío
   // en las demás casillas) para que el lector de pantalla lo anuncie al
   // aparecer. «Guardado» queda hasta la próxima tecla, sin temporizadores.
+  // Cuántas letras lleva una casilla de texto (H-186): aparece desde 40 y en
+  // ámbar al llegar al tope, para que no sorprenda que no entre una más.
+  function contadorDeLetras(valor: string, max: number) {
+    const contador = contadorDeLargo(valor, max);
+    if (!contador) return null;
+    return (
+      <p
+        className={clsx(
+          "mt-1 text-[11px] tabular-nums",
+          contador.alTope ? "font-semibold text-amber-800 dark:text-amber-300" : "text-slate-500 dark:text-slate-400"
+        )}
+      >
+        {contador.texto}
+      </p>
+    );
+  }
+
   function estadoDeCasilla(colKey: string) {
     const contenido = ultimaCasilla !== colKey || !isEditable || !guardado ? null
       : guardado === "guardando" ? (
@@ -424,12 +441,14 @@ export default function MiPedidoPage() {
                           onPaste={col.isText ? undefined : soltarCasilla}
                           min={0}
                           max={col.max}
+                          maxLength={col.isText ? largoMaximo(col.key) : undefined}
                           value={getCellValue(miRow, col.key)}
                           disabled={!isEditable}
                           onChange={(e) => handleCellChange(miRow.local_nombre, col.key, e.target.value)}
                           className="input text-sm w-full disabled:bg-transparent dark:disabled:bg-transparent disabled:border-dashed disabled:border-slate-300 dark:disabled:border-slate-600 disabled:text-slate-700 dark:disabled:text-slate-200 disabled:cursor-not-allowed"
                           placeholder="—"
                         />
+                        {col.isText && isEditable && contadorDeLetras(getCellValue(miRow, col.key), largoMaximo(col.key))}
                         {estadoDeCasilla(col.key)}
                       </div>
                     ))}

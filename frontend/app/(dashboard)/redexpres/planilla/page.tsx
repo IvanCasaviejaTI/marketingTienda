@@ -12,7 +12,7 @@ import SelectorMes from "@/components/redexpres/SelectorMes";
 import EditorPlanilla from "@/components/redexpres/EditorPlanilla";
 import { useEstructura, valorDeColumna, payloadDeEdicion } from "@/lib/redexpres/estructura";
 import { conEdicion, sinLoGuardado, type Ediciones } from "@/lib/redexpres/ediciones";
-import { limpiarCantidad, teclaEnCantidad } from "@/lib/redexpres/cantidades";
+import { contadorDeLargo, largoMaximo, limpiarCantidad, teclaEnCantidad } from "@/lib/redexpres/cantidades";
 import { filtrarLocales } from "@/lib/redexpres/buscar";
 import { preguntar } from "@/store/preguntas";
 
@@ -511,27 +511,42 @@ export default function PlanillaPedidosPage() {
                       {ALL_COLS.map((col) => {
                         const val = getCellValue(row, col.key);
                         const isEditable = row.can_edit && !row.confirmado;
+                        const contador = col.isText ? contadorDeLargo(val, largoMaximo(col.key)) : null;
                         return (
                           <td key={col.key} className="px-1 py-0.5 text-center">
                             {isEditable ? (
-                              <input
-                                type={col.isText ? "text" : "number"}
-                                inputMode={col.isText ? undefined : "numeric"}
-                                step={col.isText ? undefined : 1}
-                                onKeyDown={col.isText ? undefined : bloquearTeclaNoCantidad}
-                                onBlur={col.isText ? undefined : soltarCasilla}
-                                onMouseDown={col.isText ? undefined : soltarCasilla}
-                                onPaste={col.isText ? undefined : soltarCasilla}
-                                min={0}
-                                max={col.max}
-                                value={val}
-                                onChange={(e) =>
-                                  handleCellChange(row.local_nombre, col.key, e.target.value)
-                                }
-                                className="w-full rounded border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-brand-400 focus:ring-1 focus:ring-brand-400 bg-transparent text-center text-xs py-1 px-1 outline-none transition-colors"
-                                style={{ minWidth: col.isText ? 70 : 52 }}
-                                placeholder="—"
-                              />
+                              <>
+                                <input
+                                  type={col.isText ? "text" : "number"}
+                                  inputMode={col.isText ? undefined : "numeric"}
+                                  step={col.isText ? undefined : 1}
+                                  onKeyDown={col.isText ? undefined : bloquearTeclaNoCantidad}
+                                  onBlur={col.isText ? undefined : soltarCasilla}
+                                  onMouseDown={col.isText ? undefined : soltarCasilla}
+                                  onPaste={col.isText ? undefined : soltarCasilla}
+                                  min={0}
+                                  max={col.max}
+                                  maxLength={col.isText ? largoMaximo(col.key) : undefined}
+                                  value={val}
+                                  onChange={(e) =>
+                                    handleCellChange(row.local_nombre, col.key, e.target.value)
+                                  }
+                                  className="w-full rounded border border-transparent hover:border-slate-200 dark:hover:border-slate-700 focus:border-brand-400 focus:ring-1 focus:ring-brand-400 bg-transparent text-center text-xs py-1 px-1 outline-none transition-colors"
+                                  style={{ minWidth: col.isText ? 70 : 52 }}
+                                  placeholder="—"
+                                />
+                                {/* Chico y debajo de la celda (H-186): no ensancha la columna. */}
+                                {contador && (
+                                  <p
+                                    className={clsx(
+                                      "text-[10px] leading-tight tabular-nums",
+                                      contador.alTope ? "font-semibold text-amber-800 dark:text-amber-300" : "text-slate-500 dark:text-slate-400"
+                                    )}
+                                  >
+                                    {contador.texto}
+                                  </p>
+                                )}
+                              </>
                             ) : (
                               <span className={clsx("text-xs", val ? "text-slate-700 dark:text-slate-300" : "text-slate-300 dark:text-slate-600")}>
                                 {val || "—"}
