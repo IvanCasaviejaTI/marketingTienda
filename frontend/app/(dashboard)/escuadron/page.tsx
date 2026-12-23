@@ -363,7 +363,7 @@ function LaOficinaDelEscuadron() {
           <h1 className="page-header">{t("escuadron.titulo", "La oficina del Escuadrón")}</h1>
           <p className="page-sub">
             {almuerzo
-              ? t("escuadron.bajadaAlmuerzo", "Están almorzando (de 13 a 14, como todos). Igual podés hablarles.")
+              ? t("escuadron.bajadaAlmuerzo", "Están almorzando (de 13 a 14, como todos), pero el correo lo leen igual. Podés hablarles.")
               : t("escuadron.bajada", "Mirá qué está haciendo cada uno y tocá a cualquiera para hablarle.")}
           </p>
         </div>
