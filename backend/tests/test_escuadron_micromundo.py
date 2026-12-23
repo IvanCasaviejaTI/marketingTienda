@@ -76,6 +76,18 @@ def test_en_el_almuerzo_la_charla_lo_sabe_y_la_oficina_tambien(monkeypatch):
         assert "La biblioteca de la oficina es el archivo del Escuadrón" in p
 
 
+def test_el_fin_de_semana_almuerzan_sin_correo():
+    """Ramiro y Lucía (23/12/2026): el almuerzo es todos los días, pero el correo solo de lunes a viernes:
+    el sábado a las 13:30 la charla no dice que el correo se sigue leyendo."""
+    lunes = {i.clave: escuadron.estado_de(i, None, uy(14, 13, 30)) for i in escuadron.INTEGRANTES}
+    assert "el correo se sigue leyendo" in escuadron.contexto(SOFIA, ANA, uy(14, 13, 30), None, True, lunes)
+    sabado = {i.clave: escuadron.estado_de(i, None, uy(26, 13, 30)) for i in escuadron.INTEGRANTES}
+    texto = escuadron.contexto(SOFIA, ANA, uy(26, 13, 30), None, True, sabado)
+    assert "Es la hora del almuerzo (de 13 a 14" in texto and "Contestá igual" in texto
+    assert "el correo se sigue leyendo" not in texto
+    assert all(e.estado == "descansando" for e in sabado.values())
+
+
 # ---------------------------------------------------------------------------
 # Lo que entregan y el cartel
 # ---------------------------------------------------------------------------
@@ -107,14 +119,20 @@ def test_el_cartel_dura_tres_dias():
 
 def test_de_dia_estan_pendientes_del_correo():
     """Ivan (15/12/2026): «aparecen como descansando cuando en realidad el Escuadrón en este horario
-    debería estar pendiente de los correos». El correo de día lo lee de lunes a viernes a las 8, 9,
-    10, 11 y 12 y de 14 a 18: de 8 a 13 y de 14 a 19 están atentos (los ocho)."""
+    debería estar pendiente de los correos». El correo de día lo lee de lunes a viernes cada hora de 8
+    a 18, también a las 13: de 8 a 19 están atentos (los ocho), aunque al mediodía almuercen."""
     for hora, minuto in ((8, 0), (10, 30), (12, 59), (14, 0), (18, 45)):   # el lunes 14/12
         for quien in (SOFIA, VALENTINA):
             e = escuadron.estado_de(quien, None, uy(14, hora, minuto))
             assert (e.estado, e.que_hace) == ("atento", escuadron.ATENTOS_AL_CORREO), (quien.clave, hora, minuto)
-    # Antes, al almuerzo, después y el fin de semana, descansan.
-    for dia, hora in ((14, 7), (14, 13), (14, 19), (14, 22), (19, 10), (20, 15)):   # 19 y 20: sábado y domingo
+    # En el almuerzo (de 13 a 14) almuerzan, pero el correo se sigue leyendo: están atentos.
+    for minuto in (0, 30, 59):
+        for quien in (SOFIA, VALENTINA):
+            e = escuadron.estado_de(quien, None, uy(14, 13, minuto))
+            assert (e.estado, e.que_hace) == ("atento", escuadron.ATENTOS_AL_CORREO), (quien.clave, minuto)
+        assert escuadron.es_almuerzo(uy(14, 13, minuto))
+    # Antes, después y el fin de semana (también el almuerzo del sábado), descansan.
+    for dia, hora in ((14, 7), (14, 19), (14, 22), (19, 10), (19, 13), (20, 15)):   # 19 y 20: sábado y domingo
         assert escuadron.estado_de(SOFIA, None, uy(dia, hora, 30)).estado == "descansando", (dia, hora)
     # Lo que avisa gana: si Valentina está armando algo, está trabajando.
     e = escuadron.estado_de(VALENTINA, _fila(estado="trabajando", que_hace="Armando las campañas", desde=uy(14, 9),
@@ -125,7 +143,8 @@ def test_de_dia_estan_pendientes_del_correo():
     assert escuadron.estado_de(SOFIA, None, uy(14, 9), noche=escuadron.Noche(trabajando=False)).estado == "atento"
     assert escuadron.estado_de(SOFIA, None, uy(14, 9), noche=escuadron.Noche(trabajando=True)).estado == "trabajando"
     assert escuadron.estado_de(SOFIA, None, uy(14, 6), noche=escuadron.Noche(trabajando=False)).estado == "descansando"
-    assert escuadron.es_hora_del_correo(uy(15, 11)) and not escuadron.es_hora_del_correo(uy(15, 13, 30))
+    assert escuadron.es_hora_del_correo(uy(15, 11)) and escuadron.es_hora_del_correo(uy(15, 13, 30))
+    assert not escuadron.es_hora_del_correo(uy(14, 19, 0)) and not escuadron.es_hora_del_correo(uy(14, 7, 59))
 
 
 @pytest.mark.parametrize("enlace", ["/clientes-vip", "/precios?cadena=tata", "/escuadron#archivo", ""])

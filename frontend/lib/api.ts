@@ -3209,7 +3209,7 @@ export interface IntegranteEnLaOficina {
   oficio: string;
   /** Lo suyo en el equipo, en una línea. */
   que_hace_en_el_equipo: string;
-  /** «atento»: pendiente del correo (de lunes a viernes, de 8 a 13 y de 14 a 19). */
+  /** «atento»: pendiente del correo (de lunes a viernes, de 8 a 19, también en el almuerzo). */
   estado: "trabajando" | "buscando" | "atento" | "descansando";
   /** Lo que está haciendo ahora, en una frase (puede venir vacío). */
   que_hace: string;
