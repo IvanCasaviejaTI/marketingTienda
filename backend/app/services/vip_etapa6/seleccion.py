@@ -51,6 +51,7 @@ REGLA_CAIDA = ("Estimación. La caída de la venta de los VIP entre los meses en
                "demás clientes en esos mismos meses), haberlos elegido en su mejor momento (lo que cae un grupo elegido "
                "igual, con la misma regla, el mismo tiempo antes) y lo que queda, la pérdida real del grupo.")
 ACA_VA_REGLA = "Acá va: falta la regla con que se eligió a los VIP (ventana, top N o monto mínimo); la pasa Fidelidad."
+SIN_VIP = "Acá va: todavía no hay clientes VIP cargados."
 ACA_VA_P = ("Acá va: para separar «haberlos elegido en su mejor momento» de la pérdida real hace falta la venta de "
             "todos los clientes de los {h} trimestres antes de la elección (el mismo tiempo que hay de la elección a "
             "los últimos meses, {ventana}); la pasa inteligencia comercial. Mientras tanto, la tendencia de la tienda "
@@ -58,6 +59,22 @@ ACA_VA_P = ("Acá va: para separar «haberlos elegido en su mejor momento» de l
 NO_CRUZA = ("El número de cliente no cruza: solo {pct} de los VIP de hoy están en el archivo de todos los clientes "
             "(hace falta 90% o más). Puede ser otro número de cliente o un archivo de otros clientes: no se calcula "
             "nada hasta que cruce.")
+
+
+# Textos fijos que la pantalla traduce con su código (vip_textos.py, pedido #43).
+ACA_VA_SIN_CUATRO_TRIMESTRES = ("Acá va: el archivo de todos los clientes no tiene 4 trimestres completos seguidos; lo pasa "
+                                "inteligencia comercial.")
+ACA_VA_MAS_DE_CUATRO_TRIMESTRES = ("Acá va: los meses de la regla tocan más de 4 trimestres y se calcula con 4 como máximo; la cambia "
+                                   "Fidelidad en Selección › La regla.")
+ACA_VA_TRIMESTRE_INCOMPLETO = ("Acá va: algún trimestre de la ventana de la regla está incompleto en el archivo de todos los "
+                               "clientes; lo pasa inteligencia comercial.")
+ACA_VA_NO_ELIGE_A_NADIE = ("Acá va: con la venta del archivo, la regla no elige a ningún cliente (revisá el monto mínimo o los "
+                           "meses mínimos con compra); la cambia Fidelidad en Selección › La regla.")
+ACA_VA_SIN_VENTA_EN_LA_ELECCION = "Acá va: no hay venta en la ventana de la elección para comparar."
+ACA_VA_SIN_VENTA_EN_EL_PLACEBO = ("Acá va: en la ventana del placebo no hay venta para comparar; la pasa inteligencia comercial. "
+                                  "Mientras tanto, la tendencia de la tienda va sola y lo demás junto.")
+REGLA_HOY = ("Aplicar la misma regla a la última ventana completa: no es una estimación. «Saldrían» son VIP que "
+             "hoy no calificarían; «entrarían», clientes que no son VIP y hoy sí.")
 
 
 def pct_es(x: float | None) -> str:
@@ -136,8 +153,7 @@ def deducir(t: Todos, vip: np.ndarray, n: int) -> dict:
         sel = elegir(t, s, VENTANA, {"criterio": "top", "n": n})
         filas.append({"desde": s, "ventana": t.etiqueta(s, VENTANA), "coincidencia": round(float((sel & vip).sum()) / n, 4)})
     if not filas:
-        return {"aca_va": ("Acá va: el archivo de todos los clientes no tiene 4 trimestres completos seguidos; lo pasa "
-                           "inteligencia comercial."), "coincidencias": []}
+        return {"aca_va": ACA_VA_SIN_CUATRO_TRIMESTRES, "coincidencias": []}
     # Si dos ventanas coinciden igual, la más vieja (con datos reales casi no pasa).
     mejor = max(filas, key=lambda x: (x["coincidencia"], -x["desde"]))
     salida = {"origen": "deducida", "criterio": "top", "n": n, "meses_min": 0, "W": VENTANA, "desde_t": mejor["desde"],
@@ -162,11 +178,9 @@ def de_la_cargada(t: Todos, regla: dict, vip: np.ndarray, n_vip: int) -> dict:
     W = e - s + 1
     if W < 1 or W > VENTANA:
         # La ventana ya no lo deja guardar (validar_regla); queda por una regla guardada antes.
-        return {"aca_va": ("Acá va: los meses de la regla tocan más de 4 trimestres y se calcula con 4 como máximo; "
-                           "la cambia Fidelidad en Selección › La regla."), "origen": "cargada"}
+        return {"aca_va": ACA_VA_MAS_DE_CUATRO_TRIMESTRES, "origen": "cargada"}
     if not all(t.completos[s:e + 1]):
-        return {"aca_va": ("Acá va: algún trimestre de la ventana de la regla está incompleto en el archivo de todos los "
-                           "clientes; lo pasa inteligencia comercial."), "origen": "cargada"}
+        return {"aca_va": ACA_VA_TRIMESTRE_INCOMPLETO, "origen": "cargada"}
     salida = {"origen": "cargada", "criterio": regla.get("criterio", "top"), "W": W, "desde_t": s,
               "n": int(regla.get("n") or n_vip), "monto_min": regla.get("monto_min"),
               "meses_min": int(regla.get("meses_min") or 0), "ventana": t.etiqueta(s, W)}
@@ -186,8 +200,7 @@ def de_la_cargada(t: Todos, regla: dict, vip: np.ndarray, n_vip: int) -> dict:
     if not elegidos:
         # Una regla que no elige a nadie (un monto que nadie alcanza, más meses mínimos que los de la ventana): «Hoy»
         # diría que salen todos los VIP y la lista de los que saldrían serían todos.
-        salida["aca_va"] = ("Acá va: con la venta del archivo, la regla no elige a ningún cliente (revisá el monto "
-                            "mínimo o los meses mínimos con compra); la cambia Fidelidad en Selección › La regla.")
+        salida["aca_va"] = ACA_VA_NO_ELIGE_A_NADIE
         return salida
     # El archivo de todos los clientes viene por trimestre: una ventana que no empieza o no termina con un trimestre
     # se calcula con los trimestres enteros que la cubren, y se dice.
@@ -227,7 +240,7 @@ def caida(t: Todos, vip: np.ndarray, regla: dict) -> dict:
             "ventanas": {"S": t.etiqueta(s, W), "L": t.etiqueta(L, W)},
             "V_S": round(VS), "V_L": round(VL), "D": round(VS - VL), "g": round(g, 4) if g is not None else None}
     if g is None or VS <= 0:
-        return {**base, "aca_va": "Acá va: no hay venta en la ventana de la elección para comparar."}
+        return {**base, "aca_va": ACA_VA_SIN_VENTA_EN_LA_ELECCION}
     suma_S = t.V[vip][:, s:s + W].sum(1)
     suma_L = t.V[vip][:, L:L + W].sum(1)
     base["dejaron"] = int(((suma_S > 0) & (suma_L <= 0)).sum())
@@ -251,8 +264,7 @@ def caida(t: Todos, vip: np.ndarray, regla: dict) -> dict:
     gPS = TS_resto / TP_resto if TP_resto > 0 and TS_resto > 0 else None
     if gPS is None or den.sum() <= 0:
         return {**base, "A": {"valor": round(A)}, "BC": {"valor": round(VS * g - VL)}, "B": None, "C": None,
-                "aca_va": ("Acá va: en la ventana del placebo no hay venta para comparar; la pasa inteligencia "
-                           "comercial. Mientras tanto, la tendencia de la tienda va sola y lo demás junto.")}
+                "aca_va": ACA_VA_SIN_VENTA_EN_EL_PLACEBO}
     p = float(num.sum() / den.sum()) / gPS
     p_lo, p_hi = _bootstrap(num, den, gPS)
     B = VS * g * (1 - p)
@@ -278,7 +290,7 @@ def calcular(t: Todos, vip_ids, regla_cargada: dict | None = None) -> tuple[dict
                "trimestres": [x["t"] for x in t.trimestres], "completos": t.completos, "aviso": None}
     salida = {"calidad": calidad}
     if not N:
-        salida["aca_va"] = "Acá va: todavía no hay clientes VIP cargados."
+        salida["aca_va"] = SIN_VIP
         return salida, vacio, vacio
     if presentes < PRESENCIA_MINIMA * N:
         calidad["aviso"] = NO_CRUZA.format(pct=pct_es(calidad["pct"]))
@@ -312,8 +324,7 @@ def calcular(t: Todos, vip_ids, regla_cargada: dict | None = None) -> tuple[dict
                      "seguirian": lado(seguirian), "saldrian": lado(saldrian), "entrarian": lado(entrarian),
                      "umbral_entonces": _umbral(t, sel_S, s, W), "umbral_hoy": _umbral(t, sel_L, L, W),
                      "aviso_tope": aviso_tope,
-                     "regla": ("Aplicar la misma regla a la última ventana completa: no es una estimación. «Saldrían» "
-                               "son VIP que hoy no calificarían; «entrarían», clientes que no son VIP y hoy sí.")}
+                     "regla": REGLA_HOY}
     salida["caida"] = caida(t, vip, regla)
     no_estan = np.setdiff1d(vip_ids, t.ids)            # VIP que ni están en el resumen: tampoco calificarían
     salen = np.union1d(t.ids[saldrian], no_estan)

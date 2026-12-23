@@ -19,6 +19,7 @@ import { useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { clientesVipEtapa6Api } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
+import { textoServidor } from "@/lib/clientes-vip/textos";
 import { mesEn } from "@/lib/clientes-vip/filtro";
 import { mesCorto, numero, plata, type LoyaltyVip, type SalesforceVip } from "@/lib/clientes-vip/tipos";
 import {
@@ -99,7 +100,7 @@ function PuntosYCanjes({ d }: { d: LoyaltyVip }) {
       <AlPie>
         {d.canjes_aproximados && <p className="text-amber-800 dark:text-amber-300">≈ {d.canjes_aproximados.aviso}</p>}
         <p>{t(`${K}.pctActivosQueEs`)}</p>
-        {hay && gr?.regla && <p>{gr.regla}</p>}
+        {hay && gr?.regla && <p>{textoServidor(t, gr.regla, gr.regla_clave)}</p>}
       </AlPie>
     </div>
   );
@@ -160,7 +161,7 @@ function SeQuedan({ d }: { d: LoyaltyVip }) {
   if (!c) return null;
   if (c.aca_va) {
     return (
-      <AcaVaDelServidor texto={c.aca_va}>
+      <AcaVaDelServidor texto={c.aca_va} clave={c.aca_va_clave}>
         <p className={`basis-full text-sm ${NOTA}`}>{t(`${K}.seQuedan.alcanza`)}</p>
         {carga && <button type="button" onClick={() => setCargando("loyalty")} className={BOTON_CHICO}>{t("clientesVip.etapa6.cargarArchivo")}</button>}
       </AcaVaDelServidor>
@@ -205,7 +206,7 @@ function SeQuedan({ d }: { d: LoyaltyVip }) {
           <PuntoEIntervalo filas={filas} />
         </div>
       )}
-      <AlPie><p>{c.regla}</p></AlPie>
+      <AlPie><p>{textoServidor(t, c.regla, c.regla_clave)}</p></AlPie>
     </div>
   );
 }
@@ -232,7 +233,7 @@ function EnSalesforce({ sf }: { sf: SalesforceVip }) {
   return (
     <div className="space-y-4">
       {!sf.configurada && <AcaVaDelServidor texto={t(`${K}.sf.sinConexion`)} />}
-      {sf.configurada && sf.aca_va && <AcaVaDelServidor compacto texto={sf.aca_va} />}
+      {sf.configurada && sf.aca_va && <AcaVaDelServidor compacto texto={sf.aca_va} clave={sf.aca_va_clave} />}
       {sf.aviso && <p className="text-sm text-amber-800 dark:text-amber-300">{sf.aviso}</p>}
       {x && (
         <div className={`${CAJA} p-5`}>
@@ -288,8 +289,8 @@ function EnSalesforce({ sf }: { sf: SalesforceVip }) {
             </div>
           )}
           <AlPie>
-            <p>{x.regla_marca}</p>
-            {x.tickets.length > 0 && <p><span className="font-semibold">{t("clientesVip.estimacion")}.</span> {x.regla_tickets}</p>}
+            <p>{textoServidor(t, x.regla_marca, x.regla_marca_clave)}</p>
+            {x.tickets.length > 0 && <p><span className="font-semibold">{t("clientesVip.estimacion")}.</span> {textoServidor(t, x.regla_tickets, x.regla_tickets_clave)}</p>}
           </AlPie>
         </div>
       )}
@@ -336,7 +337,7 @@ export default function Loyalty() {
     <div className="space-y-10">
       <Seccion id="puntos-y-canjes" titulo={t(`${K}.titulo`)} frase={t(`${K}.frase`)}>
         {que === "aca_va" && d?.aca_va && (
-          <AcaVaDelServidor texto={d.aca_va}>
+          <AcaVaDelServidor texto={d.aca_va} clave={d.aca_va_clave}>
             {carga && <button type="button" onClick={() => v.setCargando("loyalty")} className={BOTON_CHICO}>{t("clientesVip.etapa6.cargarArchivo")}</button>}
           </AcaVaDelServidor>
         )}

@@ -52,6 +52,7 @@ from app.services import clientes_vip_gestion as gestion_vip
 from app.services import clientes_vip_otras_cargas as otras
 from app.services import clientes_vip_tienda as tienda
 from app.services.vip_etapa6 import servicio as etapa6
+from app.services.vip_textos import con_claves
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/clientes-vip", tags=["clientes-vip"])
@@ -84,7 +85,7 @@ async def estado_etapa6(db: AsyncSession = Depends(get_db),
     selección, Loyalty, marca propia y la conexión a Salesforce): el estado (falta, cargado, parcial o calculando), qué
     falta y quién lo pasa, y la última carga (fecha, filas y cobertura)."""
     try:
-        return await otras.estado(db)
+        return con_claves(await otras.estado(db))
     except _ERRORES as exc:
         raise _http(exc) from exc
 
@@ -92,10 +93,10 @@ async def estado_etapa6(db: AsyncSession = Depends(get_db),
 @router.get("/otras-cargas")
 async def lista_de_cargas(db: AsyncSession = Depends(get_db), _: User = Depends(require_permission(vip.PERMISO_VER))):
     try:
-        return {"cargas": await otras.listar(db), "tipos": {k: {"nombre": v["nombre"], "quien": v["quien"],
+        return con_claves({"cargas": await otras.listar(db), "tipos": {k: {"nombre": v["nombre"], "quien": v["quien"],
                                                                  "columnas": v["columnas"], "tarjeta": v["tarjeta"]}
                                                              for k, v in otras.PIEZAS.items()
-                                                             if k in otras.TIPOS_DE_ARCHIVO}}
+                                                             if k in otras.TIPOS_DE_ARCHIVO}})
     except _ERRORES as exc:
         raise _http(exc) from exc
 
@@ -160,7 +161,7 @@ async def peso_en_la_tienda(mes: str | None = Query(None, max_length=7), db: Asy
         _mes_pedido(mes)
     if not await otras.hay_tablas(db):
         raise HTTPException(503, otras.PREPARANDO)
-    return await tienda.peso(db, mes)
+    return con_claves(await tienda.peso(db, mes))
 
 
 @router.get("/tienda/seleccion")
@@ -170,7 +171,7 @@ async def seleccion(db: AsyncSession = Depends(get_db), _: User = Depends(requir
     Solo totales: las listas se bajan aparte. Sin la venta de todos los clientes, el «Acá va»."""
     if not await otras.hay_tablas(db):
         raise HTTPException(503, otras.PREPARANDO)
-    return await tienda.seleccion_guardada(db)
+    return con_claves(await tienda.seleccion_guardada(db))
 
 
 @router.put("/tienda/regla")
@@ -265,7 +266,7 @@ async def resumen_de_loyalty(request: Request, mes: str | None = Query(None, max
     if not filtro.vacio():
         await _anotar_acceso(db, usuario, request, "clientes_vip.loyalty.filtrar", filtro.clave()[:60],
                              {"filtro": filtro.clave()})
-    return datos
+    return con_claves(datos)
 
 
 @router.get("/marca-propia/estado")
@@ -275,7 +276,7 @@ async def estado_de_marca_propia(db: AsyncSession = Depends(get_db),
     tiene el dato, antes y después del catálogo (del último armado de la etapa 2)."""
     if not await otras.hay_tablas(db):
         raise HTTPException(503, otras.PREPARANDO)
-    return await otras.estado_marca_propia(db)
+    return con_claves(await otras.estado_marca_propia(db))
 
 
 @router.get("/salesforce/estado")
@@ -288,7 +289,7 @@ async def estado_de_salesforce(db: AsyncSession = Depends(get_db),
 
     if not await otras.hay_tablas(db):
         raise HTTPException(503, otras.PREPARANDO)
-    return await salesforce.estado(db)
+    return con_claves(await salesforce.estado(db))
 
 
 @router.post("/salesforce/sincronizar", status_code=202)
@@ -363,8 +364,8 @@ async def composicion_del_grupo(request: Request, clave: str = Query(..., min_le
                       f"{vip.nombre_mes(m)})").replace(",", ".")}
     if len(pos) < otras.GRUPO_CHICO:
         # Con pocos, cualquier porcentaje describe a esos clientes («Femenino 100%» de uno solo): solo cuántos son.
-        return {**base, "composicion": None,
-                "aviso": f"El grupo tiene menos de {otras.GRUPO_CHICO} clientes en el perfil: solo cuántos son."}
+        return con_claves({**base, "composicion": None,
+                           "aviso": f"El grupo tiene menos de {otras.GRUPO_CHICO} clientes en el perfil: solo cuántos son."})
     reparto = await filtro_vip.con_la_persona_al_dia(db, perfil, filtro_vip.perfil_del_grupo(perfil, pos))
     salida = {}
     for d in _COMPOSICION:
@@ -383,4 +384,4 @@ async def composicion_del_grupo(request: Request, clave: str = Query(..., min_le
                      "base": "pct: sobre todos los del grupo (con «sin dato», suman 100%); pct_de_los_con_dato: sobre "
                              "los que tienen el dato.",
                      **({"regla": x["regla"]} if "regla" in x else {})}
-    return {**base, "composicion": salida}
+    return con_claves({**base, "composicion": salida})

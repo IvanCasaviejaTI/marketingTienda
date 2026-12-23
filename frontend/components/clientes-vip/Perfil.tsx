@@ -20,6 +20,7 @@ import { GitCompareArrows, Loader2 } from "lucide-react";
 import {
   anchos, esAcaVa, etiquetaEn, mesEn, sobreEn, textoDelGrupo, type PerfilVip, type Reparto, type Traducir,
 } from "@/lib/clientes-vip/filtro";
+import { textoServidor } from "@/lib/clientes-vip/textos";
 import { numero, plata } from "@/lib/clientes-vip/tipos";
 import { AcaVa, Seccion, Tarjeta } from "./Gestion";
 import { AcaVaDelServidor } from "./Etapa6Piezas";
@@ -38,7 +39,7 @@ function RepartoTarjeta({ titulo, r, primeros, acaVa }: {
   const t = t0 as unknown as Traducir;
   const [todas, setTodas] = useState(false);
   if (esAcaVa(r)) {
-    return acaVa ? <AcaVa titulo={titulo} falta={acaVa.falta} quien={acaVa.quien} /> : <AcaVaDelServidor titulo={titulo} texto={r.aca_va} />;
+    return acaVa ? <AcaVa titulo={titulo} falta={acaVa.falta} quien={acaVa.quien} /> : <AcaVaDelServidor titulo={titulo} texto={r.aca_va} clave={r.aca_va_clave} />;
   }
   const visibles = primeros && !todas ? r.valores.slice(0, primeros) : r.valores;
   const w = anchos(visibles.map((v) => v.clientes));
@@ -48,7 +49,7 @@ function RepartoTarjeta({ titulo, r, primeros, acaVa }: {
              pie={r.sin_dato.clientes > 0 || r.regla ? (
                <>
                  {r.sin_dato.clientes > 0 && <span className="block">{t("clientesVip.perfil.sinDato", { etiqueta: etiquetaEn(t, r.sin_dato.etiqueta), n: numero(r.sin_dato.clientes) })}</span>}
-                 {r.regla && <span className="block">{r.regla}</span>}
+                 {r.regla && <span className="block">{textoServidor(t, r.regla, r.regla_clave)}</span>}
                </>
              ) : undefined}>
       {visibles.length ? (

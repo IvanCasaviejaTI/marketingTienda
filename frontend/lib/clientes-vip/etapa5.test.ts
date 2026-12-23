@@ -427,8 +427,9 @@ prueba('la ficha: el techo debajo de lo que gasta se dice, la tira se lee en tex
 
 prueba('lo que es «Estimación» lleva su regla al pie', () => {
   assert.ok(leer('components/clientes-vip/EstadosMesAMes.tsx').includes('estimacion regla={t("clientesVip.estados.enJuegoRegla")}'))
-  assert.ok(leer('components/clientes-vip/Oportunidades.tsx').includes('estimacion regla={o.regla}>'))
-  assert.ok(leer('components/clientes-vip/CierreDelAnio.tsx').includes('{e.reglas.sin_acciones}'))
+  // Con el código del servidor, para mostrarla en el idioma de la pantalla (pedido #43).
+  assert.ok(leer('components/clientes-vip/Oportunidades.tsx').includes('estimacion regla={o.regla} reglaClave={o.regla_clave}>'))
+  assert.ok(leer('components/clientes-vip/CierreDelAnio.tsx').includes('textoServidor(t, e.reglas.sin_acciones, e.reglas_clave?.sin_acciones)'))
   for (const t of [es, en, pt]) { assert.ok(t('clientesVip.estados.enJuegoRegla').length > 50); assert.ok(t('clientesVip.ficha.regla').length > 50) }
 })
 

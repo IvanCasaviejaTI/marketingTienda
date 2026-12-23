@@ -71,6 +71,13 @@ CABECERAS = {
 }
 
 
+# Textos fijos que la pantalla traduce con su código (vip_textos.py, pedido #43).
+REGLA_PANEL = ("Todos los clientes VIP de los datos cargados, con 0 en los meses en que no compraron, menos las "
+               "cuentas excluidas.")
+AVISO_MARGEN_SIN_CLIENTE = ("El margen por artículo viene sin cliente (producto × mes): estos números son de todos los clientes "
+                            "VIP, no del grupo del filtro.")
+
+
 class CambiaronLosDatos(Exception):
     """Una parte que estaba en el plan ya no está (otra carga tapó la que se leía): código 98."""
 
@@ -2110,8 +2117,7 @@ def informe_del_mes(cx: Contexto, a: int) -> dict:
     inf = {
         "v": 1, "version": reglas.VERSION, "mes": mes_txt(a), "dias": dias(a), "huella": p["huellas"][a],
         "calculado": cx.calculado, "corrida": cx.corrida,
-        "panel": {"regla": "Todos los clientes VIP de los datos cargados, con 0 en los meses en que no compraron, "
-                           "menos las cuentas excluidas.", "clientes": panel_n, "excluidos": cx.excluidos},
+        "panel": {"regla": REGLA_PANEL, "clientes": panel_n, "excluidos": cx.excluidos},
         "fuentes": fuentes,
         "reglas": reglas.reglas_para_la_pantalla([nombres_cat[k] for k in range(K) if grupos[k] == reglas.SIN_GRUPO
                                                   and ca["V"][max(T - 11, 0):T + 1, k].any()] if K <= ca["K"] else []),
@@ -2445,8 +2451,7 @@ def bloque_de_margen(cx: Contexto, a: int, margen_dim: dict) -> dict:
     cat_de_sub = np.asarray(d.nombres.sub_cat, np.int64)
     fm = ar["fuente_margen"]
     salida = {"v": 1, "version": reglas.VERSION, "mes": mes_txt(a), "sin_filtrar": True,
-              "aviso": ("El margen por artículo viene sin cliente (producto × mes): estos números son de todos los "
-                        "clientes VIP, no del grupo del filtro."),
+              "aviso": AVISO_MARGEN_SIN_CLIENTE,
               "regla": REGLA_MARGEN, "fuente_del_mes": fm.get(a), "comparaciones": {}}
     # El margen del mes entero sacado de cada artículo (del archivo o de los costos cargados), sin comparar con nada:
     # cuando el archivo del mes no traía el margen, el informe del mes (etapa 1) usa este (clientes_vip_gestion,

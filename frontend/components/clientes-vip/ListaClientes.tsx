@@ -35,6 +35,7 @@ import Ventana from "@/components/ui/Ventana";
 import type {
   ClienteVip, LoQueVeValentina, LoyaltyDeLaFichaVip, MesDeCliente, PerfilDelCliente, PersonaDeLaFichaVip, SalesforceDeLaFichaVip,
 } from "@/lib/clientes-vip/tipos";
+import { textoServidor } from "@/lib/clientes-vip/textos";
 import { QUE_MIDE_EL_ESTADO, QUE_MIDE_LA_PROBABILIDAD, lecturaDelRiesgo } from "@/lib/clientes-vip/gestion";
 import { QUE_ES, mesCorto, mesLargo, mesesEntre, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
 import {
@@ -298,7 +299,7 @@ function PersonaLoyaltySalesforce({ persona, loyalty, salesforce }: {
       persona.fuente_sexo ? t(`${K}.fuenteSexo`, { fuente: persona.fuente_sexo }) : null,
       persona.fuente_edad ? t(`${K}.fuenteEdad`, { fuente: persona.fuente_edad }) : null,
     ].filter(Boolean).join(" · ");
-    filas.push({ clave: "persona", titulo: t(`${K}.persona`), texto: partes.join(" · ") || "—", nota: [fuentes, persona.regla].filter(Boolean).join(" ") });
+    filas.push({ clave: "persona", titulo: t(`${K}.persona`), texto: partes.join(" · ") || "—", nota: [fuentes, textoServidor(t, persona.regla, persona.regla_clave)].filter(Boolean).join(" ") });
   }
   if (loyalty) {
     filas.push({
@@ -312,7 +313,7 @@ function PersonaLoyaltySalesforce({ persona, loyalty, salesforce }: {
   }
   if (salesforce) {
     const texto = salesforce.socio ? t(salesforce.marca_vip ? `${K}.socioConMarca` : `${K}.socioSinMarca`)
-      : salesforce.aca_va ?? salesforce.texto ?? null;
+      : textoServidor(t, salesforce.aca_va, salesforce.aca_va_clave) ?? salesforce.texto ?? null;
     if (texto) filas.push({ clave: "salesforce", titulo: t(`${K}.salesforce`), texto });
   } else if (persona || loyalty) {
     // Sin la conexión (o sin sincronizar) la API manda null: el «Acá va», como en Loyalty y en Datos (antes, nada).

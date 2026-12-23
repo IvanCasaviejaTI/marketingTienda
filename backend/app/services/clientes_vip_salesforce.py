@@ -66,6 +66,11 @@ _estado: dict = {"corriendo": False}
 _tareas: set[asyncio.Task] = set()
 
 
+# Textos fijos que la pantalla traduce con su código (vip_textos.py, pedido #43).
+AVISO_CAMBIO_LA_CLAVE = ("Cambió la clave de las cédulas desde la última sincronización: hay que volver a subir las cédulas y "
+                         "a sincronizar.")
+
+
 def _settings():
     from app.core.config import settings  # noqa: PLC0415
 
@@ -372,10 +377,9 @@ async def estado(db) -> dict:
     if not salida["configurada"]:
         salida["aca_va"] = SIN_CONFIGURAR
     elif not clave:
-        salida["aca_va"] = "Acá va: " + documento.SIN_CLAVE
+        salida["aca_va"] = documento.ACA_VA_SIN_CLAVE
     if datos and clave and datos.get("huella_clave") != documento.huella_de_la_clave(clave):
-        salida["aviso"] = ("Cambió la clave de las cédulas desde la última sincronización: hay que volver a subir las "
-                           "cédulas y a sincronizar.")
+        salida["aviso"] = AVISO_CAMBIO_LA_CLAVE
     return salida
 
 

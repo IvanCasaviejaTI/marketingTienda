@@ -42,6 +42,11 @@ ACA_VA_TIENDA = ("Acá va: falta la venta total de la tienda por mes y categorí
 PESO_MINIMO_LISTA = 0.001   # lo que no cruza se lista si pesa 0,1% o más
 
 
+# Textos fijos que la pantalla traduce con su código (vip_textos.py, pedido #43).
+ACA_VA_SIN_MESES_EN_COMUN = ("Acá va: la venta de la tienda no tiene ningún mes en común con los meses VIP cargados; la pasa "
+                             "inteligencia comercial.")
+
+
 def _pct(x: float | None, base: float | None, dec: int = 2) -> float | None:
     if x is None or not base:
         return None
@@ -234,8 +239,7 @@ async def peso(db: AsyncSession, mes: str | None = None, guardar: bool = True) -
         datos = de_gz(fila[0])
     meses = [x["mes"] for x in datos["meses"]]
     if not meses:
-        return {"aca_va": ("Acá va: la venta de la tienda no tiene ningún mes en común con los meses VIP cargados; la "
-                           "pasa inteligencia comercial."), "meses": [], "sin_vip": datos.get("sin_vip")}
+        return {"aca_va": ACA_VA_SIN_MESES_EN_COMUN, "meses": [], "sin_vip": datos.get("sin_vip")}
     elegido = mes if mes in meses else meses[-1]
     if mes and mes not in meses:
         aviso = f"No hay venta de la tienda de {mes_en_palabras(mes)}: muestro {mes_en_palabras(elegido)}."

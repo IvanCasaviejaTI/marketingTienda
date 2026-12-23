@@ -42,9 +42,9 @@ export default function DiasYCanal() {
     <SegunElPedido p={p}>
       {(d) => (
         <div className="space-y-10">
-          {hay && <SinFiltrar aviso={d.aviso} />}
+          {hay && <SinFiltrar aviso={d.aviso} clave={d.aviso_clave} />}
           <Seccion id="dia-de-la-semana" titulo={t("clientesVip.dias.semana.titulo")} frase={t("clientesVip.dias.semana.frase")}>
-            {d.semana.disponible ? <DiaDeLaSemana s={d.semana} regla={d.reglas.semana} /> : <AcaVaE5 a={d.semana} modo="mes" />}
+            {d.semana.disponible ? <DiaDeLaSemana s={d.semana} regla={d.reglas.semana} reglaClave={d.reglas_clave?.semana} /> : <AcaVaE5 a={d.semana} modo="mes" />}
           </Seccion>
           <Seccion id="dia-del-mes" titulo={t("clientesVip.dias.delMes.titulo")} frase={t("clientesVip.dias.delMes.frase")}>
             {d.dia_del_mes.disponible ? <DiaDelMesCuadro d={d} /> : <AcaVaE5 a={d.dia_del_mes} modo="mes" />}
@@ -90,7 +90,7 @@ function extremo(filas: { indice: number; desde?: number | null; hasta?: number 
   return Math.max(10, ...filas.flatMap((f) => [f.indice, f.desde ?? f.indice, f.hasta ?? f.indice].map((v) => Math.abs(v - 100)))) * 1.1;
 }
 
-function DiaDeLaSemana({ s, regla }: { s: Semana; regla: string }) {
+function DiaDeLaSemana({ s, regla, reglaClave }: { s: Semana; regla: string; reglaClave?: string }) {
   const t = useT();
   const { idioma } = useVip();
   const [cual, setCual] = useState<"mes" | "doce">("mes");
@@ -99,7 +99,7 @@ function DiaDeLaSemana({ s, regla }: { s: Semana; regla: string }) {
   const ext = extremo(b.filas.map((f) => ({ indice: f.indice, desde: f.indice_desde, hasta: f.indice_hasta })));
   const mejor = b.filas.reduce<FilaDeSemana | null>((m, f) => (!m || f.indice > m.indice ? f : m), null);
   return (
-    <Caja titulo={t("clientesVip.dias.semana.caja")} regla={regla}
+    <Caja titulo={t("clientesVip.dias.semana.caja")} regla={regla} reglaClave={reglaClave}
           sub={cual === "mes" ? t("clientesVip.dias.semana.subMes", { dias: b.dias, venta: plata(b.venta_por_dia) })
             : t("clientesVip.dias.semana.subDoce", { meses: s.meses_en_doce, dias: numero(b.dias), venta: plata(b.venta_por_dia) })}>
       <div className="mb-3">
@@ -145,7 +145,7 @@ function DiaDelMesCuadro({ d }: { d: DiasVip }) {
   const x = d.dia_del_mes;
   const ext = extremo(x.tramos);
   return (
-    <Caja titulo={t("clientesVip.dias.delMes.caja")} sub={t("clientesVip.dias.delMes.sub", { count: x.meses, meses: x.meses })} regla={d.reglas.dia_del_mes}>
+    <Caja titulo={t("clientesVip.dias.delMes.caja")} sub={t("clientesVip.dias.delMes.sub", { count: x.meses, meses: x.meses })} regla={d.reglas.dia_del_mes} reglaClave={d.reglas_clave?.dia_del_mes}>
       <ul className="space-y-2.5">
         {x.tramos.map((tr) => {
           return (
@@ -177,7 +177,7 @@ function Canal({ d }: { d: DiasVip }) {
   return (
     <div className="grid items-start gap-4 lg:grid-cols-2">
       {cm.disponible ? (
-        <Caja titulo={t("clientesVip.dias.canal.peso")} regla={d.reglas.canal}
+        <Caja titulo={t("clientesVip.dias.canal.peso")} regla={d.reglas.canal} reglaClave={d.reglas_clave?.canal}
               sub={t("clientesVip.dias.canal.pesoSub", { mes: mesEn(d.mes, idioma), anterior: mesEn(cm.anio_anterior, idioma) })}>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[20rem] text-sm tabular-nums">
@@ -254,7 +254,7 @@ function CadaDia({ d }: { d: DiasVip }) {
   const eje = ejeDePlata(max);
   const medidos = (d.eventos?.grupos ?? []).flatMap((g) => g.eventos);
   return (
-    <Caja titulo={t("clientesVip.dias.diaria.caja", { mes: mesEn(d.mes, idioma) })} estimacion regla={d.reglas.diaria}
+    <Caja titulo={t("clientesVip.dias.diaria.caja", { mes: mesEn(d.mes, idioma) })} estimacion regla={d.reglas.diaria} reglaClave={d.reglas_clave?.diaria}
           sub={t("clientesVip.dias.diaria.sub")}>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-300" aria-hidden>
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-sm" style={{ background: color }} />{t("clientesVip.dias.diaria.venta")}</span>

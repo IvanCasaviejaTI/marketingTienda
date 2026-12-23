@@ -84,6 +84,10 @@ DESDE_MINIMO = date(2020, 1, 1)
 _HAY_TABLAS = {"vista": False}
 
 
+# Textos fijos que la pantalla traduce con su código (vip_textos.py, pedido #43).
+AVISO_GRUPO_VACIO = "Ese grupo no tiene clientes."
+
+
 async def hay_tablas(db: AsyncSession) -> bool:
     """Si ya están las tablas de la 0124. Hasta verlas una vez, se miran en un punto de guardado (si fallan, el
     pedido sigue); después, sin preguntar."""
@@ -875,7 +879,7 @@ async def previa(db: AsyncSession, usuario_id: int, clave: str, mes: date | None
               "cambio": None, "huella": gestion_vip.huella(ids) if ids else None, "bloqueo": None,
               "desparejos": False, "sorteo": 1, "anteriores": [], "otras": []}
     if not ids:
-        salida["aviso"] = "Ese grupo no tiene clientes."
+        salida["aviso"] = AVISO_GRUPO_VACIO
         return salida
     if desde is not None:
         salida["bloqueo"] = lista_posterior(usado, desde)
