@@ -27,8 +27,9 @@ el estado. Las credenciales las pone la rutina, no van en el repo.
 
 Los pedidos que llegan por mail (20/12/2026). Lo que sale de un mail (el título, lo que pide, quién escribió) va
 en un archivo JSON que escribe la rutina, nunca pegado en el comando: así un apóstrofo o un texto armado no
-rompe ni ejecuta nada (revisión del 20/12/2026). El id del mail sale de `correo.py leer` o `correo.py ver`, y la
-casilla es la CORREO_RESPONDER_A de la rutina que lo leyó:
+rompe ni ejecuta nada (revisión del 20/12/2026). El id del mail sale de `correo.py leer` o `correo.py ver` («gm-» y
+números desde el 22/12/2026, que se lee en la casilla de Gmail), y la casilla es la CORREO_CASILLA de la rutina que
+lo leyó (o la de Resend de antes, si el mail llegó ahí: `recibido_en`):
 
     python3 pedidos.py anotar-de-correo --archivo pedido.json
         # {"agente": "valentina", "de": "...", "titulo": "...", "que_pide": "...", "por_que": "...",
@@ -42,8 +43,10 @@ La palabra clave de Ivan por mail (22/12/2026: «NO ENTIENDO POR QUÉ no pueden 
 PRODUCCIÓN, A PRUEBAS o NO en la primera línea de su respuesta vale lo mismo que el botón de la tarjeta, para
 cualquier PR (los informes de la noche, los pedidos del mail y los de la plataforma). La rutina no publica (su
 GitHub es de solo lectura): le pasa a la plataforma el id del mail, la decisión y el PR, la plataforma lee el mail
-de Resend y mira ella misma que sea de Ivan, reciente, con esa palabra sola en la primera línea y sobre ese PR, y lo
-pone en la tarjeta (si el PR no tiene, la arma). Lo hace el publicador en unos minutos, como lo del botón:
+en la casilla de Gmail del Escuadrón (por IMAP) y mira ella misma que sea de Ivan (el sello de Google), reciente, con
+esa palabra sola en la primera línea y sobre ese PR, y lo pone en la tarjeta (si el PR no tiene, la arma). Un id de
+Resend (un mail viejo) da 422: que Ivan conteste el mail nuevo. Lo hace el publicador en unos minutos, como lo del
+botón:
 
     python3 pedidos.py decidir-por-mail --correo <id del mail> --pr 210 --decision a_produccion [--pedido 12]
         # --decision: a_produccion, a_pruebas o no. Si la plataforma dice que no (422), el motivo va en el error.
@@ -445,7 +448,7 @@ def main(argv: list[str]) -> None:
     vc = sub.add_parser("vincular-correo"); vc.add_argument("id", type=int)
     vc.add_argument("--archivo", required=True, help="vincular.json")
     dm = sub.add_parser("decidir-por-mail", help="la palabra clave de Ivan de un mail, a la pizarra (la hace el publicador)")
-    dm.add_argument("--correo", required=True, type=_id_de_mail, help="el id del mail, el de correo.py leer")
+    dm.add_argument("--correo", required=True, type=_id_de_mail, help="el id del mail, el de correo.py leer (gm-…)")
     dm.add_argument("--pr", required=True, type=_numero_de_pr, help="el número del PR (o su link)")
     dm.add_argument("--decision", required=True, choices=DECISIONES)
     dm.add_argument("--pedido", type=int, help="la tarjeta de la pizarra, si ya sabés cuál es")

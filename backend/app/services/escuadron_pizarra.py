@@ -802,7 +802,8 @@ SIN_CUENTA = "Quien escribió no tiene una cuenta activa en Core Tienda con ese 
 NO_LLEGO_POR_CORREO = ("Ese pedido no llegó por mail: su plan se aprueba en la plataforma (en la pizarra o, sin la "
                        "oficina, en «Tus pedidos»).")
 # El id del mail y la casilla terminan en un comando de la rutina (el mail del plan, skill pedidos-de-cambios):
-# solo letras, números y guiones en el id (como los de Resend) y una dirección simple en la casilla, sin
+# solo letras, números y guiones en el id (los de Gmail, «gm-» y números; los de Resend de antes, un UUID) y una
+# dirección simple en la casilla, sin
 # nada que una consola pueda interpretar (revisión del 20/12/2026).
 PATRON_CORREO_ID = r"^[A-Za-z0-9-]{1,100}$"
 PATRON_CASILLA = r"^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9-]{1,63}(\.[A-Za-z0-9-]{1,63}){1,5}$"
@@ -824,7 +825,8 @@ def validar_correo_id(valor: str | None) -> str:
 def validar_casilla(valor: str | None) -> str:
     v = str(valor or "").strip().lower()
     if len(v) > MAX_CASILLA or not _CASILLA.fullmatch(v):
-        raise ValueError("La casilla es una dirección simple: la CORREO_RESPONDER_A de la rutina que leyó el mail.")
+        raise ValueError("La casilla es una dirección simple: la CORREO_CASILLA de la rutina que leyó el mail (o la "
+                         "de Resend de antes, si el mail llegó ahí).")
     return v
 
 

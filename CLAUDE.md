@@ -61,8 +61,10 @@ lunes. El informe le llega a Ivan por mail (sin GitHub), con el
 antes y después en imágenes, e Ivan va en copia de todo mail del equipo.
 Desde el 21/12/2026 el correo sale por Gmail (venció el dominio
 tenovastudio.com): la plataforma manda lo suyo por SMTP desde Render y las
-rutinas van a mandar a través de ella (buzón de salida, en un PR aparte);
-Resend queda solo para recibir, en una sola casilla del Escuadrón. Quien
+rutinas mandan a través de ella (buzón de salida). Desde el 22/12/2026 va
+todo por Gmail, en una sola casilla del Escuadrón: las respuestas vuelven ahí
+y la plataforma la lee por IMAP (buzón de entrada); Resend se lee solo
+mientras dure la transición. Quien
 quiera responde a todos y el equipo contesta en el hilo, a todos los que
 estén en él, sin listas de acceso (Ivan, 21/12/2026). Nada se
 publica sin una palabra de Ivan (solo de él, con el mail verificado): **A

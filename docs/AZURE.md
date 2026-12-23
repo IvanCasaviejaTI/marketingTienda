@@ -68,10 +68,28 @@ sale nada (ni por Resend ni por Zoho). Hoy, en las variables del servicio
 | `SMTP_PASSWORD` | una "contraseña de aplicación" de Google (la cuenta tiene verificación en dos pasos). **Secreto: vive solo en Render, nunca en el repo** |
 | `EMAIL_FROM` | `Core Tienda <la misma cuenta de Gmail>`: Gmail pone como remitente la cuenta que se conecta |
 
-Resend sigue solo para **recibir** (la casilla del Escuadrón, en un dominio de
-recepción de Resend). Las rutinas del Escuadrón van a mandar a través de la
-plataforma (buzón de salida `POST /escuadron/correo/enviar`, con
-`CORREO_ENVIO=plataforma`; entra con su propio PR).
+**Gmail también recibe (desde el 22/12/2026).** Ivan: «¿no podemos hacer todo
+por Gmail? Prescindir de Resend». Los mails del Escuadrón salen sin «responder
+a», así que las respuestas vuelven a la misma casilla, y la plataforma la lee
+por **IMAP** (`backend/app/services/correo_gmail.py`) con las mismas
+`SMTP_USER` y `SMTP_PASSWORD`. Las rutinas del Escuadrón mandan y leen a
+través de la plataforma: buzón de salida `POST /escuadron/correo/enviar` (con
+`CORREO_ENVIO=plataforma`) y buzón de entrada `GET /escuadron/correo/recibidos`
+(solo la cuenta de agente). La palabra clave de Ivan por mail también se
+verifica leyendo la casilla.
+
+| Variable | Valor |
+| --- | --- |
+| `IMAP_HOST` | `imap.gmail.com` (el valor por defecto; tiene que ser Gmail) |
+| `IMAP_PORT` | `993` (SSL; el valor por defecto) |
+| `ESCUADRON_CORREO_DOMINIOS` | los dominios en los que se confía (por defecto, el de Tienda Inglesa) |
+| `QUIEN_PUBLICA_DKIM` | opcional: la firma DKIM del buzón de Ivan (`dominio:selector`) |
+
+En la casilla de Gmail: **IMAP prendido** (Configuración → Reenvío y correo
+POP/IMAP) y la etiqueta **«Todos» visible en IMAP** (Configuración →
+Etiquetas). La plataforma la abre en solo lectura: no marca nada como leído
+ni borra nada. `RESEND_RECIBIDOS_API_KEY` ya no se usa (si sigue cargada en
+Render, no molesta).
 
 En Azure no cambia nada: es la misma casilla y las mismas variables, con el
 secreto en la Container App. Si más adelante se quiere mandar desde el tenant

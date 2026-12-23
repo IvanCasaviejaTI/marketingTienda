@@ -3,24 +3,25 @@
 Ivan: «NO ENTIENDO POR QUÉ no pueden publicar desde el mail, me parece cualquiera». Las rutinas no pueden publicar
 (su GitHub es de solo lectura): la del correo pasa la palabra clave a la pizarra (POST
 /escuadron/pizarra/decision-por-mail, `pedidos.py decidir-por-mail`) y la hace el publicador. El servidor lee el mail
-de Resend y mira él mismo que sea de Ivan, reciente, no un reenvío, con la palabra sola en la primera línea, sobre ese
-PR y sin otra palabra suya más nueva (app/services/decision_por_correo.py).
+en la casilla de Gmail del Escuadrón (por IMAP, desde el 22/12/2026; antes en Resend) y mira él mismo que sea de Ivan
+(el sello de Google), reciente, no un reenvío, con la palabra sola en la primera línea, sobre ese PR y sin otra
+palabra suya más nueva (app/services/decision_por_correo.py).
 
-Las reglas van sin base; el circuito entero, con una base Postgres (TEST_DATABASE_URL) y un Resend simulado (un
-transporte de httpx: sin red). Las direcciones y los nombres son inventados.
+Las reglas van sin base; el circuito entero, con una base Postgres (TEST_DATABASE_URL) y un buzón de mentira (los
+mails ya como los arma como_dict), y una vuelta con el lector de IMAP de verdad contra un Gmail de mentira
+(tests/imap_de_mentira.py): sin red. Las direcciones y los nombres son inventados.
 """
 import asyncio
 import importlib.util
 import os
-import re
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
 from pathlib import Path
 from types import SimpleNamespace
 
-import httpx
 import pytest
 
+from app.services import correo_gmail
 from app.services import decision_por_correo as dpc
 from app.services import escuadron_pizarra as ep
 
@@ -48,8 +49,8 @@ def _informe(pr: int, primera: str = "A PRODUCCIÓN") -> str:
 
 def _mail(id_="m-1", de=IVAN, texto="", *, asunto="Re: 🌙 Redexpres sin trabas · 21/12", hace=timedelta(minutes=10),
           dmarc="pass", html="", cabeceras=None, desde=AHORA, nombre="Ivan", message_id=None, fecha=None):
-    """Un mail recibido, como lo da Resend (GET /emails/receiving/{id}). `fecha`: la cabecera Date (la que firma
-    Gmail); sin ella, no va."""
+    """Un mail recibido, como lo arma decision_por_correo.como_dict con lo que leyó en la casilla de Gmail (la
+    forma de antes, la de Resend). `fecha`: la cabecera Date (la que firma Gmail); sin ella, no va."""
     h = dict(cabeceras or {})
     if fecha is not None:
         h["date"] = format_datetime(fecha)
@@ -130,22 +131,22 @@ def test_un_mail_viejo_o_del_futuro_no_cuenta():
     sin_fecha = _mail(texto=_informe(301))
     sin_fecha["created_at"] = "ayer"
     assert "cuándo llegó" in _no_se_aplica(dpc.verificar, sin_fecha, {IVAN}, "a_produccion", AHORA)
-    # Las fechas como las da Resend (con Z, con espacio y «+00»).
+    # Las fechas como texto ISO (con Z, con espacio y «+00»).
     assert dpc._momento("2026-12-22 13:05:11.123+00") == datetime(2026, 12, 22, 13, 5, 11, 123000, tzinfo=timezone.utc)
     assert dpc._momento("2026-12-22T13:05:11Z") == datetime(2026, 12, 22, 13, 5, 11, tzinfo=timezone.utc)
 
 
 def test_un_mail_viejo_reentregado_hoy_no_cuenta():
     """La revisión del 22/12/2026: alguien que tiene el mail crudo de Ivan (iba en copia) lo vuelve a entregar tal
-    cual. Resend le da otro id y la fecha de hoy, y el DKIM sigue valiendo: manda la fecha que firmó Gmail (Date)."""
+    cual. Llega con otro id y la fecha de hoy, y el DKIM sigue valiendo: manda la fecha que firmó Gmail (Date)."""
     octubre = datetime(2026, 10, 19, 12, 0, tzinfo=timezone.utc)
     viejo = _mail("replay-1", texto=_informe(301), fecha=octubre, message_id="<CAOriginal123@mail.gmail.test>")
     assert "es del 19/10: tiene más de 3 días" in _no_se_aplica(dpc.verificar, viejo, {IVAN}, "a_produccion", AHORA)
-    # Con la Date de hace una hora y Resend de hace diez minutos, vale la más vieja (la de Ivan).
+    # Con la Date de hace una hora y la de la casilla de hace diez minutos, vale la más vieja (la de Ivan).
     m = dpc.verificar(_mail(texto=_informe(301), fecha=AHORA - timedelta(hours=1)), {IVAN}, "a_produccion", AHORA)
     assert m.cuando == AHORA - timedelta(hours=1) and m.llego == AHORA - timedelta(minutes=10)
     assert m.fecha_firmada == AHORA - timedelta(hours=1)
-    # Una Date adelantada no corre nada para adelante: vale la de Resend.
+    # Una Date adelantada no corre nada para adelante: vale la de la casilla.
     adelantada = dpc.verificar(_mail(texto=_informe(301), fecha=AHORA + timedelta(days=2)), {IVAN}, "a_produccion", AHORA)
     assert adelantada.cuando == AHORA - timedelta(minutes=10)
     # Sin Message-ID no se puede saber si ya decidió: no cuenta. El de la cabecera también vale.
@@ -400,7 +401,7 @@ def test_solo_la_cuenta_de_agente_pasa_la_decision_de_un_mail(monkeypatch):
         if correo_id == "de-otro":
             raise dpc.NoSeAplica("Ese mail no es de Ivan: …")
         if correo_id == "sin-clave":
-            raise dpc.NoSeAplica(dpc.SIN_CLAVE, 503)
+            raise dpc.NoSeAplica(correo_gmail.SIN_CONFIGURAR, 503)
         fila = SimpleNamespace(id=7, lado="pedido", titulo="Un filtro", detalle="", estado="para_ivan", quien=None,
                                creado_at=None, actualizado_at=None, pedido_por_id=1, agente=None, pantalla=None,
                                plan="", pr=f"https://github.com/{REPO}/pull/{pr}", respuesta="", decision=decision,
@@ -442,7 +443,7 @@ def test_solo_la_cuenta_de_agente_pasa_la_decision_de_un_mail(monkeypatch):
     assert (rechazo.action, rechazo.resource_id, rechazo.user_id) == (dpc.ACCION_RECHAZADA, "de-otro", AGENTE.id)
     assert rechazo.details == {"pr": 301, "decision": "a_produccion", "codigo": 422, "motivo": "Ese mail no es de Ivan: …"}
     r = c.post(url, json={**cuerpo, "correo_id": "sin-clave"})
-    assert r.status_code == 503 and "RESEND" in r.json()["detail"] and anotados[-1].details["codigo"] == 503
+    assert r.status_code == 503 and "SMTP_USER" in r.json()["detail"] and anotados[-1].details["codigo"] == 503
     # Nada que una consola interprete, ni una decisión o un PR que no existen: 422 antes de llegar al servicio.
     antes = len(llamadas)
     for malo in ({"correo_id": "a;b"}, {"correo_id": "$(id)"}, {"correo_id": ""}, {"decision": "ok"},
@@ -510,81 +511,56 @@ def test_las_decisiones_pendientes_traen_cuando_llegaron_y_hasta_donde_vio():
 
 
 # ---------------------------------------------------------------------------
-# Resend (simulado)
+# La casilla de Gmail (un buzón de mentira)
 # ---------------------------------------------------------------------------
 
-CLAVE_RESEND = "re_prueba_123"
+_IDS: dict[str, str] = {}
 
 
-class ResendFalso:
-    """Hace de Resend: los mails recibidos por id y la lista (del más nuevo al más viejo). Mira que llegue la clave
-    del servidor."""
+def G(nombre: str) -> str:
+    """Un id de la casilla de Gmail («gm-» y números) para cada nombre de las pruebas, siempre el mismo."""
+    if nombre not in _IDS:
+        _IDS[nombre] = f"gm-{1_786_000_000_000_000_000 + len(_IDS)}"
+    return _IDS[nombre]
+
+
+class BuzonFalso:
+    """Hace de la casilla de Gmail del Escuadrón (dpc._buzon): los mails por id, con la forma que arma como_dict, y
+    para cada uno los de Ivan más nuevos (lo que trae correo_gmail.leer_para_decidir en la misma sesión)."""
 
     def __init__(self):
         self.mails: dict[str, dict] = {}
         self.pedidos: list[str] = []
-        self.codigo: int | None = None
+        self.error: dpc.NoSeAplica | None = None
 
-    def agregar(self, mail: dict) -> "ResendFalso":
+    def agregar(self, mail: dict) -> "BuzonFalso":
         self.mails[mail["id"]] = mail
         return self
 
-    def __call__(self, request: httpx.Request) -> httpx.Response:
-        self.pedidos.append(request.url.path)
-        assert request.url.host == "api.resend.com"
-        if request.headers.get("Authorization") != f"Bearer {CLAVE_RESEND}":
-            return httpx.Response(401, json={"message": "API key is invalid"})
-        if self.codigo:
-            return httpx.Response(self.codigo, json={"message": "algo"})
-        if request.url.path == "/emails/receiving":
-            lista = sorted(self.mails.values(), key=lambda m: m["created_at"], reverse=True)
-            return httpx.Response(200, json={"object": "list", "has_more": False, "data": [
-                {k: m[k] for k in ("id", "from", "to", "subject", "created_at")} for m in lista]})
-        m = re.fullmatch(r"/emails/receiving/([A-Za-z0-9-]+)", request.url.path)
-        mail = self.mails.get(m.group(1)) if m else None
-        return httpx.Response(200, json=mail) if mail else httpx.Response(404, json={"message": "Email not found"})
+    async def leer(self, correo_id: str, correos: set[str]):
+        self.pedidos.append(correo_id)
+        if self.error is not None:
+            raise self.error
+        d = self.mails.get(correo_id)
+        if d is None:
+            raise dpc.NoSeAplica(dpc.NO_ESTA_EN_LA_CASILLA, 422)
+        llego = dpc._momento(d["created_at"])
+        nuevos = []
+        if dpc.direccion(d["from"]) in correos:
+            otros = [m for m in self.mails.values() if m["id"] != correo_id and dpc.direccion(m["from"]) in correos
+                     and dpc._momento(m["created_at"]) > llego]
+            nuevos = sorted(otros, key=lambda m: dpc._momento(m["created_at"]), reverse=True)[:dpc.TOPE_MAS_NUEVOS]
+        return d, nuevos
 
 
 @pytest.fixture
-def resend(monkeypatch):
-    falso = ResendFalso()
-    monkeypatch.setattr(dpc, "_transporte", httpx.MockTransport(falso))
-    monkeypatch.setattr(dpc, "PAUSA_RESEND_S", 0)
-    monkeypatch.setattr(dpc.settings, "RESEND_API_KEY", CLAVE_RESEND)
-    monkeypatch.setattr(dpc.settings, "RESEND_RECIBIDOS_API_KEY", "")
+def buzon(monkeypatch):
+    falso = BuzonFalso()
+    monkeypatch.setattr(dpc, "_buzon", falso)
+    monkeypatch.setattr(dpc.settings, "QUIEN_PUBLICA_DKIM", "")
     # La casilla de la que salen los mails del Escuadrón (la de la cita de un informe).
     monkeypatch.setattr(dpc.settings, "EMAIL_FROM", f"Core Tienda <{EQUIPO}>")
     return falso
-
-
-def test_lo_que_contesta_resend(resend, monkeypatch):
-    resend.agregar(_mail("m-1", texto=_informe(301)))
-    assert asyncio.run(dpc.leer_de_resend("m-1"))["subject"].startswith("Re:")
-    # Un id que la rutina acaba de leer y el servidor no encuentra: casi siempre, la clave de Render es de otra cuenta
-    # de Resend. 503 (la rutina no lo marca) y qué cambiar (la revisión del 22/12/2026: era un 422 definitivo).
-    with pytest.raises(dpc.NoSeAplica) as e:
-        asyncio.run(dpc.leer_de_resend("no-esta"))
-    assert e.value.codigo == 503 and "otra cuenta de Resend" in e.value.motivo and "RESEND_RECIBIDOS_API_KEY" in e.value.motivo
-    resend.codigo = 500
-    with pytest.raises(dpc.NoSeAplica) as e:
-        asyncio.run(dpc.leer_de_resend("m-1"))
-    assert e.value.codigo == 502
-    with pytest.raises(dpc.NoSeAplica) as e:
-        asyncio.run(dpc.listar_recibidos(AHORA))
-    assert e.value.codigo == 502
-    resend.codigo = None
-    assert [m["id"] for m in asyncio.run(dpc.listar_recibidos(AHORA - timedelta(hours=1)))] == ["m-1"]
-    assert asyncio.run(dpc.listar_recibidos(AHORA)) == []
-    # Una clave que no deja leer lo recibido (una «sending access»), o ninguna: 503 y qué cargar en Render.
-    monkeypatch.setattr(dpc.settings, "RESEND_RECIBIDOS_API_KEY", "re_solo_manda")
-    with pytest.raises(dpc.NoSeAplica) as e:
-        asyncio.run(dpc.leer_de_resend("m-1"))
-    assert e.value.codigo == 503 and "RESEND_RECIBIDOS_API_KEY" in e.value.motivo
-    monkeypatch.setattr(dpc.settings, "RESEND_RECIBIDOS_API_KEY", "")
-    monkeypatch.setattr(dpc.settings, "RESEND_API_KEY", "  ")
-    with pytest.raises(dpc.NoSeAplica) as e:
-        asyncio.run(dpc.leer_de_resend("m-1"))
-    assert e.value.codigo == 503 and e.value.motivo == dpc.SIN_CLAVE
 
 
 # ---------------------------------------------------------------------------
@@ -647,7 +623,7 @@ async def _pedido_para_ivan(d, emi_u, pr, estado="para_ivan", titulo="Un filtro 
 
 
 @_con_base
-def test_el_circuito_de_la_palabra_clave_de_ivan_por_mail(monkeypatch, resend):
+def test_el_circuito_de_la_palabra_clave_de_ivan_por_mail(monkeypatch, buzon):
     async def prueba(d):
         ivan_u, agente_u, emi_u = await _equipo(d, monkeypatch)
         ivan_mail = ivan_u.email
@@ -657,9 +633,9 @@ def test_el_circuito_de_la_palabra_clave_de_ivan_por_mail(monkeypatch, resend):
         pedido = await _pedido_para_ivan(d, emi_u, 301)
 
         # 1. Con tarjeta: Ivan contesta el mail «☀️ Pedido #N» con A PRODUCCIÓN (sin el mail en el AuditLog: lo nombra).
-        resend.agregar(_mail("m-con-tarjeta", ivan_mail, _informe(301), asunto="Re: ☀️ Pedido · Un filtro",
+        buzon.agregar(_mail(G("con-tarjeta"), ivan_mail, _informe(301), asunto="Re: ☀️ Pedido · Un filtro",
                              **_desde_ahora()))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-con-tarjeta", "decision": "a_produccion", "pr": 301})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("con-tarjeta"), "decision": "a_produccion", "pr": 301})
         assert r.status_code == 200, r.text
         j = r.json()
         assert j["id"] == pedido and j["nueva"] and not j["tarjeta_nueva"]
@@ -678,8 +654,8 @@ def test_el_circuito_de_la_palabra_clave_de_ivan_por_mail(monkeypatch, resend):
             assert any("Ivan decidió «A producción»" in a and "por mail" in a for a in avisos)
             # Lo que queda para investigar (la revisión del 22/12/2026).
             detalles = (await s.execute(select(AuditLog.details).where(
-                AuditLog.action == dpc.ACCION, AuditLog.resource_id == "m-con-tarjeta"))).scalar_one()
-            assert detalles["message_id"] == "<m-con-tarjeta@mail.ivan.test>" and detalles["dmarc"] == "pass"
+                AuditLog.action == dpc.ACCION, AuditLog.resource_id == G("con-tarjeta")))).scalar_one()
+            assert detalles["message_id"] == f"<{G('con-tarjeta')}@mail.ivan.test>" and detalles["dmarc"] == "pass"
             assert detalles["remitente"] == ivan_mail and detalles["llego"] and detalles["cuando"]
 
         # El publicador la ve, como la del botón (pedidos.py decisiones_pendientes, con lo que lee la rutina).
@@ -691,16 +667,16 @@ def test_el_circuito_de_la_palabra_clave_de_ivan_por_mail(monkeypatch, resend):
         assert suya["decision_llego"] and suya["decision_corte"] == j["decision_at"]
 
         # 2. El mismo mail otra vez (la rutina lo volvió a leer): no se aplica de nuevo.
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-con-tarjeta", "decision": "a_produccion", "pr": 301})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("con-tarjeta"), "decision": "a_produccion", "pr": 301})
         assert r.status_code == 200 and r.json()["nueva"] is False and r.json()["id"] == pedido
         assert r.json()["decision_at"] == j["decision_at"]
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-con-tarjeta", "decision": "no", "pr": 301})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("con-tarjeta"), "decision": "no", "pr": 301})
         assert r.status_code == 422 and "ya se usó" in r.json()["detail"]
         async with d.Sesion() as s:
             veces = await s.scalar(select(func.count(AuditLog.id)).where(
-                AuditLog.action == dpc.ACCION, AuditLog.resource_id == "m-con-tarjeta"))
+                AuditLog.action == dpc.ACCION, AuditLog.resource_id == G("con-tarjeta")))
             assert veces == 1
-        assert resend.pedidos.count("/emails/receiving/m-con-tarjeta") == 1  # la segunda vez, ni lo lee
+        assert buzon.pedidos.count(G("con-tarjeta")) == 1  # la segunda vez, ni lo lee
 
         # 3. Sin tarjeta (el informe de la noche, que salió por la plataforma): se arma una, ya decidida.
         async with d.Sesion() as s:
@@ -708,9 +684,9 @@ def test_el_circuito_de_la_palabra_clave_de_ivan_por_mail(monkeypatch, resend):
                                    url=f"https://github.com/{REPO}/pull/302", estado="abierto"))
             await s.commit()
         mid_302 = await _mail_que_salio(d, agente_u, "informe-302", 302)
-        resend.agregar(_mail("m-noche", ivan_mail, _informe(302, "A pruebas"), cabeceras={"in-reply-to": mid_302},
+        buzon.agregar(_mail(G("noche"), ivan_mail, _informe(302, "A pruebas"), cabeceras={"in-reply-to": mid_302},
                              **_desde_ahora()))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-noche", "decision": "a_pruebas", "pr": 302})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("noche"), "decision": "a_pruebas", "pr": 302})
         assert r.status_code == 200, r.text
         j = r.json()
         assert j["tarjeta_nueva"] and j["nueva"] and j["titulo"] == "🌙 Redexpres sin trabas"
@@ -725,29 +701,29 @@ def test_el_circuito_de_la_palabra_clave_de_ivan_por_mail(monkeypatch, resend):
         assert j["id"] in {x["id"] for x in modulo.decisiones_pendientes()}
         # Sin título en la biblioteca, el del asunto del informe (sin «Re:»).
         mid_304 = await _mail_que_salio(d, agente_u, "informe-304", 304, asunto="🌙 Cenefas más claras")
-        resend.agregar(_mail("m-noche-2", ivan_mail, _informe(304, "NO"), asunto="Re: RV: 🌙 Cenefas más claras",
+        buzon.agregar(_mail(G("noche-2"), ivan_mail, _informe(304, "NO"), asunto="Re: RV: 🌙 Cenefas más claras",
                              cabeceras={"in-reply-to": mid_304}, **_desde_ahora()))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-noche-2", "decision": "no", "pr": 304})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("noche-2"), "decision": "no", "pr": 304})
         assert r.status_code == 200 and r.json()["titulo"] == "🌙 Cenefas más claras", r.text
 
         # 4. Lo que no cierra: 422 con el porqué, y nada cambia (pero queda que no se aplicó).
         malos = [
-            (_mail("m-de-emi", emi_u.email, _informe(301), **_desde_ahora()), 301, "a_produccion", "no es de Ivan"),
-            (_mail("m-segunda-linea", ivan_mail, "Hola equipo\nA PRODUCCIÓN\n" + _informe(301, ""), **_desde_ahora()),
+            (_mail(G("de-emi"), emi_u.email, _informe(301), **_desde_ahora()), 301, "a_produccion", "no es de Ivan"),
+            (_mail(G("segunda-linea"), ivan_mail, "Hola equipo\nA PRODUCCIÓN\n" + _informe(301, ""), **_desde_ahora()),
              301, "a_produccion", "no es una palabra clave sola"),
-            (_mail("m-viejo", ivan_mail, _informe(301), hace=timedelta(days=4), **_desde_ahora()), 301, "a_produccion",
+            (_mail(G("viejo"), ivan_mail, _informe(301), hace=timedelta(days=4), **_desde_ahora()), 301, "a_produccion",
              "más de 3 días"),
-            (_mail("m-otro-pr", ivan_mail, _informe(301), **_desde_ahora()), 999, "a_produccion",
+            (_mail(G("otro-pr"), ivan_mail, _informe(301), **_desde_ahora()), 999, "a_produccion",
              "no nombra el PR #999"),
-            (_mail("m-sin-dmarc", ivan_mail, _informe(301), dmarc="fail", **_desde_ahora()), 301, "a_produccion",
+            (_mail(G("sin-dmarc"), ivan_mail, _informe(301), dmarc="fail", **_desde_ahora()), 301, "a_produccion",
              "DMARC"),
         ]
         for mail, pr, decision, motivo in malos:
-            resend.agregar(mail)
+            buzon.agregar(mail)
             r = await agente.post(URL_DECIDIR, json={"correo_id": mail["id"], "decision": decision, "pr": pr})
             assert r.status_code == 422 and motivo in r.json()["detail"], (mail["id"], r.text)
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "no-esta-en-resend", "decision": "no", "pr": 301})
-        assert r.status_code == 503 and "otra cuenta de Resend" in r.json()["detail"]
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("no-esta"), "decision": "no", "pr": 301})
+        assert r.status_code == 422 and "no está en la casilla" in r.json()["detail"]
         async with d.Sesion() as s:
             f = await s.get(PizarraEscuadron, pedido)
             assert f.decision == "a_produccion" and f.decision_hecha_at is None
@@ -758,25 +734,25 @@ def test_el_circuito_de_la_palabra_clave_de_ivan_por_mail(monkeypatch, resend):
             # Pero queda que se intentó, con el motivo.
             rechazos = dict((await s.execute(select(AuditLog.resource_id, AuditLog.details).where(
                 AuditLog.action == dpc.ACCION_RECHAZADA))).all())
-            assert set(ids + ["no-esta-en-resend"]) <= set(rechazos)
-            assert "no es de Ivan" in rechazos["m-de-emi"]["motivo"] and rechazos["m-otro-pr"]["pr"] == 999
+            assert set(ids + [G("no-esta")]) <= set(rechazos)
+            assert "no es de Ivan" in rechazos[G("de-emi")]["motivo"] and rechazos[G("otro-pr")]["pr"] == 999
             # Ni ninguna tarjeta del PR #999.
             assert not await s.scalar(select(func.count(PizarraEscuadron.id)).where(
                 PizarraEscuadron.pr.like("%/pull/999")))
 
         # 5. Con el pedido: tiene que ser el de ese PR.
-        resend.agregar(_mail("m-con-pedido", ivan_mail, _informe(302, "A PRUEBAS"), **_desde_ahora()))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-con-pedido", "decision": "a_pruebas", "pr": 302,
+        buzon.agregar(_mail(G("con-pedido"), ivan_mail, _informe(302, "A PRUEBAS"), **_desde_ahora()))
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("con-pedido"), "decision": "a_pruebas", "pr": 302,
                                                  "pedido_id": pedido})
         assert r.status_code == 422 and f"El pedido #{pedido} no es del PR #302" in r.json()["detail"]
 
         # 6. Ivan decidió después en la pizarra: vale lo del botón, no un mail de antes.
         r = await ivan.post(f"/escuadron/pizarra/{pedido}/decision", json={"decision": "no"})
         assert r.status_code == 200, r.text
-        resend.mails.clear()
-        resend.agregar(_mail("m-de-antes", ivan_mail, _informe(301, "A PRUEBAS"), hace=timedelta(minutes=30),
+        buzon.mails.clear()
+        buzon.agregar(_mail(G("de-antes"), ivan_mail, _informe(301, "A PRUEBAS"), hace=timedelta(minutes=30),
                              **_desde_ahora()))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-de-antes", "decision": "a_pruebas", "pr": 301})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("de-antes"), "decision": "a_pruebas", "pr": 301})
         assert r.status_code == 422 and "después de ese mail" in r.json()["detail"]
         async with d.Sesion() as s:
             assert (await s.get(PizarraEscuadron, pedido)).decision == "no"
@@ -785,14 +761,14 @@ def test_el_circuito_de_la_palabra_clave_de_ivan_por_mail(monkeypatch, resend):
         async with d.Sesion() as s:
             (await s.get(PizarraEscuadron, pedido)).estado = "hecho"
             await s.commit()
-        resend.agregar(_mail("m-tarde", ivan_mail, _informe(301), **_desde_ahora(hace=timedelta(minutes=1))))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-tarde", "decision": "a_produccion", "pr": 301})
+        buzon.agregar(_mail(G("tarde"), ivan_mail, _informe(301), **_desde_ahora(hace=timedelta(minutes=1))))
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("tarde"), "decision": "a_produccion", "pr": 301})
         assert r.status_code == 422 and "ya está publicado" in r.json()["detail"]
     correr(prueba)
 
 
 @_con_base
-def test_la_respuesta_al_mail_del_escuadron_se_reconoce_por_in_reply_to(monkeypatch, resend):
+def test_la_respuesta_al_mail_del_escuadron_se_reconoce_por_in_reply_to(monkeypatch, buzon):
     """El informe salió por la plataforma (/escuadron/correo/enviar): su AuditLog guarda la huella de su Message-ID y
     el PR de su pie. Ivan le contesta solo «A PRODUCCIÓN» (Gmail no siempre cita): el In-Reply-To dice de qué informe
     es. Y lo que vio es ese informe: el corte es cuando salió."""
@@ -803,11 +779,11 @@ def test_la_respuesta_al_mail_del_escuadron_se_reconoce_por_in_reply_to(monkeypa
         sin_pr = await _mail_que_salio(d, agente_u, "informe-sin-pr", None, asunto="Hola")
         agente = Cliente(d.http, agente_u)
         cabeceras = {"in-reply-to": mid, "references": mid}
-        resend.agregar(_mail("m-1", "Otra.De.Ivan@Ejemplo.Test", "A PRODUCCIÓN\n", cabeceras=cabeceras,
+        buzon.agregar(_mail(G("1"), "Otra.De.Ivan@Ejemplo.Test", "A PRODUCCIÓN\n", cabeceras=cabeceras,
                              asunto="Re: 🌙 Algo", **_desde_ahora()))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-1", "decision": "a_produccion", "pr": 304})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("1"), "decision": "a_produccion", "pr": 304})
         assert r.status_code == 422 and "responde al informe del PR #303, no al #304" in r.json()["detail"]
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-1", "decision": "a_produccion", "pr": 303})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("1"), "decision": "a_produccion", "pr": 303})
         assert r.status_code == 200 and r.json()["tarjeta_nueva"] and r.json()["titulo"] == "🌙 Algo", r.text
         # El corte: cuando salió el informe (hace 8 horas), con su margen; no la hora de la respuesta.
         corte = datetime.fromisoformat(r.json()["decision_corte"])
@@ -816,34 +792,34 @@ def test_la_respuesta_al_mail_del_escuadron_se_reconoce_por_in_reply_to(monkeypa
         assert datetime.fromisoformat(r.json()["decision_at"]) > corte
         # Lo de la dirección de su cuenta en la base ya no alcanza (la revisión del 22/12/2026: un superadmin la puede
         # cambiar): solo las de QUIEN_PUBLICA_CORREOS.
-        resend.agregar(_mail("m-cuenta", ivan_u.email, "A PRODUCCIÓN\n", cabeceras=cabeceras, **_desde_ahora()))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-cuenta", "decision": "a_produccion", "pr": 303})
+        buzon.agregar(_mail(G("cuenta"), ivan_u.email, "A PRODUCCIÓN\n", cabeceras=cabeceras, **_desde_ahora()))
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("cuenta"), "decision": "a_produccion", "pr": 303})
         assert r.status_code == 422 and "no es de Ivan" in r.json()["detail"]
         # Si responde a un mail del Escuadrón sin PR en el pie y no nombra ninguno, no se sabe de cuál habla.
-        resend.agregar(_mail("m-2", "otra.de.ivan@ejemplo.test", "A PRODUCCIÓN\n", cabeceras={"in-reply-to": sin_pr},
+        buzon.agregar(_mail(G("2"), "otra.de.ivan@ejemplo.test", "A PRODUCCIÓN\n", cabeceras={"in-reply-to": sin_pr},
                              **_desde_ahora()))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-2", "decision": "a_produccion", "pr": 303})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("2"), "decision": "a_produccion", "pr": 303})
         assert r.status_code == 422 and "no nombra el PR #303" in r.json()["detail"], r.text
         # Sin QUIEN_PUBLICA_CORREOS, ningún mail decide: 503 y qué cargar.
         monkeypatch.setattr(dpc.settings, "QUIEN_PUBLICA_CORREOS", "")
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-2", "decision": "a_produccion", "pr": 303})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("2"), "decision": "a_produccion", "pr": 303})
         assert r.status_code == 503 and "QUIEN_PUBLICA_CORREOS" in r.json()["detail"]
         # La cuenta de quien publica tiene que estar activa: si no, no se decide a su nombre.
         monkeypatch.setattr(dpc.settings, "QUIEN_PUBLICA_CORREOS", "otra.de.ivan@ejemplo.test")
         async with d.Sesion() as s:
             (await s.get(User, ivan_u.id)).is_active = False
             await s.commit()
-        resend.agregar(_mail("m-3", "otra.de.ivan@ejemplo.test", "A PRODUCCIÓN\n", cabeceras=cabeceras,
+        buzon.agregar(_mail(G("3"), "otra.de.ivan@ejemplo.test", "A PRODUCCIÓN\n", cabeceras=cabeceras,
                              **_desde_ahora()))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-3", "decision": "a_produccion", "pr": 303})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("3"), "decision": "a_produccion", "pr": 303})
         assert r.status_code == 503 and "QUIEN_PUBLICA_ID" in r.json()["detail"]
     correr(prueba)
 
 
 @_con_base
-def test_un_mail_de_ivan_reentregado_no_vuelve_a_decidir(monkeypatch, resend):
+def test_un_mail_de_ivan_reentregado_no_vuelve_a_decidir(monkeypatch, buzon):
     """La revisión del 22/12/2026: Ivan manda «A PRODUCCIÓN»; el publicador no lo publica porque el PR cambió; Ivan
-    toca «No». Alguien que tiene el mail crudo lo vuelve a entregar tal cual (otro id de Resend, la fecha de hoy, el
+    toca «No». Alguien que tiene el mail crudo lo vuelve a entregar tal cual (otro id, la fecha de hoy, el
     mismo Message-ID y la misma Date, el DKIM bien): antes pisaba el «No» con una hora posterior al commit nuevo."""
     async def prueba(d):
         ivan_u, agente_u, emi_u = await _equipo(d, monkeypatch)
@@ -851,10 +827,10 @@ def test_un_mail_de_ivan_reentregado_no_vuelve_a_decidir(monkeypatch, resend):
         ivan = Cliente(d.http, ivan_u)
         pedido = await _pedido_para_ivan(d, emi_u, 301)
         ahora = datetime.now(timezone.utc)
-        original = _mail("m-original", ivan_u.email, _informe(301), desde=ahora, hace=timedelta(hours=6),
+        original = _mail(G("original"), ivan_u.email, _informe(301), desde=ahora, hace=timedelta(hours=6),
                          fecha=ahora - timedelta(hours=6, minutes=1), message_id="<CAOriginal123@mail.gmail.test>")
-        resend.agregar(original)
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-original", "decision": "a_produccion", "pr": 301})
+        buzon.agregar(original)
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("original"), "decision": "a_produccion", "pr": 301})
         assert r.status_code == 200, r.text
         primera = r.json()["decision_at"]
         async with d.Sesion() as s:
@@ -862,26 +838,26 @@ def test_un_mail_de_ivan_reentregado_no_vuelve_a_decidir(monkeypatch, resend):
             await s.commit()
         r = await ivan.post(f"/escuadron/pizarra/{pedido}/decision", json={"decision": "no"})
         assert r.status_code == 200, r.text
-        replay = dict(original, id="m-replay", created_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
-        resend.mails.clear()
-        resend.agregar(replay)
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-replay", "decision": "a_produccion", "pr": 301})
+        replay = dict(original, id=G("replay"), created_at=datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"))
+        buzon.mails.clear()
+        buzon.agregar(replay)
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("replay"), "decision": "a_produccion", "pr": 301})
         assert r.status_code == 422 and "mismo Message-ID" in r.json()["detail"], r.text
         async with d.Sesion() as s:
             f = await s.get(PizarraEscuadron, pedido)
             assert f.decision == "no" and f.decision_por_id == ivan_u.id
             assert await s.scalar(select(func.count(AuditLog.id)).where(AuditLog.action == dpc.ACCION)) == 1
-        # Uno que nunca decidió pero es viejo (Date de octubre), tampoco, aunque Resend diga que llegó hoy.
-        viejo = _mail("m-octubre", ivan_u.email, _informe(301), **_desde_ahora(),
+        # Uno que nunca decidió pero es viejo (Date de octubre), tampoco, aunque Gmail diga que llegó hoy.
+        viejo = _mail(G("octubre"), ivan_u.email, _informe(301), **_desde_ahora(),
                       fecha=datetime(2026, 10, 19, 12, 0, tzinfo=timezone.utc), message_id="<CAOctubre@mail.gmail.test>")
-        resend.agregar(viejo)
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-octubre", "decision": "a_produccion", "pr": 301})
+        buzon.agregar(viejo)
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("octubre"), "decision": "a_produccion", "pr": 301})
         assert r.status_code == 422 and "es del 19/10" in r.json()["detail"]
     correr(prueba)
 
 
 @_con_base
-def test_la_respuesta_a_otra_persona_no_es_la_del_informe(monkeypatch, resend):
+def test_la_respuesta_a_otra_persona_no_es_la_del_informe(monkeypatch, buzon):
     """La revisión del 22/12/2026: un tercero del hilo manda un mail con el uuid del informe en su Message-ID (con otro
     dominio, o el mismo) e Ivan le contesta «No» a otra pregunta."""
     async def prueba(d):
@@ -891,25 +867,25 @@ def test_la_respuesta_a_otra_persona_no_es_la_del_informe(monkeypatch, resend):
         texto = ("No\n\nEl lun, 21 dic 2026 a las 10:00, Tercero <tercero@otro.test> escribió:\n"
                  "> ¿Nos vemos mañana a las 9? Lo del PR #303 lo vemos ahí.\n")
         # Con otro dominio: no es el informe, y un «No» suelto no cierra nada.
-        resend.agregar(_mail("m-tercero", ivan_u.email, texto, asunto="Re: reunión",
+        buzon.agregar(_mail(G("tercero"), ivan_u.email, texto, asunto="Re: reunión",
                              cabeceras={"in-reply-to": "<1b2c3d4e-informe@otro.test>"}, **_desde_ahora()))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-tercero", "decision": "no", "pr": 303})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("tercero"), "decision": "no", "pr": 303})
         assert r.status_code == 422 and "«NO» cierra el PR" in r.json()["detail"], r.text
         # Con el Message-ID entero copiado: lo citado es de otra persona, no del Escuadrón.
-        resend.agregar(_mail("m-tercero-2", ivan_u.email, texto, asunto="Re: reunión", cabeceras={"in-reply-to": mid},
+        buzon.agregar(_mail(G("tercero-2"), ivan_u.email, texto, asunto="Re: reunión", cabeceras={"in-reply-to": mid},
                              **_desde_ahora()))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-tercero-2", "decision": "no", "pr": 303})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("tercero-2"), "decision": "no", "pr": 303})
         assert r.status_code == 422 and "el mail de otra persona" in r.json()["detail"], r.text
         # Contestando el informe de verdad (lo citado es del Escuadrón), sí.
-        resend.agregar(_mail("m-informe", ivan_u.email, _informe(303, "NO"), cabeceras={"in-reply-to": mid},
+        buzon.agregar(_mail(G("informe"), ivan_u.email, _informe(303, "NO"), cabeceras={"in-reply-to": mid},
                              **_desde_ahora()))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-informe", "decision": "no", "pr": 303})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("informe"), "decision": "no", "pr": 303})
         assert r.status_code == 200 and r.json()["decision"] == "no" and r.json()["tarjeta_nueva"], r.text
     correr(prueba)
 
 
 @_con_base
-def test_un_pr_que_el_escuadron_no_mando_o_que_se_reemplazo_no_arma_tarjeta(monkeypatch, resend):
+def test_un_pr_que_el_escuadron_no_mando_o_que_se_reemplazo_no_arma_tarjeta(monkeypatch, buzon):
     """La revisión del 22/12/2026: si la tarjeta de un pedido pasa a otro PR (#400 → #401), la decisión queda sin
     efecto; un mail de antes sobre el #400 no encontraba tarjeta y armaba una nueva, y el publicador publicaba el PR
     viejo. Tampoco se arma una para un PR que el Escuadrón nunca mandó por mail."""
@@ -919,9 +895,9 @@ def test_un_pr_que_el_escuadron_no_mando_o_que_se_reemplazo_no_arma_tarjeta(monk
         pedido = await _pedido_para_ivan(d, emi_u, 400, estado="en_curso")
         mid = await _mail_que_salio(d, agente_u, "pedido-400", 400, asunto=f"☀️ Pedido #{pedido} · Un filtro",
                                     hace=timedelta(hours=2))
-        resend.agregar(_mail("m-400", ivan_u.email, _informe(400), cabeceras={"in-reply-to": mid},
+        buzon.agregar(_mail(G("400"), ivan_u.email, _informe(400), cabeceras={"in-reply-to": mid},
                              **_desde_ahora(hace=timedelta(hours=1))))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-400", "decision": "a_produccion", "pr": 400})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("400"), "decision": "a_produccion", "pr": 400})
         assert r.status_code == 422 and "construyendo" in r.json()["detail"], r.text
         # El Escuadrón lo rehace en otro PR (#401): la tarjeta pasa al #401 y el #400 queda anotado.
         async with d.Sesion() as s:
@@ -930,18 +906,18 @@ def test_un_pr_que_el_escuadron_no_mando_o_que_se_reemplazo_no_arma_tarjeta(monk
             assert await s.scalar(select(func.count(AuditLog.id)).where(
                 AuditLog.action == ep.PR_REEMPLAZADO,
                 AuditLog.resource_id == f"https://github.com/{REPO}/pull/400".lower()))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-400", "decision": "a_produccion", "pr": 400})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("400"), "decision": "a_produccion", "pr": 400})
         assert r.status_code == 422 and "pasó a otro PR" in r.json()["detail"], r.text
         # Aunque no hubiera quedado anotado (una tarjeta de antes de este cambio), el asunto dice de qué pedido era.
         async with d.Sesion() as s:
             for fila in (await s.execute(select(AuditLog).where(AuditLog.action == ep.PR_REEMPLAZADO))).scalars():
                 await s.delete(fila)
             await s.commit()
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-400", "decision": "a_produccion", "pr": 400})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("400"), "decision": "a_produccion", "pr": 400})
         assert r.status_code == 422 and f"pedido #{pedido}, que ahora es el PR #401" in r.json()["detail"], r.text
         # Un PR que el Escuadrón nunca mandó por mail, sin tarjeta: no se arma.
-        resend.agregar(_mail("m-500", ivan_u.email, "A PRODUCCIÓN\n\n> Mirá el PR #500", **_desde_ahora()))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-500", "decision": "a_produccion", "pr": 500})
+        buzon.agregar(_mail(G("500"), ivan_u.email, "A PRODUCCIÓN\n\n> Mirá el PR #500", **_desde_ahora()))
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("500"), "decision": "a_produccion", "pr": 500})
         assert r.status_code == 422 and "no lo mandó por mail" in r.json()["detail"], r.text
         async with d.Sesion() as s:
             assert not await s.scalar(select(func.count(PizarraEscuadron.id)).where(
@@ -950,16 +926,16 @@ def test_un_pr_que_el_escuadron_no_mando_o_que_se_reemplazo_no_arma_tarjeta(monk
 
 
 @_con_base
-def test_un_pr_que_no_es_de_la_noche_no_dice_que_lo_hizo_la_noche(monkeypatch, resend):
+def test_un_pr_que_no_es_de_la_noche_no_dice_que_lo_hizo_la_noche(monkeypatch, buzon):
     """La revisión del 22/12/2026: el soporte del scrapeo manda sus PR con el mismo pie."""
     async def prueba(d):
         ivan_u, agente_u, _ = await _equipo(d, monkeypatch)
         agente = Cliente(d.http, agente_u)
         mid = await _mail_que_salio(d, agente_u, "soporte-410", 410, asunto="🔧 Disco vuelve a salir completa")
-        resend.agregar(_mail("m-410", ivan_u.email, _informe(410, "A PRUEBAS"),
+        buzon.agregar(_mail(G("410"), ivan_u.email, _informe(410, "A PRUEBAS"),
                              asunto="Re: 🔧 Disco vuelve a salir completa", cabeceras={"in-reply-to": mid},
                              **_desde_ahora()))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-410", "decision": "a_pruebas", "pr": 410})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("410"), "decision": "a_pruebas", "pr": 410})
         assert r.status_code == 200, r.text
         j = r.json()
         assert j["plan"] == ep.PLAN_DEL_ESCUADRON and "noche" not in j["plan"] + j["detalle"]
@@ -968,7 +944,7 @@ def test_un_pr_que_no_es_de_la_noche_no_dice_que_lo_hizo_la_noche(monkeypatch, r
 
 
 @_con_base
-def test_si_ivan_escribio_otra_palabra_despues_vale_la_mas_nueva(monkeypatch, resend):
+def test_si_ivan_escribio_otra_palabra_despues_vale_la_mas_nueva(monkeypatch, buzon):
     """La revisión del 22/12/2026: la rutina elige qué mail pasa. Podía pasar el «A PRODUCCIÓN» de las 9 y no el «NO»
     de las 9:30 del mismo hilo."""
     async def prueba(d):
@@ -976,36 +952,36 @@ def test_si_ivan_escribio_otra_palabra_despues_vale_la_mas_nueva(monkeypatch, re
         agente = Cliente(d.http, agente_u)
         mid = await _mail_que_salio(d, agente_u, "informe-320", 320, hace=timedelta(hours=10))
         ahora = datetime.now(timezone.utc)
-        resend.agregar(_mail("m-9", ivan_u.email, _informe(320), cabeceras={"in-reply-to": mid}, desde=ahora,
+        buzon.agregar(_mail(G("9"), ivan_u.email, _informe(320), cabeceras={"in-reply-to": mid}, desde=ahora,
                              hace=timedelta(minutes=60)))
-        resend.agregar(_mail("m-930", ivan_u.email, _informe(320, "NO"), cabeceras={"in-reply-to": mid}, desde=ahora,
+        buzon.agregar(_mail(G("930"), ivan_u.email, _informe(320, "NO"), cabeceras={"in-reply-to": mid}, desde=ahora,
                              hace=timedelta(minutes=30)))
         # Otro mail suyo más nuevo, de otra cosa (otro asunto, sin PR): no cuenta.
-        resend.agregar(_mail("m-otra-cosa", ivan_u.email, "A PRUEBAS\n\nlo de las cenefas", asunto="Cenefas",
+        buzon.agregar(_mail(G("otra-cosa"), ivan_u.email, "A PRUEBAS\n\nlo de las cenefas", asunto="Cenefas",
                              desde=ahora, hace=timedelta(minutes=5)))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-9", "decision": "a_produccion", "pr": 320})
-        assert r.status_code == 422 and "escribió después «No»" in r.json()["detail"] and "m-930" in r.json()["detail"]
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-930", "decision": "no", "pr": 320})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("9"), "decision": "a_produccion", "pr": 320})
+        assert r.status_code == 422 and "escribió después «No»" in r.json()["detail"] and G("930") in r.json()["detail"]
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("930"), "decision": "no", "pr": 320})
         assert r.status_code == 200 and r.json()["decision"] == "no", r.text
         # Si lo más nuevo dice lo mismo, no molesta.
-        resend.agregar(_mail("m-940", ivan_u.email, _informe(320, "No"), cabeceras={"in-reply-to": mid}, desde=ahora,
+        buzon.agregar(_mail(G("940"), ivan_u.email, _informe(320, "No"), cabeceras={"in-reply-to": mid}, desde=ahora,
                              hace=timedelta(minutes=20)))
-        resend.agregar(_mail("m-935", ivan_u.email, _informe(320, "NO"), cabeceras={"in-reply-to": mid}, desde=ahora,
+        buzon.agregar(_mail(G("935"), ivan_u.email, _informe(320, "NO"), cabeceras={"in-reply-to": mid}, desde=ahora,
                              hace=timedelta(minutes=25)))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-935", "decision": "no", "pr": 320})
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("935"), "decision": "no", "pr": 320})
         assert r.status_code == 200, r.text
     correr(prueba)
 
 
 @_con_base
-def test_lo_que_cuenta_el_publicador_dice_que_vino_del_mail(monkeypatch, resend):
+def test_lo_que_cuenta_el_publicador_dice_que_vino_del_mail(monkeypatch, buzon):
     """La revisión del 22/12/2026: «Ivan, por mail (fecha)» se pisaba con la nota del publicador y no se veía nunca."""
     async def prueba(d):
         ivan_u, agente_u, emi_u = await _equipo(d, monkeypatch)
         agente = Cliente(d.http, agente_u)
         pedido = await _pedido_para_ivan(d, emi_u, 330)
-        resend.agregar(_mail("m-330", ivan_u.email, _informe(330), **_desde_ahora()))
-        r = await agente.post(URL_DECIDIR, json={"correo_id": "m-330", "decision": "a_produccion", "pr": 330})
+        buzon.agregar(_mail(G("330"), ivan_u.email, _informe(330), **_desde_ahora()))
+        r = await agente.post(URL_DECIDIR, json={"correo_id": G("330"), "decision": "a_produccion", "pr": 330})
         assert r.status_code == 200, r.text
         async with d.Sesion() as s:
             await ep.cambiar(s, pedido, decision_resultado="hecha", decision_nota="Publicado: ya está en la plataforma.",
@@ -1017,3 +993,153 @@ def test_lo_que_cuenta_el_publicador_dice_que_vino_del_mail(monkeypatch, resend)
                 Notificacion.user_id == ivan_u.id, Notificacion.origen_ref == str(pedido)))).scalars().all()
             assert any("Publicado" in a and "Ivan, por mail (" in a for a in avisos)
     correr(prueba)
+
+
+# ---------------------------------------------------------------------------
+# Todo por Gmail (22/12/2026): un id de Resend, la firma DKIM y el lector de IMAP de verdad
+# ---------------------------------------------------------------------------
+
+def test_un_id_de_resend_o_uno_raro_no_se_lee(monkeypatch):
+    """Ivan: «¿no podemos hacer todo por Gmail?». Un mail que llegó a la casilla de Resend de antes no se puede
+    comprobar: 422 con qué hacer, sin ir a ningún lado (después de mirar si ya se había aplicado)."""
+    leidos = []
+
+    class NoLeer:
+        async def leer(self, *a):
+            leidos.append(a)
+            raise AssertionError("no tenía que leer la casilla")
+
+    async def nunca(_db, _id):
+        return None
+
+    monkeypatch.setattr(dpc, "_buzon", NoLeer())
+    monkeypatch.setattr(dpc, "_ya_aplicado", nunca)
+    for id_, texto in (("4ef2a1c0-9b7d-4c1e-8a2b-1234567890ab", "conteste el mail nuevo"), ("m-1", "gm-")):
+        with pytest.raises(dpc.NoSeAplica) as e:
+            asyncio.run(dpc.aplicar(None, AGENTE, id_, "a_produccion", 301))
+        assert e.value.codigo == 422 and texto in e.value.motivo, e.value.motivo
+    assert leidos == []
+
+
+def test_con_quien_publica_dkim_hace_falta_la_firma_del_buzon_de_ivan():
+    exigido = dpc.dkim_exigido(" ejemplo.test:sel1 , otro.test: , :x, Ejemplo.Test:Sel2")
+    assert exigido == {("ejemplo.test", "sel1"), ("ejemplo.test", "sel2")}
+    d = _mail(texto=_informe(301))
+    d["authentication"]["dkim"] = [{"dominio": "ejemplo.test", "selector": "sel1"}]
+    assert dpc.verificar(d, {IVAN}, "a_produccion", AHORA, exigido).dkim == ("ejemplo.test:sel1",)
+    # Otro servicio que manda con el dominio de Tienda pasa DMARC, pero con otra firma.
+    d["authentication"]["dkim"] = [{"dominio": "ejemplo.test", "selector": "marketing"}]
+    assert "DKIM" in _no_se_aplica(dpc.verificar, d, {IVAN}, "a_produccion", AHORA, exigido)
+    del d["authentication"]["dkim"]
+    assert "DKIM" in _no_se_aplica(dpc.verificar, d, {IVAN}, "a_produccion", AHORA, exigido)
+    # Sin QUIEN_PUBLICA_DKIM, alcanza con DMARC (como antes).
+    assert dpc.verificar(d, {IVAN}, "a_produccion", AHORA).decision == "a_produccion"
+
+
+def test_como_dict_le_pasa_a_las_reglas_lo_que_leyo_en_gmail():
+    from imap_de_mentira import mail_de_gmail, sello_de_google
+
+    def leido(crudo, llego):
+        m = correo_gmail.parsear(crudo, uid=1, msgid=77, etiquetas=frozenset({"\\inbox"}), llego=llego,
+                                 tamano=len(crudo), completo=True)
+        return dpc.como_dict(m)
+
+    crudo = mail_de_gmail(de=f"Ivan <{IVAN}>", texto=_informe(301), en_respuesta_a="<x@buzon.test>",
+                          referencias="<plan@buzon.test> <x@buzon.test>", fecha=AHORA - timedelta(minutes=12),
+                          message_id="<CAivan@mail.ejemplo.test>")
+    mail = dpc.verificar(leido(crudo, AHORA - timedelta(minutes=10)), {IVAN}, "a_produccion", AHORA)
+    assert mail.id == "gm-77" and mail.llego == AHORA - timedelta(minutes=10)
+    assert mail.cuando == AHORA - timedelta(minutes=12) and mail.fecha_firmada == AHORA - timedelta(minutes=12)
+    assert mail.en_respuesta_a == "<x@buzon.test>" and mail.referencias == "<plan@buzon.test> <x@buzon.test>"
+    assert mail.message_id == "<CAivan@mail.ejemplo.test>" and mail.dkim == ("ejemplo.test:sel1",)
+    assert dpc.prs_de_los_pies(mail.texto) == {301}
+    # Con el sello de Google en fail y uno falso abajo que dice pass: no cuenta, y dice por qué.
+    falso = mail_de_gmail(de=f"Ivan <{IVAN}>", texto=_informe(301), sello=sello_de_google(remitente=IVAN, dmarc="fail"),
+                          abajo=[("Authentication-Results", "mx.google.com; dmarc=pass header.from=ejemplo.test")])
+    motivo = _no_se_aplica(dpc.verificar, leido(falso, AHORA - timedelta(minutes=5)), {IVAN}, "a_produccion", AHORA)
+    assert "DMARC" in motivo and "DMARC fail" in motivo
+    # Con el remitente disfrazado (dos From), tampoco.
+    dos = mail_de_gmail(cabeceras_crudas=[f"From: Ivan <{IVAN}>", "From: Otro <otro@ejemplo.test>"],
+                        de=f"Ivan <{IVAN}>", texto=_informe(301))
+    motivo = _no_se_aplica(dpc.verificar, leido(dos, AHORA - timedelta(minutes=5)), {IVAN}, "a_produccion", AHORA)
+    assert "DMARC" in motivo and "remitentes" in motivo
+
+
+@_con_base
+def test_la_palabra_de_ivan_leida_en_la_casilla_de_gmail(monkeypatch):
+    """El circuito con el lector de IMAP de verdad, contra un Gmail de mentira: el sello de Google, la firma DKIM, una
+    palabra más nueva en la casilla, un id de Resend, uno que no está, Gmail caído y la clave rechazada."""
+    from imap_de_mentira import CASILLA, CLAVE, Gmail, mail_de_gmail, sello_de_google
+
+    g = Gmail()
+    monkeypatch.setattr(correo_gmail, "_fabrica", g.fabrica)
+    monkeypatch.setattr(correo_gmail, "_carpeta_conocida", None)
+    for clave, valor in {"SMTP_USER": CASILLA, "SMTP_PASSWORD": CLAVE, "EMAIL_FROM": f"Core Tienda <{EQUIPO}>",
+                         "QUIEN_PUBLICA_DKIM": ""}.items():
+        monkeypatch.setattr(dpc.settings, clave, valor)
+
+    async def prueba(d):
+        ivan_u, agente_u, _ = await _equipo(d, monkeypatch)
+        agente = Cliente(d.http, agente_u)
+        ivan_mail = ivan_u.email
+        dominio = ivan_mail.rsplit("@", 1)[1]
+        ahora = datetime.now(timezone.utc)
+        mid = await _mail_que_salio(d, agente_u, "informe-350", 350, hace=timedelta(hours=5))
+
+        def de_ivan(primera, msgid, minutos, pr=350, en_respuesta_a=None, **kw):
+            crudo = mail_de_gmail(de=f"Ivan <{ivan_mail}>", texto=_informe(pr, primera), asunto="Re: 🌙 Algo",
+                                  en_respuesta_a=en_respuesta_a or mid, fecha=ahora - timedelta(minutes=minutos),
+                                  message_id=f"<ivan-{msgid}@{dominio}>", **kw)
+            return g.agregar(crudo, msgid=msgid, llego=ahora - timedelta(minutes=minutos))
+
+        # 1. Un sello falso abajo y el de Google en fail: 422.
+        falso = de_ivan("A PRODUCCIÓN", 501, 20, sello=sello_de_google(dominio, ivan_mail, dmarc="fail"),
+                        abajo=[("Authentication-Results", f"mx.google.com; dmarc=pass header.from={dominio}")])
+        r = await agente.post(URL_DECIDIR, json={"correo_id": falso, "decision": "a_produccion", "pr": 350})
+        assert r.status_code == 422 and "DMARC fail" in r.json()["detail"], r.text
+        # 2. Con QUIEN_PUBLICA_DKIM: otra firma no alcanza; la del buzón de Ivan, sí.
+        bueno = de_ivan("A PRODUCCIÓN", 502, 15)
+        monkeypatch.setattr(dpc.settings, "QUIEN_PUBLICA_DKIM", f"{dominio}:otro-selector")
+        r = await agente.post(URL_DECIDIR, json={"correo_id": bueno, "decision": "a_produccion", "pr": 350})
+        assert r.status_code == 422 and "DKIM" in r.json()["detail"], r.text
+        monkeypatch.setattr(dpc.settings, "QUIEN_PUBLICA_DKIM", f"{dominio}:sel1")
+        r = await agente.post(URL_DECIDIR, json={"correo_id": bueno, "decision": "a_produccion", "pr": 350})
+        assert r.status_code == 200 and r.json()["tarjeta_nueva"] and r.json()["nueva"], r.text
+        async with d.Sesion() as s:
+            detalles = (await s.execute(select(AuditLog.details).where(
+                AuditLog.action == dpc.ACCION, AuditLog.resource_id == bueno))).scalar_one()
+        assert detalles["fuente"] == "gmail" and detalles["dkim"] == [f"{dominio}:sel1"]
+        assert detalles["message_id"] == f"<ivan-502@{dominio}>" and detalles["internaldate"] == detalles["llego"]
+        # Otra vez el mismo: no lee la casilla.
+        antes = len(g.comandos)
+        r = await agente.post(URL_DECIDIR, json={"correo_id": bueno, "decision": "a_produccion", "pr": 350})
+        assert r.status_code == 200 and r.json()["nueva"] is False and len(g.comandos) == antes
+        # 3. Una palabra más nueva en la casilla, sobre otro PR del Escuadrón: vale esa.
+        mid_351 = await _mail_que_salio(d, agente_u, "informe-351", 351, hace=timedelta(hours=4))
+        primero = de_ivan("A PRODUCCIÓN", 504, 30, pr=351, en_respuesta_a=mid_351)
+        despues = de_ivan("NO", 505, 10, pr=351, en_respuesta_a=mid_351)
+        r = await agente.post(URL_DECIDIR, json={"correo_id": primero, "decision": "a_produccion", "pr": 351})
+        assert r.status_code == 422 and "escribió después «No»" in r.json()["detail"], r.text
+        assert despues in r.json()["detail"]
+        # 4. Un id de Resend, uno que no está.
+        r = await agente.post(URL_DECIDIR, json={"correo_id": "4ef2a1c0-9b7d-4c1e-8a2b-1234567890ab",
+                                                 "decision": "a_produccion", "pr": 351})
+        assert r.status_code == 422 and "mail nuevo" in r.json()["detail"]
+        r = await agente.post(URL_DECIDIR, json={"correo_id": "gm-999", "decision": "no", "pr": 351})
+        assert r.status_code == 422 and "no está en la casilla" in r.json()["detail"]
+        # 5. Gmail que se corta (502) y la clave rechazada (503): la rutina no lo marca y lo reintenta.
+        g.cortar_en = "FETCH"
+        r = await agente.post(URL_DECIDIR, json={"correo_id": despues, "decision": "no", "pr": 351})
+        assert r.status_code == 502 and "Gmail no contestó" in r.json()["detail"]
+        g.cortar_en = None
+        monkeypatch.setattr(dpc.settings, "SMTP_PASSWORD", "otra")
+        r = await agente.post(URL_DECIDIR, json={"correo_id": despues, "decision": "no", "pr": 351})
+        assert r.status_code == 503 and "IMAP" in r.json()["detail"]
+        monkeypatch.setattr(dpc.settings, "SMTP_PASSWORD", CLAVE)
+        r = await agente.post(URL_DECIDIR, json={"correo_id": despues, "decision": "no", "pr": 351})
+        assert r.status_code == 200 and r.json()["decision"] == "no", r.text
+
+    try:
+        correr(prueba)
+    finally:
+        g.cerrar()

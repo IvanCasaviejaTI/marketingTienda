@@ -12,16 +12,20 @@ pizarra. Así que la rutina del correo, cuando Ivan contesta una palabra clave, 
 del PR, a nombre de Ivan, como si hubiera tocado el botón (escuadron_pizarra.decidir_por_correo). Si el PR no
 tiene tarjeta (los de la noche), se le arma una, solo si el Escuadrón mandó ese PR por mail.
 
-**El servidor no le cree a la rutina** (lo único que pasa es el id del mail, la decisión y el PR): lee el mail de
-Resend él mismo (GET /emails/receiving/{id}, con la clave del servidor) y mira que
+**El servidor no le cree a la rutina** (lo único que pasa es el id del mail, la decisión y el PR): lee el mail él
+mismo en la casilla de Gmail del Escuadrón, por IMAP (app/services/correo_gmail.py, con SMTP_USER y su contraseña de
+aplicación; hasta el 22/12/2026 lo leía en Resend, que ya no se usa: un id de Resend da 422 «contestá el mail
+nuevo»), y mira que
 
 - lo mandó Ivan: una de las direcciones de settings.QUIEN_PUBLICA_CORREOS (Render; no la de su cuenta en la base,
-  que un superadmin puede cambiar), verificada (DMARC pass, como `de_confianza` de correo.py) y sin remitente
-  disfrazado (un nombre visible con otra dirección adentro, o mandado «en nombre de» otro);
+  que un superadmin puede cambiar), verificada (DMARC pass en el sello que pone Google al recibir: el primer
+  Authentication-Results, de mx.google.com, nunca uno que venga más abajo puesto por el remitente) y sin remitente
+  disfrazado (un nombre visible con otra dirección adentro, o mandado «en nombre de» otro). Con QUIEN_PUBLICA_DKIM,
+  además, firmado (DKIM, en el mismo sello) por el buzón de Ivan;
 - es reciente y no es un reenvío de uno viejo: de los últimos MAX_DIAS días según lo más viejo entre la fecha que
-  firmó Gmail (la cabecera Date, que va en el DKIM) y la de Resend, y con un Message-ID que nunca decidió nada
-  (alguien que tiene el mail crudo de Ivan lo puede volver a entregar tal cual: Resend le da otro id y la fecha de
-  hoy, y el DKIM sigue valiendo; la revisión del 22/12/2026);
+  firmó Gmail (la cabecera Date, que va en el DKIM) y la que puso Gmail al recibirlo (INTERNALDATE), y con un
+  Message-ID que nunca decidió nada (alguien que tiene el mail crudo de Ivan lo puede volver a entregar tal cual:
+  llega con otro id y la fecha de hoy, y el DKIM sigue valiendo; la revisión del 22/12/2026);
 - la primera línea no vacía de lo que escribió (sin lo citado) es la palabra clave, sola, sin importar mayúsculas,
   tildes ni signos («No, todavía no» o «A pruebas y vemos» no cuentan), y es la que dice la rutina;
 - es sobre ese PR (pr_del_mail): responde a un mail del Escuadrón con ese PR (por In-Reply-To o References, con el
@@ -36,11 +40,10 @@ publica lo que llegó al PR después de que salió ese mail (`corte`, con MARGEN
 Un mail se aplica una sola vez (por su id y por su Message-ID, en el AuditLog, con la fecha, el remitente y el
 DMARC): si la rutina lo vuelve a leer, la plataforma contesta lo mismo que la primera vez y no lo vuelve a poner. Si
 no cierra, 422 con el motivo en castellano (la rutina se lo cuenta a Ivan) y queda en el AuditLog
-(ACCION_RECHAZADA); si Resend no contesta o falta configurar algo en Render, 502 o 503.
+(ACCION_RECHAZADA); si Gmail no contesta o falta configurar algo en Render, 502 o 503.
 """
 from __future__ import annotations
 
-import asyncio
 import hashlib
 import html as _html
 import logging
@@ -48,31 +51,25 @@ import re
 import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from email.utils import getaddresses, parsedate_to_datetime
+from email.utils import parsedate_to_datetime
 
-import httpx
 from sqlalchemy import select, text
 
 from app.core.config import settings
 from app.models.audit_log import AuditLog
-from app.services import email_service, escuadron_pizarra
+from app.services import correo_gmail, email_service, escuadron_pizarra
 from app.services.calendario_consultas import URUGUAY
 # El repo de los PR (público): el de la biblioteca de la oficina, que es el que publica el publicador.
 from app.services.escuadron_archivo import REPO
 
 logger = logging.getLogger(__name__)
 
-API_RESEND = "https://api.resend.com"
 MAX_DIAS = 3
-# Lo que puede ir adelantado el reloj de Resend (o el nuestro) sin que el mail parezca del futuro.
+# Lo que puede ir adelantado el reloj de Gmail (o el nuestro) sin que el mail parezca del futuro.
 TOLERANCIA_RELOJ = timedelta(minutes=10)
-PLAZO_RESEND_S = 15.0
-# Resend deja 2 pedidos por segundo (como la pausa de correo.py): entre un mail y otro de palabra_mas_nueva.
-PAUSA_RESEND_S = 0.55
-# Cuántos mails de Ivan más nuevos se abren, y cuántas páginas de recibidos (de a 100) se miran, para ver si
-# escribió otra palabra clave después.
-TOPE_MAS_NUEVOS = 8
-PAGINAS_RECIBIDOS = 3
+# Cuántos mails de Ivan más nuevos se abren para ver si escribió otra palabra clave después (en la misma sesión
+# IMAP que el mail: correo_gmail.leer_para_decidir).
+TOPE_MAS_NUEVOS = correo_gmail.TOPE_MAS_NUEVOS
 # El aire del corte: la rutina sube el PR y en seguida manda el informe, y GitHub anota el commit unos segundos
 # después (lo que mira llego_despues del publicador). Lo que llega al PR más de esto después del informe, no se
 # publica con la palabra de Ivan.
@@ -87,8 +84,6 @@ ACCION_RECHAZADA = "escuadron.decision.por_correo.rechazada"
 CORREO_ENVIADO = "escuadron.correo.enviado"
 # El candado de aplicar (pg_advisory_xact_lock): dos vueltas con el mismo mail no lo ponen dos veces.
 _CANDADO = 22_12_2026_01
-# Las pruebas cambian esto por un transporte de httpx que hace de Resend (sin red).
-_transporte: httpx.AsyncBaseTransport | None = None
 
 
 class NoSeAplica(Exception):
@@ -108,20 +103,10 @@ def _correo(texto: str | None) -> str:
     return "".join(str(texto or "").split()).lower()
 
 
-def direccion(valor: str | None) -> str:
-    """La dirección de «Nombre <a@b>» o «a@b», en minúsculas. Vacía si no hay exactamente una, o si el nombre
-    visible trae otra dirección o «<» «>» (así se disfraza un remitente: «"<ivan@…>" <otro@…>»). Como
-    `_direccion` de correo.py. Pura."""
-    pares = getaddresses([valor or ""])
-    con_arroba = [(n, a) for n, a in pares if "@" in a]
-    if len(con_arroba) != 1:
-        return ""
-    dir_ = con_arroba[0][1].strip().lower()
-    nombres = [n.strip().strip('"').strip().lower() for n, _ in pares if n.strip()]
-    resto = " ".join(n for n in nombres if n != dir_) + " " + " ".join(a for _, a in pares if "@" not in a)
-    if any(c in resto for c in "@<>"):
-        return ""
-    return dir_
+# La dirección de «Nombre <a@b>» o «a@b», en minúsculas; vacía si no hay exactamente una o si el nombre visible trae
+# otra dirección o «<» «>» (un remitente disfrazado). Es la misma regla que `_direccion` de correo.py y la que usa
+# el lector de la casilla para el sello de Google.
+direccion = correo_gmail.direccion
 
 
 _CITA = re.compile(
@@ -340,7 +325,8 @@ def pr_del_mail(numero: int, asunto: str | None, texto: str | None, pr_del_padre
 
 
 def _momento(valor) -> datetime | None:
-    """La fecha de Resend («2026-12-22T13:05:11.123Z», «2026-12-22 13:05:11.123+00»), con su zona. Pura."""
+    """Una fecha (un datetime, como el INTERNALDATE de Gmail, o un texto ISO: «2026-12-22T13:05:11.123Z»,
+    «2026-12-22 13:05:11.123+00»), con su zona. Pura."""
     if isinstance(valor, datetime):
         return valor if valor.tzinfo else valor.replace(tzinfo=timezone.utc)
     t = str(valor or "").strip().replace("Z", "+00:00")
@@ -365,7 +351,7 @@ def fecha_de_la_cabecera(valor: str | None) -> datetime | None:
 
 
 def _cabecera(d: dict, nombre: str) -> str:
-    """Una cabecera del mail como la da Resend (`headers`, sin importar mayúsculas), como texto. Pura."""
+    """Una cabecera del mail (`headers` del dict de como_dict, sin importar mayúsculas), como texto. Pura."""
     h = d.get("headers")
     if not isinstance(h, dict):
         return ""
@@ -382,7 +368,7 @@ _MESSAGE_ID = re.compile(r"<[^<>\s]{1,300}>")
 
 
 def message_id_de(d: dict) -> str:
-    """El Message-ID del mail («<…>»), el de Resend o el de la cabecera; vacío si no tiene uno que se entienda. Pura."""
+    """El Message-ID del mail («<…>»), el del dict o el de la cabecera; vacío si no tiene uno que se entienda. Pura."""
     for valor in (d.get("message_id"), _cabecera(d, "message-id")):
         hallado = _MESSAGE_ID.search(str(valor or ""))
         if hallado:
@@ -395,10 +381,10 @@ class MailDeIvan:
     """Un mail que Ivan mandó de verdad, reciente, con una palabra clave sola en la primera línea."""
     id: str
     decision: str
-    # Cuándo lo escribió: lo más viejo entre la fecha firmada (Date) y la de Resend. Con esto se mira el plazo y
+    # Cuándo lo escribió: lo más viejo entre la fecha firmada (Date) y la de Gmail. Con esto se mira el plazo y
     # cuál de sus decisiones es la más nueva.
     cuando: datetime
-    # Cuándo llegó a Resend (created_at).
+    # Cuándo llegó a la casilla (el INTERNALDATE de Gmail; `created_at` del dict).
     llego: datetime
     asunto: str
     # Todo el mail como texto (lo citado también): para ver de qué PR habla.
@@ -410,12 +396,37 @@ class MailDeIvan:
     fecha_firmada: datetime | None = None
     remitente: str = ""
     dmarc: str = ""
+    # Las firmas DKIM que dio por buenas el sello de Google: «dominio:selector».
+    dkim: tuple[str, ...] = ()
 
 
-def leer_mail_de_ivan(d: dict, correos_de_ivan: set[str], ahora: datetime) -> MailDeIvan:
-    """Lo que dijo Resend de un mail recibido, mirado como lo mira correo.py (de_confianza y la primera línea): que
-    sea de Ivan, verificado, reciente, con un Message-ID y con una palabra clave sola en la primera línea. Si no,
-    NoSeAplica. Pura."""
+def dkim_exigido(valor: str | None) -> set[tuple[str, str]]:
+    """Las firmas DKIM del buzón de Ivan de QUIEN_PUBLICA_DKIM («dominio:selector», separadas por coma), en
+    minúsculas. Vacío si no viene (no se exige). Pura."""
+    salida: set[tuple[str, str]] = set()
+    for parte in (valor or "").split(","):
+        dominio, _, selector = parte.strip().lower().partition(":")
+        if dominio.strip() and selector.strip():
+            salida.add((dominio.strip().rstrip("."), selector.strip()))
+    return salida
+
+
+def _dkim_del_mail(d: dict) -> list[tuple[str, str]]:
+    auth = d.get("authentication") if isinstance(d.get("authentication"), dict) else {}
+    salida = []
+    for f in auth.get("dkim") or []:
+        if isinstance(f, dict):
+            salida.append((str(f.get("dominio") or "").lower(), str(f.get("selector") or "").lower()))
+        elif isinstance(f, (list, tuple)) and len(f) == 2:
+            salida.append((str(f[0]).lower(), str(f[1]).lower()))
+    return salida
+
+
+def leer_mail_de_ivan(d: dict, correos_de_ivan: set[str], ahora: datetime,
+                      dkim: set[tuple[str, str]] | frozenset = frozenset()) -> MailDeIvan:
+    """Un mail recibido (como lo arma como_dict), mirado como lo mira correo.py (de_confianza y la primera línea):
+    que sea de Ivan, verificado, reciente, con un Message-ID y con una palabra clave sola en la primera línea. Con
+    `dkim` (QUIEN_PUBLICA_DKIM), además firmado por una de esas firmas. Si no, NoSeAplica. Pura."""
     de = direccion(d.get("from"))
     if not de or de not in {c for c in correos_de_ivan if c}:
         raise NoSeAplica("Ese mail no es de Ivan: las palabras clave valen solo si las escribe él (las de cualquier "
@@ -426,19 +437,26 @@ def leer_mail_de_ivan(d: dict, correos_de_ivan: set[str], ahora: datetime) -> Ma
     auth = d.get("authentication") if isinstance(d.get("authentication"), dict) else {}
     dmarc = str(auth.get("dmarc", "")).lower()
     if dmarc != "pass":
-        raise NoSeAplica("Resend no pudo comprobar que el mail venga de verdad de la casilla de Ivan (DMARC): no "
-                         "cuenta. Que lo conteste de nuevo desde su casilla.")
+        por_que = str(auth.get("motivo") or "").strip()
+        raise NoSeAplica("Gmail no pudo comprobar que el mail venga de verdad de la casilla de Ivan (DMARC, en el sello "
+                         "de Google" + (f": {por_que}" if por_que else "") + "): no cuenta. Que lo conteste de nuevo "
+                         "desde su casilla.")
+    firmas = _dkim_del_mail(d)
+    if dkim and not any(f in dkim for f in firmas):
+        raise NoSeAplica("Ese mail no viene firmado por el buzón de Ivan (DKIM, QUIEN_PUBLICA_DKIM): pasa DMARC, pero "
+                         "lo pudo mandar otro servicio con el dominio de Tienda. No cuenta: que lo conteste desde su "
+                         "casilla.")
     llego = _momento(d.get("created_at"))
     if llego is None:
-        raise NoSeAplica("No se sabe cuándo llegó ese mail (Resend no dio la fecha): no se aplica.")
+        raise NoSeAplica("No se sabe cuándo llegó ese mail (Gmail no dio la fecha): no se aplica.")
     if llego - ahora > TOLERANCIA_RELOJ:
         raise NoSeAplica("Ese mail tiene una fecha del futuro: no se aplica.")
     mid = message_id_de(d)
     if not mid:
-        raise NoSeAplica("Resend no dio el Message-ID de ese mail: no se puede saber si es un reenvío de uno que ya "
-                         "decidió. No se aplica.")
+        raise NoSeAplica("Ese mail no tiene Message-ID: no se puede saber si es un reenvío de uno que ya decidió. No "
+                         "se aplica.")
     # La fecha que firmó Gmail (Date va en el DKIM): un mail viejo que alguien vuelve a entregar llega con la fecha de
-    # hoy en Resend, pero con su Date de siempre.
+    # hoy a la casilla, pero con su Date de siempre.
     firmada = fecha_de_la_cabecera(_cabecera(d, "date"))
     cuando = min(llego, firmada) if firmada is not None else llego
     if ahora - cuando > timedelta(days=MAX_DIAS):
@@ -454,12 +472,14 @@ def leer_mail_de_ivan(d: dict, correos_de_ivan: set[str], ahora: datetime) -> Ma
     return MailDeIvan(id=str(d.get("id") or ""), decision=clave, cuando=cuando, llego=llego,
                       asunto=str(d.get("subject") or ""), texto=crudo if crudo.strip() else sin_etiquetas(html_),
                       en_respuesta_a=_cabecera(d, "in-reply-to"), referencias=_cabecera(d, "references"),
-                      message_id=mid, fecha_firmada=firmada, remitente=de, dmarc=dmarc)
+                      message_id=mid, fecha_firmada=firmada, remitente=de, dmarc=dmarc,
+                      dkim=tuple(f"{a}:{b}" for a, b in firmas))
 
 
-def verificar(d: dict, correos_de_ivan: set[str], decision: str, ahora: datetime) -> MailDeIvan:
+def verificar(d: dict, correos_de_ivan: set[str], decision: str, ahora: datetime,
+              dkim: set[tuple[str, str]] | frozenset = frozenset()) -> MailDeIvan:
     """leer_mail_de_ivan, y que la palabra clave sea la que dice la rutina. Pura."""
-    mail = leer_mail_de_ivan(d, correos_de_ivan, ahora)
+    mail = leer_mail_de_ivan(d, correos_de_ivan, ahora, dkim)
     if mail.decision != decision:
         dicho = escuadron_pizarra.DICHO
         raise NoSeAplica(f"Ivan escribió «{dicho[mail.decision]}», no «{dicho.get(decision, decision)}».")
@@ -490,87 +510,46 @@ def ids_de_cabecera(valor: str | None, tope: int = 50) -> list[str]:
 # Lo que toca la red y la base
 # ---------------------------------------------------------------------------
 
-SIN_CLAVE = ("El servidor no tiene una clave de Resend para leer los mails recibidos (RESEND_RECIBIDOS_API_KEY o "
-             "RESEND_API_KEY en Render): no se puede comprobar el mail de Ivan. Avisale a Ivan.")
-CLAVE_SIN_PERMISO = ("La clave de Resend del servidor no deja leer los mails recibidos (hace falta una con acceso "
-                     "completo en RESEND_RECIBIDOS_API_KEY, en Render). Avisale a Ivan.")
-# Un 404 del servidor por un id que la rutina acaba de leer con su clave: casi siempre, la clave de Render es de otra
-# cuenta de Resend (la revisión del 22/12/2026). Es 503: la rutina no lo marca y lo reintenta cuando se arregle.
-NO_LO_ENCUENTRA = ("Resend no encuentra ese mail con la clave del servidor. Si el id es el que dio `correo.py leer`, "
-                   "la clave de Render (RESEND_RECIBIDOS_API_KEY o RESEND_API_KEY) es de otra cuenta de Resend que la "
-                   "que recibe los mails del Escuadrón: avisale a Ivan que la cambie. No lo marques como procesado.")
 SIN_CORREOS_DE_IVAN = ("Falta QUIEN_PUBLICA_CORREOS en Render (las direcciones desde las que escribe Ivan, separadas "
                        "por coma): sin eso el servidor no sabe qué mail es suyo. Avisale a Ivan.")
+# Un id de Resend (un UUID): un mail que llegó a la casilla de antes, que la plataforma ya no lee (22/12/2026).
+ID_DE_RESEND = ("Ese mail llegó a la casilla de Resend de antes y la plataforma ya no la lee: no se puede comprobar. "
+                "Que Ivan conteste el mail nuevo (el que le llegó desde el Gmail del Escuadrón) con su palabra.")
+NO_ESTA_EN_LA_CASILLA = ("Ese mail no está en la casilla de Gmail del Escuadrón: no se aplica. Pasá el id que dio "
+                         "`correo.py leer`.")
 
 
-def _clave_de_resend() -> str:
-    return (settings.RESEND_RECIBIDOS_API_KEY or "").strip() or (settings.RESEND_API_KEY or "").strip()
+def como_dict(m: correo_gmail.Mail) -> dict:
+    """Un mail de la casilla (correo_gmail.Mail) con la forma que miran leer_mail_de_ivan, verificar, pr_del_mail y
+    los demás (la de antes, cuando se leía en Resend): from, subject, created_at (el INTERNALDATE), text, html,
+    message_id, headers y authentication (dmarc «pass» solo si el sello de Google lo verificó). Pura."""
+    sello = m.sello
+    return {
+        "id": m.id, "from": m.de_cabecera, "subject": m.asunto, "created_at": m.llego, "text": m.texto,
+        "html": m.html, "message_id": m.message_id,
+        "headers": {"date": m.fecha_cabecera_cruda, "sender": m.sender, "in-reply-to": m.en_respuesta_a,
+                    "references": m.referencias, "message-id": m.message_id},
+        "authentication": {"dmarc": "pass" if sello.verificado else (sello.dmarc or "sin sello"),
+                           "motivo": sello.por_que,
+                           "dkim": [{"dominio": a, "selector": b} for a, b in sello.dkim]},
+    }
 
 
-async def _pedir_a_resend(ruta: str) -> httpx.Response:
-    clave = _clave_de_resend()
-    if not clave:
-        raise NoSeAplica(SIN_CLAVE, 503)
-    try:
-        async with httpx.AsyncClient(timeout=PLAZO_RESEND_S, transport=_transporte) as cliente:
-            r = await cliente.get(f"{API_RESEND}{ruta}",
-                                  headers={"Authorization": f"Bearer {clave}", "User-Agent": "core-tienda"})
-    except httpx.HTTPError as exc:
-        logger.warning("decision por mail: Resend no contestó (%s)", type(exc).__name__)
-        raise NoSeAplica(f"Resend no contestó ({type(exc).__name__}): probá en la próxima vuelta.", 502) from None
-    if r.status_code in (401, 403):
-        raise NoSeAplica(CLAVE_SIN_PERMISO, 503)
-    return r
+class _BuzonDeGmail:
+    """De dónde se lee el mail de Ivan: la casilla de Gmail del Escuadrón, por IMAP. Las pruebas lo cambian por un
+    buzón de mentira (`_buzon`)."""
 
-
-async def leer_de_resend(correo_id: str) -> dict:
-    """El mail recibido, tal cual lo da Resend (GET /emails/receiving/{id}). El id ya viene validado (letras,
-    números y guiones)."""
-    r = await _pedir_a_resend(f"/emails/receiving/{correo_id}")
-    if r.status_code == 404:
-        raise NoSeAplica(NO_LO_ENCUENTRA, 503)
-    if r.status_code >= 400:
-        raise NoSeAplica(f"Resend respondió {r.status_code}: probá en la próxima vuelta.", 502)
-    try:
-        d = r.json()
-    except ValueError:
-        d = None
-    if not isinstance(d, dict) or (d.get("id") and str(d.get("id")) != correo_id):
-        raise NoSeAplica("Resend contestó algo que no es ese mail: probá en la próxima vuelta.", 502)
-    return d
-
-
-_ID_DE_RESEND = re.compile(escuadron_pizarra.PATRON_CORREO_ID)
-
-
-async def listar_recibidos(desde: datetime) -> list[dict]:
-    """Los mails recibidos (GET /emails/receiving, de a 100, del más nuevo al más viejo) que llegaron desde `desde`,
-    hasta PAGINAS_RECIBIDOS páginas: lo que da la lista (id, from, subject, created_at), sin el texto."""
-    salida: list[dict] = []
-    despues = ""
-    for _ in range(PAGINAS_RECIBIDOS):
-        r = await _pedir_a_resend("/emails/receiving?limit=100" + (f"&after={despues}" if despues else ""))
-        if r.status_code >= 400:
-            raise NoSeAplica(f"Resend respondió {r.status_code} al listar los mails: probá en la próxima vuelta.", 502)
+    async def leer(self, correo_id: str, correos_de_ivan: set[str]) -> tuple[dict, list[dict]]:
+        """El mail y los de Ivan más nuevos que ese (hasta TOPE_MAS_NUEVOS), como dicts (como_dict)."""
         try:
-            lote = r.json()
-        except ValueError:
-            lote = None
-        if not isinstance(lote, dict):
-            raise NoSeAplica("Resend contestó algo que no es la lista de mails: probá en la próxima vuelta.", 502)
-        datos = [m for m in (lote.get("data") or []) if isinstance(m, dict)]
-        viejo = False
-        for m in datos:
-            c = _momento(m.get("created_at"))
-            if c is not None and c < desde:
-                viejo = True
-                continue
-            salida.append(m)
-        ultimo = str(datos[-1].get("id") or "") if datos else ""
-        if viejo or not lote.get("has_more") or not _ID_DE_RESEND.fullmatch(ultimo):
-            break
-        despues = ultimo
-    return salida
+            mail, nuevos = await correo_gmail.leer_para_decidir(correo_id, correos_de_ivan)
+        except correo_gmail.ErrorDeLaCasilla as exc:
+            motivo = NO_ESTA_EN_LA_CASILLA if exc.motivo == correo_gmail.NO_ESTA else exc.motivo
+            raise NoSeAplica(motivo, exc.codigo) from None
+        return como_dict(mail), [como_dict(x) for x in nuevos]
+
+
+_buzon = _BuzonDeGmail()
 
 
 async def quien_publica(db):
@@ -648,6 +627,21 @@ async def hilo_del_mail(db, en_respuesta_a: str, referencias: str) -> Hilo:
                 mails=tuple(por_id[i] for i in todos if i in por_id))
 
 
+async def salieron_por_la_plataforma(db, message_ids: list[str]) -> set[str]:
+    """De esos Message-ID («<…>»), los de mails del Escuadrón que salieron por /escuadron/correo/enviar (el AuditLog,
+    con la huella del Message-ID entero), en minúsculas. Así la casilla devuelve de lo propio solo eso: nunca un
+    «Recuperá tu contraseña» ni un aviso, que salen de la misma casilla."""
+    ids = list(dict.fromkeys(i.strip().lower() for i in message_ids if _MESSAGE_ID.fullmatch((i or "").strip())))
+    if not ids:
+        return set()
+    cortos = list(dict.fromkeys(email_service.id_para_el_archivo(i)[:255] for i in ids))
+    filas = (await db.execute(
+        select(AuditLog.details).where(AuditLog.action == CORREO_ENVIADO, AuditLog.resource_id.in_(cortos))
+    )).scalars().all()
+    huellas = {str(d.get("mid") or "") for d in filas if isinstance(d, dict)}
+    return {i for i in ids if huella(i) in huellas}
+
+
 async def propuesta_del_pr(db, numero: int, mail: MailDeIvan, hilo: Hilo) -> MailDelEscuadron | None:
     """El mail del Escuadrón con ese PR que vio Ivan: al que contesta; si no, el más nuevo de ese PR en el hilo; si
     no, el más nuevo de ese PR que salió antes de su mail (DIAS_PROPUESTA). None si el Escuadrón nunca lo mandó."""
@@ -706,8 +700,8 @@ async def _ya_aplicado(db, correo_id: str):
     )).first()
 
 
-YA_DECIDIO = ("Ese mail de Ivan ya decidió una vez (llegó de nuevo, con otro id de Resend pero el mismo Message-ID): "
-              "un mail decide una sola vez. Si Ivan quiere decidir de nuevo, que conteste otra vez.")
+YA_DECIDIO = ("Ese mail de Ivan ya decidió una vez (llegó de nuevo, con otro id pero el mismo Message-ID): un mail "
+              "decide una sola vez. Si Ivan quiere decidir de nuevo, que conteste otra vez.")
 
 
 async def _lo_de_la_primera_vez(db, fila_audit, decision: str, numero: int):
@@ -746,27 +740,24 @@ async def _habla_del_pr(db, otro: MailDeIvan, numero: int, mail: MailDeIvan) -> 
     return numero in hilo.prs or numero in prs_citados(otro.asunto, otro.texto)
 
 
-async def palabra_mas_nueva(db, mail: MailDeIvan, correos_de_ivan: set[str], numero: int,
-                            ahora: datetime) -> MailDeIvan | None:
+async def palabra_mas_nueva(db, mail: MailDeIvan, correos_de_ivan: set[str], numero: int, ahora: datetime,
+                            mas_nuevos: list[dict], dkim: set[tuple[str, str]] | frozenset = frozenset(),
+                            ) -> MailDeIvan | None:
     """El mail de Ivan más nuevo que este con una palabra clave sobre ese PR, si dice otra cosa (None si no hay, o si
     dice lo mismo). La rutina elige qué mail pasa: así no puede pasar el «A PRODUCCIÓN» de las 9 y guardarse el «NO»
-    de las 9:30 (la revisión del 22/12/2026). Mira los recibidos desde este mail y abre hasta TOPE_MAS_NUEVOS de
-    Ivan, del más nuevo al más viejo."""
-    candidatos: list[tuple[datetime, str]] = []
-    for m in await listar_recibidos(mail.llego):
-        id_ = str(m.get("id") or "")
-        c = _momento(m.get("created_at"))
-        if (id_ == mail.id or c is None or c <= mail.llego or not _ID_DE_RESEND.fullmatch(id_)
-                or direccion(m.get("from")) not in correos_de_ivan):
+    de las 9:30 (la revisión del 22/12/2026). `mas_nuevos`: los mails de Ivan que llegaron después de este (hasta
+    TOPE_MAS_NUEVOS, los trae el buzón en la misma sesión que el mail), mirados del más nuevo al más viejo."""
+    candidatos: list[tuple[datetime, int, dict]] = []
+    for i, d in enumerate(mas_nuevos[:TOPE_MAS_NUEVOS]):
+        c = _momento(d.get("created_at"))
+        if (str(d.get("id") or "") == mail.id or c is None or c <= mail.llego
+                or direccion(d.get("from")) not in correos_de_ivan):
             continue
-        candidatos.append((c, id_))
-    for _, id_ in sorted(candidatos, reverse=True)[:TOPE_MAS_NUEVOS]:
-        await asyncio.sleep(PAUSA_RESEND_S)
+        candidatos.append((c, -i, d))
+    for _, _, d in sorted(candidatos, key=lambda x: (x[0], x[1]), reverse=True):
         try:
-            otro = leer_mail_de_ivan(await leer_de_resend(id_), correos_de_ivan, ahora)
-        except NoSeAplica as exc:
-            if exc.codigo != 422:
-                raise
+            otro = leer_mail_de_ivan(d, correos_de_ivan, ahora, dkim)
+        except NoSeAplica:
             continue
         # Un reenvío de uno viejo trae su fecha firmada: no es más nuevo.
         if otro.cuando <= mail.cuando or otro.message_id == mail.message_id:
@@ -803,13 +794,20 @@ async def aplicar(db, agente, correo_id: str, decision: str, numero: int, pedido
         raise NoSeAplica(str(exc)) from None
     if decision not in escuadron_pizarra.DICHO:
         raise NoSeAplica("La decisión es a_pruebas, a_produccion o no.")
+    # Antes que nada: si la rutina lo vuelve a pasar, contesta lo mismo que la primera vez (sin leer la casilla).
     if (ya := await _ya_aplicado(db, correo_id)) is not None:
         return Aplicada(await _lo_de_la_primera_vez(db, ya, decision, numero), nueva=False)
+    if correo_gmail.es_id_de_resend(correo_id):
+        raise NoSeAplica(ID_DE_RESEND)
+    if correo_gmail.msgid_de(correo_id) is None:
+        raise NoSeAplica(correo_gmail.ID_RARO)
     ivan, correos = await quien_publica(db)
     ahora = ahora or datetime.now(timezone.utc)
-    # Se suelta la conexión mientras se lee Resend. Commit y no rollback: el rollback vencería las cuentas.
+    firmas = dkim_exigido(settings.QUIEN_PUBLICA_DKIM)
+    # Se suelta la conexión mientras se lee la casilla. Commit y no rollback: el rollback vencería las cuentas.
     await db.commit()
-    mail = verificar(await leer_de_resend(correo_id), correos, decision, ahora)
+    d, mas_nuevos = await _buzon.leer(correo_id, correos)
+    mail = verificar(d, correos, decision, ahora, firmas)
     if await _message_id_usado(db, mail.message_id) is not None:
         raise NoSeAplica(YA_DECIDIO)
     hilo = await hilo_del_mail(db, mail.en_respuesta_a, mail.referencias)
@@ -819,9 +817,7 @@ async def aplicar(db, agente, correo_id: str, decision: str, numero: int, pedido
     pr_del_mail(numero, mail.asunto, mail.texto, hilo.padre.pr if hilo.padre else None, hilo.prs,
                 decision=decision, contesta_al_escuadron=hilo.padre is not None)
     propuesta = await propuesta_del_pr(db, numero, mail, hilo)
-    # Otra vez se suelta la conexión: palabra_mas_nueva lee Resend.
-    await db.commit()
-    if (otro := await palabra_mas_nueva(db, mail, correos, numero, ahora)) is not None:
+    if (otro := await palabra_mas_nueva(db, mail, correos, numero, ahora, mas_nuevos, firmas)) is not None:
         raise NoSeAplica(ESCRIBIO_DESPUES.format(d=escuadron_pizarra.DICHO[otro.decision], id=otro.id,
                                                  cuando=f"{otro.cuando.astimezone(URUGUAY):%d/%m %H:%M}"))
 
@@ -846,6 +842,8 @@ async def aplicar(db, agente, correo_id: str, decision: str, numero: int, pedido
         "message_id": mail.message_id, "fecha_firmada": _iso(mail.fecha_firmada), "llego": _iso(mail.llego),
         "cuando": _iso(mail.cuando), "remitente": mail.remitente, "dmarc": mail.dmarc, "corte": _iso(corte),
         "propuesta": propuesta.id if propuesta else None,
+        # De dónde se leyó y con qué firmas (la casilla de Gmail: «llego» es su INTERNALDATE).
+        "fuente": "gmail", "internaldate": _iso(mail.llego), "dkim": list(mail.dkim),
     }))
     await db.flush()
     return Aplicada(fila, nueva=True, tarjeta_nueva=tarjeta_nueva)

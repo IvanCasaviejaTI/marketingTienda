@@ -149,9 +149,12 @@ en `.claude/skills/recorrido-humano/criterios.md`.
 - **El correo sale por Gmail.** El dominio de envío de antes
   (tenovastudio.com) venció y quedó suspendido el 21/12/2026: de ahí no sale
   nada más. La plataforma manda sus mails (contraseñas, avisos, cambios de
-  precio) por SMTP de Gmail desde Render, y las rutinas del Escuadrón van a
-  mandar a través de la plataforma (buzón de salida, en un PR aparte). Resend
-  queda solo para recibir. La contraseña de Gmail vive solo en Render.
+  precio) por SMTP de Gmail desde Render, y las rutinas del Escuadrón mandan a
+  través de la plataforma (buzón de salida). Desde el 22/12/2026 también
+  reciben por Gmail: los mails salen sin «responder a», las respuestas vuelven
+  a la casilla y la plataforma la lee por IMAP (buzón de entrada, `GET
+  /escuadron/correo/recibidos`). Resend se lee solo mientras dure la
+  transición. La contraseña de Gmail vive solo en Render.
 - **Una sola casilla del equipo, la del Escuadrón.** La de Valentina queda
   para hilos viejos. La de campañas también se unificó: el mail diario de
   campañas pide la respuesta a la del Escuadrón y lo que contesten lo

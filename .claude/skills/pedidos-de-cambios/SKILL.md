@@ -154,10 +154,13 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      `- <fecha> · respuesta al plan #N · mail <id> · <agente que contestó>` o
      `- <fecha> · palabra clave · mail <id> · PR #<N> · <a_produccion, a_pruebas o no>`. Para cada una:
      - traé ese mail, solo ese: `python3 .claude/skills/correo-del-equipo/scripts/correo.py ver '<id>'` (con tu
-       CORREO_RESPONDER_A, que es esa misma casilla; si el mail no llegó a tu casilla, lo dice y no lo
-       muestra). Si no es `de_confianza`, agregá a la línea `→ no se pasó (mail sin verificar)`.
+       CORREO_CASILLA, la de Gmail del Escuadrón, y la cuenta de agente: un id `gm-…` se lee en Gmail, por la
+       plataforma; uno de antes del 22/12/2026, un UUID de Resend, se lee solo si tu rutina todavía tiene
+       CORREO_CASILLA_RESEND; si el mail no llegó a tu casilla, lo dice y no lo muestra). Si no es
+       `de_confianza`, agregá a la línea `→ no se pasó (mail sin verificar)`.
      - **Pedido:** escribí `$S/pedido.json` (`agente` = el de la línea, `de`, `titulo`, `que_pide`,
-       `por_que`, `pantalla`, `correo_id` y `casilla` = tu CORREO_RESPONDER_A) y corré
+       `por_que`, `pantalla`, `correo_id` y `casilla` = la casilla a la que llegó: tu CORREO_CASILLA si el id
+       es `gm-…`, o la de Resend de antes, la de `recibido_en`, si es un UUID) y corré
        `pedidos.py anotar-de-correo --archivo $S/pedido.json` (antes, `lista`: si ya hay un pedido abierto
        sobre lo mismo, `vincular-correo` con `$S/vincular.json`, como dice `correo-del-equipo`, punto 3).
        No le mandes otro acuse: en esta misma vuelta armale el plan (paso 2), y en el mail del plan, después de
@@ -257,8 +260,10 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      (los programas de correo lo muestran como un mail aparte). La respuesta vuelve a la casilla que lo
      recibió (`correo_casilla`). A quién se escribe lo decide el mail que verificó la rutina que anotó el
      pedido, no el texto del pedido.
-     - Mirá antes que `correo_casilla` sea del mismo dominio que tu CORREO_RESPONDER_A y que `correo_id` sean
-       solo letras, números y guiones (la plataforma ya no acepta otra cosa). Si no, no mandes el mail.
+     - Mirá antes que `correo_casilla` sea tu CORREO_CASILLA (lo normal desde el 22/12/2026) o, en un pedido
+       anotado antes de ese día, la casilla de Resend de antes (del mismo dominio que tu CORREO_CASILLA_RESEND),
+       y que `correo_id` sean solo letras, números y guiones (la plataforma ya no acepta otra cosa). Si no, no
+       mandes el mail.
      - Escribí `$S/plan_mail.md` con la herramienta Write: la primera línea, sola, **«Plan del pedido #N ·
        <título>»** (es el asunto, y así la rutina que lee la respuesta sabe de qué plan es; ninguna otra línea
        del mail empieza así); después el plan tal cual; y al final: «Para aprobarlo, respondé este mail con
@@ -268,11 +273,15 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      - Mandalo con los dos valores tal cual vienen de `lista`, entre comillas simples (el título no va en el
        comando: el asunto sale del cuerpo):
        ```bash
-       CORREO_RESPONDER_A='<correo_casilla>' CORREO_COPIA_SIEMPRE='<Ivan, de tus instrucciones>' \
+       CORREO_COPIA_SIEMPRE='<Ivan, de tus instrucciones>' \
          python3 .claude/skills/correo-del-equipo/scripts/correo.py responder --a '<correo_id>' \
          --asunto-del-cuerpo --cuerpo $S/plan_mail.md --nombre Clara \
          --procesados $S/plan_mail_procesados.txt [--privado]
        ```
+       Sale sin «responder a»: la respuesta vuelve a la casilla de Gmail. Si `correo_casilla` es la de Resend
+       de antes (un pedido anotado antes del 22/12/2026, con un `correo_id` que es un UUID), sumá adelante
+       `CORREO_CASILLA_RESEND='<correo_casilla>'` para que el script encuentre ese mail; **nunca**
+       `CORREO_RESPONDER_A`, que haría que la respuesta vaya otra vez a Resend.
        (`--privado` si la pantalla es `/clientes-vip`; un mail con «VIP» en el asunto nunca va al archivo, igual).
        Si el script frena porque el mail del pedido es de Clientes VIP (`privado`) y no estás en la rutina de
        Valentina de Clientes VIP, mandalo igual con `--solo-remitente` sumado: el plan le llega a quien lo pidió

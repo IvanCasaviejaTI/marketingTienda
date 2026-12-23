@@ -26,7 +26,7 @@ class EscuadronArchivo(Base):
     __tablename__ = "escuadron_archivo"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    # «pr:190», «commit:<sha>» o «correo:<id de Resend>».
+    # «pr:190», «commit:<sha>» o «correo:<id del mail>» (el de Resend, el uuid de un Message-ID propio o «gm-…»).
     clave: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
     # «pr», «commit» o «correo».
     tipo: Mapped[str] = mapped_column(String(12), nullable=False)

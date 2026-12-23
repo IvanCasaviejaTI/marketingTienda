@@ -272,3 +272,16 @@ def test_sin_la_variable_sigue_por_resend(monkeypatch):
     assert mandados[0][0] == "/emails"
     assert mandados[0][1]["from"] == f"Clara · Escuadrón Lechuza <{PLATAFORMA}>"
     assert PLATAFORMA in modulo.PROPIAS and "agentes.tienda@tenovastudio.com" in modulo.PROPIAS
+
+
+def test_sin_responder_a_la_respuesta_vuelve_a_la_casilla_de_gmail(correo, plataforma, monkeypatch):
+    """Todo por Gmail (22/12/2026): sin CORREO_RESPONDER_A, el mail sale sin Reply-To y la respuesta vuelve al From,
+    la casilla de Gmail que la plataforma lee. El script arranca igual (antes frenaba al importarse)."""
+    monkeypatch.delenv("CORREO_RESPONDER_A")
+    modulo = importlib.reload(correo)
+    monkeypatch.setattr(modulo, "pedir", lambda *_a, **_k: pytest.fail("ni se lee ni se manda por Resend"))
+    assert modulo.AGENTES_RESPONDER_A == "" and not modulo.resend_prendido()
+    modulo.enviar(["santiago@ejemplo.test"], [], "🌙 Informe", "Hola", nombre="Clara")
+    assert _el_envio(plataforma).json["reply_to"] == []
+    m = plataforma.gmail.ultimo.mensaje
+    assert m["Reply-To"] is None and m["From"].addresses[0].addr_spec == PLATAFORMA

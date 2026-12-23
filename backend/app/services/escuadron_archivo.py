@@ -212,7 +212,7 @@ def _es_vip(asunto: str | None, texto: str | None = "") -> bool:
 
 
 def item_de_informe(linea: str) -> dict | None:
-    """Una línea de correo/informes.tsv del cuaderno (fecha, id de Resend, PR o
+    """Una línea de correo/informes.tsv del cuaderno (fecha, id del mail, PR o
     «-», rama, asunto), o None si no se entiende o es de Clientes VIP. Del
     mail se sabe el asunto y el día: el cuerpo llega con la copia del Storage."""
     partes = linea.rstrip("\r\n").split("\t")
