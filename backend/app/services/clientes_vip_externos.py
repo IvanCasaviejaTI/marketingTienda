@@ -1,4 +1,4 @@
-"""Clientes VIP, etapa 5: las cargas de datos que no vienen en el archivo del mes (vip_cargas_externas, 0125).
+"""Clientes VIP, etapa 5: las cargas de datos que no vienen en el archivo del mes (vip_cargas_externas, 0130).
 
 Ivan (22/12/2026): «una cosa es una traba por complicaciones técnicas o decisiones mías y otra que no tengas la data».
 Lo que espera un dato se construye igual: cada uno tiene su carga, y mientras no llega la API dice qué falta y quién lo

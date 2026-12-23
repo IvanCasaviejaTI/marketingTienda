@@ -5,7 +5,7 @@ números que no existen y un puente plantado), armados con el trabajo de verdad 
 
 Los permisos (sin VIP y una cuenta externa: 403), el 409 si falta el bloque del mes, el 404 de un mes sin datos, el
 400 de un filtro que no existe, el grupo chico sin montos, el CSV que queda registrado con su huella, la ficha registrada,
-que el resumen para Valentina y los agregados no traen ningún número de cliente, lo guardado por versión, la 0125
+que el resumen para Valentina y los agregados no traen ningún número de cliente, lo guardado por versión, la 0130
 corriendo con el servidor atendiendo (503) y la seguridad por fila de sus tablas.
 """
 from __future__ import annotations
@@ -466,7 +466,7 @@ def test_la_herramienta_de_valentina_solo_da_totales(entorno):
 
 
 @_con_base
-def test_mientras_corre_la_0125_dice_que_se_esta_preparando(entorno):
+def test_mientras_corre_la_0130_dice_que_se_esta_preparando(entorno):
     async def prueba(d):
         await sembrar(d)
         emi, *_ = await personas(d)
@@ -520,15 +520,15 @@ def test_la_carga_del_mes_guarda_la_venta_por_dia_y_canal(entorno):
 
 
 @_con_base
-def test_seguridad_por_fila_y_la_0125():
+def test_seguridad_por_fila_y_la_0130():
     import importlib.util
     import pathlib
 
-    ruta = pathlib.Path(__file__).resolve().parents[1] / "migrations" / "versions" / "0125_etapa5_vip.py"
-    spec = importlib.util.spec_from_file_location("m0125", ruta)
+    ruta = pathlib.Path(__file__).resolve().parents[1] / "migrations" / "versions" / "0130_etapa5_vip.py"
+    spec = importlib.util.spec_from_file_location("m0130", ruta)
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
-    assert (m.revision, m.down_revision) == ("0125", "0124")
+    assert (m.revision, m.down_revision) == ("0130", "0129")
     assert m.CANALES == vip.CANALES_DIA
     texto = ruta.read_text(encoding="utf-8")
     assert "ENABLE ROW LEVEL SECURITY" in texto and "REVOKE ALL ON public.{tabla} FROM anon, authenticated" in texto

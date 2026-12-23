@@ -68,7 +68,7 @@ class SinBloque(Exception):
 
 
 class Preparando(Exception):
-    """Las tablas de la 0125 todavía no están (la migración corre con el servidor ya atendiendo): 503."""
+    """Las tablas de la 0130 todavía no están (la migración corre con el servidor ya atendiendo): 503."""
 
 
 def _huella_del_codigo() -> str:
@@ -100,7 +100,7 @@ _HAY = {"vista": False}
 
 
 async def hay_tablas(db: AsyncSession) -> bool:
-    """Si ya están las tablas de la 0125. Hasta verlas una vez, en un punto de guardado (si fallan, el pedido sigue)."""
+    """Si ya están las tablas de la 0130. Hasta verlas una vez, en un punto de guardado (si fallan, el pedido sigue)."""
     if _HAY["vista"]:
         return True
     try:

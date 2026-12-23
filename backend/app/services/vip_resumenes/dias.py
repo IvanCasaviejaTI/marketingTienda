@@ -1,7 +1,7 @@
 """Clientes VIP, etapa 5: la venta por día de la semana, por día del mes y por canal (el bloque «dias:AAAA-MM»).
 
 Lo arma el trabajo aparte (calculo.py) con lo que ya guarda la carga: la venta de cada día (vip_dia, desde la 0121), la
-de cada día y canal (vip_dia_canal, desde la 0125) y la del mes por canal (vip_mes_dimension). Todo es sin clientes:
+de cada día y canal (vip_dia_canal, desde la 0130) y la del mes por canal (vip_mes_dimension). Todo es sin clientes:
 no se puede filtrar por grupo (la respuesta lo dice). Los eventos del Calendario los pone la API al leer (con la base
 de cada día sin los días de evento: clientes_vip_etapa5.dias), porque el trabajo no lee el Calendario.
 

@@ -105,7 +105,7 @@ class FuenteAsyncpg:
         self._tablas: dict[str, bool] = {}
 
     async def _hay(self, tabla: str) -> bool:
-        """Si la tabla existe (las de la 0125 pueden no estar todavía si la migración corre con el servidor atendiendo)."""
+        """Si la tabla existe (las de la 0130 pueden no estar todavía si la migración corre con el servidor atendiendo)."""
         if tabla not in self._tablas:
             self._tablas[tabla] = bool(await self.conn.fetchval("SELECT to_regclass($1) IS NOT NULL", tabla))
         return self._tablas[tabla]

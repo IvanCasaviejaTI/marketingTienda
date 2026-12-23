@@ -27,7 +27,7 @@
   POST /clientes-vip/cargas                — empezar una carga (los meses que trae el archivo)
   POST /clientes-vip/cargas/{id}/filas     — una tanda del resumen (hasta 5.000 filas)
   POST /clientes-vip/cargas/{id}/terminar  — los totales del mes (y de cada día, desde la 0121, y de cada día y
-                                             canal, desde la 0125); rehace la foto de cada cliente (y después
+                                             canal, desde la 0130); rehace la foto de cada cliente (y después
                                              compacta lo que reemplazó)
   POST /clientes-vip/cargas/{id}/detalle   — una parte (gzip) del detalle para Valentina
   GET  /clientes-vip/detalle               — qué detalle hay (por carga y tabla)
@@ -673,7 +673,7 @@ class Cierre(BaseModel):
     dias: list[list[int | float | str | None]] = Field(default_factory=list, max_length=vip.DIAS_POR_CARGA)
     dias_categoria: list[list[int | float | str | None]] = Field(default_factory=list,
                                                                  max_length=vip.DIAS_CATEGORIA_POR_CARGA)
-    # La venta por día y canal (etapa 5, 0125): [fecha, canal, venta, margen, compras]. Una pantalla de antes no la
+    # La venta por día y canal (etapa 5, 0130): [fecha, canal, venta, margen, compras]. Una pantalla de antes no la
     # manda: esos meses quedan sin el día de la semana por canal («Acá va»).
     dias_canal: list[list[int | float | str | None]] = Field(default_factory=list, max_length=vip.DIAS_CANAL_POR_CARGA)
 
@@ -730,7 +730,7 @@ async def terminar_carga(carga_id: int, body: Cierre, tareas: BackgroundTasks, d
                                                    for m in meses.values()))))
         if filas:
             await db.execute(pg_insert(tabla.__table__), filas)
-    # Y la de cada día y canal (etapa 5). La tabla es de la 0125: mientras la migración corre con el servidor
+    # Y la de cada día y canal (etapa 5). La tabla es de la 0130: mientras la migración corre con el servidor
     # atendiendo, la carga sigue sin ella (en un punto de guardado hasta verla una vez).
     await _rehacer_dias_canal(db, list(meses.values()), list(dias_canal.values()))
     # La foto de cada cliente se rehace entera: si había una, queda reemplazada.

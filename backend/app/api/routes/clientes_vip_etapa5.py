@@ -24,7 +24,7 @@
 
 Ver: `clientes_vip.view`. Las cargas: `clientes_vip.cargar` y ver. El filtro general es el de la etapa 3 (sucursal,
 canal, estado, quintil, tipo): 400 si un valor no existe; 409 con el motivo si falta el perfil o el bloque del mes; 503
-mientras corre la 0125. Ver app/services/clientes_vip_etapa5.py y clientes_vip_externos.py.
+mientras corre la 0130. Ver app/services/clientes_vip_etapa5.py y clientes_vip_externos.py.
 """
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
@@ -50,7 +50,7 @@ CONTRAS = ("anio_anterior", "mes_anterior")
 
 async def _hacer(db: AsyncSession, coro):
     """Corre lo de la etapa 5 y pasa cada problema a su código: 400 un filtro que no existe, 404 sin datos o sin ese mes
-    (o esa categoría), 409 si falta el perfil o el bloque del mes (se está armando, falló…), 503 mientras corre la 0125."""
+    (o esa categoría), 409 si falta el perfil o el bloque del mes (se está armando, falló…), 503 mientras corre la 0130."""
     try:
         await e5.con_tablas(db)
         return await coro

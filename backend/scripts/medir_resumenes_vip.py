@@ -68,7 +68,7 @@ SUBS_POR_CATEGORIA = 20
 TABLAS = ("cliente_mes_categoria", "cliente_subcategoria", "producto_mes", "productos")
 VIP = ("vip_resumen", "vip_resumen_corridas", "vip_detalle", "vip_cliente_mes", "vip_mes_dimension", "vip_clientes",
        "vip_informes", "vip_cargas", "vip_cliente_perfil")
-# Las de la etapa 5 (si la base ya tiene la 0125).
+# Las de la etapa 5 (si la base ya tiene la 0130).
 VIP_E5 = ("vip_cliente_oportunidad", "vip_dia", "vip_dia_canal")
 CON_MARGEN = True
 VERDE = {"primera vuelta": 140, "carga mensual": 140, "al día": 140, "fin de 2027": 170}
