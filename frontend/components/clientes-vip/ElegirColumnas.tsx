@@ -31,6 +31,8 @@ const DEL_DETALLE: Dato[] = [
   { campo: "subcategoria", nombre: "Subcategoría" },
   { campo: "marca", nombre: "Marca" },
   { campo: "marca_propia", nombre: "Marca propia (sí o no)" },
+  // Etapa 5: con «No la tengo» en el margen, el margen de cada línea sale de venta − este costo (el margen por artículo).
+  { campo: "costo", nombre: "Costo sin IVA de la línea" },
 ];
 
 /** Qué pasa si un dato queda en «No la tengo» (lo mismo que hace lib/clientes-vip/resumen.ts). */

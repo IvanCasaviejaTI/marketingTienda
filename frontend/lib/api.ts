@@ -19,8 +19,13 @@ import type {
   SegmentoResumen as SegmentoVip, Tablero as TableroVip,
 } from "@/lib/clientes-vip/tipos";
 import type {
-  FilaDia as FilaDiaVip, FilaDiaCategoria as FilaDiaCategoriaVip, FilaResumen as FilaResumenVip, TotalDelMes as TotalDelMesVip,
+  FilaDia as FilaDiaVip, FilaDiaCanal as FilaDiaCanalVip, FilaDiaCategoria as FilaDiaCategoriaVip, FilaResumen as FilaResumenVip,
+  TotalDelMes as TotalDelMesVip,
 } from "@/lib/clientes-vip/resumen";
+import type {
+  ClienteEtapa5Vip, DiasVip, EscenariosVip, EstadosVip, ExternosVip, GrupoChico as GrupoChicoVip, MargenVip,
+  OfertasVip, OportunidadCategoriaVip, OportunidadesVip,
+} from "@/lib/clientes-vip/etapa5";
 import type { ParteDetalle } from "@/lib/clientes-vip/detalle";
 import type { Gestion as GestionVip } from "@/lib/clientes-vip/gestion";
 import {
@@ -3562,9 +3567,56 @@ export const clientesVipApi = {
   /** Con la venta de cada día (y de cada día y categoría), para medir los eventos del Calendario (21/12/2026). */
   terminar: (cargaId: number, body: {
     dimensiones: TotalDelMesVip[]; clientes: number; venta: number; dias: FilaDiaVip[]; dias_categoria: FilaDiaCategoriaVip[]
+    /** La venta de cada día por canal (etapa 5): sin eso, esos meses quedan con el «Acá va» del canal por día. */
+    dias_canal?: FilaDiaCanalVip[]
   }) =>
     api.post<{ id: number; clientes: number; filas: number; segmentos: SegmentoVip[] }>(
       `/clientes-vip/cargas/${cargaId}/terminar`, body, { timeout: 180_000 }),
+
+  // ── La etapa 5 (23/12/2026, tarjeta #19): cada herramienta pide lo suyo al abrirse (ver ProveedorVip) ──────────
+  /** Día de la semana, día del mes, canal y cada día (sin filtrar: la venta por día viene sin clientes). */
+  dias: (mes: string | null) =>
+    api.get<DiasVip>("/clientes-vip/dias", { params: delMesYFiltro(mes), timeout: 30_000 }),
+  /** Por qué cambió el margen, por artículo: precio, costo, volumen, mezcla, nuevos, dejados y sin unidades. */
+  margen: (mes: string | null, contra: "anio_anterior" | "mes_anterior", categoria?: string | null) =>
+    api.get<MargenVip>("/clientes-vip/margen", {
+      params: delMesYFiltro(mes, null, { contra, ...(categoria ? { categoria } : {}) }), timeout: 30_000 }),
+  /** Dónde crecer: lo que compran de menos, el techo, la billetera, la primera compra y los puentes (con el filtro). */
+  oportunidades: (mes: string | null, filtro?: FiltroVip | null) =>
+    api.get<OportunidadesVip | GrupoChicoVip>("/clientes-vip/oportunidades", { params: delMesYFiltro(mes, filtro), timeout: 30_000 }),
+  oportunidadCategoria: (mes: string | null, categoria: string) =>
+    api.get<OportunidadCategoriaVip>("/clientes-vip/oportunidades/categoria", {
+      params: delMesYFiltro(mes, null, { categoria }), timeout: 30_000 }),
+  /** Qué ofrecer a cada cliente (no es una promoción), con el filtro. */
+  ofertas: (mes: string | null, filtro?: FiltroVip | null) =>
+    api.get<OfertasVip | GrupoChicoVip>("/clientes-vip/ofertas", { params: delMesYFiltro(mes, filtro), timeout: 30_000 }),
+  /** La lista para accionar (CSV con los números de cliente: queda en la auditoría). */
+  ofertasLista: (mes: string | null, filtro?: FiltroVip | null) => {
+    const p = delMesYFiltro(mes, filtro);
+    return fetchConSesion(`/clientes-vip/ofertas/lista${p ? `?${new URLSearchParams(p)}` : ""}`, { cache: "no-store" });
+  },
+  /** Lo de la etapa 5 de un cliente: qué ofrecerle, su billetera y sus estados (queda en la auditoría). */
+  clienteEtapa5: (id: number) => api.get<ClienteEtapa5Vip>(`/clientes-vip/clientes/${id}/etapa5`, { timeout: 30_000 }),
+  /** El cierre del año sin y con acciones; `alcance`: los clientes por mes que reciben una acción. */
+  escenarios: (alcance?: number | null) =>
+    api.get<EscenariosVip>("/clientes-vip/escenarios", {
+      params: alcance !== null && alcance !== undefined ? { alcance } : undefined, timeout: 30_000 }),
+  /** De qué estado a qué estado pasan (con el filtro). */
+  estados: (mes: string | null, filtro?: FiltroVip | null) =>
+    api.get<EstadosVip | GrupoChicoVip>("/clientes-vip/estados", { params: delMesYFiltro(mes, filtro), timeout: 30_000 }),
+  /** Las cargas de costos y del gasto total (quien carga). */
+  externos: () => api.get<ExternosVip>("/clientes-vip/externos", { timeout: 30_000 }),
+  empezarExterno: (body: { tipo: "costos" | "billetera"; alcance: "articulo" | "cliente" | "segmento"; archivo: string
+                           fuente: string; meses: string[]; filas: number }) =>
+    api.post<{ id: number; tipo: string; alcance: string; meses: string[] }>("/clientes-vip/externos", body, { timeout: 60_000 }),
+  tandaExterna: (id: number, filas: (string | number | null)[][]) =>
+    api.post<{ filas: number }>(`/clientes-vip/externos/${id}/filas`, { filas }, { timeout: 120_000 }),
+  terminarExterno: (id: number) =>
+    api.post<{ id: number; estado: string; filas: number; rearma: boolean; aviso: string | null; meses?: string[]
+               articulos?: Record<string, number>; periodos?: string[]; clientes?: number; segmentos?: number }>(
+      `/clientes-vip/externos/${id}/terminar`, {}, { timeout: 180_000 }),
+  anularExterno: (id: number, motivo: string) =>
+    api.post<{ id: number; estado: string; aviso: string }>(`/clientes-vip/externos/${id}/anular`, { motivo }, { timeout: 60_000 }),
 };
 
 export const packagingApi = {

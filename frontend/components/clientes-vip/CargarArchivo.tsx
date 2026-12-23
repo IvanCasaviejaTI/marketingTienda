@@ -23,6 +23,12 @@
 // detalle, no: eso pasa entero en la computadora, así que se puede cortar (con «Cancelar», la X, Escape o «atrás»; al
 // cerrar se corta el lector). Antes se trababa también al leer: con el archivo equivocado había que esperar un minuto.
 // Elegir las columnas es un paso adentro, nunca otra ventana arriba.
+//
+// La etapa 5 (23/12/2026): arranca con «¿Qué vas a cargar?» (el archivo del mes, el costo por artículo o el gasto total
+// con lo de afuera; los dos nuevos, en CargarExterno). Desde un «Acá va» o desde Datos arranca ya en su modo. En la
+// carga del mes, la venta de cada día por canal va en /terminar (dias_canal) y antes de «Cargar» se dice lo del costo:
+// si la columna parece el costo de una unidad (no se usa), cuántas líneas no traen costo y si el archivo no trae el
+// margen ni el costo de cada línea (ese mes queda sin margen por artículo).
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FileUp, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
@@ -39,6 +45,45 @@ import {
 import { mesLargo, numero, plata } from "@/lib/clientes-vip/tipos";
 import { cargaTrabada } from "@/lib/clientes-vip/herramientas";
 import ElegirColumnas, { SIN_LA_COLUMNA } from "./ElegirColumnas";
+import CargarExterno from "./CargarExterno";
+import type { ModoDeCarga } from "./ProveedorVip";
+
+/** Lo que dice la carga del mes del costo antes de «Cargar» (etapa 5). */
+function AvisosDelCosto({ r }: { r: Resumen }) {
+  const { t } = useTranslation();
+  const avisos: string[] = [];
+  if (r.costoNoUsado) avisos.push(r.costoNoUsado);
+  if (r.lineasSinCosto > 0) avisos.push(t("clientesVip.carga.lineasSinCosto", { n: numero(r.lineasSinCosto) }));
+  if (!r.margenPorArticulo && r.lectura?.mapa.sku) avisos.push(t("clientesVip.carga.sinMargenPorArticulo"));
+  if (!avisos.length) return null;
+  return (
+    <ul className="mt-3 space-y-1 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200" role="note">
+      {avisos.map((a) => <li key={a}>{a}</li>)}
+    </ul>
+  );
+}
+
+/** «¿Qué vas a cargar?»: el primer paso de la ventana. */
+function QueVasACargar({ onElegir }: { onElegir: (m: Exclude<ModoDeCarga, "elegir">) => void }) {
+  const { t } = useTranslation();
+  const opciones = [["mes", "clientesVip.carga.que.mes"], ["costos", "clientesVip.carga.que.costos"], ["billetera_cliente", "clientesVip.carga.que.billetera"]] as const;
+  return (
+    <fieldset>
+      <legend className="text-base font-semibold text-slate-900 dark:text-slate-100">{t("clientesVip.carga.que.titulo")}</legend>
+      <ul className="mt-3 space-y-2">
+        {opciones.map(([m, k]) => (
+          <li key={m}>
+            <button type="button" onClick={() => onElegir(m)}
+                    className="flex min-h-[44px] w-full flex-col items-start rounded-lg border border-slate-200 px-4 py-3 text-left hover:border-slate-300 hover:bg-slate-50 dark:border-slate-700 dark:hover:bg-slate-800/60">
+              <span className="text-sm font-semibold text-slate-900 dark:text-slate-100">{t(`${k}.nombre`)}</span>
+              <span className="mt-0.5 text-sm text-slate-600 dark:text-slate-300">{t(`${k}.que`)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </fieldset>
+  );
+}
 
 const POR_TANDA = 5000;
 
@@ -216,11 +261,36 @@ async function conReintento<T>(fn: () => Promise<T>, veces = 3): Promise<T> {
 }
 
 export default function CargarArchivo({
-  mesesCargados, onCerrar, onCargado, onOcupado,
+  mesesCargados, onCerrar, onCargado, onOcupado, modo = "elegir", onCargadoExterno,
 }: {
   mesesCargados: string[]; onCerrar: () => void; onCargado: () => void
   /** Si está subiendo (la ventana no se cierra mientras tanto). */
   onOcupado?: (ocupado: boolean) => void
+  /** Qué se carga: arranca preguntando o ya en un modo (etapa 5). */
+  modo?: ModoDeCarga
+  /** Después de cargar el costo o el gasto total: se vuelven a pedir los de la etapa 5. */
+  onCargadoExterno?: () => void
+}) {
+  const { t } = useTranslation();
+  const [queCarga, setQueCarga] = useState<ModoDeCarga>(modo);
+  if (queCarga !== "elegir" && queCarga !== "mes") {
+    return (
+      <div>
+        <button type="button" onClick={() => setQueCarga("elegir")} className="mb-3 text-sm font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">
+          {t("clientesVip.carga.que.cambiar")}
+        </button>
+        <CargarExterno modo={queCarga} onOcupado={onOcupado} onCargado={() => onCargadoExterno?.()} onCerrar={onCerrar} />
+      </div>
+    );
+  }
+  if (queCarga === "elegir") return <QueVasACargar onElegir={setQueCarga} />;
+  return <CargarElMes mesesCargados={mesesCargados} onCerrar={onCerrar} onCargado={onCargado} onOcupado={onOcupado} onVolver={() => setQueCarga("elegir")} />;
+}
+
+function CargarElMes({
+  mesesCargados, onCerrar, onCargado, onOcupado, onVolver,
+}: {
+  mesesCargados: string[]; onCerrar: () => void; onCargado: () => void; onOcupado?: (ocupado: boolean) => void; onVolver: () => void
 }) {
   const { t } = useTranslation();
   const [paso, setPaso] = useState<Paso>({ tipo: "elegir" });
@@ -289,6 +359,7 @@ export default function CargarArchivo({
       }
       const { data } = await conReintento(() => clientesVipApi.terminar(carga.id, {
         dimensiones: r.dimensiones, clientes: r.clientes, venta: r.venta, dias: r.dias, dias_categoria: r.diasCategoria,
+        dias_canal: r.diasCanal,
       }));
       setPaso({ tipo: "listo", clientes: data.clientes, meses: r.meses });
       onCargado();
@@ -303,6 +374,11 @@ export default function CargarArchivo({
         Las compras de los clientes VIP como las tengas: el Excel (con todas sus hojas), el CSV o el .txt (separado por punto y coma, coma o tabulación) o el .zip que lo trae. Si no reconozco alguna columna, te pregunto cuál es, y antes de cargar te muestro qué leí de cada hoja. Se lee en tu computadora: solo se sube el resumen.
       </p>
 
+      {paso.tipo === "elegir" && (
+        <button type="button" onClick={onVolver} className="mb-3 text-sm font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">
+          {t("clientesVip.carga.que.cambiar")}
+        </button>
+      )}
       {paso.tipo === "elegir" && (
         <div
           onDragOver={(e) => { e.preventDefault(); setArrastrando(true); }}
@@ -376,6 +452,7 @@ export default function CargarArchivo({
             <LoQuePodiaSerOtraCosa r={r} onCambiar={cambiar} />
             {r.descartadas > 0 && <FilasQueNoEntran r={r} />}
             {r.lectura && <LoQueNoTrae l={r.lectura} />}
+            <AvisosDelCosto r={r} />
             {pisa.length > 0 && (
               <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">
                 Ya había datos de {pisa.length === 1 ? mesLargo(pisa[0]) : `${pisa.length} de estos meses`}: se reemplazan por los de este archivo.

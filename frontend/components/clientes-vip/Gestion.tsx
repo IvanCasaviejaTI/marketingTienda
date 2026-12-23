@@ -16,6 +16,11 @@
 // entera») llevan a la herramienta con el mes y el filtro (EnlaceVip), no a un
 // ancla de la misma página.
 //
+// La etapa 5 (23/12/2026): «Margen: ¿por qué cambió?» pasa a ser el margen por artículo (MargenPorArticulo, que entra
+// por `margen` en QueLoExplica; esta tarjeta queda para cuando no hay margen por artículo o el servidor es uno de
+// antes, sin el pie de promociones), el cierre del año de la Predicción sale de /escenarios (CierreDelAnio, por
+// `cierreDelServidor`) y la celda «Acá va» de las oportunidades pasa a ser el link a Oportunidades.
+//
 // Los gráficos siguen el método de dataviz: un solo eje, colores en orden fijo
 // y validados en claro y oscuro (azul este año y naranja el anterior; azul lo
 // que suma y rojo lo que resta), leyenda, tooltip, y cada valor también
@@ -751,8 +756,9 @@ const QUE_ES_EL_EFECTO = {
   tasa: "Cada categoría dejó más o menos margen por peso vendido.",
 } as const;
 
-/** Por qué cambió el margen en pesos, con lo que hay por categoría (precio y promociones por separado necesitan cada línea). */
-function MargenPorCategoria({ g }: { g: Gestion }) {
+/** Por qué cambió el margen en pesos, con lo que hay por categoría (precio y costo por separado necesitan el margen de
+ *  cada artículo: eso es MargenPorArticulo, de la etapa 5). */
+export function MargenPorCategoria({ g }: { g: Gestion }) {
   const mc = g.margen_por_categoria;
   const tasa = mc ? [...mc.categorias].filter((c) => c.margen_pct !== null && c.margen_pct_antes !== null && c.tasa)
     .sort((a, b) => Math.abs(b.tasa) - Math.abs(a.tasa)).slice(0, 3) : [];
@@ -760,8 +766,7 @@ function MargenPorCategoria({ g }: { g: Gestion }) {
   return (
     <Tarjeta titulo="Margen: ¿por qué cambió?"
              sub={mc ? `El margen de las categorías pasó de ${numero(mc.pct_antes, 1)}% a ${numero(mc.pct, 1)}% de la venta (${plataConSigno(mc.total)}). Volumen, mezcla y el margen de cada categoría suman esa diferencia.`
-               : "El margen en pesos, repartido en volumen, mezcla de categorías y el margen de cada una."}
-             pie={<span><AcaVaEnLinea />precio, costo y promociones por separado: falta la marca de promoción y el precio de lista en cada línea del ticket.</span>}>
+               : "El margen en pesos, repartido en volumen, mezcla de categorías y el margen de cada una."}>
       {mc ? (
         <>
           <BarrasDeVariacion etiqueta="Lo que explica la diferencia del margen" grupos={[{
@@ -800,6 +805,7 @@ function MargenPorCategoria({ g }: { g: Gestion }) {
  *  aplicación debe conectarse con todo»), por tipo, con el descuento que dice cada nombre y, si se cargó la venta por
  *  día, lo que vendieron los VIP esos días contra lo esperado (una estimación, con la regla al pie). */
 export function EventosComerciales({ e }: { e: Eventos }) {
+  const { t } = useTranslation();
   const medidas = e.grupos.some((gr) => gr.eventos.some((ev) => ev.medicion));
   const cubre = e.venta_por_dia?.cubre;
   // Abiertos, los dos primeros tipos con acciones (los más grandes); los demás, a un clic.
@@ -814,6 +820,8 @@ export function EventosComerciales({ e }: { e: Eventos }) {
                  {cubre !== null && cubre !== undefined && cubre < 99 && (
                    <p>La venta por día suma el {numero(cubre, 1)}% de la venta VIP del mes: el resto son compras sin el día en la fecha.</p>
                  )}
+                 {/* Etapa 5: cada día, con su base y sus eventos, está en Días y canal (el mismo cálculo). */}
+                 <p><EnlaceVip a="dias" ancla="cada-dia" className="font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">{t("clientesVip.dias.irADias")}</EnlaceVip></p>
                </>
              )}>
       {e.grupos.length ? (
@@ -859,8 +867,10 @@ export function EventosComerciales({ e }: { e: Eventos }) {
   );
 }
 
-export function QueLoExplica({ g, etapa2, porTipo }: {
+export function QueLoExplica({ g, etapa2, porTipo, margen }: {
   g: Gestion
+  /** La tarjeta del margen por artículo (etapa 5, MargenPorArticulo): en lugar de la de la etapa 1. */
+  margen?: ReactNode
   /** La etapa 2 (productos y subcategorías, components/clientes-vip/Explicacion.tsx): la cascada, los artículos, el
    *  LMDI por categoría y los nuevos y dejados. */
   etapa2?: ReactNode
@@ -924,9 +934,9 @@ export function QueLoExplica({ g, etapa2, porTipo }: {
           ? <NoSeFiltra titulo="Por categoría: ¿menos clientes, menos compras o menos gasto?" motivo={noSeFiltra(g, "categorias")!} />
           : g.categorias.some((c) => c.factores !== undefined) && <PorCategoria g={g} />}
 
-        {noSeFiltra(g, "margen_por_categoria")
+        {margen ?? (noSeFiltra(g, "margen_por_categoria")
           ? <NoSeFiltra titulo="Margen: ¿por qué cambió?" motivo={noSeFiltra(g, "margen_por_categoria")!} />
-          : g.margen_por_categoria !== undefined && <MargenPorCategoria g={g} />}
+          : g.margen_por_categoria !== undefined && <MargenPorCategoria g={g} />)}
 
         <Tarjeta titulo="Venta por tipo de cliente"
                  sub={pestanaTipo === "estado"
@@ -1024,8 +1034,11 @@ function accionPorEstado(segmento: string): string {
 }
 
 export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, filtro = null, acciones = null, onRegistrar,
-                             sucursales = [] }: {
+                             sucursales = [], cierreDelServidor }: {
   g: Gestion
+  /** El cierre del año de /escenarios (etapa 5, CierreDelAnio): en lugar del que calculaba el navegador. Con filtro,
+   *  el link a la ventana con el de todos los VIP. */
+  cierreDelServidor?: ReactNode
   /** La etapa 2: lo que casi todos los VIP compran todos los meses y las categorías dejadas y descubiertas. */
   etapa2?: ReactNode
   informe: { mes: string; analisis: string } | null
@@ -1078,7 +1091,7 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
         </Tarjeta>
 
         {g.predicciones ? <PrediccionesDelGrupoTarjeta g={g} p={g.predicciones} filtro={filtro} acciones={acciones} onRegistrar={onRegistrar}
-                                                       sucursales={sucursales} /> : (
+                                                       sucursales={sucursales} extra={cierreDelServidor} /> : (
         <Tarjeta titulo="Predicción" estimacion
                  sub={prediccion.suya?.venta ? "De Valentina, con su margen de error. Sin acciones: la tendencia de hoy." : "Cálculo rápido de la plataforma: Valentina todavía no analizó este mes."}>
           {p?.venta ? (
@@ -1099,7 +1112,7 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
                   {p.como ? `Cómo: ${p.como}.` : ""}{p.margen_error ? ` Valentina estima que su método erra un ${numero(p.margen_error, 1)}% en promedio.` : ""}
                 </p>
               )}
-              {cierre && (
+              {cierreDelServidor ?? (cierre && (
                 <div className="mt-4 rounded-xl border border-slate-100 p-3 dark:border-slate-800">
                   <p className={`text-xs ${NOTA}`}>Cierre de {cierre.anio}</p>
                   <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
@@ -1113,7 +1126,7 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
                     {cierre.anterior !== null ? ` ${cierre.anio - 1} cerró en ${plata(cierre.anterior)}.` : ""}
                   </p>
                 </div>
-              )}
+              ))}
               {/* Etapa 4: el escenario con acción, con lo que rindieron las acciones medidas (antes, «Acá va»). */}
               <EscenarioConAccion grupos={g.grupos} acciones={acciones} />
             </>
@@ -1178,10 +1191,13 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
               <dd className="mt-0.5 text-xl font-semibold text-slate-900 dark:text-slate-100">{plata(g.recuperar.venta)}</dd>
               <dd className={`text-xs ${NOTA}`}>{numero(g.recuperar.clientes)} clientes «Bajando» o «En riesgo»: lo que compraban de más en los 3 meses anteriores</dd>
             </div>
-            <div className={`rounded-xl border-[1.5px] border-dashed border-slate-300 p-3 text-xs leading-relaxed dark:border-slate-700 ${NOTA}`}>
-              <AcaVaEnLinea />
-              cuánto dejamos sobre la mesa (el gasto estimado fuera de la tienda), las categorías que compran de menos contra clientes parecidos, la primera compra y los productos puente.
-              Llegan con el detalle de productos que ya se carga y un supuesto del gasto del hogar, con su fuente.
+            {/* Etapa 5: lo que compran de menos, el techo, la billetera, la primera compra y los puentes están en
+                Oportunidades (sin números acá: no se pide /oportunidades). */}
+            <div className="rounded-xl border border-slate-100 p-3 text-xs leading-relaxed dark:border-slate-800">
+              <p className={NOTA}>{t("clientesVip.oportunidades.desdeQueHacer")}</p>
+              <EnlaceVip a="oportunidades" className="mt-1 inline-flex min-h-[44px] items-center text-sm font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee] md:min-h-0">
+                {t("clientesVip.oportunidades.verOportunidades")}
+              </EnlaceVip>
             </div>
           </dl>
         </Tarjeta>
@@ -1192,9 +1208,11 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
 
 /** Las predicciones de un grupo del filtro general (etapa 3, Emilia): la probabilidad de abandono, la venta esperada
  *  y la próxima categoría, y la lista para Salesforce (con la columna del grupo de control). Todo es estimación. */
-function PrediccionesDelGrupoTarjeta({ g, p, filtro, acciones, onRegistrar, sucursales = [] }: {
+function PrediccionesDelGrupoTarjeta({ g, p, filtro, acciones, onRegistrar, sucursales = [], extra }: {
   g: Gestion; p: PrediccionesDelGrupo; filtro: Filtro | null; acciones?: AccionesVip | null; onRegistrar?: AlRegistrar
   sucursales?: string[]
+  /** Etapa 5: el link al cierre del año de todos los VIP (se pide recién al abrir su ventana). */
+  extra?: ReactNode
 }) {
   const { t: t0 } = useTranslation();
   const t = t0 as unknown as Traducir;
@@ -1288,6 +1306,7 @@ function PrediccionesDelGrupoTarjeta({ g, p, filtro, acciones, onRegistrar, sucu
           (lo de otro segmento no dice nada de este). */}
       <EscenarioConAccion grupos={[{ clave: "segmento", clientes: p.de, filtro: filtro ? claveDelFiltro(filtro) : "" }]}
                           acciones={acciones} />
+      {extra}
     </Tarjeta>
   );
 }

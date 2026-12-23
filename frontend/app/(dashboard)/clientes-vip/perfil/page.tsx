@@ -7,12 +7,16 @@
 // «Acá va» de edad y sexo): los microsegmentos y su tendencia (tocar un estado lo pone en el filtro y lleva a Clientes;
 // con otro corte, el aviso de que esos números son de todos), la sucursal principal con cuántos bajan en cada una y los
 // microsegmentos por tipo de la etapa 2.
+//
+// Etapa 5 (23/12/2026): en el medio, «Cómo se mueven» (EstadosMesAMes: un pedido al abrir Perfil, /estados, con el
+// filtro). La barra salta a cada parte: Quiénes son · Cómo se mueven · Más del perfil.
 import { useVip, useAncla, llevarA } from "@/components/clientes-vip/ProveedorVip";
 import Perfil from "@/components/clientes-vip/Perfil";
 import { CAJA, Segmentos } from "@/components/clientes-vip/Piezas";
 import { Desplegable, NoSeFiltra, SucursalPrincipal } from "@/components/clientes-vip/Gestion";
 import { MicrosegmentosPorTipo } from "@/components/clientes-vip/Explicacion";
 import SinInforme from "@/components/clientes-vip/SinInforme";
+import EstadosMesAMes from "@/components/clientes-vip/EstadosMesAMes";
 import { ESTADOS, resumenDeClientes } from "@/lib/clientes-vip/filtro";
 
 export default function PerfilVip() {
@@ -22,6 +26,8 @@ export default function PerfilVip() {
     <div className="space-y-10">
       <Perfil datos={perfil?.datos ?? null} cargando={!perfilAlDia} error={perfilAlDia?.error ?? null} filtrado={hay}
               espera={perfilAlDia?.espera ?? false} />
+
+      {tablero?.ultimo_mes && <EstadosMesAMes />}
 
       {tablero?.ultimo_mes && (
         <Desplegable id="microsegmentos" titulo={t("clientesVip.herramientas.perfil.masDelPerfil")}

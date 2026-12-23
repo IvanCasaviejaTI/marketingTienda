@@ -8,6 +8,11 @@
 // filtro, qué herramienta es una ruta, los links viejos con ancla (#acciones, #detalle-clientes…), abrir y cerrar
 // «Comparar» en la búsqueda y las líneas de estado de la entrada. Los nombres y lo que hace cada una, en
 // clientesVip.herramientas (es, en y pt): cambiarlos es barato.
+//
+// La etapa 5 (23/12/2026) suma dos herramientas, en el orden de la pregunta (cómo nos fue → cuándo y por dónde compran
+// → qué hacer → qué ofrecer → qué hicimos): «Días y canal» y «Oportunidades». Lo demás de la etapa entra como partes de
+// las que ya había (el margen por artículo en Análisis, el cierre del año en Qué hacer, «Cómo se mueven» en Perfil y
+// «Costos y gasto total» en Datos), nunca apilado abajo de todo.
 import type { AccionesVip } from './acciones'
 import { hayGrupoB, mesEn, nuevaBusqueda, type Filtro, type InfoDelFiltro, type PerfilVip, type Traducir } from './filtro'
 import { numero, plata } from './tipos'
@@ -15,7 +20,7 @@ import { numero, plata } from './tipos'
 export const RAIZ = '/clientes-vip'
 
 /** En el orden de la navegación. «resumen» es la entrada (/clientes-vip). */
-export const HERRAMIENTAS = ['resumen', 'analisis', 'que-hacer', 'acciones', 'perfil', 'clientes', 'datos'] as const
+export const HERRAMIENTAS = ['resumen', 'analisis', 'dias', 'que-hacer', 'oportunidades', 'acciones', 'perfil', 'clientes', 'datos'] as const
 export type Herramienta = (typeof HERRAMIENTAS)[number]
 
 /** Las herramientas de la grilla de la entrada (todas menos el Resumen, que es la entrada). */
@@ -32,7 +37,9 @@ export type Familia = (typeof FAMILIAS)[number]
 
 export const FAMILIA: Record<HerramientaDeLaGrilla, Familia> = {
   'analisis': 'entender',
+  'dias': 'entender',
   'que-hacer': 'accionar',
+  'oportunidades': 'accionar',
   'acciones': 'accionar',
   'perfil': 'conocer',
   'clientes': 'conocer',
@@ -92,6 +99,9 @@ export const USAN_LA_EXPLICACION: ReadonlySet<Herramienta> = new Set<Herramienta
  *  secciones; los nombres, en clientesVip.herramientas.partes. */
 export const PARTES: Partial<Record<Herramienta, readonly string[]>> = {
   analisis: ['como-nos-fue', 'que-lo-explica', 'mas-del-mes'],
+  dias: ['dia-de-la-semana', 'dia-del-mes', 'canal', 'cada-dia'],
+  oportunidades: ['que-ofrecer', 'donde-crecer', 'primera-compra'],
+  perfil: ['perfil', 'como-se-mueven', 'microsegmentos'],
 }
 
 /** El parámetro de la búsqueda que deja abierta la ventana de «Comparar dos grupos». */
@@ -202,6 +212,9 @@ export type LoQueYaLlego = {
   informeAlDia?: boolean
   /** El mes que se mira ahora. */
   mes?: string | null
+  /** Las líneas de las dos herramientas de la etapa 5, de lo que ya está guardado (lib/clientes-vip/etapa5.ts,
+   *  lineasDeEstadoE5): si no se abrieron, sin línea. */
+  etapa5?: { dias: string | null; oportunidades: string | null }
 }
 
 /** La línea de estado de cada tarjeta de la entrada, en el idioma de la pantalla; null si todavía no llegó lo que la
@@ -265,7 +278,10 @@ export function lineasDeEstado(t: Traducir, idioma: string | undefined, x: LoQue
     datos = partes.join(' · ')
   }
 
-  return { 'analisis': analisis, 'que-hacer': queHacer, 'acciones': acciones, 'perfil': perfil, 'clientes': lista, 'datos': datos }
+  return {
+    'analisis': analisis, 'dias': x.etapa5?.dias ?? null, 'que-hacer': queHacer, 'oportunidades': x.etapa5?.oportunidades ?? null,
+    'acciones': acciones, 'perfil': perfil, 'clientes': lista, 'datos': datos,
+  }
 }
 
 /** Cuántas respuestas de «Comparar» y de la lista de clientes se guardan (al ir y volver no se piden de nuevo). */

@@ -17,6 +17,9 @@
 // activa, subrayada en ese color; el nombre, siempre en tinta. Con 7 o más herramientas el menú se agrupa por familia.
 // Las pestañas que no entran en la fila (a 768 px con los íconos, o con las herramientas de las etapas 5 y 6) van a
 // «Más», que abre el mismo menú con todas; la de ahora queda siempre a la vista (pestanasQueEntran).
+//
+// La etapa 5 (23/12/2026) suma dos herramientas (Días y canal, Oportunidades) y sus ventanas, una sola vez acá: el
+// margen por artículo, el cierre del año, una categoría de Oportunidades y anular una carga de costos o del gasto total.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, Download, FileUp, Filter, GitCompareArrows, Loader2, Lock, Star } from "lucide-react";
 import Ventana from "@/components/ui/Ventana";
@@ -38,6 +41,11 @@ import { AvisoDeLaExplicacion } from "./Explicacion";
 import { CAJA } from "./Piezas";
 import EnlaceVip from "./EnlaceVip";
 import { llevarA, porElHistorial, useVip } from "./ProveedorVip";
+import { VentanaDelMargen } from "./MargenPorArticulo";
+import { VentanaDelCierre } from "./CierreDelAnio";
+import { VentanaDeLaCategoria } from "./Oportunidades";
+import { AnularCarga } from "./CargasExternas";
+import { useLineasE5 } from "./Etapa5Comun";
 
 const NOTA = "text-slate-500 dark:text-slate-400";
 /** El foco con teclado: el azul de siempre (nunca el color de la familia). */
@@ -193,7 +201,8 @@ function Barra() {
 function MenuDeHerramientas() {
   const v = useVip();
   const { t, herramienta, idioma, setHojaHerramientas } = v;
-  const lineas = lineasDeEstado(t, idioma, { gestion: v.g, acciones: v.acciones.datos, tablero: v.tablero, grupo: v.infoDelGrupo, hayFiltro: v.hay });
+  const etapa5 = useLineasE5();
+  const lineas = lineasDeEstado(t, idioma, { gestion: v.g, acciones: v.acciones.datos, tablero: v.tablero, grupo: v.infoDelGrupo, hayFiltro: v.hay, etapa5 });
   const fila = `flex min-h-[44px] w-full flex-col items-start gap-0.5 py-3 pl-3 pr-2 text-left ${FOCO}`;
   const cerrarY = (id?: string) => { setHojaHerramientas(false); if (id) setTimeout(() => llevarA(id), 150); };
   const lista = "divide-y divide-slate-200 dark:divide-slate-800";
@@ -349,7 +358,7 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
             </button>
           )}
           {carga && (
-            <button type="button" onClick={() => v.setCargando(true)}
+            <button type="button" onClick={() => v.abrirCarga()}
                     className={`btn-primary flex min-h-[44px] items-center gap-2 whitespace-nowrap px-3 text-sm sm:min-h-0 sm:px-5 ${tablero?.ultimo_mes ? "" : "col-span-2"}`}>
               <FileUp size={15} aria-hidden /> {t("clientesVip.herramientas.encabezado.cargar")}
             </button>
@@ -422,7 +431,7 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
         <div className={`${CAJA} p-8 text-center`}>
           <p className="text-sm text-slate-700 dark:text-slate-200">{t("clientesVip.herramientas.vacio.titulo")}</p>
           <p className="mt-1 text-xs text-slate-500">{t(carga ? "clientesVip.herramientas.vacio.cargar" : "clientesVip.herramientas.vacio.esperar")}</p>
-          {carga && <button type="button" onClick={() => v.setCargando(true)} className="mt-4 btn-primary mx-auto text-sm">{t("clientesVip.herramientas.encabezado.cargar")}</button>}
+          {carga && <button type="button" onClick={() => v.abrirCarga()} className="mt-4 btn-primary mx-auto text-sm">{t("clientesVip.herramientas.encabezado.cargar")}</button>}
         </div>
       ) : (
         <div className="pt-2">{children}</div>
@@ -442,7 +451,8 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
                  bloqueada={v.cargaOcupada} avisoBloqueada={t("clientesVip.herramientas.esperarCarga")}
                  intentoDeCerrar={v.intentos.cargar ?? 0}>
           <CargarArchivo mesesCargados={tablero?.meses.map((m) => m.mes) ?? []} onCerrar={() => v.setCargando(false)}
-                         onCargado={v.despuesDeCargar} onOcupado={v.setCargaOcupada} />
+                         onCargado={v.despuesDeCargar} onOcupado={v.setCargaOcupada} modo={v.modoCarga}
+                         onCargadoExterno={v.despuesDeExterno} />
         </Ventana>
       )}
       {v.bajandoExcel && tablero?.ultimo_mes && (
@@ -471,6 +481,11 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
                          onVerAcciones={herramienta === "acciones" ? undefined : () => v.irAHerramienta("acciones")}
                          onOcupado={v.setRegistroOcupado} intentoDeCerrar={v.intentos.registrar ?? 0} />
       )}
+      {/* La etapa 5: el margen por artículo, el cierre del año, una categoría y anular una carga externa. */}
+      {v.ventanaMargen && <VentanaDelMargen />}
+      {v.ventanaCierre && <VentanaDelCierre />}
+      {v.categoriaAbierta !== null && <VentanaDeLaCategoria categoria={v.categoriaAbierta} />}
+      {v.anulando && <AnularCarga carga={v.anulando} />}
       {v.ficha !== null && ultimoMes && (
         <FichaCliente id={v.ficha} ultimoMes={ultimoMes} queMideElRiesgo={g?.definiciones.riesgo} onCerrar={() => v.setFicha(null)} />
       )}

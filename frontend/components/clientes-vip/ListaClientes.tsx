@@ -17,6 +17,9 @@
 // Las herramientas (22/12/2026): la lista es la herramienta Clientes. La búsqueda, el orden, la página y las respuestas
 // viven en el proveedor (ProveedorVip): al ir a otra herramienta y volver se ve lo mismo sin pedir de nuevo, y
 // Valentina deja ahí lo que pidió. La ficha va en el marco común de las ventanas (components/ui/Ventana.tsx).
+//
+// Etapa 5 (23/12/2026): la ficha suma «Qué ofrecerle» y la tira de 13 meses de estados (QueOfrecerle.tsx), pedidos a la
+// vez que el resto; la próxima categoría de Valentina va ahí, al lado de las ofertas, y no se repite abajo.
 import { useEffect, useState, type MouseEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2, Search } from "lucide-react";
@@ -31,6 +34,7 @@ import {
   ESTADOS, canalDeLaFicha, claveDelFiltro, esVacio, quintilEnPalabras, type Filtro, type InfoDelFiltro,
 } from "@/lib/clientes-vip/filtro";
 import { fechaCorta, type AccionDelCliente } from "@/lib/clientes-vip/acciones";
+import QueOfrecerle, { usePedidoDelCliente, useValentinaEnOfrecer } from "./QueOfrecerle";
 import type { Traducir } from "@/lib/clientes-vip/filtro";
 import { claveDeLaLista } from "@/lib/clientes-vip/herramientas";
 import { AcaVaEnLinea, Estimacion } from "./Gestion";
@@ -275,6 +279,9 @@ export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
     acciones?: AccionDelCliente[]
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // La etapa 5 del cliente sale a la vez (no espera a la ficha).
+  usePedidoDelCliente(id);
+  const valentinaEnOfrecer = useValentinaEnOfrecer(id);
 
   useEffect(() => {
     clientesVipApi.cliente(id).then(({ data }) => setDatos(data))
@@ -347,7 +354,8 @@ export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
                 </BarChart>
               </ResponsiveContainer>
             </div>
-            {datos.valentina && <LoQueVe v={datos.valentina} />}
+            <QueOfrecerle id={id} />
+            {datos.valentina && <LoQueVe v={datos.valentina} sinProxima={valentinaEnOfrecer} />}
             {top.length > 0 && (
               <div className="mt-5">
                 <p className="text-xs text-slate-500 mb-2">Lo que más compra (12 meses, de sus 3 categorías principales de cada mes)</p>
@@ -415,12 +423,13 @@ function ComoLeerElRiesgo({ c, v, queMideElRiesgo }: { c: ClienteVip; v: LoQueVe
 }
 
 /** Lo que Valentina (Escuadrón Lechuza) ve y predice de este cliente. */
-function LoQueVe({ v }: { v: LoQueVeValentina }) {
+function LoQueVe({ v, sinProxima = false }: { v: LoQueVeValentina; sinProxima?: boolean }) {
   const pct = (x: number | null) => (x === null || x === undefined ? "—" : `${Math.round(x * 100)}%`);
   const filas: [string, string | null][] = [
     ["Probabilidad de abandono", v.riesgo_abandono === null ? null : pct(v.riesgo_abandono)],
-    ["Próxima categoría", v.proxima_categoria ? `${v.proxima_categoria}${v.probabilidad_proxima !== null ? ` (${pct(v.probabilidad_proxima)})` : ""}` : null],
-    ["Potencial por mes", v.potencial_mensual !== null ? plata(v.potencial_mensual) : null],
+    // Con «Qué ofrecerle» (etapa 5), la próxima categoría y el potencial van ahí, al lado de las ofertas.
+    ["Próxima categoría", !sinProxima && v.proxima_categoria ? `${v.proxima_categoria}${v.probabilidad_proxima !== null ? ` (${pct(v.probabilidad_proxima)})` : ""}` : null],
+    ["Potencial por mes", !sinProxima && v.potencial_mensual !== null ? plata(v.potencial_mensual) : null],
     ["Descubrió", v.descubrio],
     ["Dejó", v.dejo],
     ["Frecuencia", v.frecuencia],
