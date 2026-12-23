@@ -362,8 +362,11 @@ function LaOficinaDelEscuadron() {
         <div className="min-w-0">
           <h1 className="page-header">{t("escuadron.titulo", "La oficina del Escuadrón")}</h1>
           <p className="page-sub">
+            {/* El almuerzo es todos los días; el correo, solo si están atentos (de lunes a viernes). */}
             {almuerzo
-              ? t("escuadron.bajadaAlmuerzo", "Están almorzando (de 13 a 14, como todos), pero el correo lo leen igual. Podés hablarles.")
+              ? integrantes.some((i) => i.estado === "atento")
+                ? t("escuadron.bajadaAlmuerzo", "Están almorzando (de 13 a 14, como todos), pero el correo lo leen igual. Podés hablarles.")
+                : t("escuadron.bajadaAlmuerzoSinCorreo", "Están almorzando (de 13 a 14, como todos). Igual podés hablarles.")
               : t("escuadron.bajada", "Mirá qué está haciendo cada uno y tocá a cualquiera para hablarle.")}
           </p>
         </div>

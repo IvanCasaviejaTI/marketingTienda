@@ -76,6 +76,18 @@ def test_en_el_almuerzo_la_charla_lo_sabe_y_la_oficina_tambien(monkeypatch):
         assert "La biblioteca de la oficina es el archivo del Escuadrón" in p
 
 
+def test_el_fin_de_semana_almuerzan_sin_correo():
+    """Ramiro y Lucía (23/12/2026): el almuerzo es todos los días, pero el correo solo de lunes a viernes:
+    el sábado a las 13:30 la charla no dice que el correo se sigue leyendo."""
+    lunes = {i.clave: escuadron.estado_de(i, None, uy(14, 13, 30)) for i in escuadron.INTEGRANTES}
+    assert "el correo se sigue leyendo" in escuadron.contexto(SOFIA, ANA, uy(14, 13, 30), None, True, lunes)
+    sabado = {i.clave: escuadron.estado_de(i, None, uy(26, 13, 30)) for i in escuadron.INTEGRANTES}
+    texto = escuadron.contexto(SOFIA, ANA, uy(26, 13, 30), None, True, sabado)
+    assert "Es la hora del almuerzo (de 13 a 14" in texto and "Contestá igual" in texto
+    assert "el correo se sigue leyendo" not in texto
+    assert all(e.estado == "descansando" for e in sabado.values())
+
+
 # ---------------------------------------------------------------------------
 # Lo que entregan y el cartel
 # ---------------------------------------------------------------------------

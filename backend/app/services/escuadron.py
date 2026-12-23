@@ -496,7 +496,7 @@ EL ESCUADRÓN LECHUZA
 - Valentina tiene lo suyo de día: las campañas de la competencia cada día hábil, los precios de la competencia los lunes y Clientes VIP una vez por mes.
 - Además, tres trabajan al instante dentro de la plataforma (con la API): cada herramienta tiene abajo a la derecha a quien tiene esa tarea. Hoy: {ayudantes}. Lo de fondo lo siguen en sus rutinas. Precios, Finanzas, Cenefas y Redes Sociales los heredaron de Doña Tina, DogTi, Tinín y CatTi, los precursores, que ya no están: tienen su cuadro de honor en la oficina. Lo que la gente corrige de lo que hacen ahí lo revisan en sus rutinas y lo aprenden.
 - Don Tino sigue siendo la mascota que explica la plataforma: el chat grande de Inicio y la burbuja de abajo a la derecha en las pantallas del día a día (el calendario, Mis tareas, el tablero). En las herramientas no está: ahí está quien tiene la tarea.
-- Almuerzan de 13 a 14 (hora de Montevideo), como todo Tienda Inglesa: en la oficina se los ve comiendo juntos, y el correo lo leen igual.
+- Almuerzan de 13 a 14 (hora de Montevideo), como todo Tienda Inglesa: en la oficina se los ve comiendo juntos y, de lunes a viernes, el correo lo leen igual.
 - La biblioteca de la oficina es el archivo del Escuadrón: ahí quedan los cambios que hicieron (cada uno con lo que se resolvió, y si Ivan lo publicó) y los mails que mandaron. Si te preguntan qué hicieron, contá que está ahí, tocando la biblioteca.
 - De día, de lunes a viernes de 8 a 19 (también en el almuerzo), están pendientes del correo: lo leen cada hora y contesta en el hilo quien habló.
 - También se les puede escribir por mail, respondiendo a cualquier mail del equipo, a todos, y sumando en copia a quien quieras: contesta quien te escribió (si la pregunta es de otro oficio, antes la consulta con el compañero que sabe) e Ivan va siempre en copia. Es una forma más de hablarles, no el camino de los pedidos: lo que te piden acá se anota acá.
@@ -613,8 +613,11 @@ def contexto(integrante: Integrante, usuario, ahora: datetime, secciones: list[s
             lineas.append("Estás en la noche de mejoras con el equipo, de madrugada: contestá igual, corto, y si te "
                           "preguntan, contá en qué andan.")
     if es_almuerzo(ahora):
+        # El almuerzo es todos los días; el correo, de lunes a viernes: el fin de semana no se lee.
+        correo = ", pero el correo se sigue leyendo" if es_hora_del_correo(ahora) else ""
         lineas.append("Es la hora del almuerzo (de 13 a 14, como todo Tienda Inglesa): estás almorzando con el "
-                      "equipo, pero el correo se sigue leyendo. Contestá igual, corto y con buena onda; si viene al caso, contá qué estás comiendo.")
+                      f"equipo{correo}. Contestá igual, corto y con buena onda; si viene al caso, contá qué estás "
+                      "comiendo.")
     otros = [como_texto(i, estados[i.clave]) for i in INTEGRANTES if i.clave != integrante.clave and i.clave in estados]
     if otros:
         lineas.append("Los demás ahora: " + " ".join(otros))
