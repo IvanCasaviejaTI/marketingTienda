@@ -1,5 +1,6 @@
 empezo=2026-12-23T05:01Z
-latido=2026-12-23T05:36Z
-trabajado_min=75
+latido=2026-12-23T05:39Z
+trabajado_min=95
 quien=clara
-haciendo=Escribiendo el informe (Ramiro mira la vuelta 2 de Subir factura)
+haciendo=Informe enviado
+termino=2026-12-23T05:39Z
