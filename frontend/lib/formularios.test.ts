@@ -55,7 +55,8 @@ function etiquetas(codigo: string, nombre: string): Etiqueta[] {
 const tieneClave = /type=(?:"password"|\{[^}]*"password"[^}]*\})|autoComplete="(?:current|new)-password"/
 const archivos = [...tsxDe(path.join(raiz, 'app')), ...tsxDe(path.join(raiz, 'components'))]
 const conClave = archivos.filter(a => tieneClave.test(fs.readFileSync(a, 'utf8')))
-const relativo = (a: string) => path.relative(raiz, a)
+// En Windows path.relative separa con «\»: se normaliza a «/» para comparar con las rutas fijas.
+const relativo = (a: string) => path.relative(raiz, a).split(path.sep).join('/')
 
 console.log('Se encontraron los formularios con contraseña')
 for (const esperado of [
