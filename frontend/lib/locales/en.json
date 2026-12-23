@@ -2606,6 +2606,33 @@
         "carga": "{{n}} upload",
         "cargas": "{{n}} uploads"
       },
+      "familia": {
+        "entender": "Understand",
+        "accionar": "Act",
+        "conocer": "Know the customers",
+        "datos": "The data"
+      },
+      "dato": {
+        "ventaSube": "{{mes}} sales, {{pct}}% more than in {{anterior}}",
+        "ventaBaja": "{{mes}} sales, {{pct}}% less than in {{anterior}}",
+        "ventaSinCambio": "{{mes}} sales",
+        "grupoUnidad": "group to act on",
+        "gruposUnidad": "groups to act on",
+        "ventaEnJuego": "Sales at stake per quarter",
+        "accionUnidad": "action logged",
+        "accionesUnidad": "actions logged",
+        "q5": "of 12-month sales come from quintile 5, the top-spending 20%",
+        "clienteVip": "VIP customer",
+        "clientesVip": "VIP customers",
+        "delGrupoUno": "customer in the group",
+        "delGrupo": "customers in the group",
+        "primeros": "The {{n}} with the most sales at stake, first",
+        "sinAvisos": "No warnings",
+        "mesSinCargar": "{{n}} month not loaded",
+        "mesesSinCargar": "{{n}} months not loaded",
+        "ultimaCarga": "the latest on {{fecha}}"
+      },
+      "verDetalleEn": "See the detail in {{herramienta}}",
       "masDelMes": "More on the month",
       "masDelMesFrase": "Closed: open what you need.",
       "mesViejo": "Viewing the {{mes}} report; the Customers list shows the customers who bought that month.",

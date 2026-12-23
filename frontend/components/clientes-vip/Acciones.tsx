@@ -53,7 +53,9 @@ export function bajarListaDeAccion(id: number): Promise<void> {
 }
 
 function colorDelEstado(a: Accion): string {
-  if (a.estado === "medida") return "border-[#2a78d6]/40 bg-[#2a78d6]/10 text-slate-800 dark:border-[#5ea2ee]/50 dark:bg-[#3987e5]/15 dark:text-slate-100";
+  // «Medida», en el teal de Accionar (lib/clientes-vip/aspecto.ts, TONO.accionar): dice lo mismo que la tarjeta de
+  // Acciones de la entrada (22/12/2026).
+  if (a.estado === "medida") return "border-[#0d9488]/40 bg-[#0d9488]/10 text-slate-800 dark:border-[#0d9488]/60 dark:bg-[#0d9488]/15 dark:text-slate-100";
   if (a.estado === "anulada") return "border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300";
   return "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-600/60 dark:bg-amber-900/30 dark:text-amber-200";
 }

@@ -11,12 +11,17 @@
 // en Análisis, sus tres partes. En el celular, una sola fila: la herramienta en la que se está (abre el menú con todas,
 // sin nada cortado ni scroll de costado), «Filtrar» con el grupo y «Comparar». Al cambiar de herramienta en el celular
 // la página arranca donde empieza la barra: lo de la herramienta se ve sin bajar.
+//
+// Con vida (22/12/2026, Ivan: «la vista de clientes VIP sigue siendo tara»): cada pestaña, el botón del celular y cada
+// fila del menú llevan el ícono de su herramienta y el color de su familia (components/clientes-vip/aspecto.tsx): la
+// activa, subrayada en ese color; el nombre, siempre en tinta. Con 7 o más herramientas el menú se agrupa por familia.
 import { useEffect, useRef, type ReactNode } from "react";
-import { ChevronDown, Download, FileUp, Filter, GitCompareArrows, LayoutGrid, Loader2, Lock, Star } from "lucide-react";
+import { ChevronDown, Download, FileUp, Filter, GitCompareArrows, Loader2, Lock, Star } from "lucide-react";
 import Ventana from "@/components/ui/Ventana";
 import {
-  HERRAMIENTAS, PARTES, USAN_LA_EXPLICACION, lineasDeEstado, scrollAlCambiar, type Herramienta,
+  DE_LA_GRILLA, HERRAMIENTAS, PARTES, USAN_LA_EXPLICACION, gruposDeLaGrilla, lineasDeEstado, scrollAlCambiar, type Herramienta,
 } from "@/lib/clientes-vip/herramientas";
+import { ICONO, tono } from "./aspecto";
 import { mesEn } from "@/lib/clientes-vip/filtro";
 import CargarArchivo from "./CargarArchivo";
 import CompararGrupos from "./CompararGrupos";
@@ -32,8 +37,10 @@ import EnlaceVip from "./EnlaceVip";
 import { llevarA, porElHistorial, useVip } from "./ProveedorVip";
 
 const NOTA = "text-slate-500 dark:text-slate-400";
-const ACTIVO = "border-[#2a78d6] dark:border-[#5ea2ee]";
-const AZUL = "text-[#2a78d6] dark:text-[#5ea2ee]";
+/** El foco con teclado: el azul de siempre (nunca el color de la familia). */
+const FOCO = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2a78d6] dark:focus-visible:ring-[#5ea2ee]";
+/** El ícono de una herramienta en el color de su familia (el del Resumen, en gris: es la entrada). */
+const ICONO_EN_SU_COLOR = (h: Herramienta) => (h === "resumen" ? "text-slate-500 dark:text-slate-400" : "text-[color:var(--vip-acento)]");
 
 /** El grupo del filtro, en la barra de la notebook: lleva a la fila del filtro (un botón, no un href="#…": esos pasos
  *  del historial quedaban sin el estado de Next y «atrás» desincronizaba la pantalla). */
@@ -47,6 +54,7 @@ function Barra() {
   const nombre = (h: Herramienta) => t(`clientesVip.herramientas.nombre.${h}`);
   const partes = herramienta ? PARTES[herramienta] : undefined;
   const actual = herramienta ?? "resumen";
+  const IconoActual = ICONO[actual];
   const botonCel = "flex min-h-[44px] items-center gap-2 rounded-md border bg-white text-sm dark:bg-slate-900";
   // Se pega al borde de arriba de <main>: el top negativo es su relleno (pt-3, sm:pt-5, lg:pt-6), y los márgenes
   // negativos, el de los costados. Con top-0 quedaba a 19 px del borde y lo de abajo se veía pasar por esa franja.
@@ -57,15 +65,22 @@ function Barra() {
       <div className="hidden md:block">
         <div className="flex items-end justify-between gap-4">
           <ul className="flex min-w-0 items-end gap-1">
-            {HERRAMIENTAS.map((h) => (
-              <li key={h}>
-                <EnlaceVip a={h} actual={h === herramienta} className={`-mb-px flex h-11 items-center whitespace-nowrap border-b-2 px-3 text-sm transition-colors ${h === herramienta
-                  ? `${ACTIVO} font-semibold text-slate-900 dark:text-slate-100`
-                  : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-slate-100"}`}>
-                  {nombre(h)}
-                </EnlaceVip>
-              </li>
-            ))}
+            {HERRAMIENTAS.map((h) => {
+              const Icono = ICONO[h];
+              const esta = h === herramienta;
+              // El ícono: en el color de su familia si es la activa o al pasar el mouse; si no, gris.
+              const colorDelIcono = esta ? "text-[color:var(--vip-acento)]" : "text-slate-500 group-hover:text-[color:var(--vip-acento)] dark:text-slate-400 dark:group-hover:text-[color:var(--vip-acento)]";
+              return (
+                <li key={h}>
+                  <EnlaceVip a={h} actual={esta} tono className={`group -mb-px flex h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-sm transition-colors duration-150 ${FOCO} ${esta
+                    ? "border-[color:var(--vip-acento)] font-semibold text-slate-900 dark:text-slate-100"
+                    : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-slate-100"}`}>
+                    <Icono size={16} aria-hidden className={`shrink-0 transition-colors duration-150 ${colorDelIcono}`} />
+                    {nombre(h)}
+                  </EnlaceVip>
+                </li>
+              );
+            })}
           </ul>
           {hay && (
             <button type="button" onClick={irAlFiltro} title={t("clientesVip.herramientas.irAlFiltro")}
@@ -92,10 +107,10 @@ function Barra() {
 
       {/* Celular: una fila. La herramienta de ahora abre el menú; «Filtrar» abre la hoja del filtro. */}
       <div className="flex items-center gap-2 py-2 md:hidden">
-        <button type="button" onClick={() => setHojaHerramientas(true)} aria-haspopup="dialog"
+        <button type="button" onClick={() => setHojaHerramientas(true)} aria-haspopup="dialog" {...tono(actual)}
                 aria-label={t("clientesVip.herramientas.abrirMenu", { actual: nombre(actual) })}
                 className={`${botonCel} min-w-0 flex-1 border-slate-300 px-3 font-semibold text-slate-900 dark:border-slate-600 dark:text-slate-100`}>
-          <LayoutGrid size={16} aria-hidden className="shrink-0 text-slate-500 dark:text-slate-400" />
+          <IconoActual size={16} aria-hidden className={`shrink-0 ${ICONO_EN_SU_COLOR(actual)}`} />
           <span className="truncate">{nombre(actual)}</span>
           <ChevronDown size={16} aria-hidden className="ml-auto shrink-0 text-slate-500 dark:text-slate-400" />
         </button>
@@ -118,52 +133,69 @@ function Barra() {
   );
 }
 
-/** El menú de las herramientas (celular): todas, con para qué sirve cada una y lo que ya se sabe; la de ahora, marcada.
- *  Las partes de Análisis llevan directo a cada una. Los links reemplazan el paso del menú en el historial. */
+/** El menú de las herramientas (celular): todas, con su ícono, para qué sirve cada una y lo que ya se sabe; la de
+ *  ahora, marcada con la raya de su color. Las partes de Análisis llevan directo a cada una. Los links reemplazan el
+ *  paso del menú en el historial. Con 7 o más herramientas, agrupadas por familia (como la grilla de la entrada). */
 function MenuDeHerramientas() {
   const v = useVip();
   const { t, herramienta, idioma, setHojaHerramientas } = v;
   const lineas = lineasDeEstado(t, idioma, { gestion: v.g, acciones: v.acciones.datos, tablero: v.tablero, grupo: v.infoDelGrupo, hayFiltro: v.hay });
-  const fila = "flex min-h-[44px] w-full flex-col items-start gap-0.5 py-3 pl-3 pr-2 text-left";
+  const fila = `flex min-h-[44px] w-full flex-col items-start gap-0.5 py-3 pl-3 pr-2 text-left ${FOCO}`;
   const cerrarY = (id?: string) => { setHojaHerramientas(false); if (id) setTimeout(() => llevarA(id), 150); };
+  const lista = "divide-y divide-slate-200 dark:divide-slate-800";
+  const filas = (cuales: readonly Herramienta[]) => cuales.map((h) => {
+    const esta = h === herramienta;
+    const Icono = ICONO[h];
+    const contenido = (
+      <>
+        <span className="flex items-center gap-2">
+          <Icono size={18} aria-hidden className={`shrink-0 ${ICONO_EN_SU_COLOR(h)}`} />
+          <span className="text-[15px] font-semibold text-slate-900 dark:text-slate-100">{t(`clientesVip.herramientas.nombre.${h}`)}</span>
+        </span>
+        <span className="text-sm leading-snug text-slate-600 dark:text-slate-300">{t(`clientesVip.herramientas.paraQue.${h}`)}</span>
+        {h !== "resumen" && lineas[h] && <span className={`text-xs tabular-nums ${NOTA}`}>{lineas[h]}</span>}
+      </>
+    );
+    const borde = `border-l-[3px] ${esta ? "border-[color:var(--vip-acento)]" : "border-transparent"}`;
+    return (
+      <li key={h} className="py-1">
+        {esta ? (
+          <button type="button" aria-current="page" onClick={() => cerrarY()} {...tono(h)} className={`${fila} ${borde}`}>{contenido}</button>
+        ) : (
+          <EnlaceVip a={h} reemplazar tono className={`${fila} ${borde} rounded-r-md hover:bg-slate-50 dark:hover:bg-slate-800/60`}>{contenido}</EnlaceVip>
+        )}
+        {PARTES[h] && (
+          <ul aria-label={t("clientesVip.herramientas.partesDe", { herramienta: t(`clientesVip.herramientas.nombre.${h}`) })}
+              className="mb-1 ml-3 flex flex-wrap gap-1.5 pl-2">
+            {PARTES[h]!.map((p) => {
+              const clase = "inline-flex min-h-[44px] items-center rounded-md border border-slate-200 px-3 text-sm text-slate-700 dark:border-slate-700 dark:text-slate-200";
+              return (
+                <li key={p}>
+                  {esta
+                    ? <button type="button" onClick={() => cerrarY(p)} className={clase}>{t(`clientesVip.herramientas.partes.${p}`)}</button>
+                    : <EnlaceVip a={h} ancla={p} reemplazar className={clase}>{t(`clientesVip.herramientas.partes.${p}`)}</EnlaceVip>}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </li>
+    );
+  });
+  const grupos = gruposDeLaGrilla(DE_LA_GRILLA);
+  if (grupos.length === 1 && grupos[0].familia === null) return <ul className={`-my-2 ${lista}`}>{filas(HERRAMIENTAS)}</ul>;
   return (
-    <ul className="-my-2 divide-y divide-slate-200 dark:divide-slate-800">
-      {HERRAMIENTAS.map((h) => {
-        const esta = h === herramienta;
-        const contenido = (
-          <>
-            <span className={`text-[15px] font-semibold ${esta ? AZUL : "text-slate-900 dark:text-slate-100"}`}>{t(`clientesVip.herramientas.nombre.${h}`)}</span>
-            <span className="text-sm leading-snug text-slate-600 dark:text-slate-300">{t(`clientesVip.herramientas.paraQue.${h}`)}</span>
-            {h !== "resumen" && lineas[h] && <span className={`text-xs tabular-nums ${NOTA}`}>{lineas[h]}</span>}
-          </>
-        );
-        const borde = `border-l-2 ${esta ? ACTIVO : "border-transparent"}`;
-        return (
-          <li key={h} className="py-1">
-            {esta ? (
-              <button type="button" aria-current="page" onClick={() => cerrarY()} className={`${fila} ${borde}`}>{contenido}</button>
-            ) : (
-              <EnlaceVip a={h} reemplazar className={`${fila} ${borde} rounded-r-md hover:bg-slate-50 dark:hover:bg-slate-800/60`}>{contenido}</EnlaceVip>
-            )}
-            {PARTES[h] && (
-              <ul aria-label={t("clientesVip.herramientas.partesDe", { herramienta: t(`clientesVip.herramientas.nombre.${h}`) })}
-                  className="mb-1 ml-3 flex flex-wrap gap-1.5 pl-2">
-                {PARTES[h]!.map((p) => {
-                  const clase = "inline-flex min-h-[44px] items-center rounded-md border border-slate-200 px-3 text-sm text-slate-700 dark:border-slate-700 dark:text-slate-200";
-                  return (
-                    <li key={p}>
-                      {esta
-                        ? <button type="button" onClick={() => cerrarY(p)} className={clase}>{t(`clientesVip.herramientas.partes.${p}`)}</button>
-                        : <EnlaceVip a={h} ancla={p} reemplazar className={clase}>{t(`clientesVip.herramientas.partes.${p}`)}</EnlaceVip>}
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <div className="-my-2">
+      <ul className={lista}>{filas(["resumen"])}</ul>
+      {grupos.map((g) => (
+        <section key={g.familia} aria-label={t(`clientesVip.herramientas.familia.${g.familia}`)}>
+          <h3 className="border-t border-slate-200 pb-1 pt-4 text-sm font-semibold text-slate-900 dark:border-slate-800 dark:text-slate-100">
+            {t(`clientesVip.herramientas.familia.${g.familia}`)}
+          </h3>
+          <ul className={lista}>{filas(g.herramientas)}</ul>
+        </section>
+      ))}
+    </div>
   );
 }
 

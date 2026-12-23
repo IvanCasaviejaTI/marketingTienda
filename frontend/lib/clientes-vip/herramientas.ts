@@ -9,7 +9,7 @@
 // «Comparar» en la búsqueda y las líneas de estado de la entrada. Los nombres y lo que hace cada una, en
 // clientesVip.herramientas (es, en y pt): cambiarlos es barato.
 import type { AccionesVip } from './acciones'
-import { hayGrupoB, mesEn, nuevaBusqueda, type Filtro, type InfoDelFiltro, type Traducir } from './filtro'
+import { hayGrupoB, mesEn, nuevaBusqueda, type Filtro, type InfoDelFiltro, type PerfilVip, type Traducir } from './filtro'
 import { numero, plata } from './tipos'
 
 export const RAIZ = '/clientes-vip'
@@ -17,6 +17,47 @@ export const RAIZ = '/clientes-vip'
 /** En el orden de la navegación. «resumen» es la entrada (/clientes-vip). */
 export const HERRAMIENTAS = ['resumen', 'analisis', 'que-hacer', 'acciones', 'perfil', 'clientes', 'datos'] as const
 export type Herramienta = (typeof HERRAMIENTAS)[number]
+
+/** Las herramientas de la grilla de la entrada (todas menos el Resumen, que es la entrada). */
+export type HerramientaDeLaGrilla = Exclude<Herramienta, 'resumen'>
+
+/** Las familias de las herramientas (Ivan, 22/12/2026: «la vista de clientes VIP sigue siendo tara… ¿podés animar un
+ *  poco con diferentes colores o detalles?»). Cada familia tiene su color (lib/clientes-vip/aspecto.ts) y cada
+ *  herramienta, su ícono (components/clientes-vip/aspecto.tsx): una herramienta nueva solo declara su familia acá y su
+ *  ícono allá (el type-check obliga a las dos), y hereda la rayita, la pestaña, el botón del celular y la fila del menú.
+ *  Son cuatro a propósito: un cuarto color no pasa el piso de visión normal de dataviz; lo que no entra en las tres
+ *  con color va a «datos». En este orden se agrupa la grilla cuando hay muchas herramientas. */
+export const FAMILIAS = ['entender', 'accionar', 'conocer', 'datos'] as const
+export type Familia = (typeof FAMILIAS)[number]
+
+export const FAMILIA: Record<HerramientaDeLaGrilla, Familia> = {
+  'analisis': 'entender',
+  'que-hacer': 'accionar',
+  'acciones': 'accionar',
+  'perfil': 'conocer',
+  'clientes': 'conocer',
+  'datos': 'datos',
+}
+
+/** Desde cuántas herramientas la grilla y el menú del celular se agrupan por familia, con un título cada una. */
+export const AGRUPAR_DESDE = 7
+
+export type GrupoDeLaGrilla<T extends string = HerramientaDeLaGrilla> = { familia: Familia | null; herramientas: T[] }
+
+/** Cómo va la grilla de la entrada (y el menú del celular): con pocas herramientas, un solo grupo sin título; con
+ *  AGRUPAR_DESDE o más, un grupo por familia en el orden de FAMILIAS (sin grupos vacíos) y, adentro, en el orden de la
+ *  lista. Así la familia también queda dicha en texto, no solo con el color. Pura. */
+export function gruposDeLaGrilla<T extends string = HerramientaDeLaGrilla>(
+  lista: readonly T[], familiaDe: (h: T) => Familia = (h) => FAMILIA[h as unknown as HerramientaDeLaGrilla],
+): GrupoDeLaGrilla<T>[] {
+  if (lista.length < AGRUPAR_DESDE) return [{ familia: null, herramientas: [...lista] }]
+  return FAMILIAS
+    .map((familia) => ({ familia, herramientas: lista.filter((h) => familiaDe(h) === familia) }))
+    .filter((g) => g.herramientas.length > 0)
+}
+
+/** Las de la grilla, en el orden de la navegación. */
+export const DE_LA_GRILLA = HERRAMIENTAS.filter((h): h is HerramientaDeLaGrilla => h !== 'resumen')
 
 /** Las que usan la etapa 2 (productos y subcategorías): se pide recién cuando se abre una de estas. */
 export const USAN_LA_EXPLICACION: ReadonlySet<Herramienta> = new Set<Herramienta>(['analisis', 'que-hacer', 'perfil', 'datos'])
@@ -110,19 +151,28 @@ export function deAnclaVieja(hash: string, busqueda: string): string | null {
   return `${rutaDe(destino.herramienta)}${q ? `?${q}` : ''}${destino.ancla ? `#${destino.ancla}` : ''}`
 }
 
-/** Lo que la entrada sabe sin pedir nada nuevo: lo que ya llegó para el encabezado, el filtro y el Resumen. */
+/** Lo que la entrada sabe sin pedir nada nuevo: lo que ya llegó para el encabezado, el filtro y el Resumen. Lo
+ *  opcional lo usan los números y los mini gráficos de las tarjetas (lib/clientes-vip/tarjetas.ts): también ya llegó
+ *  (el informe del mes, el perfil y el tablero que pide el proveedor). */
 export type LoQueYaLlego = {
   gestion: {
     mes: string; anterior: string; ultimo_mes: string; resumen: { venta: { ahora: number; variacion: number | null } }
-    grupos: { clientes: number | null; falta: string | null }[]; expuestos: unknown[]
+    grupos: { nombre?: string; clientes: number | null; venta_en_juego?: number | null; falta: string | null }[]
+    expuestos: unknown[]
     calidad: { avisos: unknown[] }; filtro?: InfoDelFiltro | null
+    /** La venta de cada mes (del grupo, con filtro). */
+    serie?: { mes: string; venta: number }[]
   } | null
   acciones: AccionesVip | null
-  /** El total del tablero (todos los VIP) y sus cargas. */
-  tablero: { clientes: number; cargas: unknown[]; ultimo_mes: string | null } | null
+  /** El total del tablero (todos los VIP), sus cargas y los meses cargados. */
+  tablero: { clientes: number; cargas: unknown[]; ultimo_mes: string | null; meses?: { mes: string }[] } | null
   /** El grupo del filtro (del informe o del perfil), si hay filtro. */
   grupo: InfoDelFiltro | null
   hayFiltro: boolean
+  /** El perfil del mes y del filtro de ahora (null mientras llega o si es de otro pedido). */
+  perfil?: PerfilVip | null
+  /** El filtro general de ahora. */
+  filtro?: Filtro | null
 }
 
 /** La línea de estado de cada tarjeta de la entrada, en el idioma de la pantalla; null si todavía no llegó lo que la

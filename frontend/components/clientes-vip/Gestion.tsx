@@ -40,6 +40,7 @@ import { escenarioConAccion, escenarioEn, nombreDelSegmento, pesos, pesosConSign
 import { ejeDePlata, mesCorto, mesLargo, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
 import { CAJA, Cambio, TITULO } from "./Piezas";
 import EnlaceVip from "./EnlaceVip";
+import { ICONO } from "./aspecto";
 import type { Herramienta } from "@/lib/clientes-vip/herramientas";
 
 // Los colores de los datos (paleta de dataviz, validada contra el blanco y el slate-900 de las tarjetas).
@@ -451,6 +452,13 @@ function Respuesta({ n, pregunta, a, ancla, children, estimacion = false }: {
   /** La herramienta (y la parte de adentro) donde está el detalle. */
   a: Herramienta; ancla?: string
 }) {
+  const { t: t0 } = useTranslation();
+  const t = t0 as unknown as Traducir;
+  // «Ver el detalle en [ícono] Análisis»: el ícono va pegado al nombre de la herramienta, donde sea que lo ponga cada
+  // idioma (22/12/2026: une el Resumen con su herramienta, en el color de su familia).
+  const MARCA = "@@herramienta@@";
+  const [antes, despues = ""] = t("clientesVip.herramientas.verDetalleEn", { herramienta: MARCA }).split(MARCA);
+  const Icono = ICONO[a];
   return (
     <div className={`${CAJA} p-4 min-w-0 flex flex-col`}>
       <div className="flex items-start justify-between gap-2">
@@ -458,7 +466,12 @@ function Respuesta({ n, pregunta, a, ancla, children, estimacion = false }: {
         {estimacion && <Estimacion />}
       </div>
       <p className="mt-1.5 text-sm leading-relaxed text-slate-700 dark:text-slate-300">{children}</p>
-      <EnlaceVip a={a} ancla={ancla} className={`mt-auto pt-2 text-xs underline-offset-2 hover:underline ${NOTA}`}>Ver el detalle</EnlaceVip>
+      <EnlaceVip a={a} ancla={ancla} tono
+                 className="group mt-auto inline-flex flex-wrap items-center gap-x-1 self-start pt-2 text-xs text-slate-600 underline-offset-2 dark:text-slate-300">
+        {antes.trim() && <span className="group-hover:underline">{antes.trim()}</span>}
+        <Icono size={14} aria-hidden className="shrink-0 text-[color:var(--vip-acento)]" />
+        <span className="group-hover:underline">{t(`clientesVip.herramientas.nombre.${a}`)}{despues.trimEnd()}</span>
+      </EnlaceVip>
     </div>
   );
 }

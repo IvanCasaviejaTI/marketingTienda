@@ -2606,6 +2606,33 @@
         "carga": "{{n}} carga",
         "cargas": "{{n}} cargas"
       },
+      "familia": {
+        "entender": "Entender",
+        "accionar": "Agir",
+        "conocer": "Conhecer os clientes",
+        "datos": "Os dados"
+      },
+      "dato": {
+        "ventaSube": "Venda de {{mes}}, {{pct}}% a mais que em {{anterior}}",
+        "ventaBaja": "Venda de {{mes}}, {{pct}}% a menos que em {{anterior}}",
+        "ventaSinCambio": "Venda de {{mes}}",
+        "grupoUnidad": "grupo para agir",
+        "gruposUnidad": "grupos para agir",
+        "ventaEnJuego": "Venda em jogo por trimestre",
+        "accionUnidad": "ação registrada",
+        "accionesUnidad": "ações registradas",
+        "q5": "da venda de 12 meses vem do quintil 5, os 20% que mais gastam",
+        "clienteVip": "cliente VIP",
+        "clientesVip": "clientes VIP",
+        "delGrupoUno": "cliente do grupo",
+        "delGrupo": "clientes do grupo",
+        "primeros": "Os {{n}} com mais venda em risco, primeiro",
+        "sinAvisos": "Sem avisos",
+        "mesSinCargar": "{{n}} mês sem carregar",
+        "mesesSinCargar": "{{n}} meses sem carregar",
+        "ultimaCarga": "a última em {{fecha}}"
+      },
+      "verDetalleEn": "Ver o detalhe em {{herramienta}}",
       "masDelMes": "Mais do mês",
       "masDelMesFrase": "Fechado: abra o que precisar.",
       "mesViejo": "Vendo o relatório de {{mes}}; a lista de Clientes mostra os clientes que compraram nesse mês.",
