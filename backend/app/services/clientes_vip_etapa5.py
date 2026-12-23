@@ -45,8 +45,11 @@ GRUPO_CHICO = filtro_vip.GRUPO_CHICO
 TOPE_GUARDADOS = 24
 SECCIONES = ("dias", "margen", "oportunidades", "ofertas", "escenarios", "estados")
 PREPARANDO = "La etapa 5 de Clientes VIP se está preparando: probá de nuevo en unos minutos."
+# El camino real en la pantalla (23/12/2026): «Cargar archivo» (en Datos y arriba de cada herramienta) pregunta qué se
+# va a cargar; los nombres de cada opción son los de clientesVip.carga.que en frontend/lib/locales/es.json.
 COMO_BILLETERA = ("Subir el gasto mensual total (con lo que gastan afuera, sin IVA) por cliente o por segmento en "
-                  "Clientes VIP › Cargar billetera, con su fuente (una encuesta, un estudio de mercado).")
+                  "Clientes VIP › Datos › Cargar archivo › El gasto total, con lo de afuera, con su fuente (una encuesta, "
+                  "un estudio de mercado).")
 GRUPO_CHICO_TEXTO = (f"El grupo tiene menos de {GRUPO_CHICO} clientes: no se dan montos (sería describir a esos "
                      "clientes). Probá con un grupo más grande.")
 REGLA_SOW = ("La parte de la billetera (share of wallet) es el gasto VIP mensual (12 meses ÷ 12) sobre el gasto mensual "

@@ -681,34 +681,70 @@ def tasas_de_puente(puentes: list[list[tuple]], B: np.ndarray, pares: tuple, T: 
     """De cada puente (s → k): la tasa histórica de entrar a k en los 3 meses siguientes a comprar s, entre los que no
     compraban k en los 12 meses hasta ese mes (juntando los meses con esos 3 meses cargados, todos hasta T). Para la
     prueba hacia atrás va con T = el mes de la prueba: así no usa nada de después."""
+    return tasas_de_puentes([(T, puentes)], B, pares, hay)[0]
+
+
+def _meses_de_la_tasa(T: int, hay: np.ndarray) -> list[int]:
+    """Los meses que juntan las tasas de los puentes hasta T: los que tienen sus 12 anteriores y sus 3 siguientes."""
+    return [m for m in range(max(T - 14, 11), T - reglas.MESES_RETENCION + 1)
+            if hay[m - 11:m + reglas.MESES_RETENCION + 1].all()]
+
+
+def tasas_de_puentes(cortes: list[tuple[int, list[list[tuple]]]], B: np.ndarray, pares: tuple,
+                     hay: np.ndarray) -> list[dict]:
+    """tasas_de_puente de varios meses de corte a la vez (el de ahora y el de la prueba hacia atrás), en una sola
+    pasada (23/12/2026: eran 2,6 de los 5,9 s de CPU de la etapa 5 en el trabajo aparte). Cada subcategoría puente
+    junta sus pares una vez y lee de B solo sus categorías puente, una vez (antes, una vez por mes y por corte, y con
+    todas las categorías); cada mes se cuenta una vez aunque entre en los dos cortes. Da lo mismo que llamar a
+    tasas_de_puente con cada corte (lo prueba test_vip_etapa5_calculo.py)."""
     cli_de, sub_de, bits_de = pares
-    pedidos = {(s, k) for k, filas in enumerate(puentes) for s, *_ in filas}
+    por_corte = [(_meses_de_la_tasa(T, hay), {(s, k) for k, filas in enumerate(puentes) for s, *_ in filas})
+                 for T, puentes in cortes]
+    pedidos = set().union(*(p for _m, p in por_corte)) if por_corte else set()
     if not pedidos:
-        return {}
-    # Los pares de cada subcategoría puente, una vez (y no todos los pares por cada puente y cada mes).
-    orden = np.argsort(sub_de, kind="stable")
-    sub_ord = sub_de[orden]
-    por_sub = {}
-    for s in sorted({s for s, _k in pedidos}):
-        a, b = np.searchsorted(sub_ord, s, "left"), np.searchsorted(sub_ord, s, "right")
-        por_sub[s] = (cli_de[orden[a:b]], bits_de[orden[a:b]])
-    ks_de: dict[int, np.ndarray] = {}
+        return [{} for _ in cortes]
+    meses = sorted(set().union(*(set(m) for m, _p in por_corte)))
+    ks_de: dict[int, list[int]] = {}
     for s, k in sorted(pedidos):
-        ks_de[s] = np.append(ks_de.get(s, np.zeros(0, np.int64)), k)
-    n_pop = {s: np.zeros(len(ks), np.int64) for s, ks in ks_de.items()}
-    n_ent = {s: np.zeros(len(ks), np.int64) for s, ks in ks_de.items()}
-    for m in range(max(T - 14, 11), T - reglas.MESES_RETENCION + 1):
-        if not hay[m - 11:m + reglas.MESES_RETENCION + 1].all():
-            continue
-        for s, (c_s, b_s) in por_sub.items():
-            c = c_s[(b_s & b_s.dtype.type(1 << m)) != 0]
-            if not len(c):
-                continue
-            Bc = B[c][:, ks_de[s]]                         # los que compraron s ese mes × sus categorías puente
-            no_k = ~compro(Bc, m - 11, m)
-            n_pop[s] += no_k.sum(0)
-            n_ent[s] += (compro(Bc, m + 1, m + reglas.MESES_RETENCION) & no_k).sum(0)
-    return {(s, int(k)): (int(n_pop[s][j]), int(n_ent[s][j])) for s, ks in ks_de.items() for j, k in enumerate(ks.tolist())}
+        ks_de.setdefault(s, []).append(int(k))
+    # Solo los pares de las subcategorías puente, ordenados por subcategoría (ordenar los ~3 millones de pares de todas
+    # era la mitad de la cuenta).
+    quiero = np.zeros(max(ks_de) + 1, bool)
+    quiero[list(ks_de)] = True
+    dentro = np.flatnonzero(sub_de < len(quiero))
+    sel = dentro[quiero[sub_de[dentro]]]
+    orden = sel[np.argsort(sub_de[sel], kind="stable")]
+    sub_ord = sub_de[orden]
+    # De cada subcategoría, por mes y por categoría puente: cuántos no la compraban (n_pop) y cuántos entraron (n_ent).
+    cuentas: dict[int, tuple[dict[int, int], np.ndarray, np.ndarray]] = {}
+    for s, lista in ks_de.items():
+        ks = np.asarray(lista, np.int64)
+        n_pop = np.zeros((len(meses), len(ks)), np.int64)
+        n_ent = np.zeros((len(meses), len(ks)), np.int64)
+        a, b = np.searchsorted(sub_ord, s, "left"), np.searchsorted(sub_ord, s, "right")
+        if b > a:
+            c_s, b_s = cli_de[orden[a:b]], bits_de[orden[a:b]]
+            G = B[c_s.astype(np.int64)[:, None], ks[None, :]]   # los que compraron s alguna vez × sus categorías puente
+            for i, m in enumerate(meses):
+                en_m = (b_s & b_s.dtype.type(1 << m)) != 0
+                if not en_m.any():
+                    continue
+                Gm = G[en_m]
+                no_k = ~compro(Gm, m - 11, m)
+                n_pop[i] = no_k.sum(0)
+                n_ent[i] = (compro(Gm, m + 1, m + reglas.MESES_RETENCION) & no_k).sum(0)
+        cuentas[s] = ({k: j for j, k in enumerate(lista)}, n_pop, n_ent)
+    donde = {m: i for i, m in enumerate(meses)}
+    salida = []
+    for meses_T, pedidos_T in por_corte:
+        filas = [donde[m] for m in meses_T]
+        d = {}
+        for s, k in sorted(pedidos_T):
+            j_de, n_pop, n_ent = cuentas[s]
+            j = j_de[int(k)]
+            d[(s, int(k))] = (int(n_pop[filas, j].sum()), int(n_ent[filas, j].sum()))
+        salida.append(d)
+    return salida
 
 
 BANDAS = {

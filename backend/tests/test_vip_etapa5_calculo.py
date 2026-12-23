@@ -243,6 +243,47 @@ def test_las_tasas_de_los_puentes_a_fuerza_bruta():
     assert set(r) == {(1, 0), (3, 0), (1, 2), (4, 3)}
 
 
+def test_las_tasas_de_los_dos_cortes_en_una_pasada_dan_lo_mismo_que_de_a_uno():
+    """El trabajo aparte cuenta las tasas de ahora y las de la prueba hacia atrás juntas (23/12/2026, para bajar la CPU
+    de la carga del mes): con puentes distintos en cada corte, una subcategoría sin pares y un mes sin cargar, da lo
+    mismo que contar cada corte solo, y lo mismo que a fuerza bruta."""
+    B, _act = _bits_inventados(NC=150, K=5, M=30, semilla=9)
+    rnd = np.random.default_rng(12)
+    cli_de, sub_de, bits_de = [], [], []
+    for c in range(150):
+        for s in range(6):
+            b = sum(1 << m for m in range(30) if rnd.random() < 0.35)
+            if b:
+                cli_de.append(c), sub_de.append(s), bits_de.append(b)
+    pares = (np.array(cli_de, np.uint16), np.array(sub_de, np.int32), np.array(bits_de, np.uint32))
+    hay = np.ones(30, bool)
+    hay[4] = False                                       # un hueco: los meses que lo necesitan no cuentan
+    sin_pares = 9                                        # una subcategoría puente sin ningún par
+    ahora = [[(1, 0, 0, 0, 0, 0, 0), (sin_pares, 0, 0, 0, 0, 0, 0)], [(2, 0, 0, 0, 0, 0, 0)], [],
+             [(5, 0, 0, 0, 0, 0, 0)], []]
+    atras = [[(1, 0, 0, 0, 0, 0, 0)], [], [(3, 0, 0, 0, 0, 0, 0), (4, 0, 0, 0, 0, 0, 0)], [(5, 0, 0, 0, 0, 0, 0)], []]
+    T, Tb = 29, 29 - reglas.MESES_PRUEBA_ATRAS
+    juntas = e5.tasas_de_puentes([(T, ahora), (Tb, atras)], B, pares, hay)
+    assert juntas == [e5.tasas_de_puente(ahora, B, pares, T, hay), e5.tasas_de_puente(atras, B, pares, Tb, hay)]
+    assert juntas[0][(sin_pares, 0)] == (0, 0)
+    for corte, (Tc, puentes) in zip(juntas, ((T, ahora), (Tb, atras))):
+        assert set(corte) == {(s, k) for k, filas in enumerate(puentes) for s, *_ in filas}
+        for (s, k), (n_pop, n_ent) in corte.items():
+            pob = ent = 0
+            for m in range(max(Tc - 14, 11), Tc - 3 + 1):
+                if not hay[m - 11:m + 4].all():
+                    continue
+                for c, s_, b in zip(cli_de, sub_de, bits_de):
+                    if s_ != s or not (b >> m) & 1:
+                        continue
+                    compro = [bool(int(B[c, k]) >> x & 1) for x in range(30)]
+                    if not any(compro[m - 11:m + 1]):
+                        pob += 1
+                        ent += any(compro[m + 1:m + 4])
+            assert (n_pop, n_ent) == (pob, ent), (Tc, s, k)
+    assert e5.tasas_de_puentes([(T, [[], []])], B, pares, hay) == [{}]
+
+
 def test_sin_margen_de_un_articulo_no_entra_y_se_cuenta():
     r = _descomponer(v1=[100, 50], q1=[10, 5], m1=[30, 0], v0=[90, 40], q0=[10, 5], m0=[20, 0],
                      ok1=[True, False], ok0=[True, True])
