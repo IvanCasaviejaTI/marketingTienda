@@ -417,6 +417,10 @@ def tapar_ofertas(x: dict) -> dict:
     a = tapar_chicas(x["categorias"], lambda f: f.get("clientes", f.get("como_primera", 0) + f.get("como_segunda", 0)),
                      MONTOS_OFERTA)
     b = tapar_chicas(x["subcategorias"], lambda f: f.get("clientes"), MONTOS_OFERTA)
+    for f in x["categorias"]:
+        if f.get("subcategorias"):
+            f["subcategorias"] = [dict(s) for s in f["subcategorias"]]
+            b += tapar_chicas(f["subcategorias"], lambda s: s.get("clientes"), MONTOS_OFERTA)
     if a or b:
         x["aviso_pocos"] = POCOS_TEXTO
     if a:
@@ -524,16 +528,18 @@ def por_que(oferta: dict, o: op.Oportunidades, i: int) -> str:
         return (f"Compra {cat} {parte} y él no, o mucho menos: le faltan unos {valor} por mes para gastar en {cat} como "
                 "ellos.")
     if oferta["tipo"] == "puente":
-        puente = o.subcategoria(o.puente[i]) if o.puente[i] >= 0 else None
-        tasa = next((t for s_, k, t in o.meta.get("tasas_puente") or [] if s_ == o.puente[i] and k == oferta["cat"]),
-                    None)
+        # El puente de esta oferta (no el de la otra: las dos pueden ser puentes a categorías distintas).
+        s = oferta.get("puente_sub", -1)
+        puente = o.subcategoria(s) if s is not None and s >= 0 else None
+        tasa = next((t for s_, k, t in o.meta.get("tasas_puente") or [] if s_ == s and k == oferta["cat"]), None)
         nombre_p = puente["nombre"] if puente else "el puente"
         return (f"Compró {nombre_p} el mes pasado: de los que la compran, el {round(100 * tasa, 1)}% empieza con {cat} "
                 f"en los 3 meses siguientes (sus parecidos gastan {valor} por mes en {cat})." if tasa is not None else
                 f"Compró {nombre_p} el mes pasado, que suele venir antes de empezar con {cat}.")
     banda = (o.meta.get("bandas") or {}).get("volver") or []
     cuando = banda[oferta["banda"]] if 0 <= oferta["banda"] < len(banda) else "varios meses"
-    return f"Compraba {cat} ({cuando}) y no la compró en los últimos 3 meses: gastaba {valor} por mes."
+    return (f"Compraba {cat} ({cuando}) y no la compró en los últimos 3 meses: en los meses que la compraba, gastaba "
+            f"{valor} por mes en {cat}.")
 
 
 def _confianza(of: dict) -> tuple[float | None, float | None, float | None]:
@@ -543,9 +549,9 @@ def _confianza(of: dict) -> tuple[float | None, float | None, float | None]:
 
 REGLA_SIN_OFERTA = (
     "«Valor» es lo que sumarían por mes si la compran (en «compra de menos», lo que les falta para gastar como sus "
-    "parecidos). «Sin oferta» es la confianza × el valor: lo que se espera que compren de eso aunque no se les ofrezca "
-    "nada, NO lo que suma ofrecerlo (eso lo mide Acciones con su grupo de control). Las ofertas sin la confianza medida "
-    "(sin la prueba hacia atrás) no entran en «sin oferta» y se cuentan en «sin_medir».")
+    "parecidos). «Sin oferta» es la probabilidad de que la compren sin ofrecérsela × el valor: lo que se espera que "
+    "compren de eso aunque no se les ofrezca nada, NO lo que suma ofrecerlo (eso lo mide Acciones con su grupo de "
+    "control). Las ofertas sin esa probabilidad medida no entran en «sin oferta»: se cuentan aparte, como «sin medir».")
 
 
 def agregar_ofertas(o: op.Oportunidades, posiciones: list[int]) -> dict:
@@ -560,6 +566,10 @@ def agregar_ofertas(o: op.Oportunidades, posiciones: list[int]) -> dict:
         ofertas = o.ofertas(i)
         if ofertas:
             con_oferta += 1
+        # Por tipo se cuentan CLIENTES (con alguna oferta de ese tipo), no ofertas: las dos de un cliente pueden ser del
+        # mismo tipo en categorías distintas, y contarlas dos veces daba un tipo con más clientes que el total.
+        for tipo_ in {of["tipo"] for of in ofertas}:
+            tipos[tipo_] += 1
         for lugar, of in enumerate(ofertas, start=1):
             tasa, lo, hi = _confianza(of)
             x = por_cat.setdefault(of["cat"], {"primera": 0, "segunda": 0, "por_tipo": {t: 0 for t in op.TIPOS},
@@ -567,7 +577,6 @@ def agregar_ofertas(o: op.Oportunidades, posiciones: list[int]) -> dict:
                                                "medidas": 0})
             x["primera" if lugar == 1 else "segunda"] += 1
             x["por_tipo"][of["tipo"]] += 1
-            tipos[of["tipo"]] += 1
             x["valor"] += of["valor"]
             if tasa is not None:
                 x["sin"] += tasa * of["valor"]
@@ -595,11 +604,21 @@ def agregar_ofertas(o: op.Oportunidades, posiciones: list[int]) -> dict:
                       "sin_medir": n - m})
     filas.sort(key=lambda f: (-f["valor_mensual"], f["categoria"]))
     subs = []
-    for s, (n, valor) in sorted(por_sub.items(), key=lambda kv: (-kv[1][1], kv[0]))[:20]:
+    por_cat_sub: dict[int, list[dict]] = {}
+    for s, (n, valor) in sorted(por_sub.items(), key=lambda kv: (-kv[1][1], kv[0])):
         sub = o.subcategoria(s)
-        cat = o.categoria(o.meta["subcategorias"][s][0])
-        subs.append({"subcategoria": sub["nombre"], "categoria": (cat or {}).get("nombre"), "clientes": n,
-                     "valor_mensual": round(valor), "producto": sub["producto"]})
+        k_cat = o.meta["subcategorias"][s][0]
+        cat = o.categoria(k_cat)
+        x = {"subcategoria": sub["nombre"], "categoria": (cat or {}).get("nombre"), "clientes": n,
+             "valor_mensual": round(valor), "producto": sub["producto"]}
+        if len(subs) < 20:
+            subs.append(x)
+        # Las de cada categoría (las 5 de más valor): lo que se le ofrece adentro de esa categoría, para su ventana.
+        if len(por_cat_sub.setdefault(k_cat, [])) < 5:
+            por_cat_sub[k_cat].append(x)
+    clave_a_k = {(o.categoria(k) or {}).get("clave"): k for k in por_cat}
+    for f in filas:
+        f["subcategorias"] = [dict(x) for x in por_cat_sub.get(clave_a_k.get(f["clave"]), [])]
     medidas = [f for f in filas if f["sin_oferta"] is not None]
     return {"clientes": len(posiciones), "con_oferta": con_oferta, "por_tipo": tipos, "categorias": filas,
             "subcategorias": subs, "valor_mensual": sum(f["valor_mensual"] for f in filas),
@@ -934,14 +953,42 @@ async def oportunidad_categoria(db: AsyncSession, mes: date | None, categoria: s
                     None)
     primera = de(b.get("primera_compra"))
     puentes = de(b.get("puentes"))
+    if puentes is not None and not puentes.get("puentes"):
+        puentes = None
     menos = de((b.get("compran_de_menos") or {}).get("filas"))
     ofertas_ = de((b.get("ofertas") or {}).get("filas"))
+    # Lo que se le ofrece adentro de la categoría (las subcategorías y su producto representativo): de las ofertas de
+    # todos los clientes del mes, ya guardadas (no se recorre el blob otra vez si ya se pidió Oportunidades).
+    if ofertas_ is not None:
+        try:
+            todas = await ofertas(db, mes, filtro_vip.Filtro())
+            fila = next((x for x in todas.get("categorias") or [] if clave_de(x.get("clave") or "") == k), None)
+            if fila is not None:
+                ofertas_ = {**ofertas_, "subcategorias": fila.get("subcategorias") or [],
+                            "por_tipo": fila.get("por_tipo")}
+        except (SinBloque, ValueError, LookupError, filtro_vip.SinPerfil):
+            pass
     if not any((primera, puentes, menos, ofertas_)):
         raise LookupError("Esa categoría no está en las oportunidades de ese mes")
     nombre = next(x.get("categoria") for x in (primera, puentes, menos, ofertas_) if x)
+    # Lo que no tiene, dicho (antes venía en null y la ventana no decía nada), y solo las reglas de lo que se muestra.
+    no_tiene = {}
+    if ofertas_ is None:
+        no_tiene["ofertas"] = "No es la oferta de ningún cliente este mes."
+    if menos is None:
+        no_tiene["compra_de_menos"] = "Ningún cliente la compra de menos que sus parecidos."
+    if primera is None:
+        no_tiene["primera_compra"] = ("No hubo primeras compras medibles: nadie que ya compraba empezó a comprarla en "
+                                      "los meses medidos (o fueron muy pocos).")
+    if puentes is None:
+        no_tiene["puentes"] = ("No tiene productos puente: ninguna subcategoría de otra categoría aparece antes de "
+                               "empezar a comprarla con la fuerza suficiente (20 casos y un lift de 1,3).")
+    reglas_b = b.get("reglas") or {}
+    muestra = [p for p, x in (("ofertas", ofertas_), ("compra_de_menos", menos), ("primera_compra", primera),
+                              ("puentes", puentes)) if x is not None]
     return {"mes": _texto_mes(mes), "ultimo_mes": _texto_mes(ultimo), "categoria": nombre, "primera_compra": primera,
-            "puentes": puentes, "compran_de_menos": menos, "ofertas": ofertas_, "reglas": b.get("reglas"),
-            "estimacion": True}
+            "puentes": puentes, "compran_de_menos": menos, "ofertas": ofertas_,
+            "reglas": {p: reglas_b[p] for p in muestra if p in reglas_b}, "no_tiene": no_tiene, "estimacion": True}
 
 
 async def ofertas(db: AsyncSession, mes: date | None, filtro: filtro_vip.Filtro, puede_cargar: bool = False) -> dict:
@@ -980,10 +1027,13 @@ def _csv(v) -> str:
 
 async def ofertas_lista(db: AsyncSession, mes: date | None, filtro: filtro_vip.Filtro, puede_cargar: bool = False):
     """(nombre del archivo, cantidad, huella, las líneas del CSV) para accionar: id_cliente; ofrecer; subcategoría;
-    producto; por qué; confianza (la primera oferta de cada cliente del grupo que tiene una)."""
+    producto; por qué; la probabilidad de que la compre sin oferta (la primera oferta de cada cliente del grupo que tiene
+    una)."""
     mes, _ultimo, _b, _marca = await leer_bloque(db, mes, "oportunidades")
     perfil, pos, o, pos_o, describir = await _grupo_y_blob(db, mes, filtro, puede_cargar)
-    lineas = ["id_cliente;ofrecer;subcategoria;producto;por_que;confianza\n"]
+    # «la_compraria_igual»: la probabilidad de que la compre SIN oferta (antes «confianza», que se leía como cuán buena
+    # es la oferta: es al revés, una «Baja» es la que más puede sumar si se ofrece).
+    lineas = ["id_cliente;ofrecer;subcategoria;producto;por_que;la_compraria_igual\n"]
     ids = []
     for i in pos_o:
         ofs = o.ofertas(i)
@@ -1047,12 +1097,14 @@ async def cliente(db: AsyncSession, id_cliente: int) -> dict:
             for of in ofs:
                 of["por_que"] = por_que(of, o, i)
                 of["nivel"] = op.nivel((of.get("confianza") or {}).get("tasa"))
-                for k in ("cat", "sub", "tipo_cod"):
+                # El puente de cada oferta, el suyo (None si no es un puente).
+                of["puente"] = o.subcategoria(of["puente_sub"]) if of.get("puente_sub", -1) >= 0 else None
+                for k in ("cat", "sub", "tipo_cod", "puente_sub"):
                     of.pop(k, None)
             menos = [{"categoria": (o.categoria(k) or {}).get("nombre"), "brecha": b, "parte_parecidos": pc}
                      for k, b, pc in o.menos_de([i])]
             menos.sort(key=lambda x: -x["brecha"])
-            puente = o.subcategoria(o.puente[i]) if o.puente[i] >= 0 else None
+            puente = next((of["puente"] for of in ofs if of.get("puente")), None)
             salida["oportunidades"] = {
                 "mes": o.mes, "en_la_lista": True, "ofertas": ofs, "gasto_mensual": o.gasto[i],
                 "brecha": o.brecha[i], "compra_de_menos": menos,
@@ -1074,9 +1126,13 @@ async def cliente(db: AsyncSession, id_cliente: int) -> dict:
                                "ORDER BY b.periodo DESC LIMIT 1"), {"i": id_cliente})).first()
     if b is not None and salida.get("oportunidades") and salida["oportunidades"].get("en_la_lista"):
         g = salida["oportunidades"]["gasto_mensual"]
+        sow = _r(100 * g / b[1]) if b[1] else None
         salida["billetera"] = {"periodo": _texto_mes(b[0]), "gasto_total_mensual": int(b[1]), "fuente": b[2],
-                               "sow": _r(100 * g / b[1]) if b[1] else None,
-                               "gasto_afuera": max(0, int(b[1]) - g)}
+                               "sow": sow, "gasto_afuera": max(0, int(b[1]) - g),
+                               # Lo mismo que en Oportunidades: más de 100% no cierra (gasta más acá que en total).
+                               "aviso": ("Da más de 100%: gasta más en Tienda Inglesa que el total que dice la fuente. "
+                                         "Puede ser que la fuente venga con IVA, sea anual o sea de otro período."
+                                         if sow is not None and sow > 100 else None)}
     else:
         salida["billetera"] = {"disponible": False, **reglas.aca_va(
             "Acá va: cuánto gasta afuera (su gasto total, de una fuente externa).",
@@ -1123,9 +1179,16 @@ async def escenarios(db: AsyncSession, alcance: int | None = None) -> dict:
         if isinstance(p, dict) and p.get("mes") == _texto_mes(siguiente) and p.get("venta"):
             pred = p
             break
+    de_valentina = pred is not None
+    if pred is None:
+        # La misma que la tarjeta Predicción de Qué hacer (el cálculo rápido del tablero), con su rango: antes el cierre
+        # usaba otro número para el mismo mes.
+        segs = await vip.segmentos(db)
+        pred = {**vip.prediccion_global(serie, ultimo, sum(s["venta_esperada"] for s in segs)),
+                "fuente": "cálculo rápido de la plataforma"}
     lista = await acciones_vip.listar(db)
     salida = esc.escenarios(serie, ultimo, pred, lista.get("rendimiento"), lista.get("acciones") or [], alcance)
-    salida["prediccion_de_valentina"] = bool(pred)
+    salida["prediccion_de_valentina"] = de_valentina
     await _guardar(db, version, clave, salida)
     return salida
 

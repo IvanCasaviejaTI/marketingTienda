@@ -2311,6 +2311,14 @@ def bloque_de_margen(cx: Contexto, a: int, margen_dim: dict) -> dict:
               "aviso": ("El margen por artículo viene sin cliente (producto × mes): estos números son de todos los "
                         "clientes VIP, no del grupo del filtro."),
               "regla": REGLA_MARGEN, "fuente_del_mes": fm.get(a), "comparaciones": {}}
+    # El margen del mes entero sacado de cada artículo (del archivo o de los costos cargados), sin comparar con nada:
+    # cuando el archivo del mes no traía el margen, el informe del mes (etapa 1) usa este (clientes_vip_gestion,
+    # _margen_de_los_costos) y así no hay dos márgenes del mismo mes en la misma pantalla.
+    if 0 <= T < ar["hay"].shape[0] and ar["hay"][T] and fm.get(a) is not None:
+        okT = ar["okm"][:, T]
+        venta_cubierta = int(np.asarray(ar["venta"][okT, T], np.float64).sum())
+        salida["del_mes"] = {"fuente": fm.get(a), "margen": int(ar["margen"][okT, T].astype(np.int64).sum()),
+                             "venta_con_margen": venta_cubierta, "cobertura_pct": pct(venta_cubierta, cx.VT.get(a))}
     for nombre, c in (("anio_anterior", a - 12), ("mes_anterior", a - 1)):
         C = c - B0
         if c < cx.primer_mes or c not in cx.VT:

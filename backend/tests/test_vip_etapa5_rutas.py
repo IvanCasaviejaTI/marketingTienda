@@ -194,6 +194,40 @@ def test_el_margen_contra_el_año_y_el_mes_anterior(entorno):
 
 
 @_con_base
+def test_un_mes_sin_margen_en_el_archivo_toma_el_de_los_costos(entorno):
+    # La prueba de Fidelidad (23/12/2026): con el costo por artículo cargado y un archivo sin margen, Análisis decía
+    # «Margen $ 0 · 0,0% de la venta» arriba y «De $ 6,5 M a $ 6,2 M» en el margen por artículo. Ahora el informe del
+    # mes (sin filtro) usa el margen de los costos y dice de dónde sale.
+    import gzip as gz
+
+    async def prueba(d):
+        await sembrar(d)
+        emi, *_ = await personas(d)
+        async with d.Sesion() as s:
+            await s.execute(text("UPDATE vip_cliente_mes SET margen = 0 WHERE mes = :m"), {"m": vip.mes_de(ULTIMO)})
+            datos = (await s.execute(text("SELECT datos FROM vip_resumen WHERE clave = :c"),
+                                     {"c": f"margen:{ULTIMO}"})).scalar()
+            b = json.loads(gz.decompress(bytes(datos)))
+            b["del_mes"] = {"fuente": "costos", "margen": 123_456, "venta_con_margen": 999, "cobertura_pct": 97.5}
+            await s.execute(text("UPDATE vip_resumen SET datos = :d, created_at = now() WHERE clave = :c"),
+                            {"d": gz.compress(json.dumps(b).encode()), "c": f"margen:{ULTIMO}"})
+            await s.execute(text("INSERT INTO vip_cargas_externas (tipo, alcance, archivo, fuente, meses, estado, filas, "
+                                 "tandas) VALUES ('costos', 'articulo', 'c.csv', 'Sistema (inventado)', :m, 'lista', 1, 1)"),
+                            {"m": json.dumps([ULTIMO])})
+            await s.commit()
+        g = (await emi.get("/clientes-vip/gestion", params={"mes": ULTIMO})).json()
+        m = g["resumen"]["margen"]
+        assert m["ahora"] == 123_456 and m["fuente"] == "costos" and m["cobertura_pct"] == 97.5
+        assert m["fuente_antes"] == "archivo"
+        aviso = next(a["texto"] for a in g["calidad"]["avisos"] if a["tipo"] == "margen")
+        assert "sale del costo por artículo" in aviso
+        # Con un filtro, el margen sigue siendo el del archivo (el costo no tiene cliente).
+        f = (await emi.get("/clientes-vip/gestion", params={"mes": ULTIMO, "quintil": 5})).json()
+        assert f["resumen"]["margen"]["fuente"] == "archivo"
+    correr(prueba)
+
+
+@_con_base
 def test_las_oportunidades_con_y_sin_filtro(entorno):
     async def prueba(d):
         await sembrar(d)
@@ -219,6 +253,15 @@ def test_las_oportunidades_con_y_sin_filtro(entorno):
         # Una categoría.
         c = (await caro.get("/clientes-vip/oportunidades/categoria", params={"categoria": "Quesos"})).json()
         assert c["categoria"] == "QUESOS" and any(p["clave"] == "TINTOS" for p in c["puentes"]["puentes"])
+        # La prueba de Fidelidad: la ventana traía casi nada y unas reglas de partes que no muestra. Ahora trae lo que
+        # se le ofrece adentro de la categoría, dice lo que no tiene y solo las reglas de lo que se ve.
+        assert set(c["reglas"]) == {p for p in ("ofertas", "compra_de_menos", "primera_compra", "puentes")
+                                    if c[{"compra_de_menos": "compran_de_menos"}.get(p, p)] is not None}
+        assert set(c["no_tiene"]) == {p for p in ("ofertas", "compra_de_menos", "primera_compra", "puentes")
+                                      if c[{"compra_de_menos": "compran_de_menos"}.get(p, p)] is None}
+        if c["ofertas"]:
+            assert "subcategorias" in c["ofertas"] and all(s["categoria"] == "QUESOS" for s in c["ofertas"]["subcategorias"])
+        sin_ids(json.dumps(c))
         assert (await caro.get("/clientes-vip/oportunidades/categoria", params={"categoria": "NADA"})).status_code == 404
         # Un mes viejo no tiene oportunidades (se arman para el último): 409 con el motivo.
         r = await caro.get("/clientes-vip/oportunidades", params={"mes": "2026-01"})
@@ -261,7 +304,7 @@ def test_las_ofertas_y_su_lista_registrada(entorno):
         assert lista.status_code == 200 and lista.headers["content-type"].startswith("text/csv")
         assert "vip_ofertas_2026_10_canal_ecommerce.csv" in lista.headers["content-disposition"]
         lineas = lista.text.strip().splitlines()
-        assert lineas[0] == "id_cliente;ofrecer;subcategoria;producto;por_que;confianza"
+        assert lineas[0] == "id_cliente;ofrecer;subcategoria;producto;por_que;la_compraria_igual"
         assert len(lineas) - 1 <= g["con_oferta"] and int(lineas[1].split(";")[0]) in set(ids_inventados())
         async with d.Sesion() as s:
             a = (await s.execute(select(AuditLog).where(AuditLog.action == "clientes_vip.ofertas.bajar"))).scalars().all()[-1]
@@ -396,6 +439,11 @@ def test_los_escenarios_sin_acciones_medidas(entorno):
         emi, *_ = await personas(d)
         r = (await emi.get("/clientes-vip/escenarios")).json()
         assert r["anio"] == 2026 and r["ultimo_mes"] == ULTIMO and r["estimacion"]
+        # Sin la de Valentina, el mes siguiente es la predicción del tablero (la de la tarjeta), con su rango.
+        p = (await emi.get("/clientes-vip/tablero")).json()["prediccion"]
+        sig = next(m for m in r["meses"] if m["mes"] == p["mes"])
+        assert (sig["sin_acciones"], sig["desde"], sig["hasta"]) == (p["venta"], p["desde"], p["hasta"])
+        assert not r["prediccion_de_valentina"]
         assert r["sin_acciones"]["meses_proyectados"] == 2 and r["con_acciones"] is None
         assert r["acciones"]["aviso"] == "Todavía no hay acciones medidas: el escenario con acciones sale cuando se mida la primera."
         assert (await emi.get("/clientes-vip/escenarios", params={"alcance": 500})).status_code == 200

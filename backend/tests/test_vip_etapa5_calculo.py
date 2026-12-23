@@ -664,7 +664,9 @@ def test_las_ofertas_con_su_prueba_hacia_atras(corrida):
         for x in ofs:
             assert 0 <= x["confianza"]["tasa"] <= 1 and x["valor"] > 0 and x["tipo"] in op.TIPOS
             if x["tipo"] == "puente":
-                assert o.puente[i] >= 0
+                assert x["puente_sub"] >= 0
+            else:
+                assert x["puente_sub"] == -1
     # Los que dejaron fiambrería en el último trimestre (uno de cada 9) tienen «volver» a fiambrería.
     dejaron = [IDS[n] for n in range(0, len(IDS), 9)]
     vuelven = [o.posicion(i) for i in dejaron if o.posicion(i) is not None]
@@ -710,6 +712,12 @@ def test_sin_la_columna_del_margen_va_el_costo_y_si_no_aca_va():
     assert oct26["fuente_del_mes"] == "costos"
     anio = oct26["comparaciones"]["anio_anterior"]
     assert anio["disponible"] and anio["fuente"] == {"mes": "costos", "comparacion": "costos"}
+    # El margen del mes entero sale de los costos (el que usa el informe del mes cuando el archivo no lo trae), el
+    # mismo que el de la comparación.
+    assert oct26["del_mes"]["fuente"] == "costos" and oct26["del_mes"]["margen"] == anio["margen_articulos"]
+    assert 0 < oct26["del_mes"]["cobertura_pct"] <= 100
+    # Septiembre no trae margen ni costo: no tiene margen del mes.
+    assert "del_mes" not in b["margen:2026-09"]
     assert sum(e["pesos"] for e in anio["efectos"]) == anio["total"]
     mes_ant = oct26["comparaciones"]["mes_anterior"]
     assert not mes_ant["disponible"] and mes_ant["quien"] == "Fidelidad" and mes_ant["sin_margen"] == ["2026-09"]

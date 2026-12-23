@@ -87,6 +87,14 @@ def test_una_carga_de_costos_entera_y_que_se_rearme(entorno):
         # La lista, sin datos.
         lista = (await emi.get("/clientes-vip/externos")).json()
         assert lista["cargas"][0]["manda_en"] == ["2026-09", "2026-10"] and lista["costos_por_mes"]["2026-10"] == r["id"]
+        assert lista["cargas"][0]["no_se_usa_en"] == []
+        # La prueba de Fidelidad: un mes cuyo archivo trae el margen usa el del archivo; ahí la carga no «manda».
+        async with d.Sesion() as s:
+            await s.execute(text("INSERT INTO vip_mes_dimension (mes, dimension, valor, venta, margen, unidades, tickets, clientes) "
+                                 "VALUES ('2026-09-01', 'categoria', 'QUESOS', 1000, 250, 1, 1, 1)"))
+            await s.commit()
+        lista = (await emi.get("/clientes-vip/externos")).json()
+        assert lista["cargas"][0]["manda_en"] == ["2026-10"] and lista["cargas"][0]["no_se_usa_en"] == ["2026-09"]
     correr(prueba)
 
 
@@ -166,6 +174,11 @@ def test_la_billetera_por_cliente_en_las_oportunidades_y_en_la_ficha(entorno):
         f = (await emi.get(f"/clientes-vip/clientes/{cliente}/etapa5")).json()["billetera"]
         assert f["fuente"] == "Encuesta 2026 (inventada)" and f["gasto_total_mensual"] == filas[5][1]
         assert f["sow"] == round(100 * gasto[cliente] / filas[5][1], 1)
+        # La ficha avisa como Oportunidades cuando da más de 100% (antes, «191,5% · $ 0 afuera» sin aviso).
+        assert (f["aviso"] is not None) == (f["sow"] > 100)
+        mas = next(c for c, g in filas if g < gasto[c])
+        f2 = (await emi.get(f"/clientes-vip/clientes/{mas}/etapa5")).json()["billetera"]
+        assert f2["sow"] > 100 and "más de 100%" in f2["aviso"] and f2["gasto_afuera"] == 0
         async with d.Sesion() as s:
             a = (await s.execute(select(AuditLog).where(AuditLog.action == "clientes_vip.externo.terminar"))).scalars().all()[-1]
         sin_ids(json.dumps(a.details))
@@ -210,6 +223,8 @@ def test_las_tandas_se_escriben_al_subir_y_terminar_es_solo_sql(entorno):
         t = await emi.post(f"/clientes-vip/externos/{carga}/terminar")
         assert t.status_code == 200, t.text
         assert t.json()["clientes"] == 120 and t.json()["periodos"] == ["2026-10"] and len(t.json()["huella"]) == 16
+        # Todos son clientes VIP (están en algún mes cargado): coinciden los 120.
+        assert t.json()["coinciden"] == 120
         b = (await emi.get("/clientes-vip/oportunidades")).json()["billetera"]
         assert b["disponible"] and b["por_cliente"]["clientes_con_dato"] == 120
         # Otra carga del mismo período la reemplaza al terminar (antes, las dos se leen por separado).
@@ -224,6 +239,15 @@ def test_las_tandas_se_escriben_al_subir_y_terminar_es_solo_sql(entorno):
         async with d.Sesion() as s:
             quedan = (await s.execute(text("SELECT DISTINCT carga_id FROM vip_billetera_cliente"))).scalars().all()
         assert quedan == [otra]
+        # La prueba de Fidelidad: la reemplazada seguía «lista» con sus filas. Ahora dice que la reemplazaron.
+        lista = {c["id"]: c for c in (await emi.get("/clientes-vip/externos")).json()["cargas"]}
+        assert lista[carga]["estado"] == "reemplazada" and lista[otra]["estado"] == "lista"
+        # Un archivo con otra numeración: terminar dice que ninguno coincide (antes, «Listo» y «0 con dato»).
+        ajena = (await emi.post("/clientes-vip/externos", json={**cuerpo, "filas": 3})).json()["id"]
+        filas_ajenas = [[9_000_000_000 + n, 50_000] for n in range(3)]
+        assert (await emi.post(f"/clientes-vip/externos/{ajena}/filas", json={"filas": filas_ajenas})).status_code == 200
+        t = (await emi.post(f"/clientes-vip/externos/{ajena}/terminar")).json()
+        assert t["clientes"] == 3 and t["coinciden"] == 0
     correr(prueba)
 
 
