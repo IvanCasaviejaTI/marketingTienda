@@ -1,5 +1,5 @@
 empezo=2026-12-23T05:01Z
-latido=2026-12-23T05:05Z
-trabajado_min=20
+latido=2026-12-23T05:08Z
+trabajado_min=32
 quien=bruno
 haciendo=Construyendo la foto panorámica del local y Subir factura (Tomás: siguen las dos)
