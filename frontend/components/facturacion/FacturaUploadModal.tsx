@@ -55,10 +55,14 @@ function todayISO(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
+function Field({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) {
   return (
     <label className="flex flex-col gap-1">
-      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">{label}</span>
+      <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+        {label}
+        {/* El asterisco es para la vista; al lector de pantalla se lo dice aria-required en el campo. */}
+        {required && <span aria-hidden="true"> *</span>}
+      </span>
       {children}
     </label>
   );
@@ -254,13 +258,17 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
     }
   }
 
-  const canConfirm =
-    !!current &&
-    current.monto.trim() !== "" &&
-    !isNaN(parseFloat(current.monto)) &&
-    current.concepto.trim() !== "" &&
-    current.fecha !== "" &&
-    current.cuentaId !== null;
+  // Lo que falta para poder confirmar, en el orden del formulario: con el
+  // botón gris solo, la persona no sabía qué completar (H-046). Es el mismo
+  // cálculo que habilita Confirmar, así el aviso y el botón no se desfasan.
+  const faltan: string[] = [];
+  if (current) {
+    if (current.cuentaId === null) faltan.push(t("facturacion.upload.fieldCuenta"));
+    if (current.fecha === "") faltan.push(t("facturacion.upload.fieldFecha"));
+    if (current.monto.trim() === "" || isNaN(parseFloat(current.monto))) faltan.push(t("facturacion.upload.fieldMonto"));
+    if (current.concepto.trim() === "") faltan.push(t("facturacion.upload.fieldConcepto"));
+  }
+  const canConfirm = !!current && faltan.length === 0;
   const ex = current?.documento.extraccion;
   const todoResuelto = docs.length > 0 && docs.every((d) => d.resultado !== "pendiente");
 
@@ -508,8 +516,9 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
                     </select>
                   </Field>
                 )}
-                <Field label={t("facturacion.upload.fieldCuenta")}>
+                <Field label={t("facturacion.upload.fieldCuenta")} required>
                   <select
+                    aria-required="true"
                     value={current.cuentaId ?? ""}
                     onChange={(e) => updateDoc(pagina, { cuentaId: e.target.value ? Number(e.target.value) : null })}
                     disabled={cuentas.length === 0}
@@ -521,12 +530,12 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
                     ))}
                   </select>
                 </Field>
-                <Field label={t("facturacion.upload.fieldFecha")}>
-                  <input type="date" value={current.fecha} onChange={(e) => updateDoc(pagina, { fecha: e.target.value })} className="input text-sm" />
+                <Field label={t("facturacion.upload.fieldFecha")} required>
+                  <input type="date" aria-required="true" value={current.fecha} onChange={(e) => updateDoc(pagina, { fecha: e.target.value })} className="input text-sm" />
                 </Field>
 
-                <Field label={t("facturacion.upload.fieldMonto")}>
-                  <input type="number" step="0.01" min="0" value={current.monto} onChange={(e) => updateDoc(pagina, { monto: e.target.value })} className="input text-sm" />
+                <Field label={t("facturacion.upload.fieldMonto")} required>
+                  <input type="number" aria-required="true" step="0.01" min="0" value={current.monto} onChange={(e) => updateDoc(pagina, { monto: e.target.value })} className="input text-sm" />
                 </Field>
                 <Field label={t("facturacion.upload.fieldMoneda")}>
                   <input type="text" value={current.moneda} onChange={(e) => updateDoc(pagina, { moneda: e.target.value })} className="input text-sm" />
@@ -540,8 +549,8 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
                 </Field>
 
                 <div className="col-span-2">
-                  <Field label={t("facturacion.upload.fieldConcepto")}>
-                    <input type="text" value={current.concepto} onChange={(e) => updateDoc(pagina, { concepto: e.target.value })} className="input text-sm" />
+                  <Field label={t("facturacion.upload.fieldConcepto")} required>
+                    <input type="text" aria-required="true" value={current.concepto} onChange={(e) => updateDoc(pagina, { concepto: e.target.value })} className="input text-sm" />
                   </Field>
                 </div>
 
@@ -582,23 +591,30 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
         )}
 
         {step === "review" && current?.resultado === "pendiente" && (
-          <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800 flex gap-2">
-            <button
-              onClick={handleDiscard}
-              disabled={current.confirming || current.discarding}
-              className="btn-ghost flex-1 text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
-            >
-              {current.discarding ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
-              {current.discarding ? t("facturacion.upload.discarding") : t("facturacion.upload.discard")}
-            </button>
-            <button
-              onClick={handleConfirm}
-              disabled={current.confirming || current.discarding || !canConfirm}
-              className="btn-primary flex-1 text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
-            >
-              {current.confirming && <Loader2 size={13} className="animate-spin" />}
-              {current.confirming ? t("facturacion.upload.confirming") : t("facturacion.upload.confirm")}
-            </button>
+          <div className="px-5 py-3 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2">
+            {faltan.length > 0 && !current.confirming && (
+              <p role="status" className="text-xs text-slate-600 dark:text-slate-300 text-right">
+                {t("facturacion.upload.faltan", { campos: faltan.join(", ") })}
+              </p>
+            )}
+            <div className="flex gap-2">
+              <button
+                onClick={handleDiscard}
+                disabled={current.confirming || current.discarding}
+                className="btn-ghost flex-1 text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
+              >
+                {current.discarding ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
+                {current.discarding ? t("facturacion.upload.discarding") : t("facturacion.upload.discard")}
+              </button>
+              <button
+                onClick={handleConfirm}
+                disabled={current.confirming || current.discarding || !canConfirm}
+                className="btn-primary flex-1 text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
+              >
+                {current.confirming && <Loader2 size={13} className="animate-spin" />}
+                {current.confirming ? t("facturacion.upload.confirming") : t("facturacion.upload.confirm")}
+              </button>
+            </div>
           </div>
         )}
 

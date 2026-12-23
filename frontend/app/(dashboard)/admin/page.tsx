@@ -1063,7 +1063,10 @@ export default function AdminPage() {
     Viewer:     "bg-slate-100 text-slate-500",
   };
 
+  // Las ventanas van fuera del div con space-y-6 y la animación: el margen
+  // de space-y las bajaba y dejaba una franja blanca arriba (H-066).
   return (
+    <>
     <div className="space-y-6 animate-fade-in">
       {/* Header */}
       <div className="flex items-center justify-between">
@@ -1533,6 +1536,7 @@ export default function AdminPage() {
       </div>
       </>
       )}
+    </div>
 
       {/* Role editor modal */}
       {editingRole !== undefined && editingRole !== (undefined as any) && (
@@ -1562,6 +1566,6 @@ export default function AdminPage() {
           onClose={() => setActivityUser(null)}
         />
       )}
-    </div>
+    </>
   );
 }

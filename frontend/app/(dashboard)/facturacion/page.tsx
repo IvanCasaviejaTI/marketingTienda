@@ -14,7 +14,10 @@ export default function FacturacionPage() {
   const [showUpload, setShowUpload] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
 
+  // La ventana va fuera del div con space-y-6 y la animación: el margen de
+  // space-y la bajaba 24 px y dejaba una franja blanca arriba (H-066).
   return (
+    <>
     <div className="animate-fade-in w-full space-y-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div className="flex items-center gap-4">
@@ -35,14 +38,15 @@ export default function FacturacionPage() {
 
       <FacturacionDashboard refreshToken={refreshToken} />
 
-      {showUpload && (
-        <FacturaUploadModal
-          onClose={() => setShowUpload(false)}
-          onConfirmed={() => setRefreshToken((v) => v + 1)}
-        />
-      )}
-
       {hasPermission(user, "ai.finanzas") && <ValentinaEnFinanzas contexto="dashboard" />}
     </div>
+
+    {showUpload && (
+      <FacturaUploadModal
+        onClose={() => setShowUpload(false)}
+        onConfirmed={() => setRefreshToken((v) => v + 1)}
+      />
+    )}
+    </>
   );
 }
