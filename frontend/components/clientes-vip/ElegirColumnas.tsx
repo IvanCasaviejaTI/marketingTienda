@@ -8,10 +8,12 @@
 // primera fila), con la mejor suposición ya elegida. «Leer con estas
 // columnas» vuelve a leer el archivo con ese mapa (CargarArchivo.tsx).
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import type { Campo, Duda, Mapa, PedidoDeColumnas } from "@/lib/clientes-vip/columnas";
 import { IMPRESCINDIBLES } from "@/lib/clientes-vip/columnas";
 
-type Dato = { campo: Campo; nombre: string };
+/** `clave`: el nombre en clientesVip (es, en y pt), para los datos nuevos de la etapa 5. */
+type Dato = { campo: Campo; nombre: string; clave?: string };
 
 const PRINCIPALES: Dato[] = [
   { campo: "id_cliente", nombre: "Número de cliente" },
@@ -32,7 +34,7 @@ const DEL_DETALLE: Dato[] = [
   { campo: "marca", nombre: "Marca" },
   { campo: "marca_propia", nombre: "Marca propia (sí o no)" },
   // Etapa 5: con «No la tengo» en el margen, el margen de cada línea sale de venta − este costo (el margen por artículo).
-  { campo: "costo", nombre: "Costo sin IVA de la línea" },
+  { campo: "costo", nombre: "Costo sin IVA de la línea", clave: "clientesVip.carga.campo.costo" },
 ];
 
 /** Qué pasa si un dato queda en «No la tengo» (lo mismo que hace lib/clientes-vip/resumen.ts). */
@@ -64,6 +66,7 @@ function textoDeDuda(campo: Campo, duda: Duda): string {
 function Selector({ dato, pedido, elegida, onElegir }: {
   dato: Dato; pedido: PedidoDeColumnas; elegida: string; onElegir: (campo: Campo, clave: string) => void;
 }) {
+  const { t } = useTranslation();
   const { campo } = dato;
   const imprescindible = IMPRESCINDIBLES.includes(campo);
   const duda = pedido.dudas[campo];
@@ -72,7 +75,7 @@ function Selector({ dato, pedido, elegida, onElegir }: {
   return (
     <label className="block text-sm">
       <span className="block mb-1 font-medium text-slate-700 dark:text-slate-200">
-        {dato.nombre}
+        {dato.clave ? t(dato.clave) : dato.nombre}
         {imprescindible && <span className="text-red-600 dark:text-red-400" aria-hidden> *</span>}
       </span>
       <select value={elegida} onChange={(e) => onElegir(campo, e.target.value)} className="input py-2 w-full"

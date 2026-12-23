@@ -7,11 +7,13 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  EFECTOS_DEL_MARGEN, POCOS, TIPOS_DE_OFERTA, articulosDelMargen, cascada, claveE5, comoTomarElError, esChico, esGrupoChico,
-  lineasDeEstadoE5, mandaEn, matrizALista, montoOChico, nivelDeConfianza, serieDelCierre, serieDiaria, tituloDelAcaVa,
-  type DiasVip, type EscenariosVip, type EstadosVip, type OfertasVip,
+  EFECTOS_DEL_MARGEN, MIRADAS_SIN_VERLO, POCOS, TIPOS_DE_OFERTA, articulosDelMargen, cascada, claveE5, columnasDeLaPrevia,
+  comoTomarElError, diaCorto, esChico, esGrupoChico, estadoDeLaCarga, fechaConDia, lineasDeEstadoE5, mandaEn, matrizALista,
+  montoOChico, nivelDeConfianza, pareceDeCostos, pasoDelTrabajo, plataEntera, serieDelCierre, serieDiaria, tituloDelAcaVa,
+  yaPasaElTecho, type DiasVip, type EscenariosVip, type EstadosVip, type OfertasVip,
 } from './etapa5'
 import { DE_LA_GRILLA, HERRAMIENTAS, PARTES, herramientaDeLaRuta, lineasDeEstado, rutaDe } from './herramientas'
+import { fuenteDelMargen } from './gestion'
 import type { Traducir } from './filtro'
 
 let pasaron = 0
@@ -23,11 +25,15 @@ function prueba(nombre: string, fn: () => void) {
 
 type Nodo = { [k: string]: Nodo | string }
 const leerJson = (idioma: string) => JSON.parse(readFileSync(join(process.cwd(), `lib/locales/${idioma}.json`), 'utf8')) as Nodo
-const buscar = (raiz: Nodo, clave: string) => clave.split('.').reduce<Nodo | string | undefined>((n, k) => (typeof n === 'object' ? n[k] : undefined), raiz)
+const buscarExacta = (raiz: Nodo, clave: string) => clave.split('.').reduce<Nodo | string | undefined>((n, k) => (typeof n === 'object' ? n[k] : undefined), raiz)
+/** Una clave o, si va con plural (_one y _other, como i18next), la de «other». */
+const buscar = (raiz: Nodo, clave: string) => buscarExacta(raiz, clave) ?? (typeof buscarExacta(raiz, `${clave}_one`) === 'string' ? buscarExacta(raiz, `${clave}_other`) : undefined)
 const traductor = (idioma: string): Traducir => {
   const raiz = leerJson(idioma)
   return (clave, valores = {}) => {
-    const x = buscar(raiz, clave)
+    const n = valores.count
+    const x = typeof n === 'number' && typeof buscarExacta(raiz, `${clave}_one`) === 'string'
+      ? buscarExacta(raiz, `${clave}_${n === 1 ? 'one' : 'other'}`) : buscar(raiz, clave)
     assert.equal(typeof x, 'string', `${idioma}: falta ${clave}`)
     return String(x).replace(/\{\{(\w+)\}\}/g, (_m, k: string) => String(valores[k]))
   }
@@ -190,7 +196,8 @@ prueba('la entrada no pide nada: las líneas de las dos nuevas salen de lo guard
   const dias = { semana: { disponible: true, mes: { dias: 27, venta_por_dia: 1, filas: [fila(0, 'Lunes', 96), fila(5, 'Sábado', 131)] } } } as unknown as DiasVip
   const ofertas = { con_oferta: 192 } as unknown as OfertasVip
   const l = lineasDeEstadoE5(es, { dias, ofertas, oportunidades: null, numero })
-  assert.equal(l.dias, 'El día que más vende: Sábado (131)')
+  // En palabras, sin un número suelto (antes «Sábado (131)»).
+  assert.equal(l.dias, 'El día que más vende: sábado, 31% arriba de un día promedio')
   assert.equal(l.oportunidades, '192 clientes con algo para ofrecerles')
   assert.ok(lineasDeEstadoE5(en, { dias, ofertas, oportunidades: null, numero }).oportunidades!.startsWith('192 customers'))
   assert.equal(lineasDeEstadoE5(pt, { dias: { semana: { disponible: false } } as unknown as DiasVip, ofertas: { grupo_chico: true, aviso: 'x', clientes: 5 }, oportunidades: null, numero }).oportunidades,
@@ -270,6 +277,167 @@ prueba('los textos de la etapa 5 están en es, en y pt (nada fijo en los compone
     }
   }
   assert.ok(JSON.stringify(buscar(raices[0], 'clientesVip.ofertas')).includes('No es una promoción'))
+})
+
+prueba('después de una carga, lo de la etapa 5 espera al trabajo aparte y se vuelve a pedir solo cuando termina', () => {
+  // La prueba de Fidelidad: después de cargar el costo, Análisis pedía /margen enseguida y quedaba con el bloque viejo.
+  const corriendo = { estado: 'armandose', corrida: { estado: 'corriendo' } }
+  const listo = { estado: 'al_dia', corrida: { estado: 'lista' } }
+  assert.deepEqual(pasoDelTrabajo({ ...corriendo, vioCorriendo: false, miradas: 1, porUnaCarga: true }), { paso: 'seguir', corriendo: true })
+  assert.equal(pasoDelTrabajo({ ...listo, vioCorriendo: true, miradas: 4, porUnaCarga: true }).paso, 'listo')
+  // Recién pedido (todavía no se lo vio andar): se sigue mirando unas veces y después se vuelve a pedir igual.
+  assert.equal(pasoDelTrabajo({ ...listo, vioCorriendo: false, miradas: 1, porUnaCarga: true }).paso, 'seguir')
+  assert.equal(pasoDelTrabajo({ ...listo, vioCorriendo: false, miradas: MIRADAS_SIN_VERLO, porUnaCarga: true }).paso, 'listo')
+  // Por un 409 que no se arregla solo (sin el detalle, fuera de los meses): si no hay nada armándose, no se pide sin fin.
+  assert.equal(pasoDelTrabajo({ ...listo, vioCorriendo: false, miradas: 1, porUnaCarga: false }).paso, 'parar')
+  assert.equal(pasoDelTrabajo({ estado: 'pendiente', corrida: null, vioCorriendo: false, miradas: 1, porUnaCarga: false }).paso, 'seguir')
+  const p = leer('components/clientes-vip/ProveedorVip.tsx')
+  // La vuelta de la etapa 5 lleva la del trabajo; el cierre, también la de las acciones.
+  assert.ok(p.includes('const vueltaE5 = `${version}.${versionExterno}.${versionTrabajo}`;'))
+  assert.ok(leer('components/clientes-vip/Etapa5Comun.tsx').includes('version: `${vueltaE5}.${versionAcciones}`'))
+  // La carga del mes, la del costo y anular un costo miran el trabajo; un 409 «se está armando», también.
+  assert.ok(p.includes('mirarDespuesDeUnaCarga();') && p.includes('if (!tipo || tipo.startsWith("costos")) mirarDespuesDeUnaCarga();'))
+  assert.ok(p.includes('useEffect(() => { if (armandose) mirarElTrabajo(); }, [armandose, mirarElTrabajo]);'))
+  assert.ok(leer('components/clientes-vip/CargasExternas.tsx').includes('despuesDeExterno(carga.tipo);'))
+  assert.ok(leer('components/clientes-vip/MarcoVip.tsx').includes('<AvisoDelTrabajo />'))
+  for (const t of [es, en, pt]) assert.ok(t('clientesVip.etapa5.armando').length > 20)
+})
+
+prueba('el «Acá va» del margen abre la carga que corresponde y el selector se ve igual', () => {
+  const m = leer('components/clientes-vip/MargenPorArticulo.tsx')
+  assert.ok(m.includes('modo={recargar.length ? "mes" : "costos"}'))
+  // El selector va antes del «Acá va» (la otra comparación puede estar armada).
+  const aca = m.indexOf('if (c && !c.disponible && c.aca_va) {')
+  assert.ok(aca > 0 && m.indexOf('<SelectorContra', aca) < m.indexOf('<AcaVaE5', aca))
+  // De dónde sale el margen, a la vista en la tarjeta (no solo en la ventana).
+  assert.ok(m.includes('<FuenteDelMargen c={d.comparacion} />'))
+  // En Datos los dos «Cargar archivo» preguntan qué se va a cargar; con Clientes VIP vacío, directo al del mes.
+  assert.ok(leer('app/(dashboard)/clientes-vip/datos/page.tsx').includes('onClick={() => abrirCarga()}'))
+  assert.ok(leer('components/clientes-vip/MarcoVip.tsx').includes('onClick={() => v.abrirCarga("mes")}'))
+  // Mientras sube el costo o el gasto total, «Cambiar qué cargar» no está.
+  const c = leer('components/clientes-vip/CargarArchivo.tsx')
+  assert.ok(c.includes('{!subiendo && (') && c.indexOf('{!subiendo && (') < c.indexOf('clientesVip.carga.que.cambiar'))
+})
+
+prueba('los textos con número van con plural y las contracciones salen bien', () => {
+  // «1 meses», «1 filas», «de el archivo», «de os custos» (la prueba y la revisión, 23/12/2026).
+  assert.equal(es('clientesVip.cierre.realMas', { count: 1, real: '$ 1', n: 1 }), 'Lo vendido hasta hoy ($ 1) más 1 mes proyectado.')
+  assert.equal(es('clientesVip.cierre.errorA', { count: 1, n: 1, pct: '3', probados: 9 }), 'a 1 mes ±3% (9 probados)')
+  assert.equal(es('clientesVip.externos.noEntran', { count: 1, n: '1' }), '1 fila no entra:')
+  assert.equal(en('clientesVip.externos.cargar', { count: 2, n: '2' }), 'Upload 2 rows')
+  assert.equal(pt('clientesVip.ofertas.clientesN', { count: 1, n: '1' }), '1 cliente')
+  for (const t of [es, en, pt]) {
+    for (const k of ['cierre.realMas', 'cierre.errorA', 'cierre.errorASinMedir', 'externos.noEntran', 'externos.filas', 'externos.cargar',
+      'externos.listoClientes', 'ofertas.clientesN', 'ofertas.sinMedirN', 'carga.lineasSinCosto', 'dias.delMes.sub', 'estados.pruebaSub']) {
+      assert.notEqual(t(`clientesVip.${k}`, { count: 1, n: '1', meses: 1, real: '$ 1', pct: '1', probados: 1, periodos: 'x' }),
+        t(`clientesVip.${k}`, { count: 2, n: '2', meses: 2, real: '$ 1', pct: '1', probados: 1, periodos: 'x' }).replace('2', '1'), k)
+    }
+  }
+  const fuente = (t: Traducir, mes: string, comp: string) => t('clientesVip.margen.fuente', { mes: t(`clientesVip.margen.de.${mes}`), comparacion: t(`clientesVip.margen.de.${comp}`) })
+  assert.equal(fuente(es, 'costos', 'archivo'), 'El margen del mes sale de los costos cargados; el de la comparación, del archivo del mes.')
+  assert.ok(!/ de el | de os | de o /.test(fuente(pt, 'costos', 'archivo')) && fuente(pt, 'costos', 'archivo').includes('dos custos'))
+  // Y cada vez que el código usa una de esas claves, le pasa el número (si no, i18next no elige el plural).
+  const usos = ['CierreDelAnio', 'CargarExterno', 'CargasExternas', 'Oportunidades', 'DiasYCanal', 'EstadosMesAMes', 'CargarArchivo']
+    .map((n) => leer(`components/clientes-vip/${n}.tsx`)).join('\n')
+  for (const m of usos.matchAll(/t\("clientesVip\.(cierre\.realMas|cierre\.errorA|externos\.noEntran|externos\.filas|externos\.cargar|ofertas\.clientesN|ofertas\.sinMedirN|carga\.lineasSinCosto|dias\.delMes\.sub|estados\.pruebaSub)", \{([^}]*)\}/g)) {
+    assert.ok(m[2].includes('count:'), `${m[1]} sin count`)
+  }
+})
+
+prueba('lo que va en lugar de un monto dice por qué (menos de 10, sin dato o sin medir)', () => {
+  const o = leer('components/clientes-vip/Oportunidades.tsx')
+  // «Sin oferta» sin la prueba hacia atrás: «Sin medir»; la billetera sin coincidencias: «sin dato» y qué revisar.
+  assert.ok(o.includes('sinMonto={o.sin_prueba || (o.sin_medir > 0 && o.sin_oferta === null) ? t("clientesVip.ofertas.sinMedir") : undefined}'))
+  assert.ok(o.includes('sinMonto={pc.clientes_con_dato === 0 ? t("clientesVip.etapa5.sinDato") : undefined}'))
+  assert.ok(o.includes('clientesVip.oportunidades.ningunoConDato'))
+  // La pastilla dice qué mide: «La compraría igual: Baja».
+  assert.equal(es('clientesVip.ofertas.nivelPill', { nivel: es('clientesVip.ofertas.nivel.Baja') }), 'La compraría igual: Baja')
+  assert.ok(o.includes('t("clientesVip.ofertas.nivelPill", { nivel: t(`clientesVip.ofertas.nivel.${nivel}`) })'))
+  // Cuenta clientes, y la nota lo dice bien.
+  assert.ok(es('clientesVip.ofertas.tiposNota').startsWith('Cuenta clientes'))
+})
+
+prueba('Oportunidades no queda «todo pum para abajo»: las primeras y los puentes con «Ver las N»', () => {
+  const o = leer('components/clientes-vip/Oportunidades.tsx')
+  assert.ok(o.includes('export const PRIMERAS_A_LA_VISTA = 8') && o.includes('export const PUENTES_A_LA_VISTA = 3'))
+  assert.ok(o.includes('o.primera_compra.slice(0, PRIMERAS_A_LA_VISTA)') && o.includes('conPuentes.slice(0, PUENTES_A_LA_VISTA)'))
+  // Cada caja con su alto: la de las primeras ya no se estira hasta el de los puentes.
+  assert.ok(o.includes('<div className="grid items-start gap-4 lg:grid-cols-2">'))
+  // La ventana de una categoría: qué ofrecer adentro, lo que no tiene y solo sus reglas.
+  for (const x of ['c.ofertas.subcategorias', 'c.no_tiene', 'clientesVip.oportunidades.queOfrecerAdentro']) assert.ok(o.includes(x), x)
+})
+
+prueba('las fechas dicen el día de la semana y la plata de una tabla va en la misma unidad', () => {
+  assert.equal(fechaConDia('2026-11-05', 'es'), 'jueves, 5 de noviembre')
+  assert.ok(diaCorto('2026-11-05', 'es').startsWith('jue') && diaCorto('2026-11-05', 'es').endsWith('05'))
+  assert.equal(plataEntera(1_000_400), '$ 1.000.400')
+  assert.equal(plataEntera(995_457), '$ 995.457')
+  assert.equal(plataEntera(null), '—')
+  const d = leer('components/clientes-vip/DiasYCanal.tsx')
+  assert.ok(d.includes('labelFormatter={(f) => fechaConDia(String(f), idioma)}') && !/\{plata\(/.test(d))
+})
+
+prueba('las cargas externas: su estado, anular la que quedó a medias, en rojo, y las columnas de la vista previa', () => {
+  assert.deepEqual(estadoDeLaCarga('lista'), { clave: 'lista', anulable: true })
+  assert.deepEqual(estadoDeLaCarga('cargando'), { clave: 'cargando', anulable: true })
+  assert.deepEqual(estadoDeLaCarga('reemplazada'), { clave: 'reemplazada', anulable: true })
+  assert.deepEqual(estadoDeLaCarga('anulada'), { clave: 'anulada', anulable: false })
+  for (const t of [es, en, pt]) for (const k of ['lista', 'reemplazada', 'anulada', 'cargando']) t(`clientesVip.externos.estado.${k}`)
+  assert.equal(es('clientesVip.externos.estado.lista'), 'en uso')
+  assert.deepEqual(columnasDeLaPrevia('costos'), ['sku', 'mes', 'costo_unitario'])
+  assert.deepEqual(columnasDeLaPrevia('billetera_cliente'), ['id_cliente', 'gasto_mensual', 'mes'])
+  assert.ok(pareceDeCostos(['SKU', 'Mes', 'Costo unitario']) && !pareceDeCostos(['Cliente', 'Fecha', 'Venta', 'SKU', 'Costo']))
+  const ce = leer('components/clientes-vip/CargasExternas.tsx')
+  assert.ok(ce.includes('{estado.anulable && (') && ce.includes('bg-red-700'))
+  const cx = leer('components/clientes-vip/CargarExterno.tsx')
+  assert.ok(cx.includes('clientesVip.externos.ningunoCoincide') && cx.includes('clientesVip.externos.cargandoQue') && cx.includes('clientesVip.externos.arrastrar'))
+})
+
+prueba('los campos nuevos usan .campo (16 px en el teléfono) y los selectores no son pestañas sin panel', () => {
+  for (const n of ['CargarExterno', 'CargasExternas', 'CierreDelAnio', 'DiasYCanal', 'EstadosMesAMes']) {
+    const a = leer(`components/clientes-vip/${n}.tsx`)
+    // Cada campo, hasta su className (las funciones de adentro tienen «=>»: no se corta en el primer «>»).
+    for (const m of a.matchAll(/<(input|select|textarea)\b/g)) {
+      const resto = a.slice(m.index ?? 0, (m.index ?? 0) + 600)
+      const etiqueta = resto.slice(0, resto.search(/className=/) + 40)
+      if (etiqueta.includes('type="file"') || etiqueta.includes('type="radio"')) continue
+      assert.ok(/className="campo\b/.test(etiqueta), `${n}: ${etiqueta.slice(0, 80)}`)
+    }
+    assert.ok(!a.includes('role="tablist"') && !a.includes('role="tab"'), n)
+  }
+  assert.ok(!leer('components/clientes-vip/MargenPorArticulo.tsx').includes('role="tablist"'))
+  assert.ok(leer('components/clientes-vip/Etapa5Comun.tsx').includes('aria-pressed={valor === k}'))
+})
+
+prueba('la ficha: el techo debajo de lo que gasta se dice, la tira se lee en texto y no hay cajas adentro de cajas', () => {
+  assert.ok(yaPasaElTecho(46_652, 20_400) && !yaPasaElTecho(10_000, 20_400) && !yaPasaElTecho(10_000, 0))
+  const q = leer('components/clientes-vip/QueOfrecerle.tsx')
+  assert.ok(q.includes('clientesVip.ficha.techoDebajo') && q.includes('clientesVip.ficha.estadosLista') && q.includes('clientesVip.ficha.regla'))
+  assert.ok(!q.includes('rounded-xl border') && !q.includes('rounded-lg bg-slate-50') && !/text-\[1[01]px\]/.test(q))
+  // Sin lo de Valentina, nada (antes una caja que solo decía que no estaba).
+  assert.ok(!q.includes('clientesVip.ficha.sinValentina'))
+  // Los «Acá va» de la etapa 5 son el de la etapa 1 (una sola marca).
+  assert.ok(leer('components/clientes-vip/Etapa5Comun.tsx').includes('<AcaVa marca={t("clientesVip.etapa5.acaVa")}'))
+})
+
+prueba('lo que es «Estimación» lleva su regla al pie', () => {
+  assert.ok(leer('components/clientes-vip/EstadosMesAMes.tsx').includes('estimacion regla={t("clientesVip.estados.enJuegoRegla")}'))
+  assert.ok(leer('components/clientes-vip/Oportunidades.tsx').includes('estimacion regla={o.regla}>'))
+  assert.ok(leer('components/clientes-vip/CierreDelAnio.tsx').includes('{e.reglas.sin_acciones}'))
+  for (const t of [es, en, pt]) { assert.ok(t('clientesVip.estados.enJuegoRegla').length > 50); assert.ok(t('clientesVip.ficha.regla').length > 50) }
+})
+
+prueba('el margen del mes que sale del costo cargado se dice al lado del margen (Resumen y Análisis)', () => {
+  // La prueba de Fidelidad: «Margen $ 0» arriba y «De $ 6,5 M a $ 6,2 M» abajo. Ahora el servidor usa el de los costos
+  // y la pantalla dice de dónde sale.
+  const base = { ahora: 1, antes: 1, variacion: null, pct: 20, pct_antes: 20 }
+  assert.equal(fuenteDelMargen({ ...base, fuente: 'archivo', fuente_antes: 'archivo' }, '2026-11', '2025-11'), null)
+  assert.equal(fuenteDelMargen({ ...base, fuente: 'costos', fuente_antes: 'archivo', cobertura_pct: 100 }, '2026-11', '2025-11'),
+    'El margen de noviembre 2026 sale del costo por artículo cargado: el archivo no traía el margen.')
+  assert.ok(fuenteDelMargen({ ...base, fuente: 'costos', fuente_antes: 'costos', cobertura_pct: 96.5 }, '2026-11', '2025-11')!
+    .includes('noviembre 2026 y de noviembre 2025') )
+  const g = leer('components/clientes-vip/Gestion.tsx')
+  assert.ok(g.split('fuenteDelMargen(').length - 1 >= 2)
 })
 
 console.log(`etapa5: ${pasaron} pruebas OK`)

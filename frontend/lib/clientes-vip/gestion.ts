@@ -123,6 +123,8 @@ export type Gestion = {
       ahora: number; antes: number | null; variacion: number | null; pct: number | null; pct_antes: number | null
       /** El cambio del margen sobre la venta, en puntos, sacado de los pesos (no de dos porcentajes redondeados). */
       puntos?: number | null
+      /** De dónde sale el margen del mes (etapa 5): «costos» si el archivo no lo traía y se usó el costo por artículo. */
+      fuente?: 'archivo' | 'costos'; fuente_antes?: 'archivo' | 'costos' | null; cobertura_pct?: number | null
     }
     clientes: { ahora: number; antes: number | null; variacion: number | null }
     acumulado: {
@@ -275,6 +277,16 @@ export function titular(g: Gestion): string {
       : `; en los ${a.meses_comparados} meses que se pueden comparar van ${numero(Math.abs(a.variacion), 1)}% ${a.variacion >= 0 ? 'arriba' : 'abajo'}`
   }
   return `${frase}.`
+}
+
+/** De dónde sale el margen de este mes y del de comparación, si alguno sale del costo por artículo cargado (el archivo
+ *  no traía el margen): la frase que va al lado del margen. null si los dos salen del archivo. Pura. */
+export function fuenteDelMargen(m: Gestion['resumen']['margen'], mes: string, anterior: string): string | null {
+  const meses = [m.fuente === 'costos' ? mesLargo(mes) : null, m.fuente_antes === 'costos' ? mesLargo(anterior) : null].filter(Boolean)
+  if (!meses.length) return null
+  const cobertura = m.fuente === 'costos' && m.cobertura_pct !== null && m.cobertura_pct !== undefined && m.cobertura_pct < 99.5
+    ? ` (los artículos con costo cubren el ${numero(m.cobertura_pct, 1)}% de la venta)` : ''
+  return `El margen de ${meses.join(' y de ')} sale del costo por artículo cargado: el archivo no traía el margen${cobertura}.`
 }
 
 /** El cambio del margen sobre la venta, en puntos: el que manda el servidor (sale de los pesos); si no lo manda, la resta. */

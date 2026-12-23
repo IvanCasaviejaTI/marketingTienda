@@ -496,7 +496,7 @@ prueba('un «Costo» que parece de una unidad no se usa: se lee de nuevo sin él
   const res = otra.terminar()
   assert.equal(res.margenPorArticulo, false)
   assert.equal(res.margenDe, null)
-  assert.match(res.costoNoUsado ?? '', /costo de una unidad/)
+  assert.equal(res.costoNoUsado, 'por_unidad')
   assert.equal(res.filas[0][3], 0)
   assert.equal([...otra.lineasDeDetalle('producto_mes')][0], 'sku;mes;venta;unidades;tickets')
   // El costo de la línea (× las unidades pasa la venta) sí se usa.

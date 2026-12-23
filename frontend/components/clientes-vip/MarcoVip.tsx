@@ -45,7 +45,7 @@ import { VentanaDelMargen } from "./MargenPorArticulo";
 import { VentanaDelCierre } from "./CierreDelAnio";
 import { VentanaDeLaCategoria } from "./Oportunidades";
 import { AnularCarga } from "./CargasExternas";
-import { useLineasE5 } from "./Etapa5Comun";
+import { AvisoDelTrabajo, useLineasE5 } from "./Etapa5Comun";
 
 const NOTA = "text-slate-500 dark:text-slate-400";
 /** El foco con teclado: el azul de siempre (nunca el color de la familia). */
@@ -409,6 +409,8 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
           que la usan: antes estaba solo en Análisis y en Qué hacer los bloques desaparecían sin decir por qué. En Datos,
           adentro del panel. */}
       {g && viendo && usaLaEtapa2 && <AvisoDeLaExplicacion v={v.exp} puedeRearmar={carga} />}
+      {/* La etapa 5, después de una carga: lo nuevo se está armando y se actualiza solo (antes no se decía nada). */}
+      <AvisoDelTrabajo />
 
       {errorGestion && (
         <div role="alert" className="rounded-md border border-red-200 bg-red-50/60 px-4 py-3 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
@@ -431,10 +433,12 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
         <div className={`${CAJA} p-8 text-center`}>
           <p className="text-sm text-slate-700 dark:text-slate-200">{t("clientesVip.herramientas.vacio.titulo")}</p>
           <p className="mt-1 text-xs text-slate-500">{t(carga ? "clientesVip.herramientas.vacio.cargar" : "clientesVip.herramientas.vacio.esperar")}</p>
-          {carga && <button type="button" onClick={() => v.abrirCarga()} className="mt-4 btn-primary mx-auto text-sm">{t("clientesVip.herramientas.encabezado.cargar")}</button>}
+          {/* Sin meses cargados, el costo y el gasto total no sirven: directo al archivo del mes. */}
+          {carga && <button type="button" onClick={() => v.abrirCarga("mes")} className="mt-4 btn-primary mx-auto text-sm">{t("clientesVip.herramientas.encabezado.cargar")}</button>}
         </div>
       ) : (
-        <div className="pt-2">{children}</div>
+        // Abajo, el lugar del botón de Valentina (fijo): lo último de cada herramienta se puede subir por encima de él.
+        <div className="pb-24 pt-2">{children}</div>
       )}
 
       {/* Las ventanas, una sola vez. «Atrás» las cierra (ProveedorVip); la carga sobrevive al cambio de herramienta. */}
@@ -452,7 +456,7 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
                  intentoDeCerrar={v.intentos.cargar ?? 0}>
           <CargarArchivo mesesCargados={tablero?.meses.map((m) => m.mes) ?? []} onCerrar={() => v.setCargando(false)}
                          onCargado={v.despuesDeCargar} onOcupado={v.setCargaOcupada} modo={v.modoCarga}
-                         onCargadoExterno={v.despuesDeExterno} />
+                         onCargadoExterno={(tipo) => v.despuesDeExterno(tipo)} />
         </Ventana>
       )}
       {v.bajandoExcel && tablero?.ultimo_mes && (

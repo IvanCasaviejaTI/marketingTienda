@@ -12,7 +12,7 @@ import { mesEn } from "@/lib/clientes-vip/filtro";
 import { numero, plata } from "@/lib/clientes-vip/tipos";
 import { plataConSigno } from "@/lib/clientes-vip/gestion";
 import { usePedidoE5, useVip } from "./ProveedorVip";
-import { AvisoGrupoChico, Caja, MontoOChico, NOTA, SegunElPedido, useClavesE5, useT } from "./Etapa5Comun";
+import { Alternar, AvisoGrupoChico, Caja, MontoOChico, NOTA, SegunElPedido, useClavesE5, useT } from "./Etapa5Comun";
 import { Seccion } from "./Gestion";
 
 export function usePedidoEstados() {
@@ -39,13 +39,9 @@ function Matriz({ e }: { e: EstadosVip }) {
   const max = Math.max(1, ...m.clientes.flat());
   return (
     <div>
-      <div className="mb-2 inline-flex gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800" role="tablist" aria-label={t("clientesVip.estados.matriz")}>
-        {(["clientes", "delta"] as const).map((k) => (
-          <button key={k} type="button" role="tab" aria-selected={ver === k} onClick={() => setVer(k)}
-                  className={`min-h-[36px] rounded-md px-3 text-xs ${ver === k ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100" : "text-slate-600 dark:text-slate-300"}`}>
-            {t(k === "clientes" ? "clientesVip.estados.verClientes" : "clientesVip.estados.verDelta")}
-          </button>
-        ))}
+      <div className="mb-2">
+        <Alternar opciones={["clientes", "delta"] as const} valor={ver} onCambio={setVer} etiqueta={t("clientesVip.estados.matriz")}
+                  texto={(k) => t(k === "clientes" ? "clientesVip.estados.verClientes" : "clientesVip.estados.verDelta")} />
       </div>
       <div className="overflow-x-auto">
         <table className="w-full min-w-[40rem] border-separate border-spacing-0.5 text-xs tabular-nums">
@@ -89,8 +85,7 @@ function MatrizComoLista({ e }: { e: EstadosVip }) {
     <div>
       <label className="flex flex-wrap items-center gap-2 text-sm text-slate-700 dark:text-slate-200">
         <span>{t("clientesVip.estados.de")}</span>
-        <select value={origen} onChange={(ev) => setOrigen(Number(ev.target.value))}
-                className="min-h-[44px] min-w-0 flex-1 rounded-md border border-slate-200 bg-transparent px-2 text-sm dark:border-slate-700">
+        <select value={origen} onChange={(ev) => setOrigen(Number(ev.target.value))} className="campo min-w-0 flex-1">
           {e.filas.map((f, i) => <option key={f} value={i}>{f} ({numero(e.matriz!.clientes[i].reduce((s, x) => s + x, 0))})</option>)}
         </select>
       </label>
@@ -150,7 +145,7 @@ function Estados({ e }: { e: EstadosVip }) {
       )}
       <div className="space-y-4">
         {e.en_juego && (
-          <Caja titulo={t("clientesVip.estados.enJuego")} sub={t("clientesVip.estados.enJuegoSub")} estimacion>
+          <Caja titulo={t("clientesVip.estados.enJuego")} sub={t("clientesVip.estados.enJuegoSub")} estimacion regla={t("clientesVip.estados.enJuegoRegla")}>
             <p className="text-xl font-semibold tabular-nums text-slate-900 dark:text-slate-100"><MontoOChico valor={e.en_juego.total} formato={plata} /></p>
             <ul className="mt-2 divide-y divide-slate-100 text-sm dark:divide-slate-800">
               {e.en_juego.filas.map((f) => (
@@ -165,7 +160,7 @@ function Estados({ e }: { e: EstadosVip }) {
           </Caja>
         )}
         {e.prueba_hacia_atras && (
-          <Caja titulo={t("clientesVip.estados.prueba")} sub={t("clientesVip.estados.pruebaSub", { n: e.prueba_hacia_atras.meses.length })}>
+          <Caja titulo={t("clientesVip.estados.prueba")} sub={t("clientesVip.estados.pruebaSub", { count: e.prueba_hacia_atras.meses.length, n: e.prueba_hacia_atras.meses.length })}>
             <ul className="space-y-1 text-sm">
               {e.prueba_hacia_atras.errores.map((x) => (
                 <li key={x.estado} className="flex justify-between gap-3">

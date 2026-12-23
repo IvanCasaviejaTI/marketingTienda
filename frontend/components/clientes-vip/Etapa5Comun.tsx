@@ -15,7 +15,7 @@ import {
 import { numero } from "@/lib/clientes-vip/tipos";
 import type { Traducir } from "@/lib/clientes-vip/filtro";
 import { useVip, type ModoDeCarga } from "./ProveedorVip";
-import { Estimacion } from "./Gestion";
+import { AcaVa, Estimacion } from "./Gestion";
 import { CAJA, TITULO } from "./Piezas";
 
 export const NOTA = "text-slate-500 dark:text-slate-400";
@@ -31,14 +31,15 @@ export function useT(): Traducir {
 
 /** Las claves de los pedidos de la etapa 5 con el mes, el filtro y la vuelta de ahora. */
 export function useClavesE5() {
-  const { mes, claveA, vueltaE5 } = useVip();
+  const { mes, claveA, vueltaE5, versionAcciones } = useVip();
   return {
     dias: claveE5("dias", { mes, version: vueltaE5 }),
     ofertas: claveE5("ofertas", { mes, filtro: claveA, version: vueltaE5 }),
     oportunidades: claveE5("oportunidades", { mes, filtro: claveA, version: vueltaE5 }),
     estados: claveE5("estados", { mes, filtro: claveA, version: vueltaE5 }),
     margen: (contra: string, categoria?: string | null) => claveE5("margen", { mes, extra: categoria ? `${contra}:${categoria}` : contra, version: vueltaE5 }),
-    escenarios: (alcance: number | null) => claveE5("escenarios", { extra: alcance ?? "", version: vueltaE5 }),
+    // El cierre «con acciones» cambia con cada acción registrada, corregida o anulada.
+    escenarios: (alcance: number | null) => claveE5("escenarios", { extra: alcance ?? "", version: `${vueltaE5}.${versionAcciones}` }),
     categoria: (c: string) => claveE5("categoria", { mes, extra: c, version: vueltaE5 }),
     externos: claveE5("externos", { version: vueltaE5 }),
     cliente: (id: number) => claveE5("cliente", { extra: id, version: vueltaE5 }),
@@ -70,35 +71,81 @@ export function BotonCargar({ modo, texto }: { modo: ModoDeCarga; texto?: string
   );
 }
 
-/** El «Acá va» que manda el servidor: lo que va (de título), qué falta, quién lo pasa y cómo; y el botón de carga. */
+/** El «Acá va» que manda el servidor, con la misma marca que los de la etapa 1 (Gestion.AcaVa): lo que va (de título),
+ *  qué falta, quién lo pasa y cómo; y el botón de carga. */
 export function AcaVaE5({ a, modo, boton, compacto = false, children }: {
   a: AcaVaDelServidor; modo?: ModoDeCarga; boton?: string; compacto?: boolean; children?: ReactNode
 }) {
   const t = useT();
   return (
-    <div className={`min-w-0 rounded-2xl border-[1.5px] border-dashed border-slate-300 dark:border-slate-700 ${compacto ? "p-4" : "p-5"}`}>
-      <span className="inline-block rounded-full border border-slate-300 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:border-slate-600 dark:text-slate-400">
-        {t("clientesVip.etapa5.acaVa")}
-      </span>
-      <h3 className={`${compacto ? "text-sm font-medium text-slate-700 dark:text-slate-200" : TITULO} mt-2`}>{tituloDelAcaVa(a.aca_va)}</h3>
-      {children && <div className="mt-2 text-sm text-slate-600 dark:text-slate-300">{children}</div>}
-      <p className={`mt-2 text-xs leading-relaxed ${NOTA}`}>
-        <span className="font-medium text-slate-600 dark:text-slate-300">{t("clientesVip.etapa5.falta")}</span> {a.falta}
-        {" · "}<span className="font-medium text-slate-600 dark:text-slate-300">{t("clientesVip.etapa5.loPasa")}</span> {a.quien}
-        {a.como ? <>{" · "}<span className="font-medium text-slate-600 dark:text-slate-300">{t("clientesVip.etapa5.como")}</span> {a.como}</> : null}
-      </p>
-      {modo && <BotonCargar modo={modo} texto={boton} />}
+    <AcaVa marca={t("clientesVip.etapa5.acaVa")} titulo={tituloDelAcaVa(a.aca_va)} compacto={compacto}
+           pie={<>
+             <span className="font-medium text-slate-600 dark:text-slate-300">{t("clientesVip.etapa5.falta")}</span> {a.falta}
+             {" · "}<span className="font-medium text-slate-600 dark:text-slate-300">{t("clientesVip.etapa5.loPasa")}</span> {a.quien}
+             {a.como ? <>{" · "}<span className="font-medium text-slate-600 dark:text-slate-300">{t("clientesVip.etapa5.como")}</span> {a.como}</> : null}
+           </>}
+           despues={modo ? <BotonCargar modo={modo} texto={boton} /> : undefined}>
+      {children}
+    </AcaVa>
+  );
+}
+
+/** Un monto o, si no está, por qué: «menos de 10 clientes» (lo de siempre: una parte chica), «sin dato» o «sin medir»
+ *  (`sinMonto`). Nunca un 0 ni una raya que se lea como cero. Antes decía «menos de 10 clientes» para cualquier null
+ *  (la prueba de Fidelidad, 23/12/2026). */
+export function MontoOChico({ valor, formato, sinMonto }: {
+  valor: number | null | undefined; formato: (n: number) => string; sinMonto?: string
+}) {
+  const t = useT();
+  if (valor === null || valor === undefined || !Number.isFinite(valor)) {
+    return <span className={`whitespace-nowrap text-xs ${NOTA}`}>{sinMonto ?? t("clientesVip.etapa5.menosDe10")}</span>;
+  }
+  return <>{formato(valor)}</>;
+}
+
+/** Dos o tres opciones para ver lo mismo de otra forma (el mes o los 12 meses; contra el año o el mes anterior;
+ *  clientes o cambio en la venta): botones con aria-pressed en un grupo, no pestañas (no hay paneles que mover con las
+ *  flechas: cambia lo de abajo). */
+export function Alternar<K extends string>({ opciones, valor, onCambio, etiqueta, texto }: {
+  opciones: readonly K[]; valor: K; onCambio: (k: K) => void; etiqueta: string; texto: (k: K) => string
+}) {
+  return (
+    <div className="inline-flex gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800" role="group" aria-label={etiqueta}>
+      {opciones.map((k) => (
+        <button key={k} type="button" aria-pressed={valor === k} onClick={() => onCambio(k)}
+                className={`min-h-[36px] rounded-md px-3 text-xs ${valor === k ? "bg-white font-medium text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100" : "text-slate-600 dark:text-slate-300"}`}>
+          {texto(k)}
+        </button>
+      ))}
     </div>
   );
 }
 
-/** Un monto o, si es de una parte de menos de 10 clientes, «menos de 10 clientes» (nunca un 0 ni una raya). */
-export function MontoOChico({ valor, formato }: { valor: number | null | undefined; formato: (n: number) => string }) {
+/** La señal de que una tabla sigue a la derecha (en el celular): el borde de la derecha se esfuma y, abajo, el aviso
+ *  (solo en pantallas chicas). */
+export function TablaQueSigue({ children, minimo }: { children: ReactNode; minimo?: string }) {
   const t = useT();
-  if (valor === null || valor === undefined || !Number.isFinite(valor)) {
-    return <span className={`whitespace-nowrap text-xs ${NOTA}`}>{t("clientesVip.etapa5.menosDe10")}</span>;
-  }
-  return <>{formato(valor)}</>;
+  return (
+    <div>
+      <div className="relative">
+        <div className="overflow-x-auto">{children}</div>
+        {minimo && <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 w-6 bg-gradient-to-l from-white dark:from-slate-900 sm:hidden" />}
+      </div>
+      {minimo && <p className={`mt-1 text-xs sm:hidden ${NOTA}`}>{t("clientesVip.etapa5.hayMas")}</p>}
+    </div>
+  );
+}
+
+/** El aviso de que el trabajo aparte está armando lo nuevo (después de una carga): lo de la etapa 5 se actualiza solo. */
+export function AvisoDelTrabajo() {
+  const { trabajoE5 } = useVip();
+  const t = useT();
+  if (!trabajoE5) return null;
+  return (
+    <p role="status" className="flex items-center gap-2 rounded-md border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
+      <Loader2 size={15} className="shrink-0 animate-spin text-slate-500" aria-hidden />{t("clientesVip.etapa5.armando")}
+    </p>
+  );
 }
 
 /** Lo que se dice mientras un pedido no está: cargando, «se está preparando» (vuelve solo), la explicación de un 409

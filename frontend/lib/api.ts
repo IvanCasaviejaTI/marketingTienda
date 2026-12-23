@@ -3613,7 +3613,9 @@ export const clientesVipApi = {
     api.post<{ filas: number }>(`/clientes-vip/externos/${id}/filas`, { filas }, { timeout: 120_000 }),
   terminarExterno: (id: number) =>
     api.post<{ id: number; estado: string; filas: number; rearma: boolean; aviso: string | null; meses?: string[]
-               articulos?: Record<string, number>; periodos?: string[]; clientes?: number; segmentos?: number }>(
+               articulos?: Record<string, number>; periodos?: string[]; clientes?: number; segmentos?: number
+               /** Por cliente: cuántos números de cliente del archivo son clientes VIP. */
+               coinciden?: number }>(
       `/clientes-vip/externos/${id}/terminar`, {}, { timeout: 180_000 }),
   anularExterno: (id: number, motivo: string) =>
     api.post<{ id: number; estado: string; aviso: string }>(`/clientes-vip/externos/${id}/anular`, { motivo }, { timeout: 60_000 }),

@@ -171,7 +171,7 @@ export type Resumen = {
   /** Con el costo de la línea: las líneas que vinieron sin costo (su margen va en 0 y su artículo, sin margen). */
   lineasSinCosto: number
   /** Si la columna del costo no se usó (parece el costo de una unidad): por qué, para decirlo antes de cargar. */
-  costoNoUsado: string | null
+  costoNoUsado: 'por_unidad' | null
 }
 
 /** Las tablas de detalle que van comprimidas a Valentina. */
@@ -1332,7 +1332,8 @@ export class Resumidor {
       margenPorArticulo: this.conMargen && this.opc.sku !== undefined,
       margenDe: this.usaCosto ? 'costo' : this.conMargen ? 'margen' : null,
       lineasSinCosto: this.lineasSinCosto,
-      costoNoUsado: this.sinUsarCosto && this.opc.costo !== undefined ? COSTO_NO_USADO : null,
+      // Un código (el texto, en clientesVip.carga.costoNoUsado: es, en y pt).
+      costoNoUsado: this.sinUsarCosto && this.opc.costo !== undefined ? 'por_unidad' : null,
     }
   }
 

@@ -29,7 +29,7 @@
 // carga del mes, la venta de cada día por canal va en /terminar (dias_canal) y antes de «Cargar» se dice lo del costo:
 // si la columna parece el costo de una unidad (no se usa), cuántas líneas no traen costo y si el archivo no trae el
 // margen ni el costo de cada línea (ese mes queda sin margen por artículo).
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { FileUp, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
@@ -46,14 +46,15 @@ import { mesLargo, numero, plata } from "@/lib/clientes-vip/tipos";
 import { cargaTrabada } from "@/lib/clientes-vip/herramientas";
 import ElegirColumnas, { SIN_LA_COLUMNA } from "./ElegirColumnas";
 import CargarExterno from "./CargarExterno";
+import { pareceDeCostos } from "@/lib/clientes-vip/etapa5";
 import type { ModoDeCarga } from "./ProveedorVip";
 
 /** Lo que dice la carga del mes del costo antes de «Cargar» (etapa 5). */
 function AvisosDelCosto({ r }: { r: Resumen }) {
   const { t } = useTranslation();
   const avisos: string[] = [];
-  if (r.costoNoUsado) avisos.push(r.costoNoUsado);
-  if (r.lineasSinCosto > 0) avisos.push(t("clientesVip.carga.lineasSinCosto", { n: numero(r.lineasSinCosto) }));
+  if (r.costoNoUsado) avisos.push(t("clientesVip.carga.costoNoUsado"));
+  if (r.lineasSinCosto > 0) avisos.push(t("clientesVip.carga.lineasSinCosto", { count: r.lineasSinCosto, n: numero(r.lineasSinCosto) }));
   if (!r.margenPorArticulo && r.lectura?.mapa.sku) avisos.push(t("clientesVip.carga.sinMargenPorArticulo"));
   if (!avisos.length) return null;
   return (
@@ -268,29 +269,38 @@ export default function CargarArchivo({
   onOcupado?: (ocupado: boolean) => void
   /** Qué se carga: arranca preguntando o ya en un modo (etapa 5). */
   modo?: ModoDeCarga
-  /** Después de cargar el costo o el gasto total: se vuelven a pedir los de la etapa 5. */
-  onCargadoExterno?: () => void
+  /** Después de cargar el costo o el gasto total (con su tipo): se vuelven a pedir los de la etapa 5. */
+  onCargadoExterno?: (tipo: string) => void
 }) {
   const { t } = useTranslation();
   const [queCarga, setQueCarga] = useState<ModoDeCarga>(modo);
+  // Mientras sube, «Cambiar qué cargar» no se ve: tocarlo desmontaba la carga y la ventana se destrababa con la subida
+  // andando (la prueba de Fidelidad, 23/12/2026).
+  const [subiendo, setSubiendo] = useState(false);
+  const ocupado = useCallback((si: boolean) => { setSubiendo(si); onOcupado?.(si); }, [onOcupado]);
   if (queCarga !== "elegir" && queCarga !== "mes") {
     return (
       <div>
-        <button type="button" onClick={() => setQueCarga("elegir")} className="mb-3 text-sm font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">
-          {t("clientesVip.carga.que.cambiar")}
-        </button>
-        <CargarExterno modo={queCarga} onOcupado={onOcupado} onCargado={() => onCargadoExterno?.()} onCerrar={onCerrar} />
+        {!subiendo && (
+          <button type="button" onClick={() => setQueCarga("elegir")} className="mb-3 text-sm font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">
+            {t("clientesVip.carga.que.cambiar")}
+          </button>
+        )}
+        <CargarExterno modo={queCarga} onOcupado={ocupado} onCargado={() => onCargadoExterno?.(queCarga)} onCerrar={onCerrar} />
       </div>
     );
   }
   if (queCarga === "elegir") return <QueVasACargar onElegir={setQueCarga} />;
-  return <CargarElMes mesesCargados={mesesCargados} onCerrar={onCerrar} onCargado={onCargado} onOcupado={onOcupado} onVolver={() => setQueCarga("elegir")} />;
+  return <CargarElMes mesesCargados={mesesCargados} onCerrar={onCerrar} onCargado={onCargado} onOcupado={onOcupado} onVolver={() => setQueCarga("elegir")}
+                      onACostos={() => setQueCarga("costos")} />;
 }
 
 function CargarElMes({
-  mesesCargados, onCerrar, onCargado, onOcupado, onVolver,
+  mesesCargados, onCerrar, onCargado, onOcupado, onVolver, onACostos,
 }: {
   mesesCargados: string[]; onCerrar: () => void; onCargado: () => void; onOcupado?: (ocupado: boolean) => void; onVolver: () => void
+  /** El archivo parece el del costo por artículo: a esa carga. */
+  onACostos?: () => void
 }) {
   const { t } = useTranslation();
   const [paso, setPaso] = useState<Paso>({ tipo: "elegir" });
@@ -408,6 +418,14 @@ function CargarElMes({
         </div>
       )}
 
+      {/* El archivo del costo por artículo en la carga del mes (la prueba de Fidelidad, 23/12/2026): pedía cliente, fecha
+          y venta sin decir que era el otro archivo. */}
+      {paso.tipo === "columnas" && pareceDeCostos(paso.pedido.columnas.map((c) => c.nombre)) && (
+        <div role="note" className="mb-3 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-200">
+          <p>{t("clientesVip.carga.esDeCostos")}</p>
+          {onACostos && <button type="button" onClick={onACostos} className="mt-1 font-medium underline underline-offset-2">{t("clientesVip.carga.que.costos.nombre")}</button>}
+        </div>
+      )}
       {paso.tipo === "columnas" && (
         <ElegirColumnas key={`${paso.cambiar}|${paso.pedido.archivo}|${paso.pedido.columnas.map((c) => c.clave).join("|")}`}
                         nombreArchivo={paso.archivo.name} pedido={paso.pedido}

@@ -2189,8 +2189,14 @@
           "que": "How much they spend in total per month (by customer or by segment), from a survey or a study: for their share of wallet."
         }
       },
-      "lineasSinCosto": "{{n}} lines have no cost: their margin goes in as 0 and those items have no margin by item.",
-      "sinMargenPorArticulo": "This file has neither the margin nor the cost of each line: that month's margin by item will stay as «Goes here»."
+      "sinMargenPorArticulo": "This file has neither the margin nor the cost of each line: that month's margin by item will stay as «Goes here».",
+      "lineasSinCosto_one": "{{n}} line has no cost: its margin goes in as 0 and that item has no margin by item.",
+      "lineasSinCosto_other": "{{n}} lines have no cost: their margin goes in as 0 and those items have no margin by item.",
+      "costoNoUsado": "The cost column looks like the cost of one unit, not of the line: it is not used and the month stays as a file without margin.",
+      "campo": {
+        "costo": "Line cost without VAT"
+      },
+      "esDeCostos": "This file looks like the cost per item (sku, month and cost), not the month's file. To upload it, tap «Change what to upload» and choose «The cost per item»."
     },
     "excel": {
       "boton": "Download Excel",
@@ -2627,7 +2633,7 @@
         "sinAvisos": "no warnings",
         "carga": "{{n}} upload",
         "cargas": "{{n}} uploads",
-        "diasMejor": "Best-selling day: {{dia}} ({{indice}})",
+        "diasMejor": "Best-selling day: {{dia}}, {{pct}}% above an average day",
         "diasSinDatos": "Sales by day missing",
         "conOferta": "{{n}} customers with something to offer",
         "conOfertaUno": "{{n}} customer with something to offer",
@@ -2754,7 +2760,10 @@
       "porMes": " per month",
       "volverAProbar": "Try again",
       "cargando": "Loading",
-      "servidorViejo": "This part arrives with the new server version: try again in a few minutes."
+      "servidorViejo": "This part arrives with the new server version: try again in a few minutes.",
+      "armando": "The new data is being built (a few minutes): these parts update on their own when it finishes.",
+      "sinDato": "no data",
+      "hayMas": "Scroll the table sideways to see the rest."
     },
     "dias": {
       "noSeTrajo": "Could not load the days and channels.",
@@ -2779,9 +2788,10 @@
         "titulo": "Day of the month",
         "frase": "Whether people buy more at the start or the end of the month, regardless of the weekday.",
         "caja": "By part of the month (index)",
-        "sub": "Average of {{meses}} months.",
         "tramo": "Days {{tramo}}: index {{indice}}",
-        "leer": "100 is normal for its weekday: above 100 (blue) sells more, below (red) less. The thin line is the range."
+        "leer": "100 is normal for its weekday: above 100 (blue) sells more, below (red) less. The thin line is the range.",
+        "sub_one": "From {{meses}} month.",
+        "sub_other": "Average of {{meses}} months."
       },
       "canal": {
         "titulo": "Channel",
@@ -2867,11 +2877,11 @@
       "categorias": "By category",
       "pctDeA": "from {{antes}}% to {{ahora}}% of sales",
       "saltos": "{{n}} items with a large price jump ({{venta}} in sales): possibly a change of pack size.",
-      "fuente": "The month's margin comes from {{mes}}; the comparison's, from {{comparacion}}.",
+      "fuente": "This month's margin comes {{mes}}; the comparison's, {{comparacion}}.",
       "de": {
-        "archivo": "the month's file",
-        "costos": "the uploaded costs",
-        "nada": "nowhere"
+        "archivo": "from the month's file",
+        "costos": "from the uploaded costs",
+        "nada": "from nowhere"
       }
     },
     "ofertas": {
@@ -2882,20 +2892,19 @@
       "aQuienesSub": "{{n}} of {{de}} customers have something to offer them.",
       "tipo": {
         "compra_de_menos": "Buys too little",
-        "puente": "Bridge",
-        "volver": "Come back"
+        "puente": "Through a bridge product",
+        "volver": "Buy again"
       },
-      "tiposNota": "A customer can have two offers of different types.",
+      "tiposNota": "It counts customers: one whose two offers are of different types is in both, so the sum can exceed the total.",
       "bajar": "Download the action list",
       "bajarNota": "A CSV with customer numbers: who downloads it is logged.",
-      "noSeBajo": "Could not download the list.",
+      "noSeBajo": "Could not download the list. Try again.",
       "valor": "How much they are worth",
       "valorMensual": "Value per month, if they buy it",
       "valorMensualNota": "What they would add per month if they buy what is offered.",
       "sinOferta": "Without an offer",
       "sinOfertaNota": "what they are expected to buy even with no offer (not what offering it adds)",
-      "sinMedirN": "{{n}} unmeasured offers (no backtest: it needs 18 straight months with detail) are left out of «Without an offer».",
-      "confianzaQueEs": "Confidence High ≥ 40%, Medium 20–40%, Low < 20%: the probability of buying it WITHOUT an offer (measured by the backtest), not the effect of offering it (Actions measures that with its control group).",
+      "confianzaQueEs": "«Would buy anyway» is the probability that the customer buys that category in the next 3 months WITHOUT being offered it. It does not say whether the offer is good: a «Low» one is precisely the one that can add the most if offered. What offering it adds is measured by Actions with its control group.",
       "nivel": {
         "Alta": "High",
         "Media": "Medium",
@@ -2904,7 +2913,6 @@
       "sinMedir": "Not measured",
       "categorias": "By category",
       "categoriasSub": "Tap one to see its detail.",
-      "clientesN": "{{n}} customers",
       "subcategorias": "Subcategories to offer",
       "subcategoriasSub": "With their representative product (the one most bought in that subcategory).",
       "subcategoria": "Subcategory",
@@ -2912,13 +2920,19 @@
       "representativo": "representative product",
       "clientes": "Customers",
       "valorCorto": "Value per month",
-      "calibracion": "How confidence was measured (calibration)",
-      "calibracionNota": "The backtest: of those who had each offer 3 months ago, how many bought it without being offered it.",
+      "calibracion": "How «would buy anyway» was measured",
+      "calibracionNota": "The same offers were built with what was known 3 months ago, and we checked how many bought it afterwards without anyone offering it.",
       "tipoCol": "Type",
-      "banda": "Band",
+      "banda": "Group",
       "casos": "Cases",
       "compraron": "Bought",
-      "usaTipo": "band with few cases: uses its type's rate"
+      "usaTipo": "band with few cases: uses its type's rate",
+      "nivelPill": "Would buy anyway: {{nivel}}",
+      "nivelPillAyuda": "Probability of buying it without being offered it (not how good the offer is).",
+      "clientesN_one": "{{n}} customer",
+      "clientesN_other": "{{n}} customers",
+      "sinMedirN_one": "{{n}} unmeasured offer (measuring it needs 18 straight months with product detail) is left out of «Without an offer».",
+      "sinMedirN_other": "{{n}} unmeasured offers (measuring them needs 18 straight months with product detail) are left out of «Without an offer»."
     },
     "oportunidades": {
       "noSeTrajo": "Could not load the opportunities.",
@@ -2929,21 +2943,21 @@
       "noLaCompran": "{{n}} don't buy it",
       "nuevosSinComparar": "{{n}} customers started buying less than 12 months ago: not compared yet.",
       "techo": "How much they could spend (ceiling)",
-      "techoSub": "If they spent like the top spenders among customers like them (P75 and P90).",
-      "podrian75": "Up to P75, per month",
-      "podrian90": "Up to P90, per month",
+      "techoSub": "If they spent like the top spenders among customers like them: like customer 75 of every 100 (or 90).",
+      "podrian75": "Like 75 of every 100, per month",
+      "podrian90": "Like 90 of every 100, per month",
       "techoDe": "{{n}} customers who spend {{gasto}} per month today.",
       "techoNoEsAfuera": "The ceiling is not what they spend elsewhere: it is how much the top spenders among their peers spend at Tienda Inglesa.",
       "quintil": "Quintile",
       "billetera": "Their wallet (total spending)",
-      "billeteraSub": "The part of their total spending that stays at Tienda Inglesa (share of wallet).",
+      "billeteraSub": "The part of their total spending that stays at Tienda Inglesa.",
       "fuente": "Source: {{fuente}} · {{periodo}}",
       "sowRango": "Half of the customers, between {{p25}}% and {{p75}}%.",
       "conDato": "{{n}} of {{de}} customers with data",
       "gastoAfuera": "they spend {{monto}} per month elsewhere",
       "segmento": "Segment",
       "gastoTotal": "Total spending per month",
-      "sow": "Share at TI",
+      "sow": "Share at Tienda Inglesa",
       "cargarGasto": "Upload total spending",
       "mientrasTanto": "Meanwhile, the estimated ceiling: they could spend {{monto}} more per month (not what they spend elsewhere).",
       "primeraTitulo": "First purchase and bridges",
@@ -2957,23 +2971,29 @@
       "vuelven": "Come back",
       "medidos": "{{n}} measured",
       "puentes": "Bridge products",
-      "puentesSub": "What those who entered a category bought the month before, compared with those who didn't (lift).",
+      "puentesSub": "What those who entered a category bought the month before, and how many times more than those who didn't.",
       "hacia": "Into {{categoria}} ({{n}} entered)",
       "puentesHacia": "Bridges ({{n}} entered)",
       "productoRepresentativo": "Representative product: {{producto}}",
-      "lift": "lift {{lift}} (from {{desde}})",
+      "lift": "{{lift}} times more than the rest (at least {{desde}})",
       "tasa3": "{{pct}}% enter within 3 months",
       "sinPuentes": "No bridges with enough cases yet.",
       "ventanaBajada": "The category's detail, for all VIP customers.",
       "desdeQueHacer": "What they buy too little of, how much they could spend, first purchase and bridge products, with what to offer each one:",
-      "verOportunidades": "See Opportunities"
+      "verOportunidades": "See Opportunities",
+      "verTodosPuentes": "See all {{n}} categories",
+      "verMenos": "See fewer",
+      "verTodasLasPrimeras": "See all {{n}}",
+      "queOfrecerAdentro": "What to offer within the category",
+      "noTiene": "What this category doesn't have",
+      "mediana": "Half of the customers with data leave more than this at Tienda Inglesa.",
+      "ningunoConDato": "No Clientes VIP customer has the total spending: check that the customer numbers in the file are the same (in Data › Costs and total spending)."
     },
     "cierre": {
       "noSeTrajo": "Could not load the year-end close.",
       "titulo": "{{anio}} close",
       "sinAcciones": "Without actions",
       "conAcciones": "With actions",
-      "realMas": "Sold so far ({{real}}) plus {{n}} projected months.",
       "verMesAMes": "See month by month",
       "deTodos": "Year-end close for all VIPs",
       "deTodosBajada": "It is for all VIP customers, not the filter's group.",
@@ -2989,12 +3009,18 @@
       "aplicar": "Apply",
       "alcanceDe": "If not set: {{de}}.",
       "errorTitulo": "How much it errs by distance",
-      "errorA": "at {{n}} months ±{{pct}}% ({{probados}} tested)",
-      "errorASinMedir": "at {{n}} months ±{{pct}}% (estimated)",
       "tendenciaTitulo": "The trend",
       "tendencia": "Without the actions, the last 3 months are at {{pct}}% against the same months last year.",
       "tendenciaCon": "With the actions included it would be {{pct}}%.",
-      "sinTendencia": "Nothing to compute the trend with."
+      "sinTendencia": "Nothing to compute the trend with.",
+      "realMas_one": "Sold so far ({{real}}) plus {{n}} projected month.",
+      "realMas_other": "Sold so far ({{real}}) plus {{n}} projected months.",
+      "errorA_one": "at {{n}} month ±{{pct}}% ({{probados}} tested)",
+      "errorA_other": "at {{n}} months ±{{pct}}% ({{probados}} tested)",
+      "errorASinMedir_one": "at {{n}} month ±{{pct}}% (estimated)",
+      "errorASinMedir_other": "at {{n}} months ±{{pct}}% (estimated)",
+      "venta": "Sales",
+      "proyectada": "projected"
     },
     "estados": {
       "noSeTrajo": "Could not load how they move.",
@@ -3003,13 +3029,13 @@
       "matriz": "From one month to the next",
       "matrizSub": "From {{anterior}} to {{mes}}",
       "verClientes": "Customers",
-      "verDelta": "Δ sales",
-      "deA": "From ↓ / to →",
-      "matrizLeer": "Each row is the previous state and each column the current one; darker means more customers.",
+      "verDelta": "Change in sales",
+      "deA": "Was ↓ · Is →",
+      "matrizLeer": "Each row is the previous state and each column the current one; the stronger the blue, the more customers.",
       "menosDe10Es": "«<10» means fewer than 10 customers.",
       "de": "From",
       "pasaronA": "From {{estado}} they moved to…",
-      "delta": "Δ sales {{monto}}",
+      "delta": "Change in sales: {{monto}}",
       "nadie": "Nobody in that state.",
       "sinMatriz": "There are not two consecutive months to compare yet.",
       "esperado": "Expected for {{mes}}",
@@ -3019,9 +3045,11 @@
       "enJuego": "Sales at stake",
       "enJuegoSub": "What those who could move to a worse state buy per month, times their probability.",
       "clientesProb": "{{n}} customers · {{pct}}% probability",
-      "prueba": "The backtest",
-      "pruebaSub": "How far off the expectation was in the last {{n}} months.",
-      "erro": "off by {{pct}}% ({{n}} customers)"
+      "prueba": "How accurate it was before",
+      "erro": "off by {{pct}}% ({{n}} customers)",
+      "pruebaSub_one": "How far off the expectation was last month.",
+      "pruebaSub_other": "How far off the expectation was in the last {{n}} months.",
+      "enJuegoRegla": "For each state other than «At risk» and «Lost»: what its customers buy per month (12 months ÷ 12) × the probability of moving to «At risk» or «Lost» next month, taken from how all VIP customers moved in recent months. It is what would be lost if they move, not what will be lost."
     },
     "externos": {
       "noSeTrajo": "Could not load the cost and total spending uploads.",
@@ -3038,14 +3066,15 @@
         "billetera_segmento": "Total spending by segment"
       },
       "estado": {
-        "lista": "ready",
+        "lista": "in use",
         "anulada": "cancelled",
         "abierta": "incomplete",
-        "otro": "incomplete"
+        "otro": "incomplete",
+        "reemplazada": "replaced by a newer one",
+        "cargando": "incomplete"
       },
       "fuente": "Source: {{fuente}}",
       "meses": "Months: {{meses}}",
-      "filas": "{{n}} rows",
       "mandaEn": "in force for {{meses}}",
       "noManda": "no longer in force for any month",
       "quien": "Uploaded by {{quien}}, {{cuando}}",
@@ -3087,7 +3116,6 @@
         "valor": "value",
         "clientes": "customers"
       },
-      "noEntran": "{{n}} rows don't go in:",
       "motivo": {
         "sinSku": "no sku",
         "skuRaro": "odd sku",
@@ -3109,15 +3137,26 @@
       "fuenteAyuda": "Where the data comes from, 3 to 160 characters.",
       "fuenteEjemploCostos": "For example: cost system, December 2026",
       "fuenteEjemploBilletera": "For example: household survey 2026",
-      "cargar": "Upload {{n}} rows",
       "otroArchivo": "Choose another",
       "subiendo": "Uploading…",
       "noCierres": "Don't close this window until it finishes.",
       "listoCostos": "Done: costs for {{meses}}.",
-      "listoClientes": "Done: total spending for {{n}} customers ({{periodos}}).",
       "listoSegmentos": "Done: total spending for {{n}} segments ({{periodos}}).",
       "noSeSubio": "The upload could not be finished. Try again.",
-      "probarDeNuevo": "Try again"
+      "probarDeNuevo": "Try again",
+      "filas_one": "{{n}} row",
+      "filas_other": "{{n}} rows",
+      "noEntran_one": "{{n}} row doesn't go in:",
+      "noEntran_other": "{{n}} rows don't go in:",
+      "cargar_one": "Upload {{n}} row",
+      "cargar_other": "Upload {{n}} rows",
+      "listoClientes_one": "Done: total spending for {{n}} customer ({{periodos}}).",
+      "listoClientes_other": "Done: total spending for {{n}} customers ({{periodos}}).",
+      "coinciden": "{{n}} are VIP customers.",
+      "ningunoCoincide": "Careful: no customer number in the file matches Clientes VIP. Does it use another numbering? If so, cancel this upload in Data and upload the file with the same numbers.",
+      "noSeUsaEn": "not used in {{meses}}: that month's file has its own margin",
+      "cargandoQue": "You are uploading: {{que}}",
+      "arrastrar": "Drag the file here or"
     },
     "ficha": {
       "noSeTrajo": "Could not load what to offer.",
@@ -3135,13 +3174,17 @@
       "gastoMensual": "Spending per month",
       "compraDeMenos": "Buys too little",
       "nada": "nothing",
-      "techo75": "P75 ceiling",
-      "techo90": "P90 ceiling",
+      "techo75": "Ceiling (75 of 100)",
+      "techo90": "Ceiling (90 of 100)",
       "podria": "could add {{monto}}",
       "billetera": "Their wallet",
       "billeteraDato": "Total spending {{total}} per month · {{sow}}% at Tienda Inglesa · {{afuera}} elsewhere",
       "estados": "Their state, the last 13 months",
-      "fuera": "off the list"
+      "fuera": "off the list",
+      "techoDebajo": "Already spends more than the ceiling of similar customers: by spending there is no room to grow; what remains is what they don't buy.",
+      "gastoMensualNota": "average of the months they bought (up to 12)",
+      "estadosLista": "Month by month",
+      "regla": "The offers come from comparing the customer with 30 similar customers (same spending quintile and channel): what they buy and this customer doesn't (or much less), a category that usually comes after what they bought last month (a bridge product) or one they used to buy and dropped. «Would buy anyway» is the probability of buying it without being offered it, measured with what happened in previous months. The ceiling is what the top spenders among similar customers spend per month."
     },
     "definiciones": {
       "titulo": "Opportunities, wallet and states",
