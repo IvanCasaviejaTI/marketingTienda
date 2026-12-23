@@ -521,3 +521,23 @@ def test_la_huella_se_lleva_tanda_por_tanda():
     blob = ext.blob_de_costos({"B": 2.0, "A": 1.123456})
     import gzip
     assert gzip.decompress(blob).decode() == "A;1.1235\nB;2\n"
+
+
+def test_los_como_llevan_al_boton_que_existe_en_la_pantalla():
+    """Cada «Acá va» dice dónde cargar el dato que falta. Antes decía «Clientes VIP › Cargar costos» o «› Cargar
+    billetera», botones que no existen: ahora el camino real, «Clientes VIP › Datos › Cargar archivo › <la opción>», con
+    el nombre de la opción tal cual lo dice la pantalla (clientesVip.carga.que en frontend/lib/locales/es.json)."""
+    import json
+    from pathlib import Path
+
+    from app.services.vip_resumenes import calculo
+
+    es = Path(__file__).resolve().parents[2] / "frontend" / "lib" / "locales" / "es.json"
+    if not es.exists():
+        pytest.skip("sin el frontend al lado")
+    que = json.loads(es.read_text(encoding="utf-8"))["clientesVip"]["carga"]["que"]
+    camino = "Clientes VIP › Datos › Cargar archivo › "
+    for texto, opcion in ((e5.COMO_BILLETERA, "billetera"), (calculo.COMO_MARGEN, "costos"), (calculo.COMO_RECARGAR, "mes"),
+                          (dias_.COMO_DIAS, "mes"), (dias_.COMO_CANAL, "mes")):
+        assert camino + que[opcion]["nombre"] in texto, texto
+        assert "Cargar costos" not in texto and "Cargar billetera" not in texto

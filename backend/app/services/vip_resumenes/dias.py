@@ -25,10 +25,11 @@ from app.services.vip_resumenes import reglas
 
 DIAS_SEMANA = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
 CANALES = ("Tienda Inglesa", "E-commerce", "Smart", "Sin clasificar")
-COMO_DIAS = ("Volver a cargar el archivo del mes en Clientes VIP › Cargar, con la fecha de cada compra (con el día): "
-             "la carga guarda la venta de cada día desde el 21/12/2026.")
-COMO_CANAL = ("Volver a cargar el archivo del mes en Clientes VIP › Cargar, con la fecha y el canal de cada compra: la "
-              "carga guarda la venta de cada día por canal desde la etapa 5.")
+# El camino real en la pantalla: Clientes VIP › Datos › Cargar archivo › El archivo del mes (23/12/2026).
+COMO_DIAS = ("Volver a cargar el archivo del mes en Clientes VIP › Datos › Cargar archivo › El archivo del mes, con la "
+             "fecha de cada compra (con el día): la carga guarda la venta de cada día desde el 21/12/2026.")
+COMO_CANAL = ("Volver a cargar el archivo del mes en Clientes VIP › Datos › Cargar archivo › El archivo del mes, con la "
+              "fecha y el canal de cada compra: la carga guarda la venta de cada día por canal desde la etapa 5.")
 SIN_FILTRAR = ("La venta por día viene sin clientes (solo los totales de cada día): estos cuadros son de todos los "
                "clientes VIP, no del grupo del filtro.")
 REGLAS = {

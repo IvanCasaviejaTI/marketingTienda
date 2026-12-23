@@ -1093,9 +1093,10 @@ def subcategorias_para_oportunidades(o: dict, d: Datos, cm: dict, pares: tuple, 
     Tb = T - reglas.MESES_PRUEBA_ATRAS
     cp = e5.contar_puentes(o["eventos"], o["B"], activos_meses, pares, S, K, T, hay, o["sub_cat"], atras=Tb)
     o["puentes"] = e5.elegir_puentes(cp, K)
-    o["tasas"] = e5.tasas_de_puente(o["puentes"], o["B"], pares, T, hay)
     o["puentes_b"] = e5.elegir_puentes(cp["atras"], K) if Tb >= 0 else []
-    o["tasas_b"] = e5.tasas_de_puente(o["puentes_b"], o["B"], pares, Tb, hay) if Tb >= 0 else {}
+    # Las tasas de los dos cortes (ahora y la prueba hacia atrás) en una sola pasada: comparten 9 de sus meses.
+    tasas = e5.tasas_de_puentes([(T, o["puentes"])] + ([(Tb, o["puentes_b"])] if Tb >= 0 else []), o["B"], pares, hay)
+    o["tasas"], o["tasas_b"] = tasas[0], (tasas[1] if Tb >= 0 else {})
     del cp
     o["primeras"] = e5.bloque_primeras(o["eventos"], o["B"], o["gasto_eventos"], T, K,
                                        [d.nombres.cat_clave[k] for k in range(K)])
@@ -2273,10 +2274,13 @@ async def bloques_de_dias(d: Datos, fuente) -> list[tuple]:
     return filas
 
 
+# El camino real en la pantalla (23/12/2026): «Cargar archivo» (en Datos y arriba de cada herramienta) pregunta qué se
+# va a cargar; los nombres de cada opción son los de clientesVip.carga.que en frontend/lib/locales/es.json.
 COMO_MARGEN = ("Volver a cargar el archivo del mes con la columna del margen (o del costo) de cada línea, o subir el "
-               "costo por artículo y mes en Clientes VIP › Cargar costos.")
-COMO_RECARGAR = ("Volver a cargar el mismo archivo de ese mes en Clientes VIP › Cargar: ya traía el margen, pero se "
-                 "cargó antes de la etapa 5, que es desde cuando se guarda el de cada artículo. No hace falta otro dato.")
+               "costo por artículo y mes en Clientes VIP › Datos › Cargar archivo › El costo por artículo.")
+COMO_RECARGAR = ("Volver a cargar el mismo archivo de ese mes en Clientes VIP › Datos › Cargar archivo › El archivo del mes: "
+                 "ya traía el margen, pero se cargó antes de la etapa 5, que es desde cuando se guarda el de cada artículo. "
+                 "No hace falta otro dato.")
 REGLA_MARGEN = (
     "Por artículo, de los que tienen unidades y venta en los dos meses: el precio por unidad (venta ÷ unidades), el "
     "costo por unidad ((venta − margen) ÷ unidades) y el margen por unidad. Precio = Σ unidades de ahora × (precio de "
