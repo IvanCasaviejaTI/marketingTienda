@@ -22,6 +22,13 @@
 //    para la próxima vez;
 //  - mientras el perfil del mes se arma (409), el informe y el perfil se vuelven a pedir solos cada 20 segundos;
 //  - después de una carga, la etapa 2 espera el tablero nuevo (antes pedía primero la del mes anterior).
+//
+// La etapa 5 (23/12/2026, tarjeta #19): cada herramienta pide lo suyo cuando se abre (usePedidoE5) y queda guardado
+// por la clave de su pedido (el mes, el filtro, lo de más y la vuelta): al ir y volver no se pide de nuevo, y dos
+// partes que piden lo mismo a la vez son un solo pedido. El 503 («se está preparando») se vuelve a pedir solo cada 20
+// segundos. Las ventanas nuevas (el margen por artículo, el cierre del año, una categoría y anular una carga) suman su
+// paso al historial como las demás, y la carga arranca en el modo que se pida (el archivo del mes, el costo o el gasto
+// total).
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
@@ -47,6 +54,15 @@ import {
 } from "@/lib/ventana";
 import type { GrupoParaRegistrar } from "./RegistrarAccion";
 import { useExplicacion, type VistaDeLaExplicacion } from "./Explicacion";
+import { ESPERA_PREPARANDO_MS, comoTomarElError, type CargaExterna, type RespuestaE5 } from "@/lib/clientes-vip/etapa5";
+import type { TipoExterno } from "@/lib/clientes-vip/externos";
+
+/** Qué se va a cargar en la ventana «Cargar archivo»: arranca eligiendo, o ya en un modo (desde un «Acá va» o Datos). */
+export type ModoDeCarga = "elegir" | "mes" | TipoExterno;
+/** Contra qué se compara el margen (la tarjeta de Análisis y su ventana usan el mismo). */
+export type ContraDelMargen = "anio_anterior" | "mes_anterior";
+/** Cuántas respuestas de la etapa 5 se guardan (todas las herramientas juntas). */
+const MAX_E5 = 40;
 
 /** Lo que devuelve /clientes-vip/clientes (una página de la lista). */
 export type PaginaDeClientes = { total: number; por_pagina: number; filas: ClienteVip[]; filtro?: InfoDelFiltro | null };
@@ -164,6 +180,30 @@ export type Vip = {
   intentos: Readonly<Record<string, number>>
   /** Valentina dejó un filtro (y una búsqueda y un orden): a Clientes, en un solo paso. */
   deValentina: (f: FiltroDeValentina) => void
+  // La etapa 5: lo guardado, la vuelta de sus pedidos y sus ventanas
+  e5: ReadonlyMap<string, RespuestaE5>
+  /** La vuelta de los pedidos de la etapa 5: sube con cada carga (la del mes, la del costo o la del gasto total). */
+  vueltaE5: string
+  guardarE5: (clave: string, r: RespuestaE5) => void
+  borrarE5: (clave: string) => void
+  /** Si un pedido de la etapa 5 ya salió (para no pedir dos veces lo mismo a la vez). */
+  enCursoE5: Set<string>
+  despuesDeExterno: () => void
+  modoCarga: ModoDeCarga
+  /** Abre «Cargar archivo» (sin modo: arranca preguntando qué se va a cargar). */
+  abrirCarga: (modo?: ModoDeCarga) => void
+  contraMargen: ContraDelMargen
+  setContraMargen: (c: ContraDelMargen) => void
+  ventanaMargen: boolean
+  setVentanaMargen: (si: boolean) => void
+  ventanaCierre: boolean
+  setVentanaCierre: (si: boolean) => void
+  /** La categoría de Oportunidades abierta en su ventana. */
+  categoriaAbierta: string | null
+  setCategoriaAbierta: (c: string | null) => void
+  /** La carga externa que se está por anular (Datos › Costos y gasto total). */
+  anulando: CargaExterna | null
+  setAnulando: (c: CargaExterna | null) => void
 };
 
 const ContextoVip = createContext<Vip | null>(null);
@@ -207,6 +247,36 @@ export function useAncla(listo: boolean) {
   });
 }
 
+/** Un pedido de la etapa 5: sale cuando la herramienta (o la parte) que lo usa se abre y su clave no está guardada,
+ *  una sola vez aunque lo pidan dos partes a la vez (clave null: no se pide). Con 503 («se está preparando») se
+ *  vuelve a pedir solo cada 20 segundos; un 409 o un 404 queda como explicación (sin rojo). */
+export function usePedidoE5<T>(clave: string | null, pedir: () => Promise<{ data: T }>, textoDelError: string) {
+  const { e5, guardarE5, borrarE5, enCursoE5 } = useVip();
+  const r = clave ? (e5.get(clave) as RespuestaE5<T> | undefined) : undefined;
+  const ultimo = useRef({ pedir, e5, textoDelError });
+  useLayoutEffect(() => { ultimo.current = { pedir, e5, textoDelError }; });
+  const [vuelta, setVuelta] = useState(0);
+  useEffect(() => {
+    if (!clave || ultimo.current.e5.has(clave) || enCursoE5.has(clave)) return;
+    enCursoE5.add(clave);
+    ultimo.current.pedir()
+      .then(({ data }) => guardarE5(clave, { datos: data, error: null, status: 200, espera: false, explicacion: false }))
+      .catch((e) => {
+        const status = estadoDelError(e);
+        guardarE5(clave, { datos: null, error: extractErrorDetail(e, ultimo.current.textoDelError), status, ...comoTomarElError(status) });
+      })
+      .finally(() => enCursoE5.delete(clave));
+  }, [clave, vuelta, guardarE5, enCursoE5]);
+  const espera = !!r?.espera;
+  useEffect(() => {
+    if (!espera || !clave) return;
+    const t = setTimeout(() => { borrarE5(clave); setVuelta((v) => v + 1); }, ESPERA_PREPARANDO_MS);
+    return () => clearTimeout(t);
+  }, [espera, clave, borrarE5]);
+  const reintentar = useCallback(() => { if (clave) { borrarE5(clave); setVuelta((v) => v + 1); } }, [clave, borrarE5]);
+  return { r: r ?? null, cargando: !!clave && !r, reintentar };
+}
+
 export function useVip(): Vip {
   const v = useContext(ContextoVip);
   if (!v) throw new Error("useVip va adentro de ProveedorVip (el layout de /clientes-vip).");
@@ -215,7 +285,8 @@ export function useVip(): Vip {
 
 const LISTA_INICIAL: EstadoDeLaLista = { buscar: "", orden: "riesgo", pag: { filtros: "", n: 1 } };
 
-type NombreDeVentana = "ficha" | "registrar" | "cargar" | "excel" | "filtro" | "herramientas";
+type NombreDeVentana = "ficha" | "registrar" | "cargar" | "excel" | "filtro" | "herramientas" | "margen" | "cierre" | "categoria"
+  | "anular";
 
 /** «Atrás» cierra la ventana abierta (lo puro en lib/ventana.ts). Al abrir una, un paso más en el historial, con la
  *  misma dirección y su marca; «atrás» lo saca y la ventana se cierra (si está trabajando, se queda y avisa). Si se
@@ -562,6 +633,13 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
   const [excelOcupado, setExcelOcupado] = useState(false);
   const [registroOcupado, setRegistroOcupado] = useState(false);
   const [intentos, setIntentos] = useState<Readonly<Record<string, number>>>({});
+  const [modoCarga, setModoCarga] = useState<ModoDeCarga>("elegir");
+  const abrirCarga = useCallback((modo: ModoDeCarga = "elegir") => { setModoCarga(modo); setCargando(true); }, []);
+  const [contraMargen, setContraMargen] = useState<ContraDelMargen>("anio_anterior");
+  const [ventanaMargen, setVentanaMargen] = useState(false);
+  const [ventanaCierre, setVentanaCierre] = useState(false);
+  const [categoriaAbierta, setCategoriaAbierta] = useState<string | null>(null);
+  const [anulando, setAnulando] = useState<CargaExterna | null>(null);
   // La ficha, registrar, el Excel y las hojas se cierran si cambia la herramienta; la carga no (sigue subiendo). Se
   // mira al dibujar (el patrón de React para lo que sale de la URL).
   const [rutaDeLasVentanas, setRutaDeLasVentanas] = useState(pathname);
@@ -572,21 +650,43 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
     setBajandoExcel(false);
     setHojaDelFiltro(false);
     setHojaHerramientas(false);
+    setVentanaMargen(false);
+    setVentanaCierre(false);
+    setCategoriaAbierta(null);
+    setAnulando(null);
   }
   const busquedaDeAhora = params.toString();
   useVentanasEnElHistorial({
     abiertas: {
       ficha: ficha !== null, registrar: !!registrando, cargar: cargando, excel: bajandoExcel, filtro: hojaDelFiltro,
-      herramientas: hojaHerramientas,
+      herramientas: hojaHerramientas, margen: ventanaMargen, cierre: ventanaCierre, categoria: categoriaAbierta !== null,
+      anular: anulando !== null,
     },
     cerrar: {
       ficha: () => setFicha(null), registrar: () => setRegistrando(null), cargar: () => setCargando(false),
       excel: () => setBajandoExcel(false), filtro: () => setHojaDelFiltro(false), herramientas: () => setHojaHerramientas(false),
+      margen: () => setVentanaMargen(false), cierre: () => setVentanaCierre(false), categoria: () => setCategoriaAbierta(null),
+      anular: () => setAnulando(null),
     },
     trabajando: new Set([...(cargaOcupada ? ["cargar"] : []), ...(excelOcupado ? ["excel"] : []), ...(registroOcupado ? ["registrar"] : [])]),
     url: busquedaDeAhora ? `${pathname}?${busquedaDeAhora}` : pathname,
     avisar: (n) => setIntentos((x) => ({ ...x, [n]: (x[n] ?? 0) + 1 })),
   });
+
+  // ── La etapa 5: lo guardado por la clave de cada pedido ──────────────────────────────────────────────────────
+  const [e5, setE5] = useState<ReadonlyMap<string, RespuestaE5>>(() => new Map());
+  const guardarE5 = useCallback((clave: string, r: RespuestaE5) => setE5((antes) => guardarRespuesta(antes, clave, r, MAX_E5)), []);
+  const borrarE5 = useCallback((clave: string) => setE5((antes) => {
+    if (!antes.has(clave)) return antes;
+    const n = new Map(antes);
+    n.delete(clave);
+    return n;
+  }), []);
+  // Los pedidos que ya salieron (un Set estable: no se dibuja con él, solo se mira al pedir).
+  const [enCursoE5] = useState(() => new Set<string>());
+  const [versionExterno, setVersionExterno] = useState(0);
+  const despuesDeExterno = useCallback(() => setVersionExterno((v) => v + 1), []);
+  const vueltaE5 = `${version}.${versionExterno}`;
 
   const deValentina = useCallback((f: FiltroDeValentina) => {
     setListaEstado((antes) => ({ ...antes, buscar: f.buscar, orden: f.orden }));
@@ -644,6 +744,8 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
     ficha, setFicha, registrando, setRegistrando, cargando, setCargando, bajandoExcel, setBajandoExcel,
     hojaDelFiltro, setHojaDelFiltro, hojaHerramientas, setHojaHerramientas, cargaOcupada, setCargaOcupada,
     excelOcupado, setExcelOcupado, registroOcupado, setRegistroOcupado, intentos, deValentina,
+    e5, vueltaE5, guardarE5, borrarE5, enCursoE5, despuesDeExterno, modoCarga, abrirCarga, contraMargen, setContraMargen,
+    ventanaMargen, setVentanaMargen, ventanaCierre, setVentanaCierre, categoriaAbierta, setCategoriaAbierta, anulando, setAnulando,
   };
   return <ContextoVip.Provider value={valor}>{children}</ContextoVip.Provider>;
 }

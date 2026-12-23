@@ -52,8 +52,9 @@ prueba('cada herramienta tiene su página y su nombre en los tres idiomas (y el 
     const pagina = h === 'resumen' ? 'page.tsx' : `${h}/page.tsx`
     assert.ok(existsSync(join(process.cwd(), 'app/(dashboard)/clientes-vip', pagina)), pagina)
     for (const t of [es, en, pt]) {
-      // Nombres cortos: van en las pestañas y en el botón de la barra del celular.
-      assert.ok(t(`clientesVip.herramientas.nombre.${h}`).length <= 12, h)
+      // Nombres cortos: van en las pestañas y en el botón de la barra del celular («Oportunidades», de la etapa 5, tiene
+      // 13 letras: entra en el botón del celular a 390 y en las nueve pestañas a 1366).
+      assert.ok(t(`clientesVip.herramientas.nombre.${h}`).length <= 13, h)
       // Para qué sirve cada una (también el Resumen: va en el menú del celular).
       assert.ok(t(`clientesVip.herramientas.paraQue.${h}`).length > 20, h)
     }
@@ -184,7 +185,8 @@ prueba('las líneas de estado de la entrada salen de lo que ya llegó', () => {
 
 prueba('sin lo que arma una línea, la tarjeta va sin línea (nada inventado); con filtro, los del grupo', () => {
   const nada = lineasDeEstado(es, 'es', { gestion: null, acciones: null, tablero: null, grupo: null, hayFiltro: false })
-  assert.deepEqual(Object.values(nada), [null, null, null, null, null, null])
+  // Las ocho herramientas (sin la entrada), también las dos de la etapa 5: sin abrirlas, sin línea.
+  assert.deepEqual(Object.values(nada), [null, null, null, null, null, null, null, null])
   // Con filtro pero sin el grupo todavía: no se dice el total de todos como si fuera del grupo.
   const esperando = lineasDeEstado(es, 'es', { ...base, hayFiltro: true, grupo: null })
   assert.equal(esperando['perfil'], null)

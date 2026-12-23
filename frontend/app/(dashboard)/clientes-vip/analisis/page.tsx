@@ -5,12 +5,14 @@
 // pide recién al abrirlo), los indicadores del mes y el informe completo de Valentina con su memoria. Los desplegables
 // abiertos quedan al ir a otra herramienta y volver. El aviso de la etapa 2 lo pone el marco (en todas las herramientas
 // que la usan) y la barra fija lleva a cada una de las tres partes (PARTES, en lib/clientes-vip/herramientas.ts).
+// Etapa 5 (23/12/2026): «Margen: ¿por qué cambió?» es el margen por artículo (MargenPorArticulo: un pedido más, /margen).
 import { Loader2 } from "lucide-react";
 import { useVip, useAncla } from "@/components/clientes-vip/ProveedorVip";
 import { CAJA, Dimensiones, Indicadores, InformeDelMes, MemoriaDeValentina } from "@/components/clientes-vip/Piezas";
 import { ComoNosFue, Desplegable, NoSeFiltra, QueLoExplica, Seccion, TodasLasSucursales } from "@/components/clientes-vip/Gestion";
 import { BloquesQueLoExplica, SubcategoriasDeDonde, TiposPorLoQueCompran } from "@/components/clientes-vip/Explicacion";
 import SinInforme from "@/components/clientes-vip/SinInforme";
+import MargenPorArticulo from "@/components/clientes-vip/MargenPorArticulo";
 import { indicadoresDeLaSerie } from "@/lib/clientes-vip/filtro";
 import { mesLargo, mesesHasta, numero } from "@/lib/clientes-vip/tipos";
 
@@ -32,7 +34,8 @@ export default function AnalisisVip() {
           {/* La venta esperada (el tramo punteado) es la de todos los VIP: con el filtro no va. */}
           <ComoNosFue g={g} onVerSucursales={tablero ? () => abrir("detalle-sucursales") : undefined}
                       esperada={g.filtro ? null : prediccion.suya?.venta ? prediccion.suya : prediccion.rapida} />
-          <QueLoExplica g={g} etapa2={<BloquesQueLoExplica v={exp} />} porTipo={<TiposPorLoQueCompran v={exp} />} />
+          <QueLoExplica g={g} etapa2={<BloquesQueLoExplica v={exp} />} porTipo={<TiposPorLoQueCompran v={exp} />}
+                        margen={<MargenPorArticulo g={g} />} />
         </div>
       )}
 

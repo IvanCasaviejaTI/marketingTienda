@@ -20,6 +20,7 @@ import EnlaceVip from "./EnlaceVip";
 import { ICONO } from "./aspecto";
 import { DatoDeLaTarjeta } from "./MiniGraficos";
 import { useVip } from "./ProveedorVip";
+import { useLineasE5 } from "./Etapa5Comun";
 
 const TINTA = "text-slate-900 dark:text-slate-100";
 const TEXTO_2 = "text-slate-600 dark:text-slate-300";
@@ -54,9 +55,11 @@ function Tarjeta({ h, dato, linea }: { h: HerramientaDeLaGrilla; dato?: DatoDeTa
 export default function GrillaDeHerramientas() {
   const v = useVip();
   const { t, idioma } = v;
+  // Las de Días y canal y Oportunidades, de lo ya guardado (si no se abrieron, sin línea: no se pide nada nuevo).
+  const etapa5 = useLineasE5();
   const x = {
     gestion: v.g, acciones: v.acciones.datos, tablero: v.tablero, grupo: v.infoDelGrupo, hayFiltro: v.hay,
-    perfil: v.perfilAlDia?.datos ?? null, filtro: v.filtro, informeAlDia: v.viendo, mes: v.mes ?? v.ultimoMes,
+    perfil: v.perfilAlDia?.datos ?? null, filtro: v.filtro, informeAlDia: v.viendo, mes: v.mes ?? v.ultimoMes, etapa5,
   };
   const lineas = lineasDeEstado(t, idioma, x);
   const datos = datosDeLasTarjetas(t, idioma, x);

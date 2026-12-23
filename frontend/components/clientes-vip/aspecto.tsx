@@ -12,7 +12,8 @@
 // tono("acciones")); «anulada», en gris y, en la barra, hueca: no cuenta.
 import type { CSSProperties } from "react";
 import {
-  Ban, ChartColumn, CircleCheck, Clock, Database, IdCard, LayoutDashboard, Megaphone, Target, UsersRound, type LucideIcon,
+  Ban, CalendarDays, ChartColumn, CircleCheck, Clock, Database, IdCard, LayoutDashboard, Lightbulb, Megaphone, Target, UsersRound,
+  type LucideIcon,
 } from "lucide-react";
 import { variablesDeTono } from "@/lib/clientes-vip/aspecto";
 import type { Herramienta } from "@/lib/clientes-vip/herramientas";
@@ -21,7 +22,9 @@ import type { EstadoDeAccion } from "@/lib/clientes-vip/tarjetas";
 export const ICONO: Record<Herramienta, LucideIcon> = {
   "resumen": LayoutDashboard,
   "analisis": ChartColumn,
+  "dias": CalendarDays,
   "que-hacer": Target,
+  "oportunidades": Lightbulb,
   "acciones": Megaphone,
   "perfil": UsersRound,
   "clientes": IdCard,
