@@ -4,8 +4,9 @@ Una fila por mes con un gzip en el formato de la etapa 3 (perfil.py: «VIPT», e
 «oportunidad». Lo arma el trabajo aparte (etapa5.py) para el último mes cargado y lo lee la API sin numpy:
 
 - los ids ordenados y, de cada cliente, en la misma posición: sus 2 ofertas (categoría, subcategoría, tipo, banda de
-  confianza y valor en $ por mes), la brecha con sus parecidos ($ por mes), el techo estimado (P75 y P90 del gasto
-  mensual de los clientes como él), su gasto mensual y la subcategoría puente (si una oferta es de ese tipo);
+  confianza, valor en $ por mes y, si es de ese tipo, su subcategoría puente: cada oferta la suya, porque las dos
+  pueden ser puentes a categorías distintas), la brecha con sus parecidos ($ por mes), el techo estimado (P75 y P90
+  del gasto mensual de los clientes como él) y su gasto mensual;
 - aparte, lo que compra de menos (posición del cliente, categoría, brecha y la parte de sus parecidos que la compra):
   así la API arma «compran de menos» por categoría para cualquier grupo del filtro;
 - en el encabezado, los nombres de las categorías y subcategorías, el producto representativo de cada subcategoría y la
@@ -27,8 +28,10 @@ SIN_CAT = -1
 
 COLUMNAS = (("ids", "q"),
             ("o1_cat", "h"), ("o1_sub", "h"), ("o1_tipo", "B"), ("o1_banda", "B"), ("o1_conf", "B"), ("o1_valor", "i"),
+            ("o1_puente", "h"),
             ("o2_cat", "h"), ("o2_sub", "h"), ("o2_tipo", "B"), ("o2_banda", "B"), ("o2_conf", "B"), ("o2_valor", "i"),
-            ("puente", "h"), ("brecha", "i"), ("techo75", "i"), ("techo90", "i"), ("gasto", "i"))
+            ("o2_puente", "h"),
+            ("brecha", "i"), ("techo75", "i"), ("techo90", "i"), ("gasto", "i"))
 COLUMNAS_MENOS = (("m_pos", "i"), ("m_cat", "h"), ("m_brecha", "i"), ("m_pc", "B"))
 NOMBRES_TIPO = {"compra_de_menos": "Compra de menos que sus parecidos", "puente": "Categoría nueva por un puente",
                 "volver": "Volver a una categoría que dejó"}
@@ -52,7 +55,7 @@ def armar(meta: dict, columnas: dict[str, object], menos: dict[str, object]) -> 
             raise ValueError(f"la columna {nombre} no tiene el largo de las demás")
         m = k
         salida.append((nombre, tipo, b))
-    return pf.empaquetar({**meta, "tipo": "oportunidad", "v": 1, "clientes": n or 0}, salida)
+    return pf.empaquetar({**meta, "tipo": "oportunidad", "v": 2, "clientes": n or 0}, salida)
 
 
 class Oportunidades:
@@ -60,6 +63,10 @@ class Oportunidades:
 
     def __init__(self, meta: dict, columnas: dict):
         self.meta = meta
+        if "o1_puente" not in columnas and "puente" in columnas:
+            # Un blob de antes (v1, con un solo puente por cliente) hasta que el trabajo lo rearma: las dos ofertas con
+            # ese puente, como se leía entonces.
+            columnas = {**columnas, "o1_puente": columnas["puente"], "o2_puente": columnas["puente"]}
         for nombre, _t in COLUMNAS + COLUMNAS_MENOS:
             setattr(self, nombre, columnas[nombre])
         self._cal = {}
@@ -122,9 +129,12 @@ class Oportunidades:
                          "desde": cal.get("desde") if medida else None, "hasta": cal.get("hasta") if medida else None,
                          "usa_tipo": cal.get("usa_tipo") if medida else None, "n": cal.get("n"),
                          "sin_prueba": sin_prueba, "medida": medida}
+            # La subcategoría puente de ESTA oferta (-1 si no es un puente): las dos ofertas pueden ser puentes, cada
+            # una con el suyo.
+            puente = getattr(self, p + "_puente")[i] if tipo == PUENTE else -1
             salida.append({"tipo": TIPOS[tipo], "tipo_cod": tipo, "banda": banda, "categoria": self.categoria(k),
                            "cat": k, "sub": s, "subcategoria": self.subcategoria(s),
-                           "valor": getattr(self, p + "_valor")[i], "confianza": confianza})
+                           "valor": getattr(self, p + "_valor")[i], "confianza": confianza, "puente_sub": puente})
         return salida
 
     def menos_de(self, pos: list[int]) -> list[tuple[int, int, int]]:

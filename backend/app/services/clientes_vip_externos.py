@@ -292,6 +292,10 @@ _PERIODOS = {"cliente": "SELECT DISTINCT periodo FROM vip_billetera_cliente WHER
              "segmento": "SELECT DISTINCT periodo FROM vip_billetera_segmento WHERE carga_id = :c ORDER BY periodo"}
 _CUANTOS = {"cliente": "SELECT count(DISTINCT id_cliente) FROM vip_billetera_cliente WHERE carga_id = :c",
             "segmento": "SELECT count(*) FROM vip_billetera_segmento WHERE carga_id = :c"}
+# Cuántos números de cliente de la carga son clientes VIP (están en algún mes cargado): si ninguno coincide, el archivo
+# viene con otra numeración y la carga no sirve (antes decía «Listo» y Oportunidades quedaba en «0 con dato»).
+_COINCIDEN = ("SELECT count(DISTINCT b.id_cliente) FROM vip_billetera_cliente b WHERE b.carga_id = :c AND EXISTS "
+              "(SELECT 1 FROM vip_cliente_mes m WHERE m.id_cliente = b.id_cliente)")
 # Terminar una billetera reemplaza esos períodos: se van los de las otras cargas «lista».
 _REEMPLAZAR = {
     "cliente": f"DELETE FROM vip_billetera_cliente WHERE periodo = ANY(CAST(:p AS date[])) AND carga_id IN ({_LISTAS})",
@@ -318,6 +322,8 @@ async def terminar(db: AsyncSession, carga: VipCargaExterna, ahora) -> dict:
         cuantos = int((await db.execute(text(_CUANTOS[carga.alcance]), {"c": carga.id})).scalar() or 0)
         resumen["periodos"] = [p.strftime("%Y-%m") for p in periodos]
         resumen["clientes" if carga.alcance == "cliente" else "segmentos"] = cuantos
+        if carga.alcance == "cliente":
+            resumen["coinciden"] = int((await db.execute(text(_COINCIDEN), {"c": carga.id})).scalar() or 0)
     carga.estado, carga.terminada_at = "lista", ahora
     if carga.tipo == "billetera":
         carga.meses = resumen["periodos"]
@@ -353,17 +359,31 @@ async def listar(db: AsyncSession) -> dict:
         "SELECT e.id, e.tipo, e.alcance, e.archivo, e.fuente, e.meses, e.filas, e.estado, u.full_name, e.created_at, "
         "e.terminada_at, e.anulada_at, e.motivo FROM vip_cargas_externas e LEFT JOIN users u ON u.id = e.subido_por_id "
         "ORDER BY e.id DESC LIMIT 200"))).all()
-    manda = {m.strftime("%Y-%m"): int(c) for m, c in (await db.execute(text(
+    vigente = {m.strftime("%Y-%m"): int(c) for m, c in (await db.execute(text(
         "SELECT c.mes, max(c.carga_id) FROM vip_costo_mes c JOIN vip_cargas_externas e ON e.id = c.carga_id "
         "WHERE e.estado = 'lista' GROUP BY c.mes"))).all()}
+    # Un mes cuyo archivo trae el margen usa ese (el costo cargado no se usa): la carga no «manda» ahí. El margen del
+    # archivo de cada mes, por categoría (vip_mes_dimension, unas filas por mes).
+    con_margen = {m.strftime("%Y-%m") for (m,) in (await db.execute(text(
+        "SELECT mes FROM vip_mes_dimension WHERE dimension = 'categoria' GROUP BY mes HAVING sum(margen) <> 0"))).all()}
+    manda = {m: c for m, c in vigente.items() if m not in con_margen}
+    # Las billeteras «lista» que otra más nueva reemplazó entera (ya no tienen filas).
+    con_filas = {int(c) for (c,) in (await db.execute(text(
+        "SELECT DISTINCT carga_id FROM vip_billetera_cliente WHERE carga_id = ANY(CAST(:ids AS int[])) UNION "
+        "SELECT DISTINCT carga_id FROM vip_billetera_segmento WHERE carga_id = ANY(CAST(:ids AS int[]))"),
+        {"ids": [int(f[0]) for f in filas if f[1] == "billetera" and f[7] == "lista"]})).all()}
     cargas = []
     for (i, tipo, alcance, archivo, fuente, meses, n, estado, quien, creada, terminada, anulada, motivo) in filas:
         if isinstance(meses, str):
             meses = json.loads(meses)
+        if tipo == "billetera" and estado == "lista" and i not in con_filas:
+            estado = "reemplazada"
         cargas.append({"id": i, "tipo": tipo, "alcance": alcance, "archivo": archivo, "fuente": fuente,
                        "meses": meses, "filas": n, "estado": estado, "subida_por": quien, "creada": _iso(creada),
                        "terminada": _iso(terminada), "anulada": _iso(anulada), "motivo": motivo,
-                       "manda_en": sorted(m for m, c in manda.items() if c == i) if tipo == "costos" else None})
+                       "manda_en": sorted(m for m, c in manda.items() if c == i) if tipo == "costos" else None,
+                       "no_se_usa_en": (sorted(m for m, c in vigente.items() if c == i and m in con_margen)
+                                        if tipo == "costos" else None)})
     return {"cargas": cargas, "costos_por_mes": manda,
             "como": {
                 "costos": ("Un archivo con sku, mes (AAAA-MM o una fecha) y costo unitario sin IVA (o costo total y "

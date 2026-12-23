@@ -585,7 +585,8 @@ def _cuadra(suma: float, total: float) -> bool:
 
 def avisos_de_calidad(*, mes: date, meses: list[date], serie: dict[date, dict],
                       ventas: dict[str, dict[date, dict[str, int]]], hoy: date | None = None,
-                      cortadas: list[tuple[date, str]] = (), listas: dict | None = None) -> list[dict]:
+                      cortadas: list[tuple[date, str]] = (), listas: dict | None = None,
+                      margen_de_los_costos: bool = False) -> list[dict]:
     """Los avisos del panel de calidad de los datos (Carolina: que avise
     cuando falta una categoría, cambia una sucursal, hay días sin venta o algo
     viene vacío). Cada aviso dice de qué mes es.
@@ -716,7 +717,9 @@ def avisos_de_calidad(*, mes: date, meses: list[date], serie: dict[date, dict],
     if fila["clientes"] and fila["margen_no_positivo"] >= MARGEN_NO_POSITIVO * fila["clientes"]:
         avisos.append({"tipo": "margen", "texto": (
             f"{_miles(fila['margen_no_positivo'])} clientes que compraron ({_coma(100 * fila['margen_no_positivo'] / fila['clientes'], 0)}%) "
-            "tienen margen cero o negativo.")})
+            "tienen margen cero o negativo."
+            + (" El archivo no traía el margen: el margen del mes sale del costo por artículo que se cargó (sin "
+               "cliente, así que con un filtro no se puede repartir)." if margen_de_los_costos else ""))})
 
     if listas:
         a1, a0 = listas["anio"], listas["anio_antes"]
@@ -1187,6 +1190,32 @@ async def _lo_que_sigue(db: AsyncSession, venta: dict | None, listas: dict | Non
     return t.get("venta") or [], t.get("listas")
 
 
+async def _margen_de_los_costos(db: AsyncSession, meses: list[date]) -> dict[date, dict]:
+    """Etapa 5 (23/12/2026): el margen de los meses cuyo archivo no traía el margen, sacado del costo por artículo que
+    se cargó (el «del_mes» del bloque «margen:» que arma el trabajo aparte). Solo los que salen de los costos. Si la
+    tabla o el bloque no están, nada (el informe sigue con el margen del archivo)."""
+    if not meses:
+        return {}
+    try:
+        async with db.begin_nested():
+            filas = (await db.execute(text("SELECT clave, datos FROM vip_resumen WHERE clave = ANY(CAST(:c AS text[]))"),
+                                      {"c": [f"margen:{m:%Y-%m}" for m in meses]})).all()
+    except SQLAlchemyError as exc:
+        logger.warning("clientes_vip: no se pudo leer el margen de los costos (%s)", type(exc).__name__)
+        return {}
+    import gzip  # noqa: PLC0415
+
+    salida = {}
+    for clave, datos in filas:
+        try:
+            del_mes = json.loads(gzip.decompress(bytes(datos))).get("del_mes") or {}
+        except (OSError, ValueError):
+            continue
+        if del_mes.get("fuente") == "costos" and del_mes.get("margen") is not None:
+            salida[date.fromisoformat(clave.split(":", 1)[1] + "-01")] = del_mes
+    return salida
+
+
 async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = None,
                   grupo: "Grupo | None" = None) -> dict | None:
     """El informe del mes (por defecto, el último cargado). None si no hay
@@ -1217,6 +1246,12 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
         raise ValueError(f"No hay datos de {vip.nombre_mes(mes)}")
     hay_anterior = anterior in serie
     factor = dias_del_mes(mes) / dias_del_mes(anterior)
+    # Un mes cuyo archivo no traía el margen (todo en cero) y tiene el costo por artículo cargado: su margen sale de los
+    # costos (el mismo de Análisis › Margen). Solo sin filtro: el costo es por artículo, sin cliente.
+    de_los_costos = {} if grupo is not None else await _margen_de_los_costos(
+        db, [m for m, s in serie.items() if s["venta"] > 0 and s["margen"] == 0])
+    for m, x in de_los_costos.items():
+        serie[m]["margen"] = int(x["margen"])
     fila, fila_ant = serie[mes], serie.get(anterior)
 
     # El año hasta este mes contra los mismos meses del año anterior (solo los que están en los dos).
@@ -1248,7 +1283,11 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
                   "variacion": variacion(fila["venta"], venta_antes_aj)},
         "margen": {"ahora": fila["margen"], "antes": round(fila_ant["margen"] * factor) if fila_ant else None,
                    "variacion": variacion(fila["margen"], fila_ant["margen"] * factor) if fila_ant else None,
-                   "pct": pct(fila, "margen"), "pct_antes": pct(fila_ant, "margen"), "puntos": margen_puntos},
+                   "pct": pct(fila, "margen"), "pct_antes": pct(fila_ant, "margen"), "puntos": margen_puntos,
+                   # De dónde sale: «costos» si el archivo no traía el margen y se usó el costo por artículo cargado.
+                   "fuente": "costos" if mes in de_los_costos else "archivo",
+                   "fuente_antes": ("costos" if anterior in de_los_costos else "archivo") if fila_ant else None,
+                   "cobertura_pct": (de_los_costos.get(mes) or {}).get("cobertura_pct")},
         "clientes": {"ahora": fila["clientes"], "antes": fila_ant["clientes"] if fila_ant else None,
                      "variacion": variacion(fila["clientes"], fila_ant["clientes"] if fila_ant else None)},
         "acumulado": acumulado,
@@ -1459,7 +1498,8 @@ async def gestion(db: AsyncSession, mes: date | None = None, hoy: date | None = 
                              "fecha": (lista["terminada"] or lista["creada"]).isoformat()
                              if (lista["terminada"] or lista["creada"]) else None} if lista else None,
             "avisos": avisos_de_calidad(mes=mes, meses=meses, serie=serie, ventas=ventas,
-                                        hoy=hoy, cortadas=cortadas, listas=listas),
+                                        hoy=hoy, cortadas=cortadas, listas=listas,
+                                        margen_de_los_costos=mes in de_los_costos),
             "cobertura": cobertura,
             "controles": controles,
         },
@@ -1677,6 +1717,8 @@ HUELLA_DEL_CODIGO = _huella_del_codigo()
 # - vip_cliente_valentina: cuando Valentina publica lo de cada cliente (`actualizado`);
 # - vip_informes: cuando publica su informe (la predicción);
 # - alembic_version: una migración que toque los datos;
+# - vip_resumen «margen:» (solo si alguna vez se cargó el costo por artículo): el margen de un mes cuyo archivo no lo
+#   traía sale de ahí, y se rearma en el trabajo aparte después de cargar o anular costos;
 # - calendario_barras: las acciones comerciales de Tienda Inglesa hasta el último mes cargado (el bloque «Eventos
 #   comerciales»), con su tipo, nombre y fechas: cualquier cambio, una nueva o una borrada cambia la versión (lo que
 #   se planifica para después del último mes cargado, no). Son unas 1.000 filas: unos milisegundos.
@@ -1687,6 +1729,8 @@ _VERSION = f"""md5(concat_ws('|', CAST(:codigo AS text),
        FROM vip_cargas),
     (SELECT concat_ws(',', count(*), max(actualizado)) FROM vip_cliente_valentina),
     (SELECT concat_ws(',', count(*), max(id)) FROM vip_informes),
+    (SELECT string_agg(concat_ws(',', r.clave, r.created_at), '|' ORDER BY r.clave) FROM vip_resumen r
+       WHERE r.clave LIKE 'margen:%' AND EXISTS (SELECT 1 FROM vip_cargas_externas e WHERE e.tipo = 'costos')),
     (SELECT md5(coalesce(string_agg(concat_ws('~', id, banda, nombre, desde, hasta), '|' ORDER BY id), ''))
        FROM calendario_barras WHERE mundo = '{ev.MUNDO}' AND seccion = '{ev.SECCION}'
          AND desde < (SELECT max(mes) FROM vip_cliente_mes) + interval '1 month')))"""

@@ -184,6 +184,19 @@ def test_la_prediccion_de_valentina_manda_en_el_mes_siguiente():
     assert r["meses"][10]["fuente"] == "año anterior × tendencia"
 
 
+def test_el_cierre_usa_la_prediccion_de_la_tarjeta_con_su_rango():
+    # La prueba de Fidelidad (23/12/2026): la tarjeta Predicción decía diciembre $ 38,6 M (37,5 a 39,8) y el cierre, en
+    # la misma tarjeta, usaba $ 38,5 M (37,3 a 39,6). Ahora el mes siguiente es el de la tarjeta, con su rango.
+    serie = _serie(date(2025, 1, 1), 22)
+    ultimo = date(2026, 10, 1)
+    pred = {"mes": "2026-11", "venta": 1_000_000, "desde": 950_000, "hasta": 1_050_000,
+            "fuente": "cálculo rápido de la plataforma"}
+    r = esc.escenarios(serie, ultimo, pred, None, [])
+    nov = r["meses"][10]
+    assert nov["sin_acciones"] == 1_000_000 and (nov["desde"], nov["hasta"]) == (950_000, 1_050_000)
+    assert nov["fuente"] == "cálculo rápido de la plataforma" and nov["error_pct"] == 5.0
+
+
 def test_el_cierre_con_acciones_es_efecto_por_alcance_por_mes():
     serie = _serie(date(2025, 1, 1), 22)
     ultimo = date(2026, 10, 1)
@@ -284,9 +297,10 @@ def _blob(ids=(11, 22, 33, 44), conf=(60, 0, 30, 10), sin_prueba: bool = False) 
             "bandas": {"volver": ["3 de 9", "4 o 5", "6 o 7", "8", "9"]}, "tasas_puente": [[0, 1, 0.25]]}
     cols = {"ids": list(ids), "o1_cat": [1, -1, 1, 1], "o1_sub": [1, -1, 1, -1], "o1_tipo": [0, op.SIN, 1, 2],
             "o1_banda": [2, op.SIN, 0, 1], "o1_conf": list(conf), "o1_valor": [1000, 0, 500, 300],
+            "o1_puente": [-1, -1, 0, -1],
             "o2_cat": [0, -1, -1, -1], "o2_sub": [0, -1, -1, -1], "o2_tipo": [2, op.SIN, op.SIN, op.SIN],
             "o2_banda": [0, op.SIN, op.SIN, op.SIN], "o2_conf": [20, 0, 0, 0], "o2_valor": [200, 0, 0, 0],
-            "puente": [-1, -1, 0, -1], "brecha": [700, 0, 0, 0], "techo75": [5000, 0, 3000, 2000],
+            "o2_puente": [-1, -1, -1, -1], "brecha": [700, 0, 0, 0], "techo75": [5000, 0, 3000, 2000],
             "techo90": [8000, 0, 4000, 2500], "gasto": [4000, 100, 3500, 1000]}
     menos = {"m_pos": [0, 0], "m_cat": [1, 0], "m_brecha": [600, 100], "m_pc": [70, 50]}
     return op.armar(meta, cols, menos)
@@ -334,6 +348,55 @@ def test_las_ofertas_de_un_grupo_y_el_porque():
     assert e5.por_que(o.ofertas(0)[0], o, 0).startswith("Compra Quesos el 70% de sus parecidos")
     assert "le faltan unos $ 1.000 por mes" in e5.por_que(o.ofertas(0)[0], o, 0)
     assert "(4 o 5)" in e5.por_que(o.ofertas(3)[0], o, 3)
+
+
+def _blob_dos_puentes() -> bytes:
+    """Un cliente con sus dos ofertas del tipo «puente», cada una con su puente (Tintos → Quesos y Duros → Vinos), y
+    otro con dos ofertas «volver»."""
+    cal = {t: {"n": 100, "compraron": 30, "tasa": 0.3, "desde_ic": 0.22, "hasta_ic": 0.4, "sin_prueba": False,
+               "bandas": [{"banda": f"b{j}", "n": 50, "compraron": 15, "tasa": 0.3, "desde_ic": 0.2, "hasta_ic": 0.43,
+                           "usa_tipo": False} for j in range(5)]} for t in op.TIPOS}
+    meta = {"mes": "2026-11", "huella": "inventada", "categorias": [["VINOS", "Vinos", "x"], ["QUESOS", "Quesos", "x"]],
+            "subcategorias": [[0, "TINTOS", "Tintos"], [1, "DUROS", "Duros"]], "productos": [None, None],
+            "calibracion": cal, "sin_prueba": False, "bandas": {"volver": ["3 de 9", "4 o 5", "6 o 7", "8", "9"]},
+            "tasas_puente": [[0, 1, 0.25], [1, 0, 0.4]]}
+    cols = {"ids": [11, 22], "o1_cat": [1, 1], "o1_sub": [-1, -1], "o1_tipo": [1, 2], "o1_banda": [0, 0],
+            "o1_conf": [30, 30], "o1_valor": [500, 400], "o1_puente": [0, -1],
+            "o2_cat": [0, 0], "o2_sub": [-1, -1], "o2_tipo": [1, 2], "o2_banda": [0, 0], "o2_conf": [30, 30],
+            "o2_valor": [300, 200], "o2_puente": [1, -1], "brecha": [0, 0], "techo75": [0, 0], "techo90": [0, 0],
+            "gasto": [1000, 1000]}
+    return op.armar(meta, cols, {"m_pos": [], "m_cat": [], "m_brecha": [], "m_pc": []})
+
+
+def test_dos_ofertas_puente_cada_una_con_su_puente():
+    # La prueba de Fidelidad (23/12/2026): con las dos ofertas «puente», la segunda se explicaba con el puente de la
+    # primera («Compró AGUAS…, que suele venir antes de empezar con TEXTIL»).
+    o = op.leer(_blob_dos_puentes())
+    a, b = o.ofertas(0)
+    assert (a["puente_sub"], b["puente_sub"]) == (0, 1)
+    assert e5.por_que(a, o, 0).startswith("Compró Tintos el mes pasado") and "con Quesos" in e5.por_que(a, o, 0)
+    assert e5.por_que(b, o, 0).startswith("Compró Duros el mes pasado") and "el 40.0% empieza con Vinos" in e5.por_que(b, o, 0)
+    assert all(x["puente_sub"] == -1 for x in o.ofertas(1))
+
+
+def test_un_blob_de_antes_con_un_solo_puente_se_sigue_leyendo():
+    # Hasta que el trabajo lo rearma, el blob v1 (una columna «puente» por cliente) se lee como antes.
+    meta, cols = pf.desempaquetar(_blob_dos_puentes())
+    viejo = [(n, t_) for n, t_ in op.COLUMNAS if n not in ("o1_puente", "o2_puente")]
+    salida = [(n, t_, pf._bytes(list(cols[n] if n != "puente" else cols["o1_puente"]), t_)[0]) for n, t_ in
+              viejo[:13] + [("puente", "h")] + viejo[13:]]
+    salida += [(n, t_, pf._bytes(list(cols[n]), t_)[0]) for n, t_ in op.COLUMNAS_MENOS]
+    o = op.leer(pf.empaquetar({**meta, "v": 1}, salida))
+    assert [x["puente_sub"] for x in o.ofertas(0)] == [0, 0]
+
+
+def test_por_tipo_se_cuentan_clientes_no_ofertas():
+    # La prueba de Fidelidad: «2.055 clientes» y abajo «Volver 2.210». Un cliente con sus dos ofertas del mismo tipo
+    # cuenta una vez en ese tipo; ningún tipo pasa el total.
+    o = op.leer(_blob_dos_puentes())
+    a = e5.agregar_ofertas(o, [0, 1])
+    assert a["con_oferta"] == 2 and a["por_tipo"] == {"compra_de_menos": 0, "puente": 1, "volver": 1}
+    assert all(n <= a["con_oferta"] for n in a["por_tipo"].values())
 
 
 def test_sin_la_prueba_hacia_atras_la_confianza_no_esta_medida():

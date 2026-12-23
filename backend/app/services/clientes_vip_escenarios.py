@@ -9,8 +9,10 @@ la publicó) y las acciones con su resultado (etapa 4, clientes_vip_acciones.lis
   del año anterior, como `clientes_vip._por_anio_anterior` para el mes siguiente). La tendencia va SIN las acciones:
   lo que rindieron las acciones que empezaron en esos 3 meses (y en los mismos 3 del año anterior) se saca de la venta
   antes de comparar; si no, «sin acciones» ya traería su alza y «con acciones» la sumaría dos veces. Sin acciones
-  medidas no se puede sacar: se avisa si hubo acciones en esos meses. El mes siguiente lleva la predicción de Valentina
-  si la publicó.
+  medidas no se puede sacar: se avisa si hubo acciones en esos meses. El mes siguiente lleva la misma predicción que la
+  tarjeta Predicción de Qué hacer, con su rango: la de Valentina si la publicó y, si no, el cálculo rápido de la
+  plataforma (clientes_vip.prediccion_global). Antes usaba solo «año anterior × tendencia» y la misma tarjeta mostraba
+  dos números distintos para el mismo mes.
 - El rango de cada mes sale del error de ese método probado en los meses ya cargados A LA MISMA DISTANCIA: un mes que
   se proyecta 9 meses adelante con la tendencia de hoy se prueba proyectando 9 meses adelante (no con el error a un
   mes). Donde no hay con qué probarlo (pocos meses cargados), se estira el de la distancia más lejana medida con la raíz
@@ -44,7 +46,8 @@ REGLAS = {
         "del año anterior × la tendencia (los últimos 3 meses cargados contra los mismos 3 del año anterior). La "
         "tendencia va sin las acciones: lo que rindieron las acciones que empezaron en esos meses (efecto medido × "
         "clientes que las recibieron) se saca de la venta antes de comparar. El mes siguiente al último cargado lleva la "
-        "predicción de Valentina si la publicó. El rango de cada mes es el error de ese método en los meses ya cargados, "
+        "misma predicción que la tarjeta Predicción, con su rango (la de Valentina si la publicó; si no, el cálculo "
+        "rápido de la plataforma). El rango de cada mes es el error de ese método en los meses ya cargados, "
         "probado a la misma distancia (un mes que se proyecta 9 meses adelante, con lo que erró proyectando 9 meses "
         "adelante; donde no hay con qué probarlo, el de la distancia más lejana probada × la raíz de la distancia), "
         "sumado mes a mes como si todos los errores fueran en el mismo sentido."),
@@ -135,7 +138,8 @@ def recibieron_entre(acciones: list[dict], desde: date, hasta: date, tipo: str |
 def escenarios(serie: dict[date, int], ultimo: date, prediccion: dict | None, rendimiento: dict | None,
                acciones: list[dict], alcance: int | None = None) -> dict:
     """El cierre del año del mes siguiente al último cargado, sin y con acciones, mes a mes y con rango. `prediccion`:
-    la de Valentina del mes siguiente ({"mes", "venta", ...}) o None. `rendimiento`: el de
+    la del mes siguiente ({"mes", "venta", y si los trae "desde", "hasta" y "fuente"}): la de Valentina o el cálculo
+    rápido de la plataforma, la misma de la tarjeta Predicción; o None. `rendimiento`: el de
     clientes_vip_acciones.rendimiento. `alcance`: los clientes por mes que se eligen (None: el de los últimos 6
     meses). Pura."""
     siguiente = sumar_meses(ultimo, 1)
@@ -175,7 +179,11 @@ def escenarios(serie: dict[date, int], ultimo: date, prediccion: dict | None, re
         fuente = "año anterior × tendencia"
         valor = base * tendencia if base and tendencia else None
         if m == siguiente and prediccion and prediccion.get("mes") == m.strftime("%Y-%m") and prediccion.get("venta"):
-            valor, fuente = float(prediccion["venta"]), "Valentina"
+            valor, fuente = float(prediccion["venta"]), prediccion.get("fuente") or "Valentina"
+            # Con su rango, el mismo que muestra la tarjeta (si lo trae).
+            lo, hi = prediccion.get("desde"), prediccion.get("hasta")
+            if lo is not None and hi is not None and valor > 0 and float(lo) <= valor <= float(hi):
+                e_h = (float(hi) - float(lo)) / (2 * valor)
         if valor is None:
             faltan.append(m)
         filas.append({"mes": m.strftime("%Y-%m"), "real": None, "sin_acciones": _r(valor), "fuente": fuente,

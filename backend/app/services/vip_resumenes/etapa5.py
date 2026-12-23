@@ -801,7 +801,7 @@ REGLAS_OPORTUNIDAD = {
         "categoría si la compra al menos la mitad de sus parecidos y él no la compró, o compró menos de un cuarto de "
         "la mediana de los parecidos que la compran. Todo va en $ por mes de los meses que lleva comprando cada uno (de "
         "los 12). Los clientes que empezaron a comprar dentro de esos 12 meses no entran: no tienen un año para "
-        "compararlos con sus parecidos (se cuentan aparte, en «nuevos_sin_comparar»). La brecha es (esa mediana − lo "
+        "compararlos con sus parecidos (se cuentan aparte, como «nuevos sin comparar»). La brecha es (esa mediana − lo "
         "suyo) × la parte de los parecidos que la compra, en $ por mes; el rango sale del de Wilson de esa parte (con "
         "30 parecidos)."),
     "techo": (
@@ -1099,12 +1099,10 @@ def oportunidades(o: dict) -> tuple[bytes, dict, int]:
         cols[pre + "conf"] = col(np.where(np.isnan(cf), op.SIN_MEDIR, np.rint(100 * np.nan_to_num(cf)).clip(0, 100)),
                                  0, np.uint8).tobytes()
         cols[pre + "valor"] = entero(col(np.rint(cand["valor"][sel]), 0, np.float64))
-    puente = np.full(n, -1, np.int64)
-    for lugar_ in (2, 1):
-        sel = elegidas[lugar_]
+        # El puente de esta oferta (cada una el suyo: antes había uno por cliente y, si las dos eran puentes, la segunda
+        # se explicaba con el de la primera).
         es = cand["tipo"][sel] == op.PUENTE
-        puente[cand["c"][sel][es]] = cand["puente"][sel][es]
-    cols["puente"] = puente[orden_p].astype("<i2").tobytes()
+        cols[pre + "puente"] = col(np.where(es, cand["puente"][sel], -1), -1, np.int16).astype("<i2").tobytes()
     cols["brecha"] = entero(brecha_cli[orden_p])
     cols["techo75"] = entero(np.where(act_t, t75, 0)[orden_p])
     cols["techo90"] = entero(np.where(act_t, t90, 0)[orden_p])
