@@ -348,7 +348,7 @@ def test_unir_toma_de_la_nube_lo_que_salio_mejor_y_deja_lo_demas():
 
 def test_con_todo_y_el_historial_esta_listo():
     esperadas = ["Disco", "LOi"]
-    datos = _dia([_fila("Disco", "a", imagen_hash=H1)], cadenas={
+    datos = _dia([_fila("Disco", "a", imagen_hash=H1, posicion="Carrusel principal 1/9")], cadenas={
         "Disco": {"estado": "ok", "filas": 1, "camino": "plataforma"}, "LOi": {"estado": "ok", "filas": 0}})
     r = ch.chequear(datos, "ok", {H1: {"promo": "x"}}, esperadas)
     assert r["listo"] and r["faltan"] == [] and r["alerta_a_ivan"] is None and r["para_el_mail"] == []
@@ -358,7 +358,7 @@ def test_con_todo_y_el_historial_esta_listo():
 
 def test_si_falta_una_cadena_o_el_historial_va_el_aviso_a_ivan_y_la_linea_del_mail():
     esperadas = ["Disco", "FarmaShop", "Fama"]
-    datos = _dia([_fila("Disco", "a", imagen_hash=H1)], cadenas={
+    datos = _dia([_fila("Disco", "a", imagen_hash=H1, posicion="Carrusel principal 1/9")], cadenas={
         "Disco": {"estado": "ok", "filas": 1},
         "FarmaShop": {"estado": cd.NO_SE_PUDO, "detalle": "HTTP 403", "filas": 0, "camino": "plataforma"}})
     r = ch.chequear(datos, "fallo: la lista de días no respondió", {}, esperadas)
@@ -369,6 +369,28 @@ def test_si_falta_una_cadena_o_el_historial_va_el_aviso_a_ivan_y_la_linea_del_ma
     assert "sin comparar" in r["para_el_mail"][-1].lower()
     assert r["alerta_a_ivan"].startswith("Campañas de la competencia del 07/12") and "Fama" in r["alerta_a_ivan"]
     assert r["banners"]["sin_leer"] == 1
+
+
+def test_una_cadena_de_gdu_sin_el_carrusel_principal_no_esta_lista():
+    # 23/12/2026: GDU cambió cómo arma el carrusel; las tres salieron «ok» con solo banners de abajo.
+    esperadas = ["Disco", "Devoto", "Géant", "LOi"]
+    datos = _dia([_fila("Disco", "a", posicion="Banner de portada 1"),
+                  _fila("Devoto", "b", posicion="Banner de portada 2; Carrusel principal 3/10"),
+                  _fila("Géant", "c", posicion="Banner de portada 1"), _fila("LOi", "d")])
+    r = ch.chequear(datos, "ok", {}, esperadas)
+    assert not r["listo"] and r["faltan"] == [] and r["gdu_sin_carrusel"] == ["Disco", "Géant"]
+    assert "carrusel principal de Disco, Géant" in r["alerta_a_ivan"]
+    assert [x.split(":")[0] for x in r["para_el_mail"]] == ["Disco", "Géant"]
+    assert "sin el carrusel principal" in r["para_el_mail"][0]
+
+
+def test_una_cadena_de_gdu_que_falta_no_se_avisa_dos_veces():
+    datos = _dia([_fila("Disco", "a", posicion="Carrusel principal 1/9")],
+                 cadenas={"Disco": {"estado": "ok", "filas": 1},
+                          "Devoto": {"estado": cd.NO_SE_PUDO, "detalle": "HTTP 500", "filas": 0}})
+    r = ch.chequear(datos, "ok", {}, ["Disco", "Devoto"])
+    assert r["gdu_sin_carrusel"] == [] and [x["cadena"] for x in r["faltan"]] == ["Devoto"]
+    assert len(r["para_el_mail"]) == 1
 
 
 def test_el_chequeo_sale_con_1_si_falta_algo(tmp_path, capsys):
