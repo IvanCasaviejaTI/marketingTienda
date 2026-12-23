@@ -1,5 +1,5 @@
 empezo=2026-12-23T05:01Z
-latido=2026-12-23T05:02Z
-trabajado_min=5
-quien=sofia
-haciendo=Eligiendo la mejora de la noche (Redexpres, Finanzas y Medios)
+latido=2026-12-23T05:03Z
+trabajado_min=12
+quien=ramiro
+haciendo=Rompiendo Redexpres, Finanzas y Medios en la copia (con Martina a ciegas)
