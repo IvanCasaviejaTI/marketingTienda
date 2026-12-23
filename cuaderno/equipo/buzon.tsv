@@ -1,0 +1,2 @@
+id	utc	de	para	tipo	texto	re
+20261223151133-tomas	2026-12-23T15:11Z	tomas	tomas	nota	Pendiente: PR aparte «🛠️ Cambia cómo trabajamos» para que el CI vuelva a correr en main después de cada publicación (workflow_dispatch en ci.yml y que el publicador lo lance).	
