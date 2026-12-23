@@ -64,6 +64,23 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
+// Las monedas en que se guarda una factura: el servidor rechaza cualquier otra
+// (H-187). Mismo mapa que _MONEDAS en services/facturacion/documentos.py.
+const MONEDAS = ["UYU", "USD"] as const;
+const MONEDA_LEIDA: Record<string, string> = {
+  "$": "UYU", "$U": "UYU", UYU: "UYU", PESOS: "UYU",
+  "U$S": "USD", "US$": "USD", "U$D": "USD", USD: "USD", DOLARES: "USD", "DÓLARES": "USD",
+};
+
+// Lo que leyó Valentina, por su código. Si no leyó nada es UYU, como siempre;
+// si leyó algo que no reconoce (EUR, por ejemplo) queda vacía para que la
+// persona la elija: nunca se pasa a pesos en silencio.
+function monedaDeLoLeido(leida: string | null | undefined): string {
+  const texto = (leida ?? "").split(/\s+/).filter(Boolean).join(" ").toUpperCase();
+  if (!texto) return "UYU";
+  return MONEDA_LEIDA[texto] ?? "";
+}
+
 const CONFIANZA_BADGE: Record<string, string> = {
   alta: "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-400",
   media: "bg-amber-50 text-amber-700 dark:bg-amber-500/10 dark:text-amber-400",
@@ -90,7 +107,7 @@ function initDocForm(documento: FacturacionDocumento, cuentas: FacturacionCuenta
     // hace falta.
     tipoMovimiento: "salida",
     monto: ex?.monto != null ? String(ex.monto) : "",
-    moneda: ex?.moneda || "UYU",
+    moneda: monedaDeLoLeido(ex?.moneda),
     concepto: ex?.concepto || "",
     proveedorMarca: ex?.proveedor_marca || "",
     numeroFactura: ex?.numero_factura || "",
@@ -114,6 +131,7 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
   const [docs, setDocs] = useState<DocForm[]>([]);
   const [pagina, setPagina] = useState(0);
   const docsRef = useRef<DocForm[]>([]);
+  const monedaRef = useRef<HTMLSelectElement>(null);
 
   const [cuentas, setCuentas] = useState<FacturacionCuenta[]>([]);
   useEffect(() => {
@@ -211,6 +229,12 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
 
   async function handleConfirm() {
     if (!current || current.cuentaId === null) return;
+    // Moneda sin elegir (Valentina leyó una que no es UYU ni USD): se lleva a la
+    // persona al campo, marcado, en vez de guardarla en pesos.
+    if (!current.moneda) {
+      monedaRef.current?.focus();
+      return;
+    }
     const idx = pagina;
     updateDoc(idx, { confirming: true, error: null });
     try {
@@ -218,7 +242,7 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
         tipo: current.tipo,
         tipo_movimiento: current.tipoMovimiento,
         monto: parseFloat(current.monto) || 0,
-        moneda: current.moneda || "UYU",
+        moneda: current.moneda,
         concepto: current.concepto,
         proveedor_marca: current.proveedorMarca || undefined,
         numero_factura: current.numeroFactura || undefined,
@@ -529,7 +553,18 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
                   <input type="number" step="0.01" min="0" value={current.monto} onChange={(e) => updateDoc(pagina, { monto: e.target.value })} className="input text-sm" />
                 </Field>
                 <Field label={t("facturacion.upload.fieldMoneda")}>
-                  <input type="text" value={current.moneda} onChange={(e) => updateDoc(pagina, { moneda: e.target.value })} className="input text-sm" />
+                  <select
+                    ref={monedaRef}
+                    value={current.moneda}
+                    onChange={(e) => updateDoc(pagina, { moneda: e.target.value })}
+                    aria-invalid={current.moneda === "" ? true : undefined}
+                    className={`input text-sm ${current.moneda === "" ? "border-red-400 dark:border-red-500" : ""}`}
+                  >
+                    <option value="" disabled>—</option>
+                    {MONEDAS.map((m) => (
+                      <option key={m} value={m}>{m}</option>
+                    ))}
+                  </select>
                 </Field>
 
                 <Field label={t("facturacion.upload.fieldProveedor")}>
