@@ -298,7 +298,9 @@ prueba('los textos nuevos están en es, en y pt (nada fijo en el componente) y �
   for (const t of [es, en, pt]) assert.ok(/^\S+ \S+ \S+$/.test(t('clientesVip.herramientas.dato.periodo', { desde: 'X', hasta: 'Y' }).replace('X', 'a').replace('Y', 'b')))
   for (const t of [es, en, pt]) assert.ok(t('clientesVip.herramientas.mas', { n: 3 }).includes('3'))
   const gestion = leerArchivo('components/clientes-vip/Gestion.tsx')
-  assert.ok(!gestion.includes('>Ver el detalle<') && gestion.includes('clientesVip.herramientas.verDetalleEn'))
+  // Página única (28/12/2026): el Resumen lleva a su parte de la misma página («Ir a ¿Cómo nos fue?»), en es, en y pt.
+  assert.ok(!gestion.includes('>Ver el detalle<') && gestion.includes('clientesVip.pagina.irA'))
+  for (const t of [es, en, pt]) assert.ok(t('clientesVip.pagina.irA', { parte: 'X' }).includes('X'))
   for (const a of ['components/clientes-vip/GrillaDeHerramientas.tsx', 'components/clientes-vip/MiniGraficos.tsx']) {
     // Sin los comentarios (citan a Ivan): lo que se ve en la pantalla.
     const texto = leerArchivo(a).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')

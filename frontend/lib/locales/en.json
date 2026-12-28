@@ -3854,7 +3854,8 @@
       "calidadSin": "no warnings",
       "queMuestra": "What it shows and how it is calculated",
       "acciones": "Actions",
-      "volverAlInforme": "Back to the report"
+      "volverAlInforme": "Back to the report",
+      "irA": "Go to {{parte}}"
     },
     "documento": {
       "etiqueta": "Find a customer by ID number",

@@ -93,7 +93,7 @@ export function IndicadorDelPeso({ g }: { g: Gestion }) {
         : <VariacionDelPeso fila={fila} anterior={g.anterior} />}
       {/* Al lado de tres indicadores filtrados: este es de todos los VIP (antes no lo decía). */}
       {hay && <p className={`mt-1 text-xs leading-snug ${NOTA}`}>{t(`${K}.deTodos`)}</p>}
-      <EnlaceVip a="analisis" ancla="como-nos-fue" className={`mt-auto pt-2 text-xs ${LINK}`}>{t(`${K}.verEnAnalisis`)}</EnlaceVip>
+      <EnlaceVip a="analisis" ancla="como-nos-fue" className={`mt-auto pt-2 text-xs ${LINK}`}>{t("clientesVip.pagina.irA", { parte: t("clientesVip.pagina.partes.como-nos-fue") })}</EnlaceVip>
     </div>
   );
 }
