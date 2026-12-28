@@ -23,6 +23,7 @@ import { mesEn, type Filtro } from "@/lib/clientes-vip/filtro";
 import { numero, plata } from "@/lib/clientes-vip/tipos";
 import Ventana from "@/components/ui/Ventana";
 import { usePedidoE5, useVip } from "./ProveedorVip";
+import { CATEGORIAS_EN_CELULAR, SUBCATEGORIAS_EN_CELULAR, ocultaEnCelular } from "@/lib/clientes-vip/etapa5";
 import {
   AcaVaE5, AvisoGrupoChico, BotonCargar, Caja, LINK, MontoOChico, NOTA, SegunElPedido, useClavesE5, useT,
 } from "./Etapa5Comun";
@@ -79,6 +80,17 @@ export function Confianza({ nivel, sinMedir = false }: { nivel: string | null; s
   );
 }
 
+/** «Ver las N» / «Ver menos» solo en el celular (md:hidden): las filas de más se esconden con `ocultaEnCelular`, así
+ *  que en notebook no hay botón y se ve todo como antes. Mismo aspecto que el «Ver las N» de las primeras compras. */
+function VerMasEnCelular({ abierto, n, clave, onCambiar }: { abierto: boolean; n: number; clave: string; onCambiar: () => void }) {
+  const t = useT();
+  return (
+    <button type="button" onClick={onCambiar} aria-expanded={abierto} className={`mt-2 min-h-[44px] text-sm md:hidden ${LINK}`}>
+      {abierto ? t("clientesVip.oportunidades.verMenos") : t(clave, { n })}
+    </button>
+  );
+}
+
 /** Baja la lista para accionar. Si falla, el error va con un texto para la persona (antes salía «500», «Failed to fetch»
  *  o «[object Object]»): solo el «detail» del servidor si es un texto. */
 async function bajarListaDeOfertas(mes: string | null, filtro: Filtro | null): Promise<void> {
@@ -105,6 +117,8 @@ function QueOfrecer({ o }: { o: OfertasVip }) {
   const { mes, filtro, hay, setCategoriaAbierta } = useVip();
   const [bajando, setBajando] = useState(false);
   const [errorLista, setErrorLista] = useState<string | null>(null);
+  const [todasLasCategorias, setTodasLasCategorias] = useState(false);
+  const [todasLasSubcategorias, setTodasLasSubcategorias] = useState(false);
   const bajar = async () => {
     setBajando(true);
     setErrorLista(null);
@@ -164,7 +178,11 @@ function QueOfrecer({ o }: { o: OfertasVip }) {
 
       <Caja className="lg:col-span-2" titulo={t("clientesVip.ofertas.categorias")} sub={t("clientesVip.ofertas.categoriasSub")} estimacion regla={o.regla}>
         <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-          {o.categorias.map((c) => <FilaDeCategoria key={c.clave} c={c} onAbrir={() => setCategoriaAbierta(c.clave)} />)}
+          {o.categorias.map((c, i) => <FilaDeCategoria key={c.clave} c={c} onAbrir={() => setCategoriaAbierta(c.clave)}
+            className={ocultaEnCelular(i, CATEGORIAS_EN_CELULAR, todasLasCategorias)} />)}
+          {/* El botón va como último renglón de la lista (y no después) para no pisar el aviso de abajo, que cambia el #264. */}
+          {o.categorias.length > CATEGORIAS_EN_CELULAR && <li className="md:hidden"><VerMasEnCelular abierto={todasLasCategorias} n={o.categorias.length}
+            clave="clientesVip.oportunidades.verTodosPuentes" onCambiar={() => setTodasLasCategorias((x) => !x)} /></li>}
         </ul>
         {o.aviso_pocos && <p className={`mt-2 text-xs ${NOTA}`}>{o.aviso_pocos}</p>}
       </Caja>
@@ -181,8 +199,8 @@ function QueOfrecer({ o }: { o: OfertasVip }) {
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-200">
-              {o.subcategorias.map((s) => (
-                <tr key={`${s.categoria}|${s.subcategoria}`}>
+              {o.subcategorias.map((s, i) => (
+                <tr key={`${s.categoria}|${s.subcategoria}`} className={ocultaEnCelular(i, SUBCATEGORIAS_EN_CELULAR, todasLasSubcategorias)}>
                   <td className="py-1.5 pr-3">{s.subcategoria}<span className={`block text-xs ${NOTA}`}>{s.categoria}</span></td>
                   <td className="py-1.5 pr-3">{s.producto ? <>{s.producto.nombre}<span className={`block text-xs ${NOTA}`}>{t("clientesVip.ofertas.representativo")}</span></> : "—"}</td>
                   <td className="py-1.5 text-right tabular-nums">{numero(s.clientes)}</td>
@@ -192,6 +210,8 @@ function QueOfrecer({ o }: { o: OfertasVip }) {
             </tbody>
           </table>
         </div>
+        {o.subcategorias.length > SUBCATEGORIAS_EN_CELULAR && <VerMasEnCelular abierto={todasLasSubcategorias} n={o.subcategorias.length}
+          clave="clientesVip.oportunidades.verTodasLasSubcategorias" onCambiar={() => setTodasLasSubcategorias((x) => !x)} />}
       </Caja>
 
       <details className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900 sm:px-5">
@@ -225,10 +245,10 @@ function QueOfrecer({ o }: { o: OfertasVip }) {
   );
 }
 
-function FilaDeCategoria({ c, onAbrir }: { c: CategoriaDeOfertas; onAbrir: () => void }) {
+function FilaDeCategoria({ c, onAbrir, className }: { c: CategoriaDeOfertas; onAbrir: () => void; className?: string }) {
   const t = useT();
   return (
-    <li>
+    <li className={className || undefined}>
       <button type="button" onClick={onAbrir} aria-haspopup="dialog"
               className="flex min-h-[44px] w-full items-center gap-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60">
         <span className="min-w-0 flex-1">
@@ -254,6 +274,8 @@ function FilaDeCategoria({ c, onAbrir }: { c: CategoriaDeOfertas; onAbrir: () =>
 
 function TechoCaja({ techo, regla, conFiltro }: { techo: Techo; regla: string; conFiltro?: string }) {
   const t = useT();
+  // En el celular la tabla por quintil arranca cerrada: los montos de arriba y las notas se ven igual.
+  const [verQuintiles, setVerQuintiles] = useState(false);
   return (
     <Caja titulo={t("clientesVip.oportunidades.techo")} sub={t("clientesVip.oportunidades.techoSub")} estimacion regla={regla}>
       <dl className="grid grid-cols-2 gap-3">
@@ -264,8 +286,8 @@ function TechoCaja({ techo, regla, conFiltro }: { techo: Techo; regla: string; c
       </dl>
       <p className={`mt-2 text-xs ${NOTA}`}>{t("clientesVip.oportunidades.techoDe", { n: numero(techo.clientes), gasto: plata(techo.gasto) })}</p>
       <p className="mt-2 text-xs font-medium text-slate-700 dark:text-slate-200">{t("clientesVip.oportunidades.techoNoEsAfuera")}</p>
-      {techo.por_quintil?.length ? (
-        <div className="mt-3 overflow-x-auto">
+      {techo.por_quintil?.length ? (<>
+        <div className={`mt-3 overflow-x-auto ${verQuintiles ? "" : "max-md:hidden"}`}>
           <table className="w-full min-w-[18rem] text-xs tabular-nums">
             <thead className={NOTA}><tr>
               <th className="py-1 text-left font-normal">{t("clientesVip.oportunidades.quintil")}</th>
@@ -280,7 +302,9 @@ function TechoCaja({ techo, regla, conFiltro }: { techo: Techo; regla: string; c
             </tbody>
           </table>
         </div>
-      ) : conFiltro ? <p className={`mt-2 text-xs ${NOTA}`}>{conFiltro}</p> : null}
+        <VerMasEnCelular abierto={verQuintiles} n={techo.por_quintil.length} clave="clientesVip.oportunidades.verPorQuintil"
+          onCambiar={() => setVerQuintiles((x) => !x)} />
+      </>) : conFiltro ? <p className={`mt-2 text-xs ${NOTA}`}>{conFiltro}</p> : null}
     </Caja>
   );
 }

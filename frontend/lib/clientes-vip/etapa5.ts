@@ -522,3 +522,14 @@ export function pareceDeCostos(encabezados: readonly string[]): boolean {
   const tiene = (...xs: string[]) => n.some((h) => xs.some((x) => h === x || h.includes(x)))
   return tiene('sku', 'articulo', 'codigo') && tiene('costo') && !tiene('cliente', 'venta', 'importe')
 }
+
+/** Cuántas categorías y subcategorías de «Qué ofrecer» se ven de entrada en el celular (pedido #44: en 390 px la página
+ *  medía ~10.000 px). En notebook se ven todas. */
+export const CATEGORIAS_EN_CELULAR = 5
+export const SUBCATEGORIAS_EN_CELULAR = 5
+
+/** La clase que esconde una fila en el celular (hasta 767 px) mientras su bloque está cerrado: solo CSS, sin
+ *  matchMedia, así la notebook queda igual. Pura. */
+export function ocultaEnCelular(i: number, limite: number, abierto: boolean): string {
+  return !abierto && i >= limite ? 'max-md:hidden' : ''
+}

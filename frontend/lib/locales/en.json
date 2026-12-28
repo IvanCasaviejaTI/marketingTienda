@@ -3050,6 +3050,8 @@
       "verTodosPuentes": "See all {{n}} categories",
       "verMenos": "See fewer",
       "verTodasLasPrimeras": "See all {{n}}",
+      "verTodasLasSubcategorias": "See all {{n}} subcategories",
+      "verPorQuintil": "See by quintile",
       "queOfrecerAdentro": "What to offer within the category",
       "noTiene": "What this category doesn't have",
       "mediana": "Half of the customers with data leave more than this at Tienda Inglesa.",
