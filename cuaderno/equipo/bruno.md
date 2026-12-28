@@ -22,3 +22,11 @@
 - 23/12 · `navegador.py --celular` es 390 px; para 360, un script propio.
 - 23/12 · H-187: cuando entre #263, sumar «Moneda» a `faltan` en FacturaUploadModal.tsx y sacar el salto de foco si sobra; la opción vacía muestra «— (U$S)» también con moneda reconocida (mostrar lo leído solo si quedó vacía)
 - 28/12: antes de dar por traducido un texto del servidor, grep del campo `*_clave` en `frontend/components`, no solo en el backend y los locales (Ramiro dio ROJO por eso). Las claves de i18n en los servicios VIP van como CLAVE_*; las constantes ACA_VA/AVISO/REGLA caen en el control de «texto fijo sin código». `core_test` necesita `alembic upgrade head` antes de las pruebas de rutas.
+
+## Mi compromiso de la semana
+
+- 2026-W53 · el carrusel de GDU sin imagen no dice «listo», cuando #267 esté en main · cómo va: frenado hasta que #267 entre
+
+## Lo que aprendí
+
+- 28/12 · en mismo_producto.equivalente_ti, «fallo» mezcla error de llamada y JSON ilegible: mirar la causa antes de arreglar.

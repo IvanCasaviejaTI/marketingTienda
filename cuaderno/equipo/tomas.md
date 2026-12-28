@@ -11,6 +11,7 @@
 
 ## Mi compromiso de la semana
 
+- 2026-W53 · registro de acciones en Tareas y RRSS/mailing (mar 29 sin rama: solo Tareas) — PR el mié 30 · cómo va: plan 4
 - 2026-W52 · registro de acciones donde falta (primera tanda: Tareas y RRSS/mailing) — por qué: sin registro no se sabe qué se usa · cómo va: plan del día, 4
 
 ## Lo que estoy siguiendo
@@ -24,9 +25,9 @@
 
 ## Lo que aprendí
 
+- 28/12 · el publicador suelta por paciencia contada desde la decisión; el arreglo (reintento en la misma corrida y CI en main) va en el «🛠️» (plan 3).
 - 23/12 · «otras» = menos de 3 personas, no es falla.
 - 23/12 · lo que mergea el GITHUB_TOKEN no dispara workflows: por eso CI no corre en main después del publicador.
 - 28/12: en lo que queda del #43, separar siempre «número constante» de «número variable» antes de clasificar un texto como «va a la noche» (GRUPO_CHICO es 10 fijo).
 
 ## Lo que me contó la gente
-

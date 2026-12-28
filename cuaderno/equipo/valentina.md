@@ -13,6 +13,7 @@
 
 ## Mi compromiso de la semana
 
+- 2026-W53 · «Comparar con Tienda» responde o dice por qué no (10 de control sin fallo) · cómo va: plan 1
 - 2026-W52 · #48: que cada banner de campañas guarde su link — por qué: aprobado y nunca mirado en producción · cómo va: plan del día, 3
 
 ## Lo que estoy siguiendo
@@ -26,6 +27,7 @@
 
 ## Lo que aprendí
 
+- 28/12 · scrapeo del lunes veredicto 0, las 3 completas. W52 (#48) hecho.
 - 23/12 · #48 se mira con la corrida del día.
 
 ## Lo que me contó la gente

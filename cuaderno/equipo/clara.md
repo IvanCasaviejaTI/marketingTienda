@@ -11,6 +11,7 @@
 
 ## Mi compromiso de la semana
 
+- 2026-W53 · Ivan ve en un solo mensaje qué espera y cómo decidirlo · cómo va: plan 2
 - 2026-W52 · ningún mail nuestro se pierde sin que lo sepamos — por qué: hubo dos rebotes el 22/12 sin destinatario conocido · cómo va: preguntado a Ivan (23/12)
 
 ## Lo que estoy siguiendo
@@ -25,8 +26,8 @@
 
 ## Lo que aprendí
 
+- 28/12 · un A PRODUCCIÓN que no se aplica se le avisa a Ivan el mismo día.
 - 23/12 · un pedido nacido en la plataforma se aprueba en su tarjeta, no por mail (#21/#245).
 - 23/12 · un rebote hay que identificarlo, no solo marcarlo.
 
 ## Lo que me contó la gente
-
