@@ -4128,10 +4128,10 @@ Noche: miércoles.
 `clientes-vip.pantalla` · crítica alta · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
 
 - **Dónde:** `/clientes-vip`
-- **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/tablero` · `GET /api/v1/clientes-vip/periodo` · `GET /api/v1/clientes-vip/tienda/peso`
+- **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/tablero` · `GET /api/v1/clientes-vip/periodo` · `GET /api/v1/clientes-vip/tienda/peso` · `GET /api/v1/clientes-vip/gestion/explicacion`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
-- **Qué hace:** La entrada de Clientes VIP: el Resumen del mes (el titular, los cuatro indicadores y las tres respuestas) y nada más apilado. Cada respuesta termina en el botón a su herramienta («Ver ¿Cómo nos fue?», «Ver ¿Qué lo explica?», «Ver ¿Qué podemos hacer?») y, abajo, una fila de botones a las demás (Oportunidades, Perfil de clientes, Clientes, Acciones y Datos). La lista de herramientas es el submenú de «Clientes VIP» en el menú lateral (se despliega al entrar y la flechita lo abre o lo cierra); en el celular y con el menú oculto, además, una fila que se corre de costado. El filtro general (plegado en «Filtrar», con cada corte elegido en un chip que se saca), el mes, las ventanas (comparar, cargar, Excel, registrar, la ficha) y Valentina están en el marco y son los mismos en todas. Las alertas de calidad y el aviso de la etapa 2 van solo acá, y «Ocultar» las saca del todo. Cada mirada queda en la auditoría. El cuarto indicador es el peso de los VIP en la venta de la tienda (o su «Acá va»).
+- **Qué hace:** La entrada de Clientes VIP: el Resumen del mes (el titular, los cuatro indicadores y las tres respuestas) y nada más apilado. Cada respuesta termina en el botón a su herramienta («Ver ¿Cómo nos fue?», «Ver ¿Qué lo explica?», «Ver ¿Qué podemos hacer?») y, abajo, una fila de botones a las demás (Oportunidades, Perfil de clientes, Clientes, Acciones y Datos). La lista de herramientas es el submenú de «Clientes VIP» en el menú lateral (se despliega al entrar y la flechita lo abre o lo cierra); cuando ese submenú no se ve (en el celular, con el menú oculto, con el submenú cerrado o con «Herramientas» plegado), el marco pone las mismas herramientas en una fila que se corre de costado: nunca las dos a la vez. El filtro general (plegado en «Filtrar», con cada corte elegido en un chip que se saca), el mes, las ventanas (comparar, cargar, Excel, registrar, la ficha) y Valentina están en el marco y son los mismos en todas. Las alertas de calidad y el aviso de la etapa 2 van solo acá (por eso el Resumen pide la etapa 2 al entrar), y «Ocultar» saca las alertas del todo. Cada mirada queda en la auditoría. El cuarto indicador es el peso de los VIP en la venta de la tienda (o su «Acá va»).
 - **Camino feliz:** Sin el permiso: «No tenés acceso a Clientes VIP», sin pedidos sueltos (comprobación de seguridad de la prueba diaria). En la copia, con datos de ejemplo: el informe en pocos segundos.
 - **Casos borde:**
   - Un mes sin datos cargados: lo dice.
@@ -4141,6 +4141,8 @@ Noche: miércoles.
   - Tablero que tarda más de 60 s o falla (el informe se ve y aparece «Reintentar»); ?mes=2026-13 (400); celular a 375 px.
   - La cuenta de pruebas solo tendría el permiso si Ivan lo decide.
   - Abrir y cerrar el submenú con la flechita, adentro y afuera de Clientes VIP, con el menú oculto y en el celular; cambiar de herramienta con un filtro y un mes puestos (viajan); abrir «Filtrar», sacar un chip y recargar.
+  - A 800 px de ancho (tablet): la lista de herramientas se ve una sola vez, en el submenú. Cerrar el submenú con la flechita o plegar «Herramientas»: aparece la fila del marco, y se va al volver a abrirlo.
+  - Estando ya en /clientes-vip, pegar en la barra del navegador el mismo link con un ancla vieja (#como-nos-fue, #detalle-clientes): lleva a la herramienta sin recargar.
 - **Datos:** crea audit_logs. · se limpia: Nada.
 
 ### Clientes VIP · ¿Cómo nos fue? (/clientes-vip/analisis)
@@ -4148,7 +4150,7 @@ Noche: miércoles.
 `clientes-vip.pantalla-analisis` · crítica media · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
 
 - **Dónde:** `/clientes-vip/analisis`
-- **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/gestion/explicacion` · `GET /api/v1/clientes-vip/margen` · `GET /api/v1/clientes-vip/tienda/peso`
+- **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/tienda/peso`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
 - **Qué hace:** ¿Cómo nos fue?: a la vista, la venta contra el año anterior (con la fila de la tienda), la tarjeta «Peso en la tienda» (con «Estimación» si la tienda vino con IVA, y su ventana por categoría y sucursal) y la venta por mes. Cerrados, cada uno con un renglón de resumen: el margen porcentual, dónde cambió la venta por sucursal y por categoría, el canal y «Todas las sucursales». «¿Qué lo explica?» tiene su herramienta desde el 28/12/2026 (un link viejo a #que-lo-explica lleva ahí). Fuera de la pantalla por pedido de Fidelidad: el margen por artículo, «Dónde compran», los indicadores y el informe de Valentina.
@@ -4184,7 +4186,7 @@ Noche: miércoles.
 `clientes-vip.pantalla-que-hacer` · crítica media · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
 
 - **Dónde:** `/clientes-vip/que-hacer`
-- **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/gestion/grupo` · `GET /api/v1/clientes-vip/escenarios` · `GET /api/v1/clientes-vip/gestion/grupo/composicion`
+- **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/gestion/grupo` · `GET /api/v1/clientes-vip/gestion/grupo/composicion`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
 - **Qué hace:** ¿Qué podemos hacer?: a la vista, los grupos para accionar (bajar la lista y registrar una acción, que queda en Acciones). Cerrados, con su renglón: «Qué haría» (lo de Valentina y los clientes con más venta expuesta), la predicción (la del grupo, con filtro) y las oportunidades de crecimiento y recuperación, que llevan a Oportunidades. Fuera de la pantalla: el cierre del año por escenarios (/escenarios) y «Cómo se compone».
@@ -4219,7 +4221,7 @@ Noche: miércoles.
 `clientes-vip.pantalla-perfil` · crítica media · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
 
 - **Dónde:** `/clientes-vip/perfil`
-- **API:** `GET /api/v1/clientes-vip/gestion/perfil` · `GET /api/v1/clientes-vip/estados`
+- **API:** `GET /api/v1/clientes-vip/gestion/perfil`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
 - **Qué hace:** Perfil de clientes: quiénes son los del grupo del filtro. A la vista, el quintil de gasto (por su peso en la venta) y el canal; cerrados, con el valor más grande en el renglón, el tipo, el estado, la sucursal y el sexo y la edad (o su «Acá va» mientras Fidelidad no los suba). «Comparar con otro grupo» está en la fila del filtro. Fuera de la pantalla por pedido de Fidelidad: los microsegmentos, la sucursal principal y «Cómo se mueven» (/estados).

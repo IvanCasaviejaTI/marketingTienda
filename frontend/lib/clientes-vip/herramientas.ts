@@ -41,7 +41,8 @@
 //    Oportunidades, Perfil de clientes (/perfil), Clientes, Acciones y Datos. El contenido es el de la página única (los
 //    ajustes de Fidelidad siguen): solo se repartió.
 //  - La lista vive en HERRAMIENTAS_DEL_MENU y la dibuja el menú lateral (components/layout/Sidebar.tsx) como hijos de
-//    «Clientes VIP»; en el celular, el marco deja los mismos nombres en una fila que se corre de costado.
+//    «Clientes VIP»; cuando ese submenú no se ve (el celular, donde el menú es un cajón; el menú oculto; el submenú
+//    cerrado), el marco deja los mismos nombres en una fila que se corre de costado (submenuALaVista).
 //  - Días y canal, Selección y Loyalty siguen fuera de la pantalla: sus rutas llevan a la más cercana
 //    (FUERA_DE_LA_PANTALLA). Los links con ancla de la página única (#como-nos-fue, #detalle-clientes…) y los de antes
 //    llevan a la herramienta que tiene esa parte (ANCLAS_VIEJAS, ANCLAS_MUDADAS y adondeLleva).
@@ -231,6 +232,15 @@ export function hijosDelMenu(ruta: string | null | undefined, busqueda: string):
   const aca = herramientaDeLaRuta(ruta)
   const actual = aca ? destinoDe(aca) : null
   return HERRAMIENTAS_DEL_MENU.map((h) => ({ h, href: linkA(h, adentro ? busqueda : ''), actual: h === actual }))
+}
+
+/** Si la lista de herramientas se ve en el menú lateral de la notebook (768 px o más: más angosto el menú es un cajón
+ *  y el marco deja su fila siempre, por CSS). `oculto`: el menú está en la franja; `desplegado`: lo que dijo el menú de
+ *  su submenú (false: cerrado con la flechita, «Herramientas» plegado o «Clientes VIP» no está en el menú; null: el
+ *  menú todavía no se dibujó, y se supone a la vista para que la fila del marco no aparezca y se vaya al cargar). Si no
+ *  se ve, el marco pone su fila de herramientas: siempre queda una lista en la pantalla. Pura. */
+export function submenuALaVista(x: { oculto: boolean; desplegado: boolean | null }): boolean {
+  return !x.oculto && (x.desplegado ?? true)
 }
 
 /** Si la ventana de «Comparar» está abierta en el link. Pura. */

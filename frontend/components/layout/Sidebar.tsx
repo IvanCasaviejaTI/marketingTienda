@@ -1,5 +1,5 @@
 "use client";
-import { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -25,7 +25,7 @@ import { MARCA, MARCA_BAJADA, competenciaArriba, inicioDe, mundoEfectivo, mundos
 import { useCalendario } from "@/lib/calendario/store";
 import { useAvisos } from "@/store/avisos";
 import { useVistaEntregas } from "@/store/entregas";
-import { useMenuLateral } from "@/store/menuLateral";
+import { useMenuLateral, useSubmenuVip } from "@/store/menuLateral";
 import { useLocalesDelMundo, usePendientesDeFotos } from "@/lib/colocacion/store";
 import { borrarTodosLosBorradores } from "@/components/calendario/entregas/borradores";
 import { RAIZ as RAIZ_VIP, enClientesVip, hijosDelMenu } from "@/lib/clientes-vip/herramientas";
@@ -61,6 +61,8 @@ interface SidebarProps {
  *    abre o lo cierra (gira); lo elegido vale hasta que se entra o se sale de Clientes VIP.
  *  - Adentro, los links conservan la búsqueda de ahora: el mes y el filtro viajan de una herramienta a otra.
  *  - Con el menú oculto (la franja) no se ve, como el resto; en el celular va en el cajón, con renglones de 44 px.
+ *  - Le dice al marco de Clientes VIP si está desplegado (useSubmenuVip): cerrado con la flechita, o sin dibujar
+ *    («Herramientas» plegado), el marco pone su fila de herramientas para que siempre quede una lista en la pantalla.
  *  `conBusqueda`: con la búsqueda de la dirección (useSearchParams, adentro de Suspense); sin ella, lo que se ve
  *  mientras tanto. Los permisos y el mundo los decide la lista del menú: esto solo se dibuja si el ítem está. */
 function ClientesVipEnElMenu({ label, icon: Icon, pathname, busqueda, onNavegar }: {
@@ -71,6 +73,12 @@ function ClientesVipEnElMenu({ label, icon: Icon, pathname, busqueda, onNavegar 
   const [elegido, setElegido] = useState<{ adentro: boolean; abierto: boolean } | null>(null);
   const abierto = elegido && elegido.adentro === adentro ? elegido.abierto : adentro;
   const hijos = hijosDelMenu(pathname, busqueda);
+  // Antes de pintar (no después): así la fila del marco no aparece un instante y se va.
+  const decir = useSubmenuVip((s) => s.decir);
+  useLayoutEffect(() => {
+    decir(abierto);
+    return () => decir(false);
+  }, [abierto, decir]);
   return (
     <>
       <div className="flex items-center gap-0.5">
@@ -308,6 +316,15 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   // arrancar abiertas.
   const [cerradasEn, setCerradasEn] = useState<string | null>(null);
   const verHerramientas = !plegable || (enHerramienta ? cerradasEn !== pathname : herramientasAbiertas);
+  // Si «Clientes VIP» no está dibujado en el menú (no está en la lista, o «Herramientas» quedó plegado), su submenú no
+  // se ve: el marco de Clientes VIP pone su fila de herramientas. Cuando está dibujado lo dice él (ClientesVipEnElMenu).
+  // Mientras no se sabe quién entró el menú está vacío y no se dice nada: la fila no aparece un instante y se va.
+  const vipEnElMenu = verHerramientas && nav.some((n) => n.href === RAIZ_VIP);
+  const hayUsuario = !!currentUser;
+  const decirSubmenuVip = useSubmenuVip((s) => s.decir);
+  useLayoutEffect(() => {
+    if (hayUsuario && !vipEnElMenu) decirSubmenuVip(false);
+  }, [hayUsuario, vipEnElMenu, decirSubmenuVip]);
   function alternarHerramientas() {
     const abiertas = !verHerramientas;
     if (enHerramienta) setCerradasEn(abiertas ? null : pathname);
