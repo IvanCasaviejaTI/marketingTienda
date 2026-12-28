@@ -23,6 +23,8 @@ def test_nada_apunta_al_servidor_viejo():
 @pytest.mark.parametrize("workflow, direccion", [
     ("monitor.yml", f"{PRODUCCION}/health"),
     ("pedidos-de-la-plataforma.yml", f"{PRODUCCION}/api/v1/soporte/cadenas"),
+    # A la vista y no en un secreto: así se ve a qué servidor le habla.
+    ("publicar-decisiones.yml", f"VIP_API: {PRODUCCION}/api/v1"),
 ])
 def test_los_workflows_miran_produccion(workflow, direccion):
     assert direccion in (RAIZ / ".github" / "workflows" / workflow).read_text(encoding="utf-8")
