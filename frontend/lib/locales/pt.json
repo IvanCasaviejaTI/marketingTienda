@@ -1345,6 +1345,7 @@
       "fieldVigenciaDesde": "Vigência desde",
       "fieldVigenciaHasta": "Vigência até",
       "confirm": "Confirmar",
+      "faltan": "Falta: {{campos}}",
       "confirming": "Salvando…",
       "discard": "Descartar",
       "discarding": "Descartando…",

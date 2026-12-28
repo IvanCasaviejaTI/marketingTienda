@@ -174,7 +174,24 @@ def test_mas_de_3_mb_no_pasa():
 
 def test_la_miniatura_tiene_su_propio_tope():
     with pytest.raises(reglas.ImagenInvalida, match="La miniatura pesa"):
-        reglas.validar_imagen(b"\xff\xd8\xff" + b"0" * 400_000, reglas.MAX_BYTES_MINIATURA, "La miniatura")
+        reglas.validar_miniatura(b"\xff\xd8\xff" + b"0" * 400_000)
+
+
+def test_la_miniatura_de_una_panoramica_pasa():
+    """H-019: el teléfono achica a 240 px de lado mayor; una panorámica 5:1
+    queda de 240×48 y antes se rechazaba por "demasiado chica"."""
+    mini = reglas.validar_miniatura(_imagen("JPEG", (240, 48)))
+    assert (mini.ancho, mini.alto) == (240, 48)
+
+
+def test_la_foto_panoramica_pasa():
+    foto = reglas.validar_imagen(_imagen("JPEG", (1024, 205)))
+    assert (foto.ancho, foto.alto) == (1024, 205)
+
+
+def test_una_miniatura_de_texto_sigue_sin_pasar():
+    with pytest.raises(reglas.ImagenInvalida, match="La miniatura no es una imagen"):
+        reglas.validar_miniatura(b"<html>no soy una foto</html>" * 20)
 
 
 def test_vacia_no_pasa():
