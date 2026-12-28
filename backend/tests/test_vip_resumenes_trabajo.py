@@ -296,6 +296,56 @@ def test_quien_compro_solo_antes_de_lo_que_se_lee_esta_en_la_lista_y_en_el_perfi
     assert meta["clientes"] == 31
 
 
+def test_la_lista_de_clientes_se_pone_al_dia_sola(base):
+    """Al publicar el cambio del 28/12/2026 el perfil se rearma solo (cambió la versión), pero vip_clientes (el tablero
+    y la lista) solo se rehacía al terminar una carga: quedaban con totales distintos hasta que alguien pidiera
+    recalcular a mano. Ahora el ciclo de cada hora la rehace si no tiene a los mismos clientes que lo cargado, y no la
+    toca si ya está al día ni mientras alguien sube un archivo."""
+    s = base.servicio
+
+    def lista():
+        return [r["id_cliente"] for r in base.q("SELECT id_cliente FROM vip_clientes ORDER BY id_cliente")]
+
+    # Las cargas de prueba traen una que se cortó: acá es de ayer (una recién creada es alguien subiendo ahora).
+    base.q("UPDATE vip_cargas SET created_at = now() - interval '1 day' WHERE estado = 'cargando'")
+    # Recién publicado: hay 30 clientes cargados y la lista está vacía (o vieja).
+    assert lista() == []
+    assert asyncio.run(s.lista_al_dia("arranque")) is True
+    assert lista() == list(range(1000, 1030))
+    assert base.compactadas == [["vip_clientes"]]
+    # Ya está al día: no se toca (ni se compacta otra vez).
+    assert asyncio.run(s.lista_al_dia("revisión")) is False and base.compactadas == [["vip_clientes"]]
+    # La misma cantidad pero otros clientes tampoco es «al día»: se compara quiénes, no cuántos.
+    base.q("UPDATE vip_clientes SET id_cliente = 9399001 WHERE id_cliente = 1000")
+    assert asyncio.run(s.lista_al_dia("revisión")) is True and lista() == list(range(1000, 1030))
+    # Un cliente con una sola compra de hace mucho (de una carga que alguien está subiendo ahora): no se toca, la
+    # rehace su /terminar.
+    viejo = 9_399_997                                    # inventado
+    base.q("INSERT INTO vip_cargas (id, archivo, meses, filas_archivo, filas, clientes, venta, estado) "
+           "VALUES (91, 'subiendo', '[\"2023-06\"]'::json, 0, 0, 0, 0, 'cargando')")
+    base.q("INSERT INTO vip_cliente_mes (id_cliente, mes, venta, margen, unidades, tickets, dias, venta_ecommerce, "
+           "venta_smart, venta_marca_propia, sucursal, categorias, carga_id) "
+           "VALUES ($1, $2, 900, 300, 1, 1, 1, 0, 0, 0, 'Carrasco', NULL, 91)", viejo, date(2023, 6, 1))
+    assert asyncio.run(s.lista_al_dia("revisión")) is False and viejo not in lista()
+    # Esa carga se cortó (quedó «cargando» hace horas): ya nadie la va a terminar, así que la lista se rehace con lo
+    # que quedó cargado. El cliente de hace mucho entra, como «Perdido».
+    base.q("UPDATE vip_cargas SET created_at = now() - interval '3 hours' WHERE id = 91")
+    assert asyncio.run(s.lista_al_dia("revisión")) is True
+    assert lista() == [*range(1000, 1030), viejo]
+    assert base.q("SELECT segmento FROM vip_clientes WHERE id_cliente = $1", viejo)[0]["segmento"] == "Perdido"
+    # Con la API alta de memoria no se rehace (se prueba en la revisión siguiente) y nada se rompe.
+    base.q("DELETE FROM vip_clientes WHERE id_cliente = 1001")
+    from app.core import memoria
+
+    real = memoria.memoria_mb
+    memoria.memoria_mb = lambda: 10.0**7
+    try:
+        assert asyncio.run(s.lista_al_dia("revisión")) is False and 1001 not in lista()
+    finally:
+        memoria.memoria_mb = real
+    assert asyncio.run(s.lista_al_dia("revisión")) is True and 1001 in lista()
+
+
 def test_un_corte_a_la_mitad_deja_lo_anterior_y_se_relanza_una_vez(base):
     from app.core import aparte
 

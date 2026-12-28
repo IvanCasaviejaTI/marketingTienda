@@ -398,7 +398,7 @@ export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
                 <div>
                   <dt className="text-xs text-slate-500">Canal principal</dt>
                   <dd className="font-medium">
-                    {/* Sin el canal en el archivo, «Acá va»; sin compras en 15 meses, eso (antes, «0% online», que se lee como Salón). */}
+                    {/* Sin el canal en el archivo, «Acá va»; sin compras en 24 meses, eso (antes, «0% online», que se lee como Salón). */}
                     {canalDeLaFicha(p, c.parte_ecommerce)}
                   </dd>
                 </div>

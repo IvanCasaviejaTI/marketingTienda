@@ -354,7 +354,9 @@ const DEL_SERVIDOR: Record<string, string> = {
   ...Object.fromEntries(Object.entries(ESTADOS).map(([k, n]) => [n, `estado.${k}`])),
   'Sin datos': 'estado.sin_datos',
   ...Object.fromEntries(Object.entries(TIPOS).map(([k, n]) => [n, `tipo.${k}`])),
-  'Sin compras en 12 meses': 'quintil.0', 'Sin compras en 15 meses': 'sinDato.sinCompras15',
+  'Sin compras en 12 meses': 'quintil.0', 'Sin compras en 24 meses': 'sinDato.sinCompras24',
+  // La de antes del 28/12/2026 (un servidor de antes, o un resultado guardado): quien no tenía canal era eso.
+  'Sin compras en 15 meses': 'sinDato.sinCompras15',
   'Sin sucursal': 'sinDato.sinSucursal', 'Sin datos en los últimos 15 meses': 'sinDato.sinDatos15',
   // Etapa 6 (#14): el sexo, los tramos de edad y el «Sin dato» de los dos.
   ...Object.fromEntries(Object.entries(SEXOS).map(([k, n]) => [n, `sexo.${k}`])),
@@ -452,11 +454,11 @@ export function indicadoresDeLaSerie(serie: { mes: string; venta: number; margen
 }
 
 /** El canal principal en la ficha y en la lista: «Ecommerce (80% online)». Sin la venta online en el archivo, el
- *  «Acá va» (no «0% online», que se lee como de Salón); quien no compró en 15 meses, eso. Sin perfil (un servidor de
+ *  «Acá va» (no «0% online», que se lee como de Salón); quien no compró en 24 meses, eso. Sin perfil (un servidor de
  *  antes), la parte online como antes. Pura. */
 export function canalDeLaFicha(p: PerfilDelCliente | null | undefined, parteEcommerce: number): string {
   if (!p) return `${numero(parteEcommerce)}% online`
   if (p.hay_canal === false) return 'Acá va: el archivo no trae la venta online de cada cliente (lo pasa Fidelidad)'
-  if (!p.canal) return 'Sin compras en 15 meses'
+  if (!p.canal) return 'Sin compras en 24 meses'
   return `${p.canal}${p.online_pct !== null ? ` (${numero(p.online_pct)}% online)` : ''}`
 }

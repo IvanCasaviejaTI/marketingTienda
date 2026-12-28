@@ -653,17 +653,20 @@ def _oraculo_perfil(cm: dict, T: str) -> dict[int, dict]:
         return filas, v, e, (min(por_suc, key=lambda k: (-por_suc[k], k)) if por_suc else None)
 
     doce = [pl.mes_txt(pl.mes_abs(T) - k) for k in range(12)]
+    quince = [pl.mes_txt(pl.mes_abs(T) - k) for k in range(reglas.VENTANA_ESTADO)]       # los 15 del estado
     del_informe = [pl.mes_txt(pl.mes_abs(T) - k) for k in range(reglas.VENTANA_MESES)]   # los 24 que lee el informe
     salida = {}
     for cli in range(1000, 1030):
         if not any(cli in filas for m, filas in cm.items() if m <= T):
             continue                     # sin ninguna fila hasta T todavía no está cargado: ni en el perfil ni en la lista
         _filas, v12, e12, suc = de(doce, cli)
+        _filas, v15, e15, suc15 = de(quince, cli)
         _filas, v24, e24, suc24 = de(del_informe, cli)
-        # Quien no compró en los 12 meses: el canal y la sucursal, de lo que compró en los 24 (si tampoco, sin dato).
-        v, e = (v12, e12) if v12 > 0 else (v24, e24)
+        # Quien no compró en los 12 meses: el canal y la sucursal, de lo que compró en los 15; y si tampoco compró ahí,
+        # de lo que compró en los 24 (si tampoco, sin dato).
+        v, e = next(((a, b) for a, b in ((v12, e12), (v15, e15), (v24, e24)) if a > 0), (0, 0))
         salida[cli] = {"v12": v12, "canal": None if v <= 0 else ("Ecommerce" if e > 0.5 * v else "Salón"),
-                       "sucursal": suc if suc is not None else suc24}
+                       "sucursal": next((s_ for s_ in (suc, suc15, suc24) if s_ is not None), None)}
     compraron = sorted((x["v12"], c) for c, x in salida.items() if x["v12"] > 0)
     for rango, (_v, c) in enumerate(compraron):
         salida[c]["quintil"] = 1 + rango * 5 // len(compraron)
@@ -762,8 +765,8 @@ def test_el_perfil_de_cada_mes_es_de_todos_los_clientes_cargados_hasta_ese_mes(d
 @pytest.mark.parametrize("T", ["2025-06", "2026-02", "2026-03"])
 def test_quien_dejo_de_comprar_esta_perdido_con_lo_ultimo_que_compro(dejaron, T):
     """Quien compró solo antes está «Perdido» (como en la foto de la lista), sin compras en 12 meses (quintil 0, tipo
-    «Sin compras») y con el canal, la parte online y la sucursal de lo que compró en los 24 meses del informe; si
-    tampoco compró ahí (1027 en 2026), sin canal ni sucursal. Su sexo y su edad cuentan en el perfil."""
+    «Sin compras») y con el canal, la parte online y la sucursal de lo último que compró (de los 15 meses; si no, de
+    los 24 del informe); si tampoco compró ahí (1027 en 2026), sin canal ni sucursal. Su sexo y su edad cuentan."""
     from app.services import clientes_vip_filtro as fv
     from app.services import clientes_vip_persona as per
     from app.services.clientes_vip_reglas import clave_de_nombre
@@ -802,6 +805,36 @@ def test_quien_dejo_de_comprar_esta_perdido_con_lo_ultimo_que_compro(dejaron, T)
     # La calidad (del último mes) cuenta el sexo y la edad sobre todos los de la lista.
     q = dejaron["calidad"]["persona"]
     assert q["hay_persona"] and q["de"] == 30
+
+
+def test_a_quien_ya_estaba_en_el_perfil_no_se_le_mueve_la_sucursal(dejaron):
+    """El respaldo va por escalones (12 meses; si no, 15; si no, 24): a quien no compró en los 12 pero sí en los meses
+    13 a 15 le queda la sucursal de esos 15, como antes de sumar a los que dejaron de comprar hace más, aunque en los
+    meses 16 a 24 haya comprado más en otra. Con los 24 para todos, la venta de hace un año de esos clientes pasaba de
+    una sucursal a otra en meses ya publicados (el «contra el año anterior» por sucursal).
+
+    1026 compró de 2024-01 a 2024-06: en junio en «Punta Carretas» y los otros cinco meses en «Carrasco»."""
+    cm = dejaron["cm"]
+    assert sorted(m for m, f in cm.items() if 1026 in f) == MESES_27[:6]
+    assert vi.sucursal_inventada(1026, "2024-06") == "Punta Carretas"
+    assert {vi.sucursal_inventada(1026, m) for m in MESES_27[:5]} == {"Carrasco"}
+    assert sum(cm[m][1026][0] for m in MESES_27[:5]) > cm["2024-06"][1026][0] > 0   # compró más en Carrasco
+    # 2025-07 y 2025-08: junio de 2024 es el mes 14 y el 15. Sin compras en 12 meses, la sucursal es la de los 15.
+    for T in ("2025-07", "2025-08"):
+        x = dejaron["perfiles"][T].de(1026)
+        assert x["venta_12m"] == 0 and x["sucursal"] == "Punta Carretas", T
+        assert x["canal"] == "Salón" and x["online_pct"] == 10, T                # el canal, también de ese mes solo
+    # 2025-09: junio de 2024 quedó fuera de los 15; recién ahí la sucursal sale de lo que compró en los 24.
+    x = dejaron["perfiles"]["2025-09"].de(1026)
+    assert x["venta_12m"] == 0 and x["sucursal"] == "Carrasco" and x["canal"] == "Salón"
+    # Y en el filtro: el grupo de cada sucursal lo tiene donde corresponde.
+    from app.services import clientes_vip_filtro as fv
+    from app.services.clientes_vip_reglas import clave_de_nombre
+
+    for T, clave_suc in (("2025-08", "punta carretas"), ("2025-09", "carrasco")):
+        p = dejaron["perfiles"][T]
+        nombre = next(n for n in p.sucursales if clave_de_nombre(n) == clave_suc)
+        assert 1026 in set(fv.elegir(p, fv.leer_filtro({"sucursal": nombre}))), T
 
 
 def test_sin_venta_online_en_el_archivo_el_canal_queda_en_aca_va():

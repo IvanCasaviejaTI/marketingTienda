@@ -2431,6 +2431,7 @@
         },
         "sinDato": {
           "sinCompras15": "Sin compras en 15 meses",
+          "sinCompras24": "Sin compras en 24 meses",
           "sinSucursal": "Sin sucursal",
           "sinDatos15": "Sin datos en los últimos 15 meses",
           "sinDato": "Sin dato"

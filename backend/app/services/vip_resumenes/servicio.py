@@ -7,6 +7,9 @@
   (nunca junto con los precios, las campañas o el chequeo diario) y corre `python -m app.jobs.vip_resumenes`.
 - Cada hora (`run_resumenes_vip_loop`, desde app/main.py) se revisa otra vez: retoma lo pendiente, lo que cortó
   un reinicio, un cambio de reglas o de versión y una carga que terminó mientras la API se reiniciaba.
+- Antes de cada revisión (`lista_al_dia`): si la lista de clientes (vip_clientes) no tiene a los mismos clientes que
+  lo cargado, se rehace sola. El perfil se rearma solo con un cambio de versión; la lista, hasta el 28/12/2026, solo
+  al terminar una carga: así las dos mitades de la pantalla quedan con el mismo total sin un paso a mano al publicar.
 - Qué pasa cuando algo falla: error (código 1), un reintento a los 60 s; memoria (99, o lo mató el sistema),
   tiempo (más de 30 minutos) o la base casi llena (97): «falló», sin reintento, hasta que cambien los datos o
   alguien apriete «Rearmar»; cambiaron los datos mientras leía (98): se revisa otra vez sin contar el intento;
@@ -47,6 +50,15 @@ API_ALTA = "la API estaba en"
 ESPERA_API_S = 30
 ESPERA_API_MAX_S = 600
 CORTES_MAXIMOS = 2
+# Una carga «cargando» de menos de estas horas se está subiendo ahora: la lista de clientes la rehace su /terminar.
+# Una más vieja se cortó (ya pisó vip_cliente_mes y nadie la va a terminar): no frena a `lista_al_dia`.
+HORAS_SUBIENDO = 2
+# Cuántos clientes están en lo cargado y no en la lista, o al revés (0: la lista está al día), y si alguien está
+# subiendo un archivo ahora. Una pasada por vip_cliente_mes (solo los números) y otra por vip_clientes.
+SQL_LISTA_AL_DIA = (
+    "SELECT (SELECT count(*) FROM (SELECT DISTINCT id_cliente FROM vip_cliente_mes) m "
+    "FULL JOIN vip_clientes c ON c.id_cliente = m.id_cliente WHERE m.id_cliente IS NULL OR c.id_cliente IS NULL), "
+    "EXISTS (SELECT 1 FROM vip_cargas WHERE estado = 'cargando' AND created_at > now() - make_interval(hours => :horas))")
 
 # Lo que le llega al proceso por el entorno (además del de la API): menos arenas de malloc y un solo hilo para
 # numpy. La base va por el entorno, nunca por la entrada ni por la salida.
@@ -423,6 +435,41 @@ async def revisar_etapa6(motivo: str) -> None:
         logger.warning("vip_resumenes: la revisión de la etapa 6 no terminó (%s)", type(exc).__name__)
 
 
+async def lista_al_dia(motivo: str) -> bool:
+    """Rehace la lista de clientes (vip_clientes: el tablero y la lista) si no tiene a los mismos clientes que lo
+    cargado (vip_cliente_mes). Pasa al publicar un cambio de la regla de quiénes entran (28/12/2026: los que compraron
+    solo antes de la ventana) y con una carga que se cortó a la mitad. El perfil y el cubo se rearman solos con la
+    versión; sin esto, el tablero y la lista seguían con el total viejo hasta la próxima carga (o un pedido a mano) y
+    «Sobre N de M» no hablaba del mismo total. No toca nada si la lista ya está al día, si alguien está subiendo un
+    archivo (la rehace su /terminar) o si la API está alta de memoria (se prueba en la revisión siguiente). Devuelve
+    si la rehízo. Nunca rompe el ciclo."""
+    try:
+        from app.services import clientes_vip as vip  # noqa: PLC0415
+        from app.services import espacio  # noqa: PLC0415
+
+        async with _sesion() as db:
+            distintos, subiendo = (await db.execute(text(SQL_LISTA_AL_DIA), {"horas": HORAS_SUBIENDO})).one()
+            if not distintos or subiendo:
+                return False
+            mb = memoria.memoria_mb()
+            if mb is not None and mb > _api_alta_mb():
+                logger.warning("vip_resumenes: la lista de clientes no está al día (%d de diferencia) y la API está "
+                               "en %.0f MB: se rehace en la próxima revisión", distintos, mb)
+                return False
+            clientes = await vip.recalcular(db)
+            xid = await espacio.transaccion_actual(db)
+            await db.commit()
+        logger.info("vip_resumenes: la lista de clientes no estaba al día (%d de diferencia, %s): se rehízo con %d",
+                    distintos, motivo, clientes)
+        # Se rehízo entera: el lugar de las filas viejas se devuelve acá, antes de la revisión (así no se pisan).
+        await espacio.compactar_en_segundo_plano(["vip_clientes"], xid)
+        return True
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("vip_resumenes: no se pudo poner al día la lista de clientes (%s): %s", motivo,
+                       type(exc).__name__)
+        return False
+
+
 async def marcar_cortadas(antes_de: datetime | None = None) -> int:
     """Al arrancar: lo que quedó «corriendo» o «pendiente» de antes de este arranque es de un proceso que ya no
     existe. «corriendo» cuenta un corte (la relanza la revisión una vez); «pendiente» solo se vuelve a pedir."""
@@ -455,7 +502,7 @@ async def rearmar(db: AsyncSession, usuario_id: int | None) -> VipResumenCorrida
 
 async def run_resumenes_vip_loop() -> None:
     """Arranca con la API (después de migrar). A los 3 minutos, marca lo que cortó el reinicio y revisa; después,
-    cada hora."""
+    cada hora. Antes de cada revisión, la lista de clientes se pone al día si hace falta (`lista_al_dia`)."""
     try:
         n = await marcar_cortadas()
         if n:
@@ -465,6 +512,9 @@ async def run_resumenes_vip_loop() -> None:
     await asyncio.sleep(ESPERA_ARRANQUE_S)
     motivo = "arranque"
     while True:
+        # Primero la lista de clientes (segundos) y después el perfil (el trabajo aparte): las dos mitades de la
+        # pantalla quedan con el mismo total en la misma vuelta.
+        await lista_al_dia(motivo)
         await _revisar_sin_romper(motivo)
         # Y las acciones (etapa 4), para ponerse al día después de un reinicio o de un mes que terminó.
         await medir_acciones(motivo)
