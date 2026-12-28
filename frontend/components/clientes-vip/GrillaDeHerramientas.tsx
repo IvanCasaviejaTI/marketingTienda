@@ -30,7 +30,7 @@ const TARJETA = [
   "group flex h-full min-h-[44px] flex-col rounded-md border border-t-[3px] border-slate-200 border-t-[color:var(--vip-acento)] bg-white p-4",
   "transition duration-150 ease-suave hover:border-[color:var(--vip-acento)] hover:bg-slate-50",
   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2a78d6] focus-visible:ring-offset-2 ring-offset-slate-50",
-  "dark:border-slate-800 dark:border-t-[color:var(--vip-acento)] dark:bg-slate-900 dark:hover:border-[color:var(--vip-acento)] dark:hover:bg-slate-800/60",
+  "dark:border-slate-700 dark:border-t-[color:var(--vip-acento)] dark:bg-slate-900 dark:hover:border-[color:var(--vip-acento)] dark:hover:bg-slate-800/60",
   "dark:focus-visible:ring-[#5ea2ee] dark:ring-offset-slate-950",
 ].join(" ");
 

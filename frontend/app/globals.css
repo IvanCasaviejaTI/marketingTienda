@@ -254,3 +254,59 @@
    Las clases usan --vip-acento y --vip-resto. */
 [data-vip-tono] { --vip-acento: var(--vip-c); --vip-resto: var(--vip-rc); }
 .dark [data-vip-tono] { --vip-acento: var(--vip-o); --vip-resto: var(--vip-ro); }
+
+/* El tablero de Clientes VIP (28/12/2026; Ivan: «no se ven las divisiones de las
+   diferentes secciones; ese es el contraste que debería lograr con los colores
+   y el diseño»).
+
+   1. El fondo del área de trabajo: un gris suave y parejo, para que cada
+      tarjeta (blanca, con borde y sombra) se despegue a simple vista. El marco
+      de Clientes VIP lleva data-vip-marco; el que pinta es <main>, que es quien
+      corre (así el gris llega a los bordes y hasta abajo). */
+main:has([data-vip-marco]) { background-color: rgb(241 245 249); /* slate-100 */ }
+.dark main:has([data-vip-marco]) { background-color: rgb(2 6 23); /* slate-950 */ }
+
+/* 2. Los matices (el color de un estado, de un nivel, de un tipo de grupo): los
+      valores viven en TypeScript (lib/clientes-vip/tablero.ts, COLOR_DEL_MATIZ,
+      con su prueba de contraste); cada elemento con data-vip-matiz los trae en
+      su style y acá solo se elige el del modo. Las clases usan --m-fondo,
+      --m-texto, --m-borde y --m-marca. */
+[data-vip-matiz] { --m-fondo: var(--mf-c); --m-texto: var(--mt-c); --m-borde: var(--mb-c); --m-marca: var(--mm-c); }
+.dark [data-vip-matiz] { --m-fondo: var(--mf-o); --m-texto: var(--mt-o); --m-borde: var(--mb-o); --m-marca: var(--mm-o); }
+
+/* 3. Lo que se abre y se cierra (components/clientes-vip/Tablero.tsx, Animado):
+      el alto va de 0fr a 1fr y la opacidad de 0 a 1 en 200 ms, sin saltos del
+      resto de la página. Cerrado, lo de adentro no se ve, no recibe el foco y
+      no lo lee el lector de pantalla (visibility: hidden, que espera a que
+      termine de cerrarse). Abierto del todo (data-asentado) deja de recortar,
+      así un globo de ayuda de adentro puede salirse. Sin animación si la
+      persona pidió menos movimiento. */
+.vip-plegado {
+  display: grid; grid-template-rows: 0fr; opacity: 0;
+  transition: grid-template-rows 200ms ease, opacity 200ms ease;
+}
+.vip-plegado[data-abierto="true"] { grid-template-rows: 1fr; opacity: 1; }
+.vip-plegado > .vip-plegado-adentro {
+  min-width: 0; min-height: 0; overflow: hidden; visibility: hidden;
+  transition: visibility 0s linear 200ms;
+}
+.vip-plegado[data-abierto="true"] > .vip-plegado-adentro { visibility: visible; transition-delay: 0s; }
+.vip-plegado[data-asentado="true"] > .vip-plegado-adentro { overflow: visible; }
+@media (prefers-reduced-motion: reduce) {
+  .vip-plegado, .vip-plegado > .vip-plegado-adentro { transition: none; }
+  .vip-plegado[data-abierto="true"] > .vip-plegado-adentro { overflow: visible; }
+}
+
+/* 4. Las tablas que siguen siendo tablas (la lista de clientes, las sucursales,
+      los artículos): el encabezado con fondo y los renglones separados por una
+      raya que se ve. Vale para todas las de Clientes VIP, sin tocar cada una. */
+[data-vip-marco] table > thead > tr > th {
+  background-color: rgb(241 245 249); color: rgb(71 85 105); font-weight: 600;
+  padding: 0.5rem 0.75rem; white-space: nowrap;
+}
+[data-vip-marco] table > thead > tr > th:first-child { border-top-left-radius: 0.5rem; border-bottom-left-radius: 0.5rem; }
+[data-vip-marco] table > thead > tr > th:last-child { border-top-right-radius: 0.5rem; border-bottom-right-radius: 0.5rem; }
+[data-vip-marco] table > tbody > tr > td { padding: 0.55rem 0.75rem; }
+[data-vip-marco] table > tbody > tr + tr > td { border-top: 1px solid rgb(226 232 240); }
+.dark [data-vip-marco] table > thead > tr > th { background-color: rgb(30 41 59); color: rgb(203 213 225); }
+.dark [data-vip-marco] table > tbody > tr + tr > td { border-top-color: rgb(51 65 85 / 0.8); }

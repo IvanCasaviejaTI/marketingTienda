@@ -294,7 +294,7 @@ function LaCaida({ d }: { d: SeleccionVip }) {
         {c.aca_va && <div className="mt-4"><AcaVaDelServidor enLinea texto={c.aca_va} clave={c.aca_va_clave} /></div>}
         {juntas && !c.aca_va && <p className={`mt-3 text-xs ${NOTA}`}>{t(`${K}.caida.juntas`)}</p>}
         {(c.dejaron !== undefined || c.siguen_menos !== undefined) && (
-          <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-100 pt-3 dark:border-slate-800">
+          <dl className="mt-4 grid grid-cols-2 gap-4 border-t border-slate-200 pt-3 dark:border-slate-700">
             {c.dejaron !== undefined && (
               <div><dt className={`text-xs ${NOTA}`}>{t(`${K}.caida.dejaron`)}</dt><dd className={`mt-0.5 text-lg font-semibold ${FUERTE}`}>{numero(c.dejaron)}</dd></div>
             )}
@@ -318,7 +318,7 @@ function SobreQue({ d }: { d: SeleccionVip }) {
   if (!q) return null;
   const tri = q.trimestres;
   return (
-    <div className={`space-y-1 border-t border-slate-200 pt-4 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>
+    <div className={`space-y-1 border-t border-slate-200 pt-4 text-xs leading-relaxed dark:border-slate-700 ${NOTA}`}>
       <p className={`text-sm font-semibold ${TEXTO}`}>{t(`${K}.sobreQue.titulo`)}</p>
       <p>{t(`${K}.sobreQue.vip`, { n: numero(q.vip_en_el_archivo), de: numero(q.vip), pct: pct(q.pct) })}</p>
       {tri.length > 0 && <p>{t(`${K}.sobreQue.trimestres`, { n: tri.length, ventana: ventanaEnMeses(t, `${tri[0]} a ${tri[tri.length - 1]}`, idioma) })}</p>}

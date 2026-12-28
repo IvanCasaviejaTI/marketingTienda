@@ -29,10 +29,12 @@ import { numero, plata } from "@/lib/clientes-vip/tipos";
 import Ventana from "@/components/ui/Ventana";
 import { usePedidoE5, useVip } from "./ProveedorVip";
 import { CATEGORIAS_EN_CELULAR, SUBCATEGORIAS_EN_CELULAR, ocultaEnCelular } from "@/lib/clientes-vip/etapa5";
+import { MATIZ_DE_LA_OFERTA, matizDelNivel } from "@/lib/clientes-vip/tablero";
 import {
   AcaVaE5, AvisoGrupoChico, BotonCargar, Caja, LINK, MontoOChico, NOTA, SegunElPedido, useClavesE5, useT,
 } from "./Etapa5Comun";
-import { Estimacion, NoSeFiltra, Plegable, Seccion } from "./Gestion";
+import { Desplegable, Estimacion, NoSeFiltra, Plegable, Seccion } from "./Gestion";
+import { Animado, Chip, EncabezadoDeSeccion, Indicador, TARJETA, VerMas, matiz } from "./Tablero";
 
 /** Las dos partes que van cerradas de entrada (sus id: un link con su ancla las abre). */
 const CERRADAS = ["donde-crecer", "primera-compra"] as const;
@@ -87,13 +89,11 @@ export function Confianza({ nivel, sinMedir = false }: { nivel: string | null; s
   const t = useT();
   const ayuda = t("clientesVip.ofertas.nivelPillAyuda");
   if (!nivel || sinMedir) {
-    return <span title={ayuda} className="inline-flex whitespace-nowrap rounded-full border border-dashed border-slate-300 px-2 py-0.5 text-xs text-slate-600 dark:border-slate-600 dark:text-slate-300">{t("clientesVip.ofertas.nivelPill", { nivel: t("clientesVip.ofertas.sinMedir") })}</span>;
+    return <span title={ayuda} className="inline-flex whitespace-nowrap rounded-full border border-dashed border-slate-400 px-2 py-0.5 text-xs text-slate-600 dark:border-slate-500 dark:text-slate-300">{t("clientesVip.ofertas.nivelPill", { nivel: t("clientesVip.ofertas.sinMedir") })}</span>;
   }
-  return (
-    <span title={ayuda} className="inline-flex whitespace-nowrap rounded-full border border-slate-300 px-2 py-0.5 text-xs text-slate-700 dark:border-slate-600 dark:text-slate-200">
-      {t("clientesVip.ofertas.nivelPill", { nivel: t(`clientesVip.ofertas.nivel.${nivel}`) })}
-    </span>
-  );
+  // Con color (tablero.ts, matizDelNivel): «Baja» es donde la oferta más puede sumar (verde); «Media», ámbar; «Alta»
+  // (la compraría igual), gris. La palabra va siempre escrita.
+  return <Chip m={matizDelNivel(nivel)} titulo={ayuda}>{t("clientesVip.ofertas.nivelPill", { nivel: t(`clientesVip.ofertas.nivel.${nivel}`) })}</Chip>;
 }
 
 /** «Ver las N» / «Ver menos» solo en el celular (md:hidden): las filas de más se esconden con `ocultaEnCelular`, así
@@ -135,6 +135,7 @@ function QueOfrecer({ o }: { o: OfertasVip }) {
   const [errorLista, setErrorLista] = useState<string | null>(null);
   const [todasLasCategorias, setTodasLasCategorias] = useState(false);
   const [todasLasSubcategorias, setTodasLasSubcategorias] = useState(false);
+  const [verCalibracion, setVerCalibracion] = useState(false);
   const bajar = async () => {
     setBajando(true);
     setErrorLista(null);
@@ -144,66 +145,93 @@ function QueOfrecer({ o }: { o: OfertasVip }) {
     }
     finally { setBajando(false); }
   };
+  const sinMedirTexto = o.sin_prueba || (o.sin_medir > 0 && o.sin_oferta === null) ? t("clientesVip.ofertas.sinMedir") : undefined;
+  const maximoPorTipo = Math.max(1, ...TIPOS_DE_OFERTA.map((tipo) => o.por_tipo[tipo] ?? 0));
+  const visibles = o.categorias.slice(0, CATEGORIAS_A_LA_VISTA);
+  const resto = o.categorias.slice(CATEGORIAS_A_LA_VISTA);
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Caja titulo={t("clientesVip.ofertas.aQuienes")} sub={t("clientesVip.ofertas.aQuienesSub", { n: numero(o.con_oferta), de: numero(o.clientes) })}>
-        <p className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100">{numero(o.con_oferta)}</p>
-        <ul className="mt-3 space-y-1 text-sm text-slate-700 dark:text-slate-200">
-          {TIPOS_DE_OFERTA.map((tipo) => (
-            <li key={tipo} className="flex justify-between gap-3">
-              <span>{t(`clientesVip.ofertas.tipo.${tipo}`)}</span>
-              <span className="tabular-nums">{numero(o.por_tipo[tipo] ?? 0)}</span>
-            </li>
-          ))}
-        </ul>
-        <p className={`mt-2 text-xs ${NOTA}`}>{t("clientesVip.ofertas.tiposNota")}</p>
-        <div className="mt-4">
-          <button type="button" onClick={bajar} disabled={bajando}
-                  className="btn-secondary inline-flex min-h-[44px] items-center gap-2 text-sm md:min-h-[36px]">
-            {bajando ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Download size={15} aria-hidden />}
-            {t("clientesVip.ofertas.bajar")}
-          </button>
-          <p className={`mt-1 text-xs ${NOTA}`}>{t("clientesVip.ofertas.bajarNota")}</p>
-          {errorLista && <p role="alert" className="mt-1 text-xs text-red-700 dark:text-red-400">{errorLista}</p>}
+    <div className="space-y-6">
+      {/* «A cuántos clientes» y «Cuánto valen», como indicadores; lo que explica cada uno, al pasar el mouse y en ⓘ. */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Indicador etiqueta={t("clientesVip.ofertas.aQuienes")} valor={numero(o.con_oferta)}
+                   contexto={t("clientesVip.ofertas.aQuienesSub", { n: numero(o.con_oferta), de: numero(o.clientes) })} />
+        <Indicador etiqueta={t("clientesVip.ofertas.valorMensual")} derecha={<Estimacion />}
+                   valor={<MontoOChico valor={o.valor_mensual} formato={plata} />} contexto={t("clientesVip.ofertas.valorMensualNota")} />
+        <Indicador acento="gris" etiqueta={t("clientesVip.ofertas.sinOferta")} derecha={<Estimacion />}
+                   valor={<MontoOChico valor={o.sin_oferta} formato={plata} sinMonto={sinMedirTexto} />}
+                   contexto={`${o.sin_oferta_desde !== null && o.sin_oferta_hasta !== null ? `${t("clientesVip.etapa5.entre", { desde: plata(o.sin_oferta_desde), hasta: plata(o.sin_oferta_hasta) })} · ` : ""}${t("clientesVip.ofertas.sinOfertaNota")}`} />
+        {/* Cuántos clientes hay de cada tipo de oferta: cada tipo con su color (el mismo de las tarjetas de abajo). */}
+        <div className={`${TARJETA} relative min-w-0 overflow-hidden px-4 pb-4 pt-5`}>
+          <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-[color:var(--vip-acento,#64748b)]" />
+          <p title={t("clientesVip.ofertas.tiposNota")} className="text-sm font-medium text-slate-600 dark:text-slate-300">{t("clientesVip.tablero.ofertas.porTipo")}</p>
+          <ul className="mt-2.5 space-y-2">
+            {TIPOS_DE_OFERTA.map((tipo) => {
+              const n = o.por_tipo[tipo] ?? 0;
+              return (
+                <li key={tipo} {...matiz(MATIZ_DE_LA_OFERTA[tipo])} className="text-sm">
+                  <span className="flex items-baseline justify-between gap-2">
+                    <span className="flex min-w-0 items-center gap-1.5 text-slate-700 dark:text-slate-200">
+                      <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-[color:var(--m-marca)]" />
+                      <span className="truncate">{t(`clientesVip.ofertas.tipo.${tipo}`)}</span>
+                    </span>
+                    <span className="shrink-0 font-semibold tabular-nums text-slate-900 dark:text-slate-50">{numero(n)}</span>
+                  </span>
+                  <span aria-hidden className="mt-1 block h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                    <span className="block h-full rounded-full bg-[color:var(--m-marca)]" style={{ width: `${(100 * n) / maximoPorTipo}%` }} />
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
         </div>
-      </Caja>
+      </div>
 
-      {/* La regla de «Cuánto valen» es la del valor y «sin oferta»; la de las ofertas entera va en «Por categoría». */}
-      <Caja titulo={t("clientesVip.ofertas.valor")} estimacion regla={o.regla_valor} reglaClave={o.regla_valor_clave}>
-        <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:divide-x sm:divide-slate-100 dark:sm:divide-slate-800">
-          <div>
-            <dt className={`text-xs ${NOTA}`}>{t("clientesVip.ofertas.valorMensual")}</dt>
-            <dd className="mt-0.5 text-xl font-semibold tabular-nums text-slate-900 dark:text-slate-100"><MontoOChico valor={o.valor_mensual} formato={plata} /></dd>
-            <dd className={`text-xs ${NOTA}`}>{t("clientesVip.ofertas.valorMensualNota")}</dd>
-          </div>
-          <div className="sm:pl-4">
-            <dt className={`text-xs ${NOTA}`}>{t("clientesVip.ofertas.sinOferta")}</dt>
-            {/* Sin la prueba hacia atrás no está medido (no es que sean pocos clientes). */}
-            <dd className="mt-0.5 text-xl font-semibold tabular-nums text-slate-900 dark:text-slate-100"><MontoOChico valor={o.sin_oferta} formato={plata}
-              sinMonto={o.sin_prueba || (o.sin_medir > 0 && o.sin_oferta === null) ? t("clientesVip.ofertas.sinMedir") : undefined} /></dd>
-            <dd className={`text-xs tabular-nums ${NOTA}`}>
-              {o.sin_oferta_desde !== null && o.sin_oferta_hasta !== null ? `${t("clientesVip.etapa5.entre", { desde: plata(o.sin_oferta_desde), hasta: plata(o.sin_oferta_hasta) })} · ` : ""}
-              {t("clientesVip.ofertas.sinOfertaNota")}
-            </dd>
-          </div>
-        </dl>
-        {o.sin_medir > 0 && <p className={`mt-2 text-xs ${NOTA}`}>{t("clientesVip.ofertas.sinMedirN", { count: o.sin_medir, n: numero(o.sin_medir) })}</p>}
-        {o.aviso_sin_prueba && <p className="mt-2 text-xs text-amber-800 dark:text-amber-300">{o.aviso_sin_prueba}</p>}
-        <p className={`mt-2 text-xs leading-relaxed ${NOTA}`}>{t("clientesVip.ofertas.confianzaQueEs")}</p>
-      </Caja>
+      {/* La lista para accionar: el botón y, al lado, qué trae. */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <button type="button" onClick={bajar} disabled={bajando}
+                className="btn-secondary inline-flex min-h-[44px] items-center gap-2 text-sm md:min-h-[36px]">
+          {bajando ? <Loader2 size={15} className="animate-spin" aria-hidden /> : <Download size={15} aria-hidden />}
+          {t("clientesVip.ofertas.bajar")}
+        </button>
+        <span className={`text-sm ${NOTA}`}>{t("clientesVip.ofertas.bajarNota")}</span>
+        {errorLista && <p role="alert" className="w-full text-sm text-red-700 dark:text-red-400">{errorLista}</p>}
+      </div>
+      {o.sin_medir > 0 && <p className={`text-sm ${NOTA}`}>{t("clientesVip.ofertas.sinMedirN", { count: o.sin_medir, n: numero(o.sin_medir) })}</p>}
+      {o.aviso_sin_prueba && <p className="text-sm text-amber-800 dark:text-amber-300">{o.aviso_sin_prueba}</p>}
 
-      <Caja className="lg:col-span-2" titulo={t("clientesVip.ofertas.categorias")} sub={t("clientesVip.ofertas.categoriasSub")} estimacion regla={o.regla} reglaClave={o.regla_clave}>
-        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
-          {o.categorias.map((c, i) => <FilaDeCategoria key={c.clave} c={c} onAbrir={() => setCategoriaAbierta(c.clave)}
+      {/* «Por categoría», en tarjetas (Ivan, 28/12/2026: «¿por qué debe ser en formato lista? ¿por qué no puede ser a
+          modo tarjetas?»): tres por renglón en la notebook, dos en la tableta y una en el celular. La tarjeta entera
+          abre el detalle de la categoría (su ventana). Las explicaciones largas, detrás de ⓘ. */}
+      <section aria-labelledby="ofertas-por-categoria" className="space-y-3">
+        <EncabezadoDeSeccion nivel={3} id="ofertas-por-categoria" titulo={t("clientesVip.ofertas.categorias")} derecha={<Estimacion />}
+                             etiquetaDeAyuda={t("clientesVip.pagina.queMuestra")}
+                             sub={<span className="block space-y-1.5">
+                               <span className="block">{t("clientesVip.ofertas.categoriasSub")}</span>
+                               <span className="block">{t("clientesVip.ofertas.tiposNota")}</span>
+                               <span className="block">{t("clientesVip.ofertas.confianzaQueEs")}</span>
+                               <span className="block"><span className="font-medium text-slate-700 dark:text-slate-200">{t("clientesVip.etapa5.comoSeCalcula")}</span> {textoServidor(t, o.regla, o.regla_clave)}</span>
+                               <span className="block">{textoServidor(t, o.regla_valor, o.regla_valor_clave)}</span>
+                             </span>} />
+        <ul className={GRILLA_DE_CATEGORIAS}>
+          {/* En el celular, las primeras 5 (una por renglón: nueve eran mucho scroll); el resto, con «Ver las N». */}
+          {visibles.map((c, i) => <TarjetaDeCategoria key={c.clave} c={c} onAbrir={() => setCategoriaAbierta(c.clave)}
             className={ocultaEnCelular(i, CATEGORIAS_EN_CELULAR, todasLasCategorias)} />)}
-          {/* El botón va como último renglón de la lista (y no después) para no pisar el aviso de abajo, que cambia el #264. */}
-          {o.categorias.length > CATEGORIAS_EN_CELULAR && <li className="md:hidden"><VerMasEnCelular abierto={todasLasCategorias} n={o.categorias.length}
-            clave="clientesVip.oportunidades.verTodosPuentes" onCambiar={() => setTodasLasCategorias((x) => !x)} /></li>}
         </ul>
-        {o.aviso_pocos && <p className={`mt-2 text-xs ${NOTA}`}>{textoServidor(t, o.aviso_pocos, o.aviso_pocos_clave)}</p>}
-      </Caja>
+        {o.categorias.length > CATEGORIAS_EN_CELULAR && (
+          <>
+            <Animado abierto={todasLasCategorias} id="ofertas-mas-categorias">
+              <ul className={GRILLA_DE_CATEGORIAS}>
+                {resto.map((c) => <TarjetaDeCategoria key={c.clave} c={c} onAbrir={() => setCategoriaAbierta(c.clave)} />)}
+              </ul>
+            </Animado>
+            <VerMas className={resto.length ? "" : "md:hidden"} abierto={todasLasCategorias} onCambio={setTodasLasCategorias} controla="ofertas-mas-categorias"
+                    abrir={t("clientesVip.tablero.ofertas.verTodas", { n: o.categorias.length })} cerrar={t("clientesVip.tablero.verMenos")} />
+          </>
+        )}
+        {o.aviso_pocos && <p className={`text-sm ${NOTA}`}>{textoServidor(t, o.aviso_pocos, o.aviso_pocos_clave)}</p>}
+      </section>
 
-      <Caja className="lg:col-span-2" titulo={t("clientesVip.ofertas.subcategorias")} sub={t("clientesVip.ofertas.subcategoriasSub")}>
+      <Caja titulo={t("clientesVip.ofertas.subcategorias")} sub={t("clientesVip.ofertas.subcategoriasSub")}>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[30rem] text-sm">
             <thead>
@@ -214,7 +242,7 @@ function QueOfrecer({ o }: { o: OfertasVip }) {
                 <th className="py-1 text-right font-normal">{t("clientesVip.ofertas.valorCorto")}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-200">
+            <tbody className="divide-y divide-slate-200 text-slate-700 dark:divide-slate-700/80 dark:text-slate-200">
               {o.subcategorias.map((s, i) => (
                 <tr key={`${s.categoria}|${s.subcategoria}`} className={ocultaEnCelular(i, SUBCATEGORIAS_EN_CELULAR, todasLasSubcategorias)}>
                   <td className="py-1.5 pr-3">{s.subcategoria}<span className={`block text-xs ${NOTA}`}>{s.categoria}</span></td>
@@ -230,9 +258,8 @@ function QueOfrecer({ o }: { o: OfertasVip }) {
           clave="clientesVip.oportunidades.verTodasLasSubcategorias" onCambiar={() => setTodasLasSubcategorias((x) => !x)} />}
       </Caja>
 
-      <details className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white px-4 py-3 dark:border-slate-800 dark:bg-slate-900 sm:px-5">
-        <summary className="cursor-pointer text-sm font-semibold text-slate-900 dark:text-slate-100">{t("clientesVip.ofertas.calibracion")}</summary>
-        <p className={`mt-2 text-xs ${NOTA}`}>{t("clientesVip.ofertas.calibracionNota")}</p>
+      <Desplegable plano id="ofertas-calibracion" titulo={t("clientesVip.ofertas.calibracion")} abierto={verCalibracion} onCambio={setVerCalibracion}>
+        <p className={`text-sm ${NOTA}`}>{t("clientesVip.ofertas.calibracionNota")}</p>
         <div className="mt-2 overflow-x-auto">
           <table className="w-full min-w-[26rem] text-xs tabular-nums">
             <thead className={NOTA}>
@@ -243,7 +270,7 @@ function QueOfrecer({ o }: { o: OfertasVip }) {
                 <th className="py-1 text-right font-normal">{t("clientesVip.ofertas.compraron")}</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-200">
+            <tbody className="divide-y divide-slate-200 text-slate-700 dark:divide-slate-700/80 dark:text-slate-200">
               {TIPOS_DE_OFERTA.flatMap((tipo) => (o.calibracion[tipo]?.bandas ?? []).map((b, i) => (
                 <tr key={`${tipo}|${i}`}>
                   <td className="py-1">{i === 0 ? t(`clientesVip.ofertas.tipo.${tipo}`) : ""}</td>
@@ -256,29 +283,48 @@ function QueOfrecer({ o }: { o: OfertasVip }) {
             </tbody>
           </table>
         </div>
-      </details>
+      </Desplegable>
     </div>
   );
 }
 
-function FilaDeCategoria({ c, onAbrir, className }: { c: CategoriaDeOfertas; onAbrir: () => void; className?: string }) {
+/** Cuántas categorías se ven de entrada (tres renglones de la grilla en la notebook); el resto, con «Ver las N». */
+const CATEGORIAS_A_LA_VISTA = 9;
+const GRILLA_DE_CATEGORIAS = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";
+
+/** El tipo de oferta que más clientes tiene en una categoría (su color y su nombre). Null si no tiene ninguno. */
+function tipoPrincipal(c: CategoriaDeOfertas): (typeof TIPOS_DE_OFERTA)[number] | null {
+  let mayor: (typeof TIPOS_DE_OFERTA)[number] | null = null;
+  for (const tipo of TIPOS_DE_OFERTA) if ((c.por_tipo?.[tipo] ?? 0) > (mayor ? c.por_tipo[mayor] ?? 0 : 0)) mayor = tipo;
+  return mayor;
+}
+
+/** Una categoría para ofrecer, en su tarjeta: el nombre, cuánto vale por mes (grande), a cuántos clientes, el tipo de
+ *  oferta en su color (compra de menos, producto puente o volver a comprar: el de más clientes, con el porqué del
+ *  servidor) y «La compraría igual», también con color. La tarjeta entera es el botón que abre su detalle. */
+function TarjetaDeCategoria({ c, onAbrir, className = "" }: { c: CategoriaDeOfertas; onAbrir: () => void; className?: string }) {
   const t = useT();
+  const tipo = tipoPrincipal(c);
+  const m = tipo ? MATIZ_DE_LA_OFERTA[tipo] : "gris";
   return (
-    <li className={className || undefined}>
-      <button type="button" onClick={onAbrir} aria-haspopup="dialog"
-              className="flex min-h-[44px] w-full items-center gap-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60">
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium text-slate-900 dark:text-slate-100">{c.categoria}</span>
-          <span className={`block text-xs ${NOTA}`}>
-            {t("clientesVip.ofertas.clientesN", { count: c.clientes, n: numero(c.clientes) })}
-            {c.por_que ? ` · ${c.por_que}` : ""}
-          </span>
+    <li className={`min-w-0 ${className}`}>
+      <button type="button" onClick={onAbrir} aria-haspopup="dialog" {...matiz(m)}
+              aria-label={t("clientesVip.tablero.ofertas.verCategoria", { categoria: c.categoria })}
+              className={`${TARJETA} group relative flex h-full w-full min-w-0 flex-col overflow-hidden px-4 pb-3.5 pt-5 text-left transition-shadow hover:shadow-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2a78d6] motion-reduce:transition-none`}>
+        <span aria-hidden className="absolute inset-x-0 top-0 h-1 bg-[color:var(--m-marca)]" />
+        <span className="flex items-start justify-between gap-2">
+          <span className="min-w-0 break-words text-sm font-semibold leading-tight text-slate-900 dark:text-slate-50">{c.categoria}</span>
+          <ChevronRight size={16} aria-hidden className="shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />
         </span>
-        <span className="flex shrink-0 flex-col items-end gap-1">
-          <span className="text-sm tabular-nums text-slate-800 dark:text-slate-100"><MontoOChico valor={montoOChico(c.valor_mensual, c)} formato={(n) => `${plata(n)}${t("clientesVip.etapa5.porMes")}`} /></span>
+        <span className="mt-2.5 block text-2xl font-semibold leading-none text-slate-900 dark:text-slate-50">
+          <MontoOChico valor={montoOChico(c.valor_mensual, c)} formato={plata} />
+          {montoOChico(c.valor_mensual, c) !== null && <span className={`ml-1 text-sm font-normal ${NOTA}`}>{t("clientesVip.etapa5.porMes").trim()}</span>}
+        </span>
+        <span className={`mt-1.5 block text-sm ${NOTA}`}>{t("clientesVip.ofertas.clientesN", { count: c.clientes, n: numero(c.clientes) })}</span>
+        <span className="mt-3 flex flex-wrap gap-1.5">
+          {tipo && <Chip m={m} titulo={c.por_que || undefined}>{c.por_que || t(`clientesVip.ofertas.tipo.${tipo}`)}</Chip>}
           <Confianza nivel={c.nivel} sinMedir={!c.nivel} />
         </span>
-        <ChevronRight size={16} aria-hidden className="shrink-0 text-slate-400" />
       </button>
     </li>
   );
@@ -293,7 +339,11 @@ function TechoCaja({ techo, regla, reglaClave, conFiltro }: { techo: Techo; regl
   // En el celular la tabla por quintil arranca cerrada: los montos de arriba y las notas se ven igual.
   const [verQuintiles, setVerQuintiles] = useState(false);
   return (
-    <Caja titulo={t("clientesVip.oportunidades.techo")} sub={t("clientesVip.oportunidades.techoSub")} estimacion regla={regla} reglaClave={reglaClave}>
+    // A lo ancho, en dos mitades: los dos montos y sus notas a la izquierda y, a la derecha, la tabla por quintil (antes
+    // ocupaba media fila y dejaba la otra mitad vacía).
+    <Caja className="lg:col-span-2" titulo={t("clientesVip.oportunidades.techo")} sub={t("clientesVip.oportunidades.techoSub")} estimacion regla={regla} reglaClave={reglaClave}>
+      <div className="grid gap-x-8 gap-y-2 lg:grid-cols-2">
+      <div>
       <dl className="grid grid-cols-2 gap-3">
         <div><dt className={`text-xs ${NOTA}`}>{t("clientesVip.oportunidades.podrian75")}</dt>
           <dd className="text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100"><MontoOChico valor={techo.podrian_75} formato={plata} /></dd></div>
@@ -301,16 +351,18 @@ function TechoCaja({ techo, regla, reglaClave, conFiltro }: { techo: Techo; regl
           <dd className="text-lg font-semibold tabular-nums text-slate-900 dark:text-slate-100"><MontoOChico valor={techo.podrian_90} formato={plata} /></dd></div>
       </dl>
       <p className={`mt-2 text-xs ${NOTA}`}>{t("clientesVip.oportunidades.techoDe", { n: numero(techo.clientes), gasto: plata(techo.gasto) })}</p>
-      <p className="mt-2 text-xs font-medium text-slate-700 dark:text-slate-200">{t("clientesVip.oportunidades.techoNoEsAfuera")}</p>
+      <p className="mt-2 text-sm font-medium text-slate-700 dark:text-slate-200">{t("clientesVip.oportunidades.techoNoEsAfuera")}</p>
+      </div>
+      <div>
       {techo.por_quintil?.length ? (<>
-        <div className={`mt-3 overflow-x-auto ${verQuintiles ? "" : "max-md:hidden"}`}>
+        <div className={`mt-3 overflow-x-auto lg:mt-0 ${verQuintiles ? "" : "max-md:hidden"}`}>
           <table className="w-full min-w-[18rem] text-xs tabular-nums">
             <thead className={NOTA}><tr>
               <th className="py-1 text-left font-normal">{t("clientesVip.oportunidades.quintil")}</th>
               <th className="py-1 text-right font-normal">{t("clientesVip.ofertas.clientes")}</th>
               <th className="py-1 text-right font-normal">{t("clientesVip.oportunidades.podrian75")}</th>
             </tr></thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-200">
+            <tbody className="divide-y divide-slate-200 text-slate-700 dark:divide-slate-700/80 dark:text-slate-200">
               {techo.por_quintil.map((q) => (
                 <tr key={q.quintil}><td className="py-1">Q{q.quintil}</td><td className="py-1 text-right">{numero(q.clientes)}</td>
                   <td className="py-1 text-right"><MontoOChico valor={montoOChico(q.podrian_75, q)} formato={plata} /></td></tr>
@@ -321,6 +373,8 @@ function TechoCaja({ techo, regla, reglaClave, conFiltro }: { techo: Techo; regl
         <VerMasEnCelular abierto={verQuintiles} n={techo.por_quintil.length} clave="clientesVip.oportunidades.verPorQuintil"
           onCambiar={() => setVerQuintiles((x) => !x)} />
       </>) : conFiltro ? <p className={`mt-2 text-xs ${NOTA}`}>{conFiltro}</p> : null}
+      </div>
+      </div>
     </Caja>
   );
 }
@@ -348,7 +402,7 @@ function BilleteraCaja({ b }: { b: Billetera }) {
         </div>
       )}
       {ps && (
-        <div className={pc ? "mt-4 border-t border-slate-100 pt-3 dark:border-slate-800" : ""}>
+        <div className={pc ? "mt-4 border-t border-slate-200 pt-3 dark:border-slate-700" : ""}>
           <p className={`text-xs ${NOTA}`}>{t("clientesVip.oportunidades.fuente", { fuente: ps.fuente, periodo: mesEn(ps.periodo, idioma) })}</p>
           <div className="mt-2 overflow-x-auto">
             <table className="w-full min-w-[22rem] text-xs tabular-nums">
@@ -357,7 +411,7 @@ function BilleteraCaja({ b }: { b: Billetera }) {
                 <th className="py-1 text-right font-normal">{t("clientesVip.oportunidades.gastoTotal")}</th>
                 <th className="py-1 text-right font-normal">{t("clientesVip.oportunidades.sow")}</th>
               </tr></thead>
-              <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-200">
+              <tbody className="divide-y divide-slate-200 text-slate-700 dark:divide-slate-700/80 dark:text-slate-200">
                 {ps.filas.map((f) => (
                   <tr key={`${f.dimension}|${f.valor}`}>
                     <td className="py-1">{f.valor}<span className={`block ${NOTA}`}>{f.dimension}</span></td>
@@ -389,19 +443,21 @@ function DondeCrecer({ o }: { o: OportunidadesVip }) {
           <span className="text-2xl font-semibold tabular-nums text-slate-900 dark:text-slate-100"><MontoOChico valor={cm.total} formato={(n) => `${plata(n)}${t("clientesVip.etapa5.porMes")}`} /></span>
           {cm.desde !== null && cm.hasta !== null && <span className={`text-xs tabular-nums ${NOTA}`}>{t("clientesVip.etapa5.entre", { desde: plata(cm.desde), hasta: plata(cm.hasta) })}</span>}
         </div>
-        <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+        {/* Cada categoría, en su cuadro (como «Por categoría», arriba): el cuadro entero abre su detalle. */}
+        <ul className={`mt-4 ${GRILLA_DE_CATEGORIAS}`}>
           {cm.filas.map((f) => (
-            <li key={f.clave}>
+            <li key={f.clave} className="min-w-0">
               <button type="button" onClick={() => setCategoriaAbierta(f.clave)} aria-haspopup="dialog"
-                      className="flex min-h-[44px] w-full items-center gap-3 py-2 text-left hover:bg-slate-50 dark:hover:bg-slate-800/60">
-                <span className="min-w-0 flex-1">
-                  <span className="block text-sm text-slate-800 dark:text-slate-100">{f.categoria}</span>
-                  <span className={`block text-xs ${NOTA}`}>{t("clientesVip.ofertas.clientesN", { count: f.clientes, n: numero(f.clientes) })}{f.no_la_compran ? ` · ${t("clientesVip.oportunidades.noLaCompran", { n: numero(f.no_la_compran) })}` : ""}</span>
+                      className="group flex h-full min-h-[44px] w-full min-w-0 flex-col rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-3 text-left transition-colors hover:border-slate-300 hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2a78d6] motion-reduce:transition-none dark:border-slate-700 dark:bg-slate-800/50 dark:hover:bg-slate-800">
+                <span className="flex items-start justify-between gap-2">
+                  <span className="min-w-0 break-words text-sm font-semibold leading-tight text-slate-900 dark:text-slate-50">{f.categoria}</span>
+                  <ChevronRight size={16} aria-hidden className="shrink-0 text-slate-400 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />
                 </span>
-                <span className="shrink-0 text-right text-sm tabular-nums text-slate-800 dark:text-slate-100">
-                  <MontoOChico valor={montoOChico(f.brecha, f)} formato={(n) => `${plata(n)}${t("clientesVip.etapa5.porMes")}`} />
+                <span className="mt-2 block text-xl font-semibold leading-none text-slate-900 dark:text-slate-50">
+                  <MontoOChico valor={montoOChico(f.brecha, f)} formato={plata} />
+                  {montoOChico(f.brecha, f) !== null && <span className={`ml-1 text-sm font-normal ${NOTA}`}>{t("clientesVip.etapa5.porMes").trim()}</span>}
                 </span>
-                <ChevronRight size={16} aria-hidden className="shrink-0 text-slate-400" />
+                <span className={`mt-1.5 block text-sm ${NOTA}`}>{t("clientesVip.ofertas.clientesN", { count: f.clientes, n: numero(f.clientes) })}{f.no_la_compran ? ` · ${t("clientesVip.oportunidades.noLaCompran", { n: numero(f.no_la_compran) })}` : ""}</span>
               </button>
             </li>
           ))}
@@ -420,12 +476,15 @@ function DondeCrecer({ o }: { o: OportunidadesVip }) {
 // Primera compra y puentes
 // ---------------------------------------------------------------------------
 
-function TablaDePrimeras({ filas, onAbrir }: { filas: PrimeraCompra[]; onAbrir?: (clave: string) => void }) {
+/** `sinEncabezado`: las filas que siguen a otra tabla igual (las de «Ver las N», que se abren con animación): las
+ *  columnas miden lo mismo en las dos (table-fixed con el mismo reparto), así quedan alineadas. */
+function TablaDePrimeras({ filas, onAbrir, sinEncabezado = false }: { filas: PrimeraCompra[]; onAbrir?: (clave: string) => void; sinEncabezado?: boolean }) {
   const t = useT();
   return (
     <div className="overflow-x-auto">
-      <table className="w-full min-w-[30rem] text-sm tabular-nums">
-        <thead>
+      <table className="w-full min-w-[30rem] table-fixed text-sm tabular-nums">
+        <colgroup><col className="w-[28%]" /><col className="w-[31%]" /><col className="w-[17%]" /><col className="w-[24%]" /></colgroup>
+        <thead className={sinEncabezado ? "sr-only" : undefined}>
           <tr className={`text-xs ${NOTA}`}>
             <th className="py-1 text-left font-normal">{t("clientesVip.oportunidades.categoria")}</th>
             <th className="py-1 text-right font-normal">{t("clientesVip.oportunidades.entradasPorMes")}</th>
@@ -433,7 +492,7 @@ function TablaDePrimeras({ filas, onAbrir }: { filas: PrimeraCompra[]; onAbrir?:
             <th className="py-1 text-right font-normal">{t("clientesVip.oportunidades.vuelven")}</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-200">
+        <tbody className="divide-y divide-slate-200 text-slate-700 dark:divide-slate-700/80 dark:text-slate-200">
           {filas.map((f) => (
             <tr key={f.clave}>
               <td className="py-1.5 pr-2">
@@ -455,7 +514,7 @@ function TablaDePrimeras({ filas, onAbrir }: { filas: PrimeraCompra[]; onAbrir?:
 function ListaDePuentes({ p }: { p: PuentesDeUnaCategoria }) {
   const t = useT();
   return (
-    <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+    <ul className="divide-y divide-slate-200 text-sm dark:divide-slate-700/80">
       {p.puentes.map((x) => (
         <li key={x.clave} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-1.5">
           <span className="min-w-0 text-slate-800 dark:text-slate-100">{x.subcategoria} <span className={`text-xs ${NOTA}`}>({x.categoria_de_la_subcategoria})</span>
@@ -481,12 +540,19 @@ function PrimerasYPuentes({ o }: { o: OportunidadesVip }) {
   const [todasLasPrimeras, setTodasLasPrimeras] = useState(false);
   const [todosLosPuentes, setTodosLosPuentes] = useState(false);
   const conPuentes = o.puentes.filter((p) => p.puentes.length);
-  const primeras = todasLasPrimeras ? o.primera_compra : o.primera_compra.slice(0, PRIMERAS_A_LA_VISTA);
-  const puentes = todosLosPuentes ? conPuentes : conPuentes.slice(0, PUENTES_A_LA_VISTA);
-  const verMas = (todas: boolean, n: number, clave: string, cambiar: () => void) => (
-    <button type="button" onClick={cambiar} aria-expanded={todas} className={`mt-2 min-h-[44px] text-sm md:min-h-[36px] ${LINK}`}>
-      {todas ? t("clientesVip.oportunidades.verMenos") : t(clave, { n })}
-    </button>
+  const primeras = o.primera_compra.slice(0, PRIMERAS_A_LA_VISTA);
+  const puentes = conPuentes.slice(0, PUENTES_A_LA_VISTA);
+  // «Ver las N»: lo que sigue se abre y se cierra con animación (Animado), con la flecha que gira.
+  const verMas = (todas: boolean, n: number, clave: string, cambiar: (abierto: boolean) => void, controla: string) => (
+    <VerMas className="mt-3" abierto={todas} onCambio={cambiar} controla={controla} abrir={t(clave, { n })} cerrar={t("clientesVip.oportunidades.verMenos")} />
+  );
+  const unPuente = (p: PuentesDeUnaCategoria) => (
+    <div key={p.clave}>
+      <button type="button" onClick={() => setCategoriaAbierta(p.clave)} className={`min-h-[36px] text-sm ${LINK}`}>
+        {t("clientesVip.oportunidades.hacia", { categoria: p.categoria, n: numero(p.entraron) })}
+      </button>
+      <ListaDePuentes p={p} />
+    </div>
   );
   return (
     // items-start: cada caja con su alto (antes la de las primeras compras se estiraba al de los puentes y dejaba unos
@@ -497,24 +563,31 @@ function PrimerasYPuentes({ o }: { o: OportunidadesVip }) {
         {o.primera_compra.length ? (
           <>
             <TablaDePrimeras filas={primeras} onAbrir={setCategoriaAbierta} />
-            {o.primera_compra.length > PRIMERAS_A_LA_VISTA && verMas(todasLasPrimeras, o.primera_compra.length,
-              "clientesVip.oportunidades.verTodasLasPrimeras", () => setTodasLasPrimeras((x) => !x))}
+            {o.primera_compra.length > PRIMERAS_A_LA_VISTA && (
+              <>
+                <Animado abierto={todasLasPrimeras} id="mas-primeras-compras">
+                  <div className="border-t border-slate-200 dark:border-slate-700">
+                    <TablaDePrimeras sinEncabezado filas={o.primera_compra.slice(PRIMERAS_A_LA_VISTA)} onAbrir={setCategoriaAbierta} />
+                  </div>
+                </Animado>
+                {verMas(todasLasPrimeras, o.primera_compra.length, "clientesVip.oportunidades.verTodasLasPrimeras", setTodasLasPrimeras, "mas-primeras-compras")}
+              </>
+            )}
           </>
         ) : <p className={`text-sm ${NOTA}`}>{t("clientesVip.oportunidades.sinPrimeras")}</p>}
       </Caja>
       <Caja titulo={t("clientesVip.oportunidades.puentes")} sub={t("clientesVip.oportunidades.puentesSub")} estimacion regla={o.reglas.puentes} reglaClave={o.reglas_clave?.puentes}>
         {conPuentes.length ? (
-          <div className="space-y-4">
-            {puentes.map((p) => (
-              <div key={p.clave}>
-                <button type="button" onClick={() => setCategoriaAbierta(p.clave)} className={`min-h-[36px] text-sm ${LINK}`}>
-                  {t("clientesVip.oportunidades.hacia", { categoria: p.categoria, n: numero(p.entraron) })}
-                </button>
-                <ListaDePuentes p={p} />
-              </div>
-            ))}
-            {conPuentes.length > PUENTES_A_LA_VISTA && verMas(todosLosPuentes, conPuentes.length,
-              "clientesVip.oportunidades.verTodosPuentes", () => setTodosLosPuentes((x) => !x))}
+          <div>
+            <div className="space-y-4">{puentes.map(unPuente)}</div>
+            {conPuentes.length > PUENTES_A_LA_VISTA && (
+              <>
+                <Animado abierto={todosLosPuentes} id="mas-puentes">
+                  <div className="space-y-4 pt-4">{conPuentes.slice(PUENTES_A_LA_VISTA).map(unPuente)}</div>
+                </Animado>
+                {verMas(todosLosPuentes, conPuentes.length, "clientesVip.oportunidades.verTodosPuentes", setTodosLosPuentes, "mas-puentes")}
+              </>
+            )}
           </div>
         ) : <p className={`text-sm ${NOTA}`}>{t("clientesVip.oportunidades.sinPuentes")}</p>}
       </Caja>
@@ -549,7 +622,7 @@ export function VentanaDeLaCategoria({ categoria }: { categoria: string }) {
                 {c.ofertas.subcategorias && c.ofertas.subcategorias.length > 0 && (
                   <div className="mt-3">
                     <p className={`text-xs ${NOTA}`}>{t("clientesVip.oportunidades.queOfrecerAdentro")}</p>
-                    <ul className="mt-1 divide-y divide-slate-100 text-sm dark:divide-slate-800">
+                    <ul className="mt-1 divide-y divide-slate-200 text-sm dark:divide-slate-700/80">
                       {c.ofertas.subcategorias.map((s) => (
                         <li key={s.subcategoria} className="flex items-baseline justify-between gap-3 py-1.5">
                           <span className="min-w-0 text-slate-800 dark:text-slate-100">{s.subcategoria}
@@ -594,7 +667,7 @@ export function VentanaDeLaCategoria({ categoria }: { categoria: string }) {
               </div>
             )}
             {/* Solo las reglas de lo que se muestra (antes venían todas: techo, primera compra y puentes aunque no estuvieran). */}
-            <details className={`border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>
+            <details className={`border-t border-slate-200 pt-3 text-xs leading-relaxed dark:border-slate-700 ${NOTA}`}>
               <summary className="cursor-pointer font-medium text-slate-600 dark:text-slate-300">{t("clientesVip.etapa5.comoSeCalcula")}</summary>
               <div className="mt-1 space-y-1">{Object.entries(c.reglas ?? {}).map(([k2, r]) => <p key={k2}>{textoServidor(t, r, c.reglas_clave?.[k2])}</p>)}</div>
             </details>

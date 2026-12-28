@@ -190,7 +190,7 @@ function Canal({ d }: { d: DiasVip }) {
                   <th className="py-1 text-right font-normal">{t("clientesVip.dias.canal.variacion")}</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-700/80">
                 {cm.filas.map((f) => (
                   <tr key={f.canal} className="text-slate-700 dark:text-slate-200">
                     <td className="py-1.5">{f.canal}</td>
@@ -216,7 +216,7 @@ function Canal({ d }: { d: DiasVip }) {
                   {Object.keys(cs.canales).map((c) => <th key={c} className="py-1 text-right font-normal">{c}</th>)}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-700/80">
                 {(Object.values(cs.canales)[0] ?? []).map((f, i) => (
                   <tr key={f.dia} className="text-slate-700 dark:text-slate-200">
                     <td className="py-1.5">{f.nombre}</td>
@@ -313,7 +313,7 @@ function CadaDia({ d }: { d: DiasVip }) {
               <tr><th className="py-1 text-left font-normal">{t("clientesVip.dias.diaria.dia")}</th><th className="py-1 text-right font-normal">{t("clientesVip.dias.diaria.venta")}</th>
                 <th className="py-1 text-right font-normal">{t("clientesVip.dias.diaria.base")}</th><th className="py-1 text-right font-normal">%</th></tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-200">
+            <tbody className="divide-y divide-slate-200 text-slate-700 dark:divide-slate-700/80 dark:text-slate-200">
               {serie.map((x) => (
                 <tr key={x.fecha}>
                   <td className="whitespace-nowrap py-1">{diaCorto(x.fecha, idioma)}{x.eventos.length ? " ●" : ""}</td>

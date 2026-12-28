@@ -1,6 +1,7 @@
 "use client";
 // Clientes VIP · ¿Qué podemos hacer? (/clientes-vip/que-hacer). Vuelve a ser una herramienta con su página (28/12/2026,
-// segunda vuelta). A la vista, lo principal: los grupos para accionar, cada uno con «Bajar lista» y «Registrar acción»
+// segunda vuelta). A la vista, lo principal: los grupos para accionar, cada uno en su tarjeta (tercera vuelta: el acento
+// de color dice el tipo; los clientes y la venta en juego, en grande), con «Bajar lista» y «Registrar acción»
 // (queda en Acciones, con su grupo de control). Cerrados, con su renglón: «Qué haría» (lo de Valentina y los clientes
 // con más venta expuesta), la predicción y las oportunidades de crecimiento y recuperación.
 import { Loader2 } from "lucide-react";

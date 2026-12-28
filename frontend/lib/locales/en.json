@@ -3876,6 +3876,89 @@
       "error": "Could not search right now. Try again in a moment.",
       "varios": "That ID number matches {{n}} customers: choose which one to view.",
       "cliente": "Customer {{n}}"
+    },
+    "tablero": {
+      "masDetalle": "More detail",
+      "verMenos": "Show less",
+      "calidad": {
+        "ver": "View",
+        "cerrar": "Close"
+      },
+      "cobertura": {
+        "aparte": "not in the monthly file (uploaded separately)",
+        "deLaCarga": "from the gender and age upload"
+      },
+      "grupos": {
+        "regla": "How the group is built",
+        "tipo": {
+          "riesgo": "Risk",
+          "frecuencia": "Frequency",
+          "dejaron": "Dropped category",
+          "descubrieron": "Discovered category",
+          "otro": "Group"
+        },
+        "dejaron": "Categories they dropped",
+        "descubrieron": "Categories they discovered",
+        "verLos": "Show all {{n}} groups",
+        "comoSeArman": "How the lists and the control group are built"
+      },
+      "clientes": {
+        "titulo": "Customers, in numbers",
+        "total": "Customers",
+        "totalDelGrupo": "Customers in the group",
+        "totalNota": "The VIPs of the month being viewed.",
+        "delGrupo": "{{pct}}% of the group",
+        "filtrar": "Click to see only “{{estado}}” customers.",
+        "sacarFiltro": "Click to remove the status filter.",
+        "porEstado": "By status",
+        "expuesta": "Exposed sales",
+        "expuestaNota": "From the {{n}} most exposed customers, per quarter.",
+        "riesgoAlto": "High churn risk",
+        "riesgoAltoNota": "{{pct}}% probability or more · {{plata}} in 3 months",
+        "riesgoAltoDelGrupo": "{{pct}}% probability or more, within the group.",
+        "sinRiesgo": "Valentina has not published it yet.",
+        "expuestaDe": "exposed sales · buys {{plata}} per quarter",
+        "probabilidad": "Churn probability",
+        "verLos": "Show all {{n}} in a table",
+        "buscar": "Search and filter"
+      },
+      "aporte": {
+        "total": "Change in sales",
+        "antes": "Sales in {{mes}}",
+        "ahora": "Sales in {{mes}}",
+        "porDia": "per day",
+        "resta": "Subtracts",
+        "suma": "Adds",
+        "otros": "Not a category",
+        "abrir": "Show the subcategories of {{nombre}}",
+        "abrirArticulos": "Show the items of {{nombre}}",
+        "subcategorias": "Subcategories of {{nombre}}",
+        "articulosDeLaCategoria": "Show the items of the category",
+        "cerrarArticulos": "Hide the items of the category",
+        "sinSubcategorias": "This category has no subcategories.",
+        "notas": "How to read it and where it comes from"
+      },
+      "ofertas": {
+        "conOferta": "Customers with an offer",
+        "deN": "of {{de}} customers in the group",
+        "porTipo": "By type of offer",
+        "valor": "Value per month, if they buy it",
+        "sinOferta": "What they would buy anyway, with no offer",
+        "comoSeLee": "How to read it",
+        "verCategoria": "See the detail of {{categoria}}",
+        "clientes": "customers",
+        "verTodas": "Show all {{n}} categories"
+      },
+      "perfil": {
+        "masCortes": "More breakdowns",
+        "verTodas": "Show all {{n}}"
+      },
+      "analisis": {
+        "peso": "Share of the store and sales by month"
+      },
+      "acciones": {
+        "comoSeMide": "How an action is measured"
+      }
     }
   },
   "escuadron": {

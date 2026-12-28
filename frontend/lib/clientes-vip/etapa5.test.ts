@@ -363,7 +363,8 @@ prueba('los textos con número van con plural y las contracciones salen bien', (
 prueba('lo que va en lugar de un monto dice por qué (menos de 10, sin dato o sin medir)', () => {
   const o = leer('components/clientes-vip/Oportunidades.tsx')
   // «Sin oferta» sin la prueba hacia atrás: «Sin medir»; la billetera sin coincidencias: «sin dato» y qué revisar.
-  assert.ok(o.includes('sinMonto={o.sin_prueba || (o.sin_medir > 0 && o.sin_oferta === null) ? t("clientesVip.ofertas.sinMedir") : undefined}'))
+  assert.ok(o.includes('const sinMedirTexto = o.sin_prueba || (o.sin_medir > 0 && o.sin_oferta === null) ? t("clientesVip.ofertas.sinMedir") : undefined;'))
+  assert.ok(o.includes('<MontoOChico valor={o.sin_oferta} formato={plata} sinMonto={sinMedirTexto} />'))
   assert.ok(o.includes('sinMonto={pc.clientes_con_dato === 0 ? t("clientesVip.etapa5.sinDato") : undefined}'))
   assert.ok(o.includes('clientesVip.oportunidades.ningunoConDato'))
   // La pastilla dice qué mide: «La compraría igual: Baja».
@@ -436,10 +437,13 @@ prueba('la ficha: el techo debajo de lo que gasta se dice, la tira se lee en tex
   assert.ok(leer('components/clientes-vip/Etapa5Comun.tsx').includes('<AcaVa marca={t("clientesVip.etapa5.acaVa")}'))
 })
 
-prueba('lo que es «Estimación» lleva su regla al pie', () => {
+prueba('lo que es «Estimación» lleva su regla (detrás de ⓘ desde el tablero del 28/12/2026: nada de párrafos largos a la vista)', () => {
   assert.ok(leer('components/clientes-vip/EstadosMesAMes.tsx').includes('estimacion regla={t("clientesVip.estados.enJuegoRegla")}'))
   // Con el código del servidor, para mostrarla en el idioma de la pantalla (pedido #43).
-  assert.ok(leer('components/clientes-vip/Oportunidades.tsx').includes('estimacion regla={o.regla} reglaClave={o.regla_clave}>'))
+  assert.ok(leer('components/clientes-vip/Oportunidades.tsx').includes('{textoServidor(t, o.regla, o.regla_clave)}'))
+  // La caja de la etapa 5 pasa su regla a lo que se abre con ⓘ (EncabezadoDeCaja), no al pie.
+  const caja = leer('components/clientes-vip/Etapa5Comun.tsx')
+  assert.ok(caja.includes('<EncabezadoDeCaja titulo={titulo} sub={explica}') && caja.includes('t("clientesVip.etapa5.comoSeCalcula")'))
   assert.ok(leer('components/clientes-vip/CierreDelAnio.tsx').includes('textoServidor(t, e.reglas.sin_acciones, e.reglas_clave?.sin_acciones)'))
   for (const t of [es, en, pt]) { assert.ok(t('clientesVip.estados.enJuegoRegla').length > 50); assert.ok(t('clientesVip.ficha.regla').length > 50) }
 })
@@ -472,7 +476,7 @@ prueba('Oportunidades más corta en el celular: categorías, subcategorías y qu
   assert.ok(o.includes('ocultaEnCelular(i, SUBCATEGORIAS_EN_CELULAR, todasLasSubcategorias)'))
   assert.ok(o.includes('function VerMasEnCelular(') && o.includes('min-h-[44px] text-sm md:hidden'))
   assert.ok(o.includes('aria-expanded={abierto}'))
-  assert.ok(o.includes('`mt-3 overflow-x-auto ${verQuintiles ? "" : "max-md:hidden"}`'))
+  assert.ok(o.includes('`mt-3 overflow-x-auto lg:mt-0 ${verQuintiles ? "" : "max-md:hidden"}`'))
   for (const t of [es, en, pt]) {
     for (const k of ['verTodosPuentes', 'verTodasLasSubcategorias', 'verPorQuintil', 'verMenos']) assert.ok(t(`clientesVip.oportunidades.${k}`), k)
   }

@@ -92,7 +92,7 @@ function MatrizComoLista({ e }: { e: EstadosVip }) {
       </label>
       <p className="mt-3 text-sm font-medium text-slate-900 dark:text-slate-100">{t("clientesVip.estados.pasaronA", { estado: e.filas[origen] })}</p>
       {lista.length ? (
-        <ul className="mt-1 divide-y divide-slate-100 text-sm dark:divide-slate-800">
+        <ul className="mt-1 divide-y divide-slate-200 text-sm dark:divide-slate-700/80">
           {lista.map((x) => (
             <li key={x.destino} className="flex items-baseline justify-between gap-3 py-2">
               <span className="text-slate-700 dark:text-slate-200">{x.destino}</span>
@@ -125,7 +125,7 @@ function Estados({ e }: { e: EstadosVip }) {
       </Caja>
       {e.esperado && (
         <Caja titulo={t("clientesVip.estados.esperado", { mes: mesEn(e.esperado.mes, idioma) })} estimacion regla={e.regla} reglaClave={e.regla_clave}>
-          <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+          <ul className="divide-y divide-slate-200 text-sm dark:divide-slate-700/80">
             {e.esperado.estados.map((x) => (
               <li key={x.estado} className="flex items-baseline justify-between gap-3 py-1.5">
                 <span className="text-slate-700 dark:text-slate-200">{x.estado}</span>
@@ -148,7 +148,7 @@ function Estados({ e }: { e: EstadosVip }) {
         {e.en_juego && (
           <Caja titulo={t("clientesVip.estados.enJuego")} sub={t("clientesVip.estados.enJuegoSub")} estimacion regla={t("clientesVip.estados.enJuegoRegla")}>
             <p className="text-xl font-semibold tabular-nums text-slate-900 dark:text-slate-100"><MontoOChico valor={e.en_juego.total} formato={plata} /></p>
-            <ul className="mt-2 divide-y divide-slate-100 text-sm dark:divide-slate-800">
+            <ul className="mt-2 divide-y divide-slate-200 text-sm dark:divide-slate-700/80">
               {e.en_juego.filas.map((f) => (
                 <li key={f.estado} className="flex items-baseline justify-between gap-3 py-1.5">
                   <span className="text-slate-700 dark:text-slate-200">{f.estado}<span className={`block text-xs ${NOTA}`}>

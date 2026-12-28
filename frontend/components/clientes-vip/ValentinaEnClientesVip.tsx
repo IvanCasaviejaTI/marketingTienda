@@ -86,7 +86,7 @@ export default function ValentinaEnClientesVip({ onFiltro }: { onFiltro: (f: Fil
                 <div className={`max-w-[85%] whitespace-pre-wrap rounded-xl px-3 py-2 text-xs leading-relaxed ${
                   m.role === "user"
                     ? "rounded-br-sm bg-brand-600 text-white"
-                    : "rounded-bl-sm border border-slate-100 bg-white text-slate-700 shadow-sm dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
+                    : "rounded-bl-sm border border-slate-200 bg-white text-slate-700 shadow-sm dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300"
                 }`}>
                   {m.text}
                 </div>
@@ -97,12 +97,12 @@ export default function ValentinaEnClientesVip({ onFiltro }: { onFiltro: (f: Fil
             ))}
             {pensando && (
               <div className="flex justify-start">
-                <div className="rounded-xl rounded-bl-sm border border-slate-100 bg-white shadow-sm dark:border-slate-800 dark:bg-slate-900"><Puntitos /></div>
+                <div className="rounded-xl rounded-bl-sm border border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900"><Puntitos /></div>
               </div>
             )}
           </div>
 
-          <form onSubmit={(e) => { e.preventDefault(); enviar(); }} className="flex gap-2 border-t border-slate-100 px-3.5 py-3 dark:border-slate-800">
+          <form onSubmit={(e) => { e.preventDefault(); enviar(); }} className="flex gap-2 border-t border-slate-200 px-3.5 py-3 dark:border-slate-700">
             <input value={mensaje} onChange={(e) => setMensaje(e.target.value)} disabled={pensando} maxLength={2000}
               placeholder={t("valentinaVip.escribi", "Escribile a Valentina…")}
               aria-label={t("valentinaVip.escribi", "Escribile a Valentina…")}
@@ -117,11 +117,11 @@ export default function ValentinaEnClientesVip({ onFiltro }: { onFiltro: (f: Fil
 
       <button type="button" onClick={() => setAbierta((v) => !v)} title={t("valentinaVip.titulo", "Valentina")}
         aria-label={abierta ? t("common.close", "Cerrar") : t("valentinaVip.abrir", "Hablar con Valentina")}
-        className="relative flex h-16 w-16 items-center justify-center rounded-full border border-slate-100 bg-white shadow-lg transition-all hover:scale-105 active:scale-95 dark:border-slate-700 dark:bg-slate-800">
+        className="relative flex h-16 w-16 items-center justify-center rounded-full border border-slate-200 bg-white shadow-lg transition-all hover:scale-105 active:scale-95 dark:border-slate-700 dark:bg-slate-800">
         {abierta ? <X size={18} className="text-slate-500" /> : (
           <>
             <RetratoPixel clave="valentina" tamano={44} />
-            <span className="absolute bottom-1 right-1 h-3 w-3 rounded-full border-2 border-white bg-emerald-500 dark:border-slate-800" />
+            <span className="absolute bottom-1 right-1 h-3 w-3 rounded-full border-2 border-white bg-emerald-500 dark:border-slate-700" />
           </>
         )}
       </button>

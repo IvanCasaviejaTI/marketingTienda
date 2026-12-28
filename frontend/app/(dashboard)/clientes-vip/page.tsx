@@ -4,6 +4,8 @@
 // volvamos a tener las cosas divididas en herramientas… y dentro del análisis que tenemos en el inicio, que está genial,
 // deberíamos quizás intentar tener las cosas más como botones que como modales abiertos, reducir el ruido».
 //
+//   (Desde la tercera vuelta del 28/12/2026, con estética de tablero: los indicadores son tarjetas de número con su
+//   minigráfico y cada respuesta lleva el color de su familia y dos o tres números clave: components/clientes-vip/Gestion.tsx.)
 //   La frase del mes · los cuatro indicadores · las tres respuestas, cada una con el botón a su herramienta
 //   («Ver ¿Cómo nos fue?», «Ver ¿Qué lo explica?», «Ver ¿Qué podemos hacer?») · una fila corta de botones a las demás
 //   (Oportunidades, Perfil de clientes, Clientes, Acciones y Datos)
@@ -37,7 +39,7 @@ export default function ResumenVip() {
 
       {/* Las demás herramientas, como botones (las tres preguntas ya tienen el suyo en su respuesta). */}
       {tablero?.ultimo_mes && (
-        <nav aria-labelledby="vip-mas-herramientas" className="border-t border-slate-200 pt-4 dark:border-slate-800">
+        <nav aria-labelledby="vip-mas-herramientas" className="border-t border-slate-300 pt-4 dark:border-slate-700">
           <h2 id="vip-mas-herramientas" className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
             {t("clientesVip.pagina.masHerramientas")}
           </h2>
