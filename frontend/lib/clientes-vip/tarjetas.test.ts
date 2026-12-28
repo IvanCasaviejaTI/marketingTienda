@@ -277,9 +277,11 @@ prueba('los números y los mini gráficos no piden nada nuevo: salen de lo que e
   const grilla = leerArchivo('components/clientes-vip/GrillaDeHerramientas.tsx')
   assert.ok(grilla.includes('perfil: v.perfilAlDia?.datos ?? null'))
   assert.ok(grilla.includes('gestion: v.g, acciones: v.acciones.datos, tablero: v.tablero'))
-  // Desde la página única (28/12/2026) la entrada ya no lleva la grilla: es el informe entero, de arriba abajo.
+  // La entrada no lleva la grilla (28/12/2026): es el Resumen con un botón a cada herramienta, y la lista de
+  // herramientas está en el menú lateral.
   const entrada = leerArchivo('app/(dashboard)/clientes-vip/page.tsx')
   assert.ok(!entrada.includes('<GrillaDeHerramientas />') && !entrada.includes('HERRAMIENTAS.filter'))
+  assert.ok(entrada.includes('<BotonAHerramienta a={h} />'))
 })
 
 prueba('los textos nuevos están en es, en y pt (nada fijo en el componente) y «Ver el detalle» ya no está fijo', () => {
@@ -298,9 +300,10 @@ prueba('los textos nuevos están en es, en y pt (nada fijo en el componente) y �
   for (const t of [es, en, pt]) assert.ok(/^\S+ \S+ \S+$/.test(t('clientesVip.herramientas.dato.periodo', { desde: 'X', hasta: 'Y' }).replace('X', 'a').replace('Y', 'b')))
   for (const t of [es, en, pt]) assert.ok(t('clientesVip.herramientas.mas', { n: 3 }).includes('3'))
   const gestion = leerArchivo('components/clientes-vip/Gestion.tsx')
-  // Página única (28/12/2026): el Resumen lleva a su parte de la misma página («Ir a ¿Cómo nos fue?»), en es, en y pt.
-  assert.ok(!gestion.includes('>Ver el detalle<') && gestion.includes('clientesVip.pagina.irA'))
-  for (const t of [es, en, pt]) assert.ok(t('clientesVip.pagina.irA', { parte: 'X' }).includes('X'))
+  // Las herramientas vuelven (28/12/2026, segunda vuelta): cada respuesta del Resumen termina en el botón a su
+  // herramienta («Ver ¿Cómo nos fue?»), en es, en y pt.
+  assert.ok(!gestion.includes('>Ver el detalle<') && gestion.includes('t("clientesVip.pagina.ver", { parte: nombre })'))
+  for (const t of [es, en, pt]) assert.ok(t('clientesVip.pagina.ver', { parte: 'X' }).includes('X'))
   for (const a of ['components/clientes-vip/GrillaDeHerramientas.tsx', 'components/clientes-vip/MiniGraficos.tsx']) {
     // Sin los comentarios (citan a Ivan): lo que se ve en la pantalla.
     const texto = leerArchivo(a).replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')

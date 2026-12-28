@@ -1,7 +1,7 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   LayoutDashboard, Megaphone, Brain, Settings, LogOut,
   ChevronRight, Presentation, Globe, ShieldCheck, HelpCircle, X, Tag,
@@ -28,6 +28,7 @@ import { useVistaEntregas } from "@/store/entregas";
 import { useMenuLateral } from "@/store/menuLateral";
 import { useLocalesDelMundo, usePendientesDeFotos } from "@/lib/colocacion/store";
 import { borrarTodosLosBorradores } from "@/components/calendario/entregas/borradores";
+import { RAIZ as RAIZ_VIP, enClientesVip, hijosDelMenu } from "@/lib/clientes-vip/herramientas";
 
 /** Al cerrar sesión, lo de esta persona no queda en el navegador: la copia del
  *  calendario (con sus tareas), el mundo que eligió y lo que dejó a medio
@@ -51,6 +52,75 @@ const FLAG_ICONS: Record<string, typeof ES> = { ES, GB, BR };
 interface SidebarProps {
   isOpen?: boolean;
   onClose?: () => void;
+}
+
+/** El ítem «Clientes VIP» con su submenú (Ivan, 28/12/2026: «quiero que el listado de herramientas esté acá, o sea
+ *  como sub menú del menú vips»). Sus hijos son las herramientas que se ven (lib/clientes-vip/herramientas.ts,
+ *  HERRAMIENTAS_DEL_MENU: la lista no se escribe acá), con sangría, letra más chica y la de ahora marcada.
+ *  - Adentro de Clientes VIP arranca desplegado; afuera, cerrado (y «Clientes VIP» lleva al Resumen). La flechita lo
+ *    abre o lo cierra (gira); lo elegido vale hasta que se entra o se sale de Clientes VIP.
+ *  - Adentro, los links conservan la búsqueda de ahora: el mes y el filtro viajan de una herramienta a otra.
+ *  - Con el menú oculto (la franja) no se ve, como el resto; en el celular va en el cajón, con renglones de 44 px.
+ *  `conBusqueda`: con la búsqueda de la dirección (useSearchParams, adentro de Suspense); sin ella, lo que se ve
+ *  mientras tanto. Los permisos y el mundo los decide la lista del menú: esto solo se dibuja si el ítem está. */
+function ClientesVipEnElMenu({ label, icon: Icon, pathname, busqueda, onNavegar }: {
+  label: string; icon: typeof Crown; pathname: string; busqueda: string; onNavegar: () => void
+}) {
+  const { t } = useTranslation();
+  const adentro = enClientesVip(pathname);
+  const [elegido, setElegido] = useState<{ adentro: boolean; abierto: boolean } | null>(null);
+  const abierto = elegido && elegido.adentro === adentro ? elegido.abierto : adentro;
+  const hijos = hijosDelMenu(pathname, busqueda);
+  return (
+    <>
+      <div className="flex items-center gap-0.5">
+        <Link href={hijos[0].href} onClick={onNavegar}
+          aria-current={adentro && !abierto ? "page" : undefined}
+          className={clsx(
+            "group flex min-w-0 flex-1 items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150",
+            adentro && !abierto
+              ? "bg-brand-50 text-brand-700 dark:bg-brand-600 dark:text-white"
+              : adentro
+                ? "text-brand-700 hover:bg-slate-100 dark:text-white dark:hover:bg-white/5"
+                : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-200"
+          )}>
+          <Icon size={16} className={adentro ? "text-brand-600 dark:text-white" : "text-slate-500 group-hover:text-slate-600 dark:text-slate-400 dark:group-hover:text-slate-300"} />
+          <span className="flex-1 truncate">{label}</span>
+        </Link>
+        <button type="button" onClick={() => setElegido({ adentro, abierto: !abierto })}
+          aria-expanded={abierto} aria-controls="menu-clientes-vip"
+          aria-label={t(abierto ? "clientesVip.herramientas.menuLateral.ocultar" : "clientesVip.herramientas.menuLateral.mostrar")}
+          title={t(abierto ? "clientesVip.herramientas.menuLateral.ocultar" : "clientesVip.herramientas.menuLateral.mostrar")}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-100 md:h-9 md:w-9">
+          <ChevronRight size={14} aria-hidden className={clsx("transition-transform duration-200 motion-reduce:transition-none", abierto && "rotate-90")} />
+        </button>
+      </div>
+      {abierto && (
+        <ul id="menu-clientes-vip" aria-label={t("clientesVip.herramientas.navegacion")}
+            className="ml-[1.2rem] mt-0.5 space-y-0.5 border-l border-slate-200 pl-2 animate-fade-in dark:border-white/10">
+          {hijos.map(({ h, href, actual }) => (
+            <li key={h}>
+              <Link href={href} onClick={onNavegar} aria-current={actual ? "page" : undefined}
+                className={clsx(
+                  "flex min-h-[44px] items-center rounded-lg px-3 text-[13px] transition-colors duration-150 md:min-h-[32px]",
+                  actual
+                    ? "bg-brand-50 font-semibold text-brand-700 dark:bg-brand-600 dark:text-white"
+                    : "font-medium text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-200"
+                )}>
+                <span className="truncate">{t(`clientesVip.herramientas.menu.${h}`)}</span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}
+
+/** «Clientes VIP» con la búsqueda de la dirección (el mes y el filtro de ahora). */
+function ClientesVipConBusqueda(p: { label: string; icon: typeof Crown; pathname: string; onNavegar: () => void }) {
+  const busqueda = useSearchParams().toString();
+  return <ClientesVipEnElMenu {...p} busqueda={busqueda} />;
 }
 
 /** Botón chico del pie del menú: idioma, tema, salir. Solo ícono, con nombre. */
@@ -560,6 +630,12 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
                             {section}
                           </p>
                         )}
+                        {/* Clientes VIP lleva su submenú: una herramienta por renglón (lib/clientes-vip/herramientas.ts). */}
+                        {href === RAIZ_VIP ? (
+                          <Suspense fallback={<ClientesVipEnElMenu label={label} icon={Icon} pathname={pathname} busqueda="" onNavegar={handleNavClick} />}>
+                            <ClientesVipConBusqueda label={label} icon={Icon} pathname={pathname} onNavegar={handleNavClick} />
+                          </Suspense>
+                        ) : (
                         <Link href={href} onClick={handleNavClick}
                           aria-current={active ? "page" : undefined}
                           className={clsx(
@@ -572,6 +648,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
                           <span className="flex-1 truncate">{label}</span>
                           {active && <ChevronRight size={14} className="text-brand-400 dark:text-white/60 shrink-0" />}
                         </Link>
+                        )}
                       </div>
                     );
                   })}

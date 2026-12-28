@@ -8,6 +8,11 @@
 // proveedor guarda lo que se pidió, el filtro general y las ventanas, y el marco (el encabezado, la navegación, el
 // filtro, los avisos, las ventanas y Valentina) se dibuja una sola vez. Ver lib/clientes-vip/herramientas.ts,
 // components/clientes-vip/ProveedorVip.tsx y MarcoVip.tsx.
+//
+// Desde el 28/12/2026 (segunda vuelta; Ivan: «quiero que el listado de herramientas esté… como sub menú del menú vips»)
+// las herramientas son nueve páginas (Resumen, ¿Cómo nos fue?, ¿Qué lo explica?, ¿Qué podemos hacer?, Oportunidades,
+// Perfil de clientes, Clientes, Acciones y Datos) y su lista es el submenú de «Clientes VIP» en el menú lateral
+// (components/layout/Sidebar.tsx, con HERRAMIENTAS_DEL_MENU). Este layout sigue siendo uno solo para todas.
 import { Suspense, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
 import MarcoVip from "@/components/clientes-vip/MarcoVip";

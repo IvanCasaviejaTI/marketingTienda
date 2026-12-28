@@ -24,8 +24,7 @@ import { enOrden, pesoDelMes, textoDeLaVariacion, textoDelPeso } from "@/lib/cli
 import type { Gestion } from "@/lib/clientes-vip/gestion";
 import { CAJA, TITULO } from "./Piezas";
 import { NoSeFiltra } from "./Gestion";
-import EnlaceVip from "./EnlaceVip";
-import { AcaVaDelServidor, AlPie, BOTON_CHICO, EstadoDelCalculo, FUERTE, LINK, NOTA, RotuloEstimacion, TEXTO } from "./Etapa6Piezas";
+import { AcaVaDelServidor, AlPie, BOTON_CHICO, EstadoDelCalculo, FUERTE, NOTA, RotuloEstimacion, TEXTO } from "./Etapa6Piezas";
 import { useVip } from "./ProveedorVip";
 
 const K = "clientesVip.etapa6.peso";
@@ -93,7 +92,8 @@ export function IndicadorDelPeso({ g }: { g: Gestion }) {
         : <VariacionDelPeso fila={fila} anterior={g.anterior} />}
       {/* Al lado de tres indicadores filtrados: este es de todos los VIP (antes no lo decía). */}
       {hay && <p className={`mt-1 text-xs leading-snug ${NOTA}`}>{t(`${K}.deTodos`)}</p>}
-      <EnlaceVip a="analisis" ancla="como-nos-fue" className={`mt-auto pt-2 text-xs ${LINK}`}>{t("clientesVip.pagina.irA", { parte: t("clientesVip.pagina.partes.como-nos-fue") })}</EnlaceVip>
+      {/* Sin link propio (menos ruido, 28/12/2026): la respuesta «¿Cómo nos fue?», abajo, termina en el botón a su
+          herramienta, donde está la tarjeta entera del peso. */}
     </div>
   );
 }

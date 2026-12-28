@@ -22,7 +22,7 @@ import {
 import { plataConSigno, porcentaje, puntos } from "@/lib/clientes-vip/gestion";
 import { claveDelFiltro, type Filtro } from "@/lib/clientes-vip/filtro";
 import { mesCorto, mesLargo, numero, plata } from "@/lib/clientes-vip/tipos";
-import { AcaVaEnLinea, BarrasDeVariacion, Estimacion, Tarjeta } from "./Gestion";
+import { AcaVaEnLinea, BarrasDeVariacion, Estimacion, Tarjeta, TarjetaPlegada } from "./Gestion";
 
 const NOTA = "text-slate-500 dark:text-slate-400";
 const SUMA = "bg-[#2a78d6] dark:bg-[#3987e5]";
@@ -568,7 +568,11 @@ export function EfectosPorCategoria({ inf, comp }: { inf: Explicacion; comp: Com
 function NuevosYDejados({ inf, comp }: { inf: Explicacion; comp: Comparacion }) {
   const n = comp.nuevos, d = comp.dejados;
   if (!disponible(n) || !disponible(d)) {
-    return <Tarjeta titulo="Artículos que empezaron y que dejaron de comprarse"><SinDatos>{motivo((disponible(n) ? d : n) as { motivo?: string })}</SinDatos></Tarjeta>;
+    return (
+      <TarjetaPlegada className="lg:col-span-2" id="nuevos-y-dejados" titulo="Artículos que empezaron y que dejaron de comprarse">
+        <SinDatos>{motivo((disponible(n) ? d : n) as { motivo?: string })}</SinDatos>
+      </TarjetaPlegada>
+    );
   }
   const tabla = (lista: Record<string, unknown>[], venta: "venta" | "venta_comp", compras: "compras" | "compras_comp", conHistoria: boolean) => (
     <div className="overflow-x-auto">
@@ -597,7 +601,8 @@ function NuevosYDejados({ inf, comp }: { inf: Explicacion; comp: Comparacion }) 
   const nuevos = filas<Record<string, unknown>>({ columnas: n.columnas, filas: n.lista });
   const dejados = filas<Record<string, unknown>>({ columnas: d.columnas, filas: d.lista });
   return (
-    <Tarjeta className="lg:col-span-2" titulo="Artículos que empezaron y que dejaron de comprarse"
+    <TarjetaPlegada className="lg:col-span-2" id="nuevos-y-dejados" titulo="Artículos que empezaron y que dejaron de comprarse"
+             resumen={`${numero(n.cantidad)} empezaron y ${numero(d.cantidad)} dejaron de comprarse`}
              sub={`Contra ${mesLargo(comp.mes)}: ${numero(n.cantidad)} artículos se vendieron este mes y no antes (${plata(n.venta)}); ${numero(d.cantidad)} se vendían y este mes no (${plata(d.venta_comp_por_dia)} por día).`}
              pie={<p><AcaVaEnLinea />si un artículo dejado salió de surtido: falta el maestro de surtido (comercial).</p>}>
       <div className="mb-3"><Rotulos textos={["Todos los VIP del archivo", "Compras (tickets), no clientes"]} /></div>
@@ -610,11 +615,12 @@ function NuevosYDejados({ inf, comp }: { inf: Explicacion; comp: Comparacion }) 
           Pueden ser el mismo artículo con otro código (misma subcategoría y nombre casi igual): {comp.posibles_cambios_de_codigo.slice(0, 5).map(([a, b]) => `${a} ↔ ${b}`).join(", ")}.
         </p>
       )}
-    </Tarjeta>
+    </TarjetaPlegada>
   );
 }
 
-/** «¿Qué lo explica?», la etapa 2: el selector (vale también para los tipos de cliente) y los cuatro bloques. */
+/** «¿Qué lo explica?», la etapa 2: el selector (vale también para los tipos de cliente), el aporte de cada categoría
+ *  (la cascada, a la vista) y los artículos que empezaron y dejaron de comprarse (cerrados: menos ruido, 28/12/2026). */
 export function BloquesQueLoExplica({ v }: { v: VistaDeLaExplicacion }) {
   const inf = v.informe;
   if (!inf) return <EnCamino v={v} titulo="Productos y subcategorías" />;
@@ -659,7 +665,7 @@ export function TiposPorLoQueCompran({ v }: { v: VistaDeLaExplicacion }) {
       <Rotulos textos={["Mismos clientes"]} />
       {contraQue && (
         <p className={`text-xs ${NOTA}`}>
-          Diferencia de venta {contraQue}, en pesos y en puntos. Se cambia con «Contra el año anterior | Contra el mes anterior», en los productos y las subcategorías, más abajo.
+          Diferencia de venta {contraQue}, en pesos y en puntos. Se cambia con «Contra el año anterior | Contra el mes anterior», arriba, en los productos y las subcategorías.
         </p>
       )}
       {variacion.some((x) => x.aporte) ? (

@@ -15,6 +15,7 @@
 // conoce); los meses en palabras; la línea del catálogo de marca propia dice que el % es la parte de la venta que tiene
 // el dato (y solo con el catálogo cargado); la regla deducida es «Deducida», en gris, con qué se usa mientras tanto (no
 // «Parcial» al lado de un «Acá va»); y un cálculo que falló dice «Falló», con el motivo.
+import { useEffect } from "react";
 import { ArrowRight, FileUp } from "lucide-react";
 import { textoServidor } from "@/lib/clientes-vip/textos";
 import { accionDeLaPieza, avisoDeLaPieza, coberturaEnUnaLinea, estadoDeLaPieza, fechaEnMontevideo, pct, piezasEnOrden } from "@/lib/clientes-vip/etapa6";
@@ -113,6 +114,9 @@ function Historial() {
 export default function OtrosDatos() {
   const { t, e6 } = useVip();
   const e = e6.estado;
+  // «Qué falta» y la marca propia se piden cuando este bloque se dibuja (no al abrir Datos, que hoy no lo muestra).
+  const { abrirOtrosDatos } = e6;
+  useEffect(() => { abrirOtrosDatos(); }, [abrirOtrosDatos]);
   return (
     <div className="space-y-3">
       {!e.datos && !e.error && <EstadoDelCalculo que="cargando" />}

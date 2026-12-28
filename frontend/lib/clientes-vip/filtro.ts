@@ -295,18 +295,24 @@ export function quintilEn(t: Traducir, q: number): string {
 
 /** El filtro en palabras, como `textoDelFiltro`, en el idioma de la pantalla. Pura. */
 export function textoDelFiltroEn(t: Traducir, f: Filtro, sucursales: string[] = []): string {
-  const partes: string[] = []
-  if (f.canal) partes.push(nombreDelValor(t, 'canal', f.canal))
-  if (f.quintil !== null) partes.push(quintilEn(t, f.quintil))
-  if (f.estado) partes.push(nombreDelValor(t, 'estado', f.estado))
+  return partesDelFiltro(t, f, sucursales).map((p) => p.texto).join(' · ') || t('clientesVip.filtro.valor.todos')
+}
+
+/** Los cortes elegidos del filtro, uno por uno y en el orden en que se leen, con su texto en el idioma de la pantalla:
+ *  el texto del filtro los une, y el filtro plegado (28/12/2026) pone cada uno en un chip que se puede sacar. Pura. */
+export function partesDelFiltro(t: Traducir, f: Filtro, sucursales: string[] = []): { corte: Dimension; texto: string }[] {
+  const partes: { corte: Dimension; texto: string }[] = []
+  if (f.canal) partes.push({ corte: 'canal', texto: nombreDelValor(t, 'canal', f.canal) })
+  if (f.quintil !== null) partes.push({ corte: 'quintil', texto: quintilEn(t, f.quintil) })
+  if (f.estado) partes.push({ corte: 'estado', texto: nombreDelValor(t, 'estado', f.estado) })
   if (f.sucursal) {
     const k = claveDeSucursal(f.sucursal)
-    partes.push(sucursales.find((s) => claveDeSucursal(s) === k) ?? f.sucursal)
+    partes.push({ corte: 'sucursal', texto: sucursales.find((s) => claveDeSucursal(s) === k) ?? f.sucursal })
   }
-  if (f.tipo) partes.push(nombreDelValor(t, 'tipo', f.tipo))
-  if (f.sexo) partes.push(nombreDelValor(t, 'sexo', f.sexo))
-  if (f.edad) partes.push(t('clientesVip.filtro.valor.edadAnios', { tramo: nombreDelValor(t, 'edad', f.edad) }))
-  return partes.join(' · ') || t('clientesVip.filtro.valor.todos')
+  if (f.tipo) partes.push({ corte: 'tipo', texto: nombreDelValor(t, 'tipo', f.tipo) })
+  if (f.sexo) partes.push({ corte: 'sexo', texto: nombreDelValor(t, 'sexo', f.sexo) })
+  if (f.edad) partes.push({ corte: 'edad', texto: t('clientesVip.filtro.valor.edadAnios', { tramo: nombreDelValor(t, 'edad', f.edad) }) })
+  return partes
 }
 
 /** El texto de un grupo que mandó el servidor, en el idioma de la pantalla (de sus parámetros); si no los trae (un

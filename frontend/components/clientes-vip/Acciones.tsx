@@ -389,7 +389,7 @@ export default function Acciones({ datos, error, filtrado, onRecargar, onNueva }
   const t = t0 as unknown as Traducir;
   const rendimiento = rendimientoEn(t, datos?.rendimiento);
   return (
-    <Seccion id="acciones" titulo={t("clientesVip.acciones.titulo")} frase={t("clientesVip.acciones.frase")}>
+    <Seccion id="acciones" titulo={t("clientesVip.acciones.titulo")} frase={t("clientesVip.acciones.frase")} tituloOculto>
       {/* Registrar lo que se hizo, a quién y cuándo (Ivan, 28/12/2026: «llevar registro de las acciones tomadas y con
           quién se tomaron»). También desde cada grupo de «¿Qué podemos hacer?». */}
       {onNueva && (

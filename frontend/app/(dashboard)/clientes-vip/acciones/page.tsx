@@ -1,16 +1,15 @@
 "use client";
 // Clientes VIP · Acciones (28/12/2026). Ivan: «me gusta que se pueda entrar a ver las acciones o el historial, pero
 // ¿cómo sumamos nuevas acciones?… un listado donde se pida fecha, público al que se afectó… para llevar registro de las
-// acciones tomadas y con quién se tomaron». Es la única parte de Clientes VIP con página propia (el informe es una sola
-// página): el historial de lo que se hizo y «Registrar una acción», que pregunta primero a quién se le hizo (el grupo del
+// acciones tomadas y con quién se tomaron». Una herramienta más del submenú de Clientes VIP (desde el 28/12/2026, segunda
+// vuelta, todas tienen su página): el historial de lo que se hizo y «Registrar una acción», que pregunta primero a quién se le hizo (el grupo del
 // filtro de arriba o uno de los grupos para accionar del mes) y después qué, por qué canal y entre qué fechas
 // (RegistrarAccion, en el marco). La plataforma guarda la lista con su grupo de control y mide el resultado sola.
 import { useState } from "react";
-import { ArrowLeft, Users } from "lucide-react";
+import { Users } from "lucide-react";
 import Ventana from "@/components/ui/Ventana";
 import { useAncla, useVip } from "@/components/clientes-vip/ProveedorVip";
 import Acciones from "@/components/clientes-vip/Acciones";
-import EnlaceVip from "@/components/clientes-vip/EnlaceVip";
 import { filtroDelInforme } from "@/lib/clientes-vip/filtro";
 import { numero } from "@/lib/clientes-vip/tipos";
 
@@ -30,9 +29,6 @@ export default function AccionesVip() {
 
   return (
     <div className="space-y-6">
-      <EnlaceVip a="resumen" className="inline-flex min-h-[40px] items-center gap-1.5 text-sm font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">
-        <ArrowLeft size={15} aria-hidden /> {t("clientesVip.pagina.volverAlInforme")}
-      </EnlaceVip>
       <Acciones datos={acciones.datos} error={acciones.error} filtrado={hay} onRecargar={recargarAcciones}
                 onNueva={g ? () => setEligiendo(true) : undefined} />
 

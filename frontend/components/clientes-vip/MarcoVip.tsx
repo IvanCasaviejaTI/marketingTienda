@@ -29,10 +29,25 @@
 // La página única (28/12/2026): la barra ya no lleva las pestañas de las herramientas sino los saltos a cada parte de la
 // página (PARTES_DE_LA_PAGINA), como el 22/12. En la notebook, con el grupo del filtro a la derecha; en el celular,
 // arriba «Filtrar» y «Comparar» y abajo los saltos (se corren de costado adentro de la barra, nunca la página).
-import { useEffect, useRef, type ReactNode } from "react";
-import { ChevronDown, Download, FileUp, Filter, GitCompareArrows, Loader2, Lock, Star } from "lucide-react";
+//
+// Las herramientas vuelven, como submenú del menú lateral (28/12/2026, segunda vuelta; Ivan: «quiero que el listado de
+// herramientas esté acá, o sea como sub menú del menú vips… más como botones que como modales abiertos, reducir el
+// ruido»):
+//  - la lista de herramientas la dibuja el menú lateral (components/layout/Sidebar.tsx). Acá la barra queda solo para
+//    cuando ese menú no está a la vista: en el celular y la tablet (menos de lg) y, en la notebook, si se ocultó. Lleva
+//    las mismas herramientas (HERRAMIENTAS_DEL_MENU) en una fila que se corre de costado, con la de ahora marcada;
+//  - la cabecera dice dónde se está: «Clientes VIP › ¿Cómo nos fue?» (el primero vuelve al Resumen);
+//  - el filtro general arranca plegado en «Filtrar», con los cortes elegidos a la vista (FiltroGeneral, `plegable`); si
+//    quedó abierto lo recuerda este navegador;
+//  - los links guardados a una parte que se mudó de herramienta llevan a donde está hoy (useLinksDeAntes).
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import { Download, FileUp, Filter, GitCompareArrows, Loader2, Lock, Star } from "lucide-react";
 import Ventana from "@/components/ui/Ventana";
-import { PARTES_DE_LA_PAGINA, USAN_LA_EXPLICACION, scrollAlCambiar } from "@/lib/clientes-vip/herramientas";
+import {
+  FUERA_DE_LA_PANTALLA, HERRAMIENTAS_DEL_MENU, USAN_LA_EXPLICACION, adondeLleva, destinoDe, scrollAlCambiar,
+} from "@/lib/clientes-vip/herramientas";
+import { useMenuLateral } from "@/store/menuLateral";
 import { mesEn } from "@/lib/clientes-vip/filtro";
 import CargarArchivo from "./CargarArchivo";
 import CompararGrupos from "./CompararGrupos";
@@ -47,7 +62,7 @@ import { PesoPorCategoria } from "./PesoEnLaTienda";
 import { VentanaDeLaRegla } from "./Seleccion";
 import { AvisoDeLaExplicacion } from "./Explicacion";
 import { CAJA } from "./Piezas";
-import { llevarA, porElHistorial, useVip } from "./ProveedorVip";
+import { porElHistorial, useVip } from "./ProveedorVip";
 import EnlaceVip from "./EnlaceVip";
 import { VentanaDelMargen } from "./MargenPorArticulo";
 import { VentanaDelCierre } from "./CierreDelAnio";
@@ -59,25 +74,59 @@ const NOTA = "text-slate-500 dark:text-slate-400";
 /** El foco con teclado: el azul de siempre (nunca el color de la familia). */
 const FOCO = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2a78d6] dark:focus-visible:ring-[#5ea2ee]";
 
-/** El grupo del filtro, en la barra de la notebook: lleva a la fila del filtro (un botón, no un href="#…": esos pasos
- *  del historial quedaban sin el estado de Next y «atrás» desincronizaba la pantalla). */
-function irAlFiltro() {
-  llevarA("filtro-general");
-  document.querySelector<HTMLElement>("#filtro-general select")?.focus({ preventScroll: true });
+/** Dónde se recuerda, en este navegador, si el filtro general quedó abierto. */
+const FILTRO_ABIERTO = "clientes-vip:filtro-abierto";
+
+/** Si el filtro general está abierto (arranca plegado; abierto solo si quien lo usa lo abrió). Se recuerda en este
+ *  navegador; si no deja guardar (modo privado), mientras la página está abierta. */
+function useFiltroAbierto(): [boolean, (abierto: boolean) => void] {
+  const [abierto, setAbierto] = useState<boolean>(() => {
+    try { return localStorage.getItem(FILTRO_ABIERTO) === "1"; } catch { return false; }
+  });
+  const cambiar = useCallback((si: boolean) => {
+    setAbierto(si);
+    try { localStorage.setItem(FILTRO_ABIERTO, si ? "1" : "0"); } catch { /* sin almacenamiento: queda en memoria */ }
+  }, []);
+  return [abierto, cambiar];
 }
 
-/** La barra de la página única: los saltos a cada parte y el filtro. Se pega arriba al bajar. */
+/** Los links guardados a una parte que hoy vive en otra herramienta (/clientes-vip#como-nos-fue, de la página única;
+ *  /clientes-vip/analisis#que-lo-explica, de antes) llevan a donde está, con su mes y su filtro (adondeLleva). Las
+ *  herramientas que salieron de la pantalla las lleva su propia página (HaciaLaPagina). */
+function useLinksDeAntes() {
+  const { herramienta } = useVip();
+  const router = useRouter();
+  useEffect(() => {
+    if (!herramienta || FUERA_DE_LA_PANTALLA[herramienta]) return;
+    const destino = adondeLleva(herramienta, decodeURIComponent(window.location.hash), window.location.search);
+    if (destino) router.replace(destino, { scroll: false });
+  }, [herramienta, router]);
+}
+
+/** La fila de las herramientas, para cuando el menú lateral no está a la vista: en el celular y la tablet (es un cajón
+ *  o no entra cómodo) y, en la notebook, si se ocultó. Con el menú a la vista, el submenú de «Clientes VIP» hace este
+ *  trabajo y la barra no se dibuja. En el celular, arriba, «Filtrar» (abre la hoja del filtro) y «Comparar». Se pega
+ *  arriba al bajar. */
 function Barra() {
-  const { t, hay, textoDelFiltroActual, tablero, setHojaDelFiltro, abrirComparar, herramienta, irAHerramienta } = useVip();
-  // Desde Acciones (su página), un salto vuelve al informe, a esa parte.
-  const saltarA = (id: string) => (herramienta === "resumen" ? llevarA(id) : irAHerramienta("resumen", { ancla: id }));
+  const { t, hay, textoDelFiltroActual, tablero, setHojaDelFiltro, abrirComparar, herramienta } = useVip();
+  const menuOculto = useMenuLateral((e) => e.oculto);
+  const actual = herramienta ? destinoDe(herramienta) : null;
+  // La herramienta de ahora queda a la vista en la fila (que se corre de costado adentro de la barra, nunca la página).
+  const fila = useRef<HTMLUListElement>(null);
+  useEffect(() => {
+    const ul = fila.current;
+    const el = ul?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (ul && el) ul.scrollLeft = Math.max(0, el.offsetLeft - 12);
+  }, [actual]);
   const botonCel = "flex min-h-[44px] items-center gap-2 rounded-md border bg-white text-sm dark:bg-slate-900";
-  const salto = `inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs md:min-h-0 text-slate-700 transition-colors duration-150 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 md:py-1 ${FOCO}`;
+  const chip = `inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full border px-3 py-1.5 text-xs transition-colors duration-150 lg:min-h-0 lg:py-1 ${FOCO}`;
+  const chipActual = "border-[#2a78d6] bg-[#2a78d6]/10 font-semibold text-slate-900 dark:border-[#5ea2ee] dark:bg-[#3987e5]/15 dark:text-slate-100";
+  const chipComun = "border-slate-200 bg-white font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800";
   // Se pega al borde de arriba de <main>: el top negativo es su relleno (pt-3, sm:pt-5, lg:pt-6), y los márgenes
   // negativos, el de los costados. Con top-0 quedaba a 19 px del borde y lo de abajo se veía pasar por esa franja.
   return (
-    <nav data-vip-barra aria-label={t("clientesVip.pagina.partesDeLaPagina")}
-         className="sticky -top-3 z-20 -mx-3 border-b border-slate-200 bg-slate-50 px-3 dark:border-slate-800 dark:bg-slate-950 sm:-top-5 sm:-mx-5 sm:px-5 lg:-top-6 lg:-mx-6 lg:px-6">
+    <nav data-vip-barra data-menu-oculto={menuOculto ? "" : undefined} aria-label={t("clientesVip.herramientas.navegacion")}
+         className="sticky -top-3 z-20 -mx-3 border-b border-slate-200 bg-slate-50 px-3 dark:border-slate-800 dark:bg-slate-950 sm:-top-5 sm:-mx-5 sm:px-5 lg:-top-6 lg:-mx-6 lg:hidden lg:px-6 lg:data-[menu-oculto]:block">
       {/* Celular: «Filtrar» (abre la hoja del filtro) y «Comparar». */}
       <div className="flex items-center gap-2 pt-2 md:hidden">
         <button type="button" onClick={() => setHojaDelFiltro(true)} aria-haspopup="dialog"
@@ -95,30 +144,15 @@ function Barra() {
           </button>
         )}
       </div>
-      <div className="flex items-center justify-between gap-4 py-2">
-        <ul className="-my-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1 [scrollbar-width:thin]">
-          {PARTES_DE_LA_PAGINA.map((id) => (
-            <li key={id} className="shrink-0">
-              <button type="button" onClick={() => saltarA(id)} className={salto}>{t(`clientesVip.pagina.partes.${id}`)}</button>
-            </li>
-          ))}
-          {/* Acciones tiene su página: el registro de lo que se hizo (Ivan, 28/12/2026). */}
-          <li className="shrink-0">
-            <EnlaceVip a="acciones" actual={herramienta === "acciones"}
-                       className={`${salto} ${herramienta === "acciones" ? "border-[#2a78d6] bg-[#2a78d6]/10 font-semibold text-slate-900 dark:border-[#5ea2ee] dark:text-slate-100" : "font-medium"}`}>
-              {t("clientesVip.pagina.acciones")}
+      <ul ref={fila} className="relative flex min-w-0 gap-1.5 overflow-x-auto py-2 [scrollbar-width:thin]">
+        {HERRAMIENTAS_DEL_MENU.map((h) => (
+          <li key={h} className="shrink-0">
+            <EnlaceVip a={h} actual={h === actual} className={`${chip} ${h === actual ? chipActual : chipComun}`}>
+              {t(`clientesVip.herramientas.menu.${h}`)}
             </EnlaceVip>
           </li>
-        </ul>
-        {/* Notebook: con filtro, el grupo a la derecha (lleva a la fila del filtro). */}
-        {hay && (
-          <button type="button" onClick={irAlFiltro} title={t("clientesVip.herramientas.irAlFiltro")}
-                  className="hidden min-w-0 max-w-[40%] shrink-0 items-center gap-1.5 rounded-md border border-[#2a78d6] bg-[#2a78d6]/10 px-2.5 py-1 text-xs font-medium text-slate-800 dark:border-[#5ea2ee] dark:bg-[#3987e5]/15 dark:text-slate-100 md:flex">
-            <Filter size={12} aria-hidden className="shrink-0" />
-            <span className="truncate">{t("clientesVip.filtro.activo", { texto: textoDelFiltroActual })}</span>
-          </button>
-        )}
-      </div>
+        ))}
+      </ul>
     </nav>
   );
 }
@@ -146,11 +180,13 @@ function useScrollDeLasHerramientas() {
     // Con un ancla (#como-nos-fue) la herramienta la lleva a la vista.
     if (volver === undefined && window.location.hash) return;
     requestAnimationFrame(() => {
-      // Dónde empieza la barra sin pegarse: abajo del encabezado, más su margen.
+      // Dónde empieza la barra sin pegarse: abajo del encabezado, más su margen. Si la barra no se dibuja (la notebook
+      // con el menú lateral a la vista: el submenú hace su trabajo), arriba de todo: se ve la cabecera, que dice en qué
+      // herramienta se está.
       const encabezado = document.querySelector<HTMLElement>("[data-vip-encabezado]");
       const barra = document.querySelector<HTMLElement>("[data-vip-barra]");
       const arriba = main.getBoundingClientRect().top;
-      const donde = encabezado && barra
+      const donde = encabezado && barra && barra.getClientRects().length > 0
         ? encabezado.getBoundingClientRect().bottom - arriba + main.scrollTop + parseFloat(getComputedStyle(barra).marginTop || "0")
         : 0;
       const celular = window.matchMedia("(max-width: 767px)").matches && herramienta !== "resumen";
@@ -166,6 +202,11 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
     errorGestion, errorDelFiltroGestion, valorQueNoExiste, perfil, version, ultimoMes, sobre, aviso, ignorados,
   } = v;
   useScrollDeLasHerramientas();
+  useLinksDeAntes();
+  const [filtroAbierto, setFiltroAbierto] = useFiltroAbierto();
+  // La herramienta que se mira, para la cabecera («Clientes VIP › ¿Cómo nos fue?»); en el Resumen, solo «Clientes VIP».
+  const actual = herramienta ? destinoDe(herramienta) : null;
+  const tituloDeLaHerramienta = actual && actual !== "resumen" ? t(`clientesVip.herramientas.menu.${actual}`) : null;
 
   if (user && !ve) {
     return (
@@ -195,7 +236,15 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
         <div className="flex min-w-0 items-center gap-3">
           <Star size={20} className="shrink-0 text-slate-400" aria-hidden />
           <div className="min-w-0">
-            <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">Clientes VIP</h1>
+            <h1 className="text-xl font-semibold text-slate-900 dark:text-slate-100">
+              {tituloDeLaHerramienta ? (
+                <>
+                  <EnlaceVip a="resumen" className={`rounded font-medium text-slate-500 underline-offset-2 hover:text-slate-800 hover:underline dark:text-slate-400 dark:hover:text-slate-100 ${FOCO}`}>Clientes VIP</EnlaceVip>
+                  <span aria-hidden className="mx-1.5 font-normal text-slate-400">›</span>
+                  <span>{tituloDeLaHerramienta}</span>
+                </>
+              ) : "Clientes VIP"}
+            </h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">{subtitulo}</p>
           </div>
         </div>
@@ -229,11 +278,12 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
 
       {(hayDatos || hay) && <Barra />}
 
-      {/* El filtro general: uno solo para todas las herramientas. En la notebook, en línea; en el celular, en la barra
-          (abre la hoja). */}
+      {/* El filtro general: uno solo para todas las herramientas. En la notebook, en línea y plegado en «Filtrar» (los
+          cortes elegidos quedan a la vista; se abre con un clic); en el celular, en la barra (abre la hoja). */}
       {conFiltro && (
         <div className="hidden md:block">
-          <FiltroGeneral filtro={filtro} onCambio={v.setFiltro} sucursales={perfil?.sucursales ?? null}
+          <FiltroGeneral plegable={{ abierto: filtroAbierto, onCambio: setFiltroAbierto }}
+                         filtro={filtro} onCambio={v.setFiltro} sucursales={perfil?.sucursales ?? null}
                          hayCanal={perfil?.hayCanal ?? true} sobre={sobre} aviso={aviso} ignorados={ignorados}
                          cargando={hay && !v.gDelFiltro && !errorDelFiltroGestion} persona={v.personaDelFiltro}
                          onComparar={tablero?.ultimo_mes ? v.abrirComparar : undefined}
@@ -265,7 +315,7 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
       {/* Solo la del mes que se mira: mientras llega otro, sus avisos se leerían como de ese. En Datos no va: ahí está
           el panel entero. */}
       {g && viendo && herramienta === "resumen" && (
-        <BandaDeCalidad g={g} onVer={tablero ? () => v.abrir("detalle-calidad") : undefined} />
+        <BandaDeCalidad g={g} onVer={tablero ? () => v.irAHerramienta("datos") : undefined} />
       )}
       {/* El aviso de la etapa 2 (se está armando, espera, falló, es de la versión anterior), en todas las herramientas
           que la usan: antes estaba solo en Análisis y en Qué hacer los bloques desaparecían sin decir por qué. En Datos,

@@ -18,22 +18,29 @@
 // Pedido de Fidelidad (22/12/2026): en el quintil de gasto, el porcentaje es el peso de cada quintil en la venta de los
 // clientes VIP (de 12 meses), no la parte de los clientes (punto 2): con quintiles, la parte de los clientes es siempre
 // 20%. La barra mide lo mismo. En Estado, al pie, por qué no da lo mismo que «Venta por tipo de cliente» (punto 14).
+//
+// Las herramientas vuelven (28/12/2026, segunda vuelta; Ivan: «¿no tenemos apartado de perfiles de clientes como
+// teníamos antes?… reducir el ruido»): es la herramienta «Perfil de clientes» (/clientes-vip/perfil). A la vista, el
+// quintil de gasto y el canal; el tipo, el estado, la sucursal, el sexo y la edad van cerrados, cada uno con su renglón
+// (el valor más grande y su parte), y se abren con un clic.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GitCompareArrows, Loader2 } from "lucide-react";
 import {
-  anchos, esAcaVa, etiquetaEn, mesEn, sobreEn, textoDelGrupo, type PerfilVip, type Reparto, type Traducir,
+  anchos, esAcaVa, etiquetaEn, mesEn, sobreEn, textoDelGrupo, type PerfilVip, type Reparto, type Traducir, type ValorDelReparto,
 } from "@/lib/clientes-vip/filtro";
 import { textoServidor } from "@/lib/clientes-vip/textos";
 import { numero, plata } from "@/lib/clientes-vip/tipos";
-import { AcaVa, Seccion, Tarjeta } from "./Gestion";
+import { AcaVa, Plegable, Seccion, Tarjeta, TarjetaPlegada } from "./Gestion";
 import { AcaVaDelServidor } from "./Etapa6Piezas";
 
 const NOTA = "text-slate-500 dark:text-slate-400";
 const BARRA = "bg-[#2a78d6] dark:bg-[#3987e5]";
 
-function RepartoTarjeta({ titulo, r, primeros, acaVa, porVenta = false, nota }: {
+function RepartoTarjeta({ titulo, r, primeros, acaVa, porVenta = false, nota, plegada }: {
   titulo: string; r: Reparto
+  /** Cerrada de entrada, con este id (lo secundario del perfil): el renglón dice el valor más grande y su parte. */
+  plegada?: string
   /** Cuántos se ven de entrada (el resto, con «Ver las N»). */
   primeros?: number
   /** Lo que falta si el reparto viene con «Acá va» (sin esto, el texto del servidor tal cual). */
@@ -47,23 +54,24 @@ function RepartoTarjeta({ titulo, r, primeros, acaVa, porVenta = false, nota }: 
   const t = t0 as unknown as Traducir;
   const [todas, setTodas] = useState(false);
   if (esAcaVa(r)) {
-    return acaVa ? <AcaVa titulo={titulo} falta={acaVa.falta} quien={acaVa.quien} /> : <AcaVaDelServidor titulo={titulo} texto={r.aca_va} clave={r.aca_va_clave} />;
+    const falta = acaVa ? <AcaVa titulo={titulo} falta={acaVa.falta} quien={acaVa.quien} /> : <AcaVaDelServidor titulo={titulo} texto={r.aca_va} clave={r.aca_va_clave} />;
+    return plegada ? <Plegable id={plegada} titulo={titulo} resumen={t("clientesVip.perfil.faltaElDato")}>{falta}</Plegable> : falta;
   }
   const visibles = primeros && !todas ? r.valores.slice(0, primeros) : r.valores;
   const ventaTotal = r.valores.reduce((a, v) => a + (v.venta_12m || 0), 0);
   const parteDeLaVenta = (venta: number) => (ventaTotal > 0 ? (100 * (venta || 0)) / ventaTotal : null);
   const w = anchos(visibles.map((v) => (porVenta ? v.venta_12m || 0 : v.clientes)));
-  return (
-    <Tarjeta titulo={titulo}
-             sub={t("clientesVip.perfil.conDato", { n: numero(r.con_dato), de: numero(r.de) })}
-             pie={r.sin_dato.clientes > 0 || r.regla || porVenta || nota ? (
-               <>
-                 {r.sin_dato.clientes > 0 && <span className="block">{t("clientesVip.perfil.sinDato", { etiqueta: etiquetaEn(t, r.sin_dato.etiqueta), n: numero(r.sin_dato.clientes) })}</span>}
-                 {r.regla && <span className="block">{textoServidor(t, r.regla, r.regla_clave)}</span>}
-                 {porVenta && <span className="block">{t("clientesVip.perfil.porVentaNota")}</span>}
-                 {nota && <span className="block">{nota}</span>}
-               </>
-             ) : undefined}>
+  const sub = t("clientesVip.perfil.conDato", { n: numero(r.con_dato), de: numero(r.de) });
+  const pie = r.sin_dato.clientes > 0 || r.regla || porVenta || nota ? (
+    <>
+      {r.sin_dato.clientes > 0 && <span className="block">{t("clientesVip.perfil.sinDato", { etiqueta: etiquetaEn(t, r.sin_dato.etiqueta), n: numero(r.sin_dato.clientes) })}</span>}
+      {r.regla && <span className="block">{textoServidor(t, r.regla, r.regla_clave)}</span>}
+      {porVenta && <span className="block">{t("clientesVip.perfil.porVentaNota")}</span>}
+      {nota && <span className="block">{nota}</span>}
+    </>
+  ) : undefined;
+  const cuerpo = (
+    <>
       {visibles.length ? (
         <ul className="space-y-2.5" aria-label={titulo}>
           {visibles.map((v, i) => {
@@ -97,11 +105,22 @@ function RepartoTarjeta({ titulo, r, primeros, acaVa, porVenta = false, nota }: 
           {todas ? t("clientesVip.perfil.verMenos") : t("clientesVip.perfil.verTodas", { n: r.valores.length })}
         </button>
       )}
-    </Tarjeta>
+    </>
+  );
+  if (!plegada) return <Tarjeta titulo={titulo} sub={sub} pie={pie}>{cuerpo}</Tarjeta>;
+  // El renglón de la tarjeta cerrada: el valor con más clientes y su parte.
+  const mayor = r.valores.reduce<ValorDelReparto | null>((a, v) => (!a || v.clientes > a.clientes ? v : a), null);
+  return (
+    <TarjetaPlegada id={plegada} titulo={titulo} sub={sub} pie={pie}
+                    resumen={mayor ? `${etiquetaEn(t, mayor.valor)}, ${mayor.pct === null ? "—" : `${numero(mayor.pct, 1)}%`}` : null}>
+      {cuerpo}
+    </TarjetaPlegada>
   );
 }
 
-export default function Perfil({ datos, cargando, error, filtrado, espera = false, onComparar }: {
+export default function Perfil({ datos, cargando, error, filtrado, espera = false, onComparar, tituloOculto = false }: {
+  /** El título ya lo dice la cabecera de la herramienta. */
+  tituloOculto?: boolean
   /** El perfil del mes y del filtro de ahora (null mientras llega o si falló). */
   datos: PerfilVip | null
   cargando: boolean
@@ -123,7 +142,7 @@ export default function Perfil({ datos, cargando, error, filtrado, espera = fals
     : null;
   const colorDelError = espera ? "text-amber-800 dark:text-amber-300" : "text-red-700 dark:text-red-400";
   return (
-    <Seccion id="perfil" titulo={t("clientesVip.perfil.titulo")} frase={frase}>
+    <Seccion id="perfil" titulo={t("clientesVip.perfil.titulo")} frase={frase} tituloOculto={tituloOculto}>
       <div className="-mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
         {datos ? <p className="text-xs font-medium text-slate-600 dark:text-slate-300">{sobreEn(t, i18n.language, datos.filtro, filtrado)}</p> : <span />}
         {onComparar && (
@@ -140,16 +159,22 @@ export default function Perfil({ datos, cargando, error, filtrado, espera = fals
         </p>
       )}
       {p && (
-        <div className={`grid gap-4 lg:grid-cols-2 transition-opacity ${cargando ? "opacity-60" : ""}`} aria-busy={cargando}>
-          <RepartoTarjeta titulo={t("clientesVip.perfil.quintil")} r={p.quintil} porVenta />
-          <RepartoTarjeta titulo={t("clientesVip.perfil.canal")} r={p.canal}
-                          acaVa={{ falta: t("clientesVip.perfil.canalFalta"), quien: t("clientesVip.perfil.canalQuien") }} />
-          <RepartoTarjeta titulo={t("clientesVip.perfil.tipo")} r={p.tipo} />
-          <RepartoTarjeta titulo={t("clientesVip.perfil.estado")} r={p.estado} nota={t("clientesVip.perfil.estadoNota")} />
-          <RepartoTarjeta titulo={t("clientesVip.perfil.sucursal")} r={p.sucursal} primeros={8} />
-          {/* Etapa 6 (#14): sexo y edad, o el «Acá va» del servidor mientras Fidelidad no los suba. */}
-          <RepartoTarjeta titulo={t("clientesVip.perfil.sexo")} r={p.sexo} />
-          <RepartoTarjeta titulo={t("clientesVip.perfil.edad")} r={p.edad} />
+        <div className={`space-y-4 transition-opacity ${cargando ? "opacity-60" : ""}`} aria-busy={cargando}>
+          {/* A la vista, lo principal: cuánto pesa cada quintil y por dónde compran. */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <RepartoTarjeta titulo={t("clientesVip.perfil.quintil")} r={p.quintil} porVenta />
+            <RepartoTarjeta titulo={t("clientesVip.perfil.canal")} r={p.canal}
+                            acaVa={{ falta: t("clientesVip.perfil.canalFalta"), quien: t("clientesVip.perfil.canalQuien") }} />
+          </div>
+          {/* Lo demás, cerrado, con el valor más grande en el renglón. */}
+          <div className="space-y-3">
+            <RepartoTarjeta plegada="perfil-tipo" titulo={t("clientesVip.perfil.tipo")} r={p.tipo} />
+            <RepartoTarjeta plegada="perfil-estado" titulo={t("clientesVip.perfil.estado")} r={p.estado} nota={t("clientesVip.perfil.estadoNota")} />
+            <RepartoTarjeta plegada="perfil-sucursal" titulo={t("clientesVip.perfil.sucursal")} r={p.sucursal} primeros={8} />
+            {/* Etapa 6 (#14): sexo y edad, o el «Acá va» del servidor mientras Fidelidad no los suba. */}
+            <RepartoTarjeta plegada="perfil-sexo" titulo={t("clientesVip.perfil.sexo")} r={p.sexo} />
+            <RepartoTarjeta plegada="perfil-edad" titulo={t("clientesVip.perfil.edad")} r={p.edad} />
+          </div>
         </div>
       )}
     </Seccion>

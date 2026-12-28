@@ -14,7 +14,7 @@ import {
   pesoDelMes, piezasEnOrden, puedeFaltarElPermiso, queHacerConLaLista, queMostrar, queMostrarDeLaComposicion, seVuelveAPedir,
   sinCortes, textoDeLaVariacion, textoDelPeso, textoDelRango, topeValido, trimestreDe, trimestresDeLaVentana, ventanaEnMeses,
 } from './etapa6'
-import { HERRAMIENTAS, PARTES, herramientaDeLaRuta, linkA, lineasDeEstado, rutaDe, type LoQueYaLlego } from './herramientas'
+import { HERRAMIENTAS, HERRAMIENTAS_DEL_MENU, PARTES, herramientaDeLaRuta, linkA, lineasDeEstado, rutaDe, type LoQueYaLlego } from './herramientas'
 import type { Traducir } from './filtro'
 import type { LoyaltyVip, PiezaEtapa6Vip, SeleccionVip } from './tipos'
 
@@ -200,28 +200,32 @@ prueba('cada pedido una sola vez: las claves cambian con lo que cambia el pedido
   assert.equal(topeValido('99'), null)
 })
 
-prueba('Selección y Loyalty salieron de la pantalla (página única, 28/12/2026): sus links llevan a la página', () => {
-  // Siguen en HERRAMIENTAS (sus links guardados y la ruta), pero ya no tienen pestaña: Ivan, 28/12, «sacar las tres».
+prueba('Selección y Loyalty salieron de la pantalla (28/12/2026): sus links llevan a la herramienta más cercana', () => {
+  // Siguen en HERRAMIENTAS (sus links guardados y la ruta), pero no están en el menú: Ivan, 28/12, «sacar las tres».
   assert.ok(HERRAMIENTAS.includes('seleccion') && HERRAMIENTAS.includes('loyalty'))
   assert.equal(rutaDe('seleccion'), '/clientes-vip/seleccion')
   assert.equal(herramientaDeLaRuta('/clientes-vip/loyalty?canal=ecommerce#salesforce'), 'loyalty')
-  // Loyalty lleva al Perfil y Selección arriba de todo, con el mes y el filtro.
-  assert.equal(linkA('loyalty', 'mes=2026-10&sexo=femenino'), '/clientes-vip?mes=2026-10&sexo=femenino#perfil')
+  // Loyalty lleva al Perfil de clientes y Selección al Resumen, con el mes y el filtro.
+  assert.equal(linkA('loyalty', 'mes=2026-10&sexo=femenino'), '/clientes-vip/perfil?mes=2026-10&sexo=femenino')
   assert.equal(linkA('seleccion', 'mes=2026-10'), '/clientes-vip?mes=2026-10')
-  for (const h of ['seleccion', 'loyalty', 'datos'] as const) {
+  assert.ok(!(HERRAMIENTAS_DEL_MENU as readonly string[]).includes('seleccion') && !(HERRAMIENTAS_DEL_MENU as readonly string[]).includes('loyalty'))
+  for (const h of ['seleccion', 'loyalty'] as const) {
     assert.ok(existsSync(join(process.cwd(), `app/(dashboard)/clientes-vip/${h}/page.tsx`)), h)
     assert.ok(archivo(`app/(dashboard)/clientes-vip/${h}/page.tsx`).includes(`<HaciaLaPagina h="${h}" />`), h)
   }
+  // Datos volvió a tener su página (la calidad de los datos), sin «Otros datos».
+  const datos = archivo('app/(dashboard)/clientes-vip/datos/page.tsx')
+  assert.ok(datos.includes('<PanelDeCalidad ') && !datos.includes('<HaciaLaPagina') && !datos.includes('<OtrosDatos'))
   // Los componentes quedan (con sus partes), por si llegan los datos.
   const sel = archivo('components/clientes-vip/Seleccion.tsx')
   for (const p of PARTES.seleccion!) assert.ok(sel.includes(`id="${p}"`), p)
   const loy = archivo('components/clientes-vip/Loyalty.tsx')
   for (const p of PARTES.loyalty!) assert.ok(loy.includes(`id="${p}"`), p)
   for (const t of [es, en, pt]) for (const p of PARTES.loyalty!) assert.ok(t(`clientesVip.herramientas.partes.${p}`).length >= 3, p)
-  // La barra recorre las partes de la página, no las herramientas.
+  // La fila del celular recorre las del menú (sin estas dos), no todas las herramientas.
   const marco = archivo('components/clientes-vip/MarcoVip.tsx')
   assert.equal(marco.split('HERRAMIENTAS.map(').length - 1, 0)
-  assert.ok(marco.includes('PARTES_DE_LA_PAGINA.map('))
+  assert.ok(marco.includes('HERRAMIENTAS_DEL_MENU.map('))
 })
 
 prueba('la línea de estado de Selección y Loyalty sale solo si lo de esa herramienta ya llegó', () => {
@@ -254,6 +258,11 @@ prueba('que no pida de más: cada herramienta pide lo suyo al abrirse, y la comp
   assert.ok(g.includes('const enSeleccion = ve && herramienta === "seleccion";'))
   assert.ok(g.includes('const enLoyalty = ve && herramienta === "loyalty";'))
   assert.ok(g.includes('const enDatos = ve && herramienta === "datos";'))
+  // «Qué falta» y la marca propia son de «Otros datos», que salió de la pantalla: se piden recién cuando ese bloque se
+  // dibuja (28/12/2026: Datos volvió a tener página y, sin esto, salían dos pedidos que nadie leía).
+  assert.equal(g.split('usePedido<EstadoEtapa6Vip>(enDatos && quiereOtrosDatos,').length - 1, 1)
+  assert.equal(g.split('usePedido<MarcaPropiaVip>(enDatos && quiereOtrosDatos,').length - 1, 1)
+  assert.ok(archivo('components/clientes-vip/OtrosDatos.tsx').includes('useEffect(() => { abrirOtrosDatos(); }, [abrirOtrosDatos]);'))
   for (const f of ['seleccion', 'loyalty', 'salesforce', 'estado', 'marcaPropia', 'cargas', 'composicion']) {
     assert.equal(g.split(`clientesVipEtapa6Api.${f}(`).length - 1, 1, f)
   }
@@ -436,7 +445,7 @@ prueba('los saltos de la barra, solo a las partes que están dibujadas', () => {
   const loy = { estado: { estado: 'lista' }, meses: [], canje_y_permanencia: { regla: 'x' } } as unknown as LoyaltyVip
   assert.deepEqual(partesQueSeVen('loyalty', { loyalty: loy }), PARTES.loyalty)
   assert.deepEqual(partesQueSeVen('analisis', {}), PARTES.analisis)
-  // Desde la página única (28/12/2026) la barra salta a las partes de la página (PARTES_DE_LA_PAGINA), no a estas.
+  // Desde el 28/12/2026 la barra no salta a estas partes: lleva las herramientas del menú (HERRAMIENTAS_DEL_MENU).
 })
 
 prueba('«Cómo se compone»: el color sale del valor (no del lugar) y edad y quintil van en un solo tono', () => {
@@ -470,8 +479,8 @@ prueba('el peso: sin variación si un año vino con IVA y el otro no, y con el f
   const peso = archivo('components/clientes-vip/PesoEnLaTienda.tsx')
   assert.ok(peso.includes('fila.aviso ?') && peso.includes('`${K}.noSeCompara`') && peso.includes('`${K}.deTodos`'))
   assert.ok(peso.includes('onReintentar={e6.reintentarPeso}'))
-  // La fila del total de la tienda la arma la página única (antes, Análisis).
-  const analisis = archivo('app/(dashboard)/clientes-vip/page.tsx')
+  // La fila del total de la tienda la arma ¿Cómo nos fue? (/clientes-vip/analisis).
+  const analisis = archivo('app/(dashboard)/clientes-vip/analisis/page.tsx')
   assert.ok(analisis.includes('sinComparar') && !analisis.includes('g && !hay ? pesoDelMes'))
   // Un solo rótulo «Estimación» en toda Clientes VIP.
   assert.ok(archivo('components/clientes-vip/Gestion.tsx').includes('className={ROTULO_ESTIMACION}'))
