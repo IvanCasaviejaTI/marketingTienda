@@ -4449,7 +4449,7 @@ Noche: miércoles.
 
 `clientes-vip.cargar` · crítica media · funcion · sin IA · solo en la copia
 
-- **API:** `POST /api/v1/clientes-vip/cargas` · `POST /api/v1/clientes-vip/cargas/{id}/filas` · `POST /api/v1/clientes-vip/cargas/{id}/detalle` · `POST /api/v1/clientes-vip/cargas/{id}/terminar` · `POST /api/v1/clientes-vip/otras-cargas` · `POST /api/v1/clientes-vip/otras-cargas/{id}/filas` · `POST /api/v1/clientes-vip/otras-cargas/{id}/terminar`
+- **API:** `POST /api/v1/clientes-vip/cargas` · `POST /api/v1/clientes-vip/cargas/{id}/filas` · `POST /api/v1/clientes-vip/cargas/{id}/detalle` · `POST /api/v1/clientes-vip/cargas/{id}/terminar` · `POST /api/v1/clientes-vip/clientes/recalcular` · `POST /api/v1/clientes-vip/otras-cargas` · `POST /api/v1/clientes-vip/otras-cargas/{id}/filas` · `POST /api/v1/clientes-vip/otras-cargas/{id}/terminar`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view y clientes_vip.cargar
 - **Qué hace:** Lee en el navegador Excel, CSV, TXT o ZIP, pregunta las columnas que no reconoce, muestra qué leyó y sube el resumen en tandas y el detalle comprimido. No hay ruta para borrar una carga. Con «¿Qué vas a cargar?» (una sola pregunta), también el costo por artículo y el gasto total de la etapa 5 y los otros datos de la etapa 6 (sexo y edad, cédulas, la venta de la tienda, la de todos los clientes, Loyalty y marca propia), estos leídos en el lector aparte.
