@@ -259,6 +259,43 @@ def test_el_estado_del_ultimo_mes_es_el_de_vip_clientes(base):
     assert foto and all(p.de(c)["estado"] == s for c, s in foto.items())
 
 
+def test_quien_compro_solo_antes_de_lo_que_se_lee_esta_en_la_lista_y_en_el_perfil(base):
+    """Ivan (28/12/2026): «no los dejes fuera, dejalos adentro». Un cliente con una sola compra de antes de los meses
+    que lee la corrida (acá, de una carga vieja que se cortó: sus filas quedaron en vip_cliente_mes) está en la lista
+    que deja recalcular() y en el perfil de cada mes, con los mismos clientes en los dos lados: «Perdido», sin compras
+    en 12 meses y sin canal ni sucursal (no compró en los 24 meses del informe)."""
+    from app.services import clientes_vip as vip
+    from app.services.vip_resumenes import perfil as pf
+
+    viejo = 9_399_998                                    # inventado: compró solo en junio de 2023
+    base.q("INSERT INTO vip_cargas (id, archivo, meses, filas_archivo, filas, clientes, venta, estado) "
+           "VALUES (90, 'vieja cortada', '[\"2023-06\"]'::json, 0, 0, 0, 0, 'cargando')")
+    base.q("INSERT INTO vip_cliente_mes (id_cliente, mes, venta, margen, unidades, tickets, dias, venta_ecommerce, "
+           "venta_smart, venta_marca_propia, sucursal, categorias, carga_id) "
+           "VALUES ($1, $2, 900, 300, 1, 1, 1, 0, 0, 0, 'Carrasco', NULL, 90)", viejo, date(2023, 6, 1))
+
+    async def recalcular():
+        async with base.servicio._sesion() as db:
+            n = await vip.recalcular(db)
+            await db.commit()
+            return n
+    assert asyncio.run(recalcular()) == 31
+    assert _revisar(base) == "lista"
+    # La corrida lee desde enero de 2025 (el primer mes de las cargas listas): a `viejo` lo conoce solo por su número.
+    perfiles = base.q("SELECT mes, clientes, datos FROM vip_cliente_perfil ORDER BY mes")
+    assert len(perfiles) == 15 and all(r["clientes"] == 31 for r in perfiles)
+    foto = {r["id_cliente"]: r["segmento"] for r in base.q("SELECT id_cliente, segmento FROM vip_clientes")}
+    p = pf.leer_perfil(bytes(perfiles[-1]["datos"]))
+    assert list(p.ids) == sorted(foto) == [*range(1000, 1030), viejo]
+    assert all(p.de(c)["estado"] == s for c, s in foto.items()) and foto[viejo] == "Perdido"
+    x = p.de(viejo)
+    assert x["venta_12m"] == 0 and x["quintil"] is None and x["tipo"] == "Sin compras"
+    assert x["canal"] is None and x["online_pct"] is None and x["sucursal"] is None
+    # El cubo del mes (el «de M» de «Sobre N de M clientes VIP») cuenta a los mismos.
+    meta, _c = pf.leer_cubo(_informes(base)["cubo:2026-03"][1])
+    assert meta["clientes"] == 31
+
+
 def test_un_corte_a_la_mitad_deja_lo_anterior_y_se_relanza_una_vez(base):
     from app.core import aparte
 

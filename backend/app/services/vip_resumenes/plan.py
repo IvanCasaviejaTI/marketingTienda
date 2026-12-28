@@ -14,9 +14,12 @@ La huella del mes T (`huella_del_mes`) cambia con todo lo que cambia su informe:
 cuentas excluidas, el primer mes con datos (el estado «Nuevo» lo usa) y, para cada mes de T−23 a T, el dueño de
 cada tabla (con su cantidad de partes y la última parte) y todas las cargas, en cualquier estado, que traen ese
 mes. Llega un mes nuevo: cambia solo la suya. Se vuelve a cargar el mes m: cambian m a m+23. Cambia una regla:
-cambian todas. Desde la etapa 5, también la carga de costos por artículo que manda en cada mes (vip_costo_mes, la
-«lista» más nueva): subir o anular el costo del mes m cambia m a m+23, como recargar el mes. Sin costos, la huella es la
-de antes.
+cambian todas. Desde el 28/12/2026 (el perfil de T es de todos los clientes cargados hasta T, no solo de los que
+compraron en la ventana), también entran las cargas que traen meses de antes de T−23: volver a cargar un mes así de
+viejo cambia la huella de todos los meses que lo tienen antes de su ventana (puede sumar o sacar a alguien de la
+lista); un mes nuevo sigue cambiando solo la suya. Desde la etapa 5, también la carga de costos por artículo que
+manda en cada mes (vip_costo_mes, la «lista» más nueva): subir o anular el costo del mes m cambia m a m+23, como
+recargar el mes. Sin costos, la huella es la de antes.
 
 Etapa 6 (22/12/2026): la base de la huella suma la de los datos de persona (el sexo y el año de cada cliente,
 `SQL_HUELLA_PERSONA`): si Fidelidad sube el archivo o Salesforce completa un año, se rearman los meses solos. Es un md5
@@ -104,7 +107,10 @@ def huella_del_mes(T: int, dn: dict[str, dict[int, int]], indice: dict, por_mes:
     for m in range(T - reglas.VENTANA_MESES + 1, T + 1):
         meses.append([m, _tablas_del_mes(m, dn, indice), por_mes.get(m, [])]
                      + ([["costos", costos[m]]] if m in costos and m in (T, T - 1, T - 12) else []))
-    texto = json.dumps([base, meses], separators=(",", ":"))
+    # Las cargas (en cualquier estado) que traen meses de antes de la ventana: el perfil de T es de todos los clientes
+    # cargados hasta T (28/12/2026), así que volver a cargar un mes viejo puede sumar o sacar a alguien de la lista.
+    antes = sorted({c for m, cs in por_mes.items() if m <= T - reglas.VENTANA_MESES for c in cs})
+    texto = json.dumps([base, meses, antes], separators=(",", ":"))
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()[:16]
 
 
@@ -171,7 +177,8 @@ def armar_plan(cargas: list[Carga], indice: dict[tuple[int, str], tuple[int, int
     if not objetivo:
         return plan
     # Lo que se lee: las tablas por cliente desde 23 meses antes del primer mes a rearmar hasta el último a
-    # rearmar; los artículos, además, los últimos 36 meses (los cortes se rehacen en cada corrida).
+    # rearmar; los artículos, además, los últimos 36 meses (los cortes se rehacen en cada corrida). De antes de
+    # `desde_clientes` el cálculo solo pide quiénes tienen alguna fila (`fuente.clientes_de_antes`: están en la lista).
     desde_clientes = max(primero, min(objetivo) - reglas.VENTANA_MESES + 1)
     hasta_clientes = max(objetivo)
     desde_articulos = max(primero, min(desde_clientes, ultimo - reglas.RETENCION_CORTES + 1))

@@ -8,10 +8,15 @@ mientras no estén, el filtro contesta 400 con el «Acá va»; con un perfil de 
 rearmando». Las categorías de un grupo de sexo y edad salen de la tajada por persona del cubo; con otro corte a la vez
 no se puede (PERSONA_Y_OTRO, como SUCURSAL_Y_OTRO).
 
-Quiénes entran: los clientes VIP con alguna fila en los 15 meses hasta el mes (los mismos de la lista de clientes:
-ver vip_resumenes/reglas.VENTANA_PERFIL). Cada uno tiene un valor elegible en cada corte (también quien no compró en
-12 meses: su canal y su sucursal salen de los 15, y su quintil es el 0), así los grupos de un corte suman el total,
-también contra el año anterior.
+Quiénes entran: todos los clientes VIP cargados hasta el mes (con alguna fila en vip_cliente_mes de ese mes o de
+antes), menos las cuentas excluidas: los mismos de la lista de clientes (`clientes_vip.recalcular`; ver
+vip_resumenes/calculo.panel_del_perfil). Desde el 28/12/2026 (Ivan: «no los dejes fuera, dejalos adentro») también
+quien compró por última vez hace más de 15 meses: está «Perdido» (nunca «Sin datos»), en el quintil 0 y con tipo «Sin
+compras». Cada uno tiene un valor elegible en el estado, el quintil y el tipo, así esos cortes suman el total. Quien
+no compró en 12 meses tiene el canal y la sucursal de lo que compró en los 24 meses hasta el mes (los que lee el
+informe); quien tampoco compró ahí queda sin canal y sin sucursal («sin dato» en el Perfil: Salón + Ecommerce y las
+sucursales no lo cuentan), pero su venta del mes, del anterior y de hace un año es 0, así que la venta de los grupos
+de un corte sigue sumando el total, también contra el año anterior.
 
 Cómo se lee: el grupo se arma con cómo estaba cada cliente en el mes que se mira (el perfil de ese mes, que arma el
 trabajo de la etapa 2: app/services/vip_resumenes/perfil.py). La comparación contra el año anterior es con esos
@@ -422,6 +427,8 @@ def perfil_del_grupo(perfil: pf.Perfil, pos: list[int]) -> dict:
                              "pct": round(100 * cuenta[x][0] / con, 1) if con else None, "venta_12m": cuenta[x][1]}
                             for x in claves]}
 
+    # Sin canal: no compró en los 24 meses hasta el mes (desde el 28/12/2026 sigue en la lista). La etiqueta dice 15
+    # (lo que ya dice la pantalla, con su traducción): sigue siendo cierto para todos los que caen acá.
     canal = (repartir(perfil.canal, lambda x: pf.CANALES[x], pf.SIN_CANAL, "Sin compras en 15 meses",
                       orden=lambda x: x) if perfil.hay_canal else {"aca_va": ACA_VA_CANAL})
     return {
@@ -433,6 +440,8 @@ def perfil_del_grupo(perfil: pf.Perfil, pos: list[int]) -> dict:
                             orden=lambda x: -x if x else 1),
         "tipo": repartir(perfil.tipo, lambda x: reglas2.TIPOS[x], reglas2.TIPOS.index(reglas2.SIN_COMPRAS),
                          "Sin compras en 12 meses", orden=lambda x: x),
+        # «Sin datos» ya no le toca a nadie de un perfil nuevo (quien dejó de comprar está «Perdido»): queda para leer
+        # un perfil guardado de antes del 28/12/2026, mientras se rearma.
         "estado": repartir(perfil.estado, lambda x: reglas2.ESTADOS[x], reglas2.ESTADOS.index(reglas2.SIN_DATOS),
                            "Sin datos en los últimos 15 meses", orden=lambda x: x),
         **_persona_del_grupo(perfil, repartir),

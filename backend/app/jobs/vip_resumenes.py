@@ -170,6 +170,13 @@ class FuenteAsyncpg:
         return ([f[0] for f in filas], [f[1] for f in filas], [f[2] for f in filas], [f[3] for f in filas],
                 [f[4] for f in filas])
 
+    async def clientes_de_antes(self, mes: date):
+        """Los clientes con alguna fila en vip_cliente_mes de antes de `mes` (lo que la corrida no lee): solo sus
+        números. Están en la lista de clientes aunque hayan dejado de comprar (28/12/2026), así que el perfil de cada
+        mes los cuenta. Una consulta chica (unos miles de números)."""
+        filas = await self.conn.fetch("SELECT DISTINCT id_cliente FROM vip_cliente_mes WHERE mes < $1", mes)
+        return [f[0] for f in filas]
+
     async def totales_por_mes(self, excluidos=()):
         filas = await self.conn.fetch("SELECT mes, sum(venta) FROM vip_cliente_mes WHERE NOT (id_cliente = ANY($1::bigint[])) "
                                       "GROUP BY mes", list(excluidos))

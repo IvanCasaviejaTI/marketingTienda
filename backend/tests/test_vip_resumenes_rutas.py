@@ -526,7 +526,7 @@ MESES_21 = [f"2024-{m:02d}" for m in range(7, 13)] + vi.MESES
 @pytest.fixture(scope="module")
 def se_fueron():
     """21 meses inventados: 1026 compra hasta 2025-03 y no vuelve; 1027 solo compró en 2024-08 (fuera de los 15
-    meses de la lista de clientes, dentro de los 24 del informe)."""
+    meses con los que se mira el estado, dentro de los 24 del informe). Los dos siguen en la lista (28/12/2026)."""
     from app.services.vip_resumenes import calculo
     from app.services.vip_resumenes import plan as pl
 
@@ -542,28 +542,45 @@ def se_fueron():
 
 
 def test_el_mismo_total_de_clientes_en_toda_la_pantalla(se_fueron):
-    """«Sobre N de M clientes VIP» habla del mismo total que el tablero, la lista y Microsegmentos (los que
-    compraron en los 15 meses): 1027, que compró hace 19 meses, no entra en ninguno. Con tipo «Sin compras», la
-    lista trae los mismos que dice el filtro; y el riesgo de «todos» se cuenta sobre ese mismo total."""
+    """«Sobre N de M clientes VIP» habla del mismo total que el tablero, la lista y Microsegmentos: todos los clientes
+    cargados (Ivan, 28/12/2026: «no los dejes fuera, dejalos adentro»). 1027, que compró solo hace 19 meses, está en
+    todos lados, como «Perdido» (antes quedaba afuera de todos: eran 29). Con tipo «Sin compras», la lista trae los
+    mismos que dice el filtro; y el riesgo de «todos» se cuenta sobre ese mismo total."""
     async def prueba(d):
         mira = Cliente(d.http, await _persona(d, "Mira total", permisos=(vip.PERMISO_VER,)))
         async with d.Sesion() as s:
-            await vip.recalcular(s)
+            assert await vip.recalcular(s) == 30
             await s.commit()
         tablero = (await mira.get("/clientes-vip/tablero")).json()
         total = tablero["clientes"]
-        assert total == 29
+        assert total == 30
+        # La lista de clientes: los mismos 30, uno por uno, que el perfil del último mes; 1027 está y es «Perdido».
+        todos = (await mira.get("/clientes-vip/clientes?por_pagina=50&orden=cliente")).json()
+        assert todos["total"] == total
+        assert sorted(f["id_cliente"] for f in todos["filas"]) == list(_perfil(se_fueron, "2026-03").ids)
+        viejo = next(f for f in todos["filas"] if f["id_cliente"] == 1027)
+        assert viejo["segmento"] == viejo["perfil"]["estado"] == "Perdido" and viejo["venta_12m"] == 0
+        assert viejo["ultimo_mes"] == "2024-08" and viejo["perfil"]["quintil"] is None
         pr = (await mira.get("/clientes-vip/gestion/perfil")).json()
         assert pr["filtro"]["de"] == pr["perfil"]["clientes"] == total
         assert pr["filtro"]["sobre"] == f"Sobre los {total} clientes VIP"
         assert all(v["valor"] != "Sin datos" for v in pr["perfil"]["estado"]["valores"])
+        assert pr["perfil"]["estado"]["sin_dato"]["clientes"] == 0
+        # Los estados del perfil son los segmentos del tablero, estado por estado (1026 y 1027, «Perdido»).
+        assert {v["valor"]: v["clientes"] for v in pr["perfil"]["estado"]["valores"]} == {
+            s_["segmento"]: s_["clientes"] for s_ in tablero["segmentos"]}
         x = (await mira.get("/clientes-vip/gestion/explicacion?mes=2026-03&canal=salon")).json()
         assert x["filtro"]["de"] == total
         sin = (await mira.get("/clientes-vip/gestion/perfil?tipo=sin_compras")).json()
         lista = (await mira.get("/clientes-vip/clientes?tipo=sin_compras&por_pagina=50")).json()
-        assert sin["filtro"]["clientes"] == lista["total"] == 1 and sin["filtro"]["de"] == total
-        assert [f["id_cliente"] for f in lista["filas"]] == [1026]
+        assert sin["filtro"]["clientes"] == lista["total"] == 2 and sin["filtro"]["de"] == total
+        assert sorted(f["id_cliente"] for f in lista["filas"]) == [1026, 1027]
+        assert all(f["segmento"] == "Perdido" and f["perfil"]["estado"] == "Perdido" for f in lista["filas"])
+        perdidos = (await mira.get("/clientes-vip/clientes?estado=perdido&por_pagina=50")).json()
+        assert {1026, 1027} <= {f["id_cliente"] for f in perdidos["filas"]}
+        assert perdidos["filtro"]["de"] == total
         c = (await mira.get("/clientes-vip/gestion/comparar?quintil=5")).json()
+        assert c["a"]["de"] == c["b"]["de"] == c["b"]["clientes"] == total
         en_riesgo = sum(s_["clientes"] for s_ in tablero["segmentos"] if s_["segmento"] in ("En riesgo", "Perdido"))
         assert c["lados"]["B"]["riesgo"]["ahora"] == {"pct": round(100 * en_riesgo / total, 1), "clientes": en_riesgo,
                                                        "de": total}

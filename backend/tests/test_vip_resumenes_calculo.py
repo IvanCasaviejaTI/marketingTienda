@@ -25,9 +25,10 @@ from app.services.vip_resumenes import plan as pl
 CALCULADO = "2026-12-21T10:00:00-03:00"
 
 
-def _correr(cargas, guardadas=None, forzar=False, sin_dato_mp=(4,), sin_canal=False):
+def _correr(cargas, guardadas=None, forzar=False, sin_dato_mp=(4,), sin_canal=False, con_personas=False):
     f = vi.FuenteEnMemoria(cargas, sin_dato_mp=sin_dato_mp)
     f.sin_canal = sin_canal
+    f.con_personas = con_personas
     p = pl.armar_plan(pl.cargas_de(f.filas_cargas()), f.indice(), guardadas or {}, forzar=forzar)
     r = asyncio.run(calculo.calcular(p, f, corrida=1, calculado=CALCULADO))
     salida = {"plan": p, "fuente": f, "informes": {}, "cortes": {}, "catalogo": {}, "huellas": p["huellas"],
@@ -587,9 +588,24 @@ def test_los_cortes_decodificados_dan_producto_mes(corrida):
 # Incremental = completo
 # ---------------------------------------------------------------------------
 
-def test_lo_incremental_da_lo_mismo_que_rearmar_todo():
-    meses = [f"2024-{m:02d}" for m in range(1, 13)] + vi.MESES
-    por_mes = vi.verdad(semilla=5, meses=meses)
+MESES_27 = [f"2024-{m:02d}" for m in range(1, 13)] + vi.MESES
+
+
+def _verdad_con_los_que_dejaron() -> dict[str, list[dict]]:
+    """27 meses inventados (2024-01 a 2026-03) con dos que dejaron de comprar hace mucho: 1027 solo compró en 2024-01
+    (26 meses antes de 2026-03: antes de los 24 meses del informe y de lo que lee una corrida de ese mes) y 1026 compró
+    hasta 2024-06 (dentro de los 24 meses de 2026-03, fuera de los 15 del estado)."""
+    por_mes = vi.verdad(semilla=5, meses=MESES_27)
+    for m in MESES_27:
+        por_mes[m] = [ln for ln in por_mes[m] if not (ln["cliente"] == 1027 and m != "2024-01")
+                      and not (ln["cliente"] == 1026 and m > "2024-06")]
+    return por_mes
+
+
+@pytest.mark.parametrize("dejaron", [False, True])
+def test_lo_incremental_da_lo_mismo_que_rearmar_todo(dejaron):
+    meses = MESES_27
+    por_mes = _verdad_con_los_que_dejaron() if dejaron else vi.verdad(semilla=5, meses=meses)
     base = vi.cargas_de_prueba(por_mes)
     cargas = {1: ("2024", meses[:12], "lista", [dict(x) for m in meses[:12] for x in por_mes[m]]),
               2: base[2], 3: base[3]}
@@ -609,6 +625,11 @@ def test_lo_incremental_da_lo_mismo_que_rearmar_todo():
         assert all(list(getattr(pa, n)) == list(getattr(pb, n)) for n, _t in pf.COLUMNAS_PERFIL)
         (ma, ca), (mb, cb) = incremental["cubos"][mes], completa["cubos"][mes]
         assert ma == mb and {k: list(v) for k, v in ca.items()} == {k: list(v) for k, v in cb.items()}
+        # Quien compró solo antes de lo que leyó la corrida incremental (1027, en 2024-01) está igual en el perfil: la
+        # lista de un mes es de todos los clientes cargados hasta ese mes, no de los meses que se leyeron.
+        assert len(pa) == 30 and ma["clientes"] == 30
+        if dejaron:
+            assert pa.de(1027)["estado"] == pa.de(1026)["estado"] == "Perdido"
 
 
 # ---------------------------------------------------------------------------
@@ -632,17 +653,17 @@ def _oraculo_perfil(cm: dict, T: str) -> dict[int, dict]:
         return filas, v, e, (min(por_suc, key=lambda k: (-por_suc[k], k)) if por_suc else None)
 
     doce = [pl.mes_txt(pl.mes_abs(T) - k) for k in range(12)]
-    quince = [pl.mes_txt(pl.mes_abs(T) - k) for k in range(reglas.VENTANA_PERFIL)]
+    del_informe = [pl.mes_txt(pl.mes_abs(T) - k) for k in range(reglas.VENTANA_MESES)]   # los 24 que lee el informe
     salida = {}
     for cli in range(1000, 1030):
-        filas, v12, e12, suc = de(doce, cli)
-        filas15, v15, e15, suc15 = de(quince, cli)
-        if not filas15:
-            continue                     # sin filas en los 15 meses no está en el perfil (ni en la lista)
-        # Quien no compró en los 12 meses: el canal y la sucursal, de los 15.
-        v, e = (v12, e12) if v12 > 0 else (v15, e15)
+        if not any(cli in filas for m, filas in cm.items() if m <= T):
+            continue                     # sin ninguna fila hasta T todavía no está cargado: ni en el perfil ni en la lista
+        _filas, v12, e12, suc = de(doce, cli)
+        _filas, v24, e24, suc24 = de(del_informe, cli)
+        # Quien no compró en los 12 meses: el canal y la sucursal, de lo que compró en los 24 (si tampoco, sin dato).
+        v, e = (v12, e12) if v12 > 0 else (v24, e24)
         salida[cli] = {"v12": v12, "canal": None if v <= 0 else ("Ecommerce" if e > 0.5 * v else "Salón"),
-                       "sucursal": suc if suc is not None else suc15}
+                       "sucursal": suc if suc is not None else suc24}
     compraron = sorted((x["v12"], c) for c, x in salida.items() if x["v12"] > 0)
     for rango, (_v, c) in enumerate(compraron):
         salida[c]["quintil"] = 1 + rango * 5 // len(compraron)
@@ -673,31 +694,114 @@ def test_el_perfil_de_cada_cliente_sigue_las_reglas(corrida, T):
     assert ("Atlántico" if T >= "2026-01" else "ATLANTICO") in nombres
 
 
-def test_el_estado_del_perfil_del_ultimo_mes_es_el_de_la_foto(corrida):
-    """El estado del perfil del último mes es el segmento de vip_clientes (la foto que arma `recalcular`)."""
+def _fotos(cm: dict, T: str) -> dict[int, dict]:
+    """La foto de cada cliente como la arma `clientes_vip.recalcular` con T de último mes: de los que tienen filas en
+    los 15 meses hasta T, con esas filas; de los que compraron solo antes, con toda su historia (28/12/2026)."""
     from datetime import date as d_
 
     from app.services import clientes_vip as vip
 
-    cm = corrida["cm"]
+    def fila(m, cli):
+        v, t = cm[m][cli]
+        return (d_(int(m[:4]), int(m[5:]), 1), v, 0, t, vi.ecommerce_inventado(cli, v), vi.sucursal_inventada(cli, m),
+                None)
+
+    ventana = {pl.mes_txt(pl.mes_abs(T) - k) for k in range(vip.VENTANA_MESES)}
+    primero = min(cm)
+    salida = {}
+    for cli in sorted({c for m, f in cm.items() if m <= T for c in f}):
+        suyos = sorted(m for m, f in cm.items() if m <= T and cli in f)
+        en_ventana = [m for m in suyos if m in ventana]
+        filas = [fila(m, cli) for m in (en_ventana or suyos)]
+        salida[cli] = vip.ficha(cli, filas, d_(int(T[:4]), int(T[5:]), 1), d_(int(primero[:4]), int(primero[5:]), 1), 1.0)
+    return salida
+
+
+def test_el_estado_del_perfil_del_ultimo_mes_es_el_de_la_foto(corrida):
+    """El estado del perfil del último mes es el segmento de vip_clientes (la foto que arma `recalcular`)."""
     T = "2026-03"
-    ultimo = d_(2026, 3, 1)
     p = corrida["perfiles"][T]
-    comparados = 0
-    for cli in range(1000, 1030):
-        filas = []
-        for k in range(vip.VENTANA_MESES):
-            m = pl.mes_txt(pl.mes_abs(T) - k)
-            if m in cm and cli in cm[m]:
-                v, t = cm[m][cli]
-                filas.append((d_(int(m[:4]), int(m[5:]), 1), v, 0, t, vi.ecommerce_inventado(cli, v),
-                              vi.sucursal_inventada(cli, m), None))
-        if not filas:
-            continue
-        foto = vip.ficha(cli, sorted(filas), ultimo, d_(2025, 1, 1), 1.0)
+    fotos = _fotos(corrida["cm"], T)
+    assert list(p.ids) == sorted(fotos) and len(fotos) == 30
+    for cli, foto in fotos.items():
         assert p.de(cli)["estado"] == foto["segmento"], cli
-        comparados += 1
-    assert comparados == 30
+
+
+# ---------------------------------------------------------------------------
+# Ivan (28/12/2026): los que compraron solo hace mucho siguen en la lista («no los dejes fuera, dejalos adentro»)
+# ---------------------------------------------------------------------------
+
+@pytest.fixture(scope="module")
+def dejaron():
+    por_mes = _verdad_con_los_que_dejaron()
+    cargas = {1: ("2024", MESES_27[:12], "lista", [dict(x) for m in MESES_27[:12] for x in por_mes[m]]),
+              2: ("2025 a marzo 2026", MESES_27[12:], "lista", [dict(x) for m in MESES_27[12:] for x in por_mes[m]])}
+    r = _correr(cargas, sin_dato_mp=(), con_personas=True)
+    r["cm"] = vi.cliente_mes(cargas)
+    return r
+
+
+def test_el_perfil_de_cada_mes_es_de_todos_los_clientes_cargados_hasta_ese_mes(dejaron):
+    """El perfil y el cubo de cada mes tienen a todos los clientes con alguna fila hasta ese mes (la regla de la lista
+    de clientes), también a quien compró por última vez antes de los 15 meses del estado (1026) o de los 24 del informe
+    (1027). Nadie queda «Sin datos» y nadie sale de la lista por dejar de comprar."""
+    cm = dejaron["cm"]
+    assert sorted(dejaron["perfiles"]) == MESES_27[3:]                 # los últimos 24 meses
+    antes = None
+    for T in MESES_27[3:]:
+        p = dejaron["perfiles"][T]
+        cargados = sorted({c for m, f in cm.items() if m <= T for c in f})
+        assert list(p.ids) == cargados, T
+        assert reglas.ESTADOS.index(reglas.SIN_DATOS) not in set(p.estado), T
+        meta, _c = dejaron["cubos"][T]
+        assert meta["clientes"] == len(p) == 30, T
+        assert antes is None or set(antes) <= set(p.ids), T          # nadie sale de la lista
+        antes = p.ids
+
+
+@pytest.mark.parametrize("T", ["2025-06", "2026-02", "2026-03"])
+def test_quien_dejo_de_comprar_esta_perdido_con_lo_ultimo_que_compro(dejaron, T):
+    """Quien compró solo antes está «Perdido» (como en la foto de la lista), sin compras en 12 meses (quintil 0, tipo
+    «Sin compras») y con el canal, la parte online y la sucursal de lo que compró en los 24 meses del informe; si
+    tampoco compró ahí (1027 en 2026), sin canal ni sucursal. Su sexo y su edad cuentan en el perfil."""
+    from app.services import clientes_vip_filtro as fv
+    from app.services import clientes_vip_persona as per
+    from app.services.clientes_vip_reglas import clave_de_nombre
+
+    cm = dejaron["cm"]
+    p = dejaron["perfiles"][T]
+    esperado = _oraculo_perfil(cm, T)
+    fotos = _fotos(cm, T)
+    assert set(p.ids) == set(esperado) == set(fotos)
+    for cli in p.ids:
+        x, e = p.de(cli), esperado[cli]
+        assert x["venta_12m"] == e["v12"], cli
+        assert x["canal"] == e["canal"], cli
+        assert x["quintil"] == e.get("quintil"), cli
+        assert (clave_de_nombre(x["sucursal"]) if x["sucursal"] else None) == e["sucursal"], cli
+        assert x["estado"] == fotos[cli]["segmento"], cli
+    for cli in (1026, 1027):
+        x = p.de(cli)
+        assert x["estado"] == "Perdido" and x["venta_12m"] == 0 and x["quintil"] is None, (T, cli)
+        assert x["tipo"] == reglas.SIN_COMPRAS, (T, cli)
+        sexo, nac = vi.persona_inventada(cli)
+        assert x["sexo"] == per.SEXOS[sexo] and x["edad"] == per.NOMBRES_TRAMO[per.tramo(nac, int(T[:4]))], (T, cli)
+    # 1026 compró hasta 2024-06: dentro de los 24 meses de los tres cortes. Tiene canal, parte online y sucursal.
+    x = p.de(1026)
+    assert x["canal"] in ("Salón", "Ecommerce") and x["online_pct"] is not None and x["sucursal"] is not None
+    # 1027 compró solo en 2024-01: dentro de los 24 meses de 2025-06, fuera de los de 2026.
+    x = p.de(1027)
+    if T == "2025-06":
+        assert x["canal"] in ("Salón", "Ecommerce") and x["online_pct"] is not None
+    else:
+        assert x["canal"] is None and x["online_pct"] is None and x["sucursal"] is None
+    # Los cortes que cubren a todos (quintil con el 0, estado y tipo) suman el total, con ellos adentro.
+    for dim, valores in (("quintil", fv.QUINTILES), ("estado", fv.ESTADOS), ("tipo", fv.TIPOS)):
+        assert sum(len(fv.elegir(p, fv.leer_filtro({dim: v}))) for v in valores) == len(p), (T, dim)
+    assert {1026, 1027} <= set(fv.elegir(p, fv.leer_filtro({"quintil": 0, "estado": "perdido", "tipo": "sin_compras"})))
+    # La calidad (del último mes) cuenta el sexo y la edad sobre todos los de la lista.
+    q = dejaron["calidad"]["persona"]
+    assert q["hay_persona"] and q["de"] == 30
 
 
 def test_sin_venta_online_en_el_archivo_el_canal_queda_en_aca_va():

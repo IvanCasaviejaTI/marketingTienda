@@ -346,6 +346,11 @@ class FuenteEnMemoria:
         return (ids, [filas[i][0] for i in ids], [filas[i][1] for i in ids], ecom,
                 [sucursal_inventada(i, texto) for i in ids])
 
+    async def clientes_de_antes(self, mes: date):
+        """Los clientes con alguna fila de antes de `mes` (lo que la corrida no lee): solo sus números."""
+        texto = f"{mes.year:04d}-{mes.month:02d}"
+        return sorted({c for m, filas in self.cm.items() if m < texto for c in filas})
+
     async def totales_por_mes(self, excluidos=()):
         return {mes_abs(m): sum(v for c, (v, _t) in f.items() if c not in excluidos) for m, f in self.cm.items()}
 
