@@ -89,6 +89,28 @@ def test_recargar_un_mes_cambia_ese_mes_y_los_23_siguientes():
     assert cambiaron == [m for m in ahora if pl.mes_abs("2025-03") <= m <= pl.mes_abs("2025-03") + 23]
 
 
+def test_recargar_un_mes_de_antes_de_la_ventana_cambia_los_meses_que_lo_tienen_atras():
+    """El perfil de T es de todos los clientes cargados hasta T (28/12/2026), no solo de los que compraron en sus 24
+    meses: volver a cargar un mes de antes de T−23 puede sumar o sacar a alguien de la lista, así que cambia la huella
+    de T. Un mes nuevo sigue cambiando solo la suya."""
+    vieja = pl.Carga(1, tuple(_meses("2023-01", "2024-12")), "lista")
+    base = [vieja, C3, C4, C5]
+    _p, antes = _huellas(base)
+    marzo_23 = pl.Carga(9, ("2023-03",), "lista")
+    _p, ahora = _huellas(base + [marzo_23])
+    # Los 24 meses con informe (2024-12 a 2026-11): 2023-03 está en la ventana de 2024-12 a 2025-02 y antes de la del
+    # resto. Cambian todos.
+    assert sorted(ahora) == sorted(antes) and len(ahora) == reglas.MESES_CON_INFORME
+    assert all(ahora[m] != antes[m] for m in antes)
+    # Una carga cortada de un mes viejo también (ya pisó vip_cliente_mes).
+    _p, cortada = _huellas(base + [pl.Carga(9, ("2023-03",), "cargando")])
+    assert all(cortada[m] != antes[m] for m in antes)
+    # Y un mes nuevo no toca las de los demás: las cargas de antes de sus ventanas son las mismas.
+    _p, con_nuevo = _huellas(base + [pl.Carga(9, ("2026-12",), "lista")])
+    assert all(con_nuevo[m] == antes[m] for m in con_nuevo if m in antes)
+    assert pl.mes_abs("2026-12") in con_nuevo and pl.mes_abs("2024-12") not in con_nuevo
+
+
 def test_una_carga_cortada_cambia_la_huella_de_sus_meses_aunque_no_mande():
     _p, antes = _huellas([C3, C4, C5])
     _p, ahora = _huellas([C3, C4, C5, CORTADA])

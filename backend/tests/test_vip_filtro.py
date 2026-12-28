@@ -30,7 +30,7 @@ def armado():
     return {"informes": informes, "cubos": cubos, "perfiles": perfiles, "r": r, "fuente": f}
 
 
-# 21 meses, de 2024-07 a 2026-03 (más que los 15 de la lista de clientes).
+# 21 meses, de 2024-07 a 2026-03 (más que los 15 con los que se mira el estado de cada cliente).
 MESES_21 = [f"2024-{m:02d}" for m in range(7, 13)] + vi.MESES
 
 
@@ -38,7 +38,8 @@ MESES_21 = [f"2024-{m:02d}" for m in range(7, 13)] + vi.MESES
 def se_fueron():
     """21 meses inventados con dos que dejaron de comprar (revisión de los números del 22/12/2026): 1026 compra
     hasta 2025-03 (el mismo mes del año anterior de 2026-03) y no vuelve; 1027 solo compró en 2024-08 (19 meses
-    antes de 2026-03: fuera de los 15 meses de la lista, pero dentro de los 24 del informe)."""
+    antes de 2026-03: fuera de los 15 meses del estado, pero dentro de los 24 del informe). Desde el 28/12/2026 los
+    dos siguen en la lista de clientes y en el perfil (Ivan: «no los dejes fuera, dejalos adentro»)."""
     por_mes = vi.verdad(meses=MESES_21)
     for m in MESES_21:
         por_mes[m] = [ln for ln in por_mes[m] if not (ln["cliente"] == 1026 and m > "2025-03")
@@ -263,9 +264,10 @@ def test_los_grupos_que_se_reparten_suman_el_todo(cual, request):
 
 
 def test_quien_dejo_de_comprar_cae_en_un_grupo_de_cada_corte(se_fueron):
-    """1026 no compró en los 12 meses hasta 2026-03 pero sí hace un año: tiene canal y sucursal (de los 15 meses)
-    y su quintil es el 0, así su venta de hace un año está en algún grupo de cada corte. Antes quedaba sin canal,
-    sin quintil y sin sucursal, ningún valor del filtro lo elegía y cada grupo se comparaba sin él."""
+    """1026 no compró en los 12 meses hasta 2026-03 pero sí hace un año: tiene canal y sucursal (de los 24 meses del
+    informe) y su quintil es el 0, así su venta de hace un año está en algún grupo de cada corte. Antes quedaba sin
+    canal, sin quintil y sin sucursal, ningún valor del filtro lo elegía y cada grupo se comparaba sin él. 1027 (solo
+    compró hace 19 meses) también está, con el canal de lo que compró: los dos van en el quintil 0."""
     p = se_fueron["perfiles"]["2026-03"]
     cm = se_fueron["fuente"].cm
     x = p.de(1026)
@@ -274,8 +276,8 @@ def test_quien_dejo_de_comprar_cae_en_un_grupo_de_cada_corte(se_fueron):
     antes = cm["2025-03"][1026][0]
     assert antes > 0
     total = sum(v for v, _t in cm["2025-03"].values())
-    # «Sin sucursal» queda solo para quien nunca vino con una en los 15 meses (un dato que falta en el archivo: en
-    # los datos inventados, cli % 5 == 2), no para quien dejó de comprar.
+    # «Sin sucursal» queda solo para quien nunca vino con una en los 24 meses (un dato que falta en el archivo: en
+    # los datos inventados, cli % 5 == 2, como 1027), no para quien dejó de comprar.
     sin_sucursal = [p.ids[i] for i in range(len(p)) if p.sucursal[i] < 0]
     assert sin_sucursal and all(c % 5 == 2 for c in sin_sucursal)
     for dim, valores, falta in (("canal", list(fv.CANALES), []), ("quintil", list(fv.QUINTILES), []),
@@ -284,27 +286,44 @@ def test_quien_dejo_de_comprar_cae_en_un_grupo_de_cada_corte(se_fueron):
         assert sum(cm["2025-03"].get(i, (0, 0))[0] for g in grupos for i in g) == total - sum(
             cm["2025-03"].get(i, (0, 0))[0] for i in falta), dim
         assert sum(1026 in g for g in grupos) == 1, dim
-    assert fv.elegir(p, fv.leer_filtro({"quintil": 0})) == [1026]
+    assert fv.elegir(p, fv.leer_filtro({"quintil": 0})) == [1026, 1027]
+    # 1027 compró solo en 2024-08, dentro de los 24 meses del informe: tiene el canal de eso (nunca vino con sucursal).
+    y = p.de(1027)
+    assert y["venta_12m"] == 0 and y["estado"] == "Perdido" and y["quintil"] is None and y["tipo"] == "Sin compras"
+    assert y["canal"] in ("Salón", "Ecommerce") and y["online_pct"] is not None and y["sucursal"] is None
+    assert sum(1027 in fv.elegir(p, fv.leer_filtro({"canal": c})) for c in fv.CANALES) == 1
 
 
 def test_el_perfil_es_de_los_mismos_clientes_que_la_lista(se_fueron):
-    """«Sobre N de M clientes VIP»: M es el total de la lista de clientes (los que compraron en los 15 meses hasta
-    el mes), no los 24 meses del informe. 1027 (solo compró hace 19 meses) no está; nadie queda en «Sin datos»
-    (un estado que el filtro no puede elegir) y el cubo dice el mismo total."""
+    """«Sobre N de M clientes VIP»: M es el total de la lista de clientes, que desde el 28/12/2026 son todos los
+    clientes cargados hasta el mes (Ivan: «no los dejes fuera, dejalos adentro»), también quien compró por última vez
+    hace más de 15 meses. 1027 (solo compró hace 19 meses) está, como «Perdido»; nadie queda en «Sin datos» (un estado
+    que el filtro no puede elegir) y el cubo dice el mismo total."""
     from app.services import clientes_vip as vip
 
-    assert reglas.VENTANA_PERFIL == vip.VENTANA_MESES
+    # El estado se mira con la misma ventana que la foto de la lista (`recalcular`): si no, darían estados distintos.
+    assert reglas.VENTANA_ESTADO == vip.VENTANA_MESES
     cm = se_fueron["fuente"].cm
     for mes in ("2026-02", "2026-03"):
         p = se_fueron["perfiles"][mes]
-        ventana = {pl.mes_txt(pl.mes_abs(mes) - k) for k in range(vip.VENTANA_MESES)}
-        de_la_lista = sorted({c for m in ventana for c in cm.get(m, {})})
-        assert list(p.ids) == de_la_lista, mes
+        # La regla de `recalcular` con `mes` de último mes: todos los que tienen alguna fila hasta ese mes.
+        de_la_lista = sorted({c for m, filas in cm.items() if m <= mes for c in filas})
+        assert list(p.ids) == de_la_lista and len(p) == 30, mes
         assert reglas.ESTADOS.index(reglas.SIN_DATOS) not in set(p.estado)
+        assert p.de(1027)["estado"] == p.de(1026)["estado"] == "Perdido", mes
         meta, _c = pf.leer_cubo(se_fueron["cubos"][mes])
         assert meta["clientes"] == len(p)
-    assert 1027 not in se_fueron["perfiles"]["2026-03"].ids
-    assert se_fueron["informes"]["2026-03"]["panel"]["clientes"] > len(se_fueron["perfiles"]["2026-03"])
+    # Con 21 meses cargados, el panel del informe (los que tienen datos en sus 24 meses) son los mismos.
+    assert se_fueron["informes"]["2026-03"]["panel"]["clientes"] == len(se_fueron["perfiles"]["2026-03"])
+    # Antes de que alguien cargue su primera compra no está: el perfil de un mes es de los cargados hasta ese mes.
+    cargas = {1: ("21 meses", MESES_21, "lista", [ln for ln in se_fueron["cargas"][1][3]
+                                                   if not (ln["cliente"] == 1029 and ln["fecha"][:7] < "2026-03")])}
+    f = vi.FuenteEnMemoria(cargas)
+    r = asyncio.run(calculo.calcular(pl.armar_plan(pl.cargas_de(f.filas_cargas()), f.indice(), {}), f, corrida=1,
+                                     calculado="2026-12-28T10:00:00-03:00"))
+    nuevos = {m.strftime("%Y-%m"): pf.leer_perfil(d) for m, d, _h, _n in r["perfiles"]}
+    assert 1029 not in nuevos["2026-02"].ids and len(nuevos["2026-02"]) == 29
+    assert 1029 in nuevos["2026-03"].ids and len(nuevos["2026-03"]) == 30
 
 
 def test_un_grupo_por_estado_avisa_lo_que_ya_dice_su_definicion():

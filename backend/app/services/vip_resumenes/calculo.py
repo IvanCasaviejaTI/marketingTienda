@@ -353,6 +353,11 @@ async def fase_cliente_mes(d: Datos, fuente, excluidos) -> dict:
         por_mes[a] = (np.asarray(ids, np.int64), v, np.asarray(tickets, np.int64), ecom, cod)
         todos.append(por_mes[a][0])
         del x
+    # Los que tienen alguna fila de antes de lo que se lee (solo quiénes son: unos pocos miles de números): están en la
+    # lista de clientes aunque hayan dejado de comprar (Ivan, 28/12/2026), así que van en el perfil de cada mes. Con
+    # esto la lista de un mes no depende de cuántos meses leyó la corrida.
+    de_antes = np.unique(np.asarray(await fuente.clientes_de_antes(fecha(desde)), np.int64))
+    todos.append(de_antes)
     ids = np.unique(np.concatenate(todos)) if todos else np.zeros(0, np.int64)
     del todos
     # Las sucursales por clave, en orden de clave.
@@ -377,14 +382,22 @@ async def fase_cliente_mes(d: Datos, fuente, excluidos) -> dict:
     excl = np.isin(ids, np.asarray(sorted(int(x) for x in excluidos), np.int64)) if excluidos else np.zeros(NC, bool)
     sucursales = {"claves": claves, "crudas": nombres, "clave_de_cruda": a_final[:-1].tolist(), "venta": venta_cruda}
     return {"ids": ids, "vcm": vcm, "tcm": tcm, "pres": pres, "excl": excl, "ecm": ecm, "scm": scm,
-            "sucursales": sucursales}
+            "sucursales": sucursales, "antes": np.isin(ids, de_antes)}
 
 
-def estados_del_mes(T: int, B0: int, vcm, tcm, pres, primer_mes: int) -> np.ndarray:
+def cargados_hasta(cm: dict, T: int) -> np.ndarray:
+    """Quiénes tienen alguna fila en vip_cliente_mes de T (índice desde la base) o de antes: los de lo que se leyó y
+    los que la tienen antes de lo que se lee (`fuente.clientes_de_antes`). Es la regla de la lista de clientes
+    (`clientes_vip.recalcular`: todos los clientes cargados), dicha para cada mes."""
+    return cm["antes"] | cm["pres"][:, :T + 1].any(1)
+
+
+def estados_del_mes(T: int, B0: int, vcm, tcm, pres, primer_mes: int, cargados: np.ndarray | None = None) -> np.ndarray:
     """El estado de cada cliente en T (índice de reglas.ESTADOS), con la `perfil()` de la etapa 1 y lo mismo que
-    usa `recalcular()`: su historial de vip_cliente_mes de T−14 a T, `ultimo` = T y el primer mes de la tabla.
-    Sin filas en esa ventana: «Sin datos»."""
-    lo = max(T - 14 - B0, 0)
+    usa `recalcular()`: su historial de vip_cliente_mes de los reglas.VENTANA_ESTADO meses hasta T, `ultimo` = T y el
+    primer mes de la tabla. Sin filas en esa ventana: «Perdido» si es un cliente cargado de antes (`cargados`: compró
+    por última vez hace más que eso, como en la lista de clientes); si no (todavía no estaba en T), «Sin datos»."""
+    lo = max(T - reglas.VENTANA_ESTADO + 1 - B0, 0)
     hi = T - B0
     fechas = [fecha(B0 + j) for j in range(lo, hi + 1)]
     ultimo, primero = fecha(T), fecha(primer_mes)
@@ -394,6 +407,8 @@ def estados_del_mes(T: int, B0: int, vcm, tcm, pres, primer_mes: int) -> np.ndar
     t_l = tcm[:, lo:hi + 1].tolist()
     p_l = pres[:, lo:hi + 1].tolist()
     salida = np.full(len(v_l), sin, np.uint8)
+    if cargados is not None:
+        salida[cargados] = cod[perfil({}, ultimo, primero)["segmento"]]      # sin compras en la ventana: «Perdido»
     for c, (vs, ts, ps) in enumerate(zip(v_l, t_l, p_l)):
         if not any(ps):
             continue
@@ -422,12 +437,14 @@ def sucursal_principal(scm: np.ndarray, vcm: np.ndarray, S: int) -> np.ndarray:
     return np.where(vista.any(1), suma.argmax(1), -1).astype(np.int16)
 
 
-def panel_del_perfil(cm: dict, T: int, panel: np.ndarray) -> np.ndarray:
-    """Quiénes van en el perfil y en el cubo de T: los del panel con alguna fila en los reglas.VENTANA_PERFIL meses
-    hasta T (los mismos de la lista de clientes, que se arma con esa ventana). Así «Sobre N de M clientes VIP» es
-    sobre el mismo total que el resto de la pantalla, y nadie queda en el filtro con estado «Sin datos»."""
-    lo = max(T - reglas.VENTANA_PERFIL + 1, 0)
-    return panel & cm["pres"][:, lo:T + 1].any(1)
+def panel_del_perfil(cm: dict, T: int) -> np.ndarray:
+    """Quiénes van en el perfil y en el cubo de T (índice desde la base): todos los clientes cargados hasta T
+    (`cargados_hasta`), menos las cuentas excluidas. Son los mismos de la lista de clientes (`clientes_vip.recalcular`),
+    también quien compró por última vez hace más de 15 meses (Ivan, 28/12/2026: «no los dejes fuera, dejalos adentro»):
+    así «Sobre N de M clientes VIP» es sobre el mismo total que el tablero y la lista, y nadie queda en el filtro con
+    estado «Sin datos» (quien dejó de comprar está «Perdido»). Los que están solo en el detalle (sin fila en
+    vip_cliente_mes) no entran: tampoco están en la lista."""
+    return cargados_hasta(cm, T) & ~cm["excl"]
 
 
 def perfil_del_mes(cm: dict, T: int, B0: int, panel: np.ndarray) -> dict:
@@ -435,18 +452,20 @@ def perfil_del_mes(cm: dict, T: int, B0: int, panel: np.ndarray) -> dict:
     (Ecommerce si más de reglas.UMBRAL_ECOMMERCE de su compra fue online; Salón si no), la parte online, el quintil
     de gasto (entre los del panel que compraron; empates por número de cliente; 0 si no compró) y la sucursal
     principal. Quien no compró en esos 12 meses tiene igual su canal, su parte online y su sucursal, de lo que compró
-    en los reglas.VENTANA_PERFIL meses hasta T: si no, ningún grupo del filtro lo elegiría y su venta de hace un año
-    quedaría solo en el total (los grupos no sumarían el total contra el año anterior). Si nadie del panel trae
-    venta online en esos meses, el archivo no trae el canal: queda todo sin dato (`hay_canal` falso) y la pantalla
-    lo dice («Acá va»), no que son todos de Salón."""
+    en los reglas.VENTANA_MESES meses hasta T (los 24 que lee el informe de T, así no dependen de qué otros meses leyó
+    la corrida): si no, ningún grupo del filtro lo elegiría y su venta de hace un año quedaría solo en el total (los
+    grupos no sumarían el total contra el año anterior). Quien tampoco compró en esos 24 queda sin canal y sin
+    sucursal (su venta de T, de T−1 y de T−12 es 0: no le falta a ningún grupo). Si nadie del panel trae venta online
+    en esos meses, el archivo no trae el canal: queda todo sin dato (`hay_canal` falso) y la pantalla lo dice («Acá
+    va»), no que son todos de Salón."""
     lo = max(T - 11, 0)
-    lo_p = max(T - reglas.VENTANA_PERFIL + 1, 0)
+    lo_p = max(T - reglas.VENTANA_MESES + 1, 0)
     vcm, ecm = cm["vcm"][:, lo:T + 1], cm["ecm"][:, lo:T + 1]
     NC = vcm.shape[0]
     v12 = vcm.sum(1)
     e12 = ecm.sum(1)
     compro = v12 > 0
-    # Lo de los 15 meses, solo para los que no compraron en los 12 (los demás van con lo de 12).
+    # Lo de los 24 meses, solo para los que no compraron en los 12 (los demás van con lo de 12).
     vcm_p, ecm_p = cm["vcm"][:, lo_p:T + 1], cm["ecm"][:, lo_p:T + 1]
     v_canal = np.where(compro, v12, vcm_p.sum(1))
     e_canal = np.where(compro, e12, ecm_p.sum(1))
@@ -471,7 +490,7 @@ def perfil_del_mes(cm: dict, T: int, B0: int, panel: np.ndarray) -> dict:
     if sin.any() and lo_p < lo:
         suc[sin] = sucursal_principal(cm["scm"][sin, lo_p:T + 1], vcm_p[sin], S)
     # Los nombres de las sucursales de este mes: las que son principales de alguien, en orden de clave, cada una
-    # con el nombre del mes más nuevo (de los 15) en que vino escrita así (si ese mes vino de dos formas, la de más
+    # con el nombre del mes más nuevo (de los 24) en que vino escrita así (si ese mes vino de dos formas, la de más
     # venta). Así el perfil de un mes no depende de qué otros meses leyó la corrida.
     usadas = np.unique(suc[panel & (suc >= 0)]).tolist()
     nuevo = np.full(S + 1, -1, np.int16)
@@ -779,6 +798,7 @@ async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor, primer_mes: 
         cm["tcm"] = np.vstack([cm["tcm"], np.zeros((extra, M), np.int32)])
         cm["pres"] = np.vstack([cm["pres"], np.zeros((extra, M), bool)])
         cm["excl"] = np.concatenate([cm["excl"], np.zeros(extra, bool)])
+        cm["antes"] = np.concatenate([cm["antes"], np.zeros(extra, bool)])   # solo en el detalle: no están en la lista
         cm["ecm"] = np.vstack([cm["ecm"], np.zeros((extra, M), np.int64)])
         cm["scm"] = np.vstack([cm["scm"], np.full((extra, M), -1, np.int16)])
     orden = np.argsort(ids, kind="stable")
@@ -842,8 +862,10 @@ async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor, primer_mes: 
     gc.collect()
     med.fase("1b totales por categoría, bits y tipo de cliente")
 
-    # El estado de cada cliente en cada mes a rearmar (la perfil() de la etapa 1).
-    cm["estados"] = {a: estados_del_mes(a, B0, cm["vcm"], cm["tcm"], cm["pres"], primer_mes) for a in p["objetivo"]}
+    # El estado de cada cliente en cada mes a rearmar (la perfil() de la etapa 1). Quien ya estaba cargado y no tiene
+    # filas en la ventana del estado dejó de comprar: «Perdido», como en la lista de clientes.
+    cm["estados"] = {a: estados_del_mes(a, B0, cm["vcm"], cm["tcm"], cm["pres"], primer_mes, cargados_hasta(cm, a - B0))
+                     for a in p["objetivo"]}
     med.fase("1c estado de cada cliente")
 
     # Las dejadas y las descubiertas de cada mes a rearmar (por categoría), y la base de la alerta. De cada una
@@ -874,10 +896,9 @@ async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor, primer_mes: 
         activos[a] = ((celdas & tipo_bits(bits(T - 23, T, M))) != 0).any(1)
         base_alerta[a] = (int(((celdas & tipo_bits(bits(T - 11, T, M))) != 0).any(1)[panel].sum())
                           if hay[max(T - 11, 0):T + 1].all() and T >= 11 else None)
-        lo = max(T - reglas.VENTANA_MESES + 1, 0)
-        panel_a = (cm["pres"][:, lo:T + 1].any(1) | activos[a]) & ~cm["excl"]
-        # El perfil y el cubo: los del panel que compraron en los 15 meses (los de la lista de clientes).
-        panel_p = panel_del_perfil(cm, T, panel_a)
+        # El perfil y el cubo: todos los clientes cargados hasta T (los de la lista de clientes), también los que
+        # compraron por última vez antes de la ventana del estado o de los 24 meses del informe.
+        panel_p = panel_del_perfil(cm, T)
         pf = perfil_del_mes(cm, T, B0, panel_p)
         estado_T = cm["estados"][a]
         # Etapa 6: el sexo y el tramo de edad de ese mes (la edad que cumple en el año del mes).
@@ -946,7 +967,7 @@ async def fase_categorias(d: Datos, fuente, cm: dict, med: Medidor, primer_mes: 
         if a == p["ultimo"]:
             pf_ult = {"quintil": pf["quintil"], "canal": pf["canal"], "sucursal": pf["sucursal"], "v12": pf["v12"],
                       "tipo": tipo[:, T].copy(), "panel": panel_p}
-        del cub, pf, panel_a, panel_p
+        del cub, pf, panel_p
     med.fase("1d dejadas y descubiertas, perfil y cubo de cada mes")
     # La etapa 5: lo de cada cliente para las oportunidades del último mes, con las filas todavía en memoria.
     opo = None
@@ -1015,10 +1036,7 @@ def preparar_oportunidades(cm: dict, T: int, B0: int, M: int, K: int, NC: int, c
     del V12, V9, V12b
     o["eventos"], o["gasto_eventos"] = ev, gasto
     if Tb >= 0:
-        lo = max(Tb - reglas.VENTANA_MESES + 1, 0)
-        tb = o["B"].dtype.type(bits(Tb - 23, Tb, M))
-        panel_a = (cm["pres"][:, lo:Tb + 1].any(1) | ((o["B"] & tb) != 0).any(1)) & ~cm["excl"]
-        pfb = perfil_del_mes(cm, Tb, B0, panel_del_perfil(cm, Tb, panel_a))
+        pfb = perfil_del_mes(cm, Tb, B0, panel_del_perfil(cm, Tb))
         o["quintil_b"], o["canal_b"] = pfb["quintil"], pfb["canal"]
     else:
         o["quintil_b"], o["canal_b"] = np.zeros(NC, np.uint8), np.full(NC, pf_.SIN_CANAL, np.uint8)
@@ -2346,8 +2364,9 @@ async def bloques_de_estados(d: Datos, fuente, cm: dict, paneles_p: dict[int, np
                              primer_mes: int | None = None) -> list[tuple]:
     """Los bloques «estados:AAAA-MM» de los meses rearmados (etapa5.bloque_estados). Cómo estaba cada cliente: en los
     meses que se rearman, lo de esta corrida (el mismo estado que va al perfil); en los de antes, el perfil guardado
-    (vip_cliente_perfil), que se armó con su propia ventana de 15 meses. Las transiciones de los meses sin 6 meses
-    cargados antes (desde `primer_mes`, el primero de vip_cliente_mes) no entran en P."""
+    (vip_cliente_perfil), que se armó con la misma regla (todos los clientes cargados hasta ese mes: desde el
+    28/12/2026 nadie «sale de la lista» por dejar de comprar; queda «Perdido»). Las transiciones de los meses sin 6
+    meses cargados antes (desde `primer_mes`, el primero de vip_cliente_mes) no entran en P."""
     p, B0 = d.plan, d.B0
     objetivo = list(p["objetivo"])
     if not objetivo:

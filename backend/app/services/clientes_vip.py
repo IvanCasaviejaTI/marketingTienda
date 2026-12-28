@@ -17,6 +17,10 @@ Cómo anda:
    cliente se le calcula el segmento, el riesgo de dejar de comprar (0 a 100)
    y lo que se espera que compre el mes que viene (`perfil`). Es estadística
    simple y explicable, sin IA: los números tienen que dar siempre lo mismo.
+   Están todos los clientes cargados (28/12/2026): quien compró solo antes de
+   esos 15 meses queda «Perdido», con su última compra. Es la misma regla que
+   el perfil de cada mes de la etapa 2 (vip_resumenes/calculo.panel_del_perfil:
+   todos los cargados hasta ese mes), así toda la pantalla cuenta el mismo total.
 3. **Informe**: lo escribe Valentina, la economista y estadística del
    Escuadrón Lechuza, que corre en la nube (no acá). Baja los datos con su
    cuenta (`/clientes-vip/datos`, `/numeros`), investiga, modela, publica el

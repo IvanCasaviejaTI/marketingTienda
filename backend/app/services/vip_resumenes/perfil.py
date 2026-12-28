@@ -45,7 +45,7 @@ CANALES = ["Salón", "Ecommerce", "Sin dato"]
 SALON, ECOMMERCE, SIN_CANAL = 0, 1, 2
 SIN_SUCURSAL = -1
 SIN_QUINTIL = 0             # no compró en los 12 meses: «sin compras en 12 meses» (Q0, se puede elegir)
-SIN_ONLINE = 255            # la parte online (0 a 100) de quien no compró en los 15 meses (o sin canal en el archivo)
+SIN_ONLINE = 255            # la parte online (0 a 100) de quien no compró en los 24 meses (o sin canal en el archivo)
 
 # Las columnas del perfil del mes, en este orden. Sexo y edad (etapa 6): el código de clientes_vip_persona (0: sin dato).
 COLUMNAS_PERFIL = (("ids", "q"), ("sucursal", "h"), ("canal", "B"), ("estado", "B"), ("quintil", "B"),

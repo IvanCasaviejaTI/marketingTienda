@@ -20,7 +20,10 @@ from app.services.clientes_vip_reglas import SEGMENTOS, clave
 # 4 (etapa 5, 22/12/2026): los días, el margen por artículo, los estados mes a mes y las oportunidades de cada cliente.
 # 5 (etapa 6, 22/12/2026): el perfil suma el sexo y el tramo de edad de cada cliente, el cubo una tajada por persona
 # (sexo × tramo) y la marca propia «Sin dato» se completa con el catálogo de marca propia (vip_articulo_marca).
-VERSION = 5
+# 6 (Ivan, 28/12/2026: «no los dejes fuera, dejalos adentro»): el perfil y el cubo de cada mes son de TODOS los clientes
+# cargados hasta ese mes (los de la lista de clientes), también quien compró por última vez hace más de 15 meses: queda
+# «Perdido» (nunca «Sin datos»), sin compras en 12 meses, con el canal y la sucursal de lo que compró en los 24 meses.
+VERSION = 6
 
 # El tipo de cliente: el grupo con más venta en 12 meses tiene que pasar este peso; si no, «Mixto». (Emilia)
 UMBRAL_TIPO = 0.50
@@ -49,11 +52,17 @@ UMBRAL_ECOMMERCE = 0.50
 # Quintil de gasto: por la venta de 12 meses, entre los que compraron en esos 12 meses (5 = el 20% que más gasta).
 # Los que no compraron en esos 12 meses van en el 0 («Sin compras en 12 meses»), que también se puede elegir.
 QUINTILES = 5
-# Quiénes entran en el perfil (y en el filtro): los que tienen alguna fila en los 15 meses hasta el mes, los mismos
-# de la lista de clientes (clientes_vip.VENTANA_MESES; una prueba controla que sean iguales). Así «Sobre N de M
-# clientes VIP» habla del mismo total que el resto de la pantalla. A quien no compró en los 12 meses, el canal y la
-# sucursal le salen de estos 15 (si no, quedaría sin canal y ningún grupo lo podría elegir).
-VENTANA_PERFIL = 15
+# Quiénes entran en el perfil (y en el filtro) del mes T: todos los clientes cargados hasta T (con alguna fila en
+# vip_cliente_mes de T o de antes), menos las cuentas excluidas. Es la misma regla que la lista de clientes
+# (`clientes_vip.recalcular`, que arma la foto del último mes con todos los clientes cargados): así «Sobre N de M
+# clientes VIP» habla del mismo total que el tablero y la lista. Nadie sale de la lista por dejar de comprar (Ivan,
+# 28/12/2026).
+# El estado de cada uno se mira con su historia de estos meses hasta T, como en la foto de la lista
+# (clientes_vip.VENTANA_MESES; una prueba controla que sean iguales). Quien no tiene filas en esos meses está «Perdido».
+VENTANA_ESTADO = 15
+# A quien no compró en los 12 meses, el canal, la parte online y la sucursal le salen de lo que compró en los meses que
+# lee el informe del mes (VENTANA_MESES, abajo: 24): así no dependen de qué otros meses leyó la corrida. Si tampoco
+# compró ahí, queda sin canal y sin sucursal (su venta del mes, del anterior y de hace un año es 0).
 
 # El largo de las listas. (El equipo.)
 TOP_ARTICULOS = 15
@@ -194,7 +203,7 @@ def huella_de_reglas() -> str:
     datos = [VERSION, UMBRAL_TIPO, MESES_REGULAR, UMBRAL_ALERTA, CAIDA_ALERTA, PARTE_MINIMA_DE_LA_VARIACION,
              DIFERENCIA_MAXIMA, LISTA_DISTINTA, PESO_NO_VINO, TOP_ARTICULOS, TOP_NUEVOS, TOP_ALERTA, TOP_SUBCATEGORIAS_DEJADAS,
              PARECIDO_CODIGO, VENTANA_MESES, MESES_CON_INFORME, RETENCION_CORTES, MAX_MESES_SUBCATEGORIA,
-             UMBRAL_ECOMMERCE, QUINTILES, VENTANA_PERFIL,
+             UMBRAL_ECOMMERCE, QUINTILES, VENTANA_ESTADO,
              sorted(GRUPO_DE_CATEGORIA.items()), [[g, list(p)] for g, p in PALABRAS_GRUPO],
              sorted(ACCION_POR_GRUPO.items()), sorted(ACCION_POR_CATEGORIA.items()), clave("Prueba Á=b"),
              huella_de_la_etapa5(),
