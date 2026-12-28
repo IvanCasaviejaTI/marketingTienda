@@ -291,6 +291,10 @@ async def validar_placa(
         return await _con_error(str(exc), tiempos, inicio)
 
     formato = imagenes.clasificar_formato(prep.ancho, prep.alto)
+    # Cómo se llama la campaña según el mailing, para reconocer su logo: lo
+    # único del mailing que ve la lectura de la placa (ver
+    # lectura_ia.referencia_del_logo). No es una lectura más: ya está leído.
+    prep.logo = lectura_ia.referencia_del_logo(mailing)
     t_in = t_out = 0
     paginas_relectura: list[Image.Image] = []
     try:
@@ -337,6 +341,9 @@ async def validar_placa(
 
         # Un error de texto solo se sostiene si una segunda lectura lo repite:
         # acusar a una placa de un error que fue de lectura es peor que no ver nada.
+        # Vale también para el tachado y para el logo y el isotipo que «faltan»
+        # (comparador.CAMPOS_CONFIRMABLES). Sin una alarma así no hay segunda
+        # lectura: una placa limpia se lee una sola vez.
         if any(f["severidad"] == "error" and f["campo"] in comparador.CAMPOS_CONFIRMABLES for f in filas):
             t = time.perf_counter()
             segunda, ti, to = await lectura_ia.leer_placa(prep)

@@ -113,18 +113,33 @@ CAJA_DEL_CAMPO = {
 CAMPOS_DE_TEXTO = {c for c, _ in CAMPOS_PRODUCTO if c != "precio_anterior_tachado"} | {
     "fecha", "legal_bases", "legal_alcohol",
 }
-# Los que una segunda lectura puede confirmar o desmentir: los de texto y si el
-# precio va tachado. El tachado es un booleano y quedaba afuera, así que era
-# el ÚNICO error que se acusaba con una sola lectura: en la corrida real del
-# 22/09/2026 una placa 9:16 salió acusada de "sin tachar" por una línea de un
-# píxel que la lectura no vio, y nada la volvió a mirar.
-CAMPOS_CONFIRMABLES = CAMPOS_DE_TEXTO | {"precio_anterior_tachado"}
+# Los elementos fijos que se marcan por presencia (está / no está) y que son
+# los MISMOS en todas las placas de una campaña: {campo de la fila: clave de la
+# lectura}. Con el nombre que se le dice a la persona.
+CAMPOS_DE_PRESENCIA = {"logo_campana": "logo_campana_presente", "isotipo": "isotipo_presente"}
+QUE_ES_LA_PRESENCIA = {"logo_campana": "el logo de la campaña", "isotipo": "el isotipo de la tienda"}
+# Los que una segunda lectura puede confirmar o desmentir: los de texto, si el
+# precio va tachado y el logo y el isotipo. El tachado es un booleano y quedaba
+# afuera, así que era el ÚNICO error que se acusaba con una sola lectura: en la
+# corrida real del 22/09/2026 una placa 9:16 salió acusada de "sin tachar" por
+# una línea de un píxel que la lectura no vio, y nada la volvió a mirar.
+# Al logo y al isotipo les pasaba lo mismo: en la validación de «Hola 2027»
+# (28/12/2026, 51 placas) 16 salieron con «falta el logo de la campaña» y lo
+# tenían -- la misma pieza salía bien en 4:5 y sin logo en 9:16 --, porque se
+# decidía con UNA lectura.
+CAMPOS_CONFIRMABLES = CAMPOS_DE_TEXTO | {"precio_anterior_tachado"} | set(CAMPOS_DE_PRESENCIA)
 
 
 def texto_tachado(tachado: bool) -> str:
     """Cómo se escribe el booleano del tachado en una fila: es lo que se compara
     entre lecturas y lo que se le muestra a la persona."""
     return "tachado" if tachado else "sin tachar"
+
+
+def texto_presencia(presente: bool) -> str:
+    """Cómo se escribe una presencia en una fila ("está" / "no está"): es lo que
+    se compara entre lecturas y lo que se le muestra a la persona."""
+    return "está" if presente else "no está"
 
 # Los que son plata. Contra un mailing se comparan como cualquier otro texto;
 # contra una planilla, por importe (ver `_comparar_precio`).
@@ -675,8 +690,8 @@ def comparar_elementos(placa: dict, mailing: dict, config: dict, es_alcohol: boo
 
 def _presencia(campo: str, etiqueta: str, presente: bool) -> dict:
     if presente:
-        return _fila(campo, etiqueta, "placa", "está", "debe estar", "ok", None)
-    return _fila(campo, etiqueta, "placa", "no está", "debe estar", "falta_en_placa", "error")
+        return _fila(campo, etiqueta, "placa", texto_presencia(True), "debe estar", "ok", None)
+    return _fila(campo, etiqueta, "placa", texto_presencia(False), "debe estar", "falta_en_placa", "error")
 
 
 def _fila_de_duda(par: dict, item: dict, placa_desc: str) -> dict:
@@ -817,9 +832,25 @@ def confirmar_con_segunda_lectura(filas: list[dict], segunda: dict) -> list[dict
     "encontró" pudo ser un error de lectura y no de la placa: se degrada a un
     aviso para que una persona lo mire, en vez de acusar a la placa.
 
-    `segunda` es {campo: valor_leído} de la segunda lectura (ver `campos_leidos`)."""
+    `segunda` es {campo: valor_leído} de la segunda lectura (ver `campos_leidos`).
+
+    El logo y el isotipo van igual que el tachado: si la segunda lectura sí los
+    ve, no se acusa a la placa de que le faltan; baja a aviso para que una
+    persona lo mire. Si la segunda lectura no trae el dato, el error queda como
+    estaba."""
     for fila in filas:
         if fila["severidad"] != "error" or fila["campo"] not in CAMPOS_CONFIRMABLES:
+            continue
+        if fila["campo"] in CAMPOS_DE_PRESENCIA:
+            leido = segunda.get(fila["campo"], "")
+            if leido in ("", fila["placa"]):
+                continue  # las dos lecturas coinciden (o la segunda no dijo nada)
+            fila["estado"] = "revisar"
+            fila["severidad"] = "aviso"
+            fila["nota"] = (
+                f"En una lectura Ramiro no vio {QUE_ES_LA_PRESENCIA[fila['campo']]} y en la otra sí: "
+                f"confirmalo mirando la placa"
+            )
             continue
         if fila["estado"] == "falta_en_placa":
             leido = segunda.get(fila["campo"], "")
@@ -893,10 +924,61 @@ def campos_del_producto(producto: dict) -> dict:
 
 def campos_leidos(placa: dict) -> dict:
     """Los campos confirmables de una lectura de placa, aplanados: lo que se
-    compara entre la primera y la segunda lectura."""
+    compara entre la primera y la segunda lectura. El logo y el isotipo van
+    como "está" / "no está", igual que en la fila que los marca."""
     salida = campos_del_producto(placa["producto"])
     salida.update(fecha=placa["fecha"], legal_bases=placa["legal_bases"], legal_alcohol=placa["legal_alcohol"])
+    for campo, clave in CAMPOS_DE_PRESENCIA.items():
+        if clave in placa:
+            salida[campo] = texto_presencia(bool(placa[clave]))
     return salida
+
+
+# --------------------------------------------------------------------------
+# El logo y el isotipo, mirados en el conjunto
+# --------------------------------------------------------------------------
+# Son los mismos en TODAS las placas de una campaña. Si Ramiro los vio en la
+# mayoría y en una no los vio ni en dos lecturas, es más probable que se le haya
+# escapado a él que al diseñador: esa fila no acusa, pide mirar. Pedido de Ivan
+# (28/12/2026) después de la validación de «Hola 2027».
+
+def con_coherencia_del_lote(filas_por_placa: dict) -> dict:
+    """{id de la placa: sus filas} -> lo mismo, con el logo o el isotipo que
+    «falta» pasados a revisar cuando la mayoría de las placas del lote sí lo
+    tiene.
+
+    Cuentan las placas que se pudieron leer (las que tienen la fila). Lo que
+    dejó un cierre anterior vuelve primero a como lo dejó la lectura
+    (`antes_del_lote`): cerrar dos veces no acumula, y si al reintentar una
+    placa la cuenta cambia, se decide de nuevo. No modifica lo que recibe."""
+    salida = {k: [_sin_lo_del_lote(f) for f in filas] for k, filas in filas_por_placa.items()}
+    for campo, que in QUE_ES_LA_PRESENCIA.items():
+        de_este = [f for filas in salida.values() for f in filas if f.get("campo") == campo]
+        vistas = sum(1 for f in de_este if f.get("estado") == "ok")
+        if vistas * 2 <= len(de_este):
+            continue  # no la tiene la mayoría: lo que falta, falta
+        for filas in salida.values():
+            for i, f in enumerate(filas):
+                if f.get("campo") != campo or f.get("severidad") != "error" or f.get("estado") != "falta_en_placa":
+                    continue
+                filas[i] = {
+                    **f, "estado": "revisar", "severidad": "aviso",
+                    "nota": (
+                        f"Ramiro no vio {que}, pero está en {vistas} de {len(de_este)} placas de la "
+                        f"campaña: confirmalo mirando la placa"
+                    ),
+                    "antes_del_lote": {"estado": f.get("estado"), "severidad": f.get("severidad"),
+                                       "nota": f.get("nota") or ""},
+                }
+    return salida
+
+
+def _sin_lo_del_lote(fila: dict) -> dict:
+    """La fila como la dejó la lectura, sin lo que le cambió un cierre anterior."""
+    antes = fila.get("antes_del_lote")
+    if not antes:
+        return fila
+    return {**{k: v for k, v in fila.items() if k != "antes_del_lote"}, **antes}
 
 
 # Los avisos del lote que se escriben sobre cada placa del grupo, para que la

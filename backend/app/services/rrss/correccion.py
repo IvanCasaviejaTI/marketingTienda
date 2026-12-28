@@ -245,7 +245,13 @@ def que_hacer(fila: dict, origen: str = "mailing", con_detalle: bool = False) ->
     campo, estado = fila.get("campo"), fila.get("estado") or ""
     placa, mailing, nota = fila.get("placa") or "", fila.get("mailing") or "", fila.get("nota") or ""
     if campo in _PRESENCIA:
-        return "Falta: agregalo" if estado == "falta_en_placa" else ""
+        if estado == "falta_en_placa":
+            return "Falta: agregalo"
+        # Una lectura lo vio y otra no, o el resto del lote lo tiene: la nota
+        # dice qué pasó y que se mire la placa (comparador). Sin nota, que se mire.
+        if estado == "revisar":
+            return nota or "Miralo en la placa"
+        return ""
     if campo == "precio_anterior_tachado":
         return f"Tiene que ir {mailing}" if mailing else ""
     if campo in ("sin_match", "lectura"):
@@ -263,7 +269,10 @@ _CAMPOS = {
     "descripcion": "Descripción",
     "precio_anterior": "Precio anterior (tachado)",
     "precio_anterior_tachado": "El precio anterior va tachado",
-    "mecanica": "Mecánica (2x$75, 4x3…)",
+    # Sin ejemplo (Ivan, 28/12/2026): un «2x$75, 4x3» acá se confundía con lo
+    # que dice o tiene que decir la placa. La mecánica exacta va en las columnas
+    # «Dice la placa» / «Tiene que decir».
+    "mecanica": "Mecánica",
     "oferta_encabezado": "Texto arriba del precio",
     "oferta_precio": "Precio de oferta",
     "oferta_pie": "Texto abajo del precio",

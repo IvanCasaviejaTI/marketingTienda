@@ -409,16 +409,21 @@ async def cerrar_validacion(
         de_placa = [a for a in grupo.get("avisos", []) if a.get("tipo") in comparador._AVISOS_DEL_LOTE_EN_LA_PLACA]
         for img_id in grupo.get("imagenes", []):
             avisos_de[img_id] = de_placa
+    # El logo y el isotipo son los mismos en todas las placas de la campaña: si la mayoría los tiene, el
+    # «falta» de una (que ya pasó por la segunda lectura) pide mirar en vez de acusar (Ivan, 28/12/2026).
+    # Se recalcula entero en cada cierre, así que cerrar dos veces no acumula.
+    coherentes = comparador.con_coherencia_del_lote(
+        {img.id: img.resultado.get("filas") or [] for img in filas if img.estado != "error"})
     for img in filas:
         if img.estado == "error":
             continue
         viejas = img.resultado.get("filas") or []
-        de_placa = avisos_de.get(img.id, [])
-        # También la que ya tenía el aviso de un cierre anterior y ahora no le toca (al reintentar una
-        # placa que había fallado, su producto puede completar las adaptaciones): si no, le quedaba.
-        if not de_placa and not any(f.get("grupo") == comparador.GRUPO_DEL_LOTE for f in viejas):
+        # Las filas del lote se rehacen siempre: también se le saca a la que ya tenía el aviso de un cierre
+        # anterior y ahora no le toca (al reintentar una placa que había fallado, su producto puede
+        # completar las adaptaciones). Si nada cambió, la placa queda como estaba.
+        nuevas = comparador.aplicar_avisos_del_lote(coherentes[img.id], avisos_de.get(img.id, []))
+        if nuevas == viejas:
             continue
-        nuevas = comparador.aplicar_avisos_del_lote(viejas, de_placa)
         idx = (img.resultado.get("match") or {}).get("indice")
         # Reasignar el dict entero: una mutación adentro del JSONB no se
         # detecta como cambio y no se guardaría.
@@ -428,15 +433,17 @@ async def cerrar_validacion(
     v.resumen = validador.resumir_lote([i.estado for i in filas], chequeos)
     v.estado = "completada"
     # Cómo quedó cada placa, para que la pantalla en vivo muestre el estado definitivo sin volver a
-    # pedir todo (las vistas y los recortes pesan): solo el estado y las filas del lote, que son las
-    # únicas que cambian al cerrar. Antes una placa seguía «Bien» en la pantalla y en el servidor
-    # estaba «Con diferencias» (22/12/2026).
+    # pedir todo (las vistas y los recortes pesan): el estado, las filas del lote y las del logo y el
+    # isotipo, que son las únicas que cambian al cerrar (no llevan recorte). Antes una placa seguía «Bien»
+    # en la pantalla y en el servidor estaba «Con diferencias» (22/12/2026).
     respuesta = {
         "resumen": v.resumen,
         "placas": [
             {"id": i.id, "estado": i.estado,
              "filas_del_lote": [f for f in (i.resultado.get("filas") or [])
-                                if f.get("grupo") == comparador.GRUPO_DEL_LOTE]}
+                                if f.get("grupo") == comparador.GRUPO_DEL_LOTE],
+             "filas_revisadas": [f for f in (i.resultado.get("filas") or [])
+                                 if f.get("campo") in comparador.CAMPOS_DE_PRESENCIA]}
             for i in filas if i.estado != "error"
         ],
     }
