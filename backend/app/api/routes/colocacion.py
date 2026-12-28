@@ -829,7 +829,7 @@ async def subir_foto(
     try:
         imagen = reglas.validar_imagen(datos)
         if mini:
-            tipo_mini = reglas.validar_imagen(mini, reglas.MAX_BYTES_MINIATURA, "La miniatura").tipo
+            tipo_mini = reglas.validar_miniatura(mini).tipo
         else:
             mini, tipo_mini = reglas.hacer_miniatura(datos), "image/jpeg"
     except reglas.ImagenInvalida as exc:
