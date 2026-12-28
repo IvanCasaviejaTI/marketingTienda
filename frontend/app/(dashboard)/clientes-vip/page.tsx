@@ -38,7 +38,7 @@ export default function ClientesVipPagina() {
   const v = useVip();
   const {
     t, g, viendo, exp, tablero, informe, prediccion, sucursalesDelMes, setFicha, errorGestion, perfil, perfilAlDia, hay,
-    filtro, mes, sacarFiltro, abiertos, cambiarAbierto, abrir, carga, e6,
+    filtro, mes, sacarFiltro, abiertos, cambiarAbierto, abrir, carga, e6, setRegistrando,
   } = v;
   const router = useRouter();
 
@@ -80,14 +80,16 @@ export default function ClientesVipPagina() {
           <QueLoExplica g={g} etapa2={<BloquesQueLoExplica v={exp} />} porTipo={<TiposPorLoQueCompran v={exp} />} />
           {/* Las listas para Salesforce se bajan con el filtro del informe que se ve (el que mandó el servidor), no con
               el de la URL: mientras llega el de otro filtro, el de antes queda a la vista. */}
+          {/* «Registrar acción» desde cada grupo: queda en Acciones (su página), con el grupo de control. */}
           <QueHacemos g={g} informe={informe} prediccion={prediccion} onAbrirCliente={setFicha}
-                      filtro={filtroDelInforme(g.filtro)} sucursales={sucursalesDelMes} />
+                      filtro={filtroDelInforme(g.filtro)} sucursales={sucursalesDelMes}
+                      onRegistrar={(grupo, f) => setRegistrando({ ...grupo, mes: g.mes, filtro: f })} />
         </div>
       )}
 
       {tablero?.ultimo_mes && (
-        <section id="oportunidades" aria-labelledby="vip-oportunidades-titulo" className="scroll-mt-20 space-y-4">
-          <h2 id="vip-oportunidades-titulo" className="text-lg font-semibold text-slate-900 dark:text-slate-100">{t("clientesVip.pagina.oportunidades")}</h2>
+        <section id="oportunidades" aria-labelledby="vip-oportunidades-titulo" className="scroll-mt-20 space-y-4 border-t-2 border-slate-300 pt-8 dark:border-slate-700">
+          <h2 id="vip-oportunidades-titulo" className="text-xl font-semibold text-slate-900 dark:text-slate-100">{t("clientesVip.pagina.oportunidades")}</h2>
           <Oportunidades />
         </section>
       )}
@@ -98,7 +100,7 @@ export default function ClientesVipPagina() {
       )}
 
       {tablero?.ultimo_mes && (
-        <Seccion id="detalle" titulo={t("clientesVip.pagina.detalle")} frase={t("clientesVip.pagina.detalleFrase")}>
+        <Seccion id="detalle" titulo={t("clientesVip.pagina.detalle")}>
           <div className="space-y-3">
             <Desplegable id="detalle-sucursales" titulo={t("clientesVip.pagina.sucursales")}
                          resumen={g ? (g.no_se_puede?.sucursales ? t("clientesVip.pagina.noSeFiltran") : t("clientesVip.pagina.sucursalesN", { n: numero(g.sucursales.length) })) : undefined}

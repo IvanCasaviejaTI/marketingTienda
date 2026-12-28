@@ -17,7 +17,7 @@ import type { Traducir } from "@/lib/clientes-vip/filtro";
 import { textoServidor } from "@/lib/clientes-vip/textos";
 import { useVip, type ModoDeCarga } from "./ProveedorVip";
 import { AcaVa, Estimacion } from "./Gestion";
-import { CAJA, TITULO } from "./Piezas";
+import { CAJA, EncabezadoDeCaja } from "./Piezas";
 
 export const NOTA = "text-slate-500 dark:text-slate-400";
 export const LINK = "font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]";
@@ -188,13 +188,7 @@ export function Caja({ id, titulo, sub, estimacion = false, regla, reglaClave, c
   if (typeof regla === "string") regla = textoServidor(t, regla, reglaClave);
   return (
     <section id={id} className={`${CAJA} flex min-w-0 scroll-mt-28 flex-col p-4 sm:p-5 ${className}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className={TITULO}>{titulo}</h3>
-          {sub && <p className={`mt-0.5 text-xs leading-relaxed ${NOTA}`}>{sub}</p>}
-        </div>
-        {estimacion && <Estimacion />}
-      </div>
+      <EncabezadoDeCaja titulo={titulo} sub={sub} derecha={estimacion ? <Estimacion /> : undefined} />
       <div className="mt-4 min-w-0 flex-1">{children}</div>
       {regla && (
         <div className={`mt-4 space-y-1 border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>

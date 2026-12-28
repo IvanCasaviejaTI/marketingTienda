@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  ANCLAS_VIEJAS, ANCLA_DE, ESPERA_DEL_PERFIL_MS, HERRAMIENTAS, MAX_GUARDADAS, PARTES, PARTES_DE_LA_PAGINA, RAIZ, USAN_LA_EXPLICACION, busquedaAlAbrirComparar,
+  ANCLAS_VIEJAS, ANCLA_DE, ESPERA_DEL_PERFIL_MS, HERRAMIENTAS, MAX_GUARDADAS, PAGINAS_PROPIAS, PARTES, PARTES_DE_LA_PAGINA, RAIZ, USAN_LA_EXPLICACION, busquedaAlAbrirComparar,
   cargaTrabada, claveDeLaComparacion, claveDeLaLista, comparaAbierto, conComparar, deAnclaVieja, faltaElInforme,
   guardarRespuesta, hayQueVolverAPedir, herramientaDeLaRuta, lineasDeEstado, linkA, mesDeLaExplicacion, pestanasQueEntran,
   rutaDe, scrollAlCambiar, type LoQueYaLlego,
@@ -81,7 +81,9 @@ prueba('página única: el link a una herramienta lleva a su parte de /clientes-
   // La ventana de Comparar no viaja.
   assert.equal(linkA('oportunidades', 'canal=salon&comparar=1'), '/clientes-vip?canal=salon#oportunidades')
   // Las que salieron de la pantalla, a lo más cercano (Selección, arriba de todo).
-  assert.equal(linkA('acciones', ''), '/clientes-vip#que-hacemos')
+  // Acciones tiene su página (el registro de lo que se hizo), con el mes y el filtro.
+  assert.equal(linkA('acciones', ''), '/clientes-vip/acciones')
+  assert.equal(linkA('acciones', 'canal=salon&comparar=1'), '/clientes-vip/acciones?canal=salon')
   assert.equal(linkA('dias', ''), '/clientes-vip#como-nos-fue')
   assert.equal(linkA('loyalty', ''), '/clientes-vip#perfil')
   assert.equal(linkA('seleccion', 'canal=salon'), '/clientes-vip?canal=salon')
@@ -100,10 +102,14 @@ prueba('página única: cada herramienta lleva a una parte que existe, y cada pa
     if (!detalle.includes(id)) for (const t of [es, en, pt]) assert.notEqual(t(`clientesVip.pagina.partes.${id}`), `clientesVip.pagina.partes.${id}`, id)
   }
   // Las sub-rutas de antes no dibujan nada propio: llevan a la página (los links guardados no dan 404).
-  for (const h of HERRAMIENTAS.filter((x) => x !== 'resumen')) {
+  for (const h of HERRAMIENTAS.filter((x) => x !== 'resumen' && !PAGINAS_PROPIAS.has(x))) {
     const texto = readFileSync(join(process.cwd(), `app/(dashboard)/clientes-vip/${h}/page.tsx`), 'utf8')
     assert.ok(texto.includes(`<HaciaLaPagina h="${h}" />`), h)
   }
+  // Acciones sí dibuja lo suyo: el historial y «Registrar una acción» (eligiendo a quién).
+  assert.deepEqual([...PAGINAS_PROPIAS], ['acciones'])
+  const acciones = readFileSync(join(process.cwd(), 'app/(dashboard)/clientes-vip/acciones/page.tsx'), 'utf8')
+  assert.ok(acciones.includes('<Acciones ') && acciones.includes('onNueva=') && acciones.includes('setRegistrando('))
   // Lo que pidió Fidelidad que saliera no está en la página.
   for (const fuera of ['<Acciones', '<DiasYCanal', '<Seleccion', '<Loyalty', '<MargenPorArticulo', '<EstadosMesAMes',
     '<InformeDelMes', '<Glosario', '<Dimensiones', '<Indicadores', '<GrillaDeHerramientas', '<BloquesQueHacemos']) {
@@ -139,7 +145,7 @@ prueba('«Comparar» queda en la URL: se abre y se cierra sin tocar el mes, el f
 
 prueba('los links viejos con un ancla que ya no está llevan a la parte que la reemplaza, con su mes y su filtro', () => {
   const b = '?mes=2026-10&canal=ecommerce'
-  assert.equal(deAnclaVieja('#acciones', b), '/clientes-vip?mes=2026-10&canal=ecommerce#que-hacemos')
+  assert.equal(deAnclaVieja('#acciones', b), '/clientes-vip/acciones?mes=2026-10&canal=ecommerce')
   assert.equal(deAnclaVieja('#comparar', b), '/clientes-vip?mes=2026-10&canal=ecommerce&comparar=1#perfil')
   assert.equal(deAnclaVieja('#detalle-informe', ''), '/clientes-vip#detalle')
   assert.equal(deAnclaVieja('#detalle-donde', ''), '/clientes-vip#detalle')
