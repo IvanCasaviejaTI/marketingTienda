@@ -1844,6 +1844,13 @@ async def _crear_tarea(db: AsyncSession, current_user: User, barra: CalendarioBa
             current_user.full_name, titulo, accion_texto, vence,
         ), barra.id, payload.id)
         avisados = 1
+    # Queda quién la creó, para el uso por área (escuadron_uso cuenta
+    # «tareas»). Solo el id y dos marcas: el título y la descripción no, que
+    # el registro no se purga y la base tiene 500 MB.
+    db.add(AuditLog(
+        user_id=current_user.id, action="tareas.crear", resource="calendario_tarea", resource_id=tarea.id,
+        details={"pieza": es_pieza(tarea), "sin_accion": accion_texto is None},
+    ))
     rev = await _nueva_revision(db, barra.mundo)
     await db.commit()
     return {
@@ -1953,6 +1960,7 @@ async def cambiar_tarea(
     )).scalar_one_or_none()
     if tarea is None:
         raise HTTPException(status_code=404, detail="Esta tarea ya no existe: la borró otra persona.")
+    estado_antes = tarea.estado
     campos = payload.model_fields_set
     solo_estado = campos <= {"estado"}
     es_suya = tarea.asignado_a_id == current_user.id
@@ -2093,6 +2101,19 @@ async def cambiar_tarea(
                 current_user.full_name, tarea.titulo, accion_texto,
             ), barra.id, tarea.id)
             avisados += 1
+    # El registro: un tilde es «tareas.estado»; cualquier otro cambio,
+    # «tareas.cambiar» con los nombres de los campos (nunca los valores). Un
+    # PATCH que no cambia nada no deja fila.
+    if campos - {"estado"}:
+        db.add(AuditLog(
+            user_id=current_user.id, action="tareas.cambiar", resource="calendario_tarea", resource_id=tarea_id,
+            details={"campos": sorted(campos)},
+        ))
+    elif tarea.estado != estado_antes:
+        db.add(AuditLog(
+            user_id=current_user.id, action="tareas.estado", resource="calendario_tarea", resource_id=tarea_id,
+            details={"estado": tarea.estado},
+        ))
     rev = await _nueva_revision(db, barra.mundo)
     await db.commit()
     return {"id": tarea_id, "rev": _rev_para(current_user, rev), "avisados": avisados}
@@ -2114,6 +2135,9 @@ async def borrar_tarea(
     )).scalar_one_or_none(), current_user)
     await _exigir_que_no_haya_entregas(db, [tarea_id], accion=False)
     await db.execute(delete(CalendarioTarea).where(CalendarioTarea.id == tarea_id))
+    db.add(AuditLog(
+        user_id=current_user.id, action="tareas.borrar", resource="calendario_tarea", resource_id=tarea_id,
+    ))
     rev = await _nueva_revision(db, mundo)
     await db.commit()
     return {"id": tarea_id, "borrada": True, "rev": _rev_para(current_user, rev)}
@@ -2664,6 +2688,12 @@ async def aplicar_plantilla(
             min((t["vence"] for t in suyas if t["vence"]), default=None),
         ), barra_id, suyas[0]["id"])
 
+    # Una fila por aplicación, no una por tarea: con la plantilla y cuántas
+    # creó alcanza para el uso, y no llena el registro.
+    db.add(AuditLog(
+        user_id=current_user.id, action="tareas.aplicar_plantilla", resource="calendario_barra",
+        resource_id=barra_id, details={"plantilla": plantilla.id, "tareas": len(plan)},
+    ))
     rev = await _nueva_revision(db, barra.mundo)
     await db.commit()
     return {
