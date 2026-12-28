@@ -1,6 +1,6 @@
-quien=
-vuelta=
-que=
-desde=
-latido=
-solto=ramiro 2026-12-28T10:17Z
+quien=tomas
+vuelta=76bd632e
+que=El publicador reintenta en la misma corrida y lanza el CI en main (plan del día, 3)
+desde=2026-12-28T11:11Z
+latido=2026-12-28T11:11Z
+solto=
