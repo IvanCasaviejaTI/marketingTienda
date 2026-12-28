@@ -70,7 +70,7 @@ import {
 import { numero } from "@/lib/clientes-vip/tipos";
 import type { AccionesVip } from "@/lib/clientes-vip/acciones";
 import {
-  ESPERA_DEL_PERFIL_MS, USAN_LA_EXPLICACION, busquedaAlAbrirComparar, comparaAbierto, conComparar, faltaElInforme,
+  ANCLA_DE, ESPERA_DEL_PERFIL_MS, USAN_LA_EXPLICACION, busquedaAlAbrirComparar, comparaAbierto, conComparar, faltaElInforme,
   guardarRespuesta, hayQueVolverAPedir, herramientaDeLaRuta, linkA, mesDeLaExplicacion, type FaltaElInforme, type Herramienta,
 } from "@/lib/clientes-vip/herramientas";
 import {
@@ -458,8 +458,14 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
   // Clientes), con la historia del navegador (por lo de arriba).
   // Desde una ventana abierta (registrar → «Ver en Acciones»), el paso de la ventana se reemplaza: si no, quedaba un
   // paso muerto en el historial y «atrás» no hacía nada la primera vez.
+  // Página única (28/12/2026): ir a una herramienta es ir a su parte de /clientes-vip (ANCLA_DE). Si la parte es un
+  // desplegable del Detalle (Clientes, Calidad), se abre.
+  const [abiertos, setAbiertos] = useState<Set<string>>(() => new Set());
   const irAHerramienta = useCallback((h: Herramienta, x: { cambios?: { mes?: string | null; a?: Filtro }; ancla?: string | null } = {}) => {
-    const destino = linkA(h, nuevaBusqueda(window.location.search, x.cambios ?? {}), x.ancla);
+    const ancla = x.ancla ?? ANCLA_DE[h];
+    // Clientes es el desplegable «Clientes con más venta expuesta» del Detalle (con la lista adentro): se abre antes.
+    if (h === "clientes") setAbiertos((antes) => (antes.has("detalle-clientes") ? antes : new Set(antes).add("detalle-clientes")));
+    const destino = linkA(h, nuevaBusqueda(window.location.search, x.cambios ?? {}), ancla);
     const desdeUnaVentana = ventanasDelHistorial(window.history.state).length > 0;
     if (destino.split(/[?#]/)[0] !== window.location.pathname) {
       if (desdeUnaVentana) router.replace(destino, { scroll: false });
@@ -468,8 +474,13 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
     }
     if (desdeUnaVentana) window.history.replaceState(null, "", destino);
     else window.history.pushState(null, "", destino);
-    if (x.ancla) setTimeout(() => llevarA(x.ancla!), 80);
-  }, [router]);
+    if (ancla) setTimeout(() => {
+      if (document.getElementById(ancla)?.tagName === "DETAILS") {
+        setAbiertos((antes) => (antes.has(ancla) ? antes : new Set(antes).add(ancla)));
+        setTimeout(() => llevarA(ancla), 80);
+      } else llevarA(ancla);
+    }, 80);
+  }, [router, setAbiertos]);
 
   // Lo que el link trae y no existe (quintil=9, canal=telefono): se saca del link y se dice en la fila del filtro.
   // Se guarda al leerlo (durante el render, el patrón de React para lo que sale de la URL) y el efecto limpia el link
@@ -652,19 +663,18 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ve, version, versionAcciones]);
 
-  // ── Los desplegables de Análisis (quedan abiertos al ir y volver) ────────────────────────────────────────────
-  const [abiertos, setAbiertos] = useState<Set<string>>(() => new Set());
+  // ── Los desplegables (quedan abiertos al ir y volver; el estado, arriba, junto a irAHerramienta) ─────────────
   const cambiarAbierto = useCallback((id: string) => (abierto: boolean) => {
     setAbiertos((antes) => {
       const n = new Set(antes);
       if (abierto) n.add(id); else n.delete(id);
       return n;
     });
-  }, []);
+  }, [setAbiertos]);
   const abrir = useCallback((id: string) => {
     setAbiertos((antes) => (antes.has(id) ? antes : new Set(antes).add(id)));
     setTimeout(() => llevarA(id), 80);
-  }, []);
+  }, [setAbiertos]);
 
   // El periodo de un mes viejo («Dónde compran»): recién cuando se abre ese desplegable (con filtro no se muestra).
   const [delMes, setDelMes] = useState<{ mes: string; dimensiones: Tablero["dimensiones"] } | null>(null);

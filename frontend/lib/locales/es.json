@@ -2533,7 +2533,11 @@
       "canalFalta": "la venta online de cada cliente en el archivo de ese mes",
       "canalQuien": "Fidelidad, con el archivo",
       "sexo": "Sexo",
-      "edad": "Edad"
+      "edad": "Edad",
+      "clientesPorVenta": "{{n}} · {{pct}}% de la venta",
+      "filaPorVenta": "{{valor}}: {{n}} clientes, {{plata}} en 12 meses ({{pct}}% de la venta de los clientes VIP)",
+      "porVentaNota": "El porcentaje es el peso de cada quintil en la venta de 12 meses de los clientes VIP.",
+      "estadoNota": "No es la misma cuenta que «Venta por tipo de cliente»: acá, cuántos clientes hay en cada estado y cuánto compraron en los últimos 12 meses; allá, cuánto cambió la venta del mes contra el mismo mes del año anterior."
     },
     "acciones": {
       "titulo": "Acciones",
@@ -3900,6 +3904,30 @@
       "reglaMarcaPropia": "La marca propia de cada artículo sale de la carga más nueva que no diga «Sin dato»; lo que sigue sin dato se completa con el catálogo de marca propia. La cobertura es la parte de la venta VIP por artículo del último mes que tiene el dato, antes y después del catálogo.",
       "reglaHoy": "Aplicar la misma regla a la última ventana completa: no es una estimación. «Saldrían» son VIP que hoy no calificarían; «entrarían», clientes que no son VIP y hoy sí.",
       "reglaPanel": "Todos los clientes VIP de los datos cargados, con 0 en los meses en que no compraron, menos las cuentas excluidas."
+    },
+    "pagina": {
+      "partesDeLaPagina": "Partes del informe",
+      "partes": {
+        "resumen": "Resumen",
+        "como-nos-fue": "¿Cómo nos fue?",
+        "que-lo-explica": "¿Qué lo explica?",
+        "que-hacemos": "¿Qué podemos hacer?",
+        "oportunidades": "Oportunidades",
+        "perfil": "Perfil",
+        "detalle": "Detalle"
+      },
+      "oportunidades": "Oportunidades",
+      "detalle": "Detalle",
+      "detalleFrase": "Lo demás, cerrado: abrí lo que necesites.",
+      "sucursales": "Todas las sucursales",
+      "sucursalesN": "{{n}} sucursales",
+      "noSeFiltran": "no se filtran",
+      "clientes": "Clientes con más venta expuesta",
+      "clientesResumen": "los primeros y la lista completa",
+      "calidad": "Calidad de los datos",
+      "calidadN_one": "{{n}} aviso",
+      "calidadN_other": "{{n}} avisos",
+      "calidadSin": "sin avisos"
     }
   },
   "escuadron": {

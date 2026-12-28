@@ -18,6 +18,13 @@
 // cuánto de la caída viene de la selección) y Loyalty (puntos y canjes, si los que canjean se quedan y Salesforce). Lo
 // demás de la etapa entra en las que ya estaban (el peso en la tienda en Análisis, sexo y edad en Perfil y en el
 // filtro, la composición de un grupo en Qué hacer, «Otros datos» en Datos): nada apilado abajo de todo.
+//
+// La página única (28/12/2026). Fidelidad («Ajustes al informe de clientes VIP», 22/12) e Ivan: «nos piden volver a la
+// anterior vista que tenía el estudio… todo lo de análisis debería aparecer junto en la misma página». Clientes VIP
+// vuelve a ser una sola página (/clientes-vip), como el 22/12: Resumen, ¿Cómo nos fue?, ¿Qué lo explica?, ¿Qué podemos
+// hacer?, Oportunidades, Perfil y Detalle. Salen de la pantalla Días y canal, Selección, Loyalty y Acciones (Ivan, 28/12:
+// están vacías o no se pidieron; el código queda). Las sub-rutas de antes llevan a su parte de la página (ANCLA_DE): los
+// links guardados, los del mail y los de Valentina siguen andando.
 import type { AccionesVip } from './acciones'
 import { hayGrupoB, mesEn, nuevaBusqueda, type Filtro, type InfoDelFiltro, type PerfilVip, type Traducir } from './filtro'
 import { numero, plata, type LoyaltyVip, type SeleccionVip } from './tipos'
@@ -100,8 +107,31 @@ export function pestanasQueEntran(
   return { visibles: [una], enMas: n - 1 }
 }
 
-/** Las que usan la etapa 2 (productos y subcategorías): se pide recién cuando se abre una de estas. */
-export const USAN_LA_EXPLICACION: ReadonlySet<Herramienta> = new Set<Herramienta>(['analisis', 'que-hacer', 'perfil', 'datos'])
+/** Las que usan la etapa 2 (productos y subcategorías): se pide recién cuando se abre una de estas. Desde la página
+ *  única, también la entrada (/clientes-vip), que la dibuja entera. */
+export const USAN_LA_EXPLICACION: ReadonlySet<Herramienta> = new Set<Herramienta>(['resumen', 'analisis', 'que-hacer', 'perfil', 'datos'])
+
+/** Las partes de la página única, en orden: los id de sus secciones (la barra salta a cada una). Los nombres, en
+ *  clientesVip.pagina.partes. */
+export const PARTES_DE_LA_PAGINA = ['resumen', 'como-nos-fue', 'que-lo-explica', 'que-hacemos', 'oportunidades', 'perfil', 'detalle'] as const
+export type ParteDeLaPagina = (typeof PARTES_DE_LA_PAGINA)[number]
+
+/** Adónde lleva, en la página única, cada herramienta de antes. Las que salieron de la pantalla, a lo más cercano:
+ *  Días y canal a ¿Cómo nos fue?, Acciones a ¿Qué podemos hacer?, Loyalty a Perfil y Selección arriba de todo. Clientes y
+ *  Datos son desplegables del Detalle (se abren al llegar). null: arriba de todo. */
+export const ANCLA_DE: Record<Herramienta, string | null> = {
+  'resumen': null,
+  'analisis': 'como-nos-fue',
+  'dias': 'como-nos-fue',
+  'que-hacer': 'que-hacemos',
+  'oportunidades': 'oportunidades',
+  'acciones': 'que-hacemos',
+  'perfil': 'perfil',
+  'clientes': 'detalle-clientes',
+  'seleccion': null,
+  'loyalty': 'perfil',
+  'datos': 'detalle-calidad',
+}
 
 /** Las partes de adentro de una herramienta larga, para saltar a cada una desde la barra (Análisis apila tres: la
  *  revisión del 22/12/2026 vio que, sin eso, para llegar a «Más del mes» había que bajar todo). Son los id de sus
@@ -136,12 +166,14 @@ export function herramientaDeLaRuta(ruta: string | null | undefined): Herramient
 }
 
 /** El link a una herramienta con el mes y el filtro de ahora (y el grupo B de «Comparar», para la próxima vez). La
- *  ventana de «Comparar» no viaja: se abre en la herramienta donde se pidió. Pura. */
+ *  ventana de «Comparar» no viaja: se abre donde se pidió. Desde la página única (28/12/2026) todas llevan a
+ *  /clientes-vip, a su parte (ANCLA_DE) o a la que se pida. Pura. */
 export function linkA(h: Herramienta, busqueda: string, ancla?: string | null): string {
   const p = new URLSearchParams(busqueda.replace(/^\?/, ''))
   p.delete(COMPARAR)
   const q = p.toString()
-  return `${rutaDe(h)}${q ? `?${q}` : ''}${ancla ? `#${ancla}` : ''}`
+  const a = ancla ?? ANCLA_DE[h]
+  return `${RAIZ}${q ? `?${q}` : ''}${a ? `#${a}` : ''}`
 }
 
 /** Si la ventana de «Comparar» está abierta en el link. Pura. */
@@ -166,38 +198,38 @@ export function busquedaAlAbrirComparar(busqueda: string, bRecordado: Filtro | n
   return conComparar(conB, true)
 }
 
-/** Adónde lleva cada ancla de la página de antes (los links viejos compartidos y los que tenga alguien guardados).
- *  `ancla`: la parte de adentro de la herramienta; `comparar`: abre la ventana. */
-export const ANCLAS_VIEJAS: Record<string, { herramienta: Herramienta; ancla?: string; comparar?: boolean }> = {
-  'resumen': { herramienta: 'resumen' },
-  'filtro-general': { herramienta: 'resumen' },
-  'como-nos-fue': { herramienta: 'analisis', ancla: 'como-nos-fue' },
-  'que-lo-explica': { herramienta: 'analisis', ancla: 'que-lo-explica' },
-  'que-hacemos': { herramienta: 'que-hacer' },
-  'acciones': { herramienta: 'acciones' },
-  'comparar': { herramienta: 'perfil', comparar: true },
-  'perfil': { herramienta: 'perfil' },
-  'detalle': { herramienta: 'analisis', ancla: 'mas-del-mes' },
-  'detalle-sucursales': { herramienta: 'analisis', ancla: 'detalle-sucursales' },
-  'detalle-donde': { herramienta: 'analisis', ancla: 'detalle-donde' },
-  'detalle-indicadores': { herramienta: 'analisis', ancla: 'detalle-indicadores' },
-  'detalle-informe': { herramienta: 'analisis', ancla: 'detalle-informe' },
-  'detalle-microsegmentos': { herramienta: 'perfil', ancla: 'microsegmentos' },
-  'detalle-clientes': { herramienta: 'clientes' },
-  'detalle-definiciones': { herramienta: 'datos', ancla: 'definiciones' },
-  'detalle-calidad': { herramienta: 'datos', ancla: 'calidad' },
+/** Adónde lleva cada ancla vieja en la página única (los links compartidos y los que alguien tenga guardados): la de la
+ *  página de antes del 22/12 y las partes de las herramientas que ya no están. `ancla`: la parte nueva (null: arriba de
+ *  todo); `comparar`: abre la ventana. Las que siguen existiendo en la página (como-nos-fue, detalle-calidad…) no están:
+ *  se quedan como vienen. */
+export const ANCLAS_VIEJAS: Record<string, { ancla: string | null; comparar?: boolean }> = {
+  'acciones': { ancla: 'que-hacemos' },
+  'comparar': { ancla: 'perfil', comparar: true },
+  'mas-del-mes': { ancla: 'detalle' },
+  'detalle-donde': { ancla: 'detalle' },
+  'detalle-indicadores': { ancla: 'detalle' },
+  'detalle-informe': { ancla: 'detalle' },
+  'detalle-microsegmentos': { ancla: 'perfil' },
+  'microsegmentos': { ancla: 'perfil' },
+  'como-se-mueven': { ancla: 'perfil' },
+  'detalle-definiciones': { ancla: 'detalle-calidad' },
+  'definiciones': { ancla: 'detalle-calidad' },
+  'calidad': { ancla: 'detalle-calidad' },
+  'cargas': { ancla: 'detalle-calidad' },
+  'lista': { ancla: 'detalle-clientes' },
+  'expuestos': { ancla: 'detalle-clientes' },
 }
 
-/** El link nuevo para un link viejo con ancla que llega a la entrada (/clientes-vip?canal=ecommerce#acciones →
- *  /clientes-vip/acciones?canal=ecommerce), con su mes y su filtro. null: se queda en la entrada (sin ancla, una del
- *  Resumen o una que no existe). Pura. */
+/** El link nuevo para un link viejo con ancla (/clientes-vip?canal=ecommerce#acciones →
+ *  /clientes-vip?canal=ecommerce#que-hacemos), con su mes y su filtro. null: se queda como está (sin ancla o una que la
+ *  página tiene). Pura. */
 export function deAnclaVieja(hash: string, busqueda: string): string | null {
   const destino = ANCLAS_VIEJAS[hash.replace(/^#/, '')]
-  if (!destino || destino.herramienta === 'resumen') return null
+  if (!destino) return null
   const b = destino.comparar ? conComparar(busqueda, true) : busqueda
   const p = new URLSearchParams(b.replace(/^\?/, ''))
   const q = p.toString()
-  return `${rutaDe(destino.herramienta)}${q ? `?${q}` : ''}${destino.ancla ? `#${destino.ancla}` : ''}`
+  return `${RAIZ}${q ? `?${q}` : ''}${destino.ancla ? `#${destino.ancla}` : ''}`
 }
 
 /** Lo que la entrada sabe sin pedir nada nuevo: lo que ya llegó para el encabezado, el filtro y el Resumen. Lo

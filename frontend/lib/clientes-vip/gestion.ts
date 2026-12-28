@@ -34,6 +34,29 @@ export type Reparto = {
   clientes: number; clientes_antes: number | null
 }
 
+/** Los canales que van en el informe (pedido de Fidelidad, 22/12/2026, punto 1): «en la sección de canal, dejar
+ *  únicamente Tienda Inglesa y E-commerce». */
+export const CANALES_DEL_INFORME = ['Tienda Inglesa', 'E-commerce'] as const
+
+const claveDeCanal = (v: string) => v.normalize('NFKD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '')
+
+/** Solo Tienda Inglesa y E-commerce (sin «Sin clasificar» ni Smart), en ese orden, con su parte calculada entre los dos
+ *  (antes y ahora): así las partes suman 100 y los puntos comparan lo mismo. El resto de cada fila, como vino. Pura. */
+export function canalesDelInforme(canales: readonly Reparto[]): Reparto[] {
+  const claves = CANALES_DEL_INFORME.map(claveDeCanal)
+  const filas = claves
+    .map((k) => canales.find((c) => claveDeCanal(c.valor) === k))
+    .filter((c): c is Reparto => !!c)
+  const total = filas.reduce((a, f) => a + (f.venta || 0), 0)
+  const conAntes = filas.every((f) => f.venta_antes !== null)
+  const totalAntes = conAntes ? filas.reduce((a, f) => a + (f.venta_antes ?? 0), 0) : 0
+  return filas.map((f) => ({
+    ...f,
+    peso: total > 0 ? (100 * f.venta) / total : null,
+    peso_antes: conAntes && totalAntes > 0 ? (100 * (f.venta_antes ?? 0)) / totalAntes : null,
+  }))
+}
+
 /** Por qué cambió el margen: volumen, mezcla de categorías y el margen de cada una. */
 export type MargenPorCategoria = {
   venta: number; venta_antes: number; margen: number; margen_antes: number; total: number; pct: number; pct_antes: number

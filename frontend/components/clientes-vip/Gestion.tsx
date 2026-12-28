@@ -42,7 +42,7 @@ import {
   NOMBRE_DEL_FACTOR, ausentesEnPalabras, noSeFiltra, bandaPlegada, barrasDivergentes, cierreDelAnio, comoNosFue, conEsperada, dondeCambio, ejeRedondo,
   errorPromedio, fechasDelEvento, firmaDeAvisos, fraseComoNosFue, fraseDeEventos, fraseQueHacemos, fraseQueLoExplica, lasQueMasMovieron,
   fuenteDelMargen, margenPct, medicionEnPalabras, parteDeLaVariacion, periodoDePrueba, plataConSigno, porcentaje, puntos, puntosDelMargen, queHacemos,
-  queLoExplica, resumenDelGrupo, seccionDelInforme, serieAnual, titular, variacionDelMes,
+  queLoExplica, resumenDelGrupo, seccionDelInforme, serieAnual, titular, variacionDelMes, canalesDelInforme,
 } from "@/lib/clientes-vip/gestion";
 import type { Prediccion } from "@/lib/clientes-vip/tipos";
 import { escenarioConAccion, escenarioEn, nombreDelSegmento, pesos, pesosConSigno, type AccionesVip } from "@/lib/clientes-vip/acciones";
@@ -548,12 +548,13 @@ export function Resumen({ g, peso }: { g: Gestion
 // ¿Cómo nos fue?
 // ---------------------------------------------------------------------------
 
-function CanalYMarcaPropia({ g }: { g: Gestion }) {
-  const bloques: [string, Reparto[]][] = [["Canal", g.canales ?? []], ["Marca", g.marca_propia ?? []]];
-  const hay = bloques.some(([, filas]) => filas.length);
+/** El canal (pedido de Fidelidad, 22/12/2026, punto 1): solo Tienda Inglesa y E-commerce, con su parte calculada entre
+ *  los dos (canalesDelInforme). Sin «Sin clasificar», sin Smart y sin el bloque de marca propia. */
+function Canal({ g }: { g: Gestion }) {
+  const filas = canalesDelInforme(g.canales ?? []);
   return (
-    <Tarjeta titulo="Canal y marca propia" sub={`${mesLargo(g.mes)} contra ${mesLargo(g.anterior)}${g.por_dia ? ", por día" : ""}: cuánto vendió cada uno, qué parte de la venta es y su margen.`}>
-      {hay ? (
+    <Tarjeta titulo="Canal" sub={`${mesLargo(g.mes)} contra ${mesLargo(g.anterior)}${g.por_dia ? ", por día" : ""}: cuánto vendió Tienda Inglesa y cuánto E-commerce, qué parte de la venta de los dos es cada uno y su margen.`}>
+      {filas.length ? (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
@@ -565,38 +566,30 @@ function CanalYMarcaPropia({ g }: { g: Gestion }) {
                 <th className="hidden py-1.5 pl-2 text-right font-normal sm:table-cell">Margen</th>
               </tr>
             </thead>
-            {bloques.filter(([, filas]) => filas.length).map(([titulo, filas]) => (
-              <tbody key={titulo} className="divide-y divide-slate-100 dark:divide-slate-800">
-                <tr><td colSpan={5} className="pt-3 pb-1 text-xs font-medium text-slate-500 dark:text-slate-400">{titulo}</td></tr>
-                {filas.map((f) => (
-                  <tr key={f.valor}>
-                    <td className="py-2 pr-2 text-slate-700 dark:text-slate-200">{f.valor}</td>
-                    <td className="whitespace-nowrap py-2 pl-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{plata(f.venta)}</td>
-                    <td className="whitespace-nowrap py-2 pl-2 text-right"><Cambio v={f.variacion} /></td>
-                    <td className="whitespace-nowrap py-2 pl-2 text-right tabular-nums text-slate-700 dark:text-slate-300">
-                      {f.peso === null ? "—" : `${numero(f.peso, 1)}%`}
-                      {f.peso !== null && f.peso_antes !== null && <span className={`block text-[11px] ${NOTA}`}>{puntos(f.peso - f.peso_antes)}</span>}
-                    </td>
-                    <td className="hidden whitespace-nowrap py-2 pl-2 text-right tabular-nums text-slate-700 dark:text-slate-300 sm:table-cell">
-                      {f.margen_pct === null ? "—" : `${numero(f.margen_pct, 1)}%`}
-                      {f.margen_pct !== null && f.margen_pct_antes !== null && <span className={`block text-[11px] ${NOTA}`}>{puntos(f.margen_pct - f.margen_pct_antes)}</span>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            ))}
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              {filas.map((f) => (
+                <tr key={f.valor}>
+                  <td className="py-2 pr-2 text-slate-700 dark:text-slate-200">{f.valor}</td>
+                  <td className="whitespace-nowrap py-2 pl-2 text-right tabular-nums text-slate-700 dark:text-slate-300">{plata(f.venta)}</td>
+                  <td className="whitespace-nowrap py-2 pl-2 text-right"><Cambio v={f.variacion} /></td>
+                  <td className="whitespace-nowrap py-2 pl-2 text-right tabular-nums text-slate-700 dark:text-slate-300">
+                    {f.peso === null ? "—" : `${numero(f.peso, 1)}%`}
+                    {f.peso !== null && f.peso_antes !== null && <span className={`block text-[11px] ${NOTA}`}>{puntos(f.peso - f.peso_antes)}</span>}
+                  </td>
+                  <td className="hidden whitespace-nowrap py-2 pl-2 text-right tabular-nums text-slate-700 dark:text-slate-300 sm:table-cell">
+                    {f.margen_pct === null ? "—" : `${numero(f.margen_pct, 1)}%`}
+                    {f.margen_pct !== null && f.margen_pct_antes !== null && <span className={`block text-[11px] ${NOTA}`}>{puntos(f.margen_pct - f.margen_pct_antes)}</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
           </table>
         </div>
       ) : (
-        <p className="text-sm text-slate-500">Los archivos de estos meses no traen el canal ni la marca propia de cada compra.</p>
+        <p className="text-sm text-slate-500">Los archivos de estos meses no traen el canal de cada compra.</p>
       )}
-      {/* Con el filtro (etapa 3): de dónde sale el canal y la marca propia del grupo, y por qué el margen va «—». */}
-      {hay && g.notas && (
-        <div className={`mt-3 space-y-1 text-xs leading-relaxed ${NOTA}`}>
-          {g.notas.canales && <p>{g.notas.canales}</p>}
-          {g.notas.marca_propia && <p>{g.notas.marca_propia}</p>}
-        </div>
-      )}
+      {/* Con el filtro (etapa 3): de dónde sale el canal del grupo, y por qué el margen va «—». */}
+      {filas.length > 0 && g.notas?.canales && <p className={`mt-3 text-xs leading-relaxed ${NOTA}`}>{g.notas.canales}</p>}
     </Tarjeta>
   );
 }
@@ -734,7 +727,7 @@ export function ComoNosFue({ g, onVerSucursales, esperada, peso, tienda }: {
         </Tarjeta>
         )}
 
-        {(g.canales || g.marca_propia) && <CanalYMarcaPropia g={g} />}
+        {g.canales && <Canal g={g} />}
       </div>
     </Seccion>
   );
@@ -752,7 +745,7 @@ function valorDelFactor(f: Factor, ahora: boolean) {
 const NOMBRE_CORTO: Record<keyof Efectos, string> = { clientes: "Clientes", compras_por_cliente: "Compras", gasto_por_compra: "Gasto" };
 
 /** La misma descomposición para las categorías que más se movieron: ¿la compran menos clientes, menos veces o gastan menos? */
-function PorCategoria({ g }: { g: Gestion }) {
+export function PorCategoria({ g }: { g: Gestion }) {
   const total = g.resumen.venta.diferencia ?? 0;
   const { restaron, sumaron } = lasQueMasMovieron(g.categorias.filter((c) => c.factores), 5);
   const filas = total >= 0 ? [...sumaron, ...restaron].slice(0, 6) : [...restaron, ...sumaron].slice(0, 6);
@@ -914,10 +907,8 @@ export function EventosComerciales({ e }: { e: Eventos }) {
   );
 }
 
-export function QueLoExplica({ g, etapa2, porTipo, margen }: {
+export function QueLoExplica({ g, etapa2, porTipo }: {
   g: Gestion
-  /** La tarjeta del margen por artículo (etapa 5, MargenPorArticulo): en lugar de la de la etapa 1. */
-  margen?: ReactNode
   /** La etapa 2 (productos y subcategorías, components/clientes-vip/Explicacion.tsx): la cascada, los artículos, el
    *  LMDI por categoría y los nuevos y dejados. */
   etapa2?: ReactNode
@@ -976,19 +967,16 @@ export function QueLoExplica({ g, etapa2, porTipo, margen }: {
           )}
         </Tarjeta>
 
-        {/* Con un servidor de antes (durante un despliegue) estas dos no tienen datos: no se muestran. */}
-        {noSeFiltra(g, "categorias")
-          ? <NoSeFiltra titulo="Por categoría: ¿menos clientes, menos compras o menos gasto?" motivo={noSeFiltra(g, "categorias")!} />
-          : g.categorias.some((c) => c.factores !== undefined) && <PorCategoria g={g} />}
-
-        {margen ?? (noSeFiltra(g, "margen_por_categoria")
-          ? <NoSeFiltra titulo="Margen: ¿por qué cambió?" motivo={noSeFiltra(g, "margen_por_categoria")!} />
-          : g.margen_por_categoria !== undefined && <MargenPorCategoria g={g} />)}
+        {/* Pedido de Fidelidad (22/12/2026): sin «Por categoría: ¿menos clientes, menos compras o menos gasto?» (punto 8)
+            ni «Margen: ¿por qué cambió?» (punto 6). PorCategoria y MargenPorCategoria quedan exportadas. */}
 
         <Tarjeta titulo="Venta por tipo de cliente"
                  sub={pestanaTipo === "estado"
-                   ? "Cada cliente con su estado de hoy (las reglas, en Definiciones). El estado sale de cómo viene comprando cada uno: muestra quién bajó, no por qué. Diferencia contra el mismo mes del año anterior, en pesos y en puntos."
-                   : "Cada cliente según en qué gasta: frescos, rotisería, almacén y limpieza, electro y no alimentos, o mixto. Los mismos clientes, agrupados por su tipo de este mes."}>
+                   ? "Cada cliente con su estado de hoy. El estado sale de cómo viene comprando cada uno: muestra quién bajó, no por qué. Diferencia contra el mismo mes del año anterior, en pesos y en puntos."
+                   : "Cada cliente según en qué gasta: frescos, rotisería, almacén y limpieza, electro y no alimentos, o mixto. Los mismos clientes, agrupados por su tipo de este mes."}
+                 pie={pestanaTipo === "estado"
+                   ? "No es la misma cuenta que «Estado», en el Perfil: acá, cuánto cambió la venta del mes contra el mismo mes del año anterior; allá, cuántos clientes hay en cada estado y cuánto compraron en los últimos 12 meses."
+                   : undefined}>
           {porTipo && (
             <div className="mb-3 inline-flex gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800" role="tablist" aria-label="Venta por tipo de cliente">
               {([["estado", "Por estado"], ["compran", "Por lo que compran"]] as const).map(([k, n]) => (
@@ -1012,13 +1000,7 @@ export function QueLoExplica({ g, etapa2, porTipo, margen }: {
         </Tarjeta>
 
         {/* Con un servidor de antes (durante un despliegue), lo que faltaba. */}
-        {noSeFiltra(g, "eventos") ? (
-          <NoSeFiltra className="lg:col-span-2" titulo="Eventos comerciales: ¿valieron la pena?" motivo={noSeFiltra(g, "eventos")!} />
-        ) : g.eventos ? <EventosComerciales e={g.eventos} /> : (
-          <AcaVa titulo="Eventos comerciales: ¿valieron la pena?"
-                 falta="la venta por día para medir cada acción del Calendario"
-                 quien="la carga del archivo del mes" />
-        )}
+        {/* Sin «Eventos comerciales: ¿valieron la pena?» (pedido de Fidelidad, punto 7). */}
 
         {etapa2}
       </div>

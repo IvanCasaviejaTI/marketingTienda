@@ -200,29 +200,28 @@ prueba('cada pedido una sola vez: las claves cambian con lo que cambia el pedido
   assert.equal(topeValido('99'), null)
 })
 
-prueba('Selección y Loyalty son herramientas: en la URL, en la barra, en el menú y con su página', () => {
+prueba('Selección y Loyalty salieron de la pantalla (página única, 28/12/2026): sus links llevan a la página', () => {
+  // Siguen en HERRAMIENTAS (sus links guardados y la ruta), pero ya no tienen pestaña: Ivan, 28/12, «sacar las tres».
   assert.ok(HERRAMIENTAS.includes('seleccion') && HERRAMIENTAS.includes('loyalty'))
-  // En la barra, antes de Datos (el orden se cambia en HERRAMIENTAS).
-  assert.deepEqual(HERRAMIENTAS.slice(-3), ['seleccion', 'loyalty', 'datos'])
   assert.equal(rutaDe('seleccion'), '/clientes-vip/seleccion')
   assert.equal(herramientaDeLaRuta('/clientes-vip/loyalty?canal=ecommerce#salesforce'), 'loyalty')
-  assert.equal(linkA('loyalty', 'mes=2026-10&sexo=femenino', 'salesforce'), '/clientes-vip/loyalty?mes=2026-10&sexo=femenino#salesforce')
-  for (const h of ['seleccion', 'loyalty'] as const) {
+  // Loyalty lleva al Perfil y Selección arriba de todo, con el mes y el filtro.
+  assert.equal(linkA('loyalty', 'mes=2026-10&sexo=femenino'), '/clientes-vip?mes=2026-10&sexo=femenino#perfil')
+  assert.equal(linkA('seleccion', 'mes=2026-10'), '/clientes-vip?mes=2026-10')
+  for (const h of ['seleccion', 'loyalty', 'datos'] as const) {
     assert.ok(existsSync(join(process.cwd(), `app/(dashboard)/clientes-vip/${h}/page.tsx`)), h)
-    for (const t of [es, en, pt]) for (const p of PARTES[h]!) assert.ok(t(`clientesVip.herramientas.partes.${p}`).length >= 3, p)
+    assert.ok(archivo(`app/(dashboard)/clientes-vip/${h}/page.tsx`).includes(`<HaciaLaPagina h="${h}" />`), h)
   }
-  // Las partes de Datos (calidad, cargas, otros datos y definiciones) son las secciones de la página.
-  const datos = archivo('app/(dashboard)/clientes-vip/datos/page.tsx')
-  for (const p of PARTES.datos!) assert.ok(datos.includes(`id="${p}"`), p)
-  assert.ok(datos.indexOf('id="cargas"') < datos.indexOf('id="otros-datos"') && datos.indexOf('id="otros-datos"') < datos.indexOf('id="definiciones"'))
-  // Las partes de Selección y Loyalty, en sus componentes.
+  // Los componentes quedan (con sus partes), por si llegan los datos.
   const sel = archivo('components/clientes-vip/Seleccion.tsx')
   for (const p of PARTES.seleccion!) assert.ok(sel.includes(`id="${p}"`), p)
   const loy = archivo('components/clientes-vip/Loyalty.tsx')
   for (const p of PARTES.loyalty!) assert.ok(loy.includes(`id="${p}"`), p)
-  // El menú del celular y la barra recorren HERRAMIENTAS (no una lista aparte).
+  for (const t of [es, en, pt]) for (const p of PARTES.loyalty!) assert.ok(t(`clientesVip.herramientas.partes.${p}`).length >= 3, p)
+  // La barra recorre las partes de la página, no las herramientas.
   const marco = archivo('components/clientes-vip/MarcoVip.tsx')
-  assert.equal(marco.split('HERRAMIENTAS.map(').length - 1, 2)
+  assert.equal(marco.split('HERRAMIENTAS.map(').length - 1, 0)
+  assert.ok(marco.includes('PARTES_DE_LA_PAGINA.map('))
 })
 
 prueba('la línea de estado de Selección y Loyalty sale solo si lo de esa herramienta ya llegó', () => {
@@ -437,7 +436,7 @@ prueba('los saltos de la barra, solo a las partes que están dibujadas', () => {
   const loy = { estado: { estado: 'lista' }, meses: [], canje_y_permanencia: { regla: 'x' } } as unknown as LoyaltyVip
   assert.deepEqual(partesQueSeVen('loyalty', { loyalty: loy }), PARTES.loyalty)
   assert.deepEqual(partesQueSeVen('analisis', {}), PARTES.analisis)
-  assert.ok(archivo('components/clientes-vip/MarcoVip.tsx').includes('partesQueSeVen(herramienta'))
+  // Desde la página única (28/12/2026) la barra salta a las partes de la página (PARTES_DE_LA_PAGINA), no a estas.
 })
 
 prueba('«Cómo se compone»: el color sale del valor (no del lugar) y edad y quintil van en un solo tono', () => {
@@ -471,7 +470,8 @@ prueba('el peso: sin variación si un año vino con IVA y el otro no, y con el f
   const peso = archivo('components/clientes-vip/PesoEnLaTienda.tsx')
   assert.ok(peso.includes('fila.aviso ?') && peso.includes('`${K}.noSeCompara`') && peso.includes('`${K}.deTodos`'))
   assert.ok(peso.includes('onReintentar={e6.reintentarPeso}'))
-  const analisis = archivo('app/(dashboard)/clientes-vip/analisis/page.tsx')
+  // La fila del total de la tienda la arma la página única (antes, Análisis).
+  const analisis = archivo('app/(dashboard)/clientes-vip/page.tsx')
   assert.ok(analisis.includes('sinComparar') && !analisis.includes('g && !hay ? pesoDelMes'))
   // Un solo rótulo «Estimación» en toda Clientes VIP.
   assert.ok(archivo('components/clientes-vip/Gestion.tsx').includes('className={ROTULO_ESTIMACION}'))

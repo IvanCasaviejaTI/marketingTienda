@@ -2446,7 +2446,11 @@
       "canalFalta": "each customer's online sales in that month's file",
       "canalQuien": "Loyalty, with the file",
       "sexo": "Sex",
-      "edad": "Age"
+      "edad": "Age",
+      "clientesPorVenta": "{{n}} · {{pct}}% of sales",
+      "filaPorVenta": "{{valor}}: {{n}} customers, {{plata}} in 12 months ({{pct}}% of VIP customers' sales)",
+      "porVentaNota": "The percentage is each quintile's share of VIP customers' 12-month sales.",
+      "estadoNota": "This is not the same calculation as «Sales by customer type»: here, how many customers are in each status and how much they bought in the last 12 months; there, how much the month's sales changed against the same month last year."
     },
     "acciones": {
       "titulo": "Actions",
@@ -3813,6 +3817,30 @@
       "reglaMarcaPropia": "Each item's private label flag comes from the newest upload that does not say «No data»; whatever is still without data is filled in with the private label catalog. Coverage is the share of VIP sales by item in the last month that has the data, before and after the catalog.",
       "reglaHoy": "Applying the same rule to the latest complete window: it is not an estimate. «Would leave» are VIPs who would not qualify today; «would join», non-VIP customers who would qualify today.",
       "reglaPanel": "All VIP customers in the loaded data, with 0 in the months they did not buy, minus excluded accounts."
+    },
+    "pagina": {
+      "partesDeLaPagina": "Report sections",
+      "partes": {
+        "resumen": "Summary",
+        "como-nos-fue": "How did we do?",
+        "que-lo-explica": "What explains it?",
+        "que-hacemos": "What can we do?",
+        "oportunidades": "Opportunities",
+        "perfil": "Profile",
+        "detalle": "Detail"
+      },
+      "oportunidades": "Opportunities",
+      "detalle": "Detail",
+      "detalleFrase": "Everything else, collapsed: open what you need.",
+      "sucursales": "All stores",
+      "sucursalesN": "{{n}} stores",
+      "noSeFiltran": "not filtered",
+      "clientes": "Customers with the most sales at risk",
+      "clientesResumen": "the top ones and the full list",
+      "calidad": "Data quality",
+      "calidadN_one": "{{n}} warning",
+      "calidadN_other": "{{n}} warnings",
+      "calidadSin": "no warnings"
     }
   },
   "escuadron": {

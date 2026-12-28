@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  ANCLAS_VIEJAS, ESPERA_DEL_PERFIL_MS, HERRAMIENTAS, MAX_GUARDADAS, PARTES, RAIZ, USAN_LA_EXPLICACION, busquedaAlAbrirComparar,
+  ANCLAS_VIEJAS, ANCLA_DE, ESPERA_DEL_PERFIL_MS, HERRAMIENTAS, MAX_GUARDADAS, PARTES, PARTES_DE_LA_PAGINA, RAIZ, USAN_LA_EXPLICACION, busquedaAlAbrirComparar,
   cargaTrabada, claveDeLaComparacion, claveDeLaLista, comparaAbierto, conComparar, deAnclaVieja, faltaElInforme,
   guardarRespuesta, hayQueVolverAPedir, herramientaDeLaRuta, lineasDeEstado, linkA, mesDeLaExplicacion, pestanasQueEntran,
   rutaDe, scrollAlCambiar, type LoQueYaLlego,
@@ -66,28 +66,57 @@ prueba('cada herramienta tiene su página y su nombre en los tres idiomas (y el 
   assert.equal(RAIZ, '/clientes-vip')
 })
 
-prueba('el link a otra herramienta lleva el mes, el filtro y el grupo B: el filtro es uno solo para todas', () => {
+prueba('página única: el link a una herramienta lleva a su parte de /clientes-vip con el mes, el filtro y el grupo B', () => {
   const busqueda = 'mes=2026-10&canal=ecommerce&quintil=5&vs=1&vs_canal=salon'
-  assert.equal(linkA('clientes', busqueda), `/clientes-vip/clientes?${busqueda}`)
+  assert.equal(linkA('clientes', busqueda), `/clientes-vip?${busqueda}#detalle-clientes`)
   assert.equal(linkA('resumen', `?${busqueda}`), `/clientes-vip?${busqueda}`)
   // Al llegar, el filtro que se lee es el mismo (A y B).
-  const llegada = new URLSearchParams(linkA('perfil', busqueda).split('?')[1])
+  const llegada = new URLSearchParams(linkA('perfil', busqueda).split('?')[1].split('#')[0])
   assert.deepEqual(leerFiltro(llegada), leerFiltro(new URLSearchParams(busqueda)))
   assert.deepEqual(leerFiltro(llegada, 'vs_'), { ...SIN_FILTRO, canal: 'salon' })
   // Sin filtro, sin «?».
-  assert.equal(linkA('datos', ''), '/clientes-vip/datos')
-  // Con la parte de adentro.
-  assert.equal(linkA('analisis', 'canal=salon', 'que-lo-explica'), '/clientes-vip/analisis?canal=salon#que-lo-explica')
-  // La ventana de Comparar no viaja de una herramienta a otra.
-  assert.equal(linkA('acciones', 'canal=salon&comparar=1'), '/clientes-vip/acciones?canal=salon')
+  assert.equal(linkA('datos', ''), '/clientes-vip#detalle-calidad')
+  // Con la parte que se pida.
+  assert.equal(linkA('analisis', 'canal=salon', 'que-lo-explica'), '/clientes-vip?canal=salon#que-lo-explica')
+  // La ventana de Comparar no viaja.
+  assert.equal(linkA('oportunidades', 'canal=salon&comparar=1'), '/clientes-vip?canal=salon#oportunidades')
+  // Las que salieron de la pantalla, a lo más cercano (Selección, arriba de todo).
+  assert.equal(linkA('acciones', ''), '/clientes-vip#que-hacemos')
+  assert.equal(linkA('dias', ''), '/clientes-vip#como-nos-fue')
+  assert.equal(linkA('loyalty', ''), '/clientes-vip#perfil')
+  assert.equal(linkA('seleccion', 'canal=salon'), '/clientes-vip?canal=salon')
 })
 
-prueba('cambiar el filtro en una herramienta y pasar a otra: el filtro nuevo llega (y «comparar» se respeta)', () => {
-  // Lo que hace el proveedor: cambiar el filtro es nuevaBusqueda sobre la búsqueda de ahora; cambiar de herramienta,
-  // linkA con esa búsqueda.
+prueba('página única: cada herramienta lleva a una parte que existe, y cada parte tiene su nombre en los tres idiomas', () => {
+  const detalle = ['detalle-sucursales', 'detalle-clientes', 'detalle-calidad']
+  for (const h of HERRAMIENTAS) {
+    const a = ANCLA_DE[h]
+    assert.ok(a === null || (PARTES_DE_LA_PAGINA as readonly string[]).includes(a) || detalle.includes(a), `${h} → ${a}`)
+  }
+  const pagina = readFileSync(join(process.cwd(), 'app/(dashboard)/clientes-vip/page.tsx'), 'utf8')
+  const piezas = ['Gestion', 'Perfil'].map((n) => readFileSync(join(process.cwd(), `components/clientes-vip/${n}.tsx`), 'utf8')).join('\n')
+  for (const id of [...PARTES_DE_LA_PAGINA, ...detalle]) {
+    assert.ok(pagina.includes(`id="${id}"`) || piezas.includes(`id="${id}"`), id)
+    if (!detalle.includes(id)) for (const t of [es, en, pt]) assert.notEqual(t(`clientesVip.pagina.partes.${id}`), `clientesVip.pagina.partes.${id}`, id)
+  }
+  // Las sub-rutas de antes no dibujan nada propio: llevan a la página (los links guardados no dan 404).
+  for (const h of HERRAMIENTAS.filter((x) => x !== 'resumen')) {
+    const texto = readFileSync(join(process.cwd(), `app/(dashboard)/clientes-vip/${h}/page.tsx`), 'utf8')
+    assert.ok(texto.includes(`<HaciaLaPagina h="${h}" />`), h)
+  }
+  // Lo que pidió Fidelidad que saliera no está en la página.
+  for (const fuera of ['<Acciones', '<DiasYCanal', '<Seleccion', '<Loyalty', '<MargenPorArticulo', '<EstadosMesAMes',
+    '<InformeDelMes', '<Glosario', '<Dimensiones', '<Indicadores', '<GrillaDeHerramientas', '<BloquesQueHacemos']) {
+    assert.ok(!pagina.includes(fuera), fuera)
+  }
+})
+
+prueba('cambiar el filtro y pasar a otra parte: el filtro nuevo llega (y «comparar» se respeta)', () => {
+  // Lo que hace el proveedor: cambiar el filtro es nuevaBusqueda sobre la búsqueda de ahora; ir a otra parte, linkA con
+  // esa búsqueda.
   const enClientes = nuevaBusqueda('mes=2026-11&canal=ecommerce', { a: { ...SIN_FILTRO, canal: 'ecommerce', estado: 'en_riesgo' } })
   assert.equal(enClientes, 'mes=2026-11&canal=ecommerce&estado=en_riesgo')
-  assert.equal(linkA('analisis', enClientes), '/clientes-vip/analisis?mes=2026-11&canal=ecommerce&estado=en_riesgo')
+  assert.equal(linkA('analisis', enClientes), '/clientes-vip?mes=2026-11&canal=ecommerce&estado=en_riesgo#como-nos-fue')
   // Cambiar el grupo B con la ventana abierta la deja abierta (comparar=1 no es del filtro: queda).
   const conB = nuevaBusqueda('canal=ecommerce&comparar=1', { b: { ...SIN_FILTRO, tipo: 'frescos' } })
   assert.ok(comparaAbierto(new URLSearchParams(conB)))
@@ -108,28 +137,24 @@ prueba('«Comparar» queda en la URL: se abre y se cierra sin tocar el mes, el f
   assert.ok(!comparaAbierto(new URLSearchParams('comparar=si')))
 })
 
-prueba('los links viejos con ancla llevan a la herramienta que corresponde, con su mes y su filtro', () => {
+prueba('los links viejos con un ancla que ya no está llevan a la parte que la reemplaza, con su mes y su filtro', () => {
   const b = '?mes=2026-10&canal=ecommerce'
-  assert.equal(deAnclaVieja('#acciones', b), '/clientes-vip/acciones?mes=2026-10&canal=ecommerce')
-  assert.equal(deAnclaVieja('#que-hacemos', b), '/clientes-vip/que-hacer?mes=2026-10&canal=ecommerce')
-  assert.equal(deAnclaVieja('#como-nos-fue', b), '/clientes-vip/analisis?mes=2026-10&canal=ecommerce#como-nos-fue')
-  assert.equal(deAnclaVieja('#que-lo-explica', ''), '/clientes-vip/analisis#que-lo-explica')
-  assert.equal(deAnclaVieja('#perfil', ''), '/clientes-vip/perfil')
-  assert.equal(deAnclaVieja('#comparar', b), '/clientes-vip/perfil?mes=2026-10&canal=ecommerce&comparar=1')
-  assert.equal(deAnclaVieja('#detalle-clientes', ''), '/clientes-vip/clientes')
-  assert.equal(deAnclaVieja('#detalle-informe', ''), '/clientes-vip/analisis#detalle-informe')
-  assert.equal(deAnclaVieja('#detalle-calidad', ''), '/clientes-vip/datos#calidad')
-  assert.equal(deAnclaVieja('#detalle-microsegmentos', ''), '/clientes-vip/perfil#microsegmentos')
-  // Las del Resumen, sin ancla o una que no existe: se queda en la entrada.
-  assert.equal(deAnclaVieja('#resumen', b), null)
-  assert.equal(deAnclaVieja('#filtro-general', b), null)
-  assert.equal(deAnclaVieja('', b), null)
-  assert.equal(deAnclaVieja('#cualquiera', b), null)
-  // Cada ancla de la página de antes tiene destino (las 8 partes y los 7 desplegables del Detalle).
-  const antes = ['resumen', 'como-nos-fue', 'que-lo-explica', 'que-hacemos', 'acciones', 'comparar', 'perfil', 'detalle',
-    'detalle-sucursales', 'detalle-donde', 'detalle-indicadores', 'detalle-microsegmentos', 'detalle-clientes',
-    'detalle-informe', 'detalle-definiciones', 'detalle-calidad', 'filtro-general']
-  for (const a of antes) assert.ok(ANCLAS_VIEJAS[a], a)
+  assert.equal(deAnclaVieja('#acciones', b), '/clientes-vip?mes=2026-10&canal=ecommerce#que-hacemos')
+  assert.equal(deAnclaVieja('#comparar', b), '/clientes-vip?mes=2026-10&canal=ecommerce&comparar=1#perfil')
+  assert.equal(deAnclaVieja('#detalle-informe', ''), '/clientes-vip#detalle')
+  assert.equal(deAnclaVieja('#detalle-donde', ''), '/clientes-vip#detalle')
+  assert.equal(deAnclaVieja('#detalle-definiciones', ''), '/clientes-vip#detalle-calidad')
+  assert.equal(deAnclaVieja('#detalle-microsegmentos', ''), '/clientes-vip#perfil')
+  assert.equal(deAnclaVieja('#mas-del-mes', b), '/clientes-vip?mes=2026-10&canal=ecommerce#detalle')
+  assert.equal(deAnclaVieja('#lista', ''), '/clientes-vip#detalle-clientes')
+  // Las que la página tiene, sin ancla o una que no existe: se queda como está.
+  for (const a of ['#resumen', '#filtro-general', '#como-nos-fue', '#que-lo-explica', '#que-hacemos', '#perfil', '#detalle',
+    '#detalle-sucursales', '#detalle-clientes', '#detalle-calidad', '#oportunidades', '', '#cualquiera']) {
+    assert.equal(deAnclaVieja(a, b), null, a)
+  }
+  // Cada ancla vieja lleva a una parte que existe.
+  const existen = [...PARTES_DE_LA_PAGINA, 'detalle-sucursales', 'detalle-clientes', 'detalle-calidad'] as string[]
+  for (const [a, d] of Object.entries(ANCLAS_VIEJAS)) assert.ok(d.ancla === null || existen.includes(d.ancla), a)
 })
 
 prueba('ningún href="#…" en Clientes VIP: «atrás» y cerrar «Comparar» no caen en un paso sin el estado de Next', () => {
@@ -151,9 +176,9 @@ prueba('ningún href="#…" en Clientes VIP: «atrás» y cerrar «Comparar» no
   }
 })
 
-prueba('la etapa 2 se pide recién en las herramientas que la usan', () => {
-  assert.deepEqual([...USAN_LA_EXPLICACION].sort(), ['analisis', 'datos', 'perfil', 'que-hacer'])
-  assert.ok(!USAN_LA_EXPLICACION.has('resumen') && !USAN_LA_EXPLICACION.has('clientes') && !USAN_LA_EXPLICACION.has('acciones'))
+prueba('la etapa 2 se pide en la página única (la entrada la dibuja entera)', () => {
+  assert.deepEqual([...USAN_LA_EXPLICACION].sort(), ['analisis', 'datos', 'perfil', 'que-hacer', 'resumen'])
+  assert.ok(!USAN_LA_EXPLICACION.has('clientes') && !USAN_LA_EXPLICACION.has('acciones'))
 })
 
 const accion = (estado: 'esperando' | 'medida' | 'anulada', id: number) => ({ id, estado }) as unknown as AccionesVip['acciones'][number]
@@ -248,10 +273,11 @@ prueba('el layout envuelve todo en Suspense (useSearchParams) y la navegación m
   const marco = readFileSync(join(process.cwd(), 'components/clientes-vip/MarcoVip.tsx'), 'utf8')
   const enlace = readFileSync(join(process.cwd(), 'components/clientes-vip/EnlaceVip.tsx'), 'utf8')
   assert.ok(enlace.includes('aria-current={actual ? "page" : undefined}'))
-  // En el celular, una fila con la herramienta de ahora (abre el menú con todas), «Filtrar» y «Comparar», de 44 px;
-  // nada de scroll de costado.
-  assert.ok(marco.includes('min-h-[44px]') && !marco.includes('overflow-x-auto'))
-  assert.ok(marco.includes('setHojaHerramientas(true)') && marco.includes('<MenuDeHerramientas />'))
+  // Página única (28/12/2026): en el celular, «Filtrar» y «Comparar» de 44 px y, abajo, los saltos a cada parte (de 44 px
+  // de alto), que se corren de costado adentro de la barra (nunca la página). Sin el menú de las herramientas.
+  assert.ok(marco.includes('min-h-[44px]') && marco.includes('PARTES_DE_LA_PAGINA.map'))
+  assert.equal(marco.split('overflow-x-auto').length - 1, 1)
+  assert.ok(!marco.includes('<MenuDeHerramientas />'))
   // Sin desenfoque detrás de la barra (Lucía).
   assert.ok(!marco.includes('backdrop-blur'))
 })
@@ -275,14 +301,12 @@ prueba('la barra de las herramientas queda fija arriba al bajar: la que se pega 
   assert.ok(marco.includes('t("clientesVip.filtro.activo", { texto: textoDelFiltroActual })'))
 })
 
-prueba('las partes de Análisis: se salta a cada una desde la barra y desde el menú del celular', () => {
+prueba('las partes de Análisis de antes siguen llevando a su lugar en la página única', () => {
   assert.deepEqual(PARTES.analisis, ['como-nos-fue', 'que-lo-explica', 'mas-del-mes'])
-  const leerArchivo = (a: string) => readFileSync(join(process.cwd(), a), 'utf8')
-  const dondeEsta = [leerArchivo('components/clientes-vip/Gestion.tsx'), leerArchivo('app/(dashboard)/clientes-vip/analisis/page.tsx')].join('\n')
-  for (const p of PARTES.analisis!) {
-    assert.ok(dondeEsta.includes(`id="${p}"`), p)
-    for (const t of [es, en, pt]) assert.ok(t(`clientesVip.herramientas.partes.${p}`).length > 3, p)
-  }
+  const gestion = readFileSync(join(process.cwd(), 'components/clientes-vip/Gestion.tsx'), 'utf8')
+  // ¿Cómo nos fue? y ¿Qué lo explica? siguen siendo partes de la página; «Más del mes» pasó a ser el Detalle.
+  for (const p of ['como-nos-fue', 'que-lo-explica']) assert.ok(gestion.includes(`id="${p}"`), p)
+  assert.equal(ANCLAS_VIEJAS['mas-del-mes'].ancla, 'detalle')
 })
 
 prueba('al cambiar de herramienta en el celular, la página arranca donde empieza la barra (lo de la herramienta se ve)', () => {
@@ -394,6 +418,7 @@ prueba('los textos nuevos de las herramientas están en es, en y pt (nada fijo e
     'app/(dashboard)/clientes-vip/datos/page.tsx': ['"Cargas"', 'quién y cuándo', 'cada cosa y cada regla', 'ningún archivo'],
     'app/(dashboard)/clientes-vip/perfil/page.tsx': ['Microsegmentos y tendencia', 'El estado de hoy de cada cliente'],
     'app/(dashboard)/clientes-vip/clientes/page.tsx': ['primeros; la lista completa', 'Clientes con más venta expuesta'],
+    'app/(dashboard)/clientes-vip/page.tsx': ['"Todas las sucursales"', '"Clientes con más venta expuesta"', '"Calidad de los datos"', 'Lo demás, cerrado'],
   }
   for (const [a, textos] of Object.entries(fijos)) {
     const texto = readFileSync(join(process.cwd(), a), 'utf8')
@@ -401,12 +426,12 @@ prueba('los textos nuevos de las herramientas están en es, en y pt (nada fijo e
   }
 })
 
-prueba('Perfil no repite: «Comparar» y el «Acá va» de edad y sexo una vez, y lo de más abajo cerrado', () => {
-  const perfil = readFileSync(join(process.cwd(), 'app/(dashboard)/clientes-vip/perfil/page.tsx'), 'utf8')
-  // «Comparar con otro grupo» está en la fila del filtro, justo arriba; el «Acá va» de edad y sexo, en la tarjeta del Perfil.
-  assert.ok(!perfil.includes('onComparar') && !perfil.includes('<AcaVa'))
-  // Los microsegmentos, la sucursal principal y los tipos, en un desplegable (como en la página de antes).
-  assert.ok(/<Desplegable id="microsegmentos"[\s\S]*<SucursalPrincipal[\s\S]*<\/Desplegable>/.test(perfil))
+prueba('Perfil no repite: «Comparar» y el «Acá va» de edad y sexo una vez; sin los microsegmentos (pedido de Fidelidad)', () => {
+  const pagina = readFileSync(join(process.cwd(), 'app/(dashboard)/clientes-vip/page.tsx'), 'utf8')
+  // «Comparar con otro grupo» está en la fila del filtro, arriba; el «Acá va» de edad y sexo, en la tarjeta del Perfil.
+  assert.ok(!pagina.includes('onComparar') && !pagina.includes('<AcaVa'))
+  // Fidelidad (22/12/2026, punto 5): sin «Microsegmentos, tendencia, edad y sucursal principal».
+  assert.ok(!pagina.includes('id="microsegmentos"') && !pagina.includes('<SucursalPrincipal') && !pagina.includes('<MicrosegmentosPorTipo'))
 })
 
 prueba('la lista abre la ficha desde un botón (teclado) y la hoja del filtro no repite su título', () => {
@@ -470,11 +495,10 @@ prueba('la barra de la notebook: si no entran todas, las primeras con «Más» a
   const r = pestanasQueEntran(dieciseis, 1000, 70, 4, 12)
   assert.ok(r.enMas > 0 && r.visibles.includes(12) && r.visibles.length + r.enMas === 16)
   assert.ok(r.visibles.length * 90 + 70 + 4 * r.visibles.length <= 1000)
-  // La barra la usa, con la regla que mide cada pestaña y el botón «Más» que abre el menú con todas.
+  // Desde la página única (28/12/2026) la barra ya no lleva las pestañas de las herramientas (lleva los saltos a cada
+  // parte): pestanasQueEntran queda probada, sin uso en la barra.
   const marco = readFileSync(join(process.cwd(), 'components/clientes-vip/MarcoVip.tsx'), 'utf8')
-  assert.ok(marco.includes('pestanasQueEntran(anchos, lista.clientWidth - 1, mas, separacion, actual)'))
-  assert.ok(marco.includes('t("clientesVip.herramientas.masAria", { n: enMas })') && marco.includes('onClick={() => setHojaHerramientas(true)}'))
-  assert.ok(marco.includes('overflow-x-clip'))
+  assert.ok(!marco.includes('pestanasQueEntran(') && marco.includes('PARTES_DE_LA_PAGINA.map'))
 })
 
 console.log(`herramientas: ${pasaron} pruebas OK`)

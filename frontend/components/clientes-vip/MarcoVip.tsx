@@ -25,16 +25,15 @@
 // se compone» (desde Qué hacer), «Peso por categoría y sucursal» (desde Análisis) y «Regla de selección» (desde
 // Selección). La carga se abre con su tipo. Los saltos a las partes de Selección y de Loyalty, solo a las que están
 // dibujadas (partesQueSeVen): sin la venta de todos los clientes, «La regla · Hoy · La caída» no llevaban a ningún lado.
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+//
+// La página única (28/12/2026): la barra ya no lleva las pestañas de las herramientas sino los saltos a cada parte de la
+// página (PARTES_DE_LA_PAGINA), como el 22/12. En la notebook, con el grupo del filtro a la derecha; en el celular,
+// arriba «Filtrar» y «Comparar» y abajo los saltos (se corren de costado adentro de la barra, nunca la página).
+import { useEffect, useRef, type ReactNode } from "react";
 import { ChevronDown, Download, FileUp, Filter, GitCompareArrows, Loader2, Lock, Star } from "lucide-react";
 import Ventana from "@/components/ui/Ventana";
-import {
-  DE_LA_GRILLA, HERRAMIENTAS, USAN_LA_EXPLICACION, gruposDeLaGrilla, lineasDeEstado, pestanasQueEntran, scrollAlCambiar,
-  type Herramienta,
-} from "@/lib/clientes-vip/herramientas";
-import { ICONO, tono } from "./aspecto";
+import { PARTES_DE_LA_PAGINA, USAN_LA_EXPLICACION, scrollAlCambiar } from "@/lib/clientes-vip/herramientas";
 import { mesEn } from "@/lib/clientes-vip/filtro";
-import { partesQueSeVen } from "@/lib/clientes-vip/etapa6";
 import CargarArchivo from "./CargarArchivo";
 import CompararGrupos from "./CompararGrupos";
 import DescargarExcel from "./DescargarExcel";
@@ -48,19 +47,16 @@ import { PesoPorCategoria } from "./PesoEnLaTienda";
 import { VentanaDeLaRegla } from "./Seleccion";
 import { AvisoDeLaExplicacion } from "./Explicacion";
 import { CAJA } from "./Piezas";
-import EnlaceVip from "./EnlaceVip";
 import { llevarA, porElHistorial, useVip } from "./ProveedorVip";
 import { VentanaDelMargen } from "./MargenPorArticulo";
 import { VentanaDelCierre } from "./CierreDelAnio";
 import { VentanaDeLaCategoria } from "./Oportunidades";
 import { AnularCarga } from "./CargasExternas";
-import { AvisoDelTrabajo, useLineasE5 } from "./Etapa5Comun";
+import { AvisoDelTrabajo } from "./Etapa5Comun";
 
 const NOTA = "text-slate-500 dark:text-slate-400";
 /** El foco con teclado: el azul de siempre (nunca el color de la familia). */
 const FOCO = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2a78d6] dark:focus-visible:ring-[#5ea2ee]";
-/** El ícono de una herramienta en el color de su familia (el del Resumen, en gris: es la entrada). */
-const ICONO_EN_SU_COLOR = (h: Herramienta) => (h === "resumen" ? "text-slate-500 dark:text-slate-400" : "text-[color:var(--vip-acento)]");
 
 /** El grupo del filtro, en la barra de la notebook: lleva a la fila del filtro (un botón, no un href="#…": esos pasos
  *  del historial quedaban sin el estado de Next y «atrás» desincronizaba la pantalla). */
@@ -69,125 +65,21 @@ function irAlFiltro() {
   document.querySelector<HTMLElement>("#filtro-general select")?.focus({ preventScroll: true });
 }
 
-/** Las pestañas que entran en la fila de la notebook: mide cada una (en la regla, invisible) y el ancho de la fila,
- *  cada vez que cambian (la ventana, el menú del costado, el filtro, el idioma o la letra cuando termina de cargar).
- *  Antes de medir, todas. */
-function usePestanasQueEntran(actual: number) {
-  const fila = useRef<HTMLUListElement>(null);
-  const regla = useRef<HTMLUListElement>(null);
-  const [entran, setEntran] = useState<{ visibles: number[]; enMas: number } | null>(null);
-  useLayoutEffect(() => {
-    const lista = fila.current;
-    const medidas = regla.current;
-    if (!lista || !medidas || typeof ResizeObserver === "undefined") return;
-    const medir = () => {
-      const items = [...medidas.children] as HTMLElement[];
-      const anchos = items.slice(0, HERRAMIENTAS.length).map((el) => el.getBoundingClientRect().width);
-      const mas = items[HERRAMIENTAS.length]?.getBoundingClientRect().width ?? 0;
-      const separacion = parseFloat(getComputedStyle(lista).columnGap) || 0;
-      // Oculta (el celular), la fila mide 0: no hay nada que acomodar.
-      if (!lista.clientWidth) return;
-      const nuevo = pestanasQueEntran(anchos, lista.clientWidth - 1, mas, separacion, actual);
-      setEntran((antes) => (antes && antes.enMas === nuevo.enMas && antes.visibles.join() === nuevo.visibles.join() ? antes : nuevo));
-    };
-    medir();
-    const observador = new ResizeObserver(medir);
-    observador.observe(lista);
-    observador.observe(medidas);
-    return () => observador.disconnect();
-  }, [actual]);
-  return { fila, regla, visibles: entran?.visibles ?? HERRAMIENTAS.map((_, i) => i), enMas: entran?.enMas ?? 0 };
-}
-
+/** La barra de la página única: los saltos a cada parte y el filtro. Se pega arriba al bajar. */
 function Barra() {
-  const { herramienta, t, hay, textoDelFiltroActual, tablero, setHojaHerramientas, setHojaDelFiltro, abrirComparar, e6 } = useVip();
-  const nombre = (h: Herramienta) => t(`clientesVip.herramientas.nombre.${h}`);
-  const partes = herramienta ? partesQueSeVen(herramienta, { seleccion: e6.seleccion.datos, loyalty: e6.loyalty.datos }) : undefined;
-  const actual = herramienta ?? "resumen";
-  const IconoActual = ICONO[actual];
-  const { fila, regla, visibles, enMas } = usePestanasQueEntran(HERRAMIENTAS.indexOf(actual));
+  const { t, hay, textoDelFiltroActual, tablero, setHojaDelFiltro, abrirComparar } = useVip();
   const botonCel = "flex min-h-[44px] items-center gap-2 rounded-md border bg-white text-sm dark:bg-slate-900";
-  const pestana = "-mb-px flex h-11 items-center gap-1.5 whitespace-nowrap border-b-2 px-3 text-sm";
+  const salto = `inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs md:min-h-0 text-slate-700 transition-colors duration-150 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 md:py-1 ${FOCO}`;
   // Se pega al borde de arriba de <main>: el top negativo es su relleno (pt-3, sm:pt-5, lg:pt-6), y los márgenes
   // negativos, el de los costados. Con top-0 quedaba a 19 px del borde y lo de abajo se veía pasar por esa franja.
   return (
-    <nav data-vip-barra aria-label={t("clientesVip.herramientas.navegacion")}
+    <nav data-vip-barra aria-label={t("clientesVip.pagina.partesDeLaPagina")}
          className="sticky -top-3 z-20 -mx-3 border-b border-slate-200 bg-slate-50 px-3 dark:border-slate-800 dark:bg-slate-950 sm:-top-5 sm:-mx-5 sm:px-5 lg:-top-6 lg:-mx-6 lg:px-6">
-      {/* Notebook: las pestañas que entran (las demás, en «Más») y, con filtro, el grupo a la derecha. */}
-      <div className="relative hidden md:block">
-        {/* La regla: cada pestaña como se ve elegida (en negrita, la más ancha) y «Más», para medir lo que ocupan. */}
-        <ul ref={regla} aria-hidden className="pointer-events-none invisible absolute left-0 top-0 flex h-0 w-max gap-1 overflow-hidden">
-          {HERRAMIENTAS.map((h) => {
-            const Icono = ICONO[h];
-            return <li key={h} className={`${pestana} shrink-0 font-semibold`}><Icono size={16} className="shrink-0" />{nombre(h)}</li>;
-          })}
-          <li className={`${pestana} shrink-0`}>{t("clientesVip.herramientas.mas", { n: HERRAMIENTAS.length })}<ChevronDown size={16} className="shrink-0" /></li>
-        </ul>
-        <div className="flex items-end justify-between gap-4">
-          <ul ref={fila} className="flex min-w-0 flex-1 items-end gap-1 overflow-x-clip">
-            {visibles.map((i) => {
-              const h = HERRAMIENTAS[i];
-              const Icono = ICONO[h];
-              const esta = h === herramienta;
-              // El ícono: en el color de su familia si es la activa o al pasar el mouse; si no, gris.
-              const colorDelIcono = esta ? "text-[color:var(--vip-acento)]" : "text-slate-500 group-hover:text-[color:var(--vip-acento)] dark:text-slate-400 dark:group-hover:text-[color:var(--vip-acento)]";
-              return (
-                <li key={h} className="shrink-0">
-                  <EnlaceVip a={h} actual={esta} tono className={`group ${pestana} transition-colors duration-150 ${FOCO} ${esta
-                    ? "border-[color:var(--vip-acento)] font-semibold text-slate-900 dark:text-slate-100"
-                    : "border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-slate-100"}`}>
-                    <Icono size={16} aria-hidden className={`shrink-0 transition-colors duration-150 ${colorDelIcono}`} />
-                    {nombre(h)}
-                  </EnlaceVip>
-                </li>
-              );
-            })}
-            {enMas > 0 && (
-              <li className="shrink-0">
-                <button type="button" onClick={() => setHojaHerramientas(true)} aria-haspopup="dialog"
-                        aria-label={t("clientesVip.herramientas.masAria", { n: enMas })}
-                        className={`${pestana} border-transparent text-slate-600 transition-colors duration-150 hover:border-slate-300 hover:text-slate-900 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-slate-100 ${FOCO}`}>
-                  {t("clientesVip.herramientas.mas", { n: enMas })}
-                  <ChevronDown size={16} aria-hidden className="shrink-0" />
-                </button>
-              </li>
-            )}
-          </ul>
-          {hay && (
-            <button type="button" onClick={irAlFiltro} title={t("clientesVip.herramientas.irAlFiltro")}
-                    className="mb-2 flex min-w-0 max-w-[40%] shrink-0 items-center gap-1.5 rounded-md border border-[#2a78d6] bg-[#2a78d6]/10 px-2.5 py-1 text-xs font-medium text-slate-800 dark:border-[#5ea2ee] dark:bg-[#3987e5]/15 dark:text-slate-100">
-              <Filter size={12} aria-hidden className="shrink-0" />
-              <span className="truncate">{t("clientesVip.filtro.activo", { texto: textoDelFiltroActual })}</span>
-            </button>
-          )}
-        </div>
-        {/* Las partes de una herramienta larga (Análisis): saltar a cada una sin bajar todo. */}
-        {partes && (
-          <ul aria-label={t("clientesVip.herramientas.partesDe", { herramienta: nombre(actual) })} className="flex flex-wrap gap-x-1 pb-1.5 pt-1">
-            {partes.map((p) => (
-              <li key={p}>
-                <button type="button" onClick={() => llevarA(p)}
-                        className="rounded px-2 py-1 text-xs text-slate-600 hover:bg-slate-200/70 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100">
-                  {t(`clientesVip.herramientas.partes.${p}`)}
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-
-      {/* Celular: una fila. La herramienta de ahora abre el menú; «Filtrar» abre la hoja del filtro. */}
-      <div className="flex items-center gap-2 py-2 md:hidden">
-        <button type="button" onClick={() => setHojaHerramientas(true)} aria-haspopup="dialog" {...tono(actual)}
-                aria-label={t("clientesVip.herramientas.abrirMenu", { actual: nombre(actual) })}
-                className={`${botonCel} min-w-0 flex-1 border-slate-300 px-3 font-semibold text-slate-900 dark:border-slate-600 dark:text-slate-100`}>
-          <IconoActual size={16} aria-hidden className={`shrink-0 ${ICONO_EN_SU_COLOR(actual)}`} />
-          <span className="truncate">{nombre(actual)}</span>
-          <ChevronDown size={16} aria-hidden className="ml-auto shrink-0 text-slate-500 dark:text-slate-400" />
-        </button>
+      {/* Celular: «Filtrar» (abre la hoja del filtro) y «Comparar». */}
+      <div className="flex items-center gap-2 pt-2 md:hidden">
         <button type="button" onClick={() => setHojaDelFiltro(true)} aria-haspopup="dialog"
                 aria-label={hay ? t("clientesVip.filtro.activo", { texto: textoDelFiltroActual }) : t("clientesVip.filtro.filtrar")}
-                className={`${botonCel} max-w-[46%] px-3 font-medium ${hay
+                className={`${botonCel} min-w-0 flex-1 px-3 font-medium ${hay
                   ? "border-[#2a78d6] bg-[#2a78d6]/10 text-slate-900 dark:border-[#5ea2ee] dark:bg-[#3987e5]/15 dark:text-slate-100"
                   : "border-slate-300 text-slate-700 dark:border-slate-600 dark:text-slate-200"}`}>
           <Filter size={15} aria-hidden className="shrink-0" />
@@ -200,78 +92,24 @@ function Barra() {
           </button>
         )}
       </div>
+      <div className="flex items-center justify-between gap-4 py-2">
+        <ul className="-my-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1 [scrollbar-width:thin]">
+          {PARTES_DE_LA_PAGINA.map((id) => (
+            <li key={id} className="shrink-0">
+              <button type="button" onClick={() => llevarA(id)} className={salto}>{t(`clientesVip.pagina.partes.${id}`)}</button>
+            </li>
+          ))}
+        </ul>
+        {/* Notebook: con filtro, el grupo a la derecha (lleva a la fila del filtro). */}
+        {hay && (
+          <button type="button" onClick={irAlFiltro} title={t("clientesVip.herramientas.irAlFiltro")}
+                  className="hidden min-w-0 max-w-[40%] shrink-0 items-center gap-1.5 rounded-md border border-[#2a78d6] bg-[#2a78d6]/10 px-2.5 py-1 text-xs font-medium text-slate-800 dark:border-[#5ea2ee] dark:bg-[#3987e5]/15 dark:text-slate-100 md:flex">
+            <Filter size={12} aria-hidden className="shrink-0" />
+            <span className="truncate">{t("clientesVip.filtro.activo", { texto: textoDelFiltroActual })}</span>
+          </button>
+        )}
+      </div>
     </nav>
-  );
-}
-
-/** El menú de las herramientas (celular): todas, con su ícono, para qué sirve cada una y lo que ya se sabe; la de
- *  ahora, marcada con la raya de su color. Las partes de Análisis llevan directo a cada una. Los links reemplazan el
- *  paso del menú en el historial. Con 7 o más herramientas, agrupadas por familia (como la grilla de la entrada). */
-function MenuDeHerramientas() {
-  const v = useVip();
-  const { t, herramienta, idioma, setHojaHerramientas } = v;
-  const etapa5 = useLineasE5();
-  const lineas = lineasDeEstado(t, idioma, {
-    gestion: v.g, acciones: v.acciones.datos, tablero: v.tablero, grupo: v.infoDelGrupo, hayFiltro: v.hay, etapa5,
-    seleccion: v.e6.seleccion.datos, loyalty: v.e6.loyalty.datos,
-  });
-  const fila = `flex min-h-[44px] w-full flex-col items-start gap-0.5 py-3 pl-3 pr-2 text-left ${FOCO}`;
-  const partesDe = (h: Herramienta) => partesQueSeVen(h, { seleccion: v.e6.seleccion.datos, loyalty: v.e6.loyalty.datos });
-  const cerrarY = (id?: string) => { setHojaHerramientas(false); if (id) setTimeout(() => llevarA(id), 150); };
-  const lista = "divide-y divide-slate-200 dark:divide-slate-800";
-  const filas = (cuales: readonly Herramienta[]) => cuales.map((h) => {
-    const esta = h === herramienta;
-    const Icono = ICONO[h];
-    const contenido = (
-      <>
-        <span className="flex items-center gap-2">
-          <Icono size={18} aria-hidden className={`shrink-0 ${ICONO_EN_SU_COLOR(h)}`} />
-          <span className="text-[15px] font-semibold text-slate-900 dark:text-slate-100">{t(`clientesVip.herramientas.nombre.${h}`)}</span>
-        </span>
-        <span className="text-sm leading-snug text-slate-600 dark:text-slate-300">{t(`clientesVip.herramientas.paraQue.${h}`)}</span>
-        {h !== "resumen" && lineas[h] && <span className={`text-xs tabular-nums ${NOTA}`}>{lineas[h]}</span>}
-      </>
-    );
-    const borde = `border-l-[3px] ${esta ? "border-[color:var(--vip-acento)]" : "border-transparent"}`;
-    return (
-      <li key={h} className="py-1">
-        {esta ? (
-          <button type="button" aria-current="page" onClick={() => cerrarY()} {...tono(h)} className={`${fila} ${borde}`}>{contenido}</button>
-        ) : (
-          <EnlaceVip a={h} reemplazar tono className={`${fila} ${borde} rounded-r-md hover:bg-slate-50 dark:hover:bg-slate-800/60`}>{contenido}</EnlaceVip>
-        )}
-        {partesDe(h) && (
-          <ul aria-label={t("clientesVip.herramientas.partesDe", { herramienta: t(`clientesVip.herramientas.nombre.${h}`) })}
-              className="mb-1 ml-3 flex flex-wrap gap-1.5 pl-2">
-            {partesDe(h)!.map((p) => {
-              const clase = "inline-flex min-h-[44px] items-center rounded-md border border-slate-200 px-3 text-sm text-slate-700 dark:border-slate-700 dark:text-slate-200";
-              return (
-                <li key={p}>
-                  {esta
-                    ? <button type="button" onClick={() => cerrarY(p)} className={clase}>{t(`clientesVip.herramientas.partes.${p}`)}</button>
-                    : <EnlaceVip a={h} ancla={p} reemplazar className={clase}>{t(`clientesVip.herramientas.partes.${p}`)}</EnlaceVip>}
-                </li>
-              );
-            })}
-          </ul>
-        )}
-      </li>
-    );
-  });
-  const grupos = gruposDeLaGrilla(DE_LA_GRILLA);
-  if (grupos.length === 1 && grupos[0].familia === null) return <ul className={`-my-2 ${lista}`}>{filas(HERRAMIENTAS)}</ul>;
-  return (
-    <div className="-my-2">
-      <ul className={lista}>{filas(["resumen"])}</ul>
-      {grupos.map((g) => (
-        <section key={g.familia} aria-label={t(`clientesVip.herramientas.familia.${g.familia}`)}>
-          <h3 className="border-t border-slate-200 pb-1 pt-4 text-sm font-semibold text-slate-900 dark:border-slate-800 dark:text-slate-100">
-            {t(`clientesVip.herramientas.familia.${g.familia}`)}
-          </h3>
-          <ul className={lista}>{filas(g.herramientas)}</ul>
-        </section>
-      ))}
-    </div>
   );
 }
 
@@ -416,7 +254,7 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
       {/* Solo la del mes que se mira: mientras llega otro, sus avisos se leerían como de ese. En Datos no va: ahí está
           el panel entero. */}
       {g && viendo && herramienta !== "datos" && (
-        <BandaDeCalidad g={g} onVer={tablero ? () => v.irAHerramienta("datos", { ancla: "calidad" }) : undefined} />
+        <BandaDeCalidad g={g} onVer={tablero ? () => v.abrir("detalle-calidad") : undefined} />
       )}
       {/* El aviso de la etapa 2 (se está armando, espera, falló, es de la versión anterior), en todas las herramientas
           que la usan: antes estaba solo en Análisis y en Qué hacer los bloques desaparecían sin decir por qué. En Datos,
@@ -486,11 +324,6 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
           <FiltroGeneral id="filtro-general-hoja" sinCaja sinTitulo filtro={filtro} onCambio={v.setFiltro} sucursales={perfil?.sucursales ?? null}
                          hayCanal={perfil?.hayCanal ?? true} sobre={sobre} aviso={aviso} ignorados={ignorados}
                          cargando={hay && !v.gDelFiltro && !errorDelFiltroGestion} persona={v.personaDelFiltro} />
-        </Ventana>
-      )}
-      {v.hojaHerramientas && (
-        <Ventana titulo={t("clientesVip.herramientas.titulo")} onCerrar={() => v.setHojaHerramientas(false)}>
-          <MenuDeHerramientas />
         </Ventana>
       )}
       {v.registrando && (

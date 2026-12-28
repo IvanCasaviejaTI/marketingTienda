@@ -2446,7 +2446,11 @@
       "canalFalta": "a venda online de cada cliente no arquivo desse mês",
       "canalQuien": "a Fidelidade, com o arquivo",
       "sexo": "Sexo",
-      "edad": "Idade"
+      "edad": "Idade",
+      "clientesPorVenta": "{{n}} · {{pct}}% da venda",
+      "filaPorVenta": "{{valor}}: {{n}} clientes, {{plata}} em 12 meses ({{pct}}% da venda dos clientes VIP)",
+      "porVentaNota": "A porcentagem é o peso de cada quintil na venda de 12 meses dos clientes VIP.",
+      "estadoNota": "Não é a mesma conta que «Venda por tipo de cliente»: aqui, quantos clientes há em cada estado e quanto compraram nos últimos 12 meses; lá, quanto mudou a venda do mês contra o mesmo mês do ano anterior."
     },
     "acciones": {
       "titulo": "Ações",
@@ -3813,6 +3817,30 @@
       "reglaMarcaPropia": "A marca própria de cada artigo sai da carga mais nova que não diga «Sem dado»; o que continua sem dado é completado com o catálogo de marca própria. A cobertura é a parte da venda VIP por artigo do último mês que tem o dado, antes e depois do catálogo.",
       "reglaHoy": "Aplicar a mesma regra à última janela completa: não é uma estimativa. «Sairiam» são VIP que hoje não se qualificariam; «entrariam», clientes que não são VIP e hoje sim.",
       "reglaPanel": "Todos os clientes VIP dos dados carregados, com 0 nos meses em que não compraram, menos as contas excluídas."
+    },
+    "pagina": {
+      "partesDeLaPagina": "Partes do relatório",
+      "partes": {
+        "resumen": "Resumo",
+        "como-nos-fue": "Como fomos?",
+        "que-lo-explica": "O que explica?",
+        "que-hacemos": "O que podemos fazer?",
+        "oportunidades": "Oportunidades",
+        "perfil": "Perfil",
+        "detalle": "Detalhe"
+      },
+      "oportunidades": "Oportunidades",
+      "detalle": "Detalhe",
+      "detalleFrase": "O resto, fechado: abra o que precisar.",
+      "sucursales": "Todas as lojas",
+      "sucursalesN": "{{n}} lojas",
+      "noSeFiltran": "não são filtradas",
+      "clientes": "Clientes com mais venda em risco",
+      "clientesResumen": "os primeiros e a lista completa",
+      "calidad": "Qualidade dos dados",
+      "calidadN_one": "{{n}} aviso",
+      "calidadN_other": "{{n}} avisos",
+      "calidadSin": "sem avisos"
     }
   },
   "escuadron": {

@@ -6,7 +6,7 @@ import {
   errorPromedio, fechaCorta, fechasDelEvento, firmaDeAvisos, fraseComoNosFue, fraseDeEventos, fraseQueLoExplica, informeAMostrar,
   lasQueMasMovieron, lecturaDelRiesgo, margenPct, medicionEnPalabras, noSeFiltra, parteDeLaVariacion, periodoDePrueba, plataConSigno, porcentaje,
   puntos, queHacemos, queLoExplica, resumenDelGrupo, seccionDelInforme, serieAnual, titular, variacionDelMes,
-  type Aporte, type Eventos, type Gestion,
+  canalesDelInforme, type Aporte, type Eventos, type Gestion, type Reparto,
 } from './gestion'
 
 let pasaron = 0
@@ -472,6 +472,28 @@ prueba('si el grupo no había comprado el año anterior, no dice que faltan los 
   const sin = gestion({ hay_anterior: false, resumen: { ...g.resumen } })
   assert.match(titular(sin), /No hay datos de noviembre 2025 para comparar\.$/)
   assert.match(comoNosFue(sin), /Falta el año anterior para comparar\.$/)
+})
+
+prueba('canal (pedido de Fidelidad, punto 1): solo Tienda Inglesa y E-commerce, con su parte entre los dos', () => {
+  const fila = (valor: string, venta: number, venta_antes: number | null): Reparto => ({
+    valor, venta, venta_antes, diferencia: null, variacion: null, peso: 1, peso_antes: 1, margen_pct: 35, margen_pct_antes: 34,
+    clientes: 1, clientes_antes: 1,
+  })
+  // Como en la captura: «Sin clasificar» y Smart en $0 este año, con algo el año anterior.
+  const canales = [fila('Smart', 0, 100), fila('E-commerce', 39.5, 18.3), fila('Sin clasificar', 0, 1100), fila('Tienda Inglesa', 243.9, 294.5)]
+  const r = canalesDelInforme(canales)
+  assert.deepEqual(r.map((c) => c.valor), ['Tienda Inglesa', 'E-commerce'])
+  assert.equal(Math.round(10 * (r[0].peso ?? 0)) / 10, 86.1)
+  assert.equal(Math.round(10 * ((r[0].peso ?? 0) + (r[1].peso ?? 0))), 1000)
+  assert.equal(Math.round(10 * ((r[0].peso_antes ?? 0) + (r[1].peso_antes ?? 0))), 1000)
+  // El margen y lo demás, como vino.
+  assert.equal(r[0].margen_pct, 35)
+  // Con otra forma de escribirlo (sin guion, con mayúsculas) también.
+  assert.deepEqual(canalesDelInforme([fila('ECOMMERCE', 10, null), fila('tienda inglesa', 30, null)]).map((c) => [c.valor, c.peso, c.peso_antes]),
+    [['tienda inglesa', 75, null], ['ECOMMERCE', 25, null]])
+  // Sin ninguno de los dos, nada; sin venta, sin parte.
+  assert.deepEqual(canalesDelInforme([fila('Smart', 5, 5)]), [])
+  assert.equal(canalesDelInforme([fila('Tienda Inglesa', 0, 0)])[0].peso, null)
 })
 
 console.log(`gestion: ${pasaron} pruebas OK`)

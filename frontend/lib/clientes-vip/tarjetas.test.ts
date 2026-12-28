@@ -277,9 +277,9 @@ prueba('los números y los mini gráficos no piden nada nuevo: salen de lo que e
   const grilla = leerArchivo('components/clientes-vip/GrillaDeHerramientas.tsx')
   assert.ok(grilla.includes('perfil: v.perfilAlDia?.datos ?? null'))
   assert.ok(grilla.includes('gestion: v.g, acciones: v.acciones.datos, tablero: v.tablero'))
-  // Y la entrada ya no arma la grilla a mano: la que se extiende sola.
+  // Desde la página única (28/12/2026) la entrada ya no lleva la grilla: es el informe entero, de arriba abajo.
   const entrada = leerArchivo('app/(dashboard)/clientes-vip/page.tsx')
-  assert.ok(entrada.includes('<GrillaDeHerramientas />') && !entrada.includes('HERRAMIENTAS.filter'))
+  assert.ok(!entrada.includes('<GrillaDeHerramientas />') && !entrada.includes('HERRAMIENTAS.filter'))
 })
 
 prueba('los textos nuevos están en es, en y pt (nada fijo en el componente) y «Ver el detalle» ya no está fijo', () => {
