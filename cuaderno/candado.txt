@@ -1,6 +1,6 @@
-quien=
-vuelta=
-que=
-desde=
-latido=
-solto=tomas 2026-12-28T11:46Z
+quien=valentina
+vuelta=5f404b43
+que=Plan 6: el skill de campañas nombra GDU sin carrusel
+desde=2026-12-28T13:08Z
+latido=2026-12-28T13:08Z
+solto=
