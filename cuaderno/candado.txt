@@ -2,5 +2,5 @@ quien=ramiro
 vuelta=8382c39f
 que=Comparar con Tienda: reintento y la causa del fallo (urgente, 1)
 desde=2026-12-28T09:55Z
-latido=2026-12-28T09:55Z
+latido=2026-12-28T10:15Z
 solto=
