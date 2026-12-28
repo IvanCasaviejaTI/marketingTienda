@@ -48,6 +48,7 @@ import { VentanaDeLaRegla } from "./Seleccion";
 import { AvisoDeLaExplicacion } from "./Explicacion";
 import { CAJA } from "./Piezas";
 import { llevarA, porElHistorial, useVip } from "./ProveedorVip";
+import EnlaceVip from "./EnlaceVip";
 import { VentanaDelMargen } from "./MargenPorArticulo";
 import { VentanaDelCierre } from "./CierreDelAnio";
 import { VentanaDeLaCategoria } from "./Oportunidades";
@@ -67,7 +68,9 @@ function irAlFiltro() {
 
 /** La barra de la página única: los saltos a cada parte y el filtro. Se pega arriba al bajar. */
 function Barra() {
-  const { t, hay, textoDelFiltroActual, tablero, setHojaDelFiltro, abrirComparar } = useVip();
+  const { t, hay, textoDelFiltroActual, tablero, setHojaDelFiltro, abrirComparar, herramienta, irAHerramienta } = useVip();
+  // Desde Acciones (su página), un salto vuelve al informe, a esa parte.
+  const saltarA = (id: string) => (herramienta === "resumen" ? llevarA(id) : irAHerramienta("resumen", { ancla: id }));
   const botonCel = "flex min-h-[44px] items-center gap-2 rounded-md border bg-white text-sm dark:bg-slate-900";
   const salto = `inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs md:min-h-0 text-slate-700 transition-colors duration-150 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 md:py-1 ${FOCO}`;
   // Se pega al borde de arriba de <main>: el top negativo es su relleno (pt-3, sm:pt-5, lg:pt-6), y los márgenes
@@ -96,9 +99,16 @@ function Barra() {
         <ul className="-my-1 flex min-w-0 flex-1 gap-1.5 overflow-x-auto py-1 [scrollbar-width:thin]">
           {PARTES_DE_LA_PAGINA.map((id) => (
             <li key={id} className="shrink-0">
-              <button type="button" onClick={() => llevarA(id)} className={salto}>{t(`clientesVip.pagina.partes.${id}`)}</button>
+              <button type="button" onClick={() => saltarA(id)} className={salto}>{t(`clientesVip.pagina.partes.${id}`)}</button>
             </li>
           ))}
+          {/* Acciones tiene su página: el registro de lo que se hizo (Ivan, 28/12/2026). */}
+          <li className="shrink-0">
+            <EnlaceVip a="acciones" actual={herramienta === "acciones"}
+                       className={`${salto} ${herramienta === "acciones" ? "border-[#2a78d6] bg-[#2a78d6]/10 font-semibold text-slate-900 dark:border-[#5ea2ee] dark:text-slate-100" : "font-medium"}`}>
+              {t("clientesVip.pagina.acciones")}
+            </EnlaceVip>
+          </li>
         </ul>
         {/* Notebook: con filtro, el grupo a la derecha (lleva a la fila del filtro). */}
         {hay && (
@@ -254,15 +264,16 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
 
       {/* Solo la del mes que se mira: mientras llega otro, sus avisos se leerían como de ese. En Datos no va: ahí está
           el panel entero. */}
-      {g && viendo && herramienta !== "datos" && (
+      {g && viendo && herramienta === "resumen" && (
         <BandaDeCalidad g={g} onVer={tablero ? () => v.abrir("detalle-calidad") : undefined} />
       )}
       {/* El aviso de la etapa 2 (se está armando, espera, falló, es de la versión anterior), en todas las herramientas
           que la usan: antes estaba solo en Análisis y en Qué hacer los bloques desaparecían sin decir por qué. En Datos,
           adentro del panel. */}
-      {g && viendo && usaLaEtapa2 && <AvisoDeLaExplicacion v={v.exp} puedeRearmar={carga} />}
+      {/* Los avisos, solo en el informe (Ivan, 28/12/2026: «deberían aparecer solo en el inicio»). */}
+      {g && viendo && usaLaEtapa2 && herramienta === "resumen" && <AvisoDeLaExplicacion v={v.exp} puedeRearmar={carga} />}
       {/* La etapa 5, después de una carga: lo nuevo se está armando y se actualiza solo (antes no se decía nada). */}
-      <AvisoDelTrabajo />
+      {herramienta === "resumen" && <AvisoDelTrabajo />}
 
       {errorGestion && (
         <div role="alert" className="rounded-md border border-red-200 bg-red-50/60 px-4 py-3 text-sm text-red-800 dark:border-red-900/60 dark:bg-red-950/30 dark:text-red-300">
