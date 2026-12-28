@@ -334,6 +334,54 @@ async def _salesforce_del_cliente(db: AsyncSession, id_cliente: int):
     return await clientes_vip_salesforce.de_un_cliente(db, id_cliente)
 
 
+# Buscar a un cliente por su documento (pedido de Fidelidad, 22/12/2026, punto 4: «un filtro por número de documento que
+# permita consultar toda la información de un cliente individual»). Un grupo de un solo cliente no da montos en el
+# informe (menos de 10), así que el documento abre la ficha de ese cliente, que tiene todo lo suyo mes a mes.
+_TOPE_DOCUMENTO = 40
+SIN_CLIENTE_CON_ESE_DOCUMENTO = (
+    "Ningún cliente VIP tiene ese documento, o sus cédulas todavía no se cargaron (llegan con «Sexo y edad» o con "
+    "«Cédulas», en Cargar archivo).")
+DOCUMENTO_QUE_NO_SE_LEE = "Ese número de documento no se puede leer: escribí solo los números."
+
+
+@router.post("/clientes/por-documento")
+@limiter.limit("30/minute")
+async def cliente_por_documento(request: Request, db: AsyncSession = Depends(get_db),
+                                usuario: User = Depends(require_permission(vip.PERMISO_VER))):
+    """El número de cliente de un documento: {"documento": "1.234.567-2"} → {"id_cliente": N, "otros": [...]}.
+
+    La cédula viaja en el cuerpo (nunca en la URL), se pasa a HMAC con la clave del servidor (como al cargarla) y se busca
+    en vip_cliente_documento: la base nunca tiene la cédula, y la cédula no va a ningún registro, error ni respuesta. El
+    cuerpo se lee a mano: el 422 de FastAPI repetiría lo que vino. 404 si ningún VIP la tiene; 409 sin la clave. Queda
+    anotado quién buscó (sin el documento) y cuántos encontró. El tope por minuto frena probar documentos de a miles."""
+    from app.services import clientes_vip_documento as documento  # noqa: PLC0415
+
+    try:
+        cuerpo = await request.json()
+    except (ValueError, UnicodeDecodeError):
+        raise HTTPException(422, DOCUMENTO_QUE_NO_SE_LEE) from None
+    texto = cuerpo.get("documento") if isinstance(cuerpo, dict) else None
+    if isinstance(texto, bool) or not isinstance(texto, (str, int)) or not str(texto).strip() \
+            or len(str(texto)) > _TOPE_DOCUMENTO:
+        raise HTTPException(422, DOCUMENTO_QUE_NO_SE_LEE)
+    pais = cuerpo.get("pais") if isinstance(cuerpo.get("pais"), str) else None
+    clave = documento.clave_del_servidor()
+    if not clave:
+        raise HTTPException(409, documento.SIN_CLAVE)
+    try:
+        hashes, _nota = documento.hashes(texto, clave, pais)
+    except documento.DocumentoInvalido:
+        raise HTTPException(422, DOCUMENTO_QUE_NO_SE_LEE) from None
+    ids = [int(i) for i in (await db.execute(text(
+        "SELECT DISTINCT d.id_cliente FROM vip_cliente_documento d JOIN vip_clientes v USING (id_cliente) "
+        "WHERE d.doc_hash = ANY(:h) ORDER BY 1 LIMIT 5"), {"h": hashes})).scalars().all()]
+    await _anotar_acceso(db, usuario, request, "clientes_vip.cliente.por_documento",
+                         str(ids[0]) if len(ids) == 1 else "", {"encontrados": len(ids)})
+    if not ids:
+        raise HTTPException(404, SIN_CLIENTE_CON_ESE_DOCUMENTO)
+    return {"id_cliente": ids[0], "otros": ids[1:]}
+
+
 @router.get("/clientes/{id_cliente}")
 async def cliente(id_cliente: int, request: Request, db: AsyncSession = Depends(get_db),
                   usuario: User = Depends(require_permission(vip.PERMISO_VER))):

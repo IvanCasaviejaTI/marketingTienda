@@ -1,6 +1,6 @@
 // Pruebas de cómo se muestran los números en Clientes VIP: npm run test:clientes-vip
 import assert from 'node:assert/strict'
-import { delMes, ejeDePlata, entranTodosLosMeses, mesDelEje, mesesHasta, type FilaDimension, type KpiMes } from './tipos'
+import { categoriasQueDejo, delMes, ejeDePlata, entranTodosLosMeses, mesDelEje, mesesHasta, type FilaDimension, type KpiMes } from './tipos'
 
 let pasaron = 0
 function prueba(nombre: string, fn: () => void) {
@@ -59,6 +59,31 @@ prueba('en la notebook entran los 25 meses; en el celular, no (van los que entre
   assert.equal(entranTodosLosMeses(1100, 25), true)
   assert.equal(entranTodosLosMeses(340, 25), false)
   assert.equal(entranTodosLosMeses(0, 25), false)       // antes de medir, lo de siempre
+})
+
+prueba('lo que dejó de comprar un cliente: estaba en los 9 meses de antes y no en los últimos 3', () => {
+  const m = (mes: string, ...cats: [string, number][]) => ({ mes, categorias: cats.map(([nombre, venta]) => ({ nombre, venta })) })
+  const meses = [
+    m('2025-10', ['VIEJA', 999]),                         // fuera de los 12 meses: no cuenta
+    m('2025-12', ['ALMACEN', 300], ['TEXTIL', 500]),
+    m('2026-03', ['ALMACEN', 300], ['ELECTRO', 900], ['TEXTIL', 100]),
+    m('2026-08', ['ALMACEN', 300], ['PERFUMERIA', 200]),
+    m('2026-09', ['ALMACEN', 300]),
+    m('2026-11', ['ALMACEN', 300], ['FRESCOS', 50]),
+  ]
+  // Hasta noviembre 2026: los últimos 3 son sep, oct y nov; antes, dic 2025 a ago 2026 (cruza el año).
+  assert.deepEqual(categoriasQueDejo(meses, '2026-11'), [
+    { nombre: 'ELECTRO', ventaAntes: 900, ultimoMes: '2026-03' },
+    { nombre: 'TEXTIL', ventaAntes: 600, ultimoMes: '2026-03' },
+    { nombre: 'PERFUMERIA', ventaAntes: 200, ultimoMes: '2026-08' },
+  ])
+  // Lo que sigue comprando (ALMACEN) y lo nuevo (FRESCOS) no va; con tope, las que más pesaban.
+  assert.deepEqual(categoriasQueDejo(meses, '2026-11', 1).map((x) => x.nombre), ['ELECTRO'])
+  // Sin meses, o todo reciente: nada.
+  assert.deepEqual(categoriasQueDejo([], '2026-11'), [])
+  assert.deepEqual(categoriasQueDejo([m('2026-11', ['ALMACEN', 1])], '2026-11'), [])
+  // Enero: los últimos 3 cruzan el año para atrás (nov, dic y ene).
+  assert.deepEqual(categoriasQueDejo([m('2025-11', ['A', 1]), m('2025-10', ['B', 1])], '2026-01').map((x) => x.nombre), ['B'])
 })
 
 console.log(`formatos de Clientes VIP: ${pasaron} pruebas en verde`)

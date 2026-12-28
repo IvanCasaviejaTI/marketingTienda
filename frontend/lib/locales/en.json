@@ -3258,7 +3258,12 @@
       "techoDebajo": "Already spends more than the ceiling of similar customers: by spending there is no room to grow; what remains is what they don't buy.",
       "gastoMensualNota": "average of the months they bought (up to 12)",
       "estadosLista": "Month by month",
-      "regla": "The offers come from comparing the customer with 30 similar customers (same spending quintile and channel): what they buy and this customer doesn't (or much less), a category that usually comes after what they bought last month (a bridge product) or one they used to buy and dropped. «Would buy anyway» is the probability of buying it without being offered it, measured with what happened in previous months. The ceiling is what the top spenders among similar customers spend per month."
+      "regla": "The offers come from comparing the customer with 30 similar customers (same spending quintile and channel): what they buy and this customer doesn't (or much less), a category that usually comes after what they bought last month (a bridge product) or one they used to buy and dropped. «Would buy anyway» is the probability of buying it without being offered it, measured with what happened in previous months. The ceiling is what the top spenders among similar customers spend per month.",
+      "dejo": {
+        "titulo": "What they stopped buying (from their top 3 categories each month: present in the 9 months before and not in the last 3)",
+        "fila": "{{plata}} before · last time in {{mes}}",
+        "nada": "Nothing: their earlier top categories are still there in the last 3 months."
+      }
     },
     "definiciones": {
       "titulo": "Opportunities, wallet and states",
@@ -3841,6 +3846,18 @@
       "calidadN_one": "{{n}} warning",
       "calidadN_other": "{{n}} warnings",
       "calidadSin": "no warnings"
+    },
+    "documento": {
+      "etiqueta": "Find a customer by ID number",
+      "placeholder": "ID number (opens their card)",
+      "ver": "View customer",
+      "ayuda": "Type the ID number, with or without dots and dash: the customer's card opens with everything about them, month by month.",
+      "noEsta": "No VIP customer has that ID number, or their ID numbers have not been uploaded yet (they come with «Sex and age» or «ID numbers»).",
+      "noSeLee": "That ID number cannot be read: type only the numbers.",
+      "sinClave": "The ID number key is not configured on the server: without it you cannot search by ID number.",
+      "sinPermiso": "You do not have permission to view VIP customers.",
+      "muchas": "Too many searches in a row: wait a minute.",
+      "error": "Could not search right now. Try again in a moment."
     }
   },
   "escuadron": {

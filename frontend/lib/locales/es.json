@@ -3345,7 +3345,12 @@
       "techoDebajo": "Ya gasta más que el techo de sus parecidos: por gasto no se le ve lugar para crecer; lo que queda es lo que no compra.",
       "gastoMensualNota": "promedio de los meses que compró (hasta 12)",
       "estadosLista": "Mes a mes",
-      "regla": "Las ofertas salen de comparar al cliente con 30 parecidos (mismo quintil de gasto y canal): lo que ellos compran y él no (o mucho menos), una categoría que suele venir después de lo que compró el mes pasado (un producto puente) o una que compraba y dejó. «La compraría igual» es la probabilidad de que la compre sin que se la ofrezcan, medida con lo que pasó en meses anteriores. El techo es lo que gastan por mes los que más gastan entre sus parecidos."
+      "regla": "Las ofertas salen de comparar al cliente con 30 parecidos (mismo quintil de gasto y canal): lo que ellos compran y él no (o mucho menos), una categoría que suele venir después de lo que compró el mes pasado (un producto puente) o una que compraba y dejó. «La compraría igual» es la probabilidad de que la compre sin que se la ofrezcan, medida con lo que pasó en meses anteriores. El techo es lo que gastan por mes los que más gastan entre sus parecidos.",
+      "dejo": {
+        "titulo": "Lo que dejó de comprar (de sus 3 categorías principales de cada mes: estaban en los 9 meses de antes y no en los últimos 3)",
+        "fila": "{{plata}} antes · la última vez en {{mes}}",
+        "nada": "Nada: sus categorías principales de antes siguen en los últimos 3 meses."
+      }
     },
     "definiciones": {
       "titulo": "Oportunidades, billetera y estados",
@@ -3928,6 +3933,18 @@
       "calidadN_one": "{{n}} aviso",
       "calidadN_other": "{{n}} avisos",
       "calidadSin": "sin avisos"
+    },
+    "documento": {
+      "etiqueta": "Buscar un cliente por documento",
+      "placeholder": "Documento (abre su ficha)",
+      "ver": "Ver cliente",
+      "ayuda": "Escribí la cédula, con o sin puntos y guion: se abre la ficha del cliente con todo lo suyo, mes a mes.",
+      "noEsta": "Ningún cliente VIP tiene ese documento, o sus cédulas todavía no se cargaron (llegan con «Sexo y edad» o «Cédulas»).",
+      "noSeLee": "Ese número de documento no se puede leer: escribí solo los números.",
+      "sinClave": "Falta configurar en el servidor la clave de las cédulas: sin ella no se puede buscar por documento.",
+      "sinPermiso": "No tenés permiso para ver clientes VIP.",
+      "muchas": "Demasiadas búsquedas seguidas: esperá un minuto.",
+      "error": "No se pudo buscar ahora. Probá de nuevo en un momento."
     }
   },
   "escuadron": {

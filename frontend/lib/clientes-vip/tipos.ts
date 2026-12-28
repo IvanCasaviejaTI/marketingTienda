@@ -182,6 +182,42 @@ export function mesesEntre(desde: string, hasta: string): string[] {
   return salida
 }
 
+/** El mes AAAA-MM, `k` meses antes. Pura. */
+function mesesAntes(mes: string, k: number): string {
+  const [a, m] = mes.split('-').map(Number)
+  const t = a * 12 + (m - 1) - k
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`
+}
+
+/**
+ * Lo que un cliente dejó de comprar (pedido de Fidelidad, 22/12/2026, punto 4: «qué categorías dejó de comprar un
+ * cliente específico»). La ficha trae, de cada mes, sus 3 categorías principales: «dejó» es una que estuvo entre ellas en
+ * los 9 meses de antes y en ninguno de los últimos 3 (hasta `ultimo`, el último mes con datos), con lo que gastó antes y
+ * el último mes en que apareció; de la que más pesaba a la que menos. Pura.
+ */
+export function categoriasQueDejo(
+  meses: readonly { mes: string; categorias: readonly { nombre: string; venta: number }[] }[], ultimo: string, n = 8,
+): { nombre: string; ventaAntes: number; ultimoMes: string }[] {
+  const recientes = new Set([0, 1, 2].map((k) => mesesAntes(ultimo, k)))
+  const desde = mesesAntes(ultimo, 11)
+  const antes = new Map<string, { venta: number; ultimo: string }>()
+  const ahora = new Set<string>()
+  for (const m of meses) {
+    if (m.mes < desde || m.mes > ultimo) continue
+    for (const c of m.categorias) {
+      if (!c.nombre || !(c.venta > 0)) continue
+      if (recientes.has(m.mes)) { ahora.add(c.nombre); continue }
+      const x = antes.get(c.nombre) ?? { venta: 0, ultimo: m.mes }
+      antes.set(c.nombre, { venta: x.venta + c.venta, ultimo: m.mes > x.ultimo ? m.mes : x.ultimo })
+    }
+  }
+  return [...antes]
+    .filter(([nombre]) => !ahora.has(nombre))
+    .sort((a, b) => b[1].venta - a[1].venta || a[0].localeCompare(b[0]))
+    .slice(0, n)
+    .map(([nombre, x]) => ({ nombre, ventaAntes: x.venta, ultimoMes: x.ultimo }))
+}
+
 export function variacion(ahora: number | null | undefined, antes: number | null | undefined): number | null {
   if (!ahora || !antes) return null
   return Math.round(1000 * (ahora / antes - 1)) / 10

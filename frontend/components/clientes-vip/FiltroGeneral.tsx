@@ -29,6 +29,7 @@ import {
   type Canal, type Filtro,
 } from "@/lib/clientes-vip/filtro";
 import { CAJA } from "./Piezas";
+import BuscarPorDocumento from "./BuscarPorDocumento";
 
 const NOTA = "text-slate-500 dark:text-slate-400";
 const CONTROL = "w-full min-w-0 truncate rounded-lg border bg-white px-2 py-1.5 text-[13px] sm:w-auto sm:max-w-[14rem] sm:text-sm dark:bg-slate-900";
@@ -38,7 +39,7 @@ const SIN_ELEGIR = "border-slate-200 text-slate-600 dark:border-slate-700 dark:t
 export default function FiltroGeneral({
   filtro, onCambio, sucursales, hayCanal = true, sobre, aviso = null, cargando = false, etiqueta, conLink = true,
   onLimpiar, textoLimpiar, id = "filtro-general", ignorados = [], onComparar, sinCaja = false, sinTitulo = false,
-  persona = { habilitado: false, motivo: null },
+  persona = { habilitado: false, motivo: null }, onDocumento,
 }: {
   filtro: Filtro
   onCambio: (f: Filtro) => void
@@ -66,6 +67,8 @@ export default function FiltroGeneral({
   sinCaja?: boolean
   /** Sin el título (la hoja del celular ya se llama así: se leía dos veces seguidas). */
   sinTitulo?: boolean
+  /** Buscar a un cliente por su documento (pedido de Fidelidad, punto 4): abre su ficha. Solo en la fila de arriba. */
+  onDocumento?: (idCliente: number) => void
   /** Si el sexo y la edad se pueden usar; si no, el «Acá va» del perfil (va en el title y, en la hoja, escrito). */
   persona?: { habilitado: boolean; motivo: string | null }
 }) {
@@ -168,6 +171,7 @@ export default function FiltroGeneral({
           <option value="">{t("clientesVip.filtro.tipoTodos")}</option>
           {Object.keys(TIPOS).map((k) => <option key={k} value={k}>{nombreDelValor(t, "tipo", k)}</option>)}
         </select>
+        {onDocumento && <BuscarPorDocumento onEncontrado={onDocumento} id={`${id}-documento`} />}
       </div>
       <div className="mt-2 space-y-0.5 text-xs leading-relaxed">
         <p role="status" aria-live="polite" className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">

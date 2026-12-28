@@ -230,3 +230,20 @@ def test_la_huella_de_los_meses_cambia_con_los_datos_de_persona():
     # rearma los meses pero no borra las oportunidades de los meses anteriores al último.
     marca = pl.armar_plan(*args, extra=[["persona", "a"], ["marca_propia", "m"]])
     assert sin["propias"] == con["propias"] == otra["propias"] == marca["propias"]
+
+
+def test_la_carga_de_sexo_y_edad_acepta_la_edad_en_anios():
+    # 28/12/2026: el archivo de Fidelidad trae «Edad», no la fecha. El navegador la pasa a año de nacimiento y manda
+    # «edad» en las columnas: el servidor tiene que tomar ese año (si no, lo ignoraba) y aceptar un archivo con solo la
+    # edad (antes lo rechazaba por no traer sexo ni fecha).
+    from app.services import clientes_vip_otras_cargas as otras
+
+    persona = otras.TIPOS_DE_ARCHIVO["persona"]
+    o = persona.validar_opciones({"columnas": ["id_cliente", "sexo", "edad", "cedula"]})
+    assert o["trae_sexo"] and o["trae_anio"]
+    solo_edad = persona.validar_opciones({"columnas": ["id_cliente", "edad"]})
+    assert solo_edad["trae_anio"] and not solo_edad["trae_sexo"]
+    with pytest.raises(otras.CargaInvalida, match="la edad"):
+        persona.validar_opciones({"columnas": ["id_cliente", "cedula"]})
+    # Lo de antes, igual.
+    assert persona.validar_opciones({"columnas": ["id_cliente", "nacimiento"]})["trae_anio"]
