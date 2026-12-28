@@ -277,23 +277,32 @@ async def serie_mensual(db: AsyncSession) -> dict[date, int]:
 
 
 async def recalcular(db: AsyncSession) -> int:
-    """Rehace vip_clientes con los últimos meses cargados. Devuelve cuántos
-    clientes quedaron. No commitea."""
+    """Rehace vip_clientes con los últimos meses cargados (y los que compraron solo antes, con su historia: todos
+    los clientes cargados). Devuelve cuántos clientes quedaron. No commitea."""
     ultimo = await db.scalar(select(func.max(VipClienteMes.mes)))
     await db.execute(delete(VipCliente))
     if not ultimo:
         return 0
     primero = await db.scalar(select(func.min(VipClienteMes.mes)))
     estacional = factor_estacional(await serie_mensual(db), ultimo)
+    desde = sumar_meses(ultimo, -(VENTANA_MESES - 1))
+    columnas = (VipClienteMes.id_cliente, VipClienteMes.mes, VipClienteMes.venta, VipClienteMes.margen,
+                VipClienteMes.tickets, VipClienteMes.venta_ecommerce, VipClienteMes.sucursal, VipClienteMes.categorias)
     filas = await db.execute(
-        select(VipClienteMes.id_cliente, VipClienteMes.mes, VipClienteMes.venta, VipClienteMes.margen,
-               VipClienteMes.tickets, VipClienteMes.venta_ecommerce, VipClienteMes.sucursal,
-               VipClienteMes.categorias)
-        .where(VipClienteMes.mes >= sumar_meses(ultimo, -(VENTANA_MESES - 1)))
-        .order_by(VipClienteMes.id_cliente, VipClienteMes.mes)
+        select(*columnas).where(VipClienteMes.mes >= desde).order_by(VipClienteMes.id_cliente, VipClienteMes.mes)
     )
     por_cliente: dict[int, list[tuple]] = defaultdict(list)
     for f in filas.all():
+        por_cliente[f[0]].append(tuple(f[1:]))
+    # Los que compraron solo antes de la ventana (Ivan, 28/12/2026: «no los dejes fuera, dejalos adentro»): son clientes
+    # VIP de la lista que dejaron de comprar. Entran con su historia (sin compras en 12 meses: «Perdido», con su última
+    # compra), así la base tiene a todos los clientes cargados y su sexo, edad y documento se guardan.
+    en_la_ventana = select(VipClienteMes.id_cliente).where(VipClienteMes.mes >= desde)
+    antes = await db.execute(
+        select(*columnas).where(VipClienteMes.mes < desde, VipClienteMes.id_cliente.not_in(en_la_ventana))
+        .order_by(VipClienteMes.id_cliente, VipClienteMes.mes)
+    )
+    for f in antes.all():
         por_cliente[f[0]].append(tuple(f[1:]))
     fichas = [ficha(c, fs, ultimo, primero, estacional) for c, fs in por_cliente.items()]
     for i in range(0, len(fichas), FILAS_POR_TANDA):

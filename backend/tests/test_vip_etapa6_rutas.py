@@ -88,6 +88,32 @@ def entorno(monkeypatch):
 # ---------------------------------------------------------------------------
 
 @_con_base
+def test_los_que_compraron_solo_antes_de_la_ventana_estan_en_la_base(entorno):
+    """Ivan (28/12/2026): «no los dejes fuera, dejalos adentro». Un cliente que compró solo hace más de 15 meses está
+    en la base (Perdido, sin compras en 12 meses, con su última compra) y su sexo y edad se guardan como VIP."""
+    viejo = 9_399_999                                    # inventado: compró solo en enero 2025
+
+    async def prueba(d):
+        emi = Cliente(d.http, await _persona(d, "Emi Todos", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        await _cargar_vip(emi)
+        await _cargar_vip(emi, ids=[viejo], meses=["2025-01"])
+        r = await emi.get(f"/clientes-vip/clientes/{viejo}")
+        assert r.status_code == 200, r.text
+        c = r.json()["cliente"]
+        assert c is not None and c["segmento"] == "Perdido" and c["venta_12m"] == 0 and c["ultimo_mes"] == "2025-01"
+        # La carga de sexo y edad lo cuenta como VIP (antes lo descartaba: «no son VIP»).
+        res = await _otra_carga(emi, "persona", [[i, "F", 1980] for i in IDS] + [[viejo, "M", 1950]])
+        assert res["clientes_vip"] == len(IDS) + 1 and res["no_son_vip"] == 0
+        # Rehacer la foto sin volver a cargar un mes: los mismos clientes.
+        r = await emi.post("/clientes-vip/clientes/recalcular")
+        assert r.status_code == 202 and r.json()["clientes"] == len(IDS) + 1, r.text
+        # Sin el permiso de cargar, no.
+        solo_ver = Cliente(d.http, await _persona(d, "Solo Ver Todos", permisos=(vip.PERMISO_VER,)))
+        assert (await solo_ver.post("/clientes-vip/clientes/recalcular")).status_code == 403
+    correr(prueba)
+
+
+@_con_base
 def test_cargar_sexo_y_edad_de_punta_a_punta(entorno):
     async def prueba(d):
         emi = Cliente(d.http, await _persona(d, "Emi Persona", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))

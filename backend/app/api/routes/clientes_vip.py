@@ -873,6 +873,24 @@ async def terminar_carga(carga_id: int, body: Cierre, tareas: BackgroundTasks, d
     return {"id": carga.id, "clientes": clientes, "filas": carga.filas, "segmentos": segmentos}
 
 
+@router.post("/clientes/recalcular", status_code=202)
+@limiter.limit("6/hour")
+async def recalcular_clientes(request: Request, tareas: BackgroundTasks, db: AsyncSession = Depends(get_db),
+                              usuario: User = Depends(puede_cargar)):
+    """Rehace la foto de cada cliente (vip_clientes) con lo que ya está cargado, sin volver a subir un mes, y agenda lo
+    mismo que después de una carga (compactar y la etapa 2). Para cuando cambia una regla de la foto (28/12/2026: los
+    clientes que compraron solo antes de la ventana entran a la base)."""
+    clientes = await vip.recalcular(db)
+    segmentos = await vip.segmentos(db)
+    xid = await transaccion_actual(db)
+    db.add(AuditLog(user_id=usuario.id, action="clientes_vip.clientes.recalcular", resource="clientes_vip",
+                    resource_id="", details={"clientes": clientes}, ip_address=client_ip(request)))
+    await db.commit()
+    tareas.add_task(compactar_en_segundo_plano, ["vip_clientes"], xid)
+    tareas.add_task(resumenes_vip.despues_de_una_carga, "recalcular clientes")
+    return {"clientes": clientes, "segmentos": segmentos}
+
+
 _HAY_DIA_CANAL = {"vista": False}
 
 

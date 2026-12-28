@@ -8971,6 +8971,7 @@
     "POST /api/v1/clientes-vip/cargas/{id}/filas",
     "POST /api/v1/clientes-vip/cargas/{id}/detalle",
     "POST /api/v1/clientes-vip/cargas/{id}/terminar",
+    "POST /api/v1/clientes-vip/clientes/recalcular",
     "POST /api/v1/clientes-vip/otras-cargas",
     "POST /api/v1/clientes-vip/otras-cargas/{id}/filas",
     "POST /api/v1/clientes-vip/otras-cargas/{id}/terminar"
