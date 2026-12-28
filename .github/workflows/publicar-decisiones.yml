@@ -27,8 +27,9 @@
 # - Por lo mismo, después de publicar lanza a mano el CI en main (ci.yml acepta
 #   workflow_dispatch): si no, lo publicado quedaba sin sus pruebas corridas en main.
 # - GitHub saltea corridas programadas cuando está cargado: el segundo cron (a
-#   los 7 y a los 37) es de respaldo, un disparo más dos veces por hora; si salen
-#   los dos, la concurrencia pone uno detrás del otro y el segundo no hace nada.
+#   los 14 y a los 44, fuera de la serie del primero) es de respaldo: dos
+#   disparos más por hora en otro momento; si uno se pisa con otra corrida, la
+#   concurrencia lo pone en fila.
 # - Un PR que cambia workflows no se publica desde acá (el token no puede): se
 #   le avisa a Ivan que lo publique él en GitHub.
 # - Solo corre desde main (schedule y workflow_dispatch): no ejecuta nada de un PR.
@@ -38,7 +39,7 @@ on:
   schedule:
     # Cada 5 minutos, corrido del 0: a la hora en punto GitHub demora los programados.
     - cron: "2-59/5 * * * *"
-    - cron: "7,37 * * * *"
+    - cron: "14,44 * * * *"
   workflow_dispatch:
 
 permissions:

@@ -519,7 +519,32 @@ def test_ci_acepta_workflow_dispatch():
     on = ci.split("\njobs:")[0]
     assert re.search(r"^\s+workflow_dispatch:", on, re.M), "ci.yml tiene que aceptar que lo lancen a mano"
     assert re.search(r"^\s+actions:\s*write\b", publicador, re.M)
-    assert '"7,37 * * * *"' in publicador and '"2-59/5 * * * *"' in publicador
+    crons = re.findall(r'^\s+- cron:\s*"([^"]+)"', publicador, re.M)
+    assert len(crons) == 2 and crons[0] == "2-59/5 * * * *"
+    # El de respaldo dispara en otros minutos: si cae dentro de la serie del principal, no respalda nada.
+    principal = set(range(2, 60, 5))
+    respaldo = {int(m) for m in crons[1].split()[0].split(",")}
+    assert respaldo and not respaldo & principal, f"el respaldo {sorted(respaldo)} cae en la serie del principal"
+    assert crons[1].split()[1:] == ["*", "*", "*", "*"]
+
+
+def test_unknown_y_lo_mergean_a_mano_en_el_medio_espera_sin_plazo_y_despues_lo_cuenta_hecho(pizarra):
+    """Ivan lo mergea en GitHub mientras el publicador espera el UNKNOWN: pasados los 40 minutos no tiene que decir
+    «No se publicó»; la vuelta siguiente lo ve mergeado y lo marca hecho."""
+    pizarra.decision(hace_min=45)
+    gh = GhFalso().pr(mergeable="UNKNOWN")
+
+    def merge_a_mano(n, lectura):
+        if lectura == 2:
+            gh.prs[n]["state"] = "MERGED"
+    gh.al_leer_pr = merge_a_mano
+    r = pub.procesar(pizarra.pedidos[0], _armar_vuelta(gh, Reloj()))
+    assert isinstance(r, pub.Esperar) and r.sin_plazo and "dejó de estar abierto" in r.motivo
+    assert not gh.hizo("pr", "merge") and gh.prs[12]["lecturas"] == 2
+    gh.al_leer_pr = None
+    assert _vuelta(gh) == 1
+    assert pizarra.marcas[0]["decision_resultado"] == "hecha" and pizarra.marcas[0]["estado"] == "hecho"
+    assert pizarra.marcas[0]["decision_nota"] == pub.NOTA_YA_PUBLICADO
 
 
 def test_por_mail_se_publica_lo_que_traia_el_informe_que_contesto(pizarra):

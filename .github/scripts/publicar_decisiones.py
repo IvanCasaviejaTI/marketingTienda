@@ -640,6 +640,9 @@ def _publicar(dec: dict, n: int, pr: dict, v: Vuelta) -> Hecha | NoSePudo | Espe
             break
         v.dormir(ESPERA_UNKNOWN_S)
         pr = v.gh.pr(n)
+        if pr.get("state") != "OPEN":
+            # Lo mergearon (o cerraron) a mano mientras se miraba: la próxima vuelta lo ve y lo cuenta como corresponde.
+            return Esperar("el PR dejó de estar abierto mientras se miraba", sin_plazo=True)
         if pr.get("headRefOid") != sha_visto:
             return Esperar("la rama del PR cambió mientras se miraba")
         rojas, corriendo, verdes = mirar_pruebas(pr.get("statusCheckRollup"))
