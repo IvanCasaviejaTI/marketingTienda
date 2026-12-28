@@ -2386,7 +2386,8 @@
       "sexo": "Sex",
       "sexoTodos": "Sex: all",
       "edad": "Age",
-      "edadTodas": "Age: all"
+      "edadTodas": "Age: all",
+      "sacarUno": "Remove {{cual}}"
     },
     "comparar": {
       "titulo": "Compare two groups",
@@ -2450,7 +2451,8 @@
       "clientesPorVenta": "{{n}} · {{pct}}% of sales",
       "filaPorVenta": "{{valor}}: {{n}} customers, {{plata}} in 12 months ({{pct}}% of VIP customers' sales)",
       "porVentaNota": "The percentage is each quintile's share of VIP customers' 12-month sales.",
-      "estadoNota": "This is not the same calculation as «Sales by customer type»: here, how many customers are in each status and how much they bought in the last 12 months; there, how much the month's sales changed against the same month last year."
+      "estadoNota": "This is not the same calculation as «Sales by customer type»: here, how many customers are in each status and how much they bought in the last 12 months; there, how much the month's sales changed against the same month last year.",
+      "faltaElDato": "data missing"
     },
     "acciones": {
       "titulo": "Actions",
@@ -2649,10 +2651,11 @@
         "dias": "Days/channel",
         "oportunidades": "Opportunities",
         "seleccion": "Selection",
-        "loyalty": "Loyalty"
+        "loyalty": "Loyalty",
+        "que-lo-explica": "Explanation"
       },
       "paraQue": {
-        "analisis": "How we did and what explains it: stores, categories, margin, channel and products.",
+        "analisis": "How we did: sales against last year, share of the store, margin, stores, categories and channel.",
         "que-hacer": "The groups to act on, the predictions and the customers with the most sales at stake.",
         "acciones": "What Loyalty did to each group, with its control group and its result.",
         "perfil": "Who is in the group: sex, age, quintile, channel, type, status and branch. And compare two groups.",
@@ -2662,7 +2665,8 @@
         "dias": "Which days and through which channel they buy: day of the week, day of the month, each channel and each day's sales.",
         "oportunidades": "What to offer each customer, what they buy too little of, what they spend elsewhere, first purchase and bridge products.",
         "seleccion": "Who would be VIP today under Loyalty team's rule, who comes in, who drops out and how much of the drop comes from the selection.",
-        "loyalty": "VIP points and redemptions, whether those who redeem keep buying and how many are in Salesforce with the VIP flag."
+        "loyalty": "VIP points and redemptions, whether those who redeem keep buying and how many are in Salesforce with the VIP flag.",
+        "que-lo-explica": "What explains the change in sales: customers, purchases and spend, customer types and each category's contribution."
       },
       "estado": {
         "analisisSube": "{{mes}}: {{venta}}, {{pct}}% more than in {{anterior}}",
@@ -2811,7 +2815,9 @@
         "definiciones": "Definitions",
         "definicionesFrase": "What each thing and each rule means.",
         "otrosDatos": "Other data",
-        "otrosDatosFrase": "What stage 6 adds: what is there, what is missing and who provides it."
+        "otrosDatosFrase": "What stage 6 adds: what is there, what is missing and who provides it.",
+        "comoSeArmaron": "How products and subcategories were built",
+        "comoSeArmaronResumen": "coverage, warnings and when they were built"
       },
       "perfil": {
         "masDelPerfil": "Micro-segments, trend and main store",
@@ -2823,7 +2829,23 @@
         "expuestosFrase": "The first {{n}}; the full list, below.",
         "expuestosNota": "What they buy per quarter × their churn probability. Tap a customer number to see their card.",
         "sinProbabilidad": "Valentina still has to publish each customer's churn probability.",
-        "abrirFicha": "See customer {{id}}'s card"
+        "abrirFicha": "See customer {{id}}'s card",
+        "lista": "The full list, with each customer's record."
+      },
+      "menu": {
+        "resumen": "Summary",
+        "analisis": "How did we do?",
+        "que-lo-explica": "What explains it?",
+        "que-hacer": "What can we do?",
+        "oportunidades": "Opportunities",
+        "perfil": "Customer profile",
+        "clientes": "Customers",
+        "acciones": "Actions",
+        "datos": "Data"
+      },
+      "menuLateral": {
+        "mostrar": "Show the VIP customer tools",
+        "ocultar": "Hide the VIP customer tools"
       }
     },
     "etapa5": {
@@ -3067,7 +3089,9 @@
       "queOfrecerAdentro": "What to offer within the category",
       "noTiene": "What this category doesn't have",
       "mediana": "Half of the customers with data leave more than this at Tienda Inglesa.",
-      "ningunoConDato": "No Clientes VIP customer has the total spending: check that the customer numbers in the file are the same (in Data › Costs and total spending)."
+      "ningunoConDato": "No Clientes VIP customer has the total spending: check that the customer numbers in the file are the same (in Data › Costs and total spending).",
+      "dondeCrecerResumen": "what they buy less of and how much they could spend",
+      "primeraResumen": "how many enter a new category and what they bought before"
     },
     "cierre": {
       "noSeTrajo": "Could not load the year-end close.",
@@ -3830,32 +3854,13 @@
       "reglaPanel": "All VIP customers in the loaded data, with 0 in the months they did not buy, minus excluded accounts."
     },
     "pagina": {
-      "partesDeLaPagina": "Report sections",
-      "partes": {
-        "resumen": "Summary",
-        "como-nos-fue": "How did we do?",
-        "que-lo-explica": "What explains it?",
-        "que-hacemos": "What can we do?",
-        "oportunidades": "Opportunities",
-        "perfil": "Profile",
-        "detalle": "Detail"
-      },
-      "oportunidades": "Opportunities",
-      "detalle": "Detail",
-      "detalleFrase": "Everything else, collapsed: open what you need.",
       "sucursales": "All stores",
       "sucursalesN": "{{n}} stores",
       "noSeFiltran": "not filtered",
-      "clientes": "Customers with the most sales at risk",
-      "clientesResumen": "the top ones and the full list",
       "calidad": "Data quality",
-      "calidadN_one": "{{n}} warning",
-      "calidadN_other": "{{n}} warnings",
-      "calidadSin": "no warnings",
       "queMuestra": "What it shows and how it is calculated",
-      "acciones": "Actions",
-      "volverAlInforme": "Back to the report",
-      "irA": "Go to {{parte}}"
+      "ver": "See {{parte}}",
+      "masHerramientas": "More tools"
     },
     "documento": {
       "etiqueta": "Find a customer by ID number",

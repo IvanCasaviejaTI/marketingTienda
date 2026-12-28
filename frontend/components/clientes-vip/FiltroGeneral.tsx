@@ -21,12 +21,18 @@
 // están rearmando, quedan apagados y el porqué va escrito debajo de la fila (en la notebook también: antes solo en el
 // title, y el «Acá va» que se veía en main se perdía), atado a los dos desplegables. Van al link (sexo=, edad=) y a
 // «Comparar» (vs_sexo, vs_edad).
+//
+// Menos ruido (28/12/2026, segunda vuelta; Ivan: «más como botones que como modales abiertos»): en la notebook el filtro
+// arranca plegado (`plegable`). Queda una fila: el botón «Filtrar» (con cuántos cortes hay elegidos; abre y cierra los
+// desplegables, con aria-expanded), cada corte elegido en un chip que se saca con un clic, y a la derecha «Limpiar»,
+// «Comparar con otro grupo» y «Copiar link». Abajo, siempre, sobre cuántos clientes se calcula. Abierto, los siete
+// desplegables y la búsqueda por documento, como antes. Si está abierto o no lo recuerda quien lo usa (el marco).
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Check, Filter, GitCompareArrows, Link2, Loader2, X } from "lucide-react";
+import { Check, ChevronDown, Filter, GitCompareArrows, Link2, Loader2, X } from "lucide-react";
 import {
-  CANALES, EDADES, ESTADOS, QUINTILES, SEXOS, SIN_FILTRO, TIPOS, claveDeSucursal, esVacio, nombreDelValor, quintilEn, sucursalYOtro,
-  type Canal, type Filtro,
+  CANALES, EDADES, ESTADOS, QUINTILES, SEXOS, SIN_FILTRO, TIPOS, claveDeSucursal, esVacio, nombreDelValor, partesDelFiltro,
+  quintilEn, sucursalYOtro, type Canal, type Filtro, type Traducir,
 } from "@/lib/clientes-vip/filtro";
 import { CAJA } from "./Piezas";
 import BuscarPorDocumento from "./BuscarPorDocumento";
@@ -39,8 +45,11 @@ const SIN_ELEGIR = "border-slate-200 text-slate-600 dark:border-slate-700 dark:t
 export default function FiltroGeneral({
   filtro, onCambio, sucursales, hayCanal = true, sobre, aviso = null, cargando = false, etiqueta, conLink = true,
   onLimpiar, textoLimpiar, id = "filtro-general", ignorados = [], onComparar, sinCaja = false, sinTitulo = false,
-  persona = { habilitado: false, motivo: null }, onDocumento,
+  persona = { habilitado: false, motivo: null }, onDocumento, plegable,
 }: {
+  /** Plegado en el botón «Filtrar» (la fila de arriba, en la notebook): si está abierto y cómo se cambia. Sin esto, los
+   *  desplegables van siempre a la vista (la hoja del celular y el grupo B de «Comparar»). */
+  plegable?: { abierto: boolean; onCambio: (abierto: boolean) => void }
   filtro: Filtro
   onCambio: (f: Filtro) => void
   /** Las sucursales principales del mes (del perfil): null mientras llega o si no hay perfil. */
@@ -74,6 +83,9 @@ export default function FiltroGeneral({
 }) {
   const { t } = useTranslation();
   const [copiado, setCopiado] = useState<"si" | "no" | null>(null);
+  const abierto = !plegable || plegable.abierto;
+  // Los cortes elegidos, uno por chip (solo con el filtro plegable).
+  const elegidos = plegable ? partesDelFiltro(t as unknown as Traducir, filtro, sucursales ?? []) : [];
   const porQuePersona = (conLink || sinTitulo) && !persona.habilitado ? (persona.motivo ?? t("clientesVip.filtro.acaVaSexoYEdad")) : null;
   const poner = <K extends keyof Filtro>(k: K, v: Filtro[K]) => onCambio({ ...filtro, [k]: v });
   // La sucursal elegida, con su nombre como viene en el perfil (el link puede traerla escrita de otra forma).
@@ -97,8 +109,27 @@ export default function FiltroGeneral({
   const nombre = etiqueta ?? t("clientesVip.filtro.etiqueta");
   return (
     <section id={id} aria-label={nombre} className={sinCaja ? "" : `${CAJA} scroll-mt-20 px-3 py-3 sm:px-4`}>
-      <div className={`flex flex-wrap items-center gap-x-3 gap-y-1 ${sinTitulo ? "justify-end" : "justify-between"}`}>
-        {!sinTitulo && (
+      <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 ${sinTitulo ? "justify-end" : "justify-between"}`}>
+        {plegable ? (
+          <span className="flex min-w-0 flex-wrap items-center gap-2">
+            <button type="button" onClick={() => plegable.onCambio(!plegable.abierto)} aria-expanded={plegable.abierto} aria-controls={`${id}-campos`}
+                    title={nombre}
+                    className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border bg-white px-3 text-sm font-medium hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2a78d6] dark:bg-slate-900 dark:hover:bg-slate-800 lg:min-h-[36px] ${elegidos.length ? ELEGIDO : "border-slate-300 text-slate-700 dark:border-slate-600 dark:text-slate-200"}`}>
+              <Filter size={14} aria-hidden /> {t("clientesVip.filtro.filtrar")}
+              {elegidos.length > 0 && (
+                <span className="rounded-full bg-[#0047BA] px-1.5 text-[11px] font-semibold tabular-nums text-white dark:bg-[#7AA2F7] dark:text-slate-900">{elegidos.length}</span>
+              )}
+              <ChevronDown size={14} aria-hidden className={`transition-transform motion-reduce:transition-none ${plegable.abierto ? "rotate-180" : ""}`} />
+            </button>
+            {elegidos.map((p) => (
+              <button key={p.corte} type="button" onClick={() => onCambio({ ...filtro, [p.corte]: null })}
+                      aria-label={t("clientesVip.filtro.sacarUno", { cual: p.texto })} title={t("clientesVip.filtro.sacarUno", { cual: p.texto })}
+                      className="inline-flex min-h-[44px] max-w-full items-center gap-1 rounded-full border border-[#2a78d6] bg-[#2a78d6]/10 pl-3 pr-2 text-xs font-medium text-slate-800 hover:bg-[#2a78d6]/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2a78d6] dark:border-[#5ea2ee] dark:bg-[#3987e5]/15 dark:text-slate-100 dark:hover:bg-[#3987e5]/25 lg:min-h-[30px]">
+                <span className="truncate">{p.texto}</span> <X size={13} aria-hidden className="shrink-0" />
+              </button>
+            ))}
+          </span>
+        ) : !sinTitulo && (
           <span className="flex items-center gap-1.5 text-sm font-medium text-slate-700 dark:text-slate-200">
             <Filter size={14} aria-hidden /> {nombre}
           </span>
@@ -125,7 +156,8 @@ export default function FiltroGeneral({
           )}
         </span>
       </div>
-      <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+      {abierto && (
+      <div id={`${id}-campos`} className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
         <select value={sucursalElegida ?? ""} onChange={(e) => poner("sucursal", e.target.value || null)}
                 aria-label={t("clientesVip.filtro.sucursal")} title={sucursales || filtro.sucursal ? t("clientesVip.filtro.sucursal") : t("clientesVip.filtro.sinSucursales")}
                 disabled={!sucursales && !filtro.sucursal} className={clase(!!filtro.sucursal)}>
@@ -173,6 +205,7 @@ export default function FiltroGeneral({
         </select>
         {onDocumento && <BuscarPorDocumento onEncontrado={onDocumento} id={`${id}-documento`} />}
       </div>
+      )}
       <div className="mt-2 space-y-0.5 text-xs leading-relaxed">
         <p role="status" aria-live="polite" className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
           {cargando && <Loader2 size={12} className="animate-spin" aria-hidden />}
@@ -185,11 +218,11 @@ export default function FiltroGeneral({
         )}
         {aviso && <p className={NOTA}>{aviso}</p>}
         {sucursalYOtro(filtro) && <p className={NOTA}>{t("clientesVip.filtro.sucursalYOtro")}</p>}
-        {!hayCanal && <p className={NOTA}>{t("clientesVip.filtro.sinCanal")}</p>}
+        {abierto && !hayCanal && <p className={NOTA}>{t("clientesVip.filtro.sinCanal")}</p>}
         {copiado === "no" && <p role="alert" className="text-red-700 dark:text-red-400">{t("clientesVip.filtro.noCopio")}</p>}
         {/* Por qué el sexo y la edad están apagados, escrito (una vez por pantalla: en la fila del grupo B ya lo dice la
             de arriba). */}
-        {porQuePersona && <p id={`${id}-persona`} className={NOTA}>{porQuePersona}</p>}
+        {abierto && porQuePersona && <p id={`${id}-persona`} className={NOTA}>{porQuePersona}</p>}
       </div>
     </section>
   );

@@ -52,6 +52,12 @@
 // clave de la composición. Mientras el servidor dice que el mes se está rearmando («rearmando»), el perfil se vuelve a
 // pedir solo cada 20 segundos y, cuando llega con el sexo y la edad, sube otra vez: lo que dependía de eso se pide de
 // nuevo.
+//
+// Las herramientas vuelven, como submenú del menú lateral (28/12/2026, segunda vuelta): cada herramienta es otra vez una
+// página en su ruta, y este proveedor sigue siendo uno solo para todas (el layout no se vuelve a montar al pasar de una
+// a otra). La etapa 2 se pide en el Resumen (donde van sus avisos), en ¿Qué lo explica? y en Datos
+// (USAN_LA_EXPLICACION); el peso en la tienda, en el Resumen y en ¿Cómo nos fue?. Los desplegables de cada herramienta
+// guardan acá si están abiertos (`abiertos`, por su id): quedan como se dejaron al ir y volver.
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
@@ -70,7 +76,7 @@ import {
 import { numero } from "@/lib/clientes-vip/tipos";
 import type { AccionesVip } from "@/lib/clientes-vip/acciones";
 import {
-  ANCLA_DE, ESPERA_DEL_PERFIL_MS, USAN_LA_EXPLICACION, busquedaAlAbrirComparar, comparaAbierto, conComparar, faltaElInforme,
+  ESPERA_DEL_PERFIL_MS, USAN_LA_EXPLICACION, busquedaAlAbrirComparar, comparaAbierto, conComparar, faltaElInforme,
   guardarRespuesta, hayQueVolverAPedir, herramientaDeLaRuta, linkA, mesDeLaExplicacion, type FaltaElInforme, type Herramienta,
 } from "@/lib/clientes-vip/herramientas";
 import {
@@ -458,13 +464,12 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
   // Clientes), con la historia del navegador (por lo de arriba).
   // Desde una ventana abierta (registrar → «Ver en Acciones»), el paso de la ventana se reemplaza: si no, quedaba un
   // paso muerto en el historial y «atrás» no hacía nada la primera vez.
-  // Página única (28/12/2026): ir a una herramienta es ir a su parte de /clientes-vip (ANCLA_DE). Si la parte es un
-  // desplegable del Detalle (Clientes, Calidad), se abre.
+  // Las herramientas vuelven (28/12/2026, segunda vuelta): ir a una herramienta es ir a su ruta (linkA; una que salió
+  // de la pantalla lleva a la más cercana). Con un ancla, la página que llega la lleva a la vista (useAncla) y, si es un
+  // desplegable, lo abre.
   const [abiertos, setAbiertos] = useState<Set<string>>(() => new Set());
   const irAHerramienta = useCallback((h: Herramienta, x: { cambios?: { mes?: string | null; a?: Filtro }; ancla?: string | null } = {}) => {
-    const ancla = x.ancla ?? ANCLA_DE[h];
-    // Clientes es el desplegable «Clientes con más venta expuesta» del Detalle (con la lista adentro): se abre antes.
-    if (h === "clientes") setAbiertos((antes) => (antes.has("detalle-clientes") ? antes : new Set(antes).add("detalle-clientes")));
+    const ancla = x.ancla ?? null;
     const destino = linkA(h, nuevaBusqueda(window.location.search, x.cambios ?? {}), ancla);
     const desdeUnaVentana = ventanasDelHistorial(window.history.state).length > 0;
     if (destino.split(/[?#]/)[0] !== window.location.pathname) {

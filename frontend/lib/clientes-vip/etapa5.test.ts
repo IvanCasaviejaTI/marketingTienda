@@ -12,7 +12,9 @@ import {
   montoOChico, nivelDeConfianza, ocultaEnCelular, pareceDeCostos, pasoDelTrabajo, plataEntera, serieDelCierre, serieDiaria, tituloDelAcaVa,
   yaPasaElTecho, type DiasVip, type EscenariosVip, type EstadosVip, type OfertasVip,
 } from './etapa5'
-import { DE_LA_GRILLA, HERRAMIENTAS, PARTES, herramientaDeLaRuta, lineasDeEstado, rutaDe } from './herramientas'
+import {
+  DE_LA_GRILLA, FUERA_DE_LA_PANTALLA, HERRAMIENTAS, HERRAMIENTAS_DEL_MENU, PARTES, herramientaDeLaRuta, lineasDeEstado, rutaDe,
+} from './herramientas'
 import { fuenteDelMargen } from './gestion'
 import type { Traducir } from './filtro'
 
@@ -43,7 +45,7 @@ const leer = (a: string) => readFileSync(join(process.cwd(), a), 'utf8')
 const numero = (n: number) => String(Math.round(n))
 
 prueba('las dos herramientas nuevas tienen su ruta, su lugar en el menú (en el orden de la pregunta) y sus partes', () => {
-  assert.deepEqual([...HERRAMIENTAS], ['resumen', 'analisis', 'dias', 'que-hacer', 'oportunidades', 'acciones', 'perfil', 'clientes', 'seleccion', 'loyalty', 'datos'])
+  assert.deepEqual([...HERRAMIENTAS], ['resumen', 'analisis', 'que-lo-explica', 'dias', 'que-hacer', 'oportunidades', 'acciones', 'perfil', 'clientes', 'seleccion', 'loyalty', 'datos'])
   assert.equal(rutaDe('dias'), '/clientes-vip/dias')
   assert.equal(herramientaDeLaRuta('/clientes-vip/oportunidades?quintil=5#donde-crecer'), 'oportunidades')
   assert.deepEqual(PARTES.dias, ['dia-de-la-semana', 'dia-del-mes', 'canal', 'cada-dia'])
@@ -60,12 +62,19 @@ prueba('las dos herramientas nuevas tienen su ruta, su lugar en el menú (en el 
       for (const t of [es, en, pt]) assert.ok(t(`clientesVip.herramientas.partes.${p}`).length > 3, p)
     }
   }
-  // Página única (28/12/2026): la barra salta a las partes de la página (Oportunidades es una); Días y canal, «Cómo se
-  // mueven» y los microsegmentos salieron de la pantalla (sus componentes quedan).
+  // Desde el 28/12/2026 las herramientas están en el menú lateral (HERRAMIENTAS_DEL_MENU) y Oportunidades tiene su
+  // página; Días y canal, «Cómo se mueven» y los microsegmentos siguen fuera de la pantalla (sus componentes quedan): la
+  // ruta de Días y canal lleva a ¿Cómo nos fue?.
   const marco = leer('components/clientes-vip/MarcoVip.tsx')
-  assert.ok(marco.includes('PARTES_DE_LA_PAGINA.map(') && !marco.includes('pestanasQueEntran('))
-  const pagina = leer('app/(dashboard)/clientes-vip/page.tsx')
-  assert.ok(pagina.includes('<Oportunidades />') && !pagina.includes('<DiasYCanal') && !pagina.includes('<EstadosMesAMes'))
+  assert.ok(marco.includes('HERRAMIENTAS_DEL_MENU.map(') && !marco.includes('pestanasQueEntran('))
+  assert.ok((HERRAMIENTAS_DEL_MENU as readonly string[]).includes('oportunidades') && !(HERRAMIENTAS_DEL_MENU as readonly string[]).includes('dias'))
+  assert.equal(FUERA_DE_LA_PANTALLA.dias, 'analisis')
+  assert.ok(leer('app/(dashboard)/clientes-vip/oportunidades/page.tsx').includes('<Oportunidades />'))
+  assert.ok(leer('app/(dashboard)/clientes-vip/dias/page.tsx').includes('<HaciaLaPagina h="dias" />'))
+  for (const h of HERRAMIENTAS_DEL_MENU) {
+    const pagina = leer(`app/(dashboard)/clientes-vip/${h === 'resumen' ? '' : `${h}/`}page.tsx`)
+    assert.ok(!pagina.includes('<DiasYCanal') && !pagina.includes('<EstadosMesAMes'), h)
+  }
   assert.ok(DE_LA_GRILLA.includes('dias') && DE_LA_GRILLA.includes('oportunidades'))
 })
 
@@ -229,10 +238,10 @@ prueba('cada herramienta pide solo lo suyo al abrirse, una vez por clave, y el d
   // Qué hacer ya no pide /oportunidades: solo el link.
   const g = leer('components/clientes-vip/Gestion.tsx')
   assert.ok(!g.includes('clientesVipApi.oportunidades') && g.includes('<EnlaceVip a="oportunidades"'))
-  // El cierre del año por escenarios salió de la página única (28/12/2026): ¿Qué podemos hacer? queda con el cierre de
-  // la predicción, como el 22/12, y no pide /escenarios.
-  const q = leer('app/(dashboard)/clientes-vip/page.tsx')
-  assert.ok(!q.includes('usePedidoEscenarios') && !q.includes('cierreDelServidor'))
+  // El cierre del año por escenarios salió de la pantalla (28/12/2026): ¿Qué podemos hacer? queda con el cierre de la
+  // predicción, como el 22/12, y no pide /escenarios.
+  const q = leer('app/(dashboard)/clientes-vip/que-hacer/page.tsx')
+  assert.ok(q.includes('<QueHacemos ') && !q.includes('usePedidoEscenarios') && !q.includes('cierreDelServidor'))
   // /externos es solo para quien carga: sin el permiso, no se pide.
   assert.ok(leer('components/clientes-vip/CargasExternas.tsx').includes('usePedidoE5<ExternosVip>(carga ? k.externos : null'))
 })

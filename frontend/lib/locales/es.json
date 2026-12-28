@@ -2473,7 +2473,8 @@
       "sexo": "Sexo",
       "sexoTodos": "Sexo: todos",
       "edad": "Edad",
-      "edadTodas": "Edad: todas"
+      "edadTodas": "Edad: todas",
+      "sacarUno": "Sacar {{cual}}"
     },
     "comparar": {
       "titulo": "Comparar dos grupos",
@@ -2537,7 +2538,8 @@
       "clientesPorVenta": "{{n}} · {{pct}}% de la venta",
       "filaPorVenta": "{{valor}}: {{n}} clientes, {{plata}} en 12 meses ({{pct}}% de la venta de los clientes VIP)",
       "porVentaNota": "El porcentaje es el peso de cada quintil en la venta de 12 meses de los clientes VIP.",
-      "estadoNota": "No es la misma cuenta que «Venta por tipo de cliente»: acá, cuántos clientes hay en cada estado y cuánto compraron en los últimos 12 meses; allá, cuánto cambió la venta del mes contra el mismo mes del año anterior."
+      "estadoNota": "No es la misma cuenta que «Venta por tipo de cliente»: acá, cuántos clientes hay en cada estado y cuánto compraron en los últimos 12 meses; allá, cuánto cambió la venta del mes contra el mismo mes del año anterior.",
+      "faltaElDato": "falta el dato"
     },
     "acciones": {
       "titulo": "Acciones",
@@ -2736,10 +2738,11 @@
         "dias": "Días y canal",
         "oportunidades": "Oportunidades",
         "seleccion": "Selección",
-        "loyalty": "Loyalty"
+        "loyalty": "Loyalty",
+        "que-lo-explica": "Explicación"
       },
       "paraQue": {
-        "analisis": "Cómo nos fue y qué lo explica: sucursales, categorías, margen, canal y productos.",
+        "analisis": "Cómo nos fue: la venta contra el año anterior, el peso en la tienda, el margen, las sucursales, las categorías y el canal.",
         "que-hacer": "Los grupos para accionar, las predicciones y los clientes con más venta expuesta.",
         "acciones": "Lo que hizo Fidelidad a cada grupo, con su grupo de control y su resultado.",
         "perfil": "Quiénes son los del grupo: sexo, edad, quintil, canal, tipo, estado y sucursal. Y comparar dos grupos.",
@@ -2749,7 +2752,8 @@
         "dias": "Qué días y por qué canal compran: el día de la semana, el día del mes, cada canal y la venta de cada día.",
         "oportunidades": "Qué ofrecerle a cada cliente, lo que compran de menos, cuánto gastan afuera, la primera compra y los productos puente.",
         "seleccion": "Quiénes serían VIP hoy con la regla de Fidelidad, quiénes entran, quiénes salen y cuánto de la caída viene de la selección.",
-        "loyalty": "Puntos y canjes de los VIP, si los que canjean siguen comprando y cuántos están en Salesforce con la marca VIP."
+        "loyalty": "Puntos y canjes de los VIP, si los que canjean siguen comprando y cuántos están en Salesforce con la marca VIP.",
+        "que-lo-explica": "Qué explica la variación de la venta: clientes, compras y gasto, los tipos de cliente y el aporte de cada categoría."
       },
       "estado": {
         "analisisSube": "{{mes}}: {{venta}}, {{pct}}% más que en {{anterior}}",
@@ -2898,7 +2902,9 @@
         "definiciones": "Definiciones",
         "definicionesFrase": "Qué quiere decir cada cosa y cada regla.",
         "otrosDatos": "Otros datos",
-        "otrosDatosFrase": "Lo que suma la etapa 6: qué está, qué falta y quién lo pasa."
+        "otrosDatosFrase": "Lo que suma la etapa 6: qué está, qué falta y quién lo pasa.",
+        "comoSeArmaron": "Cómo se armaron los productos y las subcategorías",
+        "comoSeArmaronResumen": "cobertura, avisos y cuándo se armaron"
       },
       "perfil": {
         "masDelPerfil": "Microsegmentos, tendencia y sucursal principal",
@@ -2910,7 +2916,23 @@
         "expuestosFrase": "Los {{n}} primeros; la lista completa, abajo.",
         "expuestosNota": "Lo que compran por trimestre × su probabilidad de abandono. Tocá un número de cliente para ver su ficha.",
         "sinProbabilidad": "Falta que Valentina publique la probabilidad de abandono de cada cliente.",
-        "abrirFicha": "Ver la ficha del cliente {{id}}"
+        "abrirFicha": "Ver la ficha del cliente {{id}}",
+        "lista": "La lista completa, con la ficha de cada cliente."
+      },
+      "menu": {
+        "resumen": "Resumen",
+        "analisis": "¿Cómo nos fue?",
+        "que-lo-explica": "¿Qué lo explica?",
+        "que-hacer": "¿Qué podemos hacer?",
+        "oportunidades": "Oportunidades",
+        "perfil": "Perfil de clientes",
+        "clientes": "Clientes",
+        "acciones": "Acciones",
+        "datos": "Datos"
+      },
+      "menuLateral": {
+        "mostrar": "Mostrar las herramientas de Clientes VIP",
+        "ocultar": "Ocultar las herramientas de Clientes VIP"
       }
     },
     "etapa5": {
@@ -3154,7 +3176,9 @@
       "queOfrecerAdentro": "Qué ofrecer adentro de la categoría",
       "noTiene": "Lo que esta categoría no tiene",
       "mediana": "La mitad de los clientes con dato deja más que esto en Tienda Inglesa.",
-      "ningunoConDato": "Ningún cliente de Clientes VIP tiene el gasto total: revisá que los números de cliente del archivo sean los mismos (en Datos › Costos y gasto total)."
+      "ningunoConDato": "Ningún cliente de Clientes VIP tiene el gasto total: revisá que los números de cliente del archivo sean los mismos (en Datos › Costos y gasto total).",
+      "dondeCrecerResumen": "lo que compran de menos y cuánto podrían gastar",
+      "primeraResumen": "cuántos entran a una categoría nueva y qué compraron antes"
     },
     "cierre": {
       "noSeTrajo": "No se pudo traer el cierre del año.",
@@ -3917,32 +3941,13 @@
       "reglaPanel": "Todos los clientes VIP de los datos cargados, con 0 en los meses en que no compraron, menos las cuentas excluidas."
     },
     "pagina": {
-      "partesDeLaPagina": "Partes del informe",
-      "partes": {
-        "resumen": "Resumen",
-        "como-nos-fue": "¿Cómo nos fue?",
-        "que-lo-explica": "¿Qué lo explica?",
-        "que-hacemos": "¿Qué podemos hacer?",
-        "oportunidades": "Oportunidades",
-        "perfil": "Perfil",
-        "detalle": "Detalle"
-      },
-      "oportunidades": "Oportunidades",
-      "detalle": "Detalle",
-      "detalleFrase": "Lo demás, cerrado: abrí lo que necesites.",
       "sucursales": "Todas las sucursales",
       "sucursalesN": "{{n}} sucursales",
       "noSeFiltran": "no se filtran",
-      "clientes": "Clientes con más venta expuesta",
-      "clientesResumen": "los primeros y la lista completa",
       "calidad": "Calidad de los datos",
-      "calidadN_one": "{{n}} aviso",
-      "calidadN_other": "{{n}} avisos",
-      "calidadSin": "sin avisos",
       "queMuestra": "Qué muestra y cómo se calcula",
-      "acciones": "Acciones",
-      "volverAlInforme": "Volver al informe",
-      "irA": "Ir a {{parte}}"
+      "ver": "Ver {{parte}}",
+      "masHerramientas": "Más herramientas"
     },
     "documento": {
       "etiqueta": "Buscar un cliente por documento",

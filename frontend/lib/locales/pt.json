@@ -2386,7 +2386,8 @@
       "sexo": "Sexo",
       "sexoTodos": "Sexo: todos",
       "edad": "Idade",
-      "edadTodas": "Idade: todas"
+      "edadTodas": "Idade: todas",
+      "sacarUno": "Tirar {{cual}}"
     },
     "comparar": {
       "titulo": "Comparar dois grupos",
@@ -2450,7 +2451,8 @@
       "clientesPorVenta": "{{n}} · {{pct}}% da venda",
       "filaPorVenta": "{{valor}}: {{n}} clientes, {{plata}} em 12 meses ({{pct}}% da venda dos clientes VIP)",
       "porVentaNota": "A porcentagem é o peso de cada quintil na venda de 12 meses dos clientes VIP.",
-      "estadoNota": "Não é a mesma conta que «Venda por tipo de cliente»: aqui, quantos clientes há em cada estado e quanto compraram nos últimos 12 meses; lá, quanto mudou a venda do mês contra o mesmo mês do ano anterior."
+      "estadoNota": "Não é a mesma conta que «Venda por tipo de cliente»: aqui, quantos clientes há em cada estado e quanto compraram nos últimos 12 meses; lá, quanto mudou a venda do mês contra o mesmo mês do ano anterior.",
+      "faltaElDato": "falta o dado"
     },
     "acciones": {
       "titulo": "Ações",
@@ -2649,10 +2651,11 @@
         "dias": "Dias e canal",
         "oportunidades": "Oportunidades",
         "seleccion": "Seleção",
-        "loyalty": "Loyalty"
+        "loyalty": "Loyalty",
+        "que-lo-explica": "Explicação"
       },
       "paraQue": {
-        "analisis": "Como fomos e o que explica: lojas, categorias, margem, canal e produtos.",
+        "analisis": "Como fomos: a venda contra o ano anterior, o peso na loja, a margem, as lojas, as categorias e o canal.",
         "que-hacer": "Os grupos para agir, as previsões e os clientes com mais venda em risco.",
         "acciones": "O que a Fidelidade fez com cada grupo, com seu grupo de controle e seu resultado.",
         "perfil": "Quem está no grupo: sexo, idade, quintil, canal, tipo, estado e filial. E comparar dois grupos.",
@@ -2662,7 +2665,8 @@
         "dias": "Em que dias e por qual canal compram: o dia da semana, o dia do mês, cada canal e a venda de cada dia.",
         "oportunidades": "O que oferecer a cada cliente, o que compram de menos, quanto gastam fora, a primeira compra e os produtos ponte.",
         "seleccion": "Quem seria VIP hoje com a regra da Fidelidade, quem entra, quem sai e quanto da queda vem da seleção.",
-        "loyalty": "Pontos e resgates dos VIP, se quem resgata continua comprando e quantos estão no Salesforce com a marca VIP."
+        "loyalty": "Pontos e resgates dos VIP, se quem resgata continua comprando e quantos estão no Salesforce com a marca VIP.",
+        "que-lo-explica": "O que explica a variação da venda: clientes, compras e gasto, os tipos de cliente e a contribuição de cada categoria."
       },
       "estado": {
         "analisisSube": "{{mes}}: {{venta}}, {{pct}}% a mais que em {{anterior}}",
@@ -2811,7 +2815,9 @@
         "definiciones": "Definições",
         "definicionesFrase": "O que quer dizer cada coisa e cada regra.",
         "otrosDatos": "Outros dados",
-        "otrosDatosFrase": "O que a etapa 6 soma: o que há, o que falta e quem envia."
+        "otrosDatosFrase": "O que a etapa 6 soma: o que há, o que falta e quem envia.",
+        "comoSeArmaron": "Como foram montados os produtos e as subcategorias",
+        "comoSeArmaronResumen": "cobertura, avisos e quando foram montados"
       },
       "perfil": {
         "masDelPerfil": "Microssegmentos, tendência e loja principal",
@@ -2823,7 +2829,23 @@
         "expuestosFrase": "Os {{n}} primeiros; a lista completa, abaixo.",
         "expuestosNota": "O que compram por trimestre × a probabilidade de abandono. Toque um número de cliente para ver a ficha.",
         "sinProbabilidad": "Falta a Valentina publicar a probabilidade de abandono de cada cliente.",
-        "abrirFicha": "Ver a ficha do cliente {{id}}"
+        "abrirFicha": "Ver a ficha do cliente {{id}}",
+        "lista": "A lista completa, com a ficha de cada cliente."
+      },
+      "menu": {
+        "resumen": "Resumo",
+        "analisis": "Como fomos?",
+        "que-lo-explica": "O que explica?",
+        "que-hacer": "O que podemos fazer?",
+        "oportunidades": "Oportunidades",
+        "perfil": "Perfil de clientes",
+        "clientes": "Clientes",
+        "acciones": "Ações",
+        "datos": "Dados"
+      },
+      "menuLateral": {
+        "mostrar": "Mostrar as ferramentas de Clientes VIP",
+        "ocultar": "Ocultar as ferramentas de Clientes VIP"
       }
     },
     "etapa5": {
@@ -3067,7 +3089,9 @@
       "queOfrecerAdentro": "O que oferecer dentro da categoria",
       "noTiene": "O que esta categoria não tem",
       "mediana": "Metade dos clientes com dado deixa mais que isto na Tienda Inglesa.",
-      "ningunoConDato": "Nenhum cliente de Clientes VIP tem o gasto total: verifique se os números de cliente do arquivo são os mesmos (em Dados › Custos e gasto total)."
+      "ningunoConDato": "Nenhum cliente de Clientes VIP tem o gasto total: verifique se os números de cliente do arquivo são os mesmos (em Dados › Custos e gasto total).",
+      "dondeCrecerResumen": "o que compram de menos e quanto poderiam gastar",
+      "primeraResumen": "quantos entram numa categoria nova e o que compraram antes"
     },
     "cierre": {
       "noSeTrajo": "Não foi possível trazer o fechamento do ano.",
@@ -3830,32 +3854,13 @@
       "reglaPanel": "Todos os clientes VIP dos dados carregados, com 0 nos meses em que não compraram, menos as contas excluídas."
     },
     "pagina": {
-      "partesDeLaPagina": "Partes do relatório",
-      "partes": {
-        "resumen": "Resumo",
-        "como-nos-fue": "Como fomos?",
-        "que-lo-explica": "O que explica?",
-        "que-hacemos": "O que podemos fazer?",
-        "oportunidades": "Oportunidades",
-        "perfil": "Perfil",
-        "detalle": "Detalhe"
-      },
-      "oportunidades": "Oportunidades",
-      "detalle": "Detalhe",
-      "detalleFrase": "O resto, fechado: abra o que precisar.",
       "sucursales": "Todas as lojas",
       "sucursalesN": "{{n}} lojas",
       "noSeFiltran": "não são filtradas",
-      "clientes": "Clientes com mais venda em risco",
-      "clientesResumen": "os primeiros e a lista completa",
       "calidad": "Qualidade dos dados",
-      "calidadN_one": "{{n}} aviso",
-      "calidadN_other": "{{n}} avisos",
-      "calidadSin": "sem avisos",
       "queMuestra": "O que mostra e como se calcula",
-      "acciones": "Ações",
-      "volverAlInforme": "Voltar ao relatório",
-      "irA": "Ir para {{parte}}"
+      "ver": "Ver {{parte}}",
+      "masHerramientas": "Mais ferramentas"
     },
     "documento": {
       "etiqueta": "Buscar um cliente pelo documento",

@@ -28,6 +28,25 @@
 //
 // Acciones vuelve a tener su página (Ivan, 28/12/2026: «me gusta que se pueda entrar a ver las acciones o el historial…
 // cómo sumamos nuevas acciones?»): el registro de lo que se hizo, a quién y cuándo (PAGINAS_PROPIAS).
+//
+// Las herramientas vuelven, como submenú del menú lateral (28/12/2026, segunda vuelta). Ivan, con la página única ya en
+// producción: «la visual de esto está horrenda, es mucha info junta me dijeron… veo mucha información junta, un pum para
+// abajo y no me convence, quiero que volvamos a tener las cosas divididas en herramientas, pero yo no quiero que esté
+// todo acá [en la página], quiero que el listado de herramientas esté acá [en «Clientes VIP», en el menú lateral], o sea
+// como sub menú del menú vips. Y dentro del análisis que tenemos en el inicio, que está genial, deberíamos quizás
+// intentar tener las cosas más como botones que como modales abiertos, reducir el ruido». Y: «¿no tenemos apartado de
+// perfiles de clientes como teníamos antes?».
+//  - Cada herramienta vuelve a ser una página en su ruta, con lo suyo y nada más apilado: Resumen (/clientes-vip),
+//    ¿Cómo nos fue? (/analisis), ¿Qué lo explica? (/que-lo-explica, nueva), ¿Qué podemos hacer? (/que-hacer),
+//    Oportunidades, Perfil de clientes (/perfil), Clientes, Acciones y Datos. El contenido es el de la página única (los
+//    ajustes de Fidelidad siguen): solo se repartió.
+//  - La lista vive en HERRAMIENTAS_DEL_MENU y la dibuja el menú lateral (components/layout/Sidebar.tsx) como hijos de
+//    «Clientes VIP»; en el celular, el marco deja los mismos nombres en una fila que se corre de costado.
+//  - Días y canal, Selección y Loyalty siguen fuera de la pantalla: sus rutas llevan a la más cercana
+//    (FUERA_DE_LA_PANTALLA). Los links con ancla de la página única (#como-nos-fue, #detalle-clientes…) y los de antes
+//    llevan a la herramienta que tiene esa parte (ANCLAS_VIEJAS, ANCLAS_MUDADAS y adondeLleva).
+//  - Menos ruido: el Resumen termina cada respuesta en un botón a su herramienta, el filtro general arranca plegado en
+//    «Filtrar» y, en cada herramienta, a la vista queda lo principal y lo secundario va en desplegables cerrados.
 import type { AccionesVip } from './acciones'
 import { hayGrupoB, mesEn, nuevaBusqueda, type Filtro, type InfoDelFiltro, type PerfilVip, type Traducir } from './filtro'
 import { numero, plata, type LoyaltyVip, type SeleccionVip } from './tipos'
@@ -36,9 +55,39 @@ export const RAIZ = '/clientes-vip'
 
 /** En el orden de la navegación. «resumen» es la entrada (/clientes-vip). */
 export const HERRAMIENTAS = [
-  'resumen', 'analisis', 'dias', 'que-hacer', 'oportunidades', 'acciones', 'perfil', 'clientes', 'seleccion', 'loyalty', 'datos',
+  'resumen', 'analisis', 'que-lo-explica', 'dias', 'que-hacer', 'oportunidades', 'acciones', 'perfil', 'clientes', 'seleccion',
+  'loyalty', 'datos',
 ] as const
 export type Herramienta = (typeof HERRAMIENTAS)[number]
+
+/** Las herramientas que se ven, en el orden del submenú de «Clientes VIP» en el menú lateral (y de la fila del celular):
+ *  primero la pregunta (cómo nos fue → qué lo explica → qué podemos hacer), después lo demás. Cada una tiene su página.
+ *  Los nombres que se leen, en clientesVip.herramientas.menu. */
+export const HERRAMIENTAS_DEL_MENU = [
+  'resumen', 'analisis', 'que-lo-explica', 'que-hacer', 'oportunidades', 'perfil', 'clientes', 'acciones', 'datos',
+] as const satisfies readonly Herramienta[]
+export type HerramientaDelMenu = (typeof HERRAMIENTAS_DEL_MENU)[number]
+
+/** Las tres preguntas del Resumen, cada una con su herramienta: la tarjeta de cada respuesta termina en el botón que
+ *  lleva a ella («Ver ¿Cómo nos fue?»). */
+export const HERRAMIENTAS_DE_LAS_PREGUNTAS = ['analisis', 'que-lo-explica', 'que-hacer'] as const satisfies readonly HerramientaDelMenu[]
+
+/** Las demás del menú (sin el Resumen ni las tres preguntas): van en una fila corta de botones debajo de las respuestas. */
+export const MAS_HERRAMIENTAS: readonly HerramientaDelMenu[] = HERRAMIENTAS_DEL_MENU.filter(
+  (h) => h !== 'resumen' && !(HERRAMIENTAS_DE_LAS_PREGUNTAS as readonly string[]).includes(h))
+
+/** Las que salieron de la pantalla (Ivan, 28/12/2026: vacías o no pedidas; el código queda): su ruta sigue existiendo
+ *  para que los links guardados no den 404, y lleva a la herramienta más cercana. */
+export const FUERA_DE_LA_PANTALLA: Readonly<Partial<Record<Herramienta, HerramientaDelMenu>>> = {
+  'dias': 'analisis',
+  'seleccion': 'resumen',
+  'loyalty': 'perfil',
+}
+
+/** La herramienta que se ve cuando se pide `h`: ella misma, o la más cercana si salió de la pantalla. Pura. */
+export function destinoDe(h: Herramienta): HerramientaDelMenu {
+  return FUERA_DE_LA_PANTALLA[h] ?? (h as HerramientaDelMenu)
+}
 
 /** Las herramientas de la grilla de la entrada (todas menos el Resumen, que es la entrada). */
 export type HerramientaDeLaGrilla = Exclude<Herramienta, 'resumen'>
@@ -54,6 +103,7 @@ export type Familia = (typeof FAMILIAS)[number]
 
 export const FAMILIA: Record<HerramientaDeLaGrilla, Familia> = {
   'analisis': 'entender',
+  'que-lo-explica': 'entender',
   'dias': 'entender',
   'que-hacer': 'accionar',
   'oportunidades': 'accionar',
@@ -110,37 +160,16 @@ export function pestanasQueEntran(
   return { visibles: [una], enMas: n - 1 }
 }
 
-/** Las que usan la etapa 2 (productos y subcategorías): se pide recién cuando se abre una de estas. Desde la página
- *  única, también la entrada (/clientes-vip), que la dibuja entera. */
-export const USAN_LA_EXPLICACION: ReadonlySet<Herramienta> = new Set<Herramienta>(['resumen', 'analisis', 'que-hacer', 'perfil', 'datos'])
-
-/** Las partes de la página única, en orden: los id de sus secciones (la barra salta a cada una). Los nombres, en
- *  clientesVip.pagina.partes. */
-export const PARTES_DE_LA_PAGINA = ['resumen', 'como-nos-fue', 'que-lo-explica', 'que-hacemos', 'oportunidades', 'perfil', 'detalle'] as const
-export type ParteDeLaPagina = (typeof PARTES_DE_LA_PAGINA)[number]
-
-/** Adónde lleva, en la página única, cada herramienta de antes. Las que salieron de la pantalla, a lo más cercano:
- *  Días y canal a ¿Cómo nos fue?, Acciones a ¿Qué podemos hacer?, Loyalty a Perfil y Selección arriba de todo. Clientes y
- *  Datos son desplegables del Detalle (se abren al llegar). null: arriba de todo. */
-export const ANCLA_DE: Record<Herramienta, string | null> = {
-  'resumen': null,
-  'analisis': 'como-nos-fue',
-  'dias': 'como-nos-fue',
-  'que-hacer': 'que-hacemos',
-  'oportunidades': 'oportunidades',
-  'acciones': null,
-  'perfil': 'perfil',
-  'clientes': 'detalle-clientes',
-  'seleccion': null,
-  'loyalty': 'perfil',
-  'datos': 'detalle-calidad',
-}
+/** Las que usan la etapa 2 (productos y subcategorías): se pide recién cuando se abre una de estas. ¿Qué lo explica? la
+ *  dibuja y Datos dice cómo se armó; el Resumen la pide al entrar, como la página única, porque ahí van los avisos (si
+ *  se está armando o falló, se dice en el inicio) y así ¿Qué lo explica? abre con todo ya traído. */
+export const USAN_LA_EXPLICACION: ReadonlySet<Herramienta> = new Set<Herramienta>(['resumen', 'que-lo-explica', 'datos'])
 
 /** Las partes de adentro de una herramienta larga, para saltar a cada una desde la barra (Análisis apila tres: la
  *  revisión del 22/12/2026 vio que, sin eso, para llegar a «Más del mes» había que bajar todo). Son los id de sus
  *  secciones; los nombres, en clientesVip.herramientas.partes. */
 export const PARTES: Partial<Record<Herramienta, readonly string[]>> = {
-  analisis: ['como-nos-fue', 'que-lo-explica', 'mas-del-mes'],
+  analisis: ['como-nos-fue', 'detalle-sucursales'],
   dias: ['dia-de-la-semana', 'dia-del-mes', 'canal', 'cada-dia'],
   oportunidades: ['que-ofrecer', 'donde-crecer', 'primera-compra'],
   perfil: ['perfil', 'como-se-mueven', 'microsegmentos'],
@@ -168,18 +197,40 @@ export function herramientaDeLaRuta(ruta: string | null | undefined): Herramient
   return resto !== 'resumen' && (HERRAMIENTAS as readonly string[]).includes(resto) ? (resto as Herramienta) : null
 }
 
-/** Las que tienen su página aparte (las demás son partes de /clientes-vip). */
-export const PAGINAS_PROPIAS: ReadonlySet<Herramienta> = new Set<Herramienta>(['acciones'])
+/** Las que tienen su página (las del menú); las demás llevan a una de estas (FUERA_DE_LA_PANTALLA). */
+export const PAGINAS_PROPIAS: ReadonlySet<Herramienta> = new Set<Herramienta>(HERRAMIENTAS_DEL_MENU)
 
 /** El link a una herramienta con el mes y el filtro de ahora (y el grupo B de «Comparar», para la próxima vez). La
- *  ventana de «Comparar» no viaja: se abre donde se pidió. Desde la página única (28/12/2026) todas llevan a
- *  /clientes-vip, a su parte (ANCLA_DE) o a la que se pida. Pura. */
+ *  ventana de «Comparar» no viaja: se abre donde se pidió. Cada herramienta lleva a su ruta; una que salió de la
+ *  pantalla, a la más cercana (y sin el ancla: esa parte no está ahí). `ancla`: una parte de adentro. Pura. */
 export function linkA(h: Herramienta, busqueda: string, ancla?: string | null): string {
   const p = new URLSearchParams(busqueda.replace(/^\?/, ''))
   p.delete(COMPARAR)
   const q = p.toString()
-  const a = ancla ?? ANCLA_DE[h]
-  return `${PAGINAS_PROPIAS.has(h) ? rutaDe(h) : RAIZ}${q ? `?${q}` : ''}${a ? `#${a}` : ''}`
+  const destino = destinoDe(h)
+  const a = destino === h ? ancla : null
+  return `${rutaDe(destino)}${q ? `?${q}` : ''}${a ? `#${a}` : ''}`
+}
+
+/** Un hijo de «Clientes VIP» en el menú lateral: la herramienta, su link y si es la que se mira. */
+export type HijoDelMenu = { h: HerramientaDelMenu; href: string; actual: boolean }
+
+/** Si una ruta es de Clientes VIP (la entrada o cualquiera de adentro, exista o no esa herramienta): ahí el submenú del
+ *  menú lateral arranca desplegado. Pura. */
+export function enClientesVip(ruta: string | null | undefined): boolean {
+  const limpia = (ruta ?? '').split(/[?#]/)[0].replace(/\/+$/, '')
+  return limpia === RAIZ || limpia.startsWith(`${RAIZ}/`)
+}
+
+/** Los hijos de «Clientes VIP» en el menú lateral, uno por herramienta que se ve. Adentro de Clientes VIP los links
+ *  conservan la búsqueda de ahora (el mes y el filtro viajan de una a otra); desde otra pantalla van limpios (esa
+ *  búsqueda es de otra cosa). La que se mira queda marcada: en una ruta que salió de la pantalla, la que la reemplaza.
+ *  Pura. */
+export function hijosDelMenu(ruta: string | null | undefined, busqueda: string): HijoDelMenu[] {
+  const adentro = enClientesVip(ruta)
+  const aca = herramientaDeLaRuta(ruta)
+  const actual = aca ? destinoDe(aca) : null
+  return HERRAMIENTAS_DEL_MENU.map((h) => ({ h, href: linkA(h, adentro ? busqueda : ''), actual: h === actual }))
 }
 
 /** Si la ventana de «Comparar» está abierta en el link. Pura. */
@@ -204,38 +255,70 @@ export function busquedaAlAbrirComparar(busqueda: string, bRecordado: Filtro | n
   return conComparar(conB, true)
 }
 
-/** Adónde lleva cada ancla vieja en la página única (los links compartidos y los que alguien tenga guardados): la de la
- *  página de antes del 22/12 y las partes de las herramientas que ya no están. `ancla`: la parte nueva (null: arriba de
- *  todo); `comparar`: abre la ventana. Las que siguen existiendo en la página (como-nos-fue, detalle-calidad…) no están:
- *  se quedan como vienen. */
-export const ANCLAS_VIEJAS: Record<string, { ancla: string | null; comparar?: boolean; pagina?: Herramienta }> = {
-  'acciones': { ancla: null, pagina: 'acciones' },
-  'comparar': { ancla: 'perfil', comparar: true },
-  'mas-del-mes': { ancla: 'detalle' },
-  'detalle-donde': { ancla: 'detalle' },
-  'detalle-indicadores': { ancla: 'detalle' },
-  'detalle-informe': { ancla: 'detalle' },
-  'detalle-microsegmentos': { ancla: 'perfil' },
-  'microsegmentos': { ancla: 'perfil' },
-  'como-se-mueven': { ancla: 'perfil' },
-  'detalle-definiciones': { ancla: 'detalle-calidad' },
-  'definiciones': { ancla: 'detalle-calidad' },
-  'calidad': { ancla: 'detalle-calidad' },
-  'cargas': { ancla: 'detalle-calidad' },
-  'lista': { ancla: 'detalle-clientes' },
-  'expuestos': { ancla: 'detalle-clientes' },
+/** Adónde lleva un link viejo a la entrada (/clientes-vip#…): las partes de la página única del 28/12 (primera vuelta),
+ *  las de la página de antes del 22/12 y las de las herramientas que ya no están. `a`: la herramienta que tiene esa
+ *  parte hoy; `ancla`: la parte de adentro, si queda (un desplegable se abre al llegar); `comparar`: abre la ventana.
+ *  Las que la entrada sigue teniendo (#resumen, #filtro-general) no están: se quedan como vienen. */
+export type DestinoDeUnAncla = { a: HerramientaDelMenu; ancla?: string; comparar?: boolean }
+export const ANCLAS_VIEJAS: Readonly<Record<string, DestinoDeUnAncla>> = {
+  // La página única (28/12/2026, primera vuelta): cada parte es ahora una herramienta.
+  'como-nos-fue': { a: 'analisis' },
+  'que-lo-explica': { a: 'que-lo-explica' },
+  'que-hacemos': { a: 'que-hacer' },
+  'oportunidades': { a: 'oportunidades' },
+  'perfil': { a: 'perfil' },
+  'detalle': { a: 'analisis', ancla: 'detalle-sucursales' },
+  'detalle-sucursales': { a: 'analisis', ancla: 'detalle-sucursales' },
+  'detalle-clientes': { a: 'clientes' },
+  'detalle-calidad': { a: 'datos' },
+  'lista': { a: 'clientes', ancla: 'lista' },
+  // Las de antes.
+  'acciones': { a: 'acciones' },
+  'comparar': { a: 'perfil', comparar: true },
+  'mas-del-mes': { a: 'analisis', ancla: 'detalle-sucursales' },
+  'detalle-donde': { a: 'analisis' },
+  'detalle-indicadores': { a: 'analisis' },
+  'detalle-informe': { a: 'analisis' },
+  'detalle-microsegmentos': { a: 'perfil' },
+  'microsegmentos': { a: 'perfil' },
+  'como-se-mueven': { a: 'perfil' },
+  'detalle-definiciones': { a: 'datos' },
+  'definiciones': { a: 'datos' },
+  'calidad': { a: 'datos' },
+  'cargas': { a: 'datos' },
+  'expuestos': { a: 'clientes' },
 }
 
-/** El link nuevo para un link viejo con ancla (/clientes-vip?canal=ecommerce#acciones →
- *  /clientes-vip?canal=ecommerce#que-hacemos), con su mes y su filtro. null: se queda como está (sin ancla o una que la
- *  página tiene). Pura. */
-export function deAnclaVieja(hash: string, busqueda: string): string | null {
-  const destino = ANCLAS_VIEJAS[hash.replace(/^#/, '')]
+/** Las partes que se mudaron de una herramienta a otra, por herramienta de la ruta y ancla: ¿Qué lo explica? era la
+ *  segunda parte de Análisis (hasta el 28/12/2026) y ahora es su propia herramienta; «Más del mes» quedó en «Todas las
+ *  sucursales». */
+export const ANCLAS_MUDADAS: Readonly<Partial<Record<Herramienta, Readonly<Record<string, DestinoDeUnAncla>>>>> = {
+  'analisis': {
+    'que-lo-explica': { a: 'que-lo-explica' },
+    'mas-del-mes': { a: 'analisis', ancla: 'detalle-sucursales' },
+  },
+}
+
+/** Adónde lleva un link guardado (la herramienta de su ruta, su ancla y su búsqueda), con su mes y su filtro. null: se
+ *  queda como está. Una herramienta que salió de la pantalla lleva a la más cercana; una parte de la entrada o de
+ *  Análisis que hoy vive en otra herramienta, a esa. Pura. */
+export function adondeLleva(h: Herramienta, hash: string, busqueda: string): string | null {
+  if (FUERA_DE_LA_PANTALLA[h]) return linkA(h, busqueda)
+  const ancla = hash.replace(/^#/, '')
+  const destino = h === 'resumen' ? ANCLAS_VIEJAS[ancla] : ANCLAS_MUDADAS[h]?.[ancla]
   if (!destino) return null
-  const b = destino.comparar ? conComparar(busqueda, true) : busqueda
-  const p = new URLSearchParams(b.replace(/^\?/, ''))
-  const q = p.toString()
-  return `${destino.pagina ? rutaDe(destino.pagina) : RAIZ}${q ? `?${q}` : ''}${destino.ancla ? `#${destino.ancla}` : ''}`
+  // linkA saca la ventana de «Comparar» de la búsqueda: si este link la abre, se pone después.
+  const limpia = new URLSearchParams(busqueda.replace(/^\?/, ''))
+  limpia.delete(COMPARAR)
+  const q = destino.comparar ? conComparar(limpia.toString(), true) : limpia.toString()
+  return `${rutaDe(destino.a)}${q ? `?${q}` : ''}${destino.ancla ? `#${destino.ancla}` : ''}`
+}
+
+/** El link nuevo para un link viejo a la entrada con ancla (/clientes-vip?canal=ecommerce#como-nos-fue →
+ *  /clientes-vip/analisis?canal=ecommerce), con su mes y su filtro. null: se queda como está (sin ancla o una que la
+ *  entrada tiene). Pura. */
+export function deAnclaVieja(hash: string, busqueda: string): string | null {
+  return adondeLleva('resumen', hash, busqueda)
 }
 
 /** Lo que la entrada sabe sin pedir nada nuevo: lo que ya llegó para el encabezado, el filtro y el Resumen. Lo
@@ -355,7 +438,7 @@ export function lineasDeEstado(t: Traducir, idioma: string | undefined, x: LoQue
   }
 
   return {
-    'analisis': analisis, 'dias': x.etapa5?.dias ?? null, 'que-hacer': queHacer, 'oportunidades': x.etapa5?.oportunidades ?? null,
+    'analisis': analisis, 'que-lo-explica': null, 'dias': x.etapa5?.dias ?? null, 'que-hacer': queHacer, 'oportunidades': x.etapa5?.oportunidades ?? null,
     'acciones': acciones, 'perfil': perfil, 'clientes': lista, 'seleccion': seleccion, 'loyalty': loyalty, 'datos': datos,
   }
 }

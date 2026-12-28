@@ -12,7 +12,8 @@
 // tono("acciones")); «anulada», en gris y, en la barra, hueca: no cuenta.
 import type { CSSProperties } from "react";
 import {
-  Award, Ban, CalendarDays, ChartColumn, CircleCheck, Clock, Database, IdCard, LayoutDashboard, Lightbulb, Megaphone, Target,
+  Award, Ban, CalendarDays, ChartColumn, CircleCheck, Clock, Database, IdCard, LayoutDashboard, Lightbulb, ListTree, Megaphone,
+  Target,
   UserCheck, UsersRound, type LucideIcon,
 } from "lucide-react";
 import { variablesDeTono } from "@/lib/clientes-vip/aspecto";
@@ -22,6 +23,8 @@ import type { EstadoDeAccion } from "@/lib/clientes-vip/tarjetas";
 export const ICONO: Record<Herramienta, LucideIcon> = {
   "resumen": LayoutDashboard,
   "analisis": ChartColumn,
+  // ¿Qué lo explica? (28/12/2026): la variación, abierta en lo que la arma.
+  "que-lo-explica": ListTree,
   "dias": CalendarDays,
   "que-hacer": Target,
   "oportunidades": Lightbulb,

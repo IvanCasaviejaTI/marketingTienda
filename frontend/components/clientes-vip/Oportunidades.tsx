@@ -12,6 +12,10 @@
 // la lleva al pie, los productos puente y las primeras compras muestran las primeras y «Ver las N» (la página medía
 // 6.277 px a 1366), y la ventana de una categoría trae qué ofrecer adentro (subcategorías y producto) y dice lo que no
 // tiene, con solo las reglas de lo que muestra.
+//
+// Menos ruido (28/12/2026, segunda vuelta): a la vista queda «Qué ofrecer»; «Dónde crecer» y «Primera compra y puentes»
+// van cerrados, cada uno con su renglón, y /oportunidades se pide recién cuando se abre uno de los dos (antes, siempre
+// al entrar).
 import { useState } from "react";
 import { ChevronRight, Download, Loader2 } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
@@ -28,35 +32,46 @@ import { CATEGORIAS_EN_CELULAR, SUBCATEGORIAS_EN_CELULAR, ocultaEnCelular } from
 import {
   AcaVaE5, AvisoGrupoChico, BotonCargar, Caja, LINK, MontoOChico, NOTA, SegunElPedido, useClavesE5, useT,
 } from "./Etapa5Comun";
-import { Estimacion, NoSeFiltra, Seccion } from "./Gestion";
+import { Estimacion, NoSeFiltra, Plegable, Seccion } from "./Gestion";
 
-/** Los dos pedidos de Oportunidades (salen juntos al abrirse). */
-export function usePedidosOportunidades() {
+/** Las dos partes que van cerradas de entrada (sus id: un link con su ancla las abre). */
+const CERRADAS = ["donde-crecer", "primera-compra"] as const;
+
+/** Los dos pedidos de Oportunidades: /ofertas sale al abrirse la herramienta; /oportunidades, cuando se abre una de las
+ *  dos partes que lo usan (`conOportunidades`). */
+export function usePedidosOportunidades(conOportunidades = true) {
   const { mes, filtro, hay } = useVip();
   const k = useClavesE5();
   const t = useT();
   const f = hay ? filtro : null;
   const ofertas = usePedidoE5<OfertasVip | GrupoChico>(k.ofertas, () => clientesVipApi.ofertas(mes, f), t("clientesVip.ofertas.noSeTrajo"));
-  const oportunidades = usePedidoE5<OportunidadesVip | GrupoChico>(k.oportunidades, () => clientesVipApi.oportunidades(mes, f), t("clientesVip.oportunidades.noSeTrajo"));
+  const oportunidades = usePedidoE5<OportunidadesVip | GrupoChico>(conOportunidades ? k.oportunidades : null, () => clientesVipApi.oportunidades(mes, f), t("clientesVip.oportunidades.noSeTrajo"));
   return { ofertas, oportunidades };
 }
 
 export default function Oportunidades() {
   const t = useT();
-  const { ofertas, oportunidades } = usePedidosOportunidades();
+  const { abiertos } = useVip();
+  const { ofertas, oportunidades } = usePedidosOportunidades(CERRADAS.some((id) => abiertos.has(id)));
   const chico = [ofertas.r?.datos, oportunidades.r?.datos].find((x) => esGrupoChico(x)) as GrupoChico | undefined;
   if (chico) return <AvisoGrupoChico g={chico} />;
   return (
-    <div className="space-y-10">
+    <div className="space-y-6">
+      {/* A la vista, lo principal: qué ofrecerle a cada cliente. */}
       <Seccion nivel={3} id="que-ofrecer" titulo={t("clientesVip.ofertas.titulo")} frase={t("clientesVip.ofertas.frase")}>
         <SegunElPedido p={ofertas}>{(o) => (esGrupoChico(o) ? <AvisoGrupoChico g={o} /> : <QueOfrecer o={o} />)}</SegunElPedido>
       </Seccion>
-      <Seccion nivel={3} id="donde-crecer" titulo={t("clientesVip.oportunidades.dondeCrecer")} frase={t("clientesVip.oportunidades.dondeCrecerFrase")}>
-        <SegunElPedido p={oportunidades}>{(o) => (esGrupoChico(o) ? <AvisoGrupoChico g={o} /> : <DondeCrecer o={o} />)}</SegunElPedido>
-      </Seccion>
-      <Seccion nivel={3} id="primera-compra" titulo={t("clientesVip.oportunidades.primeraTitulo")} frase={t("clientesVip.oportunidades.primeraFrase")}>
-        <SegunElPedido p={oportunidades}>{(o) => (esGrupoChico(o) ? <AvisoGrupoChico g={o} /> : <PrimerasYPuentes o={o} />)}</SegunElPedido>
-      </Seccion>
+      {/* Lo demás, cerrado: se pide y se dibuja al abrirlo. */}
+      <div className="space-y-3">
+        <Plegable id="donde-crecer" titulo={t("clientesVip.oportunidades.dondeCrecer")} resumen={t("clientesVip.oportunidades.dondeCrecerResumen")}>
+          <p className={`max-w-4xl text-sm leading-relaxed ${NOTA}`}>{t("clientesVip.oportunidades.dondeCrecerFrase")}</p>
+          <SegunElPedido p={oportunidades}>{(o) => (esGrupoChico(o) ? <AvisoGrupoChico g={o} /> : <DondeCrecer o={o} />)}</SegunElPedido>
+        </Plegable>
+        <Plegable id="primera-compra" titulo={t("clientesVip.oportunidades.primeraTitulo")} resumen={t("clientesVip.oportunidades.primeraResumen")}>
+          <p className={`max-w-4xl text-sm leading-relaxed ${NOTA}`}>{t("clientesVip.oportunidades.primeraFrase")}</p>
+          <SegunElPedido p={oportunidades}>{(o) => (esGrupoChico(o) ? <AvisoGrupoChico g={o} /> : <PrimerasYPuentes o={o} />)}</SegunElPedido>
+        </Plegable>
+      </div>
     </div>
   );
 }

@@ -25,6 +25,13 @@
 // quien llama (PesoEnLaTienda.tsx, con el pedido guardado en el proveedor); cada grupo para accionar (y el grupo del
 // filtro) suma «Cómo se compone», que abre su ventana.
 //
+// Las herramientas vuelven, con menos ruido (28/12/2026, segunda vuelta; Ivan: «mucha info junta… más como botones que
+// como modales abiertos»): cada respuesta del Resumen termina en un botón a su herramienta (BotonAHerramienta) y, en
+// cada pregunta, queda a la vista lo principal y lo secundario va en desplegables cerrados con un renglón de resumen
+// (TarjetaPlegada: el mismo contenido de la tarjeta, plegado; su estado vive en el proveedor y un link con su ancla lo
+// abre). ¿Cómo nos fue?: la venta contra el año anterior, el peso en la tienda y la venta por mes. ¿Qué lo explica?: la
+// descomposición y el aporte de cada categoría. ¿Qué podemos hacer?: los grupos para accionar. Nada se borró.
+//
 // Los gráficos siguen el método de dataviz: un solo eje, colores en orden fijo
 // y validados en claro y oscuro (azul este año y naranja el anterior; azul lo
 // que suma y rojo lo que resta), leyenda, tooltip, y cada valor también
@@ -33,7 +40,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import { CartesianGrid, ErrorBar, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ArrowDown, CheckCircle2, ChevronDown, ClipboardPlus, Download, FilterX, Loader2, PieChart, TriangleAlert, X } from "lucide-react";
+import { ArrowRight, CheckCircle2, ChevronDown, ClipboardPlus, Download, FilterX, Loader2, PieChart, TriangleAlert, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { clientesVipApi } from "@/lib/api";
 import type { Aporte, Efectos, Eventos, Expuesto, Factor, Gestion, Grupo, PrediccionesDelGrupo, PuntoAnual, Reparto } from "@/lib/clientes-vip/gestion";
@@ -52,7 +59,8 @@ import { CAJA, Cambio, EncabezadoDeCaja, TITULO } from "./Piezas";
 import { BOTON_CHICO, ROTULO_ESTIMACION } from "./Etapa6Piezas";
 import EnlaceVip from "./EnlaceVip";
 import { ICONO } from "./aspecto";
-import { ANCLA_DE, type Herramienta } from "@/lib/clientes-vip/herramientas";
+import { useVip } from "./ProveedorVip";
+import type { HerramientaDelMenu } from "@/lib/clientes-vip/herramientas";
 
 // Los colores de los datos (paleta de dataviz, validada contra el blanco y el slate-900 de las tarjetas).
 const COLOR = {
@@ -207,22 +215,80 @@ export function Tarjeta({ titulo, sub, estimacion = false, children, className =
   );
 }
 
-/** Una sección del informe. Pantalla limpia (28/12/2026): nivel 2 (las partes de la página) con una raya arriba y el
- *  título grande; nivel 3 (adentro de otra, como las de Oportunidades), más chica y sin raya. La frase, en dos renglones
- *  como mucho (entera al pasar el mouse). */
-export function Seccion({ id, titulo, frase, children, nivel = 2 }: {
-  id: string; titulo: string; frase?: string | null; children: ReactNode; nivel?: 2 | 3
+/** Una sección del informe. Pantalla limpia (28/12/2026): nivel 2 (lo de una herramienta) con el título grande; nivel
+ *  3 (adentro de otra, como las de Oportunidades), más chica. La frase, en un renglón en el nivel 2 (repite lo que ya
+ *  dice el Resumen: entera al pasar el mouse) y en dos como mucho en el nivel 3. `tituloOculto`: el título ya lo dice la
+ *  cabecera de la herramienta («Clientes VIP › ¿Cómo nos fue?», el h1): acá no se repite y queda como nombre de la
+ *  sección para lectores de pantalla (aria-label). */
+export function Seccion({ id, titulo, frase, children, nivel = 2, tituloOculto = false }: {
+  id: string; titulo: string; frase?: string | null; children: ReactNode; nivel?: 2 | 3; tituloOculto?: boolean
 }) {
   const H = nivel === 2 ? "h2" : "h3";
   return (
-    <section id={id} aria-labelledby={`${id}-titulo`}
+    <section id={id} {...(tituloOculto ? { "aria-label": titulo } : { "aria-labelledby": `${id}-titulo` })}
              className={`scroll-mt-20 space-y-4 ${nivel === 2 ? "border-t-2 border-slate-300 pt-8 first:border-t-0 first:pt-0 dark:border-slate-700" : ""}`}>
-      <div>
-        <H id={`${id}-titulo`} className={`${nivel === 2 ? "text-xl" : "text-base"} font-semibold text-slate-900 dark:text-slate-100`}>{titulo}</H>
-        {frase && <p title={frase} className="mt-1 line-clamp-2 max-w-4xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">{frase}</p>}
-      </div>
+      {(!tituloOculto || frase) && (
+        <div>
+          {!tituloOculto && <H id={`${id}-titulo`} className={`${nivel === 2 ? "text-xl" : "text-base"} font-semibold text-slate-900 dark:text-slate-100`}>{titulo}</H>}
+          {frase && (
+            <p title={frase} className={`${tituloOculto ? "" : "mt-1 "}${nivel === 2 ? "line-clamp-1" : "line-clamp-2"} max-w-4xl text-sm leading-relaxed text-slate-600 dark:text-slate-300`}>{frase}</p>
+          )}
+        </div>
+      )}
       {children}
     </section>
+  );
+}
+
+/** Un bloque cerrado de entrada: el título con un renglón de resumen y la flecha; al abrirlo, lo de adentro. La
+ *  herramienta puede abrirlo (un link con su ancla). Es un <details>: el navegador dice solo si está abierto (teclado y
+ *  lectores de pantalla), y el renglón mide 44 px o más. `plano`: lo de adentro va directo sobre la caja (el contenido
+ *  de una tarjeta), sin otra caja adentro. */
+export function Desplegable({ id, titulo, resumen, abierto, onCambio, children, plano = false, derecha, className = "" }: {
+  id: string; titulo: string; resumen?: string | null; abierto: boolean; onCambio: (abierto: boolean) => void; children: ReactNode
+  plano?: boolean
+  /** A la derecha del título (el rótulo «Estimación»). */
+  derecha?: ReactNode
+  className?: string
+}) {
+  return (
+    <details id={id} open={abierto} onToggle={(e) => { if (e.currentTarget.open !== abierto) onCambio(e.currentTarget.open); }}
+             className={`scroll-mt-20 overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900 ${className}`}>
+      <summary className="flex min-h-[44px] cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm font-semibold text-slate-900 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2a78d6] dark:text-slate-100 dark:hover:bg-slate-800/60 sm:px-5 [&::-webkit-details-marker]:hidden">
+        <ChevronDown size={16} aria-hidden className={`shrink-0 text-slate-500 transition-transform motion-reduce:transition-none dark:text-slate-400 ${abierto ? "rotate-180" : ""}`} />
+        <span className="min-w-0 flex-1">
+          {titulo}{resumen ? <span className={`font-normal ${NOTA}`}> · {resumen}</span> : null}
+        </span>
+        {derecha}
+      </summary>
+      {abierto && (plano
+        ? <div className="border-t border-slate-200 p-4 dark:border-slate-700 sm:p-5">{children}</div>
+        : <div className="space-y-4 border-t border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40 sm:p-4">{children}</div>)}
+    </details>
+  );
+}
+
+/** Un Desplegable con su estado en el proveedor (por su id): queda como se dejó al ir a otra herramienta y volver, y un
+ *  link con su ancla lo abre (useAncla). */
+export function Plegable(p: {
+  id: string; titulo: string; resumen?: string | null; children: ReactNode; plano?: boolean; derecha?: ReactNode; className?: string
+}) {
+  const { abiertos, cambiarAbierto } = useVip();
+  return <Desplegable {...p} abierto={abiertos.has(p.id)} onCambio={cambiarAbierto(p.id)} />;
+}
+
+/** Una tarjeta secundaria: cerrada de entrada, con su título y un renglón de resumen. Adentro, lo mismo que la tarjeta:
+ *  lo que explica (a la vista: quien la abrió quiere leerla), el contenido y el pie. */
+export function TarjetaPlegada({ id, titulo, resumen, sub, estimacion = false, children, pie, className }: {
+  id: string; titulo: string; resumen?: string | null; sub?: ReactNode; estimacion?: boolean; children: ReactNode; pie?: ReactNode
+  className?: string
+}) {
+  return (
+    <Plegable id={id} titulo={titulo} resumen={resumen} plano className={className} derecha={estimacion ? <Estimacion /> : undefined}>
+      {sub && <div className={`mb-4 max-w-4xl text-xs leading-relaxed ${NOTA}`}>{sub}</div>}
+      {children}
+      {pie && <div className={`mt-4 space-y-1 border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>{pie}</div>}
+    </Plegable>
   );
 }
 
@@ -478,15 +544,34 @@ export function GraficoAnual({ puntos: datosReales, mes, formato, eje, desdeCero
 // Resumen
 // ---------------------------------------------------------------------------
 
-function Respuesta({ n, pregunta, a, ancla, children, estimacion = false }: {
-  n: number; pregunta: string; children: ReactNode; estimacion?: boolean
-  /** La herramienta (y la parte de adentro) donde está el detalle. */
-  a: Herramienta; ancla?: string
-}) {
+const BOTON_BASE = "group inline-flex min-h-[44px] items-center gap-2 rounded-lg border px-3.5 py-2 text-sm font-semibold transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2a78d6] dark:focus-visible:ring-[#5ea2ee]";
+const BOTON_PRINCIPAL = "border-[#2a78d6] bg-[#2a78d6]/10 text-slate-900 hover:bg-[#2a78d6]/20 dark:border-[#5ea2ee] dark:bg-[#3987e5]/15 dark:text-slate-100 dark:hover:bg-[#3987e5]/25";
+const BOTON_COMUN = "border-slate-300 bg-white text-slate-800 shadow-sm hover:border-slate-400 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800";
+
+/** El botón que lleva a una herramienta (Ivan, 28/12/2026: «más como botones»): su ícono, su nombre y la flecha, de 44
+ *  px, con el mes y el filtro de ahora. `ver`: «Ver ¿Cómo nos fue?» (al pie de una respuesta del Resumen, a lo ancho);
+ *  sin él, solo el nombre (la fila de las demás herramientas). */
+export function BotonAHerramienta({ a, ver = false }: { a: HerramientaDelMenu; ver?: boolean }) {
   const { t: t0 } = useTranslation();
   const t = t0 as unknown as Traducir;
-  // Página única (28/12/2026): «Ir a ¿Cómo nos fue? ↓», a la parte de esta misma página (ya no hay herramientas).
-  const parte = ancla ?? ANCLA_DE[a] ?? "resumen";
+  const Icono = ICONO[a];
+  const nombre = t(`clientesVip.herramientas.menu.${a}`);
+  return (
+    <EnlaceVip a={a} className={`${BOTON_BASE} ${ver ? `w-full justify-between ${BOTON_PRINCIPAL}` : BOTON_COMUN}`}>
+      <span className="flex min-w-0 items-center gap-2">
+        <Icono size={16} strokeWidth={1.75} aria-hidden className="shrink-0 text-slate-500 dark:text-slate-400" />
+        <span className="min-w-0">{ver ? t("clientesVip.pagina.ver", { parte: nombre }) : nombre}</span>
+      </span>
+      <ArrowRight size={15} aria-hidden className="shrink-0 transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none motion-reduce:group-hover:translate-x-0" />
+    </EnlaceVip>
+  );
+}
+
+function Respuesta({ n, pregunta, a, children, estimacion = false }: {
+  n: number; pregunta: string; children: ReactNode; estimacion?: boolean
+  /** La herramienta donde está el detalle: la tarjeta termina en su botón. */
+  a: HerramientaDelMenu
+}) {
   return (
     <div className={`${CAJA} p-4 min-w-0 flex flex-col`}>
       <div className="flex items-start justify-between gap-2">
@@ -494,11 +579,7 @@ function Respuesta({ n, pregunta, a, ancla, children, estimacion = false }: {
         {estimacion && <Estimacion />}
       </div>
       <p className="mt-1.5 text-sm leading-relaxed text-slate-700 dark:text-slate-300">{children}</p>
-      <EnlaceVip a={a} ancla={ancla}
-                 className="group mt-auto inline-flex items-center gap-1 self-start pt-2 text-xs font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">
-        {t("clientesVip.pagina.irA", { parte: t(`clientesVip.pagina.partes.${parte}`) })}
-        <ArrowDown size={13} aria-hidden className="shrink-0" />
-      </EnlaceVip>
+      <div className="mt-auto pt-3"><BotonAHerramienta a={a} ver /></div>
     </div>
   );
 }
@@ -532,8 +613,8 @@ export function Resumen({ g, peso }: { g: Gestion
                    contra={`vs ${mesCorto(g.anterior)}`} nota="Los VIP que compraron al menos una vez en el mes." />
       </div>
       <div className="grid gap-3 lg:grid-cols-3">
-        <Respuesta n={1} pregunta="¿Cómo nos fue?" a="analisis" ancla="como-nos-fue">{comoNosFue(g)}</Respuesta>
-        <Respuesta n={2} pregunta="¿Qué lo explica?" a="analisis" ancla="que-lo-explica">{queLoExplica(g)}</Respuesta>
+        <Respuesta n={1} pregunta="¿Cómo nos fue?" a="analisis">{comoNosFue(g)}</Respuesta>
+        <Respuesta n={2} pregunta="¿Qué lo explica?" a="que-lo-explica">{queLoExplica(g)}</Respuesta>
         {/* Sale del modelo de Valentina y de cuentas de la plataforma: es una estimación, y lo dice. */}
         <Respuesta n={3} pregunta="¿Qué podemos hacer?" a="que-hacer" estimacion>{queHacemos(g)}</Respuesta>
       </div>
@@ -550,7 +631,8 @@ export function Resumen({ g, peso }: { g: Gestion
 function Canal({ g }: { g: Gestion }) {
   const filas = canalesDelInforme(g.canales ?? []);
   return (
-    <Tarjeta titulo="Canal" sub={`${mesLargo(g.mes)} contra ${mesLargo(g.anterior)}${g.por_dia ? ", por día" : ""}: cuánto vendió Tienda Inglesa y cuánto E-commerce, qué parte de la venta de los dos es cada uno y su margen.`}>
+    <TarjetaPlegada id="por-canal" titulo="Canal" resumen={filas.length ? "Tienda Inglesa y E-commerce" : "el archivo no lo trae"}
+                    sub={`${mesLargo(g.mes)} contra ${mesLargo(g.anterior)}${g.por_dia ? ", por día" : ""}: cuánto vendió Tienda Inglesa y cuánto E-commerce, qué parte de la venta de los dos es cada uno y su margen.`}>
       {filas.length ? (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
@@ -587,12 +669,16 @@ function Canal({ g }: { g: Gestion }) {
       )}
       {/* Con el filtro (etapa 3): de dónde sale el canal del grupo, y por qué el margen va «—». */}
       {filas.length > 0 && g.notas?.canales && <p className={`mt-3 text-xs leading-relaxed ${NOTA}`}>{g.notas.canales}</p>}
-    </Tarjeta>
+    </TarjetaPlegada>
   );
 }
 
-export function ComoNosFue({ g, onVerSucursales, esperada, peso, tienda }: {
+export function ComoNosFue({ g, onVerSucursales, esperada, peso, tienda, tituloOculto = false, abajo }: {
   g: Gestion; onVerSucursales?: () => void
+  /** El título ya lo dice la cabecera de la herramienta. */
+  tituloOculto?: boolean
+  /** Lo que sigue a los desplegables, en la misma pila («Todas las sucursales»). */
+  abajo?: ReactNode
   /** La venta esperada del mes que viene (la predicción), para el tramo punteado del gráfico. */
   esperada?: Prediccion | null
   /** Etapa 6: la tarjeta «Peso en la tienda» (va al lado de la venta contra el año anterior). */
@@ -628,7 +714,8 @@ export function ComoNosFue({ g, onVerSucursales, esperada, peso, tienda }: {
     </tr>
   );
   return (
-    <Seccion id="como-nos-fue" titulo="¿Cómo nos fue?" frase={fraseComoNosFue(g)}>
+    <Seccion id="como-nos-fue" titulo="¿Cómo nos fue?" frase={fraseComoNosFue(g)} tituloOculto={tituloOculto}>
+      {/* A la vista, lo principal: la venta contra el año anterior, el peso en la tienda y la venta por mes. */}
       <div className="grid gap-4 lg:grid-cols-2">
         <Tarjeta titulo="La venta contra el año anterior"
                  sub={`${mesLargo(g.mes)} contra ${mesLargo(g.anterior)}, mismos clientes, sin IVA${g.por_dia ? `; lo de ${mesLargo(g.anterior)}, llevado a los ${g.dias.mes} días de ahora` : ""}.`}
@@ -667,20 +754,29 @@ export function ComoNosFue({ g, onVerSucursales, esperada, peso, tienda }: {
 
         {peso}
 
-        <Tarjeta titulo={`Venta VIP por mes, ${anio - 1} y ${anio}`} sub="Sin IVA. Pasá o tocá un mes para ver los dos años.">
+        <Tarjeta className="lg:col-span-2" titulo={`Venta VIP por mes, ${anio - 1} y ${anio}`} sub="Sin IVA. Pasá o tocá un mes para ver los dos años.">
           <GraficoAnual puntos={venta} mes={g.mes} formato={plata} eje={ejeVenta} desdeCero columna="Variación"
                         esperada={esperada} ultimoMes={g.ultimo_mes}
                         etiqueta={`Venta de los clientes VIP por mes, ${anio} contra ${anio - 1}`} />
         </Tarjeta>
+      </div>
 
-        <Tarjeta titulo="Margen porcentual: cambio contra el año anterior"
-                 sub={`${m.pct === null ? "Margen sobre la venta, sin IVA." : `En ${mesLargo(g.mes)} fue ${numero(m.pct, 1)}% de la venta${cambioDelMargen === null ? "" : ` (${puntos(cambioDelMargen)} contra ${mesCorto(g.anterior)})`}.`}${deLosCostos ? ` ${deLosCostos}` : ""}`}>
+      {/* Lo demás, cerrado, con un renglón que dice lo que hay adentro. */}
+      <div className="space-y-3">
+        <TarjetaPlegada id="margen-porcentual" titulo="Margen porcentual: cambio contra el año anterior"
+                        resumen={m.pct === null ? null : `${numero(m.pct, 1)}% de la venta${cambioDelMargen === null ? "" : `, ${puntos(cambioDelMargen)} contra ${mesCorto(g.anterior)}`}`}
+                        sub={`${m.pct === null ? "Margen sobre la venta, sin IVA." : `En ${mesLargo(g.mes)} fue ${numero(m.pct, 1)}% de la venta${cambioDelMargen === null ? "" : ` (${puntos(cambioDelMargen)} contra ${mesCorto(g.anterior)})`}.`}${deLosCostos ? ` ${deLosCostos}` : ""}`}>
           <GraficoAnual puntos={margen} mes={g.mes} formato={(x) => `${numero(x, 1)}%`} eje={(x) => `${numero(x, 1)}%`} desdeCero={false}
                         columna="Cambio" etiqueta={`Margen sobre la venta por mes, ${anio} contra ${anio - 1}`} />
-        </Tarjeta>
+        </TarjetaPlegada>
 
-        {noSeFiltra(g, "sucursales") ? <NoSeFiltra titulo={`${dondeCambio(total)} Por sucursal`} motivo={noSeFiltra(g, "sucursales")!} /> : (
-        <Tarjeta titulo={`${dondeCambio(total)} Por sucursal`}
+        {noSeFiltra(g, "sucursales") ? (
+          <TarjetaPlegada id="por-sucursal" titulo={`${dondeCambio(total)} Por sucursal`} resumen="no se filtra">
+            <NoSeFiltra enLinea motivo={`${noSeFiltra(g, "sucursales")!} Sacá el filtro para verlo.`} />
+          </TarjetaPlegada>
+        ) : (
+        <TarjetaPlegada id="por-sucursal" titulo={`${dondeCambio(total)} Por sucursal`}
+                 resumen={g.hay_anterior && g.sucursales.length ? `de ${g.sucursales.length} sucursales, ${perdieron} vendieron menos y ${ganaron} más` : null}
                  sub={total >= 0 && movieron.sumaron.length
                    ? `Las ${sucursales.length} sucursales que más sumaron contra ${mesLargo(g.anterior)}, en pesos y en puntos de la variación total.`
                    : `Las ${sucursales.length || 5} sucursales con más venta perdida contra ${mesLargo(g.anterior)}, en pesos y en puntos de la variación total.`}
@@ -700,11 +796,16 @@ export function ComoNosFue({ g, onVerSucursales, esperada, peso, tienda }: {
           ) : (
             <p className="text-sm text-slate-500">{g.hay_anterior ? "Ninguna sucursal cambió su venta." : `Falta ${mesLargo(g.anterior)} para comparar.`}</p>
           )}
-        </Tarjeta>
+        </TarjetaPlegada>
         )}
 
-        {noSeFiltra(g, "categorias") ? <NoSeFiltra titulo={`${dondeCambio(total)} Por categoría`} motivo={noSeFiltra(g, "categorias")!} /> : (
-        <Tarjeta titulo={`${dondeCambio(total)} Por categoría`}
+        {noSeFiltra(g, "categorias") ? (
+          <TarjetaPlegada id="por-categoria" titulo={`${dondeCambio(total)} Por categoría`} resumen="no se filtra">
+            <NoSeFiltra enLinea motivo={`${noSeFiltra(g, "categorias")!} Sacá el filtro para verlo.`} />
+          </TarjetaPlegada>
+        ) : (
+        <TarjetaPlegada id="por-categoria" titulo={`${dondeCambio(total)} Por categoría`}
+                 resumen={categorias.restaron.length || categorias.sumaron.length ? "las que más restaron y las que más sumaron" : null}
                  sub="Las 5 que más restaron y las 5 que más sumaron, en pesos y en puntos de la variación total."
                  pie={noVinoCategoria || (g.cuadra && !g.cuadra.categoria) || g.filtro ? (
                    <>
@@ -721,10 +822,11 @@ export function ComoNosFue({ g, onVerSucursales, esperada, peso, tienda }: {
           ) : (
             <p className="text-sm text-slate-500">{g.hay_anterior ? "No hay categorías cargadas para este mes." : `Falta ${mesLargo(g.anterior)} para comparar.`}</p>
           )}
-        </Tarjeta>
+        </TarjetaPlegada>
         )}
 
         {g.canales && <Canal g={g} />}
+        {abajo}
       </div>
     </Seccion>
   );
@@ -904,8 +1006,10 @@ export function EventosComerciales({ e }: { e: Eventos }) {
   );
 }
 
-export function QueLoExplica({ g, etapa2, porTipo }: {
+export function QueLoExplica({ g, etapa2, porTipo, tituloOculto = false }: {
   g: Gestion
+  /** El título ya lo dice la cabecera de la herramienta. */
+  tituloOculto?: boolean
   /** La etapa 2 (productos y subcategorías, components/clientes-vip/Explicacion.tsx): la cascada, los artículos, el
    *  LMDI por categoría y los nuevos y dejados. */
   etapa2?: ReactNode
@@ -916,12 +1020,13 @@ export function QueLoExplica({ g, etapa2, porTipo }: {
   const conVariacion = g.segmentos.filter((s) => s.diferencia !== null);
   const [pestanaTipo, setPestanaTipo] = useState<"estado" | "compran">("estado");
   return (
-    <Seccion id="que-lo-explica" titulo="¿Qué lo explica?" frase={fraseQueLoExplica(g)}>
+    <Seccion id="que-lo-explica" titulo="¿Qué lo explica?" frase={fraseQueLoExplica(g)} tituloOculto={tituloOculto}>
+      {/* A la vista, lo principal: la descomposición y, de la etapa 2, el aporte de cada categoría. Lo demás, cerrado. */}
       <div className="grid gap-4 lg:grid-cols-2">
-        <Tarjeta titulo="Descomposición de la variación de venta"
+        <Tarjeta className="lg:col-span-2" titulo="Descomposición de la variación de venta"
                  sub="Clientes activos × compras por cliente × gasto por compra, con el método LMDI: los tres efectos suman la variación total.">
           {d ? (
-            <>
+            <div className="grid gap-x-8 gap-y-4 lg:grid-cols-2">
               <BarrasDeVariacion etiqueta="Lo que aportó cada factor a la variación" grupos={[{
                 filas: d.factores.map((f) => ({
                   clave: f.factor, nombre: NOMBRE_DEL_FACTOR[f.factor], valor: f.efecto, texto: plataConSigno(f.efecto),
@@ -930,7 +1035,7 @@ export function QueLoExplica({ g, etapa2, porTipo }: {
                           `Efecto en la venta: ${plataConSigno(f.efecto)}`],
                 })),
               }]} />
-              <div className="mt-4 overflow-x-auto">
+              <div className="overflow-x-auto">
                 <table className="w-full text-xs tabular-nums">
                   <thead>
                     <tr className={NOTA}>
@@ -958,7 +1063,7 @@ export function QueLoExplica({ g, etapa2, porTipo }: {
                   </tbody>
                 </table>
               </div>
-            </>
+            </div>
           ) : (
             <p className="text-sm text-slate-500">{queLoExplica(g)}</p>
           )}
@@ -967,7 +1072,13 @@ export function QueLoExplica({ g, etapa2, porTipo }: {
         {/* Pedido de Fidelidad (22/12/2026): sin «Por categoría: ¿menos clientes, menos compras o menos gasto?» (punto 8)
             ni «Margen: ¿por qué cambió?» (punto 6). PorCategoria y MargenPorCategoria quedan exportadas. */}
 
-        <Tarjeta titulo="Venta por tipo de cliente"
+        {/* Con un servidor de antes (durante un despliegue), lo que faltaba. */}
+        {/* Sin «Eventos comerciales: ¿valieron la pena?» (pedido de Fidelidad, punto 7). */}
+
+        {etapa2}
+
+        <TarjetaPlegada className="lg:col-span-2" id="por-tipo-de-cliente" titulo="Venta por tipo de cliente"
+                 resumen={porTipo ? "por estado y por lo que compran" : "por estado"}
                  sub={pestanaTipo === "estado"
                    ? "Cada cliente con su estado de hoy. El estado sale de cómo viene comprando cada uno: muestra quién bajó, no por qué. Diferencia contra el mismo mes del año anterior, en pesos y en puntos."
                    : "Cada cliente según en qué gasta: frescos, rotisería, almacén y limpieza, electro y no alimentos, o mixto. Los mismos clientes, agrupados por su tipo de este mes."}
@@ -994,12 +1105,7 @@ export function QueLoExplica({ g, etapa2, porTipo }: {
           ) : (
             <p className="text-sm text-slate-500">Falta {mesLargo(g.anterior)} para comparar.</p>
           )}
-        </Tarjeta>
-
-        {/* Con un servidor de antes (durante un despliegue), lo que faltaba. */}
-        {/* Sin «Eventos comerciales: ¿valieron la pena?» (pedido de Fidelidad, punto 7). */}
-
-        {etapa2}
+        </TarjetaPlegada>
       </div>
     </Seccion>
   );
@@ -1060,8 +1166,10 @@ function accionPorEstado(segmento: string): string {
 }
 
 export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, filtro = null, acciones = null, onRegistrar,
-                             onComponer, sucursales = [], cierreDelServidor }: {
+                             onComponer, sucursales = [], cierreDelServidor, tituloOculto = false }: {
   g: Gestion
+  /** El título ya lo dice la cabecera de la herramienta. */
+  tituloOculto?: boolean
   /** El cierre del año de /escenarios (etapa 5, CierreDelAnio): en lugar del que calculaba el navegador. Con filtro,
    *  el link a la ventana con el de todos los VIP. */
   cierreDelServidor?: ReactNode
@@ -1092,9 +1200,13 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
   const ultimo = g.serie.find((s) => s.mes === g.ultimo_mes);
   const cierre = cierreDelAnio(g.serie, p, g.ultimo_mes);
   return (
-    <Seccion id="que-hacemos" titulo="¿Qué podemos hacer?" frase={fraseQueHacemos(g)}>
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Tarjeta titulo="Qué haría" estimacion
+    <Seccion id="que-hacemos" titulo="¿Qué podemos hacer?" frase={fraseQueHacemos(g)} tituloOculto={tituloOculto}>
+      {/* A la vista, lo principal: los grupos para accionar. Lo demás, cerrado. */}
+      <GruposParaAccionar g={g} filtro={filtro} onRegistrar={onRegistrar} onComponer={onComponer} />
+
+      <div className="space-y-3">
+        <TarjetaPlegada id="que-haria" titulo="Qué haría" estimacion
+                 resumen={g.expuestos.length ? `los ${Math.min(5, g.expuestos.length)} clientes con más venta expuesta${queHaria ? " y lo que dice Valentina" : ""}` : null}
                  sub="Los clientes con más venta expuesta: lo que compran por trimestre × su probabilidad de abandono (de Valentina).">
           {g.filtro && informe && (
             <NoSeFiltra enLinea className="mb-3" motivo="Lo que Valentina escribió en su informe es de todos los VIP: no se filtra." />
@@ -1116,11 +1228,12 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
           ) : (
             <p className="text-sm text-slate-500">Falta que Valentina publique la probabilidad de abandono de cada cliente (lo hace con su análisis del mes).</p>
           )}
-        </Tarjeta>
+        </TarjetaPlegada>
 
         {g.predicciones ? <PrediccionesDelGrupoTarjeta g={g} p={g.predicciones} filtro={filtro} acciones={acciones} onRegistrar={onRegistrar} onComponer={onComponer}
                                                        sucursales={sucursales} extra={cierreDelServidor} /> : (
-        <Tarjeta titulo="Predicción" estimacion
+        <TarjetaPlegada id="prediccion" titulo="Predicción" estimacion
+                 resumen={p?.venta ? `venta esperada de ${mesLargo(p.mes)}: ${plata(p.venta)}` : null}
                  sub={prediccion.suya?.venta ? "De Valentina, con su margen de error. Sin acciones: la tendencia de hoy." : "Cálculo rápido de la plataforma: Valentina todavía no analizó este mes."}>
           {p?.venta ? (
             <>
@@ -1197,14 +1310,13 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
               </ul>
             </div>
           )}
-        </Tarjeta>
+        </TarjetaPlegada>
         )}
-
-        <GruposParaAccionar g={g} filtro={filtro} onRegistrar={onRegistrar} onComponer={onComponer} />
 
         {etapa2}
 
-        <Tarjeta className="lg:col-span-2" titulo="Oportunidades de crecimiento y recuperación" estimacion
+        <TarjetaPlegada id="crecer-y-recuperar" titulo="Oportunidades de crecimiento y recuperación" estimacion
+                 resumen={`para recuperar, ${plata(g.recuperar.venta)} por trimestre${g.valentina.potencial.clientes ? `; para crecer, ${plata(g.valentina.potencial.mensual)} por mes` : ""}`}
                  sub="Con lo que hay hoy: lo que Valentina ve que cada cliente podría sumar y lo que bajaron los que compran menos.">
           <dl className="grid grid-cols-1 gap-3 text-sm md:grid-cols-3">
             <div className="rounded-xl border border-slate-100 p-3 dark:border-slate-800">
@@ -1228,7 +1340,7 @@ export function QueHacemos({ g, informe, prediccion, onAbrirCliente, etapa2, fil
               </EnlaceVip>
             </div>
           </dl>
-        </Tarjeta>
+        </TarjetaPlegada>
       </div>
     </Seccion>
   );
@@ -1260,7 +1372,8 @@ function PrediccionesDelGrupoTarjeta({ g, p, filtro, acciones, onRegistrar, onCo
     }
   }
   return (
-    <Tarjeta titulo={t("clientesVip.filtro.predicciones.titulo")} estimacion
+    <TarjetaPlegada id="prediccion" titulo={t("clientesVip.filtro.predicciones.titulo")} estimacion
+             resumen={p.venta_esperada ? `${t("clientesVip.filtro.predicciones.esperada", { mes: mesLargo(p.venta_esperada.mes) })}: ${plata(p.venta_esperada.total)}` : null}
              sub={t("clientesVip.filtro.predicciones.sub", { texto: textoDelGrupo(t, g.filtro, sucursales), n: numero(p.de) })}
              pie={<>
                {noSeFiltra(g, "aciertos") && <span className="block">{noSeFiltra(g, "aciertos")} {t("clientesVip.filtro.predicciones.totalAparte")}</span>}
@@ -1339,7 +1452,7 @@ function PrediccionesDelGrupoTarjeta({ g, p, filtro, acciones, onRegistrar, onCo
       <EscenarioConAccion grupos={[{ clave: "segmento", clientes: p.de, filtro: filtro ? claveDelFiltro(filtro) : "" }]}
                           acciones={acciones} />
       {extra}
-    </Tarjeta>
+    </TarjetaPlegada>
   );
 }
 
@@ -1470,7 +1583,7 @@ function GruposParaAccionar({ g, filtro = null, onRegistrar, onComponer }: {
   );
 
   return (
-    <Tarjeta className="lg:col-span-2" titulo="Grupos para accionar" estimacion
+    <Tarjeta titulo="Grupos para accionar" estimacion
              sub={`Con reglas simples. La venta en juego es una estimación. Un cliente puede estar en más de un grupo.${g.filtro ? ` Solo los del grupo (${g.filtro.texto}): las listas se bajan con el filtro.` : ""}${deHoy ? ` Los grupos de Valentina son los de hoy (su análisis de ${g.valentina.mes ? mesLargo(g.valentina.mes) : "este mes"}); «Bajaron la frecuencia», de ${mesLargo(g.mes)}.` : ""}`}>
       {/* En la notebook, una tabla; en el celular, cada grupo en su bloque (los montos no se parten). */}
       <div role="table" aria-label="Grupos para accionar" className="text-sm">
@@ -1504,7 +1617,13 @@ function GruposParaAccionar({ g, filtro = null, onRegistrar, onComponer }: {
       )}
 
       {error && <p className="mt-2 text-sm text-red-700 dark:text-red-400">{error}</p>}
-      <div className={`mt-4 space-y-2 border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>
+      {/* Las reglas y cómo se arma cada lista, a un clic (menos ruido): el link a Acciones queda a la vista. */}
+      <details className={`group mt-4 border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>
+        <summary className="inline-flex min-h-[44px] cursor-pointer list-none items-center gap-1.5 font-medium text-slate-700 hover:text-slate-900 dark:text-slate-200 dark:hover:text-white md:min-h-[32px] [&::-webkit-details-marker]:hidden">
+          <ChevronDown size={14} aria-hidden className="shrink-0 transition-transform group-open:rotate-180 motion-reduce:transition-none" />
+          Cómo se arman los grupos, las listas y el grupo de control
+        </summary>
+        <div className="mt-1 space-y-2">
         {dejaron.some((x) => !x.falta) && (
           <p><strong className="font-semibold text-slate-700 dark:text-slate-200">Dejaron una categoría (según Valentina):</strong> {dejaron.find((x) => !x.falta)?.regla}</p>
         )}
@@ -1516,12 +1635,13 @@ function GruposParaAccionar({ g, filtro = null, onRegistrar, onComponer }: {
           Cada acción nueva a un grupo lleva su propio sorteo, así los dos lados arrancan parejos y no arrastra el efecto de la anterior: después de registrar una, «Bajar lista» trae el sorteo de la próxima, y la lista de una acción ya registrada se baja desde «Acciones».
           Al mes siguiente se compara cuánto compraron unos y otros: así se sabe si la acción rindió. Queda anotado quién bajó cada lista.
         </p>
-        {/* Etapa 4: el resultado de cada acción ya está (antes, «Acá va»). */}
-        <p>
-          {t("clientesVip.acciones.enGrupos")}{" "}
-          <EnlaceVip a="acciones" className="font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">{t("clientesVip.acciones.verAcciones")}</EnlaceVip>
-        </p>
-      </div>
+        </div>
+      </details>
+      {/* Etapa 4: el resultado de cada acción ya está (antes, «Acá va»). */}
+      <p className={`mt-2 text-xs leading-relaxed ${NOTA}`}>
+        {t("clientesVip.acciones.enGrupos")}{" "}
+        <EnlaceVip a="acciones" className="font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">{t("clientesVip.acciones.verAcciones")}</EnlaceVip>
+      </p>
     </Tarjeta>
   );
 }
@@ -1529,23 +1649,6 @@ function GruposParaAccionar({ g, filtro = null, onRegistrar, onComponer }: {
 // ---------------------------------------------------------------------------
 // El Detalle
 // ---------------------------------------------------------------------------
-
-/** Un bloque cerrado de entrada («Más del mes», en Análisis); la herramienta puede abrirlo (un link con su ancla). */
-export function Desplegable({ id, titulo, resumen, abierto, onCambio, children }: {
-  id: string; titulo: string; resumen?: string; abierto: boolean; onCambio: (abierto: boolean) => void; children: ReactNode
-}) {
-  return (
-    <details id={id} open={abierto} onToggle={(e) => { if (e.currentTarget.open !== abierto) onCambio(e.currentTarget.open); }}
-             className="scroll-mt-20 overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
-      <summary className="cursor-pointer px-5 py-4 text-sm font-semibold text-slate-900 dark:text-slate-100">
-        {titulo}{resumen ? <span className={`font-normal ${NOTA}`}> · {resumen}</span> : null}
-      </summary>
-      {abierto && (
-        <div className="space-y-4 border-t border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/40 sm:p-4">{children}</div>
-      )}
-    </details>
-  );
-}
 
 export function TodasLasSucursales({ g }: { g: Gestion }) {
   const motivo = noSeFiltra(g, "sucursales");
@@ -1810,7 +1913,7 @@ export function PanelDeCalidad({ g, informe }: { g: Gestion; informe: { mes: str
       </p>
       <p className={`text-xs ${NOTA}`}>
         {carga ? `Última carga: ${carga.archivo}${carga.fecha ? `, el ${new Date(carga.fecha).toLocaleDateString("es-UY")}` : ""}. ` : ""}
-        Datos de {mesLargo(g.primer_mes)} a {mesLargo(g.ultimo_mes)}. Las cargas, abajo.
+        Datos de {mesLargo(g.primer_mes)} a {mesLargo(g.ultimo_mes)}.
       </p>
       {noSe && (
         <div className="rounded-xl bg-slate-50 p-3 text-slate-700 dark:bg-slate-800/60 dark:text-slate-300 [&_li]:my-0.5 [&_p]:my-1 [&_ul]:list-disc [&_ul]:pl-5">

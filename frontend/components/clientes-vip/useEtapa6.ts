@@ -142,12 +142,15 @@ export function useEtapa6(x: {
   useVolverAMirar(enLoyalty && salesforce.alDia && !!salesforce.datos?.corriendo, vueltaSf, setVueltaSf);
   const recargarSalesforce = useCallback(() => setVueltaSf((n) => n + 1), []);
 
-  // Datos: «qué falta» y la marca propia, al abrirse.
+  // Datos: «qué falta» y la marca propia son de «Otros datos», que salió de la pantalla (Fidelidad, 28/12/2026): se
+  // piden recién cuando ese bloque se dibuja (antes, al abrir Datos: dos pedidos que hoy nadie leería).
   const enDatos = ve && herramienta === "datos";
+  const [quiereOtrosDatos, setQuiereOtrosDatos] = useState(false);
+  const abrirOtrosDatos = useCallback(() => setQuiereOtrosDatos(true), []);
   const [vueltaEstado, setVueltaEstado] = useState(0);
-  const estado = usePedido<EstadoEtapa6Vip>(enDatos, `${v}|${vueltaEstado}`, () => clientesVipEtapa6Api.estado(),
+  const estado = usePedido<EstadoEtapa6Vip>(enDatos && quiereOtrosDatos, `${v}|${vueltaEstado}`, () => clientesVipEtapa6Api.estado(),
     e("estado"));
-  const marcaPropia = usePedido<MarcaPropiaVip>(enDatos, `${v}|${vueltaEstado}`, () => clientesVipEtapa6Api.marcaPropia(),
+  const marcaPropia = usePedido<MarcaPropiaVip>(enDatos && quiereOtrosDatos, `${v}|${vueltaEstado}`, () => clientesVipEtapa6Api.marcaPropia(),
     e("marcaPropia"));
   const reintentarEstado = useCallback(() => setVueltaEstado((n) => n + 1), []);
 
@@ -190,7 +193,7 @@ export function useEtapa6(x: {
 
   return {
     peso, reintentarPeso, seleccion, reintentarSeleccion, loyalty, reintentarLoyalty, salesforce, recargarSalesforce,
-    estado, marcaPropia, reintentarEstado, historial, abrirHistorial, composiciones, pedirComposicion, claveDeComposicion,
+    estado, marcaPropia, reintentarEstado, abrirOtrosDatos, historial, abrirHistorial, composiciones, pedirComposicion, claveDeComposicion,
     despuesDeOtraCarga, recalcular,
   };
 }
