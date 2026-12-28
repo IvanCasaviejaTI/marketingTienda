@@ -16,7 +16,8 @@ Normalización (la misma de los dos lados, el nuestro y el de Salesforce): solo 
   usa tal cual y se cuenta («DV que no cuadra»).
 - Con 7 dígitos o menos: es la base y se le calcula el DV. Si son 7 y pueden ser una base vieja de 6 más su DV, se
   guardan las dos formas (y un cruce que no es 1 a 1 se descarta y se cuenta).
-- Lo extranjero (con letras, o un país que no es Uruguay): en mayúsculas alfanuméricas con «X:» adelante.
+- Lo extranjero (con letras, un país que no es Uruguay o más de 8 cifras): en mayúsculas alfanuméricas con «X:»
+  adelante (los números, sin ceros a la izquierda).
 El hash: HMAC-SHA256(VIP_CEDULA_SAL, "uy-ci:" + forma).
 
 La cédula nunca va a un registro, a un error ni a una respuesta: los errores dicen el número de fila y el motivo.
@@ -81,7 +82,12 @@ def formas(texto, pais=None) -> tuple[list[str], str | None]:
     if not d:
         raise DocumentoInvalido("la cédula no tiene números")
     if len(d) > 8:
-        raise DocumentoInvalido("la cédula tiene más de 8 dígitos")
+        # Más de 8 cifras no es una cédula uruguaya (28/12/2026: en la tabla de Fidelidad son documentos de otro país,
+        # con otro prefijo en el External Id). Va como extranjera, igual al cargar que al buscar: antes frenaba la carga
+        # entera y el buscador no lo encontraba. Lo que pasa de 20 cifras sí es un error.
+        if len(d) > 20:
+            raise DocumentoInvalido("el documento tiene más de 20 dígitos")
+        return [f"X:{d}"], "extranjera"
     if len(d) == 8:
         return [d], (None if digito_verificador(d[:7]) == int(d[7]) else "dv_no_cuadra")
     con_dv = d + str(digito_verificador(d))

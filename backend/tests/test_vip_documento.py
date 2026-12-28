@@ -47,7 +47,10 @@ def test_las_formas_de_una_cedula():
     assert doc.formas("AB-123.456") == (["X:AB123456"], "extranjera")
     assert doc.formas("12345672", pais="Argentina") == (["X:12345672"], "extranjera")
     assert doc.formas("12345672", pais="UY")[1] is None
-    for malo in ("", "   ", None, "000", "123456789", "x", True, 1.5):
+    # Más de 8 cifras no es una cédula uruguaya: extranjera (28/12/2026), igual al cargar que al buscar.
+    assert doc.formas("123456789") == (["X:123456789"], "extranjera")
+    assert doc.formas(123456789) == doc.formas("0123.456.789") == doc.formas("123456789", pais="EXT")
+    for malo in ("", "   ", None, "000", "1" * 21, "x", True, 1.5):
         with pytest.raises(doc.DocumentoInvalido):
             doc.formas(malo)
 
@@ -70,7 +73,7 @@ def test_la_huella_de_la_clave_cambia_con_la_clave_y_no_la_muestra():
 def test_un_error_no_trae_el_valor_y_nada_va_al_registro(caplog, monkeypatch):
     caplog.set_level(logging.DEBUG)
     monkeypatch.setattr(doc, "clave_del_servidor", lambda: CLAVE)
-    cedula = "98765432109"                                         # inventada y de más
+    cedula = "987654321098765432109876"                            # inventada y de más (más de 20 cifras)
     with pytest.raises(doc.DocumentoInvalido) as e:
         doc.formas(cedula)
     assert cedula not in str(e.value)
