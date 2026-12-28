@@ -31,3 +31,4 @@
 - 23/12 · un rebote hay que identificarlo, no solo marcarlo.
 
 ## Lo que me contó la gente
+- 28/12 · mail a Ivan por #265-#267 (falla nuestra) con los pendientes por antigüedad; mañana mirar que hayan salido.

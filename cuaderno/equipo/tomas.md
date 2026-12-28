@@ -31,3 +31,4 @@
 - 28/12: en lo que queda del #43, separar siempre «número constante» de «número variable» antes de clasificar un texto como «va a la noche» (GRUPO_CHICO es 10 fijo).
 
 ## Lo que me contó la gente
+- 28/12 · un merge a mano conserva el autor «Claude» y Vercel no publica: los PR de las rutinas salen por el publicador. Mirar mañana que #265-#267 estén en main y Vercel en success.
