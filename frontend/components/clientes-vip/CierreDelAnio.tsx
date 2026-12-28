@@ -43,7 +43,7 @@ export function ResumenDelCierre({ e }: { e: EscenariosVip }) {
   const s = e.sin_acciones;
   const c = e.con_acciones;
   return (
-    <div className="mt-4 border-t border-slate-100 pt-3 dark:border-slate-800">
+    <div className="mt-4 border-t border-slate-200 pt-3 dark:border-slate-700">
       <div className="flex items-start justify-between gap-3">
         <p className={`text-xs ${NOTA}`}>{t("clientesVip.cierre.titulo", { anio: e.anio })}</p>
         <Estimacion />
@@ -150,7 +150,7 @@ function ElCierre({ e }: { e: EscenariosVip }) {
           <th className="py-1 text-right font-normal">{t("clientesVip.cierre.error")}</th>
           {e.con_acciones && <th className="py-1 text-right font-normal">{t("clientesVip.cierre.conAcciones")}</th>}
         </tr></thead>
-        <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-200">
+        <tbody className="divide-y divide-slate-200 text-slate-700 dark:divide-slate-700/80 dark:text-slate-200">
           {e.meses.map((m) => (
             <tr key={m.mes}>
               <td className="py-1">{mesEn(m.mes, idioma)}{m.real === null ? <span className={`block ${NOTA}`}>{t("clientesVip.cierre.proyectada")}</span> : null}</td>
@@ -176,7 +176,7 @@ function ElCierre({ e }: { e: EscenariosVip }) {
         </p>
         {a?.aviso && <p className={`mt-1 text-xs ${NOTA}`}>{textoServidor(t, a.aviso, a.aviso_clave)}</p>}
       </div>
-      <div className={`space-y-1 border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>
+      <div className={`space-y-1 border-t border-slate-200 pt-3 text-xs leading-relaxed dark:border-slate-700 ${NOTA}`}>
         <p>{textoServidor(t, e.reglas.sin_acciones, e.reglas_clave?.sin_acciones)}</p>
         <p>{textoServidor(t, e.reglas.con_acciones, e.reglas_clave?.con_acciones)}</p>
       </div>

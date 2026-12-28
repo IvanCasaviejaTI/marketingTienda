@@ -298,7 +298,8 @@ export function useAncla(listo: boolean) {
     const el = document.getElementById(id);
     if (!el) return;
     hecho.current = true;
-    if (el.tagName === "DETAILS") abrir(id);
+    // Un desplegable (Gestion.tsx, Desplegable: lleva data-vip-plegable) se abre; lo demás se lleva a la vista.
+    if (el.hasAttribute("data-vip-plegable")) abrir(id);
     else setTimeout(() => llevarA(id, false), 80);
   });
 }

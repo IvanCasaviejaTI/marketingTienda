@@ -112,7 +112,7 @@ prueba('cada herramienta del menú tiene su página con lo suyo (nada más apila
   const dibuja: Record<string, string[]> = {
     'resumen': ['<Resumen '], 'analisis': ['<ComoNosFue ', '<TarjetaDelPeso ', '<TodasLasSucursales '],
     'que-lo-explica': ['<QueLoExplica ', '<BloquesQueLoExplica ', '<TiposPorLoQueCompran '], 'que-hacer': ['<QueHacemos ', 'onRegistrar='],
-    'oportunidades': ['<Oportunidades />'], 'perfil': ['<Perfil '], 'clientes': ['<TablaDeExpuestos ', '<ListaClientes ', '<BuscarPorDocumento '],
+    'oportunidades': ['<Oportunidades />'], 'perfil': ['<Perfil '], 'clientes': ['<NumerosDeClientes ', '<TarjetasDeExpuestos ', '<ListaClientes ', '<BuscarPorDocumento '],
     'acciones': ['<Acciones ', 'onNueva=', 'setRegistrando('], 'datos': ['<PanelDeCalidad ', '<CalidadEtapa2 '],
   }
   const todos = [...new Set(Object.values(dibuja).flat())].filter((x) => x.startsWith('<'))
@@ -197,10 +197,11 @@ prueba('menos ruido: el filtro arranca plegado en «Filtrar», con cada corte el
   const filtro = readFileSync(join(process.cwd(), 'components/clientes-vip/FiltroGeneral.tsx'), 'utf8')
   assert.ok(filtro.includes('aria-expanded={plegable.abierto} aria-controls={`${id}-campos`}'))
   assert.ok(filtro.includes('onClick={() => onCambio({ ...filtro, [p.corte]: null })}'))
-  assert.ok(filtro.includes('{abierto && (') && filtro.includes('<div id={`${id}-campos`}'))
+  // Los desplegables se abren y se cierran con animación (Animado), con el id que controla el botón.
+  assert.ok(filtro.includes('<Animado abierto={abierto} id={`${id}-campos`}>'))
   // «Comparar con otro grupo» y «Copiar link» siguen al lado; la búsqueda por documento, adentro del filtro abierto.
   assert.ok(filtro.includes('t("clientesVip.comparar.abrir")') && filtro.includes('t("clientesVip.filtro.copiar")'))
-  assert.ok(filtro.indexOf('<BuscarPorDocumento') > filtro.indexOf('<div id={`${id}-campos`}'))
+  assert.ok(filtro.indexOf('<BuscarPorDocumento') > filtro.indexOf('<Animado abierto={abierto} id={`${id}-campos`}>'))
   for (const idioma of [es, en, pt]) assert.ok(idioma('clientesVip.filtro.sacarUno', { cual: 'Ecommerce' }).includes('Ecommerce'))
   // El marco lo abre plegado y recuerda en este navegador si quedó abierto (con try/catch: modo privado).
   const marco = readFileSync(join(process.cwd(), 'components/clientes-vip/MarcoVip.tsx'), 'utf8')
@@ -212,14 +213,18 @@ prueba('menos ruido: el filtro arranca plegado en «Filtrar», con cada corte el
 prueba('menos ruido: en cada herramienta, lo secundario va en desplegables cerrados con su renglón', () => {
   const leerArchivo = (a: string) => readFileSync(join(process.cwd(), a), 'utf8')
   const gestion = leerArchivo('components/clientes-vip/Gestion.tsx')
-  // El desplegable es un <details> (el navegador dice si está abierto), con el renglón de 44 px y la flecha.
-  assert.ok(/<details id=\{id\} open=\{abierto\}/.test(gestion) && gestion.includes('<summary className="flex min-h-[44px] cursor-pointer'))
+  // El desplegable es un botón con aria-expanded y su panel, que se abre y se cierra con animación (28/12/2026, tercera
+  // vuelta: antes era un <details> y se abría de golpe), con el renglón de 48 px y la flecha que gira.
+  assert.ok(gestion.includes('<section id={id} data-vip-plegable') && gestion.includes('aria-expanded={abierto} aria-controls={panel}'))
+  assert.ok(gestion.includes('className="flex min-h-[48px] w-full items-center') && gestion.includes('<Animado abierto={abierto} id={panel}>'))
+  assert.ok(!/<details id=\{id\}/.test(gestion))
   // Su estado vive en el proveedor: queda como se dejó al ir y volver, y un link con su ancla lo abre.
   assert.ok(gestion.includes('abierto={abiertos.has(p.id)} onCambio={cambiarAbierto(p.id)}'))
-  assert.ok(leerArchivo('components/clientes-vip/ProveedorVip.tsx').includes('if (el.tagName === "DETAILS") abrir(id);'))
+  assert.ok(leerArchivo('components/clientes-vip/ProveedorVip.tsx').includes('if (el.hasAttribute("data-vip-plegable")) abrir(id);'))
   // ¿Cómo nos fue?: a la vista, la venta contra el año anterior, el peso y la venta por mes; lo demás, cerrado.
   for (const id of ['margen-porcentual', 'por-sucursal', 'por-categoria', 'por-canal']) assert.ok(gestion.includes(`<TarjetaPlegada id="${id}"`), id)
-  assert.ok(gestion.includes('<Tarjeta titulo="La venta contra el año anterior"') && gestion.includes('<Tarjeta className="lg:col-span-2" titulo={`Venta VIP por mes'))
+  // (La venta contra el año anterior es una fila de indicadores, con su encabezado; la venta por mes, su tarjeta.)
+  assert.ok(gestion.includes('<EncabezadoDeSeccion titulo="La venta contra el año anterior"') && gestion.includes('titulo={`Venta VIP por mes'))
   assert.ok(leerArchivo('app/(dashboard)/clientes-vip/analisis/page.tsx').includes('<Plegable plano id="detalle-sucursales"'))
   // ¿Qué lo explica?: a la vista, la descomposición y la cascada; cerrados, los tipos de cliente y los artículos.
   assert.ok(gestion.includes('titulo="Descomposición de la variación de venta"') && gestion.includes('id="por-tipo-de-cliente"'))
@@ -227,11 +232,13 @@ prueba('menos ruido: en cada herramienta, lo secundario va en desplegables cerra
   assert.ok(exp.includes('<Tarjeta className="lg:col-span-2" titulo="Aporte de cada categoría a la variación"'))
   assert.equal(exp.split('<TarjetaPlegada className="lg:col-span-2" id="nuevos-y-dejados"').length - 1, 2)
   // ¿Qué podemos hacer?: a la vista, los grupos para accionar; cerrados, lo demás.
-  assert.ok(gestion.includes('<Tarjeta titulo="Grupos para accionar" estimacion'))
+  assert.ok(gestion.includes('<EncabezadoDeSeccion id="grupos-titulo" titulo="Grupos para accionar" derecha={<Estimacion />}'))
   for (const id of ['que-haria', 'prediccion', 'crecer-y-recuperar']) assert.ok(gestion.includes(`<TarjetaPlegada id="${id}"`), id)
   // Perfil y Oportunidades: lo principal a la vista y el resto con su renglón.
   const perfil = leerArchivo('components/clientes-vip/Perfil.tsx')
-  for (const id of ['perfil-tipo', 'perfil-estado', 'perfil-sucursal', 'perfil-sexo', 'perfil-edad']) assert.ok(perfil.includes(`plegada="${id}"`), id)
+  for (const id of ['perfil-tipo', 'perfil-estado', 'perfil-sucursal', 'perfil-edad']) assert.ok(perfil.includes(`plegada="${id}"`), id)
+  // El sexo va a la vista, al lado del quintil (una barra partida, corta), con su id: un link con su ancla lo trae.
+  assert.ok(perfil.includes('<RepartoTarjeta forma="partida" id="perfil-sexo"'))
   assert.ok(perfil.includes('<RepartoTarjeta titulo={t("clientesVip.perfil.quintil")} r={p.quintil} porVenta />'))
   const op = leerArchivo('components/clientes-vip/Oportunidades.tsx')
   assert.ok(op.includes('<Seccion nivel={3} id="que-ofrecer"') && op.includes('<Plegable id="donde-crecer"') && op.includes('<Plegable id="primera-compra"'))

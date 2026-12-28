@@ -92,7 +92,7 @@ function Historial() {
         {h.error && <p role="alert" className="text-sm text-red-700 dark:text-red-400">{h.error}</p>}
         {h.datos && !h.datos.cargas.length && <p className={`text-sm ${NOTA}`}>{t(`${K}.historialVacio`)}</p>}
         {h.datos && h.datos.cargas.length > 0 && (
-          <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+          <ul className="divide-y divide-slate-200 text-sm dark:divide-slate-700/80">
             {h.datos.cargas.map((c) => (
               <li key={c.id} className="flex flex-wrap justify-between gap-x-3 gap-y-0.5 py-2">
                 <span className={`min-w-0 break-words ${TEXTO}`}>
@@ -123,7 +123,7 @@ export default function OtrosDatos() {
       {!e.datos && e.error && <EstadoDelCalculo que="error" error={e.error} onReintentar={e6.reintentarEstado} />}
       {e.datos && (
         <div className={`${CAJA} px-5 transition-opacity ${e.alDia ? "" : "opacity-60"}`}>
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800" aria-label={t(`${K}.titulo`)}>
+          <ul className="divide-y divide-slate-200 dark:divide-slate-700/80" aria-label={t(`${K}.titulo`)}>
             {piezasEnOrden(e.datos.piezas).map((p) => <Fila key={p.clave} p={p} />)}
           </ul>
         </div>

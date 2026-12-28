@@ -2,7 +2,8 @@
 // Clientes VIP · ¿Qué lo explica? (/clientes-vip/que-lo-explica): herramienta nueva del 28/12/2026 (segunda vuelta). Era
 // la segunda parte de Análisis y después una parte de la página única; Ivan: «quiero que volvamos a tener las cosas
 // divididas en herramientas». A la vista, lo principal: la descomposición de la variación (clientes × compras × gasto) y
-// el aporte de cada categoría (la cascada, que baja a subcategoría y a artículo). Cerrados, con su renglón: los artículos
+// el aporte de cada categoría (barras que salen de un cero común; cada categoría se abre, con animación, en sus
+// subcategorías y cada una en sus artículos). Cerrados, con su renglón: los artículos
 // que empezaron y dejaron de comprarse y la venta por tipo de cliente. La etapa 2 (productos y subcategorías) se pide al
 // abrir esta herramienta o el Resumen, y queda (ProveedorVip, USAN_LA_EXPLICACION).
 import { Loader2 } from "lucide-react";

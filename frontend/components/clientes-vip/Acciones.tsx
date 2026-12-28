@@ -25,7 +25,7 @@ import {
   type AccionesVip, type CanalDeAccion, type Comparacion, type Proporcion,
 } from "@/lib/clientes-vip/acciones";
 import { numero } from "@/lib/clientes-vip/tipos";
-import { Estimacion, NoSeFiltra, Seccion } from "./Gestion";
+import { Estimacion, NoSeFiltra, Plegable, Seccion } from "./Gestion";
 import { CAJA, TITULO } from "./Piezas";
 import { ESTADO_DE_ACCION, tono } from "./aspecto";
 
@@ -121,7 +121,7 @@ function Resultado({ a, t, idioma }: { a: Accion; t: Traducir; idioma: string })
   const riesgoP = r.riesgo.falta ? null : puntosCon(r.riesgo);
   const fuerte = v.veredicto === "rindio" ? "text-[#1f5fae] dark:text-[#7db4f0]" : v.veredicto === "menos" ? "text-red-700 dark:text-red-400" : "text-slate-800 dark:text-slate-100";
   return (
-    <div className="mt-3 rounded-xl border border-slate-100 p-3 dark:border-slate-800">
+    <div className="mt-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
       <div className="flex items-start justify-between gap-3">
         <p className={`text-sm font-medium leading-relaxed ${fuerte}`}>{veredictoEn(t, v)}</p>
         <Estimacion />
@@ -150,7 +150,7 @@ function Resultado({ a, t, idioma }: { a: Accion; t: Traducir; idioma: string })
             <span role="columnheader" className="text-right">{t("clientesVip.acciones.medidas.control")}</span>
             <span role="columnheader">{t("clientesVip.acciones.medidas.diferencia")}</span>
           </div>
-          <div className="divide-y divide-slate-100 border-t border-slate-100 dark:divide-slate-800 dark:border-slate-800">
+          <div className="divide-y divide-slate-200 border-t border-slate-200 dark:divide-slate-700/80 dark:border-slate-700">
             <Fila titulo={<strong className="font-semibold">{t("clientesVip.acciones.medidas.venta")}</strong>}
                   r={pesos(v.r)} c={pesos(v.c)} diferencia={diferenciaDe(t, v, pesosConSigno, pesos)} />
             <Fila titulo={t("clientesVip.acciones.medidas.frecuencia")} r={numero(r.frecuencia.r, 1)} c={numero(r.frecuencia.c, 1)}
@@ -429,10 +429,13 @@ export default function Acciones({ datos, error, filtrado, onRecargar, onNueva }
           </ul>
         </>
       )}
-      <div className={`space-y-1 border-t border-slate-200 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>
-        <p>{t("clientesVip.acciones.regla")}</p>
-        <p>{t("clientesVip.acciones.reglaMeses")}</p>
-      </div>
+      {/* Cómo se mide (la regla): cerrado, a un clic (28/12/2026: nada de párrafos explicativos largos a la vista). */}
+      <Plegable plano id="como-se-mide" titulo={t("clientesVip.tablero.acciones.comoSeMide")}>
+        <div className="max-w-4xl space-y-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+          <p>{t("clientesVip.acciones.regla")}</p>
+          <p>{t("clientesVip.acciones.reglaMeses")}</p>
+        </div>
+      </Plegable>
     </Seccion>
   );
 }

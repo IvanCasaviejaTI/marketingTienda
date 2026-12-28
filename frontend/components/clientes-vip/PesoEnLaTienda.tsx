@@ -22,10 +22,12 @@ import { mesEn } from "@/lib/clientes-vip/filtro";
 import { mesCorto, numero, plata, type CruceVip, type PesoEnLaTiendaVip } from "@/lib/clientes-vip/tipos";
 import { enOrden, pesoDelMes, textoDeLaVariacion, textoDelPeso } from "@/lib/clientes-vip/etapa6";
 import type { Gestion } from "@/lib/clientes-vip/gestion";
-import { CAJA, TITULO } from "./Piezas";
+import { CAJA, EncabezadoDeCaja, TITULO } from "./Piezas";
 import { NoSeFiltra } from "./Gestion";
 import { AcaVaDelServidor, AlPie, BOTON_CHICO, EstadoDelCalculo, FUERTE, NOTA, RotuloEstimacion, TEXTO } from "./Etapa6Piezas";
 import { useVip } from "./ProveedorVip";
+import { ChipDeVariacion, Indicador, Minigrafico } from "./Tablero";
+import { serieDelAnio } from "@/lib/clientes-vip/tablero";
 
 const K = "clientesVip.etapa6.peso";
 
@@ -35,24 +37,6 @@ type FilaDelPeso = PesoEnLaTiendaVip["meses"][number];
  *  anterior (con IVA). Antes miraba solo el de este mes. Pura. */
 function esEstimacion(fila: FilaDelPeso): boolean {
   return !!fila.rango || !!fila.variacion_puntos?.rango;
-}
-
-/** La variación en puntos como la de los otros indicadores: «▼ 1,8 puntos vs nov 25» y, si hay, el rango. */
-function VariacionDelPeso({ fila, anterior }: { fila: FilaDelPeso; anterior: string }) {
-  const { t } = useVip();
-  const v = fila.variacion_puntos;
-  if (!v) return null;
-  const sube = v.valor >= 0;
-  const [a, b] = v.rango ? enOrden(v.rango) : [null, null];
-  return (
-    <p className="mt-1 text-xs tabular-nums">
-      <span className={sube ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400"}>
-        <span aria-hidden>{sube ? "▲" : "▼"}</span> {t("clientesVip.etapa6.puntos", { n: numero(Math.abs(v.valor), 1) })}
-      </span>
-      <span className={NOTA}> {t(`${K}.vs`, { mes: mesCorto(anterior) })}</span>
-      {a !== null && b !== null && <span className={`block ${NOTA}`}>{t("clientesVip.etapa6.entre", { a: numero(a, 1), b: numero(b, 1) })}</span>}
-    </p>
-  );
 }
 
 /** El cuarto indicador del Resumen: el peso del mes del informe, o el «Acá va» del servidor. */
@@ -81,20 +65,27 @@ export function IndicadorDelPeso({ g }: { g: Gestion }) {
   if (!fila) {
     return <AcaVaDelServidor compacto titulo={t(`${K}.titulo`)} texto={t(`${K}.sinElMes`, { mes: mesCorto(g.mes), hasta: mesCorto(d.meses[d.meses.length - 1].mes) })} />;
   }
+  // Estética de tablero (28/12/2026): el mismo indicador que los otros tres del Resumen (la rayita azul de «entender»,
+  // el número grande, la variación en su chip) y, al lado, el peso de cada mes del año que ya trae el pedido.
+  const v = fila.variacion_puntos;
+  const [a, b] = v?.rango ? enOrden(v.rango) : [null, null];
+  const delAnio = serieDelAnio(d.meses, g.mes).filter((m) => m.pct !== null);
+  const contexto = [
+    a !== null && b !== null ? t("clientesVip.etapa6.entre", { a: numero(a, 1), b: numero(b, 1) }) : null,
+    // Al lado de tres indicadores filtrados: este es de todos los VIP (antes no lo decía).
+    hay ? t(`${K}.deTodos`) : null,
+  ].filter(Boolean).join(" · ");
   return (
-    <div className={`${CAJA} flex min-w-0 flex-col p-4`}>
-      <div className="flex items-start justify-between gap-2">
-        <p className={`text-xs ${NOTA}`}>{t(`${K}.indicador`, { mes: mesCorto(g.mes) })}</p>
-        {esEstimacion(fila) && <RotuloEstimacion />}
-      </div>
-      <p className={`mt-1 text-xl font-semibold sm:text-2xl ${FUERTE}`}>{textoDelPeso(t, fila)}</p>
-      {fila.aviso ? <p className="mt-1 text-xs leading-snug text-amber-800 dark:text-amber-300">{t(`${K}.noSeCompara`)}</p>
-        : <VariacionDelPeso fila={fila} anterior={g.anterior} />}
-      {/* Al lado de tres indicadores filtrados: este es de todos los VIP (antes no lo decía). */}
-      {hay && <p className={`mt-1 text-xs leading-snug ${NOTA}`}>{t(`${K}.deTodos`)}</p>}
-      {/* Sin link propio (menos ruido, 28/12/2026): la respuesta «¿Cómo nos fue?», abajo, termina en el botón a su
-          herramienta, donde está la tarjeta entera del peso. */}
-    </div>
+    <Indicador acento="azul" etiqueta={t(`${K}.indicador`, { mes: mesCorto(g.mes) })} valor={textoDelPeso(t, fila)}
+               derecha={esEstimacion(fila) ? <RotuloEstimacion /> : undefined} contexto={contexto || null}
+               variacion={fila.aviso ? <span className="text-xs leading-snug text-amber-800 dark:text-amber-300">{t(`${K}.noSeCompara`)}</span>
+                 : v ? <ChipDeVariacion v={v.valor} puntos contra={t(`${K}.vs`, { mes: mesCorto(g.anterior) })} /> : undefined}
+               serie={delAnio.length >= 2 ? (
+                 <Minigrafico valores={delAnio.map((m) => m.pct as number)} nombres={delAnio.map((m) => mesCorto(m.mes))}
+                              textos={delAnio.map((m) => textoDelPeso(t, m))} etiqueta={t(`${K}.titulo`)} />
+               ) : undefined} />
+    // Sin link propio (menos ruido, 28/12/2026): la respuesta «¿Cómo nos fue?», abajo, termina en el botón a su
+    // herramienta, donde está la tarjeta entera del peso.
   );
 }
 
@@ -123,14 +114,14 @@ export function TarjetaDelPeso({ g }: { g: Gestion }) {
   // El detalle por categoría y sucursal es el del mes que devolvió el servidor: el botón, solo si es el de este informe.
   const hayDetalle = d.mes === g.mes && !!d.detalle;
   return (
-    <section className={`${CAJA} flex min-w-0 flex-col p-5`} aria-labelledby="peso-titulo">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 id="peso-titulo" className={TITULO}>{titulo}</h3>
-          <p className={`mt-0.5 text-xs leading-relaxed ${NOTA}`}>{t(`${K}.sub`, { mes: mesEn(g.mes, idioma) })}</p>
-        </div>
-        {esEstimacion(fila) && <RotuloEstimacion />}
-      </div>
+    <section className={`${CAJA} flex min-w-0 flex-col p-5`} aria-label={titulo}>
+      {/* Qué es y cómo se calcula (la regla), detrás de ⓘ (28/12/2026: nada de párrafos explicativos a la vista). */}
+      <EncabezadoDeCaja titulo={titulo} derecha={esEstimacion(fila) ? <RotuloEstimacion /> : undefined}
+                        sub={<span className="block space-y-1.5">
+                          <span className="block">{t(`${K}.sub`, { mes: mesEn(g.mes, idioma) })}</span>
+                          {d.regla && <span className="block">{textoServidor(t, d.regla, d.regla_clave)}</span>}
+                          {d.aviso && <span className="block">{d.aviso}</span>}
+                        </span>} />
       <p className={`mt-4 text-3xl font-semibold ${FUERTE}`}>{textoDelPeso(t, fila)}</p>
       <p className={`mt-1 text-sm ${NOTA}`}>
         {t(fila.con_iva ? `${K}.deLaTiendaConIva` : `${K}.deLaTienda`, { vip: plata(fila.venta_vip), tienda: plata(fila.venta_tienda) })}
@@ -150,12 +141,6 @@ export function TarjetaDelPeso({ g }: { g: Gestion }) {
           </button>
         </div>
       )}
-      {(esEstimacion(fila) || d.regla) && (
-        <AlPie>
-          {d.regla && <p>{textoServidor(t, d.regla, d.regla_clave)}</p>}
-          {d.aviso && <p>{d.aviso}</p>}
-        </AlPie>
-      )}
     </section>
   );
 }
@@ -173,7 +158,7 @@ function TablaDelCruce({ titulo, cruce }: { titulo: string; cruce: CruceVip }) {
       <div className={`mt-2 hidden grid-cols-[minmax(0,1fr)_7rem_9rem] gap-3 border-b border-slate-200 pb-1.5 text-xs md:grid dark:border-slate-700 ${NOTA}`}>
         <span>{t(`${K}.col.valor`)}</span><span className="text-right">{t(`${K}.col.vip`)}</span><span className="text-right">{t(`${K}.col.peso`)}</span>
       </div>
-      <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+      <ul className="divide-y divide-slate-200 dark:divide-slate-700/80">
         {filas.map((f) => (
           <li key={f.valor} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 py-2 text-sm md:grid-cols-[minmax(0,1fr)_7rem_9rem]">
             <span className={`min-w-0 break-words ${TEXTO}`}>{f.valor}</span>

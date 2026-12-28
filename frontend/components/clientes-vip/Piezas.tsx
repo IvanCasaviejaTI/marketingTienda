@@ -1,22 +1,30 @@
 "use client";
 // Las piezas del tablero de Clientes VIP. Tranqui y legible (la auditoría del
-// 25/11/2026 pidió menos "hecho con IA"): fondo blanco, un solo color para los
-// datos y el texto en grises.
+// 25/11/2026 pidió menos "hecho con IA"): cajas blancas sobre el gris de la sección,
+// pocos colores (cada uno con su sentido: lib/clientes-vip/tablero.ts) y el texto en
+// tinta y grises. Las piezas nuevas del tablero (indicadores, chips, lo que se abre
+// con animación) están en Tablero.tsx.
 import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronDown, ChevronRight, Info } from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
 import ReactMarkdown from "react-markdown";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { FilaDimension, Informe, KpiMes, NotaDeMemoria, Prediccion, SegmentoResumen, Segmento, Carga } from "@/lib/clientes-vip/tipos";
+import { Animado, BotonDeAyuda } from "./Tablero";
 import { QUE_ES, delMes, ejeDePlata, entranTodosLosMeses, mesCorto, mesDelEje, mesLargo, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
 
 // Pantalla limpia (Ivan, 28/12/2026: «sin tanto texto… con bordes más marcados, bien claras las divisiones de bloques y
 // secciones»): el borde de cada caja se ve, y lo que explica cada una queda detrás de ⓘ (EncabezadoDeCaja).
-export const CAJA = "rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm";
-export const TITULO = "text-sm font-semibold text-slate-900 dark:text-slate-100";
+//
+// Estética de tablero (28/12/2026, tercera vuelta; Ivan: «no se ven las divisiones de las diferentes secciones»): la
+// caja es blanca con borde definido y sombra leve, sobre el gris parejo de la sección (globals.css), y su título lleva
+// la rayita del color de la familia de la herramienta. Lo que explica se abre y se cierra con animación (Animado).
+export const CAJA = "rounded-xl border border-slate-300/90 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-card";
+export const TITULO = "text-[0.95rem] font-semibold leading-tight text-slate-900 dark:text-slate-50";
 
-/** El encabezado de una caja: el título con una raya abajo y, si hay, lo que explica detrás de ⓘ (se abre al tocarlo). */
+/** El encabezado de una caja: la rayita del color de la familia, el título con una raya abajo y, si hay, lo que explica
+ *  detrás de ⓘ (se abre al tocarlo, con animación). */
 export function EncabezadoDeCaja({ titulo, sub, derecha }: { titulo: ReactNode; sub?: ReactNode; derecha?: ReactNode }) {
   const { t } = useTranslation();
   const [ver, setVer] = useState(false);
@@ -24,19 +32,18 @@ export function EncabezadoDeCaja({ titulo, sub, derecha }: { titulo: ReactNode; 
   return (
     <div className="border-b border-slate-200 pb-3 dark:border-slate-700">
       <div className="flex items-start justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 items-center gap-2">
+          <span aria-hidden className="h-4 w-1 shrink-0 rounded-full bg-[color:var(--vip-acento,#94a3b8)]" />
           <h3 className={TITULO}>{titulo}</h3>
-          {sub && (
-            <button type="button" onClick={() => setVer(!ver)} aria-expanded={ver} aria-controls={id}
-                    aria-label={t("clientesVip.pagina.queMuestra")} title={t("clientesVip.pagina.queMuestra")}
-                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2a78d6] dark:hover:bg-slate-800 dark:hover:text-slate-200">
-              <Info size={15} aria-hidden />
-            </button>
-          )}
+          {sub && <BotonDeAyuda abierto={ver} onCambio={setVer} controla={id} etiqueta={t("clientesVip.pagina.queMuestra")} />}
         </div>
         {derecha}
       </div>
-      {sub && ver && <div id={id} className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{sub}</div>}
+      {sub && (
+        <Animado abierto={ver} id={id}>
+          <div className="pt-2 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{sub}</div>
+        </Animado>
+      )}
     </div>
   );
 }
@@ -224,7 +231,7 @@ export function MemoriaDeValentina({ cuantas }: { cuantas: number }) {
       {error && <p className="mt-3 text-sm text-red-700 dark:text-red-400">No se pudo traer su memoria.</p>}
       {notas && !notas.length && <p className="mt-3 text-sm text-slate-500">Todavía no anotó nada.</p>}
       {notas && notas.length > 0 && (
-        <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+        <ul className="mt-3 divide-y divide-slate-200 dark:divide-slate-700/80">
           {notas.map((n) => (
             <li key={n.id} className="py-2.5">
               <p className="text-xs text-slate-400">{n.tema}{n.fuente ? ` · ${n.fuente}` : ""}</p>
@@ -331,7 +338,7 @@ export function Dimensiones({ dims, mes = null, cargando = false, subcategorias 
               <th className="py-2 font-normal text-right hidden md:table-cell">vs 3 antes</th>
             </tr>
           </thead>
-          <tbody className={`divide-y divide-slate-100 dark:divide-slate-800 ${cargando ? "opacity-60" : ""}`}>
+          <tbody className={`divide-y divide-slate-200 dark:divide-slate-700/80 ${cargando ? "opacity-60" : ""}`}>
             {visibles.map((f) => [
               <tr key={f.valor}>
                 <td className="py-2 pr-3 text-slate-800 dark:text-slate-200">{nombre(f.valor)}</td>
@@ -381,7 +388,7 @@ export function Dimensiones({ dims, mes = null, cargando = false, subcategorias 
               <th className="py-2 font-normal text-right hidden md:table-cell">Margen</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+          <tbody className="divide-y divide-slate-200 dark:divide-slate-700/80">
             {visibles.map((f) => [
               <tr key={f.valor}>
                 <td className="py-2 pr-3 text-slate-800 dark:text-slate-200">{nombre(f.valor)}</td>
@@ -414,7 +421,7 @@ export function Cargas({ cargas, abierta = false }: { cargas: Carga[]; abierta?:
   return (
     <details className={`${CAJA} p-5`} open={abierta || undefined}>
       <summary className={`${TITULO} cursor-pointer`}>Archivos cargados</summary>
-      <ul className="mt-3 divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+      <ul className="mt-3 divide-y divide-slate-200 dark:divide-slate-700/80 text-sm">
         {cargas.map((c) => (
           <li key={c.id} className="py-2 flex flex-wrap justify-between gap-2">
             <span className="text-slate-800 dark:text-slate-200">{c.archivo}

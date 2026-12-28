@@ -3876,6 +3876,89 @@
       "error": "Não foi possível buscar agora. Tente de novo em um momento.",
       "varios": "Esse documento coincide com {{n}} clientes: escolha qual ver.",
       "cliente": "Cliente {{n}}"
+    },
+    "tablero": {
+      "masDetalle": "Mais detalhe",
+      "verMenos": "Ver menos",
+      "calidad": {
+        "ver": "Ver",
+        "cerrar": "Fechar"
+      },
+      "cobertura": {
+        "aparte": "não vem no arquivo do mês (é carregado à parte)",
+        "deLaCarga": "da carga de sexo e idade"
+      },
+      "grupos": {
+        "regla": "Como o grupo é montado",
+        "tipo": {
+          "riesgo": "Risco",
+          "frecuencia": "Frequência",
+          "dejaron": "Categoria abandonada",
+          "descubrieron": "Categoria descoberta",
+          "otro": "Grupo"
+        },
+        "dejaron": "Categorias que deixaram",
+        "descubrieron": "Categorias que descobriram",
+        "verLos": "Ver os {{n}} grupos",
+        "comoSeArman": "Como são montadas as listas e o grupo de controle"
+      },
+      "clientes": {
+        "titulo": "Os clientes, em números",
+        "total": "Clientes",
+        "totalDelGrupo": "Clientes do grupo",
+        "totalNota": "Os VIP do mês que se olha.",
+        "delGrupo": "{{pct}}% do grupo",
+        "filtrar": "Toque para ver só os clientes «{{estado}}».",
+        "sacarFiltro": "Toque para tirar o filtro de estado.",
+        "porEstado": "Por estado",
+        "expuesta": "Venda exposta",
+        "expuestaNota": "Dos {{n}} clientes mais expostos, por trimestre.",
+        "riesgoAlto": "Alto risco de abandono",
+        "riesgoAltoNota": "{{pct}}% ou mais de probabilidade · {{plata}} em 3 meses",
+        "riesgoAltoDelGrupo": "{{pct}}% ou mais de probabilidade, do grupo.",
+        "sinRiesgo": "A Valentina ainda não publicou.",
+        "expuestaDe": "venda exposta · compra {{plata}} por trimestre",
+        "probabilidad": "Prob. de abandono",
+        "verLos": "Ver os {{n}} em uma tabela",
+        "buscar": "Buscar e filtrar"
+      },
+      "aporte": {
+        "total": "Variação da venda",
+        "antes": "Venda de {{mes}}",
+        "ahora": "Venda de {{mes}}",
+        "porDia": "por dia",
+        "resta": "Subtrai",
+        "suma": "Soma",
+        "otros": "Não é uma categoria",
+        "abrir": "Ver as subcategorias de {{nombre}}",
+        "abrirArticulos": "Ver os artigos de {{nombre}}",
+        "subcategorias": "Subcategorias de {{nombre}}",
+        "articulosDeLaCategoria": "Ver os artigos da categoria",
+        "cerrarArticulos": "Ocultar os artigos da categoria",
+        "sinSubcategorias": "Não há subcategorias desta categoria.",
+        "notas": "Como se lê e de onde sai"
+      },
+      "ofertas": {
+        "conOferta": "Clientes com oferta",
+        "deN": "de {{de}} clientes do grupo",
+        "porTipo": "Por tipo de oferta",
+        "valor": "Valor por mês, se comprarem",
+        "sinOferta": "O que comprariam de qualquer forma, sem oferta",
+        "comoSeLee": "Como se lê",
+        "verCategoria": "Ver o detalhe de {{categoria}}",
+        "clientes": "clientes",
+        "verTodas": "Ver as {{n}} categorias"
+      },
+      "perfil": {
+        "masCortes": "Mais cortes",
+        "verTodas": "Ver as {{n}}"
+      },
+      "analisis": {
+        "peso": "Peso na loja e venda por mês"
+      },
+      "acciones": {
+        "comoSeMide": "Como se mede uma ação"
+      }
     }
   },
   "escuadron": {

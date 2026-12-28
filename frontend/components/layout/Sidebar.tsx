@@ -79,6 +79,12 @@ function ClientesVipEnElMenu({ label, icon: Icon, pathname, busqueda, onNavegar 
     decir(abierto);
     return () => decir(false);
   }, [abierto, decir]);
+  // Al entrar a una herramienta, su renglón del submenú se trae a la vista dentro del menú (28/12/2026: quedaba debajo
+  // del borde de abajo, tapado por la flecha «hay más»). `nearest`: si ya se ve, no se mueve nada.
+  const elDeAhora = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (abierto && adentro) elDeAhora.current?.scrollIntoView({ block: "nearest" });
+  }, [pathname, abierto, adentro]);
   return (
     <>
       <div className="flex items-center gap-0.5">
@@ -107,7 +113,7 @@ function ClientesVipEnElMenu({ label, icon: Icon, pathname, busqueda, onNavegar 
         <ul id="menu-clientes-vip" aria-label={t("clientesVip.herramientas.navegacion")}
             className="ml-[1.2rem] mt-0.5 space-y-0.5 border-l border-slate-200 pl-2 animate-fade-in dark:border-white/10">
           {hijos.map(({ h, href, actual }) => (
-            <li key={h}>
+            <li key={h} ref={actual ? elDeAhora : undefined} className="scroll-my-12">
               <Link href={href} onClick={onNavegar} aria-current={actual ? "page" : undefined}
                 className={clsx(
                   "flex min-h-[44px] items-center rounded-lg px-3 text-[13px] transition-colors duration-150 md:min-h-[32px]",

@@ -8,7 +8,7 @@
 // (backend/app/services/vip_resumenes/). Mientras se arma, lo dice. Cada bloque dice de dónde sale cada número
 // («Mismos clientes», «Todos los VIP del archivo», «Compras (tickets), no clientes») y lo estimado lleva la
 // etiqueta «Estimación». Sin promociones (Emilia, 21/12/2026). Lo puro y probado: lib/clientes-vip/explicacion.ts.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { ChevronDown, ChevronRight, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
@@ -16,19 +16,21 @@ import {
   avisoDelMes, calculadoEl, cascadaPorCategoria, cascadaPorSubcategoria, categoriaPorNombre, contraElegida, contraEnPalabras,
   disponible, errorDeLaExplicacion, esInforme, filas, fraseDeLaExplicacion, fraseDeLosEfectos, hayQueEsperar, motivo,
   noVinoEnPalabras, nombreDeCategoria, nombreDeSubcategoria, pieDeLosArticulos, resumenDeLaAlerta, textoDeLaParte, textoPorDia,
-  type Articulos, type BarraDeCascada, type Comparacion, type Contra, type DondeProductos, type EstadoDeLaExplicacion,
+  type Articulos, type Comparacion, type Contra, type DondeProductos, type EstadoDeLaExplicacion,
   type Explicacion, type ExplicacionEnCamino,
 } from "@/lib/clientes-vip/explicacion";
+import { escalaDivergente, filasDelAporte, textosDelAporte, type EscalaDivergente, type FilaDeAporte } from "@/lib/clientes-vip/tablero";
 import { plataConSigno, porcentaje, puntos } from "@/lib/clientes-vip/gestion";
 import { claveDelFiltro, type Filtro } from "@/lib/clientes-vip/filtro";
 import { mesCorto, mesLargo, numero, plata } from "@/lib/clientes-vip/tipos";
 import { AcaVaEnLinea, BarrasDeVariacion, Estimacion, Tarjeta, TarjetaPlegada } from "./Gestion";
+import { Animado, BarraDesdeElCero, ChipDeVariacion, Indicador } from "./Tablero";
+import { useT } from "./Etapa5Comun";
 
 const NOTA = "text-slate-500 dark:text-slate-400";
 const SUMA = "bg-[#2a78d6] dark:bg-[#3987e5]";
 const RESTA = "bg-[#e34948] dark:bg-[#e66767]";
-const PUNTA = "bg-slate-300 dark:bg-slate-600";
-const MEDIO = "bg-slate-400/70 dark:bg-slate-500/70";
+const MEDIO = "bg-slate-400 dark:bg-slate-500";
 const ESPERA_MS = 20_000;
 
 // ---------------------------------------------------------------------------
@@ -205,14 +207,14 @@ function EnCamino({ v, titulo }: { v: VistaDeLaExplicacion; titulo: string }) {
 function ElegirContra({ inf, contra, onCambio }: { inf: Explicacion; contra: Contra; onCambio: (c: Contra) => void }) {
   const opciones: [Contra, string][] = [["anio_anterior", "Contra el año anterior"], ["mes_anterior", "Contra el mes anterior"]];
   return (
-    <div className="inline-flex gap-1 rounded-lg bg-slate-100 p-0.5 dark:bg-slate-800" role="tablist" aria-label="Contra qué se compara">
+    <div className="inline-flex gap-1 rounded-lg border border-slate-300 bg-white p-1 shadow-card dark:border-slate-600 dark:bg-slate-900" role="tablist" aria-label="Contra qué se compara">
       {opciones.map(([c, nombre]) => {
         const comp = inf.comparaciones[c];
         return (
           <button key={c} type="button" role="tab" aria-selected={contra === c} disabled={!disponible(comp)}
                   title={disponible(comp) ? undefined : motivo(comp)}
                   onClick={() => onCambio(c)}
-                  className={`rounded-md px-2.5 py-1 text-xs disabled:opacity-40 ${contra === c ? "bg-white text-slate-900 shadow-sm dark:bg-slate-900 dark:text-slate-100" : "text-slate-600 dark:text-slate-300"}`}>
+                  className={`min-h-[44px] rounded-md px-3 text-sm font-medium disabled:opacity-40 md:min-h-[32px] ${contra === c ? "bg-slate-800 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"}`}>
             {nombre}{disponible(comp) ? ` (${mesCorto(comp.mes)})` : ""}
           </button>
         );
@@ -244,83 +246,124 @@ function Serie({ valores, etiqueta }: { valores: (number | null)[]; etiqueta: st
 }
 
 // ---------------------------------------------------------------------------
-// La cascada
+// El aporte de cada categoría: barras que salen de un cero común
 // ---------------------------------------------------------------------------
-
-function Cascada({ barras, etiqueta, onBajar, variacion }: {
-  barras: BarraDeCascada[]; etiqueta: string; onBajar?: (b: BarraDeCascada) => void
-  /** La variación total (para decir «35,0% de la caída»). */
-  variacion: number
-}) {
-  const valores = barras.flatMap((b) => (b.tipo === "inicio" || b.tipo === "fin" ? [b.valor] : [b.desde, b.hasta]));
-  let lo = Math.min(...valores), hi = Math.max(...valores);
-  const margen = (hi - lo) * 0.1 || Math.abs(hi) * 0.02 || 1;
-  lo = Math.max(Math.min(0, lo), lo - margen);
-  hi = hi + margen / 2;
-  const pos = (v: number) => (100 * (v - lo)) / (hi - lo || 1);
-  return (
-    <div className="space-y-1.5" role="list" aria-label={etiqueta}>
-      {barras.map((b) => {
-        const punta = b.tipo === "inicio" || b.tipo === "fin";
-        const a = punta ? lo : Math.min(b.desde, b.hasta), z = punta ? b.valor : Math.max(b.desde, b.hasta);
-        const color = punta ? PUNTA : b.tipo === "aporte" ? (b.valor < 0 ? RESTA : SUMA) : MEDIO;
-        const baja = onBajar && b.indice !== undefined && b.tipo === "aporte";
-        const texto = punta ? plata(b.valor) : plataConSigno(b.valor);
-        const parte = textoDeLaParte(b.parte, variacion);
-        const contenido = (
-          <>
-            <span className={`flex min-w-0 items-center gap-1 leading-snug ${punta ? "font-medium text-slate-900 dark:text-slate-100" : "text-slate-700 dark:text-slate-200"}`}>
-              {baja && <ChevronRight size={13} className="shrink-0 text-slate-400" aria-hidden />}
-              <span className="line-clamp-2 break-words sm:line-clamp-1">{b.nombre}</span>
-            </span>
-            <span className="relative block h-3.5">
-              <span aria-hidden className={`absolute inset-y-0 rounded-sm ${color}`}
-                    style={{ left: `${pos(a)}%`, width: `${Math.max(pos(z) - pos(a), Math.abs(b.valor) > 0 ? 0.6 : 0)}%` }} />
-            </span>
-            <span className="whitespace-nowrap text-right tabular-nums text-slate-700 dark:text-slate-200">
-              {texto}
-              {b.puntos !== undefined && b.puntos !== null && <span className={`block text-[11px] ${NOTA}`}>{puntos(b.puntos, 2)}</span>}
-              {parte && <span className={`block text-[11px] ${NOTA}`}>{parte}</span>}
-            </span>
-          </>
-        );
-        const clases = "grid w-full grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_auto] items-center gap-3 rounded-md text-left text-sm sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_auto]";
-        const ayuda = `${b.nombre}: ${texto}${b.puntos !== undefined && b.puntos !== null ? ` (${puntos(b.puntos, 2)}${parte ? `; ${parte}` : ""})` : ""}`;
-        return baja ? (
-          <button key={b.clave} type="button" role="listitem" onClick={() => onBajar!(b)} title={`${ayuda}. Tocá para ver de qué está hecho.`}
-                  aria-label={`${ayuda}. Ver de qué está hecho`}
-                  className={`${clases} hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2a78d6] dark:hover:bg-slate-800/60`}>
-            {contenido}
-          </button>
-        ) : (
-          <div key={b.clave} role="listitem" title={ayuda} aria-label={ayuda} className={clases}>{contenido}</div>
-        );
-      })}
-      {lo > 0 && <p className={`pt-1 text-[11px] ${NOTA}`}>Las barras no arrancan en cero: así se ve lo que movió cada una.</p>}
-    </div>
-  );
-}
 
 type Ruta = { cat?: number; sub?: number; todaLaCategoria?: boolean }
 
-function Migas({ inf, ruta, onIr }: { inf: Explicacion; ruta: Ruta; onIr: (r: Ruta) => void }) {
-  const partes: { nombre: string; r: Ruta }[] = [{ nombre: "Total", r: {} }];
-  if (ruta.cat !== undefined) partes.push({ nombre: nombreDeCategoria(inf, ruta.cat), r: { cat: ruta.cat } });
-  if (ruta.sub !== undefined) partes.push({ nombre: nombreDeSubcategoria(inf, ruta.sub), r: ruta });
-  if (ruta.todaLaCategoria) partes.push({ nombre: "Artículos", r: ruta });
-  return (
-    <nav aria-label="Dónde estás" className="flex flex-wrap items-center gap-1 text-xs">
-      {partes.map((p, i) => (
-        <span key={i} className="flex items-center gap-1">
-          {i > 0 && <span className={NOTA}>›</span>}
-          {i < partes.length - 1 ? (
-            <button type="button" onClick={() => onIr(p.r)} className="text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">{p.nombre}</button>
-          ) : (
-            <span className="font-medium text-slate-800 dark:text-slate-100">{p.nombre}</span>
-          )}
+/** Las columnas de cada fila del gráfico: el nombre, la barra, el valor principal y, desde la notebook, el secundario.
+ *  Las mismas en las categorías y en sus subcategorías: así las barras quedan en el mismo eje. */
+const COLUMNAS_DEL_APORTE = "grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_5.25rem] sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_5.5rem] lg:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_5.5rem_13.5rem]";
+
+/** Una fila del gráfico de aporte: el nombre a la izquierda, la barra que sale del cero (roja si resta, azul si suma,
+ *  gris si no es una categoría), el valor principal a la derecha en una línea y el secundario, chico, al lado (o al
+ *  pasar el mouse, en el celular). Todas del mismo alto. Si se puede abrir es un botón con aria-expanded y la flecha
+ *  que gira. `nivel` 1: una subcategoría (con sangría y la barra más fina). */
+function FilaDelAporte({ f, escala, variacion, nivel = 0, abierta, onAbrir, controla, queAbre }: {
+  f: FilaDeAporte; escala: EscalaDivergente; variacion: number; nivel?: 0 | 1
+  abierta?: boolean; onAbrir?: () => void; controla?: string; queAbre?: string
+}) {
+  const { principal, secundario } = textosDelAporte(f, variacion);
+  const ayuda = `${f.nombre}: ${principal}${secundario ? ` (${secundario})` : ""}`;
+  const contenido = (
+    <>
+      <span className={`flex min-w-0 items-center gap-1.5 ${nivel ? "pl-5 text-slate-600 dark:text-slate-300" : "font-medium text-slate-800 dark:text-slate-100"}`}>
+        {onAbrir
+          ? <ChevronRight size={14} aria-hidden className={`shrink-0 text-slate-400 transition-transform duration-200 motion-reduce:transition-none ${abierta ? "rotate-90" : ""}`} />
+          : <span aria-hidden className="w-3.5 shrink-0" />}
+        <span className="truncate">{f.nombre}</span>
+      </span>
+      <span className="relative block self-stretch">
+        <span aria-hidden className="absolute inset-y-0 w-px bg-slate-300 dark:bg-slate-600" style={{ left: `${escala.cero}%` }} />
+        <span className="absolute inset-x-0 top-1/2 -translate-y-1/2 transition-opacity group-hover:opacity-80">
+          <BarraDesdeElCero valor={f.valor} escala={escala} neutra={f.tipo !== "aporte"} fina={nivel === 1} />
         </span>
-      ))}
-    </nav>
+      </span>
+      <span className={`whitespace-nowrap text-right tabular-nums ${nivel ? "text-slate-700 dark:text-slate-200" : "font-semibold text-slate-900 dark:text-slate-50"}`}>{principal}</span>
+      <span className={`hidden truncate text-xs tabular-nums lg:block ${NOTA}`}>{secundario ?? ""}</span>
+    </>
+  );
+  const clases = `group grid h-11 w-full items-center gap-x-3 px-2 text-left text-sm sm:h-9 ${COLUMNAS_DEL_APORTE}`;
+  return onAbrir ? (
+    <button type="button" onClick={onAbrir} aria-expanded={abierta} aria-controls={controla} title={ayuda}
+            aria-label={`${ayuda}. ${queAbre ?? ""}`}
+            className={`${clases} rounded-md hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2a78d6] dark:hover:bg-slate-800/70`}>
+      {contenido}
+    </button>
+  ) : (
+    <div title={ayuda} className={clases}>{contenido}</div>
+  );
+}
+
+/** Una subcategoría, adentro de su categoría: su fila y, al tocarla, sus artículos (se piden recién ahí). */
+function SubcategoriaDelAporte({ f, escala, variacion, inf, comp, contra, cat }: {
+  f: FilaDeAporte; escala: EscalaDivergente; variacion: number; inf: Explicacion; comp: Comparacion; contra: Contra; cat: number
+}) {
+  const t = useT();
+  const [abierta, setAbierta] = useState(false);
+  const id = useId();
+  if (f.tipo !== "aporte" || f.indice === undefined) return <FilaDelAporte f={f} escala={escala} variacion={variacion} nivel={1} />;
+  return (
+    <>
+      <FilaDelAporte f={f} escala={escala} variacion={variacion} nivel={1} abierta={abierta} onAbrir={() => setAbierta(!abierta)}
+                     controla={id} queAbre={t("clientesVip.tablero.aporte.abrirArticulos", { nombre: f.nombre })} />
+      <Animado abierto={abierta} id={id}>
+        <div className="mx-2 mb-2 ml-7 rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+          <ArticulosAPedido inf={inf} comp={comp} contra={contra} ruta={{ cat, sub: f.indice }} />
+        </div>
+      </Animado>
+    </>
+  );
+}
+
+/** Una categoría del gráfico: su fila y, al abrirla (con animación; Ivan, 28/12/2026: «el abrir una de las categorías
+ *  se mueve raro, es como que no tiene animación ninguna»), sus subcategorías con sangría y barras más finas en el mismo
+ *  eje, y el link a los artículos de la categoría entera. Antes, tocar una barra cambiaba el gráfico por otro. */
+function CategoriaDelAporte({ f, escala, variacion, inf, comp, contra }: {
+  f: FilaDeAporte; escala: EscalaDivergente; variacion: number; inf: Explicacion; comp: Comparacion; contra: Contra
+}) {
+  const t = useT();
+  const [abierta, setAbierta] = useState(false);
+  const [articulos, setArticulos] = useState(false);
+  const id = useId();
+  if (f.tipo !== "aporte" || f.indice === undefined) return <FilaDelAporte f={f} escala={escala} variacion={variacion} />;
+  const cat = f.indice;
+  const subs = comp.subcategorias;
+  const exacta = disponible(subs) && subs.fuente === "exacta";
+  const barras = cascadaPorSubcategoria(inf, comp, cat);
+  const filasDeAdentro = barras ? filasDelAporte(barras, f.valor) : null;
+  return (
+    <>
+      <FilaDelAporte f={f} escala={escala} variacion={variacion} abierta={abierta} onAbrir={() => setAbierta(!abierta)} controla={id}
+                     queAbre={t("clientesVip.tablero.aporte.abrir", { nombre: f.nombre })} />
+      <Animado abierto={abierta} id={id}>
+        <div role="group" aria-label={t("clientesVip.tablero.aporte.subcategorias", { nombre: f.nombre })}
+             className="mb-1 rounded-md bg-slate-50 pb-1 dark:bg-slate-800/40">
+          {filasDeAdentro ? (
+            <>
+              {filasDeAdentro.map((x) => (
+                <SubcategoriaDelAporte key={x.clave} f={x} escala={escala} variacion={variacion} inf={inf} comp={comp} contra={contra} cat={cat} />
+              ))}
+              <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-1 pl-7 pt-1.5">
+                <Rotulos textos={[exacta ? "Mismos clientes" : "Todos los VIP del archivo"]} estimacion={!exacta} />
+                <button type="button" onClick={() => setArticulos(!articulos)} aria-expanded={articulos} aria-controls={`${id}-articulos`}
+                        className="inline-flex min-h-[44px] items-center gap-1 text-sm font-medium text-[#0047BA] underline-offset-2 hover:underline dark:text-[#7AA2F7] sm:min-h-[32px]">
+                  {t(articulos ? "clientesVip.tablero.aporte.cerrarArticulos" : "clientesVip.tablero.aporte.articulosDeLaCategoria")}
+                  <ChevronDown size={14} aria-hidden className={`transition-transform duration-200 motion-reduce:transition-none ${articulos ? "rotate-180" : ""}`} />
+                </button>
+              </div>
+              <Animado abierto={articulos} id={`${id}-articulos`}>
+                <div className="mx-2 mb-2 ml-7 rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
+                  <ArticulosAPedido inf={inf} comp={comp} contra={contra} ruta={{ cat, todaLaCategoria: true }} />
+                </div>
+              </Animado>
+            </>
+          ) : (
+            <div className="px-2 py-2 pl-7"><SinDatos>{motivo(disponible(subs) ? null : subs, t("clientesVip.tablero.aporte.sinSubcategorias"))}</SinDatos></div>
+          )}
+        </div>
+      </Animado>
+    </>
   );
 }
 
@@ -369,58 +412,66 @@ function ArticulosAPedido({ inf, comp, contra, ruta }: { inf: Explicacion; comp:
   );
 }
 
-function BloqueCascada({ inf, comp, contra }: { inf: Explicacion; comp: Comparacion; contra: Contra }) {
-  // La bajada vuelve al total al cambiar de mes o de comparación.
+/** «Aporte de cada categoría a la variación», rehecho (Ivan, 28/12/2026: «el gráfico ese está horrendo»: una barra gris
+ *  enorme arriba, barritas rojas flotando en escalera y tres renglones de texto por fila). Ahora: el total y la venta de
+ *  antes y de ahora, como indicadores chicos arriba; y abajo, barras horizontales que salen de un cero común (rojas las
+ *  que restan, azules las que suman), ordenadas por aporte, con filas de alto parejo, el nombre a la izquierda y el
+ *  valor en una línea a la derecha. Las categorías se abren en sus subcategorías (y cada una en sus artículos), sin
+ *  cambiar de gráfico. La escala es una sola para las categorías y todas sus subcategorías: no cambia al abrir. */
+function BloqueAporte({ inf, comp, contra }: { inf: Explicacion; comp: Comparacion; contra: Contra }) {
+  const t = useT();
+  // Lo abierto vuelve a cerrarse al cambiar de mes o de comparación (cada fila guarda lo suyo: cambia su clave).
   const donde = `${inf.mes}|${contra}|${inf.huella}|${inf.corrida}`;
-  const [guardada, setGuardada] = useState<{ donde: string; ruta: Ruta }>({ donde, ruta: {} });
-  const ruta = guardada.donde === donde ? guardada.ruta : {};
-  const setRuta = (r: Ruta) => setGuardada({ donde, ruta: r });
-  const subs = comp.subcategorias;
-  const exacta = disponible(subs) && subs.fuente === "exacta";
-  let contenido: ReactNode;
-  let rotulos: ReactNode = <Rotulos textos={["Mismos clientes"]} />;
   const variacion = comp.total.variacion;
-  if (ruta.cat === undefined) {
-    contenido = <Cascada barras={cascadaPorCategoria(inf, comp)} etiqueta="Lo que aportó cada categoría a la variación"
-                         onBajar={(b) => setRuta({ cat: b.indice })} variacion={variacion} />;
-  } else if (ruta.sub === undefined && !ruta.todaLaCategoria) {
-    const barras = cascadaPorSubcategoria(inf, comp, ruta.cat);
-    rotulos = <Rotulos textos={[exacta ? "Mismos clientes" : "Todos los VIP del archivo"]} estimacion={!exacta} />;
-    contenido = barras ? (
-      <>
-        <Cascada barras={barras} etiqueta={`Lo que aportó cada subcategoría de ${nombreDeCategoria(inf, ruta.cat)}`}
-                 onBajar={(b) => setRuta({ cat: ruta.cat, sub: b.indice })} variacion={variacion} />
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-          <p className={`max-w-2xl text-xs leading-relaxed ${NOTA}`}>
-            «Sin asignar»: líneas sin código de artículo, artículos sin catálogo o que ese mes estaban en otra categoría, y redondeos
-            {exacta ? "" : "; como la venta de las subcategorías es de todos los VIP del archivo, también la diferencia con los mismos clientes"}.
-          </p>
-          <button type="button" onClick={() => setRuta({ cat: ruta.cat, todaLaCategoria: true })}
-                  className="text-xs font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">Ver los artículos de la categoría</button>
-        </div>
-      </>
-    ) : <SinDatos>{motivo(disponible(subs) ? null : subs, "No hay subcategorías de esta categoría.")}</SinDatos>;
-  } else {
-    rotulos = null;
-    contenido = <ArticulosAPedido inf={inf} comp={comp} contra={contra} ruta={ruta} />;
-  }
+  const filasDelGrafico = useMemo(() => filasDelAporte(cascadaPorCategoria(inf, comp), variacion), [inf, comp, variacion]);
+  const escala = useMemo(() => {
+    const valores = filasDelGrafico.map((f) => f.valor);
+    for (const f of filasDelGrafico) {
+      if (f.tipo !== "aporte" || f.indice === undefined) continue;
+      const subs = cascadaPorSubcategoria(inf, comp, f.indice);
+      if (subs) valores.push(...filasDelAporte(subs, f.valor).map((x) => x.valor));
+    }
+    return escalaDivergente(valores);
+  }, [filasDelGrafico, inf, comp]);
   const porDia = textoPorDia(inf, comp);
   const noVino = noVinoEnPalabras(inf, comp);
   return (
     <Tarjeta className="lg:col-span-2" titulo="Aporte de cada categoría a la variación"
-             sub={<>De la venta de {mesLargo(comp.mes)} a la de {mesLargo(inf.mes)}: cuánto sumó o restó cada categoría. Tocá una barra para bajar a subcategoría y después a artículo.</>}
-             pie={<>
-               {porDia && <p>{porDia}</p>}
-               {noVino && <p>{noVino}</p>}
-               <p>Puntos: cuánto movió la variación total (sobre la venta VIP de {mesLargo(comp.mes)}{porDia ? ", por día" : ""}). {comp.total.parte_disponible
-                 ? "Debajo, la parte de la variación: qué porción de la caída o de la suba explica cada una." : "La parte de la variación no se muestra: la variación total es casi cero."} «Diferencia con el total del mes»: lo que la suma de las categorías del detalle no llega a explicar de la venta de las tarjetas.</p>
-               <p>{calculadoEl(inf.calculado)} con el detalle de productos y subcategorías de cada carga.</p>
-             </>}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <Migas inf={inf} ruta={ruta} onIr={setRuta} />
-        {rotulos}
+             sub={<span className="block space-y-1.5">
+               <span className="block">De la venta de {mesLargo(comp.mes)} a la de {mesLargo(inf.mes)}: cuánto sumó o restó cada categoría. Tocá una categoría para ver sus subcategorías y, en cada una, sus artículos.</span>
+               {porDia && <span className="block">{porDia}</span>}
+               {noVino && <span className="block">{noVino}</span>}
+               <span className="block">Puntos: cuánto movió la variación total (sobre la venta VIP de {mesLargo(comp.mes)}{porDia ? ", por día" : ""}). {comp.total.parte_disponible
+                 ? "Al lado, la parte de la variación: qué porción de la caída o de la suba explica cada una." : "La parte de la variación no se muestra: la variación total es casi cero."} «Diferencia con el total del mes»: lo que la suma de las categorías del detalle no llega a explicar de la venta de las tarjetas.</span>
+               <span className="block">«Sin asignar» (adentro de una categoría): líneas sin código de artículo, artículos sin catálogo o que ese mes estaban en otra categoría, y redondeos.</span>
+               <span className="block">{calculadoEl(inf.calculado)} con el detalle de productos y subcategorías de cada carga.</span>
+             </span>}>
+      <div data-vip-aporte>
+        {/* El total y las dos ventas (antes eran las dos barras grises de las puntas de la cascada). */}
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <Indicador compacto etiqueta={t("clientesVip.tablero.aporte.total")} valor={plataConSigno(variacion)}
+                     variacion={<ChipDeVariacion v={comp.total.variacion_pct} contra={`vs ${mesCorto(comp.mes)}`} />} />
+          <Indicador compacto acento="gris" etiqueta={`${t("clientesVip.tablero.aporte.antes", { mes: mesLargo(comp.mes) })}${porDia ? ` (${t("clientesVip.tablero.aporte.porDia")})` : ""}`}
+                     valor={plata(comp.total.base)} />
+          <Indicador compacto acento="gris" etiqueta={t("clientesVip.tablero.aporte.ahora", { mes: mesLargo(inf.mes) })} valor={plata(comp.total.venta)} />
+        </div>
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          {/* La leyenda: qué color es cada lado (también lo dice el signo de cada valor). */}
+          <span className={`flex flex-wrap items-center gap-x-4 gap-y-1 text-xs ${NOTA}`}>
+            <span className="inline-flex items-center gap-1.5"><span aria-hidden className={`h-2.5 w-2.5 rounded-[3px] ${RESTA}`} />{t("clientesVip.tablero.aporte.resta")}</span>
+            <span className="inline-flex items-center gap-1.5"><span aria-hidden className={`h-2.5 w-2.5 rounded-[3px] ${SUMA}`} />{t("clientesVip.tablero.aporte.suma")}</span>
+            {filasDelGrafico.some((f) => f.tipo !== "aporte") && (
+              <span className="inline-flex items-center gap-1.5"><span aria-hidden className={`h-2.5 w-2.5 rounded-[3px] ${MEDIO}`} />{t("clientesVip.tablero.aporte.otros")}</span>
+            )}
+          </span>
+          <Rotulos textos={["Mismos clientes"]} />
+        </div>
+        <div className="mt-2" role="group" aria-label="Lo que aportó cada categoría a la variación">
+          {filasDelGrafico.map((f) => (
+            <CategoriaDelAporte key={`${donde}|${f.clave}`} f={f} escala={escala} variacion={variacion} inf={inf} comp={comp} contra={contra} />
+          ))}
+        </div>
       </div>
-      {contenido}
     </Tarjeta>
   );
 }
@@ -496,7 +547,7 @@ export function EfectosPorCategoria({ inf, comp }: { inf: Explicacion; comp: Com
               <th className="py-2 text-right font-normal">Gasto por compra</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+          <tbody className="divide-y divide-slate-200 dark:divide-slate-700/80">
             {cats.map((c) => {
               const k = Number(c.cat);
               const grande = efectos.reduce((a, b) => (Math.abs(Number(c[b] ?? 0)) > Math.abs(Number(c[a] ?? 0)) ? b : a));
@@ -581,7 +632,7 @@ function NuevosYDejados({ inf, comp }: { inf: Explicacion; comp: Comparacion }) 
           <th className="py-1.5 font-normal">Artículo</th><th className="py-1.5 text-right font-normal">Venta</th>
           <th className="hidden py-1.5 text-right font-normal sm:table-cell">Compras</th>
         </tr></thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+        <tbody className="divide-y divide-slate-200 dark:divide-slate-700/80">
           {lista.slice(0, 10).map((x) => (
             <tr key={String(x.sku)}>
               <td className="py-1.5 pr-3">
@@ -635,7 +686,7 @@ export function BloquesQueLoExplica({ v }: { v: VistaDeLaExplicacion }) {
       </div>
       {disponible(comp) ? (
         <>
-          <BloqueCascada inf={inf} comp={comp} contra={elegida} />
+          <BloqueAporte inf={inf} comp={comp} contra={elegida} />
           {/* Pedido de Fidelidad (22/12/2026): sin «Qué sumó y qué restó: artículos» (punto 12) ni «Clientes, visitas y
               gasto por categoría» (punto 8). QuinceYQuince y EfectosPorCategoria quedan exportadas. */}
           <NuevosYDejados inf={inf} comp={comp} />
@@ -681,7 +732,7 @@ export function TiposPorLoQueCompran({ v }: { v: VistaDeLaExplicacion }) {
           <th className="py-1.5 font-normal">Tipo</th><th className="py-1.5 text-right font-normal">Clientes</th>
           <th className="py-1.5 text-right font-normal">Venta de {mesCorto(inf.mes)}</th><th className="py-1.5 text-right font-normal">Peso</th>
         </tr></thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+        <tbody className="divide-y divide-slate-200 dark:divide-slate-700/80">
           {t.map((x) => (
             <tr key={x.tipo}>
               <td className="py-1.5 text-slate-800 dark:text-slate-200">{x.tipo}</td>
@@ -738,7 +789,7 @@ function Alerta({ inf }: { inf: Explicacion }) {
                 <th className="py-1.5 text-right font-normal">Compradores</th><th className="py-1.5 text-right font-normal">vs año anterior</th>
                 <th className="py-1.5 text-right font-normal">Habituales que no compraron</th><th className="py-1.5 pl-3 font-normal">24 meses</th>
               </tr></thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-700/80">
                 {subs.map((s) => (
                   <tr key={String(s.sub)}>
                     <td className="py-1.5 pr-3">
@@ -767,7 +818,7 @@ function Alerta({ inf }: { inf: Explicacion }) {
               <th className="py-1.5 text-right font-normal">Compras</th><th className="py-1.5 text-right font-normal">vs año anterior</th>
               <th className="py-1.5 pl-3 font-normal">24 meses</th>
             </tr></thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-700/80">
               {arts.map((a) => (
                 <tr key={String(a.sku)}>
                   <td className="py-1.5 pr-3"><span className="text-slate-800 dark:text-slate-200">{String(a.producto) || String(a.sku)}</span>
@@ -811,7 +862,7 @@ function DejadasYDescubiertas({ inf }: { inf: Explicacion }) {
               <th className="py-1.5 font-normal">Categoría</th><th className="py-1.5 text-right font-normal">Clientes</th>
               <th className="py-1.5 text-right font-normal">{plata_}</th><th className="hidden py-1.5 pl-3 font-normal sm:table-cell">Acción posible</th>
             </tr></thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-700/80">
               {fs.slice(0, 12).map((f) => (
                 <tr key={String(f.cat)}>
                   <td className="py-1.5 pr-3">
@@ -904,7 +955,7 @@ export function MicrosegmentosPorTipo({ v }: { v: VistaDeLaExplicacion }) {
         <div className="mt-2 overflow-x-auto">
           <table className="w-full [&_td+td]:whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3 min-w-[40rem] text-xs tabular-nums">
             <thead><tr className={`text-left ${NOTA}`}><th className="py-1 font-normal">Tipo</th>{t.estados.map((e) => <th key={e} className="py-1 text-right font-normal">{e}</th>)}</tr></thead>
-            <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            <tbody className="divide-y divide-slate-200 dark:divide-slate-700/80">
               {tipos.map((tipo, i) => (
                 <tr key={tipo}><td className="py-1 pr-2 text-slate-700 dark:text-slate-300">{tipo}</td>
                   {mat[i].map((x, j) => <td key={j} className="py-1 text-right">{x ? fmt(x) : "·"}</td>)}</tr>
@@ -920,7 +971,7 @@ export function MicrosegmentosPorTipo({ v }: { v: VistaDeLaExplicacion }) {
           <div className="mt-2 overflow-x-auto">
             <table className="w-full [&_td+td]:whitespace-nowrap [&_td+td]:pl-3 [&_th+th]:pl-3 min-w-[36rem] text-xs tabular-nums">
               <thead><tr className={`text-left ${NOTA}`}><th className="py-1 font-normal">Antes \ Ahora</th>{t.tipos.map((x) => <th key={x} className="py-1 text-right font-normal">{x}</th>)}</tr></thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-slate-200 dark:divide-slate-700/80">
                 {comp.tipos.migracion.map((fila, i) => (
                   <tr key={i}><td className="py-1 pr-2 text-slate-700 dark:text-slate-300">{t.tipos[i]}</td>
                     {fila.map((x, j) => <td key={j} className={`py-1 text-right ${i === j ? "font-semibold" : ""}`}>{x ? numero(x) : "·"}</td>)}</tr>
@@ -998,7 +1049,7 @@ export function SubcategoriasDeDonde({ v, categoria }: { v: VistaDeLaExplicacion
           <th className="py-1 text-right font-normal">Parte</th><th className="py-1 text-right font-normal">Clientes</th>
           <th className="hidden py-1 text-right font-normal md:table-cell">3 meses</th><th className="hidden py-1 text-right font-normal md:table-cell">vs 3 antes</th>
         </tr></thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+        <tbody className="divide-y divide-slate-200 dark:divide-slate-700/80">
           {subs.map((s) => {
             const i = Number(s.sub);
             return [
@@ -1054,7 +1105,7 @@ export function DefinicionesEtapa2({ v }: { v: VistaDeLaExplicacion }) {
     ["Artículo nuevo o dejado", "Nuevo: se vendió este mes y no el mes con que se compara. Dejado: al revés. «Nuevo de verdad»: sin venta en los 12 meses anteriores."],
   ];
   return (
-    <dl className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+    <dl className="divide-y divide-slate-200 text-sm dark:divide-slate-700/80">
       {terminos.map(([t, x]) => (
         <div key={t} className="grid gap-1 py-2 sm:grid-cols-[13rem_1fr]">
           <dt className="font-medium text-slate-800 dark:text-slate-200">{t}</dt>

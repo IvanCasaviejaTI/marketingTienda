@@ -50,7 +50,7 @@ export default function CargasExternas() {
             </div>
           </div>
           {x.cargas.length ? (
-            <ul className={`${CAJA} divide-y divide-slate-100 dark:divide-slate-800`}>
+            <ul className={`${CAJA} divide-y divide-slate-200 dark:divide-slate-700/80`}>
               {x.cargas.map((c) => {
                 const manda = mandaEn(c, x.costos_por_mes);
                 const estado = estadoDeLaCarga(c.estado);

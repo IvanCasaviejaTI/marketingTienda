@@ -1,7 +1,7 @@
 "use client";
 // Clientes VIP · ¿Cómo nos fue? (/clientes-vip/analisis). Vuelve a ser una herramienta con su página (28/12/2026, segunda
 // vuelta; Ivan: «quiero que volvamos a tener las cosas divididas en herramientas… reducir el ruido»). A la vista, lo
-// principal: la venta contra el año anterior (con la fila de la tienda), el peso en la tienda y la venta por mes. Lo
+// principal: la venta contra el año anterior (una fila de indicadores, con el de la tienda), el peso en la tienda y la venta por mes. Lo
 // demás, en desplegables cerrados con un renglón de resumen: el margen porcentual, dónde cambió la venta por sucursal y
 // por categoría, el canal y, al final, «Todas las sucursales». «¿Qué lo explica?», que hasta el 28/12 era la segunda
 // parte de esta página, tiene la suya (/clientes-vip/que-lo-explica): un link viejo con ese ancla lleva ahí (MarcoVip).

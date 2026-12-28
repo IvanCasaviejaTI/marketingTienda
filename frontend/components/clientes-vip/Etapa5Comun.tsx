@@ -186,15 +186,18 @@ export function Caja({ id, titulo, sub, estimacion = false, regla, reglaClave, c
 }) {
   const t = useT();
   if (typeof regla === "string") regla = textoServidor(t, regla, reglaClave);
+  // Estética de tablero (28/12/2026): «Cómo se calcula» ya no va al pie, a la vista: va detrás de ⓘ, con lo que
+  // explica la caja (Ivan: «nada de párrafos explicativos largos a la vista»).
+  const explica = sub || regla ? (
+    <span className="block space-y-1.5">
+      {sub && <span className="block">{sub}</span>}
+      {regla && <span className="block"><span className="font-medium text-slate-700 dark:text-slate-200">{t("clientesVip.etapa5.comoSeCalcula")}</span> {regla}</span>}
+    </span>
+  ) : undefined;
   return (
     <section id={id} className={`${CAJA} flex min-w-0 scroll-mt-28 flex-col p-4 sm:p-5 ${className}`}>
-      <EncabezadoDeCaja titulo={titulo} sub={sub} derecha={estimacion ? <Estimacion /> : undefined} />
+      <EncabezadoDeCaja titulo={titulo} sub={explica} derecha={estimacion ? <Estimacion /> : undefined} />
       <div className="mt-4 min-w-0 flex-1">{children}</div>
-      {regla && (
-        <div className={`mt-4 space-y-1 border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>
-          <p><span className="font-medium text-slate-600 dark:text-slate-300">{t("clientesVip.etapa5.comoSeCalcula")}</span> {regla}</p>
-        </div>
-      )}
     </section>
   );
 }

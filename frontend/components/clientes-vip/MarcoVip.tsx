@@ -68,6 +68,7 @@ import { AvisoDeLaExplicacion } from "./Explicacion";
 import { CAJA } from "./Piezas";
 import { porElHistorial, useVip } from "./ProveedorVip";
 import EnlaceVip from "./EnlaceVip";
+import { tono } from "./aspecto";
 import { VentanaDelMargen } from "./MargenPorArticulo";
 import { VentanaDelCierre } from "./CierreDelAnio";
 import { VentanaDeLaCategoria } from "./Oportunidades";
@@ -146,7 +147,7 @@ function Barra() {
   // negativos, el de los costados. Con top-0 quedaba a 19 px del borde y lo de abajo se veía pasar por esa franja.
   return (
     <nav data-vip-barra data-sin-submenu={sinSubmenu ? "" : undefined} aria-label={t("clientesVip.herramientas.navegacion")}
-         className="sticky -top-3 z-20 -mx-3 border-b border-slate-200 bg-slate-50 px-3 dark:border-slate-800 dark:bg-slate-950 sm:-top-5 sm:-mx-5 sm:px-5 md:hidden md:data-[sin-submenu]:block lg:-top-6 lg:-mx-6 lg:px-6">
+         className="sticky -top-3 z-20 -mx-3 border-b border-slate-200 bg-slate-50 px-3 dark:border-slate-700 dark:bg-slate-950 sm:-top-5 sm:-mx-5 sm:px-5 md:hidden md:data-[sin-submenu]:block lg:-top-6 lg:-mx-6 lg:px-6">
       {/* Celular: «Filtrar» (abre la hoja del filtro) y «Comparar». */}
       <div className="flex items-center gap-2 pt-2 md:hidden">
         <button type="button" onClick={() => setHojaDelFiltro(true)} aria-haspopup="dialog"
@@ -250,7 +251,9 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
     : t("clientesVip.herramientas.encabezado.sinDatos");
 
   return (
-    <div className="animate-fade-in w-full space-y-4">
+    // data-vip-marco: el fondo gris parejo de la sección y el estilo de sus tablas (globals.css). El color de la familia
+    // de la herramienta que se mira (tono) llega a los encabezados y a las rayitas de sus tarjetas.
+    <div data-vip-marco {...tono(actual ?? "resumen")} className="animate-fade-in w-full space-y-4">
       <div data-vip-encabezado className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
         <div className="flex min-w-0 items-center gap-3">
           <Star size={20} className="shrink-0 text-slate-400" aria-hidden />
@@ -370,7 +373,7 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
         </div>
       ) : (
         // Abajo, el lugar del botón de Valentina (fijo): lo último de cada herramienta se puede subir por encima de él.
-        <div className="pb-24 pt-2">{children}</div>
+        <div className="pb-24 pt-1">{children}</div>
       )}
 
       {/* Las ventanas, una sola vez. «Atrás» las cierra (ProveedorVip); la carga sobrevive al cambio de herramienta. */}

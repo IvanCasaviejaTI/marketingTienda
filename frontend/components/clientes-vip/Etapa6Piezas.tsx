@@ -147,5 +147,5 @@ export function Cifra({ titulo, valor, children }: { titulo: string; valor: Reac
 
 /** La regla (o el supuesto) al pie: lo que hay que saber para leer el número. */
 export function AlPie({ children }: { children: ReactNode }) {
-  return <div className={`mt-4 space-y-1 border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>{children}</div>;
+  return <div className={`mt-4 space-y-1 border-t border-slate-200 pt-3 text-xs leading-relaxed dark:border-slate-700 ${NOTA}`}>{children}</div>;
 }

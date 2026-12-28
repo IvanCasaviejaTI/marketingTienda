@@ -28,6 +28,7 @@
 // «Comparar con otro grupo» y «Copiar link». Abajo, siempre, sobre cuántos clientes se calcula. Abierto, los siete
 // desplegables y la búsqueda por documento, como antes. Si está abierto o no lo recuerda quien lo usa (el marco).
 import { useState } from "react";
+import { Animado } from "./Tablero";
 import { useTranslation } from "react-i18next";
 import { Check, ChevronDown, Filter, GitCompareArrows, Link2, Loader2, X } from "lucide-react";
 import {
@@ -156,8 +157,10 @@ export default function FiltroGeneral({
           )}
         </span>
       </div>
-      {abierto && (
-      <div id={`${id}-campos`} className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+      {/* Los desplegables se abren y se cierran con animación (Animado: alto y opacidad, 200 ms); sin `plegable`, van
+          siempre a la vista. */}
+      <Animado abierto={abierto} id={`${id}-campos`}>
+      <div className="grid grid-cols-2 gap-2 pt-2 sm:flex sm:flex-wrap sm:items-center">
         <select value={sucursalElegida ?? ""} onChange={(e) => poner("sucursal", e.target.value || null)}
                 aria-label={t("clientesVip.filtro.sucursal")} title={sucursales || filtro.sucursal ? t("clientesVip.filtro.sucursal") : t("clientesVip.filtro.sinSucursales")}
                 disabled={!sucursales && !filtro.sucursal} className={clase(!!filtro.sucursal)}>
@@ -205,7 +208,7 @@ export default function FiltroGeneral({
         </select>
         {onDocumento && <BuscarPorDocumento onEncontrado={onDocumento} id={`${id}-documento`} />}
       </div>
-      )}
+      </Animado>
       <div className="mt-2 space-y-0.5 text-xs leading-relaxed">
         <p role="status" aria-live="polite" className="flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-200">
           {cargando && <Loader2 size={12} className="animate-spin" aria-hidden />}

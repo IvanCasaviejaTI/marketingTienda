@@ -23,7 +23,7 @@
 // teníamos antes?… reducir el ruido»): es la herramienta «Perfil de clientes» (/clientes-vip/perfil). A la vista, el
 // quintil de gasto y el canal; el tipo, el estado, la sucursal, el sexo y la edad van cerrados, cada uno con su renglón
 // (el valor más grande y su parte), y se abren con un clic.
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GitCompareArrows, Loader2 } from "lucide-react";
 import {
@@ -33,14 +33,24 @@ import { textoServidor } from "@/lib/clientes-vip/textos";
 import { numero, plata } from "@/lib/clientes-vip/tipos";
 import { AcaVa, Plegable, Seccion, Tarjeta, TarjetaPlegada } from "./Gestion";
 import { AcaVaDelServidor } from "./Etapa6Piezas";
+import { Animado, BarraPartida, COLORES_DE_LAS_PARTES, EncabezadoDeSeccion, VerMas, matiz } from "./Tablero";
+import { matizDelEstado } from "@/lib/clientes-vip/tablero";
 
 const NOTA = "text-slate-500 dark:text-slate-400";
-const BARRA = "bg-[#2a78d6] dark:bg-[#3987e5]";
+// Las barras, en el color de la familia de la herramienta (var(--vip-acento): el magenta de «conocer»; el marco lo pone).
+const BARRA = "bg-[color:var(--vip-acento,#2a78d6)]";
 
-function RepartoTarjeta({ titulo, r, primeros, acaVa, porVenta = false, nota, plegada }: {
+function RepartoTarjeta({ titulo, r, primeros, acaVa, porVenta = false, nota, plegada, id, forma = "barras", porEstado = false }: {
   titulo: string; r: Reparto
+  /** `partida`: un todo en pocas partes (el canal, el sexo) va como una barra partida con su leyenda; con más de cuatro
+   *  valores, en barras igual. */
+  forma?: "barras" | "partida"
+  /** Cada barra, en el color de su estado (Creciendo en verde, Perdido en rojo…: el mismo de la lista de clientes). */
+  porEstado?: boolean
   /** Cerrada de entrada, con este id (lo secundario del perfil): el renglón dice el valor más grande y su parte. */
   plegada?: string
+  /** El id de la tarjeta cuando va a la vista (un link con su ancla la trae). */
+  id?: string
   /** Cuántos se ven de entrada (el resto, con «Ver las N»). */
   primeros?: number
   /** Lo que falta si el reparto viene con «Acá va» (sin esto, el texto del servidor tal cual). */
@@ -53,14 +63,13 @@ function RepartoTarjeta({ titulo, r, primeros, acaVa, porVenta = false, nota, pl
   const { t: t0 } = useTranslation();
   const t = t0 as unknown as Traducir;
   const [todas, setTodas] = useState(false);
+  const idResto = useId();
   if (esAcaVa(r)) {
     const falta = acaVa ? <AcaVa titulo={titulo} falta={acaVa.falta} quien={acaVa.quien} /> : <AcaVaDelServidor titulo={titulo} texto={r.aca_va} clave={r.aca_va_clave} />;
     return plegada ? <Plegable id={plegada} titulo={titulo} resumen={t("clientesVip.perfil.faltaElDato")}>{falta}</Plegable> : falta;
   }
-  const visibles = primeros && !todas ? r.valores.slice(0, primeros) : r.valores;
   const ventaTotal = r.valores.reduce((a, v) => a + (v.venta_12m || 0), 0);
   const parteDeLaVenta = (venta: number) => (ventaTotal > 0 ? (100 * (venta || 0)) / ventaTotal : null);
-  const w = anchos(visibles.map((v) => (porVenta ? v.venta_12m || 0 : v.clientes)));
   const sub = t("clientesVip.perfil.conDato", { n: numero(r.con_dato), de: numero(r.de) });
   const pie = r.sin_dato.clientes > 0 || r.regla || porVenta || nota ? (
     <>
@@ -70,44 +79,65 @@ function RepartoTarjeta({ titulo, r, primeros, acaVa, porVenta = false, nota, pl
       {nota && <span className="block">{nota}</span>}
     </>
   ) : undefined;
+  const partida = forma === "partida" && r.valores.length > 0 && r.valores.length <= COLORES_DE_LAS_PARTES.length;
+  /** Una fila: el nombre, la barra y, a la derecha, los clientes con su parte y, chica, la venta de 12 meses. */
+  const fila = (v: ValorDelReparto, ancho: number) => {
+    const parte = porVenta ? parteDeLaVenta(v.venta_12m) : v.pct;
+    const pct = parte === null ? "—" : numero(parte, 1);
+    const valor = etiquetaEn(t, v.valor);
+    const ayuda = t(porVenta ? "clientesVip.perfil.filaPorVenta" : "clientesVip.perfil.fila", { valor, n: numero(v.clientes), pct, plata: plata(v.venta_12m) });
+    return (
+      <li key={v.valor} title={ayuda} aria-label={ayuda} {...(porEstado ? matiz(matizDelEstado(v.valor)) : {})}
+          className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-1.5 text-sm ${porVenta ? "sm:grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)_11.5rem]" : "sm:grid-cols-[minmax(0,9.5rem)_minmax(0,1fr)_7.5rem]"}`}>
+        <span className="flex min-w-0 items-center gap-1.5 font-medium text-slate-800 dark:text-slate-100">
+          {porEstado && <span aria-hidden className="h-2 w-2 shrink-0 rounded-full bg-[color:var(--m-marca)]" />}
+          <span className="min-w-0 break-words">{valor}</span>
+        </span>
+        <span aria-hidden className="relative col-span-2 row-start-2 block h-2.5 overflow-hidden rounded-r-[4px] bg-slate-100 dark:bg-slate-800 sm:col-span-1 sm:row-start-auto">
+          <span className={`absolute inset-y-0 left-0 rounded-r-[4px] ${porEstado ? "bg-[color:var(--m-marca)]" : BARRA}`}
+                style={{ width: `${Math.max(ancho, (porVenta ? v.venta_12m : v.clientes) ? 1 : 0)}%` }} />
+        </span>
+        <span className="text-right">
+          <span className="block whitespace-nowrap tabular-nums text-slate-800 dark:text-slate-100">
+            {t(porVenta ? "clientesVip.perfil.clientesPorVenta" : "clientesVip.perfil.clientes", { n: numero(v.clientes), pct })}
+          </span>
+          <span className={`block whitespace-nowrap text-xs tabular-nums ${NOTA}`}>{plata(v.venta_12m)}</span>
+        </span>
+      </li>
+    );
+  };
+  // El ancho de cada barra es relativo al valor más grande de TODA la tarjeta (no cambia al abrir «Ver las N»).
+  const todos = anchos(r.valores.map((v) => (porVenta ? v.venta_12m || 0 : v.clientes)));
   const cuerpo = (
     <>
-      {visibles.length ? (
-        <ul className="space-y-2.5" aria-label={titulo}>
-          {visibles.map((v, i) => {
-            const parte = porVenta ? parteDeLaVenta(v.venta_12m) : v.pct;
-            const pct = parte === null ? "—" : numero(parte, 1);
-            const valor = etiquetaEn(t, v.valor);
-            const ayuda = t(porVenta ? "clientesVip.perfil.filaPorVenta" : "clientesVip.perfil.fila", { valor, n: numero(v.clientes), pct, plata: plata(v.venta_12m) });
-            return (
-              <li key={v.valor} title={ayuda} aria-label={ayuda} className="text-sm">
-                <div className="flex items-baseline justify-between gap-3">
-                  <span className="min-w-0 break-words text-slate-700 dark:text-slate-200">{valor}</span>
-                  <span className="whitespace-nowrap tabular-nums text-slate-700 dark:text-slate-200">
-                    {t(porVenta ? "clientesVip.perfil.clientesPorVenta" : "clientesVip.perfil.clientes", { n: numero(v.clientes), pct })}
-                  </span>
-                </div>
-                <div className="mt-1 flex items-center gap-3">
-                  <span className="relative block h-2 flex-1 overflow-hidden rounded-r bg-slate-100 dark:bg-slate-800" aria-hidden>
-                    <span className={`absolute inset-y-0 left-0 rounded-r ${BARRA}`} style={{ width: `${Math.max(w[i], (porVenta ? v.venta_12m : v.clientes) ? 1 : 0)}%` }} />
-                  </span>
-                  <span className={`w-20 shrink-0 text-right text-[11px] tabular-nums ${NOTA}`}>{plata(v.venta_12m)}</span>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      ) : (
+      {!r.valores.length ? (
         <p className={`text-sm ${NOTA}`}>{t("clientesVip.perfil.ninguno")}</p>
-      )}
-      {primeros && r.valores.length > primeros && (
-        <button type="button" onClick={() => setTodas(!todas)} className={`mt-3 text-xs hover:text-slate-800 dark:hover:text-slate-200 ${NOTA}`}>
-          {todas ? t("clientesVip.perfil.verMenos") : t("clientesVip.perfil.verTodas", { n: r.valores.length })}
-        </button>
+      ) : partida ? (
+        <BarraPartida etiqueta={titulo} partes={r.valores.map((v) => ({
+          clave: v.valor, nombre: etiquetaEn(t, v.valor), valor: v.clientes,
+          texto: `${t("clientesVip.perfil.clientes", { n: numero(v.clientes), pct: v.pct === null ? "—" : numero(v.pct, 1) })} · ${plata(v.venta_12m)}`,
+        }))} />
+      ) : (
+        <>
+          <ul className="divide-y divide-slate-200 dark:divide-slate-700/80" aria-label={titulo}>
+            {(primeros ? r.valores.slice(0, primeros) : r.valores).map((v, i) => fila(v, todos[i]))}
+          </ul>
+          {primeros && r.valores.length > primeros && (
+            <>
+              <Animado abierto={todas} id={idResto}>
+                <ul className="divide-y divide-slate-200 border-t border-slate-200 dark:divide-slate-700/80 dark:border-slate-700/80">
+                  {r.valores.slice(primeros).map((v, i) => fila(v, todos[primeros + i]))}
+                </ul>
+              </Animado>
+              <VerMas className="mt-3" abierto={todas} onCambio={setTodas} controla={idResto}
+                      abrir={t("clientesVip.perfil.verTodas", { n: r.valores.length })} cerrar={t("clientesVip.perfil.verMenos")} />
+            </>
+          )}
+        </>
       )}
     </>
   );
-  if (!plegada) return <Tarjeta titulo={titulo} sub={sub} pie={pie}>{cuerpo}</Tarjeta>;
+  if (!plegada) return <Tarjeta id={id} className="scroll-mt-20" titulo={titulo} sub={sub} pie={pie}>{cuerpo}</Tarjeta>;
   // El renglón de la tarjeta cerrada: el valor con más clientes y su parte.
   const mayor = r.valores.reduce<ValorDelReparto | null>((a, v) => (!a || v.clientes > a.clientes ? v : a), null);
   return (
@@ -159,20 +189,25 @@ export default function Perfil({ datos, cargando, error, filtrado, espera = fals
         </p>
       )}
       {p && (
-        <div className={`space-y-4 transition-opacity ${cargando ? "opacity-60" : ""}`} aria-busy={cargando}>
-          {/* A la vista, lo principal: cuánto pesa cada quintil y por dónde compran. */}
-          <div className="grid gap-4 lg:grid-cols-2">
+        <div data-vip-perfil className={`space-y-6 transition-opacity ${cargando ? "opacity-60" : ""}`} aria-busy={cargando}>
+          {/* A la vista, lo principal: cuánto pesa cada quintil y, al lado, por dónde compran y el sexo (dos barras
+              partidas, cortas). */}
+          <div className="grid items-start gap-4 lg:grid-cols-2">
             <RepartoTarjeta titulo={t("clientesVip.perfil.quintil")} r={p.quintil} porVenta />
-            <RepartoTarjeta titulo={t("clientesVip.perfil.canal")} r={p.canal}
-                            acaVa={{ falta: t("clientesVip.perfil.canalFalta"), quien: t("clientesVip.perfil.canalQuien") }} />
+            <div className="space-y-4">
+              <RepartoTarjeta forma="partida" titulo={t("clientesVip.perfil.canal")} r={p.canal}
+                              acaVa={{ falta: t("clientesVip.perfil.canalFalta"), quien: t("clientesVip.perfil.canalQuien") }} />
+              {/* Etapa 6 (#14): el sexo, o el «Acá va» del servidor mientras Fidelidad no lo suba. */}
+              <RepartoTarjeta forma="partida" id="perfil-sexo" titulo={t("clientesVip.perfil.sexo")} r={p.sexo} />
+            </div>
           </div>
           {/* Lo demás, cerrado, con el valor más grande en el renglón. */}
           <div className="space-y-3">
+            <EncabezadoDeSeccion titulo={t("clientesVip.tablero.perfil.masCortes")} />
             <RepartoTarjeta plegada="perfil-tipo" titulo={t("clientesVip.perfil.tipo")} r={p.tipo} />
-            <RepartoTarjeta plegada="perfil-estado" titulo={t("clientesVip.perfil.estado")} r={p.estado} nota={t("clientesVip.perfil.estadoNota")} />
+            <RepartoTarjeta porEstado plegada="perfil-estado" titulo={t("clientesVip.perfil.estado")} r={p.estado} nota={t("clientesVip.perfil.estadoNota")} />
             <RepartoTarjeta plegada="perfil-sucursal" titulo={t("clientesVip.perfil.sucursal")} r={p.sucursal} primeros={8} />
-            {/* Etapa 6 (#14): sexo y edad, o el «Acá va» del servidor mientras Fidelidad no los suba. */}
-            <RepartoTarjeta plegada="perfil-sexo" titulo={t("clientesVip.perfil.sexo")} r={p.sexo} />
+            {/* Etapa 6 (#14): la edad, o el «Acá va» del servidor mientras Fidelidad no la suba. */}
             <RepartoTarjeta plegada="perfil-edad" titulo={t("clientesVip.perfil.edad")} r={p.edad} />
           </div>
         </div>

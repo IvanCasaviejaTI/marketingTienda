@@ -47,6 +47,8 @@ import type { Traducir } from "@/lib/clientes-vip/filtro";
 import { claveDeLaLista } from "@/lib/clientes-vip/herramientas";
 import { AcaVaEnLinea, Estimacion } from "./Gestion";
 import { CAJA, Cambio, PuntoSegmento, TITULO } from "./Piezas";
+import { ChipDeEstado, Medidor } from "./Tablero";
+import { matizDelPuntaje } from "@/lib/clientes-vip/tablero";
 import { useVip, type RespuestaDeLista } from "./ProveedorVip";
 
 // El «riesgo» de la lista es el puntaje de la plataforma (0 a 100), no una probabilidad: se llama igual que en la
@@ -78,14 +80,14 @@ function abrirDesdeLaFila(e: MouseEvent<HTMLTableRowElement>, id: number, onAbri
   onAbrir(id);
 }
 
+/** El puntaje de riesgo (0 a 100) como barra: rojo desde 70, ámbar desde 40 y gris debajo (tablero.ts,
+ *  matizDelPuntaje), con el número al lado. */
 function Riesgo({ v }: { v: number }) {
-  const color = v >= 70 ? "bg-red-600" : v >= 40 ? "bg-amber-500" : "bg-slate-300 dark:bg-slate-600";
+  const ayuda = `Puntaje de riesgo: ${v} de 100 (no es una probabilidad)`;
   return (
-    <span className="inline-flex items-center gap-2" title={`Puntaje de riesgo: ${v} de 100 (no es una probabilidad)`}>
-      <span className="w-14 h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-        <span className={`block h-full ${color}`} style={{ width: `${v}%` }} />
-      </span>
-      <span className="text-xs tabular-nums text-slate-500 w-6">{v}</span>
+    <span className="inline-flex items-center gap-2" title={ayuda}>
+      <Medidor pct={v} m={matizDelPuntaje(v)} etiqueta={ayuda} className="w-16" />
+      <span className="w-7 text-right text-sm tabular-nums text-slate-700 dark:text-slate-300">{v}</span>
     </span>
   );
 }
@@ -179,10 +181,10 @@ export default function ListaClientes({ filtro, onSacarFiltro, mes = null, onAbr
           <label className="relative">
             <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Número, sucursal o categoría"
-                   className="pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-sm w-56" />
+                   className="min-h-[44px] w-56 max-w-full rounded-lg border border-slate-300 bg-white py-1.5 pl-8 pr-3 text-sm dark:border-slate-600 dark:bg-slate-900 md:min-h-[36px]" />
           </label>
           <select value={orden} onChange={(e) => setOrden(e.target.value)} aria-label="Ordenar"
-                  className="px-2 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-transparent text-sm">
+                  className="min-h-[44px] max-w-full rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm dark:border-slate-600 dark:bg-slate-900 md:min-h-[36px]">
             {ORDENES.map((o) => <option key={o.clave} value={o.clave}>{mes && o.clave === "venta" ? `Los que más compraron en ${mesCorto(mes)}` : o.nombre}</option>)}
           </select>
         </div>
@@ -221,14 +223,14 @@ export default function ListaClientes({ filtro, onSacarFiltro, mes = null, onAbr
             </tr>
             )}
           </thead>
-          <tbody className={`divide-y divide-slate-100 dark:divide-slate-800 ${cargando ? "opacity-60" : ""}`}>
+          <tbody className={`divide-y divide-slate-200 dark:divide-slate-700/80 ${cargando ? "opacity-60" : ""}`}>
             {datos?.filas.map((c) => c.mes ? (
               <tr key={c.id_cliente} onClick={(e) => abrir(e, c.id_cliente)} className="cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/50">
                 <td className="py-2 pr-3 tabular-nums font-medium text-slate-800 dark:text-slate-200">
                   <NumeroDeCliente id={c.id_cliente} onAbrir={onAbrir} />
                   <span className="block whitespace-nowrap text-[11px] font-normal text-slate-500 sm:hidden"><QuintilYCanal p={c.perfil} /></span>
                 </td>
-                <td className="py-2 pr-3 whitespace-nowrap text-slate-600 dark:text-slate-300">{c.segmento ? <><PuntoSegmento s={c.segmento} /> {c.segmento}</> : "—"}</td>
+                <td className="py-2 pr-3 whitespace-nowrap text-slate-600 dark:text-slate-300">{c.segmento ? <ChipDeEstado estado={c.segmento} titulo={QUE_ES[c.segmento]} /> : "—"}</td>
                 <td className="py-2 pr-3 tabular-nums text-slate-600 dark:text-slate-300 hidden sm:table-cell">{c.perfil?.quintil ? `Q${c.perfil.quintil}` : "—"}</td>
                 <td className="py-2 pr-3 whitespace-nowrap text-slate-600 dark:text-slate-300 hidden sm:table-cell">{c.perfil?.canal ?? "—"}</td>
                 <td className="py-2 text-right whitespace-nowrap tabular-nums text-slate-700 dark:text-slate-300">{plata(c.mes.venta)}</td>
@@ -244,7 +246,7 @@ export default function ListaClientes({ filtro, onSacarFiltro, mes = null, onAbr
                   <NumeroDeCliente id={c.id_cliente} onAbrir={onAbrir} />
                   <span className="block whitespace-nowrap text-[11px] font-normal text-slate-500 sm:hidden"><QuintilYCanal p={c.perfil} /></span>
                 </td>
-                <td className="py-2 pr-3 whitespace-nowrap text-slate-600 dark:text-slate-300"><PuntoSegmento s={c.segmento} /> {c.segmento}</td>
+                <td className="py-2 pr-3 whitespace-nowrap text-slate-600 dark:text-slate-300"><ChipDeEstado estado={c.segmento} titulo={QUE_ES[c.segmento]} /></td>
                 <td className="py-2 pr-3 tabular-nums text-slate-600 dark:text-slate-300 hidden sm:table-cell">{c.perfil?.quintil ? `Q${c.perfil.quintil}` : "—"}</td>
                 <td className="py-2 pr-3 whitespace-nowrap text-slate-600 dark:text-slate-300 hidden sm:table-cell">{c.perfil?.canal ?? "—"}</td>
                 <td className="py-2 pr-3"><Riesgo v={c.riesgo} /></td>
@@ -266,12 +268,12 @@ export default function ListaClientes({ filtro, onSacarFiltro, mes = null, onAbr
       </div>
 
       {datos && datos.total > datos.por_pagina && (
-        <div className="mt-3 flex items-center justify-between text-xs text-slate-500">
+        <div className="mt-3 flex items-center justify-between text-sm text-slate-600 dark:text-slate-300">
           <span>{numero(datos.total)} clientes</span>
           <div className="flex items-center gap-2">
-            <button disabled={pagina <= 1} onClick={() => setPagina(pagina - 1)} className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 disabled:opacity-40">Anterior</button>
+            <button disabled={pagina <= 1} onClick={() => setPagina(pagina - 1)} className="min-h-[44px] rounded-md border border-slate-300 bg-white px-3 py-1 text-sm font-medium text-slate-700 disabled:opacity-40 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 md:min-h-[32px]">Anterior</button>
             <span>{pagina} de {paginas}</span>
-            <button disabled={pagina >= paginas} onClick={() => setPagina(pagina + 1)} className="px-2 py-1 rounded border border-slate-200 dark:border-slate-700 disabled:opacity-40">Siguiente</button>
+            <button disabled={pagina >= paginas} onClick={() => setPagina(pagina + 1)} className="min-h-[44px] rounded-md border border-slate-300 bg-white px-3 py-1 text-sm font-medium text-slate-700 disabled:opacity-40 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-200 md:min-h-[32px]">Siguiente</button>
           </div>
         </div>
       )}
@@ -321,7 +323,7 @@ function PersonaLoyaltySalesforce({ persona, loyalty, salesforce }: {
   }
   if (!filas.length) return null;
   return (
-    <dl className="mt-5 divide-y divide-slate-100 border-y border-slate-100 text-sm dark:divide-slate-800 dark:border-slate-800">
+    <dl className="mt-5 divide-y divide-slate-200 border-y border-slate-200 text-sm dark:divide-slate-700/80 dark:border-slate-700">
       {filas.map((f) => (
         <div key={f.clave} className="grid gap-x-4 gap-y-0.5 py-2.5 sm:grid-cols-[8rem_minmax(0,1fr)]">
           <dt className="text-xs text-slate-500 dark:text-slate-400 sm:pt-0.5">{f.titulo}</dt>
@@ -474,7 +476,7 @@ function AccionesDelCliente({ acciones }: { acciones: AccionDelCliente[] }) {
     <div className="mt-5">
       <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">{t("clientesVip.acciones.ficha.titulo")}</p>
       {acciones.length ? (
-        <ul className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+        <ul className="divide-y divide-slate-200 text-sm dark:divide-slate-700/80">
           {acciones.map((a) => (
             <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 py-1.5">
               <span className="min-w-0 break-words text-slate-700 dark:text-slate-300">

@@ -143,7 +143,7 @@ function TablaDeArticulos({ c, cual }: { c: ComparacionDelMargen; cual: "precio"
           <th className="py-1 text-right font-normal">{t("clientesVip.margen.efectoCol")}</th>
         </tr>
       </thead>
-      <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-200">
+      <tbody className="divide-y divide-slate-200 text-slate-700 dark:divide-slate-700/80 dark:text-slate-200">
         {filas.map((a) => {
           const antes = cual === "precio" ? a.precioAntes : a.costoAntes;
           const ahora = cual === "precio" ? a.precio : a.costo;
@@ -189,7 +189,7 @@ function DetalleDelMargen({ m, onCategoria }: { m: MargenVip; onCategoria?: (c: 
       {onCategoria && c.categorias.length > 1 && (
         <div>
           <h3 className="mb-1 text-sm font-semibold text-slate-900 dark:text-slate-100">{t("clientesVip.margen.categorias")}</h3>
-          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+          <ul className="divide-y divide-slate-200 dark:divide-slate-700/80">
             {c.categorias.map((x) => (
               <li key={x.categoria}>
                 <button type="button" onClick={() => onCategoria(x.categoria)}
@@ -207,7 +207,7 @@ function DetalleDelMargen({ m, onCategoria }: { m: MargenVip; onCategoria?: (c: 
       {c.saltos_de_precio && c.saltos_de_precio.cantidad > 0 && (
         <p className={`text-xs ${NOTA}`}>{t("clientesVip.margen.saltos", { n: numero(c.saltos_de_precio.cantidad), venta: plata(c.saltos_de_precio.venta) })}</p>
       )}
-      <div className={`space-y-1 border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>
+      <div className={`space-y-1 border-t border-slate-200 pt-3 text-xs leading-relaxed dark:border-slate-700 ${NOTA}`}>
         {c.fuente && <p>{t("clientesVip.margen.fuente", { mes: t(`clientesVip.margen.de.${c.fuente.mes ?? "nada"}`), comparacion: t(`clientesVip.margen.de.${c.fuente.comparacion ?? "nada"}`) })}</p>}
         <p><span className="font-medium text-slate-600 dark:text-slate-300">{t("clientesVip.etapa5.comoSeCalcula")}</span> {textoServidor(t, m.regla, m.regla_clave)}</p>
       </div>

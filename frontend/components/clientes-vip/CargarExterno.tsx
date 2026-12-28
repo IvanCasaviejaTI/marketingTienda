@@ -172,7 +172,7 @@ export default function CargarExterno({ modo, onOcupado, onEnElegir, onCargado, 
                       <th key={c} className="py-1 pr-3 text-left font-normal">{t(`clientesVip.externos.campo.${c}`)}</th>
                     ))}</tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 text-slate-700 dark:divide-slate-800 dark:text-slate-200">
+                  <tbody className="divide-y divide-slate-200 text-slate-700 dark:divide-slate-700/80 dark:text-slate-200">
                     {r.filas.slice(0, 5).map((f, i) => <tr key={i}>{f.map((x, j) => <td key={j} className="py-1 pr-3">{celda(x, columnas[j] ?? "")}</td>)}</tr>)}
                   </tbody>
                 </table>

@@ -116,7 +116,7 @@ export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolv
     <Celda valor={formato(m.ahora)} debajo={<Cambio v={m.variacion} contra={contra} />} />
   );
   const fila = (titulo: ReactNode, celda: (l: LadoComparado) => ReactNode) => d && (
-    <tr className="border-t border-slate-100 dark:border-slate-800">
+    <tr className="border-t border-slate-200 dark:border-slate-700">
       <th scope="row" className="py-2 pr-2 text-left align-top text-sm font-normal text-slate-700 dark:text-slate-200">{titulo}</th>
       {celda(d.lados.A)}
       {celda(d.lados.B)}
@@ -145,7 +145,7 @@ export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolv
         )}
         {/* Sin cajas adentro de la ventana (Lucía: nunca una tarjeta dentro de otra): el grupo B y la tabla, separados
             por una línea. */}
-        <div className="border-t border-slate-200 pt-3 dark:border-slate-800">
+        <div className="border-t border-slate-200 pt-3 dark:border-slate-700">
           <FiltroGeneral id="filtro-grupo-b" sinCaja filtro={b} onCambio={onCambiarB} sucursales={sucursales} hayCanal={hayCanal}
                          etiqueta={t("clientesVip.filtro.grupoB")} conLink={false} cargando={cargando && !!r} persona={persona}
                          sobre={sobreB}
@@ -153,7 +153,7 @@ export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolv
                          textoLimpiar={bElegido ? t("clientesVip.comparar.volverAlDeSiempre") : undefined} />
         </div>
 
-        <div className="border-t border-slate-200 pt-4 dark:border-slate-800">
+        <div className="border-t border-slate-200 pt-4 dark:border-slate-700">
           {nada || iguales ? (
             <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 text-sm ${NOTA}`}>
               <p>{nada ? t(hayCanal && onCompararCanales ? "clientesVip.comparar.elegirAlgo" : "clientesVip.comparar.elegirAlgoSinCanal")
@@ -211,7 +211,7 @@ export default function CompararGrupos({ mes, a, b, bElegido, onCambiarB, onVolv
                   ))}
                 </tbody>
               </table>
-              <div className={`mt-4 space-y-1 border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>
+              <div className={`mt-4 space-y-1 border-t border-slate-200 pt-3 text-xs leading-relaxed dark:border-slate-700 ${NOTA}`}>
                 <p className="font-medium text-slate-600 dark:text-slate-300">
                   A: {sobreEn(t, idioma, d.a, !esVacio(a))}. B: {sobreEn(t, idioma, d.b, !esVacio(b))}.
                 </p>

@@ -89,7 +89,7 @@ export default function QueOfrecerle({ id }: { id: number }) {
               <div>
                 {o && o.en_la_lista ? (
                   o.ofertas.length ? (
-                    <ul className="divide-y divide-slate-100 dark:divide-slate-800">
+                    <ul className="divide-y divide-slate-200 dark:divide-slate-700/80">
                       {o.ofertas.map((x, i) => (
                         <li key={`${x.categoria.clave}|${i}`} className="py-2.5 text-sm first:pt-0">
                           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -155,7 +155,7 @@ export default function QueOfrecerle({ id }: { id: number }) {
                 </div>
               )}
               {d.estados.length > 0 && <TiraDeEstados estados={d.estados} />}
-              <p className={`border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>
+              <p className={`border-t border-slate-200 pt-3 text-xs leading-relaxed dark:border-slate-700 ${NOTA}`}>
                 <span className="font-medium text-slate-600 dark:text-slate-300">{t("clientesVip.etapa5.comoSeCalcula")}</span> {t("clientesVip.ficha.regla")}
               </p>
             </div>

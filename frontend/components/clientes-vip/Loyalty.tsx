@@ -83,7 +83,7 @@ function PuntosYCanjes({ d }: { d: LoyaltyVip }) {
                 <th scope="col" className={TH}>{t(`${K}.col.pctActivos`)}</th>
               </tr>
             </thead>
-            <tbody className={`divide-y divide-slate-100 dark:divide-slate-800 ${TEXTO}`}>
+            <tbody className={`divide-y divide-slate-200 dark:divide-slate-700/80 ${TEXTO}`}>
               {meses.map((m) => (
                 <tr key={m.mes}>
                   <td className={TD}>{mesCorto(m.mes)}</td>
@@ -244,7 +244,7 @@ function EnSalesforce({ sf }: { sf: SalesforceVip }) {
             <Cifra titulo={t(`${K}.sf.sinCedula`)} valor={numero(x.nuestros_sin_cedula)}><p>{t(`${K}.sf.sinCedulaNota`)}</p></Cifra>
             <Cifra titulo={t(`${K}.sf.conCedulaSinCruce`)} valor={numero(x.nuestros_con_cedula_sin_cruce)}><p>{t(`${K}.sf.conCedulaSinCruceNota`)}</p></Cifra>
           </div>
-          <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-100 pt-4 text-sm dark:border-slate-800 sm:grid-cols-3">
+          <dl className="mt-5 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-slate-200 pt-4 text-sm dark:border-slate-700 sm:grid-cols-3">
             {([
               ["socios", x.socios_vip_en_salesforce], ["cruzan", x.cruzan], ["ambiguos", x.ambiguos],
               ["sinDocumento", x.sin_documento], ["documentoInvalido", x.documento_invalido], ["leidos", x.contactos_leidos],
@@ -267,7 +267,7 @@ function EnSalesforce({ sf }: { sf: SalesforceVip }) {
                     <th scope="col" className={TH}>{t(`${K}.sf.col.parte`)}</th>
                   </tr>
                 </thead>
-                <tbody className={`divide-y divide-slate-100 dark:divide-slate-800 ${TEXTO}`}>
+                <tbody className={`divide-y divide-slate-200 dark:divide-slate-700/80 ${TEXTO}`}>
                   {x.tickets.map((f) => ("aviso" in f ? (
                     <tr key={f.mes}>
                       <td className={TD}>{mesCorto(f.mes)}</td>
