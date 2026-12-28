@@ -33,3 +33,4 @@
 ## Lo que me contó la gente
 - 28/12 · un merge a mano conserva el autor «Claude» y Vercel no publica: los PR de las rutinas salen por el publicador. Mirar mañana que #265-#267 estén en main y Vercel en success.
 - 28/12 · PR #272 (publicador reintenta + CI en main): cuando Ivan lo publique, mirar la primera corrida de CI en main. Pendiente aparte: `workflow_run` atrás de «Pedidos de la plataforma».
+- 28/12 · Tareas ya anota (equipo/2026-12-28). Falta: RRSS/mailing y la línea de duenos.json en el próximo «🛠️».
