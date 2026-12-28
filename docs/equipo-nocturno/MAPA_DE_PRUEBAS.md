@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **288 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 107 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **289 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 108 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -29,7 +29,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Listas de monitoreo, Relacionadas, Buscar pares y Mi surtido](#listas) | jueves | 21 | 5 | Pricing y comerciales que siguen precios de la competencia |
 | [Productos Tienda Inglesa y la ficha de cadenas](#productos-ti) | jueves | 4 | 0 | Pricing y quien necesita el catálogo del e-commerce |
 | [Mi competencia, las campañas y los precios de la semana](#competencia) | jueves | 11 | 4 | Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta) |
-| [Clientes VIP (confidencial)](#clientes-vip) | miércoles | 22 | 1 | Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso» |
+| [Clientes VIP (confidencial)](#clientes-vip) | miércoles | 23 | 1 | Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso» |
 | [La oficina del Escuadrón, la pizarra, la biblioteca y Tus pedidos](#escuadron) | viernes | 14 | 6 | Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente |
 | [Los chats de los agentes](#chats) | viernes | 3 | 0 | Todas las personas, en el chat de cada herramienta |
 
@@ -4123,7 +4123,7 @@ Noche: jueves.
 
 Noche: miércoles.
 
-### Clientes VIP: la entrada, con el Resumen y las herramientas (/clientes-vip)
+### Clientes VIP · Resumen: la entrada, con un botón a cada herramienta (/clientes-vip)
 
 `clientes-vip.pantalla` · crítica alta · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
 
@@ -4131,17 +4131,19 @@ Noche: miércoles.
 - **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/tablero` · `GET /api/v1/clientes-vip/periodo` · `GET /api/v1/clientes-vip/tienda/peso`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
-- **Qué hace:** La entrada de Clientes VIP: el Resumen del mes (titular, indicadores y las tres respuestas) y las herramientas, cada una con su estado. La barra de las herramientas, el filtro general, el mes, las ventanas (comparar, cargar, Excel, registrar, la ficha) y Valentina están en el marco y son los mismos en todas. Cada mirada queda en la auditoría. El cuarto indicador es el peso de los VIP en la venta de la tienda (o su «Acá va»), con el link a Análisis.
+- **Qué hace:** La entrada de Clientes VIP: el Resumen del mes (el titular, los cuatro indicadores y las tres respuestas) y nada más apilado. Cada respuesta termina en el botón a su herramienta («Ver ¿Cómo nos fue?», «Ver ¿Qué lo explica?», «Ver ¿Qué podemos hacer?») y, abajo, una fila de botones a las demás (Oportunidades, Perfil de clientes, Clientes, Acciones y Datos). La lista de herramientas es el submenú de «Clientes VIP» en el menú lateral (se despliega al entrar y la flechita lo abre o lo cierra); en el celular y con el menú oculto, además, una fila que se corre de costado. El filtro general (plegado en «Filtrar», con cada corte elegido en un chip que se saca), el mes, las ventanas (comparar, cargar, Excel, registrar, la ficha) y Valentina están en el marco y son los mismos en todas. Las alertas de calidad y el aviso de la etapa 2 van solo acá, y «Ocultar» las saca del todo. Cada mirada queda en la auditoría. El cuarto indicador es el peso de los VIP en la venta de la tienda (o su «Acá va»).
 - **Camino feliz:** Sin el permiso: «No tenés acceso a Clientes VIP», sin pedidos sueltos (comprobación de seguridad de la prueba diaria). En la copia, con datos de ejemplo: el informe en pocos segundos.
 - **Casos borde:**
   - Un mes sin datos cargados: lo dice.
   - Sin el permiso: «No tenés acceso».
+  - Un link viejo con un ancla de la página única (#como-nos-fue, #detalle-clientes) o de antes (#acciones): lleva a la herramienta que hoy tiene esa parte, con su mes y su filtro.
 - **Cómo intentar romperla:**
   - Tablero que tarda más de 60 s o falla (el informe se ve y aparece «Reintentar»); ?mes=2026-13 (400); celular a 375 px.
   - La cuenta de pruebas solo tendría el permiso si Ivan lo decide.
+  - Abrir y cerrar el submenú con la flechita, adentro y afuera de Clientes VIP, con el menú oculto y en el celular; cambiar de herramienta con un filtro y un mes puestos (viajan); abrir «Filtrar», sacar un chip y recargar.
 - **Datos:** crea audit_logs. · se limpia: Nada.
 
-### Clientes VIP · Análisis (/clientes-vip/analisis)
+### Clientes VIP · ¿Cómo nos fue? (/clientes-vip/analisis)
 
 `clientes-vip.pantalla-analisis` · crítica media · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
 
@@ -4149,17 +4151,35 @@ Noche: miércoles.
 - **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/gestion/explicacion` · `GET /api/v1/clientes-vip/margen` · `GET /api/v1/clientes-vip/tienda/peso`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
-- **Qué hace:** ¿Cómo nos fue? y ¿Qué lo explica? (con productos y subcategorías) y, cerrado, «Más del mes»: todas las sucursales, dónde compran, los indicadores y el informe de Valentina. La barra lleva a cada una de las tres partes. Etapa 5: «Margen: ¿por qué cambió?» es el margen por artículo (un pedido más, /margen) y «Ver por artículo» abre su ventana. Etapa 6: En ¿Cómo nos fue?, la tarjeta «Peso en la tienda» (con «Estimación» si la tienda vino con IVA) y su ventana por categoría y sucursal.
-- **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: Análisis con el mismo mes y el mismo filtro que la herramienta de antes.
+- **Qué hace:** ¿Cómo nos fue?: a la vista, la venta contra el año anterior (con la fila de la tienda), la tarjeta «Peso en la tienda» (con «Estimación» si la tienda vino con IVA, y su ventana por categoría y sucursal) y la venta por mes. Cerrados, cada uno con un renglón de resumen: el margen porcentual, dónde cambió la venta por sucursal y por categoría, el canal y «Todas las sucursales». «¿Qué lo explica?» tiene su herramienta desde el 28/12/2026 (un link viejo a #que-lo-explica lleva ahí). Fuera de la pantalla por pedido de Fidelidad: el margen por artículo, «Dónde compran», los indicadores y el informe de Valentina.
+- **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: ¿Cómo nos fue? con el mismo mes y el mismo filtro que la herramienta de antes.
 - **Casos borde:**
-  - Con un mes viejo, «Dónde compran» pide su periodo recién al abrirlo.
-  - Con filtro, lo que no se filtra lo dice.
+  - Con filtro, lo que no se filtra lo dice, adentro de su desplegable.
+  - Un desplegable abierto queda abierto al ir a otra herramienta y volver.
   - Sin el permiso: «No tenés permiso».
 - **Cómo intentar romperla:**
   - Entrar por el link con un filtro que no existe (?quintil=9) o con ?comparar=1; «atrás» con una ventana abierta; celular a 390 px.
 - **Datos:** crea audit_logs. · se limpia: Nada.
 
-### Clientes VIP · Qué hacer (/clientes-vip/que-hacer)
+### Clientes VIP · ¿Qué lo explica? (/clientes-vip/que-lo-explica)
+
+`clientes-vip.pantalla-que-lo-explica` · crítica media · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
+
+- **Dónde:** `/clientes-vip/que-lo-explica`
+- **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/gestion/explicacion`
+- **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
+- **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
+- **Qué hace:** ¿Qué lo explica? (herramienta propia desde el 28/12/2026; antes, la segunda parte de Análisis): a la vista, la descomposición de la variación (clientes × compras × gasto) y, de la etapa 2, el aporte de cada categoría (la cascada, que baja a subcategoría y a artículo) con el selector «contra el año anterior / contra el mes anterior». Cerrados, con su renglón: los artículos que empezaron y dejaron de comprarse y la venta por tipo de cliente (por estado y por lo que compran).
+- **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: ¿Qué lo explica? con el mismo mes y el mismo filtro que la herramienta de antes.
+- **Casos borde:**
+  - La etapa 2 armándose o que falló: la tarjeta de productos y subcategorías lo dice (el aviso va en el Resumen).
+  - Sin el mismo mes del año anterior: lo dice.
+  - Sin el permiso: «No tenés permiso».
+- **Cómo intentar romperla:**
+  - Entrar por el link con un filtro que no existe (?quintil=9) o con ?comparar=1; «atrás» con una ventana abierta; celular a 390 px.
+- **Datos:** crea audit_logs. · se limpia: Nada.
+
+### Clientes VIP · ¿Qué podemos hacer? (/clientes-vip/que-hacer)
 
 `clientes-vip.pantalla-que-hacer` · crítica media · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
 
@@ -4167,11 +4187,10 @@ Noche: miércoles.
 - **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/gestion/grupo` · `GET /api/v1/clientes-vip/escenarios` · `GET /api/v1/clientes-vip/gestion/grupo/composicion`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
-- **Qué hace:** Los grupos para accionar (bajar la lista y registrar una acción), las predicciones y los clientes con más venta expuesta. Etapa 5: el cierre del año de la Predicción sale de /escenarios (sin filtro, al abrir; con filtro, al abrir su ventana) y las oportunidades llevan a Oportunidades. Etapa 6: Cada grupo (y el del filtro) tiene «Cómo se compone»: una ventana con sexo, edad, quintil, canal y tipo, solo en porcentajes.
-- **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: Qué hacer con el mismo mes y el mismo filtro que la herramienta de antes.
+- **Qué hace:** ¿Qué podemos hacer?: a la vista, los grupos para accionar (bajar la lista y registrar una acción, que queda en Acciones). Cerrados, con su renglón: «Qué haría» (lo de Valentina y los clientes con más venta expuesta), la predicción (la del grupo, con filtro) y las oportunidades de crecimiento y recuperación, que llevan a Oportunidades. Fuera de la pantalla: el cierre del año por escenarios (/escenarios) y «Cómo se compone».
+- **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: ¿Qué podemos hacer? con el mismo mes y el mismo filtro que la herramienta de antes.
 - **Casos borde:**
   - Sin la probabilidad de Valentina: lo dice.
-  - La etapa 2 armándose: el aviso arriba.
   - Sin el permiso: «No tenés permiso».
 - **Cómo intentar romperla:**
   - Entrar por el link con un filtro que no existe (?quintil=9) o con ?comparar=1; «atrás» con una ventana abierta; celular a 390 px.
@@ -4185,7 +4204,7 @@ Noche: miércoles.
 - **API:** `GET /api/v1/clientes-vip/acciones`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
-- **Qué hace:** Lo que hizo Fidelidad a cada grupo, con su grupo de control y su resultado; corregir, rehacer y anular.
+- **Qué hace:** Lo que hizo Fidelidad a cada grupo, con su grupo de control y su resultado; corregir, rehacer y anular. «Registrar una acción» pregunta primero a quién se le hizo (el grupo del filtro o uno de los grupos para accionar del mes).
 - **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: Acciones con el mismo mes y el mismo filtro que la herramienta de antes.
 - **Casos borde:**
   - Ninguna registrada: lo dice.
@@ -4195,7 +4214,7 @@ Noche: miércoles.
   - Entrar por el link con un filtro que no existe (?quintil=9) o con ?comparar=1; «atrás» con una ventana abierta; celular a 390 px.
 - **Datos:** crea audit_logs. · se limpia: Nada.
 
-### Clientes VIP · Perfil (/clientes-vip/perfil)
+### Clientes VIP · Perfil de clientes (/clientes-vip/perfil)
 
 `clientes-vip.pantalla-perfil` · crítica media · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
 
@@ -4203,8 +4222,8 @@ Noche: miércoles.
 - **API:** `GET /api/v1/clientes-vip/gestion/perfil` · `GET /api/v1/clientes-vip/estados`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
-- **Qué hace:** Quiénes son los del grupo del filtro: quintil, canal, tipo, estado y sucursal, y sexo y edad (o su «Acá va» mientras Fidelidad no los suba). Cerrados, los microsegmentos y la sucursal principal. Etapa 5: «Cómo se mueven», la matriz de un mes al otro (en el celular, una lista por estado de origen), lo esperado, la prueba hacia atrás y la venta en juego.
-- **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: Perfil con el mismo mes y el mismo filtro que la herramienta de antes.
+- **Qué hace:** Perfil de clientes: quiénes son los del grupo del filtro. A la vista, el quintil de gasto (por su peso en la venta) y el canal; cerrados, con el valor más grande en el renglón, el tipo, el estado, la sucursal y el sexo y la edad (o su «Acá va» mientras Fidelidad no los suba). «Comparar con otro grupo» está en la fila del filtro. Fuera de la pantalla por pedido de Fidelidad: los microsegmentos, la sucursal principal y «Cómo se mueven» (/estados).
+- **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: Perfil de clientes con el mismo mes y el mismo filtro que la herramienta de antes.
 - **Casos borde:**
   - El perfil del mes armándose (409): lo dice y se vuelve a pedir solo.
   - Un valor del filtro que ese mes no existe (400).
@@ -4221,7 +4240,7 @@ Noche: miércoles.
 - **API:** `GET /api/v1/clientes-vip/clientes` · `GET /api/v1/clientes-vip/clientes/{id}` · `GET /api/v1/clientes-vip/clientes/{id}/etapa5` · `POST /api/v1/clientes-vip/clientes/por-documento`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
-- **Qué hace:** La lista completa, uno por uno (búsqueda, orden, mes y páginas), y la ficha de cada cliente. Etapa 5: la ficha suma «Qué ofrecerle» y la tira de 13 meses de estados. Desde la página única (28/12/2026) es el desplegable «Clientes con más venta expuesta» del Detalle, y en la fila del filtro se busca a un cliente por su documento (abre su ficha, con lo que dejó de comprar).
+- **Qué hace:** Los clientes con más venta expuesta y la lista completa, uno por uno (búsqueda, orden, mes y páginas), con la ficha de cada cliente (que suma «Qué ofrecerle» y la tira de 13 meses de estados). Arriba, buscar a un cliente por su documento (abre su ficha, con lo que dejó de comprar); también está en el filtro general, al abrirlo. Valentina, cuando filtra, lleva acá.
 - **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: Clientes con el mismo mes y el mismo filtro que la herramienta de antes.
 - **Casos borde:**
   - Un filtro sin nadie: lo dice.
@@ -4240,7 +4259,7 @@ Noche: miércoles.
 - **API:** `GET /api/v1/clientes-vip/tienda/seleccion` · `GET /api/v1/clientes-vip/tienda/seleccion/lista` · `PUT /api/v1/clientes-vip/tienda/regla` · `POST /api/v1/clientes-vip/etapa6/recalcular`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
-- **Qué hace:** Quiénes serían VIP hoy con la regla de Fidelidad: la regla (cargada o deducida), seguirían, saldrían y entrarían (con «Bajar lista» y «Registrar acción» de los que saldrían) y la caída partida en tendencia de la tienda, mejor momento y pérdida real («Estimación»). Mientras calcula, se vuelve a mirar sola.
+- **Qué hace:** Fuera de la pantalla desde el 28/12/2026 (Ivan: vacía o no pedida; el código queda): la ruta lleva al Resumen con el mes y el filtro del link. Si vuelve: Quiénes serían VIP hoy con la regla de Fidelidad: la regla (cargada o deducida), seguirían, saldrían y entrarían (con «Bajar lista» y «Registrar acción» de los que saldrían) y la caída partida en tendencia de la tienda, mejor momento y pérdida real («Estimación»). Mientras calcula, se vuelve a mirar sola.
 - **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, sin la venta de todos los clientes: el «Acá va» con qué falta y quién lo pasa; con datos de ejemplo, las tres partes.
 - **Casos borde:**
   - Sin la venta de todos los clientes: la herramienta entera es un «Acá va» (con «Cargar archivo» para quien carga).
@@ -4259,7 +4278,7 @@ Noche: miércoles.
 - **API:** `GET /api/v1/clientes-vip/loyalty/resumen` · `GET /api/v1/clientes-vip/salesforce/estado` · `POST /api/v1/clientes-vip/salesforce/sincronizar` · `POST /api/v1/clientes-vip/etapa6/recalcular`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
-- **Qué hace:** Puntos y canjes de los VIP por mes, si los que canjean siguen comprando (por quintil, «Estimación», asociación y no efecto) y cuántos están en Salesforce con la marca VIP (solo lectura: «Sincronizar» para quien carga). Con el filtro, el grupo al lado de todos los VIP.
+- **Qué hace:** Fuera de la pantalla desde el 28/12/2026 (Ivan: vacía o no pedida; el código queda): la ruta lleva a Perfil de clientes con el mes y el filtro del link. Si vuelve: Puntos y canjes de los VIP por mes, si los que canjean siguen comprando (por quintil, «Estimación», asociación y no efecto) y cuántos están en Salesforce con la marca VIP (solo lectura: «Sincronizar» para quien carga). Con el filtro, el grupo al lado de todos los VIP.
 - **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, sin Loyalty ni la conexión a Salesforce: los dos «Acá va» con quién lo pasa; con datos de ejemplo, las tres partes.
 - **Casos borde:**
   - Sin Loyalty: «Puntos y canjes» es un «Acá va»; «En Salesforce» se ve igual.
@@ -4278,11 +4297,10 @@ Noche: miércoles.
 - **API:** `GET /api/v1/clientes-vip/tablero` · `GET /api/v1/clientes-vip/externos` · `GET /api/v1/clientes-vip/etapa6/estado` · `GET /api/v1/clientes-vip/marca-propia/estado` · `GET /api/v1/clientes-vip/otras-cargas`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
-- **Qué hace:** La calidad de los datos (y la de la etapa 2, con «Rearmar» para quien carga), las cargas y las definiciones. Etapa 5: «Costos y gasto total» (las cargas externas con «Anular», solo para quien carga) y las definiciones de la etapa. Etapa 6: «Otros datos»: una fila por pieza de la etapa 6 (qué está, qué falta y quién lo pasa) con «Cargar» y el historial de otras cargas.
+- **Qué hace:** La calidad de los datos del mes (los avisos, qué trae el archivo y los controles) y, cerrado, cómo se armaron los productos y las subcategorías (con «Rearmar» para quien carga). Fuera de la pantalla por pedido de Fidelidad (22/12/2026): las cargas, «Costos y gasto total», «Otros datos» y las definiciones (sus pedidos ya no salen al abrir Datos); cargar un archivo sigue arriba, en la cabecera.
 - **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: Datos con el mismo mes y el mismo filtro que la herramienta de antes.
 - **Casos borde:**
-  - Sin ninguna carga: lo dice.
-  - Si la etapa 2 no se pudo traer, el motivo va en el panel.
+  - Si la etapa 2 no se pudo traer, el motivo va en su desplegable.
   - Sin el permiso: «No tenés permiso».
 - **Cómo intentar romperla:**
   - Entrar por el link con un filtro que no existe (?quintil=9) o con ?comparar=1; «atrás» con una ventana abierta; celular a 390 px.
@@ -4296,7 +4314,7 @@ Noche: miércoles.
 - **API:** `GET /api/v1/clientes-vip/dias`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
-- **Qué hace:** Qué días y por qué canal compran (etapa 5): el día de la semana (índice con su rango, el mes o los 12 meses, y el año anterior solo en los meses con pareja), el día del mes por tramos, el peso de cada canal contra el año anterior y cada canal por día de la semana, y la venta de cada día contra su base con los días de un evento del Calendario (tocar un día dice sus eventos). La medición de cada evento está en Análisis, con link de ida y vuelta. No se filtra: con filtro, el aviso arriba. Un solo pedido al abrirse.
+- **Qué hace:** Fuera de la pantalla desde el 28/12/2026 (Ivan: vacía o no pedida; el código queda): la ruta lleva a ¿Cómo nos fue? con el mes y el filtro del link. Si vuelve: Qué días y por qué canal compran (etapa 5): el día de la semana (índice con su rango, el mes o los 12 meses, y el año anterior solo en los meses con pareja), el día del mes por tramos, el peso de cada canal contra el año anterior y cada canal por día de la semana, y la venta de cada día contra su base con los días de un evento del Calendario (tocar un día dice sus eventos). La medición de cada evento está en Análisis, con link de ida y vuelta. No se filtra: con filtro, el aviso arriba. Un solo pedido al abrirse.
 - **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: las cuatro partes en segundos; sin la venta por día, cada cuadro con su «Acá va» (qué falta, quién lo pasa y cómo) y, para quien carga, «Cargar archivo».
 - **Casos borde:**
   - Un mes cargado antes de la etapa 5: el canal por día dice «Acá va».
@@ -4315,7 +4333,7 @@ Noche: miércoles.
 - **API:** `GET /api/v1/clientes-vip/ofertas` · `GET /api/v1/clientes-vip/oportunidades` · `GET /api/v1/clientes-vip/oportunidades/categoria` · `GET /api/v1/clientes-vip/ofertas/lista`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
-- **Qué hace:** Para crecer (etapa 5, sin promociones): qué ofrecer a cada cliente (a cuántos y por tipo, el valor por mes y «Sin oferta» con «Estimación», las categorías con su confianza o «Sin medir», las subcategorías con su producto representativo, la calibración y «Bajar lista para accionar», que queda en la auditoría), dónde crecer (lo que compran de menos, el techo, que no es lo que gastan afuera, y la billetera con su fuente o su «Acá va») y la primera compra y los productos puente. Con el filtro general. Pide /ofertas y /oportunidades a la vez; el detalle de una categoría (su ventana) y el CSV, solo al tocarlos.
+- **Qué hace:** Para crecer (etapa 5, sin promociones): qué ofrecer a cada cliente (a cuántos y por tipo, el valor por mes y «Sin oferta» con «Estimación», las categorías con su confianza o «Sin medir», las subcategorías con su producto representativo, la calibración y «Bajar lista para accionar», que queda en la auditoría), dónde crecer (lo que compran de menos, el techo, que no es lo que gastan afuera, y la billetera con su fuente o su «Acá va») y la primera compra y los productos puente. Con el filtro general. A la vista, «Qué ofrecer» (pide /ofertas al abrirse); «Dónde crecer» y «Primera compra y puentes» van cerrados y piden /oportunidades al abrir uno; el detalle de una categoría (su ventana) y el CSV, solo al tocarlos.
 - **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: las tres partes en segundos, con el mismo mes y el mismo filtro que la herramienta de antes.
 - **Casos borde:**
   - Un grupo del filtro con menos de 10 clientes: el aviso, sin montos.
