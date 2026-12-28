@@ -1,5 +1,5 @@
 empezo=2026-12-28T09:01Z
-latido=2026-12-28T09:12Z
-trabajado_min=35
+latido=2026-12-28T09:18Z
+trabajado_min=50
 quien=ramiro
-haciendo=Ramiro prueba lo de Bruno; Martina y Ramiro rompen Calendario y Mis tareas
+haciendo=Ramiro prueba lo de Bruno; lo de romper ya está en el cuaderno
