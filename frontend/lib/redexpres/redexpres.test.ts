@@ -2,7 +2,8 @@
  * El guardado de la planilla de Redexpres (lib/redexpres/ediciones.ts) y en
  * qué situación está el pedido del mes (lib/redexpres/estado.ts).
  *
- * Y que las cantidades sean enteros desde 0 (lib/redexpres/cantidades.ts).
+ * Y que las cantidades sean enteros desde 0 (lib/redexpres/cantidades.ts),
+ * y cuántas letras entran en las casillas de texto.
  *
  * Y el buscador de locales de la Planilla (lib/redexpres/buscar.ts).
  *
@@ -12,7 +13,7 @@
  */
 import { conEdicion, sinLoGuardado, type Ediciones } from './ediciones'
 import { esMesPasado, estadoDelPedido, mesExiste, mesParaAbrir } from './estado'
-import { limpiarCantidad, teclaEnCantidad } from './cantidades'
+import { contadorDeLargo, largoMaximo, limpiarCantidad, teclaEnCantidad } from './cantidades'
 import { filtrarLocales, normalizarParaBuscar } from './buscar'
 import { estadoDelGuardado } from './guardado'
 
@@ -131,6 +132,14 @@ igual('salió bien: Guardado', estadoDelGuardado({ ...nada, guardoAlgo: true }),
 igual('falló con lo escrito pendiente: el error gana', estadoDelGuardado({ ...nada, pendiente: true, fallo: true, guardoAlgo: true }), 'error')
 // Al escribir de nuevo el fallo se borra y queda pendiente.
 igual('escribe después de un fallo: Guardando', estadoDelGuardado({ ...nada, pendiente: true, guardoAlgo: true }), 'guardando')
+
+console.log('Cuántas letras entran en las casillas de texto (H-186)')
+igual('Hojas Amarillas: 50 (la columna de la base)', largoMaximo('hojas_amarillas'), 50)
+igual('otro texto de la planilla: 200', largoMaximo('comentario_extra'), 200)
+igual('39 letras: sin contador', contadorDeLargo('a'.repeat(39), 50), null)
+igual('40 letras: aparece el contador', contadorDeLargo('a'.repeat(40), 50), { texto: '40/50', alTope: false })
+igual('49 letras: todavía no está al tope', contadorDeLargo('a'.repeat(49), 50), { texto: '49/50', alTope: false })
+igual('50 letras: al tope, en ámbar', contadorDeLargo('a'.repeat(50), 50), { texto: '50/50', alTope: true })
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

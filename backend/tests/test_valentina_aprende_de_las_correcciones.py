@@ -19,6 +19,7 @@ from datetime import date
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 
 from app.api.routes import facturacion as rutas_facturacion
 from app.api.routes import relacionados as rutas_relacionados
@@ -195,25 +196,41 @@ LEIDO = {"tipo_sugerido": "movimiento", "proveedor_marca": "Lácteos del Sur S.A
          "confianza": "alta", "notas": ""}
 
 
-def _confirmar(monkeypatch, leido, **cambios):
+def _llamar_confirmar(monkeypatch, leido, cuenta_activa=True, **cambios):
+    """Llama a la ruta de confirmar con una base de mentira. Devuelve la
+    respuesta (o la HTTPException), la base y lo que le llegó al servicio."""
     documento = SimpleNamespace(id=21, extraction_raw=leido, status="pendiente_revision")
+    al_servicio = []
 
     async def doc(db, documento_id):
         return documento
 
     async def cuenta(db, cuenta_id):
-        return SimpleNamespace(id=cuenta_id)
+        return SimpleNamespace(id=cuenta_id, activa=cuenta_activa)
+
+    def confirmar(db, d, tipo, datos, uid):
+        al_servicio.append(datos)
+        return SimpleNamespace(id=99)
 
     monkeypatch.setattr(rutas_facturacion, "_get_documento_or_404", doc)
     monkeypatch.setattr(rutas_facturacion, "_get_cuenta_or_404", cuenta)
-    monkeypatch.setattr(documentos, "confirmar_documento", lambda db, d, tipo, datos, uid: SimpleNamespace(id=99))
+    monkeypatch.setattr(documentos, "confirmar_documento", confirmar)
     pedido = {"tipo": "movimiento", "monto": 85000, "moneda": "UYU", "concepto": "Pauta en góndola",
               "proveedor_marca": "LÁCTEOS DEL SUR S.A.", "numero_factura": "A 001234",
               "fecha": date(2026, 11, 3), "cuenta_id": 1, **cambios}
     payload = rutas_facturacion.ConfirmarDocumentoRequest(**pedido)
     db = BaseDeMentira()
-    res = asyncio.run(rutas_facturacion.confirmar_documento(21, payload, current_user=PERSONA, db=db))
-    assert res == {"tipo": pedido["tipo"], "id": 99} and db.commits == 1
+    try:
+        res = asyncio.run(rutas_facturacion.confirmar_documento(21, payload, current_user=PERSONA, db=db))
+    except HTTPException as e:
+        res = e
+    return res, db, al_servicio
+
+
+def _confirmar(monkeypatch, leido, **cambios):
+    res, db, al_servicio = _llamar_confirmar(monkeypatch, leido, **cambios)
+    assert res == {"tipo": cambios.get("tipo", "movimiento"), "id": 99} and db.commits == 1
+    return al_servicio[0]
 
 
 def test_confirmar_una_factura_corregida_le_dice_que_campos_cambio(monkeypatch, senales):
@@ -247,3 +264,58 @@ def test_el_tipo_y_la_vigencia_tambien_cuentan():
                        "vigencia_hasta": {"leyo": "2027-01-31", "quedo": None}}
     assert documentos.campos_corregidos({**LEIDO, "moneda": "U$S"}, {**LEIDO, "tipo": "movimiento",
                                                                      "moneda": "USD"}) == {}
+
+
+# ---------------------------------------------------------------------------
+# Finanzas: lo que no se puede confirmar (H-187). Una factura en una cuenta
+# desactivada o en una moneda que no es UYU ni USD sumaba mal en el tablero.
+# ---------------------------------------------------------------------------
+
+def test_una_moneda_que_no_es_uyu_ni_usd_no_se_guarda(monkeypatch, senales):
+    res, db, al_servicio = _llamar_confirmar(monkeypatch, LEIDO, moneda="XXX")
+    assert isinstance(res, HTTPException) and res.status_code == 422
+    assert res.detail == "La moneda tiene que ser UYU (pesos) o USD (dólares)"
+    assert db.commits == 0 and al_servicio == [] and senales == []
+
+
+def test_una_cuenta_desactivada_no_recibe_facturas(monkeypatch, senales):
+    res, db, al_servicio = _llamar_confirmar(monkeypatch, LEIDO, cuenta_activa=False)
+    assert isinstance(res, HTTPException) and res.status_code == 422
+    assert res.detail == "Esa cuenta está desactivada: elegí una cuenta activa"
+    assert db.commits == 0 and al_servicio == [] and senales == []
+
+
+@pytest.mark.parametrize("escrita, guardada", [("U$S", "USD"), ("$", "UYU"), (" dólares ", "USD"),
+                                               ("usd", "USD"), ("", "UYU")])
+def test_la_moneda_se_guarda_por_su_codigo(monkeypatch, senales, escrita, guardada):
+    assert _confirmar(monkeypatch, LEIDO, moneda=escrita)["moneda"] == guardada
+
+
+def test_sin_moneda_es_uyu(monkeypatch, senales):
+    pedido = {"tipo": "movimiento", "monto": 1, "concepto": "Pauta", "fecha": date(2026, 11, 3), "cuenta_id": 1}
+    assert rutas_facturacion.ConfirmarDocumentoRequest(**pedido).moneda == "UYU"
+    assert _confirmar(monkeypatch, LEIDO)["moneda"] == "UYU"
+
+
+def test_moneda_valida_es_pura():
+    assert documentos.moneda_valida(None) == "UYU"
+    assert documentos.moneda_valida("  ") == "UYU"
+    assert documentos.moneda_valida("$U") == "UYU"
+    assert documentos.moneda_valida("Dolares") == "USD"
+    for mala in ("EUR", "XXX", "€"):
+        with pytest.raises(ValueError):
+            documentos.moneda_valida(mala)
+
+
+@pytest.mark.parametrize("tipo", ["movimiento", "canje"])
+def test_el_servicio_guarda_el_codigo_y_no_lo_escrito(tipo):
+    agregados = []
+    db = SimpleNamespace(add=agregados.append)
+    documento = SimpleNamespace(id=21, status="pendiente_revision")
+    payload = {"tipo_movimiento": "salida", "monto": 10, "moneda": "U$S", "concepto": "Pauta",
+               "fecha": date(2026, 11, 3), "cuenta_id": 1}
+    registro = documentos.confirmar_documento(db, documento, tipo, payload, 7)
+    assert registro.moneda == "USD" and agregados == [registro]
+    with pytest.raises(ValueError):
+        documentos.confirmar_documento(db, SimpleNamespace(id=22, status="pendiente_revision"), tipo,
+                                       {**payload, "moneda": "EUR"}, 7)

@@ -80,7 +80,7 @@ def confirmar_documento(db, documento: FacturacionDocumento, tipo: str, payload:
         registro = FacturacionMovimiento(
             tipo=payload["tipo_movimiento"],
             monto=payload["monto"],
-            moneda=payload.get("moneda") or "UYU",
+            moneda=moneda_valida(payload.get("moneda")),
             concepto=payload["concepto"],
             proveedor_marca=payload.get("proveedor_marca"),
             numero_factura=payload.get("numero_factura"),
@@ -93,7 +93,7 @@ def confirmar_documento(db, documento: FacturacionDocumento, tipo: str, payload:
         registro = FacturacionCanje(
             marca_proveedor=payload.get("proveedor_marca") or payload["concepto"],
             valor=payload["monto"],
-            moneda=payload.get("moneda") or "UYU",
+            moneda=moneda_valida(payload.get("moneda")),
             estado=payload.get("estado") or "pendiente",
             vigencia_desde=payload.get("vigencia_desde"),
             vigencia_hasta=payload.get("vigencia_hasta"),
@@ -136,6 +136,18 @@ def _comparable(campo: str, valor):
         return valor.isoformat()[:10]
     texto = " ".join(str(valor).split()).casefold()
     return texto[:10] if campo in ("fecha", "vigencia_desde", "vigencia_hasta") else texto
+
+
+def moneda_valida(valor) -> str:
+    """El código de la moneda con que se guarda una factura: UYU o USD. Vacío es
+    UYU (lo de siempre); «$», «U$S», «dólares» y compañía, su código. Cualquier
+    otra (EUR, un typo) es ValueError: no se guarda en pesos en silencio. Pura."""
+    codigo = _comparable("moneda", valor)
+    if codigo is None:
+        return "UYU"
+    if codigo not in ("UYU", "USD"):
+        raise ValueError(f"Moneda inválida: {valor}")
+    return codigo
 
 
 def _como_dato(valor):
