@@ -31,6 +31,8 @@ export default function BuscarPorDocumento({ onEncontrado, id = "vip-documento" 
   const [documento, setDocumento] = useState("");
   const [buscando, setBuscando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Más de un cliente con ese documento (una cédula vieja «ambigua»): se elige, nunca se abre uno solo sin avisar.
+  const [varios, setVarios] = useState<number[] | null>(null);
 
   async function buscar(e: FormEvent) {
     e.preventDefault();
@@ -38,10 +40,12 @@ export default function BuscarPorDocumento({ onEncontrado, id = "vip-documento" 
     if (!d || buscando) return;
     setBuscando(true);
     setError(null);
+    setVarios(null);
     try {
       const { data } = await clientesVipApi.porDocumento(d);
       setDocumento("");
-      onEncontrado(data.id_cliente);
+      if (data.otros?.length) setVarios([data.id_cliente, ...data.otros]);
+      else onEncontrado(data.id_cliente);
     } catch (err) {
       setError(t(errorDelDocumento((err as { response?: { status?: number } }).response?.status)));
     } finally {
@@ -53,8 +57,8 @@ export default function BuscarPorDocumento({ onEncontrado, id = "vip-documento" 
     <form onSubmit={buscar} role="search" aria-label={t(`${K}.etiqueta`)} className="col-span-2 min-w-0 sm:col-auto">
       <div className="flex min-w-0 items-center gap-2">
         <label htmlFor={id} className="sr-only">{t(`${K}.etiqueta`)}</label>
-        <input id={id} type="text" inputMode="numeric" autoComplete="off" spellCheck={false} maxLength={20} value={documento}
-               onChange={(e) => { setDocumento(e.target.value); setError(null); }} placeholder={t(`${K}.placeholder`)}
+        <input id={id} type="text" autoComplete="off" spellCheck={false} maxLength={40} value={documento}
+               onChange={(e) => { setDocumento(e.target.value); setError(null); setVarios(null); }} placeholder={t(`${K}.placeholder`)}
                aria-invalid={!!error} aria-describedby={error ? `${id}-error` : `${id}-ayuda`}
                className="min-h-[44px] w-full min-w-0 rounded-md border border-slate-200 bg-transparent px-2 py-1.5 text-sm dark:border-slate-700 sm:min-h-[36px] sm:w-44" />
         <button type="submit" disabled={!documento.trim() || buscando}
@@ -66,6 +70,19 @@ export default function BuscarPorDocumento({ onEncontrado, id = "vip-documento" 
       {error
         ? <p id={`${id}-error`} role="alert" className="mt-1 text-xs text-red-700 dark:text-red-400">{error}</p>
         : <p id={`${id}-ayuda`} className="sr-only">{t(`${K}.ayuda`)}</p>}
+      {varios && (
+        <div role="status" className="mt-1 text-xs text-slate-700 dark:text-slate-200">
+          <p>{t(`${K}.varios`, { n: varios.length })}</p>
+          <div className="mt-1 flex flex-wrap gap-1.5">
+            {varios.map((c) => (
+              <button key={c} type="button" onClick={() => { setVarios(null); onEncontrado(c); }}
+                      className="min-h-[36px] rounded-md border border-slate-300 px-2 tabular-nums hover:bg-slate-50 dark:border-slate-600 dark:hover:bg-slate-800">
+                {t(`${K}.cliente`, { n: c })}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </form>
   );
 }
