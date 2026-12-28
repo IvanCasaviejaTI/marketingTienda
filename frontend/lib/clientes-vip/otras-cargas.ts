@@ -64,6 +64,8 @@ export const COLUMNAS_OTRAS: Record<TipoOtraCarga, Campos> = {
     id_cliente: ID,
     sexo: { alias: ['sexo', 'genero', 'sex', 'gender'] },
     nacimiento: { alias: ['fecha_nacimiento', 'fecha_de_nacimiento', 'nacimiento', 'fec_nac', 'f_nacimiento', 'birthdate', 'anio_nacimiento', 'ano_nacimiento', 'anio', 'ano'] },
+    // La edad en años (28/12/2026: el archivo de Fidelidad trae «Edad», no la fecha): se guarda el año que da hoy.
+    edad: { alias: ['edad', 'edad_actual', 'anios', 'anos', 'age'] },
     cedula: CEDULA,
   },
   documentos: {
@@ -117,7 +119,7 @@ export function reconocerColumnas(tipo: TipoOtraCarga, nombres: readonly string[
     }
   }
   const faltan = Object.entries(COLUMNAS_OTRAS[tipo]).filter(([c, d]) => d.imprescindible && !(c in columnas)).map(([c]) => c)
-  if (tipo === 'persona' && !('sexo' in columnas) && !('nacimiento' in columnas)) faltan.push('sexo o fecha_nacimiento')
+  if (tipo === 'persona' && !('sexo' in columnas) && !('nacimiento' in columnas) && !('edad' in columnas)) faltan.push('sexo o fecha_nacimiento')
   return { columnas, faltan }
 }
 
@@ -170,12 +172,20 @@ export class AcumuladorPersona implements Acumulador {
   fila(v: (campo: string) => string, _n: number) {
     const id = idDeCliente(v('id_cliente'))
     if (!id) { contar(this.c, 'sin_numero_de_cliente'); return }
-    const sexo = v('sexo').trim().slice(0, 20)
+    const crudoSexo = v('sexo').trim().slice(0, 20)
+    // «NO DEFINIDO» (así viene en el archivo de Fidelidad), «sin dato», «N/D»: sin dato, no un sexo que no se reconoce.
+    const sexo = /^(no ?definid[oa]|sin ?definir|sin ?dato|n\/?d|-+)$/i.test(crudoSexo) ? '' : crudoSexo
     const crudo = v('nacimiento')
     let anio: number | '' = ''
     if (crudo.trim()) {
       const a = anioDeNacimiento(crudo)
       if (a && a >= 1900 && a <= this.hoy.getFullYear()) anio = a
+      else contar(this.c, 'fecha_no_leida')
+    } else if (v('edad').trim()) {
+      // La edad de hoy: el año de nacimiento es este año menos la edad (puede errar en 1, como ya dice la regla). Una
+      // edad imposible (158) queda sin edad y se cuenta.
+      const e = Number(v('edad').trim().replace(',', '.'))
+      if (Number.isInteger(e) && e >= 0 && e <= 120) anio = this.hoy.getFullYear() - e
       else contar(this.c, 'fecha_no_leida')
     }
     if (this.porCliente.has(id)) contar(this.c, 'repetidos')
@@ -187,7 +197,7 @@ export class AcumuladorPersona implements Acumulador {
   terminar() {
     const filas = [...this.porCliente].map(([id, [s, a]]) => [Number(id), s, a])
     const avisos: string[] = []
-    if (this.c.fecha_no_leida) avisos.push(`${conMiles(this.c.fecha_no_leida)} fechas de nacimiento no se pudieron leer: esos clientes quedan sin edad.`)
+    if (this.c.fecha_no_leida) avisos.push(`${conMiles(this.c.fecha_no_leida)} fechas de nacimiento o edades no se pudieron leer: esos clientes quedan sin edad.`)
     if (this.docs.size) avisos.push(`El archivo trae la cédula de ${conMiles(this.docs.size)} clientes: va aparte, como «Cédulas» (para cruzar con Salesforce).`)
     const notas = [this.reemplazar
       ? 'Es la lista entera: de lo que trae el archivo (sexo, fecha o los dos), lo que no venga se borra.'

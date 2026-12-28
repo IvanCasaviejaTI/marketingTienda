@@ -3533,6 +3533,10 @@ export const clientesVipApi = {
               /** Etapa 6: sexo, tramo y edad aproximada (nunca la fecha), Loyalty de los meses que trajo y Salesforce. */
               persona?: PersonaDeLaFichaVip | null; loyalty?: LoyaltyDeLaFichaVip | null; salesforce?: SalesforceDeLaFichaVip | null }>(
       `/clientes-vip/clientes/${id}`, { timeout: 30_000 }),
+  /** El número de cliente de un documento (pedido de Fidelidad, 22/12/2026, punto 4). El documento va en el cuerpo,
+   *  nunca en la URL: el servidor lo pasa a HMAC y no lo devuelve. 404 si ningún VIP lo tiene. */
+  porDocumento: (documento: string) =>
+    api.post<{ id_cliente: number; otros: number[] }>("/clientes-vip/clientes/por-documento", { documento }, { timeout: 30_000 }),
   /** Las acciones de Fidelidad con su grupo de control y su resultado (etapa 4, 22/12/2026). Sin ids de cliente. */
   acciones: () => api.get<AccionesVip>("/clientes-vip/acciones", { timeout: 30_000 }),
   /** Antes de registrar: cuántos recibirían, cuántos de control y el efecto mínimo que se va a poder ver. Los mismos

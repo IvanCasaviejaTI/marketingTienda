@@ -8513,16 +8513,18 @@
    "api": [
     "GET /api/v1/clientes-vip/clientes",
     "GET /api/v1/clientes-vip/clientes/{id}",
-    "GET /api/v1/clientes-vip/clientes/{id}/etapa5"
+    "GET /api/v1/clientes-vip/clientes/{id}/etapa5",
+    "POST /api/v1/clientes-vip/clientes/por-documento"
    ],
    "quien": "Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»",
    "permiso": "clientes_vip.view (solo lo da el superadmin; confidencial)",
-   "que_hace": "La lista completa, uno por uno (búsqueda, orden, mes y páginas), y la ficha de cada cliente. Etapa 5: la ficha suma «Qué ofrecerle» y la tira de 13 meses de estados.",
+   "que_hace": "La lista completa, uno por uno (búsqueda, orden, mes y páginas), y la ficha de cada cliente. Etapa 5: la ficha suma «Qué ofrecerle» y la tira de 13 meses de estados. Desde la página única (28/12/2026) es el desplegable «Clientes con más venta expuesta» del Detalle, y en la fila del filtro se busca a un cliente por su documento (abre su ficha, con lo que dejó de comprar).",
    "camino_feliz": "Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: Clientes con el mismo mes y el mismo filtro que la herramienta de antes.",
    "casos_borde": [
     "Un filtro sin nadie: lo dice.",
     "La ficha se abre con el teclado desde el número de cliente.",
-    "Sin el permiso: «No tenés permiso»."
+    "Sin el permiso: «No tenés permiso».",
+    "Buscar por documento: con puntos y guion también; uno que ningún VIP tiene o sin las cédulas cargadas, lo dice sin repetir el número; sin la clave del servidor, 409."
    ],
    "como_romperla": [
     "Entrar por el link con un filtro que no existe (?quintil=9) o con ?comparar=1; «atrás» con una ventana abierta; celular a 390 px."

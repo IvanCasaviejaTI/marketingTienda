@@ -37,7 +37,7 @@ import type {
 } from "@/lib/clientes-vip/tipos";
 import { textoServidor } from "@/lib/clientes-vip/textos";
 import { QUE_MIDE_EL_ESTADO, QUE_MIDE_LA_PROBABILIDAD, lecturaDelRiesgo } from "@/lib/clientes-vip/gestion";
-import { QUE_ES, mesCorto, mesLargo, mesesEntre, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
+import { QUE_ES, categoriasQueDejo, mesCorto, mesLargo, mesesEntre, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
 import {
   ESTADOS, canalDeLaFicha, claveDelFiltro, esVacio, etiquetaEn, mesEn, quintilEnPalabras, type Filtro, type InfoDelFiltro,
 } from "@/lib/clientes-vip/filtro";
@@ -361,6 +361,8 @@ export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
   const categorias = new Map<string, number>();
   for (const m of ult12) for (const k of m.categorias) categorias.set(k.nombre, (categorias.get(k.nombre) ?? 0) + k.venta);
   const top = [...categorias.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
+  // Pedido de Fidelidad (22/12/2026, punto 4): lo que dejó de comprar, de sus 3 categorías principales de cada mes.
+  const dejo = categoriasQueDejo(datos?.meses ?? [], ultimoMes);
   // Los meses sin compras van en cero: si no, el gráfico parece terminar en su última compra.
   const porMes = new Map((datos?.meses ?? []).map((m) => [m.mes, m.venta]));
   const serie = datos?.meses.length
@@ -433,6 +435,23 @@ export function FichaCliente({ id, ultimoMes, onCerrar, queMideElRiesgo }: {
                     <li key={n} className="flex justify-between gap-3"><span className="text-slate-700 dark:text-slate-300">{n}</span><span className="tabular-nums text-slate-500">{plata(v)}</span></li>
                   ))}
                 </ul>
+              </div>
+            )}
+            {datos.meses.length > 0 && (
+              <div className="mt-5">
+                <p className="mb-2 text-xs text-slate-500">{t("clientesVip.ficha.dejo.titulo")}</p>
+                {dejo.length ? (
+                  <ul className="space-y-1 text-sm">
+                    {dejo.map((x) => (
+                      <li key={x.nombre} className="flex justify-between gap-3">
+                        <span className="min-w-0 break-words text-slate-700 dark:text-slate-300">{x.nombre}</span>
+                        <span className="shrink-0 text-right text-xs tabular-nums text-slate-500">
+                          {t("clientesVip.ficha.dejo.fila", { plata: plata(x.ventaAntes), mes: mesLargo(x.ultimoMes) })}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                ) : <p className="text-sm text-slate-500">{t("clientesVip.ficha.dejo.nada")}</p>}
               </div>
             )}
             {/* Un servidor de antes no manda las acciones: entonces no va el bloque. */}

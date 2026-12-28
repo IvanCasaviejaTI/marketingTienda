@@ -51,6 +51,24 @@ prueba('sexo y edad: el navegador manda [id, sexo, año] y la cédula va aparte'
   assert.deepEqual(r.opciones.columnas, ['id_cliente', 'sexo', 'nacimiento', 'cedula'])
 })
 
+prueba('sexo y edad con la edad en años y «NO DEFINIDO» (como el archivo de Fidelidad del 28/12/2026), con la cédula', () => {
+  // La forma del archivo pedido a Fidelidad (número de cliente, documento, edad y sexo), con datos inventados.
+  const csv = 'Nro cliente,Nro documento,Edad,Sexo\r\n9100001,41000032,51,F\r\n9100002,41000048,126,M\r\n'
+    + '9100003,,40,NO DEFINIDO\r\n9100004,,158,F\r\n9100005,,,n/d\r\n'
+  const r = leerTextoDeOtraCarga('persona', csv)
+  const anio = new Date().getFullYear()
+  // La edad pasa a año (este año menos la edad); una edad imposible (158) queda sin edad y se cuenta; «NO DEFINIDO» y
+  // «n/d», sin sexo (no un sexo que no se reconoce).
+  assert.deepEqual(r.filas, [[9100001, 'F', anio - 51], [9100002, 'M', ''], [9100003, '', anio - 40], [9100004, 'F', ''], [9100005, '', '']])
+  assert.equal(r.contadores.fecha_no_leida, 2)
+  assert.ok(r.avisos.some((a) => a.includes('edades no se pudieron leer')))
+  // El documento va aparte (como «Cédulas»), y así se puede buscar al cliente por documento.
+  assert.deepEqual(r.documentos, [[9100001, '41000032'], [9100002, '41000048']])
+  assert.deepEqual(r.opciones.columnas, ['id_cliente', 'sexo', 'edad', 'cedula'])
+  // Con solo la edad (sin sexo ni fecha), también se lee.
+  assert.deepEqual(leerTextoDeOtraCarga('persona', 'cliente;edad\n9100001;30\n').filas, [[9100001, '', anio - 30]])
+})
+
 prueba('los nombres de las columnas pueden no estar en la primera fila (un título arriba), y el CSV con comas', () => {
   const csv = 'Exportado el 22/12/2026\n\nCliente,Sexo,Año\n"9100001",F,1980\n9100002,M,1975'
   const r = leerTextoDeOtraCarga('persona', csv)

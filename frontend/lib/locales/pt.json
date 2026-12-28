@@ -3258,7 +3258,12 @@
       "techoDebajo": "Já gasta mais que o teto dos parecidos: pelo gasto não há espaço para crescer; o que resta é o que não compra.",
       "gastoMensualNota": "média dos meses em que comprou (até 12)",
       "estadosLista": "Mês a mês",
-      "regla": "As ofertas saem de comparar o cliente com 30 parecidos (mesmo quintil de gasto e canal): o que eles compram e ele não (ou muito menos), uma categoria que costuma vir depois do que comprou no mês passado (um produto ponte) ou uma que comprava e deixou. «Compraria igual» é a probabilidade de comprá-la sem que a ofereçam, medida com o que aconteceu em meses anteriores. O teto é o que gastam por mês os que mais gastam entre os parecidos."
+      "regla": "As ofertas saem de comparar o cliente com 30 parecidos (mesmo quintil de gasto e canal): o que eles compram e ele não (ou muito menos), uma categoria que costuma vir depois do que comprou no mês passado (um produto ponte) ou uma que comprava e deixou. «Compraria igual» é a probabilidade de comprá-la sem que a ofereçam, medida com o que aconteceu em meses anteriores. O teto é o que gastam por mês os que mais gastam entre os parecidos.",
+      "dejo": {
+        "titulo": "O que deixou de comprar (das 3 categorias principais de cada mês: estavam nos 9 meses anteriores e não nos últimos 3)",
+        "fila": "{{plata}} antes · a última vez em {{mes}}",
+        "nada": "Nada: as categorias principais de antes continuam nos últimos 3 meses."
+      }
     },
     "definiciones": {
       "titulo": "Oportunidades, carteira e estados",
@@ -3841,6 +3846,18 @@
       "calidadN_one": "{{n}} aviso",
       "calidadN_other": "{{n}} avisos",
       "calidadSin": "sem avisos"
+    },
+    "documento": {
+      "etiqueta": "Buscar um cliente pelo documento",
+      "placeholder": "Documento (abre a ficha)",
+      "ver": "Ver cliente",
+      "ayuda": "Digite o documento, com ou sem pontos e traço: abre a ficha do cliente com tudo dele, mês a mês.",
+      "noEsta": "Nenhum cliente VIP tem esse documento, ou os documentos ainda não foram carregados (chegam com «Sexo e idade» ou «Documentos»).",
+      "noSeLee": "Esse número de documento não pode ser lido: digite só os números.",
+      "sinClave": "Falta configurar no servidor a chave dos documentos: sem ela não dá para buscar por documento.",
+      "sinPermiso": "Você não tem permissão para ver clientes VIP.",
+      "muchas": "Muitas buscas seguidas: espere um minuto.",
+      "error": "Não foi possível buscar agora. Tente de novo em um momento."
     }
   },
   "escuadron": {

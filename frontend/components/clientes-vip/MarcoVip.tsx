@@ -226,7 +226,8 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
           <FiltroGeneral filtro={filtro} onCambio={v.setFiltro} sucursales={perfil?.sucursales ?? null}
                          hayCanal={perfil?.hayCanal ?? true} sobre={sobre} aviso={aviso} ignorados={ignorados}
                          cargando={hay && !v.gDelFiltro && !errorDelFiltroGestion} persona={v.personaDelFiltro}
-                         onComparar={tablero?.ultimo_mes ? v.abrirComparar : undefined} />
+                         onComparar={tablero?.ultimo_mes ? v.abrirComparar : undefined}
+                         onDocumento={tablero?.ultimo_mes ? v.setFicha : undefined} />
         </div>
       )}
       {ignorados.length > 0 && (
@@ -323,7 +324,8 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
                  pie={<button type="button" onClick={() => v.setHojaDelFiltro(false)} className="btn-primary w-full min-h-[44px] text-sm">{t("clientesVip.filtro.listo")}</button>}>
           <FiltroGeneral id="filtro-general-hoja" sinCaja sinTitulo filtro={filtro} onCambio={v.setFiltro} sucursales={perfil?.sucursales ?? null}
                          hayCanal={perfil?.hayCanal ?? true} sobre={sobre} aviso={aviso} ignorados={ignorados}
-                         cargando={hay && !v.gDelFiltro && !errorDelFiltroGestion} persona={v.personaDelFiltro} />
+                         cargando={hay && !v.gDelFiltro && !errorDelFiltroGestion} persona={v.personaDelFiltro}
+                         onDocumento={tablero?.ultimo_mes ? (idCliente) => { v.setHojaDelFiltro(false); v.setFicha(idCliente); } : undefined} />
         </Ventana>
       )}
       {v.registrando && (

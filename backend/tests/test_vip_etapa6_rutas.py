@@ -728,6 +728,55 @@ def test_las_cedulas_solo_como_hmac_y_nunca_en_una_respuesta(entorno):
 
 
 @_con_base
+def test_buscar_un_cliente_por_su_documento(entorno):
+    """Pedido de Fidelidad (22/12/2026, punto 4): el documento lleva al número de cliente (y la pantalla abre su ficha).
+    La cédula viaja en el cuerpo, se busca por HMAC y no vuelve en ninguna respuesta, error ni registro."""
+    from app.core.config import settings
+    from app.models.audit_log import AuditLog
+    from sqlalchemy import select
+
+    async def prueba(d):
+        emi = Cliente(d.http, await _persona(d, "Emi Documento", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
+        await _cargar_vip(emi)
+        entorno.setattr(settings, "VIP_CEDULA_SAL", CLAVE)
+        await _otra_carga(emi, "documentos", [[i, _cedula(k)] for k, i in enumerate(IDS[:10])])
+        # Con el número tal cual, con puntos y guion, y sin el dígito verificador: el mismo cliente.
+        c3 = _cedula(3)
+        for forma in (c3, f"{c3[0]}.{c3[1:4]}.{c3[4:7]}-{c3[7]}", c3[:7]):
+            r = await emi.post("/clientes-vip/clientes/por-documento", json={"documento": forma})
+            assert r.status_code == 200, r.text
+            assert r.json() == {"id_cliente": IDS[3], "otros": []}
+            assert c3 not in r.text
+        # Uno que ningún VIP tiene: 404, sin repetir el número.
+        otra = _cedula(500)
+        r = await emi.post("/clientes-vip/clientes/por-documento", json={"documento": otra})
+        assert r.status_code == 404 and "Ningún cliente VIP" in r.text and otra not in r.text
+        # Lo que no se puede leer: 422, sin repetir lo que vino (ni el 422 de FastAPI con el valor).
+        for malo in ("1234567890123", "abc", "", True, ["secreto-123"], {"x": "secreto-123"}):
+            r = await emi.post("/clientes-vip/clientes/por-documento", json={"documento": malo})
+            assert r.status_code == 422 and "secreto" not in r.text and "1234567890123" not in r.text, r.text
+        r = await emi.post("/clientes-vip/clientes/por-documento", content=b"{no es json")
+        assert r.status_code == 422
+        # Sin la clave en el servidor: 409, con qué falta.
+        entorno.setattr(settings, "VIP_CEDULA_SAL", "")
+        r = await emi.post("/clientes-vip/clientes/por-documento", json={"documento": c3})
+        assert r.status_code == 409 and "VIP_CEDULA_SAL" in r.text
+        entorno.setattr(settings, "VIP_CEDULA_SAL", CLAVE)
+        # Sin el permiso de Clientes VIP: 403.
+        sin = Cliente(d.http, await _persona(d, "Sin VIP Documento", permisos=()))
+        r = await sin.post("/clientes-vip/clientes/por-documento", json={"documento": c3})
+        assert r.status_code == 403
+        # Queda anotado quién buscó y qué encontró; nunca el documento.
+        async with d.Sesion() as s:
+            filas = (await s.execute(select(AuditLog).where(AuditLog.action == "clientes_vip.cliente.por_documento"))).scalars().all()
+        assert len(filas) >= 5
+        assert any(a.resource_id == str(IDS[3]) and a.details == {"encontrados": 1} for a in filas)
+        texto = " ".join(f"{a.resource_id} {a.details}" for a in filas)
+        assert c3 not in texto and otra not in texto
+    correr(prueba)
+
+
+@_con_base
 def test_loyalty_marca_propia_y_salesforce_en_la_api(entorno):
     import numpy as np
 

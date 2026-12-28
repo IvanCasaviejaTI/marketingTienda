@@ -258,9 +258,10 @@ class Persona(Tipo):
         columnas = o.get("columnas")
         if isinstance(columnas, list):
             nombres = {str(c) for c in columnas}
-            trae_sexo, trae_anio = "sexo" in nombres, bool(nombres & {"nacimiento", "fecha_nacimiento", "anio"})
+            # «edad» (28/12/2026): el navegador pasa la edad a año de nacimiento (este año menos la edad).
+            trae_sexo, trae_anio = "sexo" in nombres, bool(nombres & {"nacimiento", "fecha_nacimiento", "anio", "edad"})
             if not trae_sexo and not trae_anio:
-                raise CargaInvalida("El archivo de sexo y edad tiene que traer el sexo o la fecha de nacimiento")
+                raise CargaInvalida("El archivo de sexo y edad tiene que traer el sexo, la fecha de nacimiento o la edad")
         else:
             trae_sexo = trae_anio = True
         return {**o, "trae_sexo": trae_sexo, "trae_anio": trae_anio, "reemplazar": bool(o.get("reemplazar"))}
