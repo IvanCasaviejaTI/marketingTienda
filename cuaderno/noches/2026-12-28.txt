@@ -1,5 +1,6 @@
 empezo=2026-12-28T09:01Z
-latido=2026-12-28T09:23Z
-trabajado_min=60
-quien=bruno
-haciendo=Bruno arregla lo que encontró Ramiro (vuelta 2)
+latido=2026-12-28T09:37Z
+trabajado_min=70
+quien=clara
+haciendo=Informe enviado
+termino=2026-12-28T09:37Z

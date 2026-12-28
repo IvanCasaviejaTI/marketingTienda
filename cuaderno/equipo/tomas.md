@@ -26,6 +26,7 @@
 
 - 23/12 · «otras» = menos de 3 personas, no es falla.
 - 23/12 · lo que mergea el GITHUB_TOKEN no dispara workflows: por eso CI no corre en main después del publicador.
+- 28/12: en lo que queda del #43, separar siempre «número constante» de «número variable» antes de clasificar un texto como «va a la noche» (GRUPO_CHICO es 10 fijo).
 
 ## Lo que me contó la gente
 

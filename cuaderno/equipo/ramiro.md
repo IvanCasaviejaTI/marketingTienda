@@ -27,6 +27,7 @@
 - 23/12 · decir siempre los grises junto al verde.
 - 23/12 · «otras» en el uso es menos de 3 personas, no un error.
 - 23/12 · antes de aceptar una tarea, ver que su dueño tenga acceso para hacerla.
+- 28/12: si un commit dice «la pantalla lo traduce», buscar que el front lea el `*_clave`. Con `node_modules` enlazado en un worktree, `next build` (Turbopack) no anda: copiarlo. La API local solo acepta CORS desde :3000; para otro puerto, `ctx.route` en Playwright. La cuenta de pruebas es de solo mirar en Calendario: para consignas de crear, usar otra.
 
 ## Lo que me contó la gente
 

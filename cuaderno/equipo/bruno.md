@@ -21,3 +21,4 @@
 - 23/12 · Levantar la web con `setsid` y apagarla por grupo (`kill -- -PGID`); el `npm` solo deja vivo al next-server.
 - 23/12 · `navegador.py --celular` es 390 px; para 360, un script propio.
 - 23/12 · H-187: cuando entre #263, sumar «Moneda» a `faltan` en FacturaUploadModal.tsx y sacar el salto de foco si sobra; la opción vacía muestra «— (U$S)» también con moneda reconocida (mostrar lo leído solo si quedó vacía)
+- 28/12: antes de dar por traducido un texto del servidor, grep del campo `*_clave` en `frontend/components`, no solo en el backend y los locales (Ramiro dio ROJO por eso). Las claves de i18n en los servicios VIP van como CLAVE_*; las constantes ACA_VA/AVISO/REGLA caen en el control de «texto fijo sin código». `core_test` necesita `alembic upgrade head` antes de las pruebas de rutas.
