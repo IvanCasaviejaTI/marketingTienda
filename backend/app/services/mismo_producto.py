@@ -60,6 +60,10 @@ PARECIDO_MINIMO = 60  # 0-100: menos que esto no se le pregunta a Valentina (lo 
                       # Coca Cola de 2 L, 50)
 TOPE_TI = 15          # productos de Tienda Inglesa que se le muestran a Valentina
 TOPE_SEGUNDOS = 45    # para buscar en las cadenas que faltaban
+# Tokens de salida que puede usar Valentina para contestar si es el mismo producto. Con 200
+# la respuesta de «Comparar con Tienda Inglesa» llegaba cortada justo en 200 y se perdía
+# (prueba de la mañana, 28/12/2026: 3 de 3 leches y aceites). Se paga lo que se usa, no el tope.
+TOPE_RESPUESTA_IA = 800
 
 # Un código de modelo tiene letras y números mezclados («50UT7300PSA»,
 # «SM-A065M»); un tamaño también («250cc», «1500w»), y ese no cuenta.
@@ -140,6 +144,39 @@ _INSTRUCCIONES_MISMO = (
 )
 
 
+class RespuestaIlegible(Exception):
+    """Valentina contestó pero no se pudo leer. `motivo` es la clase («cortada» o
+    «formato»), lo único que sale para afuera: nunca el texto crudo."""
+
+    def __init__(self, motivo: str):
+        super().__init__(motivo)
+        self.motivo = motivo
+
+
+def leer_respuesta(texto: str, clave: str, salida: int, tope: int) -> dict:
+    """El objeto JSON con `clave` dentro de lo que contestó Valentina, aunque venga
+    con texto antes o después o entre ```json```. Si no está: «cortada» si gastó
+    todo el tope de tokens (la respuesta quedó a la mitad) y si no, «formato»."""
+    t = pia._strip_json_fence(texto or "")
+    lector = json.JSONDecoder()
+    # Se queda con el ÚLTIMO objeto de primer nivel que tenga la clave: si antes
+    # escribe un ejemplo («Ejemplo: {"mismo": 3}»), lo que vale es lo que contesta al final.
+    ultimo = None
+    i = t.find("{")
+    while i != -1:
+        try:
+            obj, fin = lector.raw_decode(t, i)
+        except ValueError:
+            i = t.find("{", i + 1)
+            continue
+        if isinstance(obj, dict) and clave in obj:
+            ultimo = obj
+        i = t.find("{", fin)  # lo de adentro de ese objeto no es de primer nivel
+    if ultimo is not None:
+        return ultimo
+    raise RespuestaIlegible("cortada" if salida >= tope else "formato")
+
+
 async def confirmar_con_ia(
     elegido: Publicacion, candidatos: list[Publicacion], db=None, user_id=None,
 ) -> tuple[list[Publicacion] | None, list[dict]]:
@@ -157,12 +194,16 @@ async def confirmar_con_ia(
     )
     usage: list[dict] = []
     try:
-        texto, entrada, salida = await pia._ask_claude(pia.VALENTINA_CORTA, prompt, max_tokens=400)
+        texto, entrada, salida = await pia._ask_claude(pia.VALENTINA_CORTA, prompt, max_tokens=TOPE_RESPUESTA_IA)
         usage.append({"provider": pia._ASK_CLAUDE_META[0], "model": pia._ASK_CLAUDE_META[1],
                       "input_tokens": entrada, "output_tokens": salida})
         await pia._log_uso(db, user_id, pia._ASK_CLAUDE_META, entrada, salida)
-        numeros = json.loads(pia._strip_json_fence(texto)).get("mismos", [])
-        return [candidatos[n - 1] for n in numeros if isinstance(n, int) and 1 <= n <= len(candidatos)], usage
+        numeros = leer_respuesta(texto, "mismos", salida, TOPE_RESPUESTA_IA).get("mismos") or []
+        if not isinstance(numeros, list):
+            numeros = []
+        # bool es int en Python: un «true» no es el producto 1.
+        return [candidatos[n - 1] for n in numeros
+                if isinstance(n, int) and not isinstance(n, bool) and 1 <= n <= len(candidatos)], usage
     except Exception as exc:
         log.warning("mismo_producto: Valentina no pudo comparar — %s", exc)
         return None, usage
@@ -468,23 +509,34 @@ async def equivalente_ti(
             'Devolvé SOLO un JSON: {"mismo": 3} con el número del que es el mismo producto, '
             'o {"mismo": null} si ninguno lo es.'
         )
+        motivo = None
         try:
-            texto, entrada, salida = await pia._ask_claude(pia.VALENTINA_CORTA, prompt, max_tokens=200)
+            texto, entrada, salida = await pia._ask_claude(pia.VALENTINA_CORTA, prompt, max_tokens=TOPE_RESPUESTA_IA)
+        except Exception as exc:
+            log.warning("mismo_producto: no se pudo preguntarle a Valentina por Tienda Inglesa — %s", exc)
+            motivo = "llamada"
+        if motivo is None:
             usage.append({"provider": pia._ASK_CLAUDE_META[0], "model": pia._ASK_CLAUDE_META[1],
                           "input_tokens": entrada, "output_tokens": salida})
             await pia._log_uso(db, user_id, pia._ASK_CLAUDE_META, entrada, salida)
-            n = json.loads(pia._strip_json_fence(texto)).get("mismo")
-            elegido = candidatos[n - 1] if isinstance(n, int) and 1 <= n <= len(candidatos) else None
-            return {"producto": elegido, "como": "ia" if elegido else None, "ia": "usada", "usage_items": usage}
-        except Exception as exc:
-            log.warning("mismo_producto: Valentina no pudo comparar con Tienda Inglesa — %s", exc)
-            ia = "fallo"
+            try:
+                n = leer_respuesta(texto, "mismo", salida, TOPE_RESPUESTA_IA).get("mismo")
+                # bool es int en Python: un «true» no es el producto 1.
+                es_numero = isinstance(n, int) and not isinstance(n, bool)
+                elegido = candidatos[n - 1] if es_numero and 1 <= n <= len(candidatos) else None
+                return {"producto": elegido, "como": "ia" if elegido else None, "ia": "usada", "usage_items": usage}
+            except RespuestaIlegible as exc:
+                motivo = exc.motivo
+                log.warning("mismo_producto: la respuesta de Valentina sobre Tienda Inglesa no se pudo leer "
+                            "(%s, %s tokens de salida)", motivo, salida)
+        ia = "fallo"
     else:
         ia = "sin_permiso"
+        motivo = None
 
     # Sin IA: solo si hay un único producto con el mismo código de modelo.
     modelos = modelos_de(nombre)
     con_modelo = [p for p in candidatos if modelos & modelos_de(p.nombre)] if modelos else []
     if len(con_modelo) == 1:
-        return {"producto": con_modelo[0], "como": "modelo", "ia": ia, "usage_items": usage}
-    return {"producto": None, "como": None, "ia": ia, "usage_items": usage}
+        return {"producto": con_modelo[0], "como": "modelo", "ia": ia, "ia_motivo": motivo, "usage_items": usage}
+    return {"producto": None, "como": None, "ia": ia, "ia_motivo": motivo, "usage_items": usage}

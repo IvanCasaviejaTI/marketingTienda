@@ -328,6 +328,114 @@ def test_si_valentina_dice_que_no_hay_no_se_inventa(valentina):
     assert r["producto"] is None and r["ia"] == "usada"
 
 
+# ── Cuando la respuesta de Valentina no se puede leer (prueba de la mañana, 28/12/2026) ──
+
+def _contesta(monkeypatch, texto, salida=40, falla=False):
+    """Valentina devuelve `texto` tal cual (con `salida` tokens), o la llamada revienta."""
+    pedidos = []
+
+    async def simulada(system, prompt, max_tokens=800, effort=None):
+        pedidos.append(max_tokens)
+        if falla:
+            raise RuntimeError("detalle del proveedor que no tiene que salir")
+        return texto, 300, salida
+
+    monkeypatch.setattr(pia, "_ask_claude", simulada)
+    return pedidos
+
+
+COCA = ("Refresco Coca Cola Retornable 2Lt .", "COCA COLA")
+
+
+def test_el_tope_de_tokens_alcanza_para_contestar(monkeypatch):
+    # Con 200 la respuesta llegaba cortada justo en 200 (3 de 3 en producción).
+    pedidos = _contesta(monkeypatch, '{"mismo": null}')
+    equivalente(*COCA)
+    assert pedidos and pedidos[0] >= 400
+
+
+def test_lee_el_json_aunque_venga_con_texto_alrededor(monkeypatch):
+    _contesta(monkeypatch, 'Miro la lista: el {1} no, el "Original" sí.\n```json\n{"mismo": 1}\n```\nListo.')
+    r = equivalente(*COCA)
+    assert r["ia"] == "usada" and r["producto"] is not None and r["como"] == "ia"
+    assert r.get("ia_motivo") is None
+
+
+def test_el_json_limpio_sigue_andando(monkeypatch):
+    _contesta(monkeypatch, '{"mismo": null}')
+    r = equivalente(*COCA)
+    assert (r["producto"], r["ia"], r.get("ia_motivo")) == (None, "usada", None)
+
+
+def test_respuesta_cortada_dice_cortada_y_cuenta_el_gasto(monkeypatch):
+    tope = mp.TOPE_RESPUESTA_IA
+    _contesta(monkeypatch, 'Voy a comparar uno por uno. El 1 es Coca-Cola Original Retornable 2 L, que', salida=tope)
+    r = equivalente(*COCA)
+    assert (r["producto"], r["ia"], r["ia_motivo"]) == (None, "fallo", "cortada")
+    assert r["usage_items"][0]["output_tokens"] == tope   # lo que se gastó se cuenta igual
+
+
+def test_respuesta_sin_json_dice_formato(monkeypatch):
+    _contesta(monkeypatch, "No sé cuál es.", salida=6)
+    r = equivalente(*COCA)
+    assert (r["ia"], r["ia_motivo"]) == ("fallo", "formato")
+
+
+def test_si_la_llamada_falla_dice_llamada_y_no_reintenta(monkeypatch):
+    pedidos = _contesta(monkeypatch, "", falla=True)
+    r = equivalente(*COCA)
+    assert (r["producto"], r["ia"], r["ia_motivo"], r["usage_items"]) == (None, "fallo", "llamada", [])
+    assert len(pedidos) == 1
+
+
+def test_vale_el_ultimo_json_y_no_el_ejemplo(monkeypatch):
+    # Ramiro, 28/12/2026: con el primero mostraba el producto del ejemplo.
+    _contesta(monkeypatch, 'Ejemplo: {"mismo": 3} Respuesta: {"mismo": null}')
+    r = equivalente(*COCA)
+    assert (r["producto"], r["ia"]) == (None, "usada")
+    _contesta(monkeypatch, 'Ejemplo: {"mismos": [1]} Respuesta: {"mismos": []}')
+    elegido = {"tienda": "Disco", "nombre": "Refresco Coca Cola 2 L"}
+    mismos, _ = asyncio.run(mp.confirmar_con_ia(elegido, [{"tienda": "Fama", "nombre": "Coca Cola Original 2 L"}]))
+    assert mismos == []
+    # Un objeto anidado no cuenta como de primer nivel.
+    assert mp.leer_respuesta('{"mismo": 2, "otro": {"mismo": 5}}', "mismo", 10, 800)["mismo"] == 2
+
+
+def test_true_no_es_el_producto_1(monkeypatch):
+    _contesta(monkeypatch, '{"mismo": true}')
+    r = equivalente(*COCA)
+    assert (r["producto"], r["ia"]) == (None, "usada")
+    _contesta(monkeypatch, '{"mismos": [true]}')
+    elegido = {"tienda": "Disco", "nombre": "Refresco Coca Cola 2 L"}
+    mismos, _ = asyncio.run(mp.confirmar_con_ia(elegido, [{"tienda": "Fama", "nombre": "Coca Cola Original 2 L"}]))
+    assert mismos == []
+
+
+def test_solo_este_producto_tambien_lee_el_json_con_texto_alrededor(monkeypatch):
+    _contesta(monkeypatch, 'Comparando: {"mismos": [1]} es lo que encontré.')
+    publicaciones = [{"tienda": "Fama", "nombre": "Coca Cola Original 2 L"}]
+    elegido = {"tienda": "Disco", "nombre": "Refresco Coca Cola 2 L"}
+    mismos, usage = asyncio.run(mp.confirmar_con_ia(elegido, publicaciones))
+    assert mismos == publicaciones and len(usage) == 1
+
+
+def test_la_api_dice_la_clase_del_error_y_no_el_texto(monkeypatch):
+    ti._olvidar()
+    monkeypatch.setattr(ti, "_descargar", _catalogo)
+    try:
+        _contesta(monkeypatch, "", falla=True)
+        cliente, _ = _api(monkeypatch, ["precios.search", "precios.productos_ti", "ai.precios"], Cadenas())
+        r = cliente.post("/precios/equivalente-ti", json={"nombre": COCA[0], "marca": COCA[1]})
+        assert r.status_code == 200, r.text
+        assert (r.json()["ia"], r.json()["ia_motivo"]) == ("fallo", "llamada")
+        assert "proveedor" not in r.text
+        _contesta(monkeypatch, '{"mismo": null}')
+        r = cliente.post("/precios/equivalente-ti", json={"nombre": COCA[0], "marca": COCA[1]})
+        assert (r.json()["ia"], r.json()["ia_motivo"]) == ("usada", None)
+    finally:
+        ti._olvidar()
+
+
 def test_el_equivalente_sin_ia_solo_por_el_mismo_modelo(valentina):
     r = equivalente(TV, usar_ia=False)
     assert (r["producto"].sku, r["como"], r["ia"]) == ("900100", "modelo", "sin_permiso")

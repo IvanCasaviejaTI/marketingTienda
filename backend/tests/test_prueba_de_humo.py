@@ -302,9 +302,28 @@ def test_solo_este_y_comparar_con_tienda():
     assert P.veredicto_solo_este({"coincidencias": [], "no_respondieron": ["Ta-Ta", "ElDorado"]}, ["Ta-Ta", "ElDorado"])[0]
     assert P.veredicto_solo_este({"sin_encontrar": []}, ["Ta-Ta"])[0]
     leche = "Leche Entera Conaprole 1 L"
-    assert P.veredicto_equivalente({"producto": {"nombre": "Leche entera Conaprole 1 l", "precio": 52}}, leche) is None
-    assert P.veredicto_equivalente({"producto": None, "ia": "usada"}, leche)
-    assert P.veredicto_equivalente({"producto": {"nombre": "Yerba Canarias 1 kg", "precio": 300}}, leche)
+    assert P.veredicto_equivalente({"producto": {"nombre": "Leche entera Conaprole 1 l", "precio": 52}}, leche) == (None, [])
+    assert P.veredicto_equivalente({"producto": {"nombre": "Yerba Canarias 1 kg", "precio": 300}}, leche)[0]
+
+
+def test_comparar_con_tienda_sin_producto_es_aviso_y_la_ia_que_falla_es_rojo():
+    # Tienda puede no venderlo: con la IA andando, «no hay» es aviso, no rojo (28/12/2026).
+    leche = "Leche Entera Conaprole 1 L"
+    problema, avisos = P.veredicto_equivalente({"producto": None, "ia": "usada"}, leche)
+    assert problema is None and avisos
+    problema, _ = P.veredicto_equivalente({"producto": None, "ia": "fallo", "ia_motivo": "cortada"}, leche)
+    assert problema and "cortada" in problema
+
+
+def test_la_leche_de_la_prueba_no_es_marca_propia_de_otra_cadena():
+    items = [{"nombre": "Leche Ultra Entera TaTa 1 L"}, {"nombre": "Leche Ultra El Dorado 1 L"},
+             {"nombre": "Leche Conaprole Ultra Entera 1 L"}]
+    assert P.elegir_leche(items)["nombre"] == "Leche Conaprole Ultra Entera 1 L"
+    assert P.es_marca_propia("Leche Géant entera 1 L") and P.es_marca_propia("Leche Ta-Ta 1 L")
+    assert not P.es_marca_propia("Leche Conaprole Entera 1 L")
+    assert not P.es_marca_propia("Leche descremada Discovery")   # «disco» solo como palabra
+    # Si solo hay marcas propias, igual se prueba con una leche.
+    assert P.elegir_leche(items[:1])["nombre"] == "Leche Ultra Entera TaTa 1 L"
 
 
 def test_una_respuesta_de_la_ia_que_no_pudo_no_anda():

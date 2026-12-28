@@ -19,6 +19,7 @@ import os
 import re
 import sys
 import time
+import unicodedata
 import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -1282,19 +1283,46 @@ def veredicto_solo_este(d: dict, cadenas: list[str]) -> tuple[str | None, list[s
     return None, avisos
 
 
-def veredicto_equivalente(d: dict, buscado: str) -> str | None:
-    """«Comparar con Tienda Inglesa»: el problema (o None). Pura."""
+def veredicto_equivalente(d: dict, buscado: str) -> tuple[str | None, list[str]]:
+    """«Comparar con Tienda Inglesa»: el problema (o None) y los avisos. Pura.
+    Que no lo encuentre con la IA andando no es rojo: Tienda puede no venderlo
+    (el mapa: «lo dice, no inventa uno»). Rojo es que la IA falle."""
     if not isinstance(d, dict):
-        return "la respuesta no es un objeto"
+        return "la respuesta no es un objeto", []
     producto = d.get("producto")
     if not producto:
-        return f"no encontró «{buscado[:60]}» en el catálogo de Tienda Inglesa (ia: {d.get('ia')})"
+        if d.get("ia") == "fallo":
+            return (f"la IA no pudo comparar «{buscado[:60]}» con Tienda Inglesa "
+                    f"(motivo: {d.get('ia_motivo') or 'sin decir'})"), []
+        return None, [f"no encontró «{buscado[:60]}» en Tienda Inglesa (ia: {d.get('ia')}); puede que Tienda no lo venda"]
     nombre = str(producto.get("nombre") or producto.get("descripcion") or "").lower()
     if "leche" in buscado.lower() and "leche" not in nombre:
-        return f"para «{buscado[:60]}» propuso «{nombre[:60]}»"
+        return f"para «{buscado[:60]}» propuso «{nombre[:60]}»", []
     if not (producto.get("precio") or producto.get("precio_actual") or producto.get("sku") or producto.get("codigo")):
-        return "el producto de Tienda vino sin precio ni código"
-    return None
+        return "el producto de Tienda vino sin precio ni código", []
+    return None, []
+
+
+# Marcas propias de la competencia: Tienda Inglesa no las vende, así que como caso de
+# «Comparar con Tienda Inglesa» no prueban nada (28/12/2026: «Leche Ultra Entera TaTa 1 L»).
+MARCAS_PROPIAS_DE_LA_COMPETENCIA = ("tata", "ta-ta", "el dorado", "disco", "devoto", "geant", "farmashop")
+
+
+def _sin_tildes(texto: str) -> str:
+    return "".join(c for c in unicodedata.normalize("NFD", texto.lower()) if unicodedata.category(c) != "Mn")
+
+
+def es_marca_propia(nombre: str) -> bool:
+    n = _sin_tildes(nombre)
+    return any(re.search(rf"(?<![a-z0-9]){re.escape(m)}(?![a-z0-9])", n) for m in MARCAS_PROPIAS_DE_LA_COMPETENCIA)
+
+
+def elegir_leche(items: list[dict]) -> dict:
+    """El caso de la prueba: una leche que no sea marca propia de otra cadena; si no hay,
+    cualquier leche; si no, el primero."""
+    leches = [i for i in items if "leche" in str(i.get("nombre") or "").lower()]
+    return next((i for i in leches if not es_marca_propia(str(i.get("nombre") or ""))), None) or \
+        (leches[0] if leches else items[0])
 
 
 def paso_solo_este(ctx: Contexto) -> list[dict]:
@@ -1302,7 +1330,7 @@ def paso_solo_este(ctx: Contexto) -> list[dict]:
     items = _items(ctx)
     if not items:
         return todas(claves, "no_se_pudo", "la búsqueda de precios no trajo productos")
-    leche = next((i for i in items if "leche" in str(i.get("nombre") or "").lower()), items[0])
+    leche = elegir_leche(items)
     cadenas = CADENAS_DE_LA_PRUEBA.split(",")
     out = []
     if ctx.tiene("precios.search"):
@@ -1325,11 +1353,13 @@ def paso_solo_este(ctx: Contexto) -> list[dict]:
         if not r.ok:
             out.append(res("precios.comparar-con-tienda", "no_anda", r.ms, error=tapar(r.que_paso())[:300]))
         else:
-            problema = veredicto_equivalente(r.datos, buscado)
-            producto = (r.datos or {}).get("producto") or {}
+            problema, avisos = veredicto_equivalente(r.datos, buscado)
+            datos = r.datos if isinstance(r.datos, dict) else {}
+            producto = datos.get("producto") or {}
             out.append(res("precios.comparar-con-tienda", "no_anda" if problema else "anda", r.ms, error=problema,
-                           avisos=_lento(r.ms, _umbral(ctx, "precios.comparar-con-tienda")),
-                           detalle=f"«{buscado[:60]}» → «{producto.get('nombre')}» (por {(r.datos or {}).get('como')})"))
+                           avisos=avisos + _lento(r.ms, _umbral(ctx, "precios.comparar-con-tienda")),
+                           detalle=(f"«{buscado[:60]}» → «{producto.get('nombre')}» (por {datos.get('como')}; "
+                                    f"ia: {datos.get('ia')}; ia_motivo: {datos.get('ia_motivo')})")))
     return out
 
 
