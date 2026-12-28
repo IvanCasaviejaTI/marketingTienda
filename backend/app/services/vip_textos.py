@@ -98,6 +98,11 @@ _TEXTOS: dict[str, str] = {
     "reglaHoy": seleccion.REGLA_HOY,
     "reglaPanel": calculo.REGLA_PANEL,
     "aviso.margenSinCliente": calculo.AVISO_MARGEN_SIN_CLIENTE,
+    # Los avisos de «grupo chico» (cuarta vuelta del pedido #43): llevan GRUPO_CHICO, pero es una constante.
+    "aviso.grupoChicoFiltro": filtro.AVISO_GRUPO_CHICO,
+    "aviso.grupoChicoLoyalty": otras.AVISO_GRUPO_CHICO,
+    "aviso.grupoChicoSalesforce": salesforce.AVISO_GRUPO_CHICO,
+    "aviso.grupoChicoMontos": etapa5.GRUPO_CHICO_TEXTO,
     # «Acá va» fijos
     "acaVa.sinSalesforce": salesforce.SIN_CONFIGURAR,
     "acaVa.sinCedula": salesforce.SIN_CEDULA,

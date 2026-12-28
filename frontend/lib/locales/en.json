@@ -3760,7 +3760,9 @@
         "trimestreIncompleto": "Goes here: some quarter in the rule's window is incomplete in the all-customers file; business intelligence provides it.",
         "noEligeANadie": "Goes here: with the sales in the file, the rule picks no customer (check the minimum amount or the minimum months with purchases); the Loyalty team changes it in Selection › The rule.",
         "sinVentaEnLaEleccion": "Goes here: there are no sales in the selection window to compare.",
-        "sinVentaEnElPlacebo": "Goes here: there are no sales in the placebo window to compare; business intelligence provides them. Meanwhile, the store's trend goes on its own and the rest together."
+        "sinVentaEnElPlacebo": "Goes here: there are no sales in the placebo window to compare; business intelligence provides them. Meanwhile, the store's trend goes on its own and the rest together.",
+        "faltanMesesVip": "Goes here: months of VIP sales are missing for the comparison ({{lista}}); the Loyalty team sends them with the VIP file.",
+        "faltanMesesLoyalty": "Goes here: Loyalty months are missing in the 6 base months ({{lista}}; the base runs from {{desde}} to {{hasta}}); the Loyalty team sends them."
       },
       "reglaPesoConIva": "The weight is VIP customers' sales over the store's sales for the same month (and the same category or branch, matching names regardless of accents and capitals). VIP sales are before VAT. Estimate: store sales came with VAT and cannot be turned into sales before VAT with a single rate (there are exempt sales, minimum rate, 10%, and basic rate, 22%): the weight is shown as a range, between VIP sales × 1.00 and × 1.22 over the store's. The change against the previous year, if both months came with VAT, is shown as the widest range (without assuming the same VAT mix both years).",
       "dias": {
@@ -3798,7 +3800,11 @@
         "matrizDeTodos": "Using the matrix of all VIP customers (P), without entries to the list and without a range: a group has too few cases to build its own.",
         "cambioLaClave": "The ID number key changed on the server: the ID numbers must be uploaded again.",
         "cambioLaClaveSalesforce": "The ID number key changed since the last sync: the ID numbers must be uploaded again and synced.",
-        "margenSinCliente": "Margin by item comes without customers (product × month): these figures cover all VIP customers, not the filtered group."
+        "margenSinCliente": "Margin by item comes without customers (product × month): these figures cover all VIP customers, not the filtered group.",
+        "grupoChicoFiltro": "The group has fewer than 10 customers: I give no figure other than how many there are (it would describe those customers). Try a larger group.",
+        "grupoChicoLoyalty": "The group has fewer than 10 customers: only how many there are.",
+        "grupoChicoSalesforce": "Fewer than 10 customers in the month: only how many there are.",
+        "grupoChicoMontos": "The group has fewer than 10 customers: no amounts are given (it would describe those customers). Try a larger group."
       },
       "reglaMarcaPropia": "Each item's private label flag comes from the newest upload that does not say «No data»; whatever is still without data is filled in with the private label catalog. Coverage is the share of VIP sales by item in the last month that has the data, before and after the catalog.",
       "reglaHoy": "Applying the same rule to the latest complete window: it is not an estimate. «Would leave» are VIPs who would not qualify today; «would join», non-VIP customers who would qualify today.",

@@ -3848,7 +3848,9 @@
         "trimestreIncompleto": "Acá va: algún trimestre de la ventana de la regla está incompleto en el archivo de todos los clientes; lo pasa inteligencia comercial.",
         "noEligeANadie": "Acá va: con la venta del archivo, la regla no elige a ningún cliente (revisá el monto mínimo o los meses mínimos con compra); la cambia Fidelidad en Selección › La regla.",
         "sinVentaEnLaEleccion": "Acá va: no hay venta en la ventana de la elección para comparar.",
-        "sinVentaEnElPlacebo": "Acá va: en la ventana del placebo no hay venta para comparar; la pasa inteligencia comercial. Mientras tanto, la tendencia de la tienda va sola y lo demás junto."
+        "sinVentaEnElPlacebo": "Acá va: en la ventana del placebo no hay venta para comparar; la pasa inteligencia comercial. Mientras tanto, la tendencia de la tienda va sola y lo demás junto.",
+        "faltanMesesVip": "Acá va: faltan meses de la venta VIP para comparar ({{lista}}); los pasa Fidelidad con el archivo VIP.",
+        "faltanMesesLoyalty": "Acá va: faltan meses de Loyalty en los 6 meses de base ({{lista}}; la base va de {{desde}} a {{hasta}}); los pasa Fidelidad."
       },
       "supuestoCaida": "Supuesto: a los VIP les pasa lo mismo que les habría pasado a los elegidos con la misma regla la misma cantidad de trimestres antes (el placebo). El rango (90%) es el de remuestrear a esos elegidos: no cubre el error de ese supuesto.",
       "dias": {
@@ -3885,7 +3887,11 @@
         "matrizDeTodos": "Con la matriz de todos los clientes VIP (P), sin las entradas a la lista y sin rango: un grupo tiene muy pocos casos para armar la suya.",
         "cambioLaClave": "Cambió la clave de las cédulas en el servidor: hay que volver a subirlas.",
         "cambioLaClaveSalesforce": "Cambió la clave de las cédulas desde la última sincronización: hay que volver a subir las cédulas y a sincronizar.",
-        "margenSinCliente": "El margen por artículo viene sin cliente (producto × mes): estos números son de todos los clientes VIP, no del grupo del filtro."
+        "margenSinCliente": "El margen por artículo viene sin cliente (producto × mes): estos números son de todos los clientes VIP, no del grupo del filtro.",
+        "grupoChicoFiltro": "El grupo tiene menos de 10 clientes: no doy ningún número más que cuántos son (sería describir a esos clientes). Probá con un grupo más grande.",
+        "grupoChicoLoyalty": "El grupo tiene menos de 10 clientes: solo cuántos son.",
+        "grupoChicoSalesforce": "Menos de 10 clientes en el mes: solo cuántos son.",
+        "grupoChicoMontos": "El grupo tiene menos de 10 clientes: no se dan montos (sería describir a esos clientes). Probá con un grupo más grande."
       },
       "reglaMarcaPropia": "La marca propia de cada artículo sale de la carga más nueva que no diga «Sin dato»; lo que sigue sin dato se completa con el catálogo de marca propia. La cobertura es la parte de la venta VIP por artículo del último mes que tiene el dato, antes y después del catálogo.",
       "reglaHoy": "Aplicar la misma regla a la última ventana completa: no es una estimación. «Saldrían» son VIP que hoy no calificarían; «entrarían», clientes que no son VIP y hoy sí.",

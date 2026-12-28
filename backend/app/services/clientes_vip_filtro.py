@@ -63,6 +63,9 @@ SUCURSAL_Y_OTRO = ("Con la sucursal y otro corte juntos, esto no se puede filtra
                    "sola o los otros cortes sin la sucursal).")
 # Si el grupo tiene menos clientes que esto, Valentina no da montos (sin señalar a nadie).
 GRUPO_CHICO = 10
+# El aviso del grupo chico (con código en vip_textos: la pantalla lo traduce).
+AVISO_GRUPO_CHICO = (f"El grupo tiene menos de {GRUPO_CHICO} clientes: no doy ningún número más que cuántos son "
+                     "(sería describir a esos clientes). Probá con un grupo más grande.")
 # Riesgo de un grupo: la parte que está En riesgo o Perdido.
 EN_RIESGO = ("En riesgo", "Perdido")
 MAX_SUCURSAL = 80
@@ -723,8 +726,7 @@ async def como_viene(db: AsyncSession, mes: date | None, f: Filtro) -> dict:
         # Con pocos clientes, cualquier número del grupo (la variación, la frecuencia, el riesgo, la probabilidad, el
         # reparto al 100%) es el de esos clientes: solo cuántos son. Ni siquiera se consulta la base.
         return {**base, "grupo_chico": True,
-                "aviso": (f"El grupo tiene menos de {GRUPO_CHICO} clientes: no doy ningún número más que cuántos son "
-                          "(sería describir a esos clientes). Probá con un grupo más grande.")}
+                "aviso": AVISO_GRUPO_CHICO}
     pfs = {mes: p, **(await perfiles(db, [anterior]))}
     lado = (await medir_grupos(db, mes, {"A": ids}, pfs))["lados"]["A"]
     reparto = perfil_del_grupo(p, pos)

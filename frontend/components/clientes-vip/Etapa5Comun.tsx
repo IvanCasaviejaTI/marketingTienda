@@ -215,7 +215,8 @@ export function SinFiltrar({ aviso, clave }: { aviso: string; clave?: string | n
 
 /** El grupo del filtro con menos de 10 clientes: el aviso del servidor, sin montos. */
 export function AvisoGrupoChico({ g }: { g: GrupoChico }) {
-  return <p role="status" className={`${CAJA} p-5 text-sm text-slate-700 dark:text-slate-200`}>{g.aviso}</p>;
+  const t = useT();
+  return <p role="status" className={`${CAJA} p-5 text-sm text-slate-700 dark:text-slate-200`}>{textoServidor(t, g.aviso, g.aviso_clave)}</p>;
 }
 
 export { esGrupoChico };

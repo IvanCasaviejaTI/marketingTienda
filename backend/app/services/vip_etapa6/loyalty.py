@@ -139,21 +139,47 @@ def totales_por_mes(d: Datos) -> list[dict]:
     return salida
 
 
+# Los «Acá va» con meses (pedido #43, cuarta vuelta): el castellano de siempre en `aca_va` y, para la pantalla en otro
+# idioma, su código y los meses en AAAA-MM (`aca_va_clave` y `aca_va_params`); la pantalla nombra los meses en su
+# idioma (frontend/lib/clientes-vip/textos.ts). El código se escribe entero acá porque vip_textos importa este módulo.
+CLAVE_FALTAN_MESES_VIP = "clientesVip.servidor.acaVa.faltanMesesVip"
+CLAVE_FALTAN_MESES_LOYALTY = "clientesVip.servidor.acaVa.faltanMesesLoyalty"
+_HASTA_CUATRO = 4
+
+
+def _lista_de_meses(meses: list[str]) -> str:
+    """Hasta cuatro meses en palabras, separados por coma, con «…» si hay más."""
+    return ", ".join(mes_en_palabras(m) for m in meses[:_HASTA_CUATRO]) + ("…" if len(meses) > _HASTA_CUATRO else "")
+
+
+def aca_va_faltan_meses_vip(falta: list[str]) -> dict:
+    """Faltan meses de la venta VIP en los 12 de la comparación. Pura."""
+    return {"aca_va": (f"Acá va: faltan meses de la venta VIP para comparar ({_lista_de_meses(falta)}); los pasa "
+                       "Fidelidad con el archivo VIP."),
+            "aca_va_clave": CLAVE_FALTAN_MESES_VIP,
+            "aca_va_params": {"meses": falta[:_HASTA_CUATRO], "mas": len(falta) > _HASTA_CUATRO}}
+
+
+def aca_va_faltan_meses_loyalty(falta: list[str], desde: str, hasta: str) -> dict:
+    """Faltan meses de Loyalty en los 6 de base (de `desde` a `hasta`, AAAA-MM). Pura."""
+    return {"aca_va": (f"Acá va: faltan meses de Loyalty en los 6 meses de base ({_lista_de_meses(falta)}; la base va "
+                       f"{desde_hasta(desde, hasta)}); los pasa Fidelidad."),
+            "aca_va_clave": CLAVE_FALTAN_MESES_LOYALTY,
+            "aca_va_params": {"meses": falta[:_HASTA_CUATRO], "mas": len(falta) > _HASTA_CUATRO, "desde": desde,
+                              "hasta": hasta}}
+
+
 def canje_y_permanencia(d: Datos, T: int) -> dict:
     """De los VIP que compraron en T−11..T−6: los que canjearon contra los que no, por quintil y ponderada."""
     vip_meses = set(d.v_mes.tolist())
     falta = [mes_txt(m) for m in range(T - 11, T + 1) if m not in vip_meses]
     if falta:
-        lista = ", ".join(mes_en_palabras(m) for m in falta[:4])
-        return {"aca_va": (f"Acá va: faltan meses de la venta VIP para comparar ({lista}"
-                           f"{'…' if len(falta) > 4 else ''}); los pasa Fidelidad con el archivo VIP."), "regla": REGLA}
+        return {**aca_va_faltan_meses_vip(falta), "regla": REGLA}
     # Sin Loyalty de un mes de la ventana de base, los que canjearon ese mes quedarían como «no canjearon».
     falta_l = [mes_txt(m) for m in range(T - 11, T - 5) if m not in meses_de_loyalty(d)]
     if falta_l:
-        lista = ", ".join(mes_en_palabras(m) for m in falta_l[:4])
-        return {"aca_va": (f"Acá va: faltan meses de Loyalty en los 6 meses de base ({lista}"
-                           f"{'…' if len(falta_l) > 4 else ''}; la base va {desde_hasta(mes_txt(T - 11), mes_txt(T - 6))}); "
-                           "los pasa Fidelidad."), "regla": REGLA, "base": f"{mes_txt(T - 11)} a {mes_txt(T - 6)}"}
+        return {**aca_va_faltan_meses_loyalty(falta_l, mes_txt(T - 11), mes_txt(T - 6)), "regla": REGLA,
+                "base": f"{mes_txt(T - 11)} a {mes_txt(T - 6)}"}
     en_base = (d.v_mes >= T - 11) & (d.v_mes <= T - 6)
     en_salida = (d.v_mes >= T - 2) & (d.v_mes <= T)
     ids = np.unique(d.v_id[en_base & (d.v_venta > 0)])
