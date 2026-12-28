@@ -1,5 +1,5 @@
 empezo=2026-12-28T09:01Z
-latido=2026-12-28T09:04Z
-trabajado_min=15
-quien=bruno
-haciendo=Construyendo: textos de Clientes VIP en inglés y portugués (pedido #43)
+latido=2026-12-28T09:08Z
+trabajado_min=25
+quien=ramiro
+haciendo=Bruno construye; Martina y Ramiro rompen Calendario y Mis tareas en la copia
