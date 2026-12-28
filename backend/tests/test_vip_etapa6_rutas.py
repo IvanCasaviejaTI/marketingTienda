@@ -755,12 +755,14 @@ def test_buscar_un_cliente_por_su_documento(entorno):
         for malo in ("1234567890123", "abc", "", True, ["secreto-123"], {"x": "secreto-123"}):
             r = await emi.post("/clientes-vip/clientes/por-documento", json={"documento": malo})
             assert r.status_code == 422 and "secreto" not in r.text and "1234567890123" not in r.text, r.text
-        r = await emi.post("/clientes-vip/clientes/por-documento", content=b"{no es json",
-                           headers={"content-type": "application/json"})
+        # Con el tipo de contenido propio (Cliente.post ya manda sus cabeceras: se llama a http directo).
+        from test_tablero_agencia_api import API
+        ruta = API + "/clientes-vip/clientes/por-documento"
+        r = await emi.http.post(ruta, content=b"{no es json", headers={**emi.headers, "content-type": "application/json"})
         assert r.status_code == 422
         # Solo JSON: un text/plain (lo que puede mandar un sitio ajeno sin permiso del navegador) no se atiende.
-        r = await emi.post("/clientes-vip/clientes/por-documento", content=json.dumps({"documento": c3}).encode(),
-                           headers={"content-type": "text/plain"})
+        r = await emi.http.post(ruta, content=json.dumps({"documento": c3}).encode(),
+                                headers={**emi.headers, "content-type": "text/plain"})
         assert r.status_code == 415 and c3 not in r.text
         # Sin la clave en el servidor: 409, con qué falta.
         entorno.setattr(settings, "VIP_CEDULA_SAL", "")
