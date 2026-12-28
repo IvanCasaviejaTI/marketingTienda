@@ -395,11 +395,8 @@ function DondeCrecer({ o }: { o: OportunidadesVip }) {
         {cm.aviso_pocos && <p className={`mt-1 text-xs ${NOTA}`}>{textoServidor(t, cm.aviso_pocos, cm.aviso_pocos_clave)}</p>}
       </Caja>
       <TechoCaja techo={o.techo} regla={o.reglas.techo} reglaClave={o.reglas_clave?.techo} conFiltro={o.no_se_filtra?.techo_por_quintil} />
-      {o.billetera.disponible ? <BilleteraCaja b={o.billetera} /> : (
-        <AcaVaE5 a={o.billetera} modo="billetera_cliente" boton={t("clientesVip.oportunidades.cargarGasto")}>
-          {o.billetera.techo && <p className="text-xs">{t("clientesVip.oportunidades.mientrasTanto", { monto: plata(o.billetera.techo.podrian_75) })}</p>}
-        </AcaVaE5>
-      )}
+      {/* Sin el gasto estimado fuera de la tienda (la billetera): pedido de Fidelidad, 22/12/2026, punto 11. BilleteraCaja
+          queda exportada. */}
     </div>
   );
 }

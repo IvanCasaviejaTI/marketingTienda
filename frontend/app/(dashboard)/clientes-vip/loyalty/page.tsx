@@ -1,9 +1,8 @@
 "use client";
-// Clientes VIP · Loyalty (etapa 6, tarjeta #16, 22/12/2026): puntos y canjes de los VIP, si los que canjean siguen
-// comprando y cuántos están en Salesforce con la marca VIP. Pide Loyalty y Salesforce en paralelo al abrirse
-// (components/clientes-vip/Loyalty.tsx y useEtapa6.ts). Nada de acá escribe en Salesforce.
-import Loyalty from "@/components/clientes-vip/Loyalty";
+// Clientes VIP es una sola página desde el 28/12/2026: esta ruta de antes lleva a su parte de /clientes-vip, con el
+// mes y el filtro del link (components/clientes-vip/HaciaLaPagina.tsx).
+import HaciaLaPagina from "@/components/clientes-vip/HaciaLaPagina";
 
 export default function LoyaltyVip() {
-  return <Loyalty />;
+  return <HaciaLaPagina h="loyalty" />;
 }

@@ -53,7 +53,6 @@ prueba('las dos herramientas nuevas tienen su ruta, su lugar en el menú (en el 
   const donde: Record<string, string> = {
     dias: leer('components/clientes-vip/DiasYCanal.tsx'),
     oportunidades: leer('components/clientes-vip/Oportunidades.tsx'),
-    perfil: [leer('components/clientes-vip/Perfil.tsx'), leer('components/clientes-vip/EstadosMesAMes.tsx'), leer('app/(dashboard)/clientes-vip/perfil/page.tsx')].join('\n'),
   }
   for (const [h, texto] of Object.entries(donde)) {
     for (const p of PARTES[h as keyof typeof PARTES]!) {
@@ -61,11 +60,12 @@ prueba('las dos herramientas nuevas tienen su ruta, su lugar en el menú (en el 
       for (const t of [es, en, pt]) assert.ok(t(`clientesVip.herramientas.partes.${p}`).length > 3, p)
     }
   }
-  // La barra de la notebook sale de HERRAMIENTAS (las que no entran van a «Más») y el menú del celular, de la grilla
-  // por familia (DE_LA_GRILLA): con eso, las nuevas están en los dos.
+  // Página única (28/12/2026): la barra salta a las partes de la página (Oportunidades es una); Días y canal, «Cómo se
+  // mueven» y los microsegmentos salieron de la pantalla (sus componentes quedan).
   const marco = leer('components/clientes-vip/MarcoVip.tsx')
-  assert.ok(marco.includes('HERRAMIENTAS.map((h) =>') && marco.includes('pestanasQueEntran('))
-  assert.ok(marco.includes('gruposDeLaGrilla(DE_LA_GRILLA)'))
+  assert.ok(marco.includes('PARTES_DE_LA_PAGINA.map(') && !marco.includes('pestanasQueEntran('))
+  const pagina = leer('app/(dashboard)/clientes-vip/page.tsx')
+  assert.ok(pagina.includes('<Oportunidades />') && !pagina.includes('<DiasYCanal') && !pagina.includes('<EstadosMesAMes'))
   assert.ok(DE_LA_GRILLA.includes('dias') && DE_LA_GRILLA.includes('oportunidades'))
 })
 
@@ -229,9 +229,10 @@ prueba('cada herramienta pide solo lo suyo al abrirse, una vez por clave, y el d
   // Qué hacer ya no pide /oportunidades: solo el link.
   const g = leer('components/clientes-vip/Gestion.tsx')
   assert.ok(!g.includes('clientesVipApi.oportunidades') && g.includes('<EnlaceVip a="oportunidades"'))
-  // Con filtro, el cierre del año se pide recién al abrir su ventana.
-  const q = leer('app/(dashboard)/clientes-vip/que-hacer/page.tsx')
-  assert.ok(q.includes('usePedidoEscenarios(null, !hay)') && q.includes('hay ? <LinkAlCierre />'))
+  // El cierre del año por escenarios salió de la página única (28/12/2026): ¿Qué podemos hacer? queda con el cierre de
+  // la predicción, como el 22/12, y no pide /escenarios.
+  const q = leer('app/(dashboard)/clientes-vip/page.tsx')
+  assert.ok(!q.includes('usePedidoEscenarios') && !q.includes('cierreDelServidor'))
   // /externos es solo para quien carga: sin el permiso, no se pide.
   assert.ok(leer('components/clientes-vip/CargasExternas.tsx').includes('usePedidoE5<ExternosVip>(carga ? k.externos : null'))
 })
@@ -239,8 +240,9 @@ prueba('cada herramienta pide solo lo suyo al abrirse, una vez por clave, y el d
 prueba('sin el dato, cada cuadro dice su «Acá va» (qué falta, quién lo pasa y cómo), con el botón para quien carga', () => {
   const d = leer('components/clientes-vip/DiasYCanal.tsx')
   for (const c of ['d.semana', 'd.dia_del_mes', 'd.diaria', 'cm', 'cs']) assert.ok(d.includes(`<AcaVaE5 a={${c}} modo="mes" />`), c)
+  // El gasto estimado fuera de la tienda (la billetera) salió de Oportunidades: pedido de Fidelidad, 22/12/2026, punto 11.
   const o = leer('components/clientes-vip/Oportunidades.tsx')
-  assert.ok(o.includes('<AcaVaE5 a={o.billetera} modo="billetera_cliente"'))
+  assert.ok(!o.includes('<AcaVaE5 a={o.billetera}') && !o.includes('<BilleteraCaja b={o.billetera} />'))
   const m = leer('components/clientes-vip/MargenPorArticulo.tsx')
   assert.ok(m.includes('<AcaVaE5 a={{ aca_va: c.aca_va') && m.includes('volverACargar'))
   const comun = leer('components/clientes-vip/Etapa5Comun.tsx')
@@ -313,7 +315,7 @@ prueba('el «Acá va» del margen abre la carga que corresponde y el selector se
   assert.ok(m.includes('<FuenteDelMargen c={d.comparacion} />'))
   // En Datos los dos «Cargar archivo» abren la ventana con «¿Qué vas a cargar?» arriba (la del mes marcada); con
   // Clientes VIP vacío, directo al del mes.
-  assert.ok(leer('app/(dashboard)/clientes-vip/datos/page.tsx').includes('onClick={() => abrirCarga()}'))
+  assert.ok(leer('components/clientes-vip/MarcoVip.tsx').includes('onClick={() => v.abrirCarga()}'))
   assert.ok(leer('components/clientes-vip/MarcoVip.tsx').includes('onClick={() => v.abrirCarga("mes")}'))
   // Una sola pregunta para las cargas de las dos etapas (el costo y el gasto total, con los de la etapa 6), y solo
   // mientras se elige el archivo: mientras sube el costo o el gasto total no se puede cambiar de carga.

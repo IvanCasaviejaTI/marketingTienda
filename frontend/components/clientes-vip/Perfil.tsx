@@ -14,6 +14,10 @@
 //
 // Las herramientas (22/12/2026): es la herramienta Perfil, y en su encabezado está «Comparar con otro grupo», que abre
 // la ventana de comparar con este grupo como A.
+//
+// Pedido de Fidelidad (22/12/2026): en el quintil de gasto, el porcentaje es el peso de cada quintil en la venta de los
+// clientes VIP (de 12 meses), no la parte de los clientes (punto 2): con quintiles, la parte de los clientes es siempre
+// 20%. La barra mide lo mismo. En Estado, al pie, por qué no da lo mismo que «Venta por tipo de cliente» (punto 14).
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GitCompareArrows, Loader2 } from "lucide-react";
@@ -28,12 +32,16 @@ import { AcaVaDelServidor } from "./Etapa6Piezas";
 const NOTA = "text-slate-500 dark:text-slate-400";
 const BARRA = "bg-[#2a78d6] dark:bg-[#3987e5]";
 
-function RepartoTarjeta({ titulo, r, primeros, acaVa }: {
+function RepartoTarjeta({ titulo, r, primeros, acaVa, porVenta = false, nota }: {
   titulo: string; r: Reparto
   /** Cuántos se ven de entrada (el resto, con «Ver las N»). */
   primeros?: number
   /** Lo que falta si el reparto viene con «Acá va» (sin esto, el texto del servidor tal cual). */
   acaVa?: { falta: string; quien: string }
+  /** El porcentaje y la barra son la parte de la venta de 12 meses (el quintil de gasto), no la de los clientes. */
+  porVenta?: boolean
+  /** Una línea más al pie. */
+  nota?: string
 }) {
   const { t: t0 } = useTranslation();
   const t = t0 as unknown as Traducir;
@@ -42,33 +50,38 @@ function RepartoTarjeta({ titulo, r, primeros, acaVa }: {
     return acaVa ? <AcaVa titulo={titulo} falta={acaVa.falta} quien={acaVa.quien} /> : <AcaVaDelServidor titulo={titulo} texto={r.aca_va} clave={r.aca_va_clave} />;
   }
   const visibles = primeros && !todas ? r.valores.slice(0, primeros) : r.valores;
-  const w = anchos(visibles.map((v) => v.clientes));
+  const ventaTotal = r.valores.reduce((a, v) => a + (v.venta_12m || 0), 0);
+  const parteDeLaVenta = (venta: number) => (ventaTotal > 0 ? (100 * (venta || 0)) / ventaTotal : null);
+  const w = anchos(visibles.map((v) => (porVenta ? v.venta_12m || 0 : v.clientes)));
   return (
     <Tarjeta titulo={titulo}
              sub={t("clientesVip.perfil.conDato", { n: numero(r.con_dato), de: numero(r.de) })}
-             pie={r.sin_dato.clientes > 0 || r.regla ? (
+             pie={r.sin_dato.clientes > 0 || r.regla || porVenta || nota ? (
                <>
                  {r.sin_dato.clientes > 0 && <span className="block">{t("clientesVip.perfil.sinDato", { etiqueta: etiquetaEn(t, r.sin_dato.etiqueta), n: numero(r.sin_dato.clientes) })}</span>}
                  {r.regla && <span className="block">{textoServidor(t, r.regla, r.regla_clave)}</span>}
+                 {porVenta && <span className="block">{t("clientesVip.perfil.porVentaNota")}</span>}
+                 {nota && <span className="block">{nota}</span>}
                </>
              ) : undefined}>
       {visibles.length ? (
         <ul className="space-y-2.5" aria-label={titulo}>
           {visibles.map((v, i) => {
-            const pct = v.pct === null ? "—" : numero(v.pct, 1);
+            const parte = porVenta ? parteDeLaVenta(v.venta_12m) : v.pct;
+            const pct = parte === null ? "—" : numero(parte, 1);
             const valor = etiquetaEn(t, v.valor);
-            const ayuda = t("clientesVip.perfil.fila", { valor, n: numero(v.clientes), pct, plata: plata(v.venta_12m) });
+            const ayuda = t(porVenta ? "clientesVip.perfil.filaPorVenta" : "clientesVip.perfil.fila", { valor, n: numero(v.clientes), pct, plata: plata(v.venta_12m) });
             return (
               <li key={v.valor} title={ayuda} aria-label={ayuda} className="text-sm">
                 <div className="flex items-baseline justify-between gap-3">
                   <span className="min-w-0 break-words text-slate-700 dark:text-slate-200">{valor}</span>
                   <span className="whitespace-nowrap tabular-nums text-slate-700 dark:text-slate-200">
-                    {t("clientesVip.perfil.clientes", { n: numero(v.clientes), pct })}
+                    {t(porVenta ? "clientesVip.perfil.clientesPorVenta" : "clientesVip.perfil.clientes", { n: numero(v.clientes), pct })}
                   </span>
                 </div>
                 <div className="mt-1 flex items-center gap-3">
                   <span className="relative block h-2 flex-1 overflow-hidden rounded-r bg-slate-100 dark:bg-slate-800" aria-hidden>
-                    <span className={`absolute inset-y-0 left-0 rounded-r ${BARRA}`} style={{ width: `${Math.max(w[i], v.clientes ? 1 : 0)}%` }} />
+                    <span className={`absolute inset-y-0 left-0 rounded-r ${BARRA}`} style={{ width: `${Math.max(w[i], (porVenta ? v.venta_12m : v.clientes) ? 1 : 0)}%` }} />
                   </span>
                   <span className={`w-20 shrink-0 text-right text-[11px] tabular-nums ${NOTA}`}>{plata(v.venta_12m)}</span>
                 </div>
@@ -128,11 +141,11 @@ export default function Perfil({ datos, cargando, error, filtrado, espera = fals
       )}
       {p && (
         <div className={`grid gap-4 lg:grid-cols-2 transition-opacity ${cargando ? "opacity-60" : ""}`} aria-busy={cargando}>
-          <RepartoTarjeta titulo={t("clientesVip.perfil.quintil")} r={p.quintil} />
+          <RepartoTarjeta titulo={t("clientesVip.perfil.quintil")} r={p.quintil} porVenta />
           <RepartoTarjeta titulo={t("clientesVip.perfil.canal")} r={p.canal}
                           acaVa={{ falta: t("clientesVip.perfil.canalFalta"), quien: t("clientesVip.perfil.canalQuien") }} />
           <RepartoTarjeta titulo={t("clientesVip.perfil.tipo")} r={p.tipo} />
-          <RepartoTarjeta titulo={t("clientesVip.perfil.estado")} r={p.estado} />
+          <RepartoTarjeta titulo={t("clientesVip.perfil.estado")} r={p.estado} nota={t("clientesVip.perfil.estadoNota")} />
           <RepartoTarjeta titulo={t("clientesVip.perfil.sucursal")} r={p.sucursal} primeros={8} />
           {/* Etapa 6 (#14): sexo y edad, o el «Acá va» del servidor mientras Fidelidad no los suba. */}
           <RepartoTarjeta titulo={t("clientesVip.perfil.sexo")} r={p.sexo} />

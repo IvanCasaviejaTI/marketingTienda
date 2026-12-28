@@ -429,7 +429,7 @@ function BloqueCascada({ inf, comp, contra }: { inf: Explicacion; comp: Comparac
 // Qué sumó y qué restó: artículos (15 y 15)
 // ---------------------------------------------------------------------------
 
-function QuinceYQuince({ inf, comp }: { inf: Explicacion; comp: Comparacion }) {
+export function QuinceYQuince({ inf, comp }: { inf: Explicacion; comp: Comparacion }) {
   const a = comp.articulos;
   if (!disponible(a)) {
     return <Tarjeta titulo="Qué sumó y qué restó: artículos"><SinDatos>{motivo(a)}</SinDatos></Tarjeta>;
@@ -468,7 +468,7 @@ function QuinceYQuince({ inf, comp }: { inf: Explicacion; comp: Comparacion }) {
 // Clientes, visitas y gasto por categoría (LMDI)
 // ---------------------------------------------------------------------------
 
-function EfectosPorCategoria({ inf, comp }: { inf: Explicacion; comp: Comparacion }) {
+export function EfectosPorCategoria({ inf, comp }: { inf: Explicacion; comp: Comparacion }) {
   const [abiertaClave, setAbierta] = useState<string | null>(null);
   const abierta = abiertaClave === null ? null : inf.categorias.findIndex((c) => c[0] === abiertaClave);
   const cats = filas<Record<string, number | null>>(comp.categorias);
@@ -630,8 +630,8 @@ export function BloquesQueLoExplica({ v }: { v: VistaDeLaExplicacion }) {
       {disponible(comp) ? (
         <>
           <BloqueCascada inf={inf} comp={comp} contra={elegida} />
-          <QuinceYQuince inf={inf} comp={comp} />
-          <EfectosPorCategoria inf={inf} comp={comp} />
+          {/* Pedido de Fidelidad (22/12/2026): sin «Qué sumó y qué restó: artículos» (punto 12) ni «Clientes, visitas y
+              gasto por categoría» (punto 8). QuinceYQuince y EfectosPorCategoria quedan exportadas. */}
           <NuevosYDejados inf={inf} comp={comp} />
         </>
       ) : (

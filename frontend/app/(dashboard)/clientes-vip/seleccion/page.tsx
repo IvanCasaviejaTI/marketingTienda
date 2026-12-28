@@ -1,9 +1,8 @@
 "use client";
-// Clientes VIP · Selección (etapa 6, tarjeta #15, 22/12/2026): quiénes serían VIP hoy con la regla de Fidelidad,
-// quiénes entran, quiénes salen y cuánto de la caída viene de la selección. Lo pide al abrirse y lo vuelve a mirar
-// mientras calcula (components/clientes-vip/Seleccion.tsx y useEtapa6.ts).
-import Seleccion from "@/components/clientes-vip/Seleccion";
+// Clientes VIP es una sola página desde el 28/12/2026: esta ruta de antes lleva a su parte de /clientes-vip, con el
+// mes y el filtro del link (components/clientes-vip/HaciaLaPagina.tsx).
+import HaciaLaPagina from "@/components/clientes-vip/HaciaLaPagina";
 
 export default function SeleccionVip() {
-  return <Seleccion />;
+  return <HaciaLaPagina h="seleccion" />;
 }

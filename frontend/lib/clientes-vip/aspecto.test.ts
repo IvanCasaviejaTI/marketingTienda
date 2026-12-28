@@ -206,9 +206,9 @@ prueba('con pocas herramientas, un solo grupo sin título; con muchas, uno por f
   assert.deepEqual(g[1].herramientas, ['oportunidades', 'ofrecer', 'acciones'])
   assert.deepEqual(g[2].herramientas, ['estados', 'clientes'])
   assert.equal(g.flatMap((x) => x.herramientas).length, nueve.length)
-  // La grilla y el menú del celular usan lo mismo, con el título de cada familia en los tres idiomas.
+  // La grilla (el menú del celular salió con la página única, 28/12/2026), con el título de cada familia en los tres
+  // idiomas.
   assert.ok(leer('components/clientes-vip/GrillaDeHerramientas.tsx').includes('gruposDeLaGrilla(DE_LA_GRILLA)'))
-  assert.ok(leer('components/clientes-vip/MarcoVip.tsx').includes('gruposDeLaGrilla(DE_LA_GRILLA)'))
   for (const idioma of ['es', 'en', 'pt']) {
     const j = JSON.parse(leer(`lib/locales/${idioma}.json`))
     for (const f of FAMILIAS) assert.ok(j.clientesVip.herramientas.familia[f]?.length > 2, `${idioma}: ${f}`)
