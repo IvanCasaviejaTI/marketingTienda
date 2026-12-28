@@ -3941,7 +3941,8 @@
       "calidadSin": "sin avisos",
       "queMuestra": "Qué muestra y cómo se calcula",
       "acciones": "Acciones",
-      "volverAlInforme": "Volver al informe"
+      "volverAlInforme": "Volver al informe",
+      "irA": "Ir a {{parte}}"
     },
     "documento": {
       "etiqueta": "Buscar un cliente por documento",

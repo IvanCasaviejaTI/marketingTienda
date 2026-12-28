@@ -33,7 +33,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import { CartesianGrid, ErrorBar, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CheckCircle2, ChevronDown, ClipboardPlus, Download, FilterX, Loader2, PieChart, TriangleAlert, X } from "lucide-react";
+import { ArrowDown, CheckCircle2, ChevronDown, ClipboardPlus, Download, FilterX, Loader2, PieChart, TriangleAlert, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { clientesVipApi } from "@/lib/api";
 import type { Aporte, Efectos, Eventos, Expuesto, Factor, Gestion, Grupo, PrediccionesDelGrupo, PuntoAnual, Reparto } from "@/lib/clientes-vip/gestion";
@@ -52,7 +52,7 @@ import { CAJA, Cambio, EncabezadoDeCaja, TITULO } from "./Piezas";
 import { BOTON_CHICO, ROTULO_ESTIMACION } from "./Etapa6Piezas";
 import EnlaceVip from "./EnlaceVip";
 import { ICONO } from "./aspecto";
-import type { Herramienta } from "@/lib/clientes-vip/herramientas";
+import { ANCLA_DE, type Herramienta } from "@/lib/clientes-vip/herramientas";
 
 // Los colores de los datos (paleta de dataviz, validada contra el blanco y el slate-900 de las tarjetas).
 const COLOR = {
@@ -485,11 +485,8 @@ function Respuesta({ n, pregunta, a, ancla, children, estimacion = false }: {
 }) {
   const { t: t0 } = useTranslation();
   const t = t0 as unknown as Traducir;
-  // «Ver el detalle en [ícono] Análisis»: el ícono va pegado al nombre de la herramienta, donde sea que lo ponga cada
-  // idioma (22/12/2026: une el Resumen con su herramienta, en el color de su familia).
-  const MARCA = "@@herramienta@@";
-  const [antes, despues = ""] = t("clientesVip.herramientas.verDetalleEn", { herramienta: MARCA }).split(MARCA);
-  const Icono = ICONO[a];
+  // Página única (28/12/2026): «Ir a ¿Cómo nos fue? ↓», a la parte de esta misma página (ya no hay herramientas).
+  const parte = ancla ?? ANCLA_DE[a] ?? "resumen";
   return (
     <div className={`${CAJA} p-4 min-w-0 flex flex-col`}>
       <div className="flex items-start justify-between gap-2">
@@ -497,11 +494,10 @@ function Respuesta({ n, pregunta, a, ancla, children, estimacion = false }: {
         {estimacion && <Estimacion />}
       </div>
       <p className="mt-1.5 text-sm leading-relaxed text-slate-700 dark:text-slate-300">{children}</p>
-      <EnlaceVip a={a} ancla={ancla} tono
-                 className="group mt-auto inline-flex flex-wrap items-center gap-x-1 self-start pt-2 text-xs text-slate-600 underline-offset-2 dark:text-slate-300">
-        {antes.trim() && <span className="group-hover:underline">{antes.trim()}</span>}
-        <Icono size={14} aria-hidden className="shrink-0 text-[color:var(--vip-acento)]" />
-        <span className="group-hover:underline">{t(`clientesVip.herramientas.nombre.${a}`)}{despues.trimEnd()}</span>
+      <EnlaceVip a={a} ancla={ancla}
+                 className="group mt-auto inline-flex items-center gap-1 self-start pt-2 text-xs font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">
+        {t("clientesVip.pagina.irA", { parte: t(`clientesVip.pagina.partes.${parte}`) })}
+        <ArrowDown size={13} aria-hidden className="shrink-0" />
       </EnlaceVip>
     </div>
   );
