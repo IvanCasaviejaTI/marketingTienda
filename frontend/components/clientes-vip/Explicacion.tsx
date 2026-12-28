@@ -259,9 +259,11 @@ const COLUMNAS_DEL_APORTE = "grid-cols-[minmax(0,7.5rem)_minmax(0,1fr)_5.25rem] 
  *  gris si no es una categoría), el valor principal a la derecha en una línea y el secundario, chico, al lado (o al
  *  pasar el mouse, en el celular). Todas del mismo alto. Si se puede abrir es un botón con aria-expanded y la flecha
  *  que gira. `nivel` 1: una subcategoría (con sangría y la barra más fina). */
-function FilaDelAporte({ f, escala, variacion, nivel = 0, abierta, onAbrir, controla, queAbre }: {
+function FilaDelAporte({ f, escala, variacion, nivel = 0, abierta, onAbrir, controla, queAbre, par = false }: {
   f: FilaDeAporte; escala: EscalaDivergente; variacion: number; nivel?: 0 | 1
   abierta?: boolean; onAbrir?: () => void; controla?: string; queAbre?: string
+  /** Renglón par: fondo gris suave (Ivan, 28/12/2026: «ni siquiera se distinguen los renglones uno de otro»). */
+  par?: boolean
 }) {
   const { principal, secundario } = textosDelAporte(f, variacion);
   const ayuda = `${f.nombre}: ${principal}${secundario ? ` (${secundario})` : ""}`;
@@ -283,11 +285,14 @@ function FilaDelAporte({ f, escala, variacion, nivel = 0, abierta, onAbrir, cont
       <span className={`hidden truncate text-xs tabular-nums lg:block ${NOTA}`}>{secundario ?? ""}</span>
     </>
   );
-  const clases = `group grid h-11 w-full items-center gap-x-3 px-2 text-left text-sm sm:h-9 ${COLUMNAS_DEL_APORTE}`;
+  // Cada renglón se distingue del de al lado: fondo alternado, una raya abajo y el renglón entero resaltado al pasar el
+  // mouse (abierto, queda resaltado en azul suave).
+  const fondo = abierta ? "bg-blue-50 dark:bg-slate-700/60" : par ? "bg-slate-100/80 dark:bg-slate-800/60" : "bg-white dark:bg-slate-900";
+  const clases = `group grid h-11 w-full items-center gap-x-3 border-b border-slate-200 px-2 text-left text-sm transition-colors hover:bg-blue-50 dark:border-slate-700/70 dark:hover:bg-slate-700/60 sm:h-9 ${fondo} ${COLUMNAS_DEL_APORTE}`;
   return onAbrir ? (
     <button type="button" onClick={onAbrir} aria-expanded={abierta} aria-controls={controla} title={ayuda}
             aria-label={`${ayuda}. ${queAbre ?? ""}`}
-            className={`${clases} rounded-md hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2a78d6] dark:hover:bg-slate-800/70`}>
+            className={`${clases} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#2a78d6]`}>
       {contenido}
     </button>
   ) : (
@@ -296,16 +301,17 @@ function FilaDelAporte({ f, escala, variacion, nivel = 0, abierta, onAbrir, cont
 }
 
 /** Una subcategoría, adentro de su categoría: su fila y, al tocarla, sus artículos (se piden recién ahí). */
-function SubcategoriaDelAporte({ f, escala, variacion, inf, comp, contra, cat }: {
+function SubcategoriaDelAporte({ f, escala, variacion, inf, comp, contra, cat, par }: {
   f: FilaDeAporte; escala: EscalaDivergente; variacion: number; inf: Explicacion; comp: Comparacion; contra: Contra; cat: number
+  par: boolean
 }) {
   const t = useT();
   const [abierta, setAbierta] = useState(false);
   const id = useId();
-  if (f.tipo !== "aporte" || f.indice === undefined) return <FilaDelAporte f={f} escala={escala} variacion={variacion} nivel={1} />;
+  if (f.tipo !== "aporte" || f.indice === undefined) return <FilaDelAporte f={f} escala={escala} variacion={variacion} nivel={1} par={par} />;
   return (
     <>
-      <FilaDelAporte f={f} escala={escala} variacion={variacion} nivel={1} abierta={abierta} onAbrir={() => setAbierta(!abierta)}
+      <FilaDelAporte f={f} escala={escala} variacion={variacion} nivel={1} par={par} abierta={abierta} onAbrir={() => setAbierta(!abierta)}
                      controla={id} queAbre={t("clientesVip.tablero.aporte.abrirArticulos", { nombre: f.nombre })} />
       <Animado abierto={abierta} id={id}>
         <div className="mx-2 mb-2 ml-7 rounded-lg border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
@@ -319,14 +325,14 @@ function SubcategoriaDelAporte({ f, escala, variacion, inf, comp, contra, cat }:
 /** Una categoría del gráfico: su fila y, al abrirla (con animación; Ivan, 28/12/2026: «el abrir una de las categorías
  *  se mueve raro, es como que no tiene animación ninguna»), sus subcategorías con sangría y barras más finas en el mismo
  *  eje, y el link a los artículos de la categoría entera. Antes, tocar una barra cambiaba el gráfico por otro. */
-function CategoriaDelAporte({ f, escala, variacion, inf, comp, contra }: {
-  f: FilaDeAporte; escala: EscalaDivergente; variacion: number; inf: Explicacion; comp: Comparacion; contra: Contra
+function CategoriaDelAporte({ f, escala, variacion, inf, comp, contra, par }: {
+  f: FilaDeAporte; escala: EscalaDivergente; variacion: number; inf: Explicacion; comp: Comparacion; contra: Contra; par: boolean
 }) {
   const t = useT();
   const [abierta, setAbierta] = useState(false);
   const [articulos, setArticulos] = useState(false);
   const id = useId();
-  if (f.tipo !== "aporte" || f.indice === undefined) return <FilaDelAporte f={f} escala={escala} variacion={variacion} />;
+  if (f.tipo !== "aporte" || f.indice === undefined) return <FilaDelAporte f={f} escala={escala} variacion={variacion} par={par} />;
   const cat = f.indice;
   const subs = comp.subcategorias;
   const exacta = disponible(subs) && subs.fuente === "exacta";
@@ -334,15 +340,15 @@ function CategoriaDelAporte({ f, escala, variacion, inf, comp, contra }: {
   const filasDeAdentro = barras ? filasDelAporte(barras, f.valor) : null;
   return (
     <>
-      <FilaDelAporte f={f} escala={escala} variacion={variacion} abierta={abierta} onAbrir={() => setAbierta(!abierta)} controla={id}
+      <FilaDelAporte f={f} escala={escala} variacion={variacion} par={par} abierta={abierta} onAbrir={() => setAbierta(!abierta)} controla={id}
                      queAbre={t("clientesVip.tablero.aporte.abrir", { nombre: f.nombre })} />
       <Animado abierto={abierta} id={id}>
         <div role="group" aria-label={t("clientesVip.tablero.aporte.subcategorias", { nombre: f.nombre })}
-             className="mb-1 rounded-md bg-slate-50 pb-1 dark:bg-slate-800/40">
+             className="mb-2 ml-3 border-b border-l-4 border-slate-200 border-l-[#2a78d6]/60 bg-slate-50 pb-1 dark:border-slate-700 dark:border-l-[#5ea2ee]/60 dark:bg-slate-800/40">
           {filasDeAdentro ? (
             <>
-              {filasDeAdentro.map((x) => (
-                <SubcategoriaDelAporte key={x.clave} f={x} escala={escala} variacion={variacion} inf={inf} comp={comp} contra={contra} cat={cat} />
+              {filasDeAdentro.map((x, i) => (
+                <SubcategoriaDelAporte key={x.clave} f={x} escala={escala} variacion={variacion} inf={inf} comp={comp} contra={contra} cat={cat} par={i % 2 === 1} />
               ))}
               <div className="flex flex-wrap items-center justify-between gap-2 px-2 pb-1 pl-7 pt-1.5">
                 <Rotulos textos={[exacta ? "Mismos clientes" : "Todos los VIP del archivo"]} estimacion={!exacta} />
@@ -466,9 +472,9 @@ function BloqueAporte({ inf, comp, contra }: { inf: Explicacion; comp: Comparaci
           </span>
           <Rotulos textos={["Mismos clientes"]} />
         </div>
-        <div className="mt-2" role="group" aria-label="Lo que aportó cada categoría a la variación">
-          {filasDelGrafico.map((f) => (
-            <CategoriaDelAporte key={`${donde}|${f.clave}`} f={f} escala={escala} variacion={variacion} inf={inf} comp={comp} contra={contra} />
+        <div className="mt-2 overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700" role="group" aria-label="Lo que aportó cada categoría a la variación">
+          {filasDelGrafico.map((f, i) => (
+            <CategoriaDelAporte key={`${donde}|${f.clave}`} f={f} escala={escala} variacion={variacion} inf={inf} comp={comp} contra={contra} par={i % 2 === 1} />
           ))}
         </div>
       </div>

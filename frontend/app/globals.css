@@ -308,5 +308,11 @@ main:has([data-vip-marco]) { background-color: rgb(241 245 249); /* slate-100 */
 [data-vip-marco] table > thead > tr > th:last-child { border-top-right-radius: 0.5rem; border-bottom-right-radius: 0.5rem; }
 [data-vip-marco] table > tbody > tr > td { padding: 0.55rem 0.75rem; }
 [data-vip-marco] table > tbody > tr + tr > td { border-top: 1px solid rgb(226 232 240); }
+/* Renglones alternados y el renglón resaltado al pasar el mouse (Ivan, 28/12/2026: «ni siquiera se distinguen los
+   renglones uno de otro»). */
+[data-vip-marco] table > tbody > tr:nth-child(even) > td { background-color: rgb(241 245 249 / 0.8); }
+[data-vip-marco] table > tbody > tr:hover > td { background-color: rgb(239 246 255); }
 .dark [data-vip-marco] table > thead > tr > th { background-color: rgb(30 41 59); color: rgb(203 213 225); }
 .dark [data-vip-marco] table > tbody > tr + tr > td { border-top-color: rgb(51 65 85 / 0.8); }
+.dark [data-vip-marco] table > tbody > tr:nth-child(even) > td { background-color: rgb(30 41 59 / 0.6); }
+.dark [data-vip-marco] table > tbody > tr:hover > td { background-color: rgb(51 65 85 / 0.6); }
