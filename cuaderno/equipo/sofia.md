@@ -16,7 +16,11 @@
 
 ## Lo que estoy siguiendo
 
-- 23/12 · #198 y #223 en main desde el 22/12; H-154, H-005, H-159 y H-167 siguen en «Abiertos»
+- 28/12 · H-160 reabierto (el aviso de #198 no entró: main ya había rehecho Mi competencia) + H-156 («El ejemplo» en dos renglones, `mi-competencia/page.tsx:228`): paquete chico para una noche
+- 28/12 · hallazgos de #223 por ver en la copia (H-167, H-115, H-112, H-168, H-169, H-027, H-138): el jueves
+- 28/12 · H-054 y las notas de H-184/H-185 dicen «después de #198 y #225»: #198 ya entró, mirar #225
+- 28/12 · modal «Subir factura»: chico, solo front (error al pie fijo con role=alert, `FacturaUploadModal.tsx:560→584`; z-[70] ya viene en `nocturno/2026-12-23`, coordinar)
+- 28/12 · Lucía: en la revisión, «¿Falta algo? Avanzar» no dice qué hace «Avanzar» (anotar si se confirma)
 
 ## Lo que pienso
 
@@ -24,6 +28,7 @@
 
 ## Lo que aprendí
 
+- 28/12 · un merge no garantiza que entró todo lo probado: antes de pasar a Hechos «por merge», mirar el diff que entró.
 - 28/12 · W52 no cumplido; un PR mergeado no cierra solo sus H-: cerrarlos el día que se publica.
 - 23/12 · cruzar «Abiertos» con los PR mergeados antes de proponer.
 - 23/12 · antes de poner una tarea en el plan, ver que su dueño tenga acceso para hacerla.
