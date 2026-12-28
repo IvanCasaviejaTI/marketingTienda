@@ -5,3 +5,4 @@ utc	n	estado	quien	detalle
 2026-12-28T11:10Z	2	hecho	clara	mail de Clara a Ivan; Tomás cambió: pizarra + Run workflow de a uno (#267, #266, #265), no Rebase a mano (Vercel no publicaría #265)
 2026-12-28T11:11Z	3	tomado	tomas	la vuelta de las 08
 2026-12-28T11:22Z	3	hecho	tomas	PR #272 (🛠️, lo publica Ivan en GitHub), mail de Clara; VERDE de Ramiro en la vuelta 2
+2026-12-28T11:22Z	4	tomado	tomas	la vuelta de las 08
