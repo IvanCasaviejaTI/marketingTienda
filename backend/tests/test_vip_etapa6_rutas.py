@@ -681,7 +681,7 @@ def test_las_cedulas_solo_como_hmac_y_nunca_en_una_respuesta(entorno):
         # Una fila mal armada: el número de fila, nunca el valor.
         r = await emi.post("/clientes-vip/otras-cargas", json={"tipo": "documentos", "filas": 2})
         carga = r.json()["id"]
-        mala = "99887766554433"
+        mala = "998877665544332211009988"
         r = await emi.post(f"/clientes-vip/otras-cargas/{carga}/filas", json={"desde": 40, "filas": [[IDS[0], mala]]})
         assert r.status_code == 400 and "La fila 41" in r.text and mala not in r.text
         r = await emi.post(f"/clientes-vip/otras-cargas/{carga}/filas", json={"filas": [[IDS[0], {"cedula": mala}]]})
@@ -739,7 +739,10 @@ def test_buscar_un_cliente_por_su_documento(entorno):
         emi = Cliente(d.http, await _persona(d, "Emi Documento", permisos=(vip.PERMISO_VER, vip.PERMISO_CARGAR)))
         await _cargar_vip(emi)
         entorno.setattr(settings, "VIP_CEDULA_SAL", CLAVE)
-        await _otra_carga(emi, "documentos", [[i, _cedula(k)] for k, i in enumerate(IDS[:10])])
+        # Diez cédulas y un documento de más de 8 cifras (va como extranjero: 28/12/2026).
+        await _otra_carga(emi, "documentos", [[i, _cedula(k)] for k, i in enumerate(IDS[:10])] + [[IDS[10], "412345678"]])
+        r = await emi.post("/clientes-vip/clientes/por-documento", json={"documento": "412.345.678"})
+        assert r.status_code == 200 and r.json() == {"id_cliente": IDS[10], "otros": []}, r.text
         # Con el número tal cual, con puntos y guion, y sin el dígito verificador: el mismo cliente.
         c3 = _cedula(3)
         for forma in (c3, f"{c3[0]}.{c3[1:4]}.{c3[4:7]}-{c3[7]}", c3[:7]):
@@ -752,9 +755,9 @@ def test_buscar_un_cliente_por_su_documento(entorno):
         r = await emi.post("/clientes-vip/clientes/por-documento", json={"documento": otra})
         assert r.status_code == 404 and "Ningún cliente VIP" in r.text and otra not in r.text
         # Lo que no se puede leer: 422, sin repetir lo que vino (ni el 422 de FastAPI con el valor).
-        for malo in ("1234567890123", "abc", "", True, ["secreto-123"], {"x": "secreto-123"}):
+        for malo in ("123456789012345678901234", "abc", "", True, ["secreto-123"], {"x": "secreto-123"}):
             r = await emi.post("/clientes-vip/clientes/por-documento", json={"documento": malo})
-            assert r.status_code == 422 and "secreto" not in r.text and "1234567890123" not in r.text, r.text
+            assert r.status_code == 422 and "secreto" not in r.text and "123456789012345678901234" not in r.text, r.text
         # Con el tipo de contenido propio (Cliente.post ya manda sus cabeceras: se llama a http directo).
         from test_tablero_agencia_api import API
         ruta = API + "/clientes-vip/clientes/por-documento"
@@ -776,8 +779,8 @@ def test_buscar_un_cliente_por_su_documento(entorno):
         # Queda anotado quién buscó y qué encontró; nunca el documento.
         async with d.Sesion() as s:
             filas = (await s.execute(select(AuditLog).where(AuditLog.action == "clientes_vip.cliente.por_documento"))).scalars().all()
-        # Las 3 que encontraron y la que no (lo que se corta antes, sin anotar: 422, 415, 409 y 403).
-        assert len(filas) == 4
+        # Las 4 que encontraron y la que no (lo que se corta antes, sin anotar: 422, 415, 409 y 403).
+        assert len(filas) == 5
         assert any(a.resource_id == str(IDS[3]) and a.details == {"encontrados": 1} for a in filas)
         texto = " ".join(f"{a.resource_id} {a.details}" for a in filas)
         assert c3 not in texto and otra not in texto
