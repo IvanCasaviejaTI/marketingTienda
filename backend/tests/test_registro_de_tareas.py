@@ -159,3 +159,30 @@ def test_borrar_y_aplicar_una_plantilla_quedan_anotados():
         assert r.json().get("yaExistia") is True
         assert len(await _registro(d, d.ahora.id)) == 1
     correr(prueba)
+
+
+@_con_base
+def test_borrar_lo_que_ya_no_esta_no_anota():
+    async def prueba(d):
+        lider = Cliente(d.http, d.lider)
+        tid = f"ta-reg-{uuid.uuid4().hex[:8]}"
+        r = await lider.post(f"/calendario/barras/{d.ciber.id}/tareas", json={"id": tid, "titulo": "Se va"})
+        assert r.status_code == 201, r.text
+        # Borrar dos veces (un doble clic, un reintento) anota una sola vez.
+        for _ in range(2):
+            r = await lider.delete(f"/calendario/tareas/{tid}")
+            assert r.status_code == 200, r.text
+        assert [f.action for f in await _registro(d, tid)] == ["tareas.crear", "tareas.borrar"]
+
+        # Un id que no existe, también uno más largo que la columna del
+        # registro (255): responde como siempre y no deja fila.
+        for inventado in (f"ta-no-existe-{uuid.uuid4().hex[:8]}", "x" * 300):
+            r = await lider.delete(f"/calendario/tareas/{inventado}")
+            assert r.status_code == 200, r.text
+            async with d.Sesion() as s:
+                filas = (await s.execute(select(AuditLog).where(
+                    AuditLog.user_id == d.lider.id, AuditLog.action == "tareas.borrar",
+                    AuditLog.resource_id == inventado[:255],
+                ))).scalars().all()
+            assert filas == []
+    correr(prueba)

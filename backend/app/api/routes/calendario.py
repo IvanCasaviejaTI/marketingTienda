@@ -2101,9 +2101,10 @@ async def cambiar_tarea(
                 current_user.full_name, tarea.titulo, accion_texto,
             ), barra.id, tarea.id)
             avisados += 1
-    # El registro: un tilde es «tareas.estado»; cualquier otro cambio,
-    # «tareas.cambiar» con los nombres de los campos (nunca los valores). Un
-    # PATCH que no cambia nada no deja fila.
+    # El registro: un tilde es «tareas.estado» y solo si el estado cambió (un
+    # PATCH con el mismo estado no deja fila). Si viene cualquier otro campo,
+    # «tareas.cambiar» con los nombres (nunca los valores), sin comparar si
+    # el valor cambió: la pantalla ya manda solo lo que cambió.
     if campos - {"estado"}:
         db.add(AuditLog(
             user_id=current_user.id, action="tareas.cambiar", resource="calendario_tarea", resource_id=tarea_id,
@@ -2134,10 +2135,13 @@ async def borrar_tarea(
         select(CalendarioTarea.barra_id).where(CalendarioTarea.id == tarea_id).with_for_update()
     )).scalar_one_or_none(), current_user)
     await _exigir_que_no_haya_entregas(db, [tarea_id], accion=False)
-    await db.execute(delete(CalendarioTarea).where(CalendarioTarea.id == tarea_id))
-    db.add(AuditLog(
-        user_id=current_user.id, action="tareas.borrar", resource="calendario_tarea", resource_id=tarea_id,
-    ))
+    borradas = await db.execute(delete(CalendarioTarea).where(CalendarioTarea.id == tarea_id))
+    if borradas.rowcount:
+        # Solo si de verdad se borró: un segundo DELETE o un id que no existe
+        # (que puede ser más largo que la columna del registro) no deja fila.
+        db.add(AuditLog(
+            user_id=current_user.id, action="tareas.borrar", resource="calendario_tarea", resource_id=tarea_id,
+        ))
     rev = await _nueva_revision(db, mundo)
     await db.commit()
     return {"id": tarea_id, "borrada": True, "rev": _rev_para(current_user, rev)}
