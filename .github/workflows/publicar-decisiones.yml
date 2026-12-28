@@ -13,8 +13,8 @@
 # cambia sola.
 #
 # - La plataforma no tiene ninguna clave de GitHub: este workflow lee la pizarra
-#   con la cuenta de agente (secretos VIP_API, VIP_EMAIL y VIP_CLAVE) y hace lo
-#   de GitHub con su propio GITHUB_TOKEN.
+#   con la cuenta de agente (secretos VIP_EMAIL y VIP_CLAVE) y hace lo de GitHub
+#   con su propio GITHUB_TOKEN.
 # - AUTOR_PUBLICA (secreto): la cuenta de Ivan a cuyo nombre queda lo publicado.
 #   Vercel publica la web solo si el commit de arriba de main es suyo; si el PR
 #   es de Claude (las rutinas), el script lo junta en un commit a su nombre con
@@ -71,7 +71,7 @@ jobs:
       - name: Hacer lo que Ivan decidió en la pizarra
         env:
           GH_TOKEN: ${{ github.token }}
-          VIP_API: ${{ secrets.VIP_API }}
+          VIP_API: https://core-tienda-api.onrender.com/api/v1
           VIP_EMAIL: ${{ secrets.VIP_EMAIL }}
           VIP_CLAVE: ${{ secrets.VIP_CLAVE }}
           AUTOR_PUBLICA: ${{ secrets.AUTOR_PUBLICA }}
