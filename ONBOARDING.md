@@ -38,11 +38,10 @@ npm install
 Creá el archivo `frontend/.env.local` con este contenido:
 
 ```
-NEXT_PUBLIC_API_URL=https://[TU-BACKEND-RENDER].onrender.com/api/v1
+NEXT_PUBLIC_API_URL=https://core-tienda-api.onrender.com/api/v1
 ```
 
-> El URL exacto lo encontrás en: **Render dashboard → tu servicio backend → arriba a la derecha dice la URL**
-> Ejemplo: `https://mktg-platform-api.onrender.com/api/v1`
+> Es el servidor de producción (`core-tienda-api` en Render).
 
 ---
 

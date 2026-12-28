@@ -1,11 +1,13 @@
 # Monitor de producción: cada 30 minutos pregunta /health a la API.
 #
-# Si no contesta bien (ni después de darle tiempo a despertarse: el plan
-# gratis de Render la duerme y tarda hasta ~75 s), abre un issue "Producción
-# caída" asignado al dueño del repo: GitHub le manda el mail (y el aviso al
-# celular si tiene la app). Al resto de la gente no le llega nada. Cuando
-# vuelve, comenta "Volvió" y lo cierra (otro mail). Mientras siga caída no
-# repite el aviso.
+# Mira el servidor pago de Render (core-tienda-api), que es producción. Hasta
+# el 28/12/2026 miraba el gratis de antes: si se caía el pago, no avisaba.
+#
+# Si no contesta bien en 3 intentos seguidos (para que un corte de un momento
+# no cuente), abre un issue "Producción caída" asignado al dueño del repo:
+# GitHub le manda el mail (y el aviso al celular si tiene la app). Al resto de
+# la gente no le llega nada. Cuando vuelve, comenta "Volvió" y lo cierra (otro
+# mail). Mientras siga caída no repite el aviso.
 #
 # /health da 503 si la base no contesta o si las migraciones del último
 # deploy fallaron (ver `migraciones` en backend/app/main.py).
@@ -36,7 +38,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  URL_SALUD: ${{ inputs.url_de_prueba || 'https://marketingtienda.onrender.com/health' }}
+  URL_SALUD: ${{ inputs.url_de_prueba || 'https://core-tienda-api.onrender.com/health' }}
   TITULO: "${{ inputs.url_de_prueba && '[PRUEBA] ' || '' }}Producción caída: la API no contesta bien"
 
 jobs:
@@ -44,7 +46,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - name: Preguntar /health (hasta 3 veces, esperando que despierte)
+      - name: Preguntar /health (hasta 3 veces)
         id: salud
         run: |
           codigo=000

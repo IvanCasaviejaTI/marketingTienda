@@ -78,7 +78,7 @@ from rapidfuzz import fuzz
 
 warnings.filterwarnings("ignore")
 
-API = os.environ.get("MKTG_API_URL", "https://marketingtienda.onrender.com/api/v1").rstrip("/")
+API = os.environ.get("MKTG_API_URL", "https://core-tienda-api.onrender.com/api/v1").rstrip("/")
 AQUI = Path(__file__).resolve().parent
 BACKUPS = AQUI.parent / "backups"
 

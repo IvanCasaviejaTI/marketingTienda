@@ -437,7 +437,7 @@ TikTok por cambiar de dirección.
 
 - `backend/scripts/cargar_calendario_desde_excel.py:81` y
   `backend/scripts/cargar_descripciones_aprobadas.py:36` usan por defecto
-  `https://marketingtienda.onrender.com/api/v1` (se puede pisar con la variable
+  `https://core-tienda-api.onrender.com/api/v1` (se puede pisar con la variable
   `MKTG_API_URL`).
 - `ONBOARDING.md`, `backend/.env.example` y el comentario final de
   `backend/Dockerfile` todavía hablan solo de Render.

@@ -10,8 +10,8 @@ from app.services import despierto
 
 def test_la_direccion_es_la_configurada_o_la_de_render():
     assert despierto.direccion_publica("https://core.example/ ", {}) == "https://core.example"
-    assert despierto.direccion_publica("", {"RENDER_EXTERNAL_URL": "https://marketingtienda.onrender.com"}) \
-        == "https://marketingtienda.onrender.com"
+    assert despierto.direccion_publica("", {"RENDER_EXTERNAL_URL": "https://core-tienda-api.onrender.com"}) \
+        == "https://core-tienda-api.onrender.com"
     # La configurada manda sobre la de Render.
     assert despierto.direccion_publica("https://core.example", {"RENDER_EXTERNAL_URL": "https://otra.example"}) \
         == "https://core.example"
@@ -33,10 +33,10 @@ def test_una_vuelta_pide_health_por_la_direccion_publica():
 
     async def probar():
         async with _cliente(contestar) as c:
-            return await despierto.una_vuelta(c, "https://marketingtienda.onrender.com")
+            return await despierto.una_vuelta(c, "https://core-tienda-api.onrender.com")
 
     assert asyncio.run(probar()) is True
-    assert pedidos == ["https://marketingtienda.onrender.com/health"]
+    assert pedidos == ["https://core-tienda-api.onrender.com/health"]
 
 
 def test_una_vuelta_que_falla_no_levanta():
