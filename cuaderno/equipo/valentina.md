@@ -18,6 +18,8 @@
 
 ## Lo que estoy siguiendo
 
+- 28/12 · el skill de campañas con «GDU sin carrusel» va en «Lo del día» de hoy; abierto: el borde de  con cadenas completadas desde la nube.
+
 - 23/12 · pregunta a Ivan: ¿cargan notas de crédito en Finanzas? (el signo y el cero de H-187 esperan)
 - lunes 28/12 · correr el veredicto del scrapeo y dejar el resultado anotado en el cuaderno
 
@@ -26,6 +28,8 @@
 - 23/12 · el signo de un monto no se decide sin saber si hay notas de crédito: rechazar una legítima infla el gasto o se carga en positivo (error del doble).
 
 ## Lo que aprendí
+
+- 28/12 ·  = hoy no prueba que una campaña arrancó hoy: es lo que sale en toda fila que no estaba en el historial (lo encontró Ramiro). Para eso, la vigencia.
 
 - 28/12 · scrapeo del lunes veredicto 0, las 3 completas. W52 (#48) hecho.
 - 23/12 · #48 se mira con la corrida del día.
