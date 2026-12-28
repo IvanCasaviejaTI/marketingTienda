@@ -388,8 +388,7 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      publicar-decisiones.yml --limit 3` (y `gh run view <id> --log` si falló). Si es que las pruebas del PR siguen
      corriendo, está bien: espera solo. Si dice «Falta el secreto AUTOR_PUBLICA», cargalo (`gh secret set
      AUTOR_PUBLICA`, con el mail de la cuenta de Ivan que Vercel publica) o, si no podés, contáselo a Ivan en el mail
-     de la vuelta. Si el workflow falla o no corre, lanzalo a mano (`gh workflow run
-     publicar-decisiones.yml`); si sigue sin andar, corré el mismo script desde la rutina, primero en seco (dice qué
+     de la vuelta. Si el workflow falla o no corre, corré el mismo script desde la rutina, primero en seco (dice qué
      haría sin tocar nada) y después de verdad, con las tres `VIP_` y `AUTOR_PUBLICA` en el mismo comando y
      `GITHUB_REPOSITORY=IvanCasaviejaTI/marketingTienda`: `python3 .github/scripts/publicar_decisiones.py --en-seco`.
      Nunca hagas a mano el merge, la etiqueta o el cierre que le toca al publicador. Contale a Ivan en el mail de la

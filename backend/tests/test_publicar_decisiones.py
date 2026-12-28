@@ -181,14 +181,21 @@ class GhFalso:
         self.arboles: dict[str, str] = {}
         # Lo que cambió cada subida (compare antes...después), por (antes, después).
         self.cambios: dict[tuple[str, str], list[str]] = {}
+        self.falla_ci: str | None = None  # lo que dice GitHub si no deja lanzar el CI en main
+        # Lo que va pasando en el medio de cada lectura del PR (n, número de lectura) -> None: un push, por ejemplo.
+        self.al_leer_pr = None
 
-    def pr(self, n=12, **extra):
+    def pr(self, n=12, mergeables=None, **extra):
+        """`mergeables`: lo que contesta GitHub en cada `pr view`, uno por lectura (el último se repite)."""
         datos = {"state": "OPEN", "isDraft": False, "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN",
                  "headRefOid": "cabeza1", "headRefName": "dia/2026-12-21-pedido-7", "isCrossRepository": False,
                  "statusCheckRollup": VERDE, "labels": [], "title": "☀️ Pedido #7: Un filtro por local",
                  "author": {"login": ESCUADRON, "is_bot": False}, "baseRefName": "main",
                  "archivos": ["frontend/app/precios/page.tsx"], "commits": [_commit("cabeza1")]}
         datos.update(extra)
+        if mergeables:
+            datos["mergeables"] = list(mergeables)
+            datos["mergeable"] = mergeables[0]
         self.prs[n] = datos
         self.ramas[datos["headRefName"]] = datos["headRefOid"]
         return self
@@ -201,7 +208,13 @@ class GhFalso:
         ok = lambda salida="": (0, salida, "")  # noqa: E731
         if args[:2] == ["pr", "view"]:
             p = self.prs[int(args[2])]
-            return ok(json.dumps({k: v for k, v in p.items() if k not in ("archivos", "commits", "subidas")}))
+            p["lecturas"] = p.get("lecturas", 0) + 1
+            if p.get("mergeables"):
+                p["mergeable"] = p["mergeables"].pop(0) if len(p["mergeables"]) > 1 else p["mergeables"][0]
+            if self.al_leer_pr:
+                self.al_leer_pr(int(args[2]), p["lecturas"])
+            return ok(json.dumps({k: v for k, v in p.items()
+                                  if k not in ("archivos", "commits", "subidas", "mergeables", "lecturas")}))
         if args[0] == "api":
             return self._api(args, entrada)
         if args[:2] == ["pr", "ready"]:
@@ -230,6 +243,10 @@ class GhFalso:
                                  and any(x["name"] == "a-pruebas" for x in p["labels"])}
             if self.al_armar_hook:
                 self.al_armar_hook()
+            return ok()
+        if args[:3] == ["workflow", "run", "ci.yml"]:
+            if self.falla_ci:
+                return 1, "", self.falla_ci
             return ok()
         if args[:2] == ["run", "list"]:
             return ok(json.dumps(self.armados))
@@ -297,13 +314,15 @@ class Reloj:
         return self.t
 
 
-def _vuelta(gh: GhFalso, autor=None, pueden=None):
-    reloj = Reloj()
-    v = pub.Vuelta(plataforma=pub.Plataforma(), gh=pub.GitHub(REPO, correr=gh),
-                   autor=autor if autor is not None else pub.Autor(email=IVAN, logins={"ivan-cuenta"}),
-                   ahora=AHORA, dormir=reloj.dormir, reloj=reloj.ahora, ahora_real=lambda: AHORA,
-                   pueden_cambiar_reglas=pueden if pueden is not None else {DUENO})
-    return pub.vuelta(v)
+def _vuelta(gh: GhFalso, autor=None, pueden=None, reloj=None):
+    return pub.vuelta(_armar_vuelta(gh, reloj or Reloj(), autor, pueden))
+
+
+def _armar_vuelta(gh: GhFalso, reloj: Reloj, autor=None, pueden=None):
+    return pub.Vuelta(plataforma=pub.Plataforma(), gh=pub.GitHub(REPO, correr=gh),
+                      autor=autor if autor is not None else pub.Autor(email=IVAN, logins={"ivan-cuenta"}),
+                      ahora=AHORA, dormir=reloj.dormir, reloj=reloj.ahora, ahora_real=lambda: AHORA,
+                      pueden_cambiar_reglas=pueden if pueden is not None else {DUENO})
 
 
 # ---------------------------------------------------------------------------
@@ -417,6 +436,90 @@ def test_tocar_la_tarjeta_no_estira_la_espera(pizarra):
     gh.llegadas["cabeza1"] = (AHORA - timedelta(hours=1)).isoformat()
     _vuelta(gh)
     assert pizarra.marcas[0]["decision_resultado"] == "no_se_pudo" and "40 minutos" in pizarra.marcas[0]["decision_nota"]
+
+
+# ---------------------------------------------------------------------------
+# GitHub todavía mirando si choca con main (UNKNOWN): se reintenta en la misma vuelta (28/12/2026)
+# ---------------------------------------------------------------------------
+
+def test_unknown_que_se_resuelve_en_segundos_se_publica_aunque_pase_el_plazo(pizarra):
+    """Antes, un UNKNOWN esperaba a la vuelta siguiente y, pasados los 40 minutos, la decisión volvía como «no se
+    pudo» aunque GitHub lo resolviera a los pocos segundos."""
+    pizarra.decision(hace_min=45)
+    gh = GhFalso().pr(mergeables=["UNKNOWN", "UNKNOWN", "MERGEABLE"])
+    reloj = Reloj()
+    assert _vuelta(gh, reloj=reloj) == 1
+    assert gh.prs[12]["state"] == "MERGED"
+    assert ["pr", "merge", "12", "--repo", REPO, "--rebase", "--match-head-commit", "cabeza1"] in gh.llamadas
+    assert pizarra.marcas[0]["decision_resultado"] == "hecha" and pizarra.marcas[0]["estado"] == "hecho"
+    assert gh.prs[12]["lecturas"] == 3 and reloj.t == 2 * pub.ESPERA_UNKNOWN_S
+
+
+def test_unknown_que_pasa_a_choque_dice_que_choca(pizarra):
+    pizarra.decision()
+    gh = GhFalso().pr(mergeables=["UNKNOWN", "CONFLICTING"])
+    _vuelta(gh)
+    assert not gh.hizo("pr", "merge") and gh.prs[12]["state"] == "OPEN"
+    assert pizarra.marcas[0]["decision_resultado"] == "no_se_pudo"
+    assert "choca con main" in pizarra.marcas[0]["decision_nota"]
+
+
+def test_unknown_que_no_se_resuelve_espera_sin_colgarse(pizarra):
+    pizarra.decision(hace_min=2)
+    gh = GhFalso().pr(mergeable="UNKNOWN")
+    reloj = Reloj()
+    assert _vuelta(gh, reloj=reloj) == 0
+    assert not gh.hizo("pr", "merge") and pizarra.marcas == []
+    assert pizarra.pedidos[0]["decision_pendiente"] is True
+    assert gh.prs[12]["lecturas"] <= 7, "una lectura de entrada y como mucho 6 reintentos"
+    assert reloj.t <= 60
+
+
+def test_unknown_y_la_rama_cambia_en_el_medio_espera_sin_publicar(pizarra):
+    pizarra.decision(hace_min=2)
+    gh = GhFalso().pr(mergeable="UNKNOWN")
+
+    def push(n, lectura):
+        if lectura == 3:  # alguien sube un commit mientras GitHub calcula
+            gh.prs[n].update(headRefOid="cabeza2", mergeable="MERGEABLE")
+    gh.al_leer_pr = push
+    assert _vuelta(gh) == 0
+    assert not gh.hizo("pr", "merge") and gh.prs[12]["state"] == "OPEN"
+    assert pizarra.marcas == [] and gh.prs[12]["lecturas"] == 3
+    # El motivo, mirando la decisión sola: espera (sin plazo propio), no «no se pudo».
+    gh.prs[12].update(headRefOid="cabeza1", mergeable="UNKNOWN", lecturas=0)
+    r = pub.procesar(pizarra.pedidos[0], _armar_vuelta(gh, Reloj()))
+    assert isinstance(r, pub.Esperar) and r.motivo == "la rama del PR cambió mientras se miraba"
+    assert not gh.hizo("pr", "merge")
+
+
+def test_publicar_lanza_el_ci_en_main(pizarra):
+    """Lo que publica el GITHUB_TOKEN no dispara el CI de main (push): el publicador lo lanza a mano."""
+    pizarra.decision()
+    gh = GhFalso().pr()
+    assert _vuelta(gh) == 1
+    assert gh.hizo("workflow", "run", "ci.yml")
+    assert ["workflow", "run", "ci.yml", "--repo", REPO, "--ref", "main"] in gh.llamadas
+
+
+def test_si_no_puede_lanzar_el_ci_igual_queda_publicado(pizarra, capsys):
+    pizarra.decision()
+    gh = GhFalso().pr()
+    gh.falla_ci = "HTTP 403: Resource not accessible by integration"
+    assert _vuelta(gh) == 1
+    assert gh.prs[12]["state"] == "MERGED" and gh.hizo("workflow", "run", "ci.yml")
+    assert pizarra.marcas[0]["decision_resultado"] == "hecha" and pizarra.marcas[0]["estado"] == "hecho"
+    assert "no pude lanzar el CI en main" in capsys.readouterr().out
+
+
+def test_ci_acepta_workflow_dispatch():
+    """Sin `workflow_dispatch` en ci.yml, `gh workflow run ci.yml` da error; sin `actions: write`, el token no puede."""
+    ci = (RAIZ / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    publicador = (RAIZ / ".github" / "workflows" / "publicar-decisiones.yml").read_text(encoding="utf-8")
+    on = ci.split("\njobs:")[0]
+    assert re.search(r"^\s+workflow_dispatch:", on, re.M), "ci.yml tiene que aceptar que lo lancen a mano"
+    assert re.search(r"^\s+actions:\s*write\b", publicador, re.M)
+    assert '"7,37 * * * *"' in publicador and '"2-59/5 * * * *"' in publicador
 
 
 def test_por_mail_se_publica_lo_que_traia_el_informe_que_contesto(pizarra):
