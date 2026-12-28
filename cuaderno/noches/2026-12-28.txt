@@ -1,5 +1,5 @@
 empezo=2026-12-28T09:01Z
-latido=2026-12-28T09:01Z
-trabajado_min=0
-quien=sofia
-haciendo=Leyendo el encargo de la noche
+latido=2026-12-28T09:02Z
+trabajado_min=15
+quien=tomas
+haciendo=Plan de lo profundo (pedido #43, textos VIP en inglés y portugués)
