@@ -1,5 +1,5 @@
 empezo=2026-12-28T09:01Z
-latido=2026-12-28T09:18Z
-trabajado_min=50
-quien=ramiro
-haciendo=Ramiro prueba lo de Bruno; lo de romper ya está en el cuaderno
+latido=2026-12-28T09:23Z
+trabajado_min=60
+quien=bruno
+haciendo=Bruno arregla lo que encontró Ramiro (vuelta 2)
