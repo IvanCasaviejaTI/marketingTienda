@@ -605,7 +605,10 @@ def recolectar_gdu(web: Web, hoy: dt.date, cache_landing: dict):
         base = f"https://{dom}/"
 
         def info(img):
-            src = img.get("data-splide-lazy") or img.get("data-image-src") or img.get("src") or ""
+            # GDU carga diferido: la imagen real viene en data-lazy-src (desde el 23/12/2026; antes en
+            # data-splide-lazy) y el src es un gif vacío «data:…» que no sirve como banner.
+            src = (img.get("data-lazy-src") or img.get("data-splide-lazy") or img.get("data-image-src")
+                   or img.get("src") or "")
             a = img.find_parent("a")
             href = urljoin(base, a.get("href")) if a is not None and a.get("href") else ""
             return ("" if src.startswith("data:") else src), limpio(img.get("alt")), href
@@ -613,10 +616,15 @@ def recolectar_gdu(web: Web, hoy: dt.date, cache_landing: dict):
         principal = soup.select_one("section.full-slider-container")
         en_principal = set()
         if principal is not None:
-            slides = [s for s in principal.select(".splide__slide") if s.find("img")]
-            for i, sl in enumerate(slides, 1):
+            # Cada diapositiva es un .cml-slider-item (desde el 23/12/2026) o un .splide__slide (antes).
+            # Si un día vienen las dos clases anidadas, la misma imagen cuenta una sola vez.
+            slides = []
+            for sl in principal.select(".cml-slider-item, .splide__slide"):
                 img = sl.find("img")
-                en_principal.add(id(img))
+                if img is not None and id(img) not in en_principal:
+                    en_principal.add(id(img))
+                    slides.append(img)
+            for i, img in enumerate(slides, 1):
                 src, alt, href = info(img)
                 items.append(item(cad, "banner", alt, imagen=src, link=href, descriptor=alt,
                                   posicion=f"Carrusel principal {i}/{len(slides)}", orden=i,
