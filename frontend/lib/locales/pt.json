@@ -2625,7 +2625,13 @@
       "corregirMedidaAyuda": "Já está medida: ao salvar, é anulada e registrada de novo com a correção e a mesma lista (os mesmos clientes e o mesmo controle, os que foram carregados no Salesforce), e é medida outra vez.",
       "rendimientoJuntas": "{{n}} foram medidas junto com outra (o mesmo sorteio e os mesmos meses): contam uma vez.",
       "verEnAcciones": "Ver em Ações",
-      "paraRegistrar": "Para registrar uma nova, escolha o grupo em"
+      "paraRegistrar": "Para registrar uma nova, escolha o grupo em",
+      "nueva": "Registrar uma ação",
+      "aQuien": "Para quem foi a ação?",
+      "aQuienFrase": "Escolha o público. Depois informe o que foi feito, por qual canal e entre quais datas; a plataforma guarda a lista com seu grupo de controle e mede o resultado sozinha.",
+      "clientesN": "{{n}} clientes",
+      "sinGrupos": "Neste mês não há grupos para acionar com clientes.",
+      "usarElFiltro": "Para outro público, monte-o com o filtro acima e volte a «Registrar uma ação»."
     },
     "estimacion": "Estimativa",
     "herramientas": {
@@ -3845,7 +3851,10 @@
       "calidad": "Qualidade dos dados",
       "calidadN_one": "{{n}} aviso",
       "calidadN_other": "{{n}} avisos",
-      "calidadSin": "sem avisos"
+      "calidadSin": "sem avisos",
+      "queMuestra": "O que mostra e como se calcula",
+      "acciones": "Ações",
+      "volverAlInforme": "Voltar ao relatório"
     },
     "documento": {
       "etiqueta": "Buscar um cliente pelo documento",

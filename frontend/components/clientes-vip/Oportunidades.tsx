@@ -48,13 +48,13 @@ export default function Oportunidades() {
   if (chico) return <AvisoGrupoChico g={chico} />;
   return (
     <div className="space-y-10">
-      <Seccion id="que-ofrecer" titulo={t("clientesVip.ofertas.titulo")} frase={t("clientesVip.ofertas.frase")}>
+      <Seccion nivel={3} id="que-ofrecer" titulo={t("clientesVip.ofertas.titulo")} frase={t("clientesVip.ofertas.frase")}>
         <SegunElPedido p={ofertas}>{(o) => (esGrupoChico(o) ? <AvisoGrupoChico g={o} /> : <QueOfrecer o={o} />)}</SegunElPedido>
       </Seccion>
-      <Seccion id="donde-crecer" titulo={t("clientesVip.oportunidades.dondeCrecer")} frase={t("clientesVip.oportunidades.dondeCrecerFrase")}>
+      <Seccion nivel={3} id="donde-crecer" titulo={t("clientesVip.oportunidades.dondeCrecer")} frase={t("clientesVip.oportunidades.dondeCrecerFrase")}>
         <SegunElPedido p={oportunidades}>{(o) => (esGrupoChico(o) ? <AvisoGrupoChico g={o} /> : <DondeCrecer o={o} />)}</SegunElPedido>
       </Seccion>
-      <Seccion id="primera-compra" titulo={t("clientesVip.oportunidades.primeraTitulo")} frase={t("clientesVip.oportunidades.primeraFrase")}>
+      <Seccion nivel={3} id="primera-compra" titulo={t("clientesVip.oportunidades.primeraTitulo")} frase={t("clientesVip.oportunidades.primeraFrase")}>
         <SegunElPedido p={oportunidades}>{(o) => (esGrupoChico(o) ? <AvisoGrupoChico g={o} /> : <PrimerasYPuentes o={o} />)}</SegunElPedido>
       </Seccion>
     </div>

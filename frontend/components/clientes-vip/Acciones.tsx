@@ -15,7 +15,7 @@
 // el grupo, en Qué hacer: lo dice con el link.
 import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Ban, ChevronDown, ChevronUp, Download, Loader2, Pencil } from "lucide-react";
+import { Ban, ChevronDown, ChevronUp, ClipboardPlus, Download, Loader2, Pencil } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import { mesEn, type Traducir } from "@/lib/clientes-vip/filtro";
@@ -27,7 +27,6 @@ import {
 import { numero } from "@/lib/clientes-vip/tipos";
 import { Estimacion, NoSeFiltra, Seccion } from "./Gestion";
 import { CAJA, TITULO } from "./Piezas";
-import EnlaceVip from "./EnlaceVip";
 import { ESTADO_DE_ACCION, tono } from "./aspecto";
 
 const NOTA = "text-slate-500 dark:text-slate-400";
@@ -381,21 +380,24 @@ function TarjetaDeAccion({ a, onCambio }: { a: Accion; onCambio: () => void }) {
 }
 
 /** La sección. `datos`: lo que manda /clientes-vip/acciones (null mientras llega). */
-export default function Acciones({ datos, error, filtrado, onRecargar }: {
+export default function Acciones({ datos, error, filtrado, onRecargar, onNueva }: {
   datos: AccionesVip | null; error: string | null; filtrado: boolean; onRecargar: () => void
+  /** «Registrar una acción» (abre la ventana para elegir a quién se le hizo). Sin él, no va el botón. */
+  onNueva?: () => void
 }) {
   const { t: t0 } = useTranslation();
   const t = t0 as unknown as Traducir;
   const rendimiento = rendimientoEn(t, datos?.rendimiento);
   return (
     <Seccion id="acciones" titulo={t("clientesVip.acciones.titulo")} frase={t("clientesVip.acciones.frase")}>
-      <p className={`-mt-2 text-xs ${NOTA}`}>{t("clientesVip.acciones.aclaracion")}</p>
-      <p className="text-sm text-slate-700 dark:text-slate-200">
-        {t("clientesVip.acciones.paraRegistrar")}{" "}
-        <EnlaceVip a="que-hacer" className="font-medium text-[#2a78d6] underline-offset-2 hover:underline dark:text-[#5ea2ee]">
-          {t("clientesVip.herramientas.nombre.que-hacer")}
-        </EnlaceVip>.
-      </p>
+      {/* Registrar lo que se hizo, a quién y cuándo (Ivan, 28/12/2026: «llevar registro de las acciones tomadas y con
+          quién se tomaron»). También desde cada grupo de «¿Qué podemos hacer?». */}
+      {onNueva && (
+        <button type="button" onClick={onNueva} aria-haspopup="dialog"
+                className="btn-primary inline-flex min-h-[44px] items-center gap-2 px-4 text-sm md:min-h-[40px]">
+          <ClipboardPlus size={16} aria-hidden /> {t("clientesVip.acciones.nueva")}
+        </button>
+      )}
       {filtrado && <NoSeFiltra enLinea motivo={t("clientesVip.acciones.noSeFiltra")} />}
       {error ? (
         <p role="alert" className="text-sm text-red-700 dark:text-red-400">

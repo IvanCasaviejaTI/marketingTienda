@@ -2625,7 +2625,13 @@
       "corregirMedidaAyuda": "It is already measured: when you save, it is voided and registered again with the fix and the same list (the same customers and the same control, the ones loaded in Salesforce), and it is measured again.",
       "rendimientoJuntas": "{{n}} were measured together with another one (same draw and same months): they count once.",
       "verEnAcciones": "See in Actions",
-      "paraRegistrar": "To log a new one, pick the group in"
+      "paraRegistrar": "To log a new one, pick the group in",
+      "nueva": "Register an action",
+      "aQuien": "Who was the action for?",
+      "aQuienFrase": "Choose the audience. Then enter what was done, through which channel and between which dates; the platform keeps the list with its control group and measures the result on its own.",
+      "clientesN": "{{n}} customers",
+      "sinGrupos": "There are no groups to act on with customers this month.",
+      "usarElFiltro": "For another audience, build it with the filter above and come back to «Register an action»."
     },
     "estimacion": "Estimate",
     "herramientas": {
@@ -3845,7 +3851,10 @@
       "calidad": "Data quality",
       "calidadN_one": "{{n}} warning",
       "calidadN_other": "{{n}} warnings",
-      "calidadSin": "no warnings"
+      "calidadSin": "no warnings",
+      "queMuestra": "What it shows and how it is calculated",
+      "acciones": "Actions",
+      "volverAlInforme": "Back to the report"
     },
     "documento": {
       "etiqueta": "Find a customer by ID number",

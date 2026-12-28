@@ -2,16 +2,44 @@
 // Las piezas del tablero de Clientes VIP. Tranqui y legible (la auditoría del
 // 25/11/2026 pidió menos "hecho con IA"): fondo blanco, un solo color para los
 // datos y el texto en grises.
-import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight } from "lucide-react";
+import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { ChevronDown, ChevronRight, Info } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
 import ReactMarkdown from "react-markdown";
 import { Bar, BarChart, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { FilaDimension, Informe, KpiMes, NotaDeMemoria, Prediccion, SegmentoResumen, Segmento, Carga } from "@/lib/clientes-vip/tipos";
 import { QUE_ES, delMes, ejeDePlata, entranTodosLosMeses, mesCorto, mesDelEje, mesLargo, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
 
-export const CAJA = "rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900";
+// Pantalla limpia (Ivan, 28/12/2026: «sin tanto texto… con bordes más marcados, bien claras las divisiones de bloques y
+// secciones»): el borde de cada caja se ve, y lo que explica cada una queda detrás de ⓘ (EncabezadoDeCaja).
+export const CAJA = "rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-sm";
 export const TITULO = "text-sm font-semibold text-slate-900 dark:text-slate-100";
+
+/** El encabezado de una caja: el título con una raya abajo y, si hay, lo que explica detrás de ⓘ (se abre al tocarlo). */
+export function EncabezadoDeCaja({ titulo, sub, derecha }: { titulo: ReactNode; sub?: ReactNode; derecha?: ReactNode }) {
+  const { t } = useTranslation();
+  const [ver, setVer] = useState(false);
+  const id = useId();
+  return (
+    <div className="border-b border-slate-200 pb-3 dark:border-slate-700">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-1">
+          <h3 className={TITULO}>{titulo}</h3>
+          {sub && (
+            <button type="button" onClick={() => setVer(!ver)} aria-expanded={ver} aria-controls={id}
+                    aria-label={t("clientesVip.pagina.queMuestra")} title={t("clientesVip.pagina.queMuestra")}
+                    className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2a78d6] dark:hover:bg-slate-800 dark:hover:text-slate-200">
+              <Info size={15} aria-hidden />
+            </button>
+          )}
+        </div>
+        {derecha}
+      </div>
+      {sub && ver && <div id={id} className="mt-1 text-xs leading-relaxed text-slate-500 dark:text-slate-400">{sub}</div>}
+    </div>
+  );
+}
 
 /** ▲ 2,3% / ▼ 1,1%, con lo que se compara. */
 export function Cambio({ v, contra }: { v: number | null; contra?: string }) {

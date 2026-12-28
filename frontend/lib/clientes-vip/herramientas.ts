@@ -25,6 +25,9 @@
 // hacer?, Oportunidades, Perfil y Detalle. Salen de la pantalla Días y canal, Selección, Loyalty y Acciones (Ivan, 28/12:
 // están vacías o no se pidieron; el código queda). Las sub-rutas de antes llevan a su parte de la página (ANCLA_DE): los
 // links guardados, los del mail y los de Valentina siguen andando.
+//
+// Acciones vuelve a tener su página (Ivan, 28/12/2026: «me gusta que se pueda entrar a ver las acciones o el historial…
+// cómo sumamos nuevas acciones?»): el registro de lo que se hizo, a quién y cuándo (PAGINAS_PROPIAS).
 import type { AccionesVip } from './acciones'
 import { hayGrupoB, mesEn, nuevaBusqueda, type Filtro, type InfoDelFiltro, type PerfilVip, type Traducir } from './filtro'
 import { numero, plata, type LoyaltyVip, type SeleccionVip } from './tipos'
@@ -125,7 +128,7 @@ export const ANCLA_DE: Record<Herramienta, string | null> = {
   'dias': 'como-nos-fue',
   'que-hacer': 'que-hacemos',
   'oportunidades': 'oportunidades',
-  'acciones': 'que-hacemos',
+  'acciones': null,
   'perfil': 'perfil',
   'clientes': 'detalle-clientes',
   'seleccion': null,
@@ -165,6 +168,9 @@ export function herramientaDeLaRuta(ruta: string | null | undefined): Herramient
   return resto !== 'resumen' && (HERRAMIENTAS as readonly string[]).includes(resto) ? (resto as Herramienta) : null
 }
 
+/** Las que tienen su página aparte (las demás son partes de /clientes-vip). */
+export const PAGINAS_PROPIAS: ReadonlySet<Herramienta> = new Set<Herramienta>(['acciones'])
+
 /** El link a una herramienta con el mes y el filtro de ahora (y el grupo B de «Comparar», para la próxima vez). La
  *  ventana de «Comparar» no viaja: se abre donde se pidió. Desde la página única (28/12/2026) todas llevan a
  *  /clientes-vip, a su parte (ANCLA_DE) o a la que se pida. Pura. */
@@ -173,7 +179,7 @@ export function linkA(h: Herramienta, busqueda: string, ancla?: string | null): 
   p.delete(COMPARAR)
   const q = p.toString()
   const a = ancla ?? ANCLA_DE[h]
-  return `${RAIZ}${q ? `?${q}` : ''}${a ? `#${a}` : ''}`
+  return `${PAGINAS_PROPIAS.has(h) ? rutaDe(h) : RAIZ}${q ? `?${q}` : ''}${a ? `#${a}` : ''}`
 }
 
 /** Si la ventana de «Comparar» está abierta en el link. Pura. */
@@ -202,8 +208,8 @@ export function busquedaAlAbrirComparar(busqueda: string, bRecordado: Filtro | n
  *  página de antes del 22/12 y las partes de las herramientas que ya no están. `ancla`: la parte nueva (null: arriba de
  *  todo); `comparar`: abre la ventana. Las que siguen existiendo en la página (como-nos-fue, detalle-calidad…) no están:
  *  se quedan como vienen. */
-export const ANCLAS_VIEJAS: Record<string, { ancla: string | null; comparar?: boolean }> = {
-  'acciones': { ancla: 'que-hacemos' },
+export const ANCLAS_VIEJAS: Record<string, { ancla: string | null; comparar?: boolean; pagina?: Herramienta }> = {
+  'acciones': { ancla: null, pagina: 'acciones' },
   'comparar': { ancla: 'perfil', comparar: true },
   'mas-del-mes': { ancla: 'detalle' },
   'detalle-donde': { ancla: 'detalle' },
@@ -229,7 +235,7 @@ export function deAnclaVieja(hash: string, busqueda: string): string | null {
   const b = destino.comparar ? conComparar(busqueda, true) : busqueda
   const p = new URLSearchParams(b.replace(/^\?/, ''))
   const q = p.toString()
-  return `${RAIZ}${q ? `?${q}` : ''}${destino.ancla ? `#${destino.ancla}` : ''}`
+  return `${destino.pagina ? rutaDe(destino.pagina) : RAIZ}${q ? `?${q}` : ''}${destino.ancla ? `#${destino.ancla}` : ''}`
 }
 
 /** Lo que la entrada sabe sin pedir nada nuevo: lo que ya llegó para el encabezado, el filtro y el Resumen. Lo

@@ -33,7 +33,7 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import { CartesianGrid, ErrorBar, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { CheckCircle2, ChevronDown, ChevronUp, ClipboardPlus, Download, FilterX, Loader2, PieChart, TriangleAlert } from "lucide-react";
+import { CheckCircle2, ChevronDown, ClipboardPlus, Download, FilterX, Loader2, PieChart, TriangleAlert, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { clientesVipApi } from "@/lib/api";
 import type { Aporte, Efectos, Eventos, Expuesto, Factor, Gestion, Grupo, PrediccionesDelGrupo, PuntoAnual, Reparto } from "@/lib/clientes-vip/gestion";
@@ -47,7 +47,7 @@ import {
 import type { Prediccion } from "@/lib/clientes-vip/tipos";
 import { escenarioConAccion, escenarioEn, nombreDelSegmento, pesos, pesosConSigno, type AccionesVip } from "@/lib/clientes-vip/acciones";
 import { ejeDePlata, mesCorto, mesLargo, numero, plata, variacion } from "@/lib/clientes-vip/tipos";
-import { CAJA, Cambio, TITULO } from "./Piezas";
+import { CAJA, Cambio, EncabezadoDeCaja, TITULO } from "./Piezas";
 // Los botones de cada grupo, iguales a los de Selección (antes, más chicos y con otro radio).
 import { BOTON_CHICO, ROTULO_ESTIMACION } from "./Etapa6Piezas";
 import EnlaceVip from "./EnlaceVip";
@@ -200,25 +200,26 @@ export function Tarjeta({ titulo, sub, estimacion = false, children, className =
 }) {
   return (
     <section id={id} className={`${CAJA} flex min-w-0 flex-col p-5 ${className}`}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className={TITULO}>{titulo}</h3>
-          {sub && <p className={`mt-0.5 text-xs leading-relaxed ${NOTA}`}>{sub}</p>}
-        </div>
-        {estimacion && <Estimacion />}
-      </div>
+      <EncabezadoDeCaja titulo={titulo} sub={sub} derecha={estimacion ? <Estimacion /> : undefined} />
       <div className="mt-4 flex-1">{children}</div>
       {pie && <div className={`mt-4 space-y-1 border-t border-slate-100 pt-3 text-xs leading-relaxed dark:border-slate-800 ${NOTA}`}>{pie}</div>}
     </section>
   );
 }
 
-export function Seccion({ id, titulo, frase, children }: { id: string; titulo: string; frase?: string | null; children: ReactNode }) {
+/** Una sección del informe. Pantalla limpia (28/12/2026): nivel 2 (las partes de la página) con una raya arriba y el
+ *  título grande; nivel 3 (adentro de otra, como las de Oportunidades), más chica y sin raya. La frase, en dos renglones
+ *  como mucho (entera al pasar el mouse). */
+export function Seccion({ id, titulo, frase, children, nivel = 2 }: {
+  id: string; titulo: string; frase?: string | null; children: ReactNode; nivel?: 2 | 3
+}) {
+  const H = nivel === 2 ? "h2" : "h3";
   return (
-    <section id={id} aria-labelledby={`${id}-titulo`} className="scroll-mt-20 space-y-4">
+    <section id={id} aria-labelledby={`${id}-titulo`}
+             className={`scroll-mt-20 space-y-4 ${nivel === 2 ? "border-t-2 border-slate-300 pt-8 first:border-t-0 first:pt-0 dark:border-slate-700" : ""}`}>
       <div>
-        <h2 id={`${id}-titulo`} className="text-lg font-semibold text-slate-900 dark:text-slate-100">{titulo}</h2>
-        {frase && <p className="mt-1 max-w-4xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">{frase}</p>}
+        <H id={`${id}-titulo`} className={`${nivel === 2 ? "text-xl" : "text-base"} font-semibold text-slate-900 dark:text-slate-100`}>{titulo}</H>
+        {frase && <p title={frase} className="mt-1 line-clamp-2 max-w-4xl text-sm leading-relaxed text-slate-600 dark:text-slate-300">{frase}</p>}
       </div>
       {children}
     </section>
@@ -1539,7 +1540,7 @@ export function Desplegable({ id, titulo, resumen, abierto, onCambio, children }
 }) {
   return (
     <details id={id} open={abierto} onToggle={(e) => { if (e.currentTarget.open !== abierto) onCambio(e.currentTarget.open); }}
-             className="scroll-mt-20 overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+             className="scroll-mt-20 overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
       <summary className="cursor-pointer px-5 py-4 text-sm font-semibold text-slate-900 dark:text-slate-100">
         {titulo}{resumen ? <span className={`font-normal ${NOTA}`}> · {resumen}</span> : null}
       </summary>
@@ -1721,6 +1722,9 @@ export function BandaDeCalidad({ g, onVer }: { g: Gestion; onVer?: () => void })
   const guardada = useSyncExternalStore(suscribirBanda, leerBanda, () => null);
   const plegada = bandaPlegada(guardada, g.mes, avisos);
   const plegar = (si: boolean) => guardarBanda(si ? firmaDeAvisos(g.mes, avisos) : null);
+  // Ivan (28/12/2026): «ocultame las alertas por completo si te pongo ocultar». Oculta, no está (vuelve sola si los
+  // avisos cambian); sin avisos, tampoco (lo de la calidad sigue en el Detalle).
+  if (!hay || plegada) return null;
   return (
     <div role="status" className={`rounded-2xl border px-4 py-3 text-sm ${hay
       ? "border-amber-300 bg-amber-50/70 dark:border-amber-700/60 dark:bg-amber-900/20"
@@ -1737,16 +1741,13 @@ export function BandaDeCalidad({ g, onVer }: { g: Gestion; onVer?: () => void })
         </p>
         <span className="flex items-center gap-3">
           {onVer && <button type="button" onClick={onVer} className="text-xs text-slate-600 underline underline-offset-2 dark:text-slate-300">Ver el panel</button>}
-          {hay && (
-            <button type="button" onClick={() => plegar(!plegada)} aria-expanded={!plegada} aria-controls="vip-avisos-de-calidad"
-              className="inline-flex min-h-[28px] items-center gap-1 rounded-md px-1.5 text-xs font-medium text-slate-700 hover:bg-amber-100/70 dark:text-slate-200 dark:hover:bg-amber-900/40">
-              {plegada ? <ChevronDown size={14} aria-hidden /> : <ChevronUp size={14} aria-hidden />}
-              {plegada ? "Ver avisos" : "Minimizar"}
-            </button>
-          )}
+          <button type="button" onClick={() => plegar(true)}
+            className="inline-flex min-h-[28px] items-center gap-1 rounded-md px-1.5 text-xs font-medium text-slate-700 hover:bg-amber-100/70 dark:text-slate-200 dark:hover:bg-amber-900/40">
+            <X size={14} aria-hidden /> Ocultar
+          </button>
         </span>
       </div>
-      {hay && !plegada && (
+      {(
         <ul id="vip-avisos-de-calidad" className="mt-2 space-y-1 pl-6 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
           {avisos.slice(0, 3).map((a, i) => <li key={i} className="list-disc">{a.texto}</li>)}
           {avisos.length > 3 && <li className="list-none text-slate-500">y {avisos.length - 3} más en el panel.</li>}
