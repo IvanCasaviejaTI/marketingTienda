@@ -33,7 +33,7 @@ import urllib.parse
 import urllib.request
 from datetime import datetime
 
-_API = os.environ.get("MKTG_API_URL", "https://marketingtienda.onrender.com/api/v1").rstrip("/")
+_API = os.environ.get("MKTG_API_URL", "https://core-tienda-api.onrender.com/api/v1").rstrip("/")
 _RUTA = "/tools/cenefas/convertidor/descripciones"
 
 

@@ -16,7 +16,7 @@ name: Pedidos de la plataforma
 
 on:
   schedule:
-    # Cinco minutos después del monitor (17 y 47): la API ya está despierta.
+    # Cinco minutos después del monitor (17 y 47).
     # No en el 0 ni en el 30 (ver monitor.yml).
     - cron: "22,52 * * * *"
   workflow_dispatch:
@@ -29,7 +29,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  URL_ESTADO: https://marketingtienda.onrender.com/api/v1/soporte/cadenas
+  URL_ESTADO: https://core-tienda-api.onrender.com/api/v1/soporte/cadenas
   RAMA_CUADERNO: equipo-nocturno/cuaderno
 
 jobs:
@@ -42,7 +42,7 @@ jobs:
           sparse-checkout: backend/scripts/pedidos_de_la_plataforma.py
           sparse-checkout-cone-mode: false
 
-      - name: Leer el estado de la plataforma (hasta 3 veces, esperando que despierte)
+      - name: Leer el estado de la plataforma (hasta 3 veces)
         id: estado
         run: |
           for intento in 1 2 3; do
