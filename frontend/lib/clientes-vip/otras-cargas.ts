@@ -73,7 +73,8 @@ export const COLUMNAS_OTRAS: Record<TipoOtraCarga, Campos> = {
   },
   tienda: {
     mes: MES,
-    categoria: { alias: ['categoria', 'seccion', 'rubro', 'familia'], imprescindible: true },
+    // Opcional desde el 28/12/2026: Fidelidad pasó «venta de tienda x mes.csv» con el mes y el total, sin categoría.
+    categoria: { alias: ['categoria', 'seccion', 'rubro', 'familia'] },
     sucursal: { alias: ['sucursal', 'local', 'tienda'] },
     venta: { alias: ['venta', 'venta_neta', 'venta_neta_sin_iva', 'venta_con_iva', 'venta_neta_con_iva', 'importe', 'ventas', 'venta_total'], imprescindible: true },
     margen: { alias: ['margen', 'margen_neto', 'margen_neto_sin_iva'] },
@@ -236,17 +237,23 @@ export const SIN_CATEGORIA = 'Sin categoría'
  * una sola vez). Una fila con la categoría vacía va a «Sin categoría» (antes caía en la clave del total y se sumaba dos
  * veces); una fila «Total» o «Subtotal» no se suma (ya está en las otras) y se avisa. El IVA sale del nombre de la
  * columna de la venta («Venta con IVA») si lo dice; si no, de la casilla (opciones.con_iva).
+ *
+ * Un archivo sin la columna de la categoría (28/12/2026: «venta de tienda x mes.csv», «Mes» y «Venta neta s/IVA»)
+ * trae el total de cada mes: va solo como total del mes (sin una categoría «Sin categoría» inventada), y el peso de los
+ * VIP sale por mes. Se avisa.
  */
 export class AcumuladorTienda implements Acumulador {
   private por = new Map<string, number[]>()   // «mes|cat|suc» → [venta, margen, unidades, tickets, clientes]
   private c: Record<string, number> = {}
   private conSucursal = false
+  private sinColumnaDeCategoria = false
   private meses = new Set<string>()
   private ivaDelNombre: 'sin' | 'con' | 'noDice' = 'noDice'
   constructor(private opciones: Record<string, unknown> = {}) {}
 
   columnasReconocidas(nombres: readonly string[], columnas: Record<string, number>) {
     if (columnas.venta !== undefined) this.ivaDelNombre = ivaDeLaVenta(nombres, columnas.venta)
+    this.sinColumnaDeCategoria = columnas.categoria === undefined
   }
 
   private sumar(clave: string, x: (number | null)[]) {
@@ -264,12 +271,13 @@ export class AcumuladorTienda implements Acumulador {
     const suc = v('sucursal').trim().slice(0, 80)
     // Una fila de totales ya está sumada en las demás: no se suma otra vez.
     if (esFilaDeTotal(crudaCat) || (suc && esFilaDeTotal(suc))) { contar(this.c, 'filas_de_total'); return }
-    if (!crudaCat) contar(this.c, 'sin_categoria')
+    if (!crudaCat && !this.sinColumnaDeCategoria) contar(this.c, 'sin_categoria')
     const cat = crudaCat || SIN_CATEGORIA
     if (suc) this.conSucursal = true
     const x = [venta, numeroOVacio(v('margen')), numeroOVacio(v('unidades')), numeroOVacio(v('tickets')), numeroOVacio(v('clientes'))]
     this.meses.add(mes)
-    this.sumar(`${mes}|${cat}|`, x)
+    // Sin la columna de la categoría, la fila es el total del mes (va abajo, en «mes||»).
+    if (!this.sinColumnaDeCategoria) this.sumar(`${mes}|${cat}|`, x)
     if (suc) this.sumar(`${mes}||${suc}`, x)
     this.sumar(`${mes}||`, x)
   }
@@ -295,6 +303,12 @@ export class AcumuladorTienda implements Acumulador {
     if (this.c.mes_no_leido) avisos.push(`${this.c.mes_no_leido} filas sin un mes que se entienda: no se cargan.`)
     if (this.c.filas_de_total) avisos.push(`${this.c.filas_de_total} filas de totales («Total», «Subtotal»): no se suman (ya están en las demás).`)
     if (this.c.sin_categoria) avisos.push(`${this.c.sin_categoria} filas sin categoría: van a «${SIN_CATEGORIA}» (cuentan en el total del mes).`)
+    if (this.sinColumnaDeCategoria && this.meses.size) {
+      avisos.push('El archivo trae el total de cada mes, sin categoría: el peso de los VIP en la tienda sale por mes (por categoría, no).')
+    }
+    // Un mes que todavía no terminó trae un total a medias (el archivo del 28/12/2026 traía diciembre): se avisa.
+    const hoy = typeof this.opciones.hoy === 'string' ? this.opciones.hoy : new Date().toISOString().slice(0, 7)
+    if (this.meses.has(hoy)) avisos.push(`${mesLargo(hoy)} todavía no terminó: su total está incompleto. Volvé a cargarlo cuando cierre el mes.`)
     return { filas, opciones: { con_iva: conIva, meses: [...this.meses].sort() }, cierre: {}, contadores: { ...this.c }, avisos }
   }
 }

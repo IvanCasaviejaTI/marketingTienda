@@ -167,6 +167,32 @@ prueba('la tienda: una fila sin categoría no se suma dos veces y una fila «Tot
   assert.equal(esFilaDeTotal('Totalmente nuevo'), false)
 })
 
+prueba('la tienda: un archivo con el mes y el total, sin categoría (como el de Fidelidad del 28/12/2026)', () => {
+  // La forma del archivo que mandaron («Mes» con el nombre del mes y el año, «Venta neta s/IVA»), con montos inventados.
+  const csv = '﻿Mes,Venta neta s/IVA\r\nEnero - 2025,1000000\r\nFebrero - 2025,900000\r\nSeptiembre - 2026,1100000\r\n'
+    + 'Diciembre - 2026,400000\r\n'
+  const r = leerTextoDeOtraCarga('tienda', csv, { hoy: '2026-12' })
+  assert.deepEqual(r.filas, [
+    ['2025-01', '', '', 1000000, null, null, null, null],
+    ['2025-02', '', '', 900000, null, null, null, null],
+    ['2026-09', '', '', 1100000, null, null, null, null],
+    ['2026-12', '', '', 400000, null, null, null, null],
+  ])
+  // Sin una categoría «Sin categoría» inventada, sin IVA (lo dice la columna) y con los meses que trae.
+  assert.ok(!r.filas.some(f => f[1] === 'Sin categoría'))
+  assert.equal(r.contadores.sin_categoria, undefined)
+  assert.equal(r.opciones.con_iva, false)
+  assert.deepEqual(r.opciones.meses, ['2025-01', '2025-02', '2026-09', '2026-12'])
+  assert.ok(r.avisos.some(a => a.includes('total de cada mes, sin categoría')))
+  // El mes que todavía no terminó se avisa (y el resto no).
+  assert.ok(r.avisos.some(a => a.includes('todavía no terminó')))
+  assert.ok(!leerTextoDeOtraCarga('tienda', csv, { hoy: '2027-01' }).avisos.some(a => a.includes('todavía no terminó')))
+  // Con la categoría, todo como antes (y el total, una sola vez).
+  const conCat = leerTextoDeOtraCarga('tienda', 'mes;categoria;venta\n2025-01;Almacen;1000\n', { hoy: '2026-12' })
+  assert.deepEqual(conCat.filas.map(f => `${f[0]}|${f[1]}|${f[3]}`).sort(), ['2025-01|Almacen|1000', '2025-01||1000'])
+  assert.ok(!conCat.avisos.some(a => a.includes('sin categoría')))
+})
+
 prueba('la tienda: el IVA sale del nombre de la columna de la venta', () => {
   // «Venta con IVA» sin marcar la casilla: es con IVA (antes quedaba sin IVA y el peso salía como cuenta exacta).
   const r = leerTextoDeOtraCarga('tienda', 'mes;categoria;Venta con IVA\n2025-01;Almacen;1000\n')
