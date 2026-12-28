@@ -744,6 +744,9 @@ async def equivalente_ti(
         "producto": productos_ti.como_json(producto) if producto else None,
         "como": resultado["como"],
         "ia": resultado["ia"],
+        # Cuando la IA falla, la clase del error («cortada», «formato» o «llamada») para que la prueba de
+        # la mañana y soporte sepan qué pasó sin leer el log. Nunca el texto del modelo ni del proveedor.
+        "ia_motivo": resultado.get("ia_motivo"),
         "usage": resumir_usage(resultado["usage_items"]),
     }
 
