@@ -17,7 +17,10 @@ mes. Llega un mes nuevo: cambia solo la suya. Se vuelve a cargar el mes m: cambi
 cambian todas. Desde el 28/12/2026 (el perfil de T es de todos los clientes cargados hasta T, no solo de los que
 compraron en la ventana), también entran las cargas que traen meses de antes de T−23: volver a cargar un mes así de
 viejo cambia la huella de todos los meses que lo tienen antes de su ventana (puede sumar o sacar a alguien de la
-lista); un mes nuevo sigue cambiando solo la suya. Desde la etapa 5, también la carga de costos por artículo que
+lista); un mes nuevo sigue cambiando solo la suya. De esas cargas entra también el estado: sus filas llegan a
+vip_cliente_mes tanda por tanda mientras está «cargando» y /terminar saca las que sobran, así que un perfil armado a
+mitad de la carga se rearma cuando pasa a «lista» (dentro de la ventana eso ya lo hace el dueño de cada tabla). Desde
+la etapa 5, también la carga de costos por artículo que
 manda en cada mes (vip_costo_mes, la «lista» más nueva): subir o anular el costo del mes m cambia m a m+23, como
 recargar el mes. Sin costos, la huella es la de antes.
 
@@ -97,11 +100,12 @@ def cargas_por_mes(cargas: list[Carga]) -> dict[int, list[int]]:
 
 
 def huella_del_mes(T: int, dn: dict[str, dict[int, int]], indice: dict, por_mes: dict[int, list[int]],
-                   base: list, costos: dict[int, int] | None = None) -> str:
+                   base: list, costos: dict[int, int] | None = None, estados: dict[int, str] | None = None) -> str:
     """16 hexadecimales. `base`: [huella de las reglas, excluidos, primer mes]. `costos`: mes → la carga de costos que
     manda en ese mes (etapa 5): entra solo la de T, la de T−1 y la de T−12 (las de los meses con los que se compara su
-    margen; una carga de costos rearma esos 3 meses, no los 24 siguientes). Es la misma en cualquier proceso (no usa el
-    hash de Python)."""
+    margen; una carga de costos rearma esos 3 meses, no los 24 siguientes). `estados`: carga → su estado (para las que
+    traen meses de antes de la ventana). Es la misma en cualquier proceso (no usa el hash de Python)."""
+    estados = estados or {}
     costos = costos or {}
     meses = []
     for m in range(T - reglas.VENTANA_MESES + 1, T + 1):
@@ -109,7 +113,9 @@ def huella_del_mes(T: int, dn: dict[str, dict[int, int]], indice: dict, por_mes:
                      + ([["costos", costos[m]]] if m in costos and m in (T, T - 1, T - 12) else []))
     # Las cargas (en cualquier estado) que traen meses de antes de la ventana: el perfil de T es de todos los clientes
     # cargados hasta T (28/12/2026), así que volver a cargar un mes viejo puede sumar o sacar a alguien de la lista.
-    antes = sorted({c for m, cs in por_mes.items() if m <= T - reglas.VENTANA_MESES for c in cs})
+    # Con su estado: mientras está «cargando» sus filas van entrando de a tandas, y al terminar cambia quiénes están.
+    antes = [[c, estados.get(c, "")]
+             for c in sorted({c for m, cs in por_mes.items() if m <= T - reglas.VENTANA_MESES for c in cs})]
     texto = json.dumps([base, meses, antes], separators=(",", ":"))
     return hashlib.sha256(texto.encode("utf-8")).hexdigest()[:16]
 
@@ -166,7 +172,8 @@ def armar_plan(cargas: list[Carga], indice: dict[tuple[int, str], tuple[int, int
     desde_informes = ultimo - reglas.MESES_CON_INFORME + 1
     meses = [m for m in con_detalle if m >= desde_informes]
     costos = {int(m): int(c) for m, c in (costos or {}).items()}
-    huellas = {T: huella_del_mes(T, dn, indice, por_mes, base_huella, costos) for T in meses}
+    estados = {c.id: c.estado for c in cargas}
+    huellas = {T: huella_del_mes(T, dn, indice, por_mes, base_huella, costos, estados) for T in meses}
     propias = {T: huella_propia(T, dn, indice, por_mes, base_propia) for T in meses}
     objetivo = [T for T in meses if forzar or guardadas.get(T) != huellas[T]]
     borrar = sorted(m for m in guardadas if m not in huellas)

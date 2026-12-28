@@ -111,6 +111,30 @@ def test_recargar_un_mes_de_antes_de_la_ventana_cambia_los_meses_que_lo_tienen_a
     assert pl.mes_abs("2026-12") in con_nuevo and pl.mes_abs("2024-12") not in con_nuevo
 
 
+def test_la_carga_de_un_mes_viejo_que_termina_cambia_los_meses_que_lo_tienen_atras():
+    """Las filas de una carga entran a vip_cliente_mes tanda por tanda mientras está «cargando», y /terminar saca las
+    que sobran. Si una revisión arma el perfil de T a mitad de la carga de un mes de antes de T−23, lo arma con los
+    clientes que había hasta ahí: cuando la carga pasa a «lista» la huella de T tiene que cambiar, o el perfil queda
+    con menos (o más) clientes que la lista. Dentro de la ventana ya cambiaba (pasa a mandar en sus tablas)."""
+    vieja = pl.Carga(1, tuple(_meses("2023-01", "2024-12")), "lista")
+    base = [vieja, C3, C4, C5]
+    _p, cargando = _huellas(base + [pl.Carga(9, ("2023-03",), "cargando")])
+    _p, lista = _huellas(base + [pl.Carga(9, ("2023-03",), "lista")])
+    assert len(lista) == reglas.MESES_CON_INFORME
+    assert all(cargando[m] != lista[m] for m in lista)
+    # También si esa carga no trae detalle (no manda en ninguna tabla): los clientes de vip_cliente_mes son otros.
+    sin = {(9, t) for t in TODAS}
+    indice = _indice(base + [pl.Carga(9, ("2023-03",), "lista")], sin=sin)
+    _p, cargando = _huellas(base + [pl.Carga(9, ("2023-03",), "cargando")], indice=indice)
+    _p, lista = _huellas(base + [pl.Carga(9, ("2023-03",), "lista")], indice=indice)
+    fuera = [m for m in lista if m - reglas.VENTANA_MESES >= pl.mes_abs("2023-03")]
+    assert fuera and all(cargando[m] != lista[m] for m in fuera)
+    # Y el estado de una carga de la ventana o de un mes nuevo no toca a los demás (cambia solo lo suyo, como siempre).
+    _p, antes = _huellas(base)
+    _p, con_cortada = _huellas(base + [CORTADA])
+    assert [m for m in antes if antes[m] != con_cortada[m]] == [pl.mes_abs("2026-11")]
+
+
 def test_una_carga_cortada_cambia_la_huella_de_sus_meses_aunque_no_mande():
     _p, antes = _huellas([C3, C4, C5])
     _p, ahora = _huellas([C3, C4, C5, CORTADA])

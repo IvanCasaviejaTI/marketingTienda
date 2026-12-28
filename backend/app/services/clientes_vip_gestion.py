@@ -1532,15 +1532,15 @@ DEFINICIONES_DEL_FILTRO = {
                 "de comprar sigue adentro, como «Perdido» y en «Sin compras en 12 meses» (Q0). Cada uno cae en un "
                 "valor del estado, del quintil (Q0 a Q5) y del tipo, así los grupos de esos cortes suman el total, "
                 "también contra el año anterior. Salón y Ecommerce y las sucursales juntan a los que compraron en los "
-                "24 meses hasta el mes: quien no compró en esos 24 queda sin canal y sin sucursal, y su venta en los "
-                "meses que se comparan es 0."),
+                "24 meses hasta el mes: quien no compró en esos 24 queda sin canal y sin sucursal («Sin compras en 24 "
+                "meses»), y su venta en los meses que se comparan es 0."),
     "estado": ("El estado sale de cómo viene comprando cada uno, así que un grupo por estado ya dice algo de su venta: "
                "«Perdido» (no compra hace 3 meses o más) vende 0 en el mes; «En riesgo» casi no compra en el mes; "
                "«Nuevo» no compraba un año antes; «Creciendo» crece y «Bajando» baja por cómo se definen."),
     "sucursal": ("La de más venta en los 12 meses hasta ese mes (los nombres escritos distinto van juntos); si no "
-                 "compró en esos 12, la de los 24."),
+                 "compró en esos 12, la de los 15; y si tampoco, la de los 24."),
     "canal": ("Ecommerce si más de la mitad de su compra de 12 meses fue online; Salón si no (tienda, Smart y sin "
-              "clasificar). Si no compró en esos 12, por lo que compró en los 24."),
+              "clasificar). Si no compró en esos 12, por lo que compró en los 15; y si tampoco, en los 24."),
     "quintil": ("Por la venta de 12 meses, entre los VIP que compraron en esos 12 meses: Q5 es el 20% que más gasta "
                 "(los empates, por número de cliente). Los que no compraron en esos 12 van en «Sin compras en 12 "
                 "meses» (Q0), que también se puede elegir."),

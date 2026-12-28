@@ -24,6 +24,17 @@ def _hist(ventas: dict[int, int], tickets: int = 4) -> dict:
     return {vip.sumar_meses(OCT, -k): (v, tickets if v else 0) for k, v in ventas.items()}
 
 
+def test_los_numeros_de_cliente_van_en_tandas():
+    """Las filas de los que compraron solo antes de la ventana se piden por número de cliente, de a tandas (una
+    consulta con «IN» no lleva más de 32.767 valores): no falta ni sobra ninguno y queda el orden."""
+    assert vip.tandas_de([]) == []
+    assert vip.tandas_de([5, 7, 9, 11, 13], 2) == [[5, 7], [9, 11], [13]]
+    muchos = list(range(2 * vip.FILAS_POR_TANDA + 1))
+    tandas = vip.tandas_de(muchos)
+    assert [len(t) for t in tandas] == [vip.FILAS_POR_TANDA, vip.FILAS_POR_TANDA, 1]
+    assert [x for t in tandas for x in t] == muchos and vip.FILAS_POR_TANDA < 32_767
+
+
 # ---------------------------------------------------------------------------
 # Los permisos
 # ---------------------------------------------------------------------------

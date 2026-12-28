@@ -21,6 +21,10 @@ Cómo anda:
    esos 15 meses queda «Perdido», con su última compra. Es la misma regla que
    el perfil de cada mes de la etapa 2 (vip_resumenes/calculo.panel_del_perfil:
    todos los cargados hasta ese mes), así toda la pantalla cuenta el mismo total.
+   (El perfil saca además las cuentas excluidas, que hoy no hay; acá no se sacan.)
+   Si la foto no tiene a los mismos clientes que lo cargado (al publicar un
+   cambio de esta regla, o con una carga cortada), se rehace sola en la revisión
+   de cada hora (vip_resumenes/servicio.lista_al_dia).
 3. **Informe**: lo escribe Valentina, la economista y estadística del
    Escuadrón Lechuza, que corre en la nube (no acá). Baja los datos con su
    cuenta (`/clientes-vip/datos`, `/numeros`), investiga, modela, publica el
@@ -280,6 +284,18 @@ async def serie_mensual(db: AsyncSession) -> dict[date, int]:
     return {m: int(v or 0) for m, v in filas.all()}
 
 
+def tandas_de(ids: list[int], de_a: int = FILAS_POR_TANDA) -> list[list[int]]:
+    """Una lista de números en tandas (una consulta con «IN» no lleva más de 32.767 valores). Pura."""
+    return [ids[i:i + de_a] for i in range(0, len(ids), de_a)]
+
+
+async def solo_de_antes(db: AsyncSession, desde: date, en_la_ventana) -> list[int]:
+    """Los clientes con alguna fila en vip_cliente_mes de antes de `desde` y ninguna en la ventana (`en_la_ventana`:
+    los que ya se leyeron de `desde` en adelante), ordenados. Solo sus números: la resta se hace acá."""
+    de_antes = await db.execute(select(VipClienteMes.id_cliente).where(VipClienteMes.mes < desde).distinct())
+    return sorted({int(c) for c, in de_antes.all()} - set(en_la_ventana))
+
+
 async def recalcular(db: AsyncSession) -> int:
     """Rehace vip_clientes con los últimos meses cargados (y los que compraron solo antes, con su historia: todos
     los clientes cargados). Devuelve cuántos clientes quedaron. No commitea."""
@@ -301,13 +317,16 @@ async def recalcular(db: AsyncSession) -> int:
     # Los que compraron solo antes de la ventana (Ivan, 28/12/2026: «no los dejes fuera, dejalos adentro»): son clientes
     # VIP de la lista que dejaron de comprar. Entran con su historia (sin compras en 12 meses: «Perdido», con su última
     # compra), así la base tiene a todos los clientes cargados y su sexo, edad y documento se guardan.
-    en_la_ventana = select(VipClienteMes.id_cliente).where(VipClienteMes.mes >= desde)
-    antes = await db.execute(
-        select(*columnas).where(VipClienteMes.mes < desde, VipClienteMes.id_cliente.not_in(en_la_ventana))
-        .order_by(VipClienteMes.id_cliente, VipClienteMes.mes)
-    )
-    for f in antes.all():
-        por_cliente[f[0]].append(tuple(f[1:]))
+    # En dos pasos y sin «NOT IN (subconsulta)»: con la tabla de producción (más de 200.000 filas) Postgres no llega a
+    # armar la tabla de la subconsulta en su memoria de trabajo y la recorre una vez por fila (no termina en 25 s).
+    # Primero quiénes son (solo números, por el índice del mes) y después sus filas, por la clave primaria.
+    for tanda in tandas_de(await solo_de_antes(db, desde, por_cliente.keys())):
+        antes = await db.execute(
+            select(*columnas).where(VipClienteMes.id_cliente.in_(tanda))
+            .order_by(VipClienteMes.id_cliente, VipClienteMes.mes)
+        )
+        for f in antes.all():
+            por_cliente[f[0]].append(tuple(f[1:]))
     fichas = [ficha(c, fs, ultimo, primero, estacional) for c, fs in por_cliente.items()]
     for i in range(0, len(fichas), FILAS_POR_TANDA):
         await db.execute(VipCliente.__table__.insert(), fichas[i:i + FILAS_POR_TANDA])

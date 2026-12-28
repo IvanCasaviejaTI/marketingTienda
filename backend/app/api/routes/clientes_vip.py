@@ -878,8 +878,9 @@ async def terminar_carga(carga_id: int, body: Cierre, tareas: BackgroundTasks, d
 async def recalcular_clientes(request: Request, tareas: BackgroundTasks, db: AsyncSession = Depends(get_db),
                               usuario: User = Depends(puede_cargar)):
     """Rehace la foto de cada cliente (vip_clientes) con lo que ya está cargado, sin volver a subir un mes, y agenda lo
-    mismo que después de una carga (compactar y la etapa 2). Para cuando cambia una regla de la foto (28/12/2026: los
-    clientes que compraron solo antes de la ventana entran a la base)."""
+    mismo que después de una carga (compactar y la etapa 2). Para pedirlo a mano: cuando cambia quiénes entran (28/12/2026:
+    los clientes que compraron solo antes de la ventana) la revisión de cada hora ya la rehace sola
+    (vip_resumenes/servicio.lista_al_dia); esto sirve si cambia otra regla de la foto con los mismos clientes."""
     clientes = await vip.recalcular(db)
     segmentos = await vip.segmentos(db)
     xid = await transaccion_actual(db)

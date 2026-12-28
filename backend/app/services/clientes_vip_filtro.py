@@ -13,10 +13,16 @@ antes), menos las cuentas excluidas: los mismos de la lista de clientes (`client
 vip_resumenes/calculo.panel_del_perfil). Desde el 28/12/2026 (Ivan: «no los dejes fuera, dejalos adentro») también
 quien compró por última vez hace más de 15 meses: está «Perdido» (nunca «Sin datos»), en el quintil 0 y con tipo «Sin
 compras». Cada uno tiene un valor elegible en el estado, el quintil y el tipo, así esos cortes suman el total. Quien
-no compró en 12 meses tiene el canal y la sucursal de lo que compró en los 24 meses hasta el mes (los que lee el
-informe); quien tampoco compró ahí queda sin canal y sin sucursal («sin dato» en el Perfil: Salón + Ecommerce y las
-sucursales no lo cuentan), pero su venta del mes, del anterior y de hace un año es 0, así que la venta de los grupos
-de un corte sigue sumando el total, también contra el año anterior.
+no compró en 12 meses tiene el canal y la sucursal de lo que compró en los 15 meses hasta el mes (como siempre) y, si
+tampoco compró ahí, de lo que compró en los 24 (los que lee el informe); quien tampoco compró en esos 24 queda sin
+canal y sin sucursal («Sin compras en 24 meses» en el Perfil: Salón + Ecommerce y las sucursales no lo cuentan), pero
+su venta del mes, del anterior y de hace un año es 0, así que la venta de los grupos de un corte sigue sumando el
+total, también contra el año anterior.
+
+Las cuentas excluidas (`clientes_vip_reglas.EXCLUIDOS`, hoy ninguna): el perfil y el filtro las dejan fuera; la lista
+de clientes (vip_clientes) no. Mientras no haya ninguna, los dos totales son el mismo; cuando Emilia las nombre hay
+que decidir si también salen de la lista o si «Sobre N de M» las cuenta (la prueba del mismo total lo recuerda:
+test_vip_resumenes_rutas.test_el_mismo_total_de_clientes_en_toda_la_pantalla).
 
 Cómo se lee: el grupo se arma con cómo estaba cada cliente en el mes que se mira (el perfil de ese mes, que arma el
 trabajo de la etapa 2: app/services/vip_resumenes/perfil.py). La comparación contra el año anterior es con esos
@@ -427,9 +433,10 @@ def perfil_del_grupo(perfil: pf.Perfil, pos: list[int]) -> dict:
                              "pct": round(100 * cuenta[x][0] / con, 1) if con else None, "venta_12m": cuenta[x][1]}
                             for x in claves]}
 
-    # Sin canal: no compró en los 24 meses hasta el mes (desde el 28/12/2026 sigue en la lista). La etiqueta dice 15
-    # (lo que ya dice la pantalla, con su traducción): sigue siendo cierto para todos los que caen acá.
-    canal = (repartir(perfil.canal, lambda x: pf.CANALES[x], pf.SIN_CANAL, "Sin compras en 15 meses",
+    # Sin canal: no compró en los 24 meses hasta el mes (desde el 28/12/2026 sigue en la lista; quien compró por última
+    # vez hace 16 a 24 meses tiene el canal de eso que compró). La pantalla traduce la etiqueta por este texto exacto
+    # (frontend/lib/clientes-vip/filtro.ts, DEL_SERVIDOR).
+    canal = (repartir(perfil.canal, lambda x: pf.CANALES[x], pf.SIN_CANAL, "Sin compras en 24 meses",
                       orden=lambda x: x) if perfil.hay_canal else {"aca_va": ACA_VA_CANAL})
     return {
         "clientes": n,

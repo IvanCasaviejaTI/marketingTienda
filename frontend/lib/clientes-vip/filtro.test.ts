@@ -207,7 +207,7 @@ prueba('el canal de la ficha: «Acá va» sin el canal en el archivo y no «0% o
     mes: '2026-11', sucursal: 'Carrasco', canal: 'Ecommerce', online_pct: 80, estado: 'Estable', quintil: 5, tipo: 'Frescos',
     venta_12m: 100, hay_canal: true, ...cambios })
   assert.equal(canalDeLaFicha(p({}), 80), 'Ecommerce (80% online)')
-  assert.equal(canalDeLaFicha(p({ canal: null, online_pct: null }), 0), 'Sin compras en 15 meses')
+  assert.equal(canalDeLaFicha(p({ canal: null, online_pct: null }), 0), 'Sin compras en 24 meses')
   assert.match(canalDeLaFicha(p({ canal: null, online_pct: null, hay_canal: false }), 0), /^Acá va: .*Fidelidad/)
   assert.equal(canalDeLaFicha(null, 12), '12% online')                       // un servidor de antes
 })
@@ -291,6 +291,12 @@ prueba('en inglés y portugués, lo del servidor también va en el idioma de la 
   assert.equal(etiquetaEn(en, 'En riesgo'), 'At risk')
   assert.equal(etiquetaEn(pt, 'Salón'), 'Loja física')
   assert.equal(etiquetaEn(en, 'Sin compras en 12 meses'), 'No purchases in 12 months')
+  // Sin canal: desde el 28/12/2026 el servidor dice 24 meses (quien dejó de comprar sigue en la lista); la de 15 queda
+  // para un resultado guardado de antes.
+  assert.equal(etiquetaEn(en, 'Sin compras en 24 meses'), 'No purchases in 24 months')
+  assert.equal(etiquetaEn(pt, 'Sin compras en 24 meses'), 'Sem compras em 24 meses')
+  assert.equal(etiquetaEn(es, 'Sin compras en 24 meses'), 'Sin compras en 24 meses')
+  assert.equal(etiquetaEn(en, 'Sin compras en 15 meses'), 'No purchases in 15 months')
   assert.equal(etiquetaEn(en, 'Punta Carretas'), 'Punta Carretas')        // una sucursal queda como viene
   const info: InfoDelFiltro = { clave: 'estado=perdido', parametros: { estado: 'perdido' }, texto: 'Perdido',
                                 mes_del_perfil: '2026-06', clientes: 3, de: 600, sobre: '', aviso: 'Ojo…', mes_viejo: true }

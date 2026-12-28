@@ -439,7 +439,8 @@ def sucursal_principal(scm: np.ndarray, vcm: np.ndarray, S: int) -> np.ndarray:
 
 def panel_del_perfil(cm: dict, T: int) -> np.ndarray:
     """Quiénes van en el perfil y en el cubo de T (índice desde la base): todos los clientes cargados hasta T
-    (`cargados_hasta`), menos las cuentas excluidas. Son los mismos de la lista de clientes (`clientes_vip.recalcular`),
+    (`cargados_hasta`), menos las cuentas excluidas. Son los mismos de la lista de clientes (`clientes_vip.recalcular`;
+    la lista no saca las cuentas excluidas, que hoy no hay: ver reglas.VENTANA_ESTADO),
     también quien compró por última vez hace más de 15 meses (Ivan, 28/12/2026: «no los dejes fuera, dejalos adentro»):
     así «Sobre N de M clientes VIP» es sobre el mismo total que el tablero y la lista, y nadie queda en el filtro con
     estado «Sin datos» (quien dejó de comprar está «Perdido»). Los que están solo en el detalle (sin fila en
@@ -452,25 +453,32 @@ def perfil_del_mes(cm: dict, T: int, B0: int, panel: np.ndarray) -> dict:
     (Ecommerce si más de reglas.UMBRAL_ECOMMERCE de su compra fue online; Salón si no), la parte online, el quintil
     de gasto (entre los del panel que compraron; empates por número de cliente; 0 si no compró) y la sucursal
     principal. Quien no compró en esos 12 meses tiene igual su canal, su parte online y su sucursal, de lo que compró
-    en los reglas.VENTANA_MESES meses hasta T (los 24 que lee el informe de T, así no dependen de qué otros meses leyó
-    la corrida): si no, ningún grupo del filtro lo elegiría y su venta de hace un año quedaría solo en el total (los
-    grupos no sumarían el total contra el año anterior). Quien tampoco compró en esos 24 queda sin canal y sin
-    sucursal (su venta de T, de T−1 y de T−12 es 0: no le falta a ningún grupo). Si nadie del panel trae venta online
-    en esos meses, el archivo no trae el canal: queda todo sin dato (`hay_canal` falso) y la pantalla lo dice («Acá
-    va»), no que son todos de Salón."""
+    en los reglas.VENTANA_ESTADO meses hasta T (15: como desde la revisión del 22/12/2026); y quien tampoco compró ahí
+    (dejó de comprar hace más y sigue en la lista: 28/12/2026), de lo que compró en los reglas.VENTANA_MESES meses hasta
+    T (los 24 que lee el informe de T, así no dependen de qué otros meses leyó la corrida). Va por escalones, y no con
+    los 24 para todos, para no moverle el canal ni la sucursal a quien ya los tenía de los 15. Si no, ningún grupo del
+    filtro lo elegiría y su venta de hace un año quedaría solo en el total (los grupos no sumarían el total contra el
+    año anterior). Quien tampoco compró en esos 24 queda sin canal y sin sucursal (su venta de T, de T−1 y de T−12 es
+    0: no le falta a ningún grupo). Si nadie del panel trae venta online en los 15 meses, el archivo no trae el canal:
+    queda todo sin dato (`hay_canal` falso) y la pantalla lo dice («Acá va»), no que son todos de Salón."""
     lo = max(T - 11, 0)
+    lo_e = max(T - reglas.VENTANA_ESTADO + 1, 0)
     lo_p = max(T - reglas.VENTANA_MESES + 1, 0)
     vcm, ecm = cm["vcm"][:, lo:T + 1], cm["ecm"][:, lo:T + 1]
     NC = vcm.shape[0]
     v12 = vcm.sum(1)
     e12 = ecm.sum(1)
     compro = v12 > 0
-    # Lo de los 24 meses, solo para los que no compraron en los 12 (los demás van con lo de 12).
-    vcm_p, ecm_p = cm["vcm"][:, lo_p:T + 1], cm["ecm"][:, lo_p:T + 1]
-    v_canal = np.where(compro, v12, vcm_p.sum(1))
-    e_canal = np.where(compro, e12, ecm_p.sum(1))
+    # A los que no compraron en los 12, lo de los 15; a los que tampoco, lo de los 24 (los demás van con lo de 12).
+    # De a un escalón y solo las filas de los que faltan: no se arma ninguna matriz nueva del tamaño de la de todos.
+    v_canal, e_canal = v12.copy(), e12.copy()
+    for desde in (lo_e, lo_p):
+        falta = v_canal <= 0
+        if desde < lo and falta.any():
+            v_canal[falta] = cm["vcm"][falta, desde:T + 1].sum(1)
+            e_canal[falta] = cm["ecm"][falta, desde:T + 1].sum(1)
     con_venta = v_canal > 0
-    hay_canal = bool((ecm_p[panel] != 0).any())
+    hay_canal = bool((cm["ecm"][:, lo_e:T + 1][panel] != 0).any())
     canal = np.full(NC, pf_.SIN_CANAL, np.uint8)
     online = np.full(NC, pf_.SIN_ONLINE, np.uint8)
     if hay_canal:
@@ -486,9 +494,10 @@ def perfil_del_mes(cm: dict, T: int, B0: int, panel: np.ndarray) -> dict:
     info = cm["sucursales"]
     S = len(info["claves"])
     suc = sucursal_principal(cm["scm"][:, lo:T + 1], vcm, S)
-    sin = suc < 0
-    if sin.any() and lo_p < lo:
-        suc[sin] = sucursal_principal(cm["scm"][sin, lo_p:T + 1], vcm_p[sin], S)
+    for desde in (lo_e, lo_p):                 # sin sucursal en los 12: la de los 15; y si tampoco, la de los 24
+        sin = suc < 0
+        if desde < lo and sin.any():
+            suc[sin] = sucursal_principal(cm["scm"][sin, desde:T + 1], cm["vcm"][sin, desde:T + 1], S)
     # Los nombres de las sucursales de este mes: las que son principales de alguien, en orden de clave, cada una
     # con el nombre del mes más nuevo (de los 24) en que vino escrita así (si ese mes vino de dos formas, la de más
     # venta). Así el perfil de un mes no depende de qué otros meses leyó la corrida.

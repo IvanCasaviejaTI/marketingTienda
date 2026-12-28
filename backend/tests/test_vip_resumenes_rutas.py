@@ -546,6 +546,12 @@ def test_el_mismo_total_de_clientes_en_toda_la_pantalla(se_fueron):
     cargados (Ivan, 28/12/2026: «no los dejes fuera, dejalos adentro»). 1027, que compró solo hace 19 meses, está en
     todos lados, como «Perdido» (antes quedaba afuera de todos: eran 29). Con tipo «Sin compras», la lista trae los
     mismos que dice el filtro; y el riesgo de «todos» se cuenta sobre ese mismo total."""
+    from app.services.clientes_vip_reglas import EXCLUIDOS
+
+    # Vale mientras no haya cuentas excluidas: el perfil y el filtro las sacan y la lista (recalcular) no. El día que
+    # se nombre una, antes hay que decidir si también sale de la lista o si «Sobre N de M» la cuenta.
+    assert not EXCLUIDOS, "Hay cuentas excluidas: la lista y el perfil ya no cuentan el mismo total (ver clientes_vip_filtro)"
+
     async def prueba(d):
         mira = Cliente(d.http, await _persona(d, "Mira total", permisos=(vip.PERMISO_VER,)))
         async with d.Sesion() as s:

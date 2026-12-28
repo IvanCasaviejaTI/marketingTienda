@@ -2344,6 +2344,7 @@
         },
         "sinDato": {
           "sinCompras15": "No purchases in 15 months",
+          "sinCompras24": "No purchases in 24 months",
           "sinSucursal": "No store",
           "sinDatos15": "No data in the last 15 months",
           "sinDato": "No data"
