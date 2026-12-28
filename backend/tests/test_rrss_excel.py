@@ -500,6 +500,34 @@ def test_nada_dice_de_el_mailing():
     assert any("No encontré este producto" in t or "Hay más de una fila del mailing" in t for t in j)
 
 
+def _texto(valor) -> str:
+    """El texto de una celda, sea plana o rica."""
+    if valor is None or isinstance(valor, str):
+        return valor or ""
+    return "".join(t if isinstance(t, str) else t.text for t in valor)
+
+
+def test_la_mecanica_se_llama_mecanica_y_lo_exacto_va_en_las_columnas():
+    """Ivan, 28/12/2026: «Mecánica (2x$75, 4x3…)» ponía una mecánica de ejemplo
+    que podía confundirse con lo que hay que poner. El campo se llama
+    «Mecánica» y lo exacto está en «Dice la placa» / «Tiene que decir»."""
+    assert c.nombre_campo("mecanica") == "Mecánica"
+    sin_mecanica = _con_lectura(_placa("16", "1:1", "diferencias", 1, [_fila_falta("mecanica", "2x$399")], 1))
+    wb = _abrir({**VALIDACION, "imagenes": [sin_mecanica]})
+    textos = " | ".join(
+        _texto(cel.value) for ws in wb.worksheets for row in ws.iter_rows() for cel in row if cel.value
+    )
+    assert "2x$75" not in textos and "4x3" not in textos
+    rec = wb["Recomendada"]
+    assert [_texto(rec[f"{col}4"].value) for col in "CDEF"] == [
+        "Mecánica", "(no está)", "2x$399", "Falta «2x$399»: agregalo",
+    ]
+    ancha = wb["Como la pediste"]
+    assert _texto(ancha["D4"].value) == "(no está)" and ancha["D4"].border.left.style == "medium"
+    assert ancha["J4"].value == "• Mecánica: Falta «2x$399»: agregalo"
+    assert wb["Todas las placas"]["E3"].value == "Mecánica"
+
+
 def test_que_hacer_no_manda_a_agregar_debe_estar():
     """Para un logo que falta, `instruccion` recibía placa="no está" y
     mailing="debe estar" y decía «Falta «debe estar»: agregalo»."""

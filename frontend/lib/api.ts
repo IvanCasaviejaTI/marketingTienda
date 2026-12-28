@@ -1821,12 +1821,15 @@ export interface RrssConfigRespuesta extends RrssConfig {
   tipos: RrssTipos;
 }
 
-/** Cómo quedó una placa al cerrar el lote: lo único que cambia es su estado y las filas del lote
- *  (faltan o sobran adaptaciones). Sin las que dieron error. */
+/** Cómo quedó una placa al cerrar el lote: lo único que cambia es su estado, las filas del lote
+ *  (faltan o sobran adaptaciones) y las del logo y el isotipo (si la mayoría de las placas los tiene, el
+ *  «falta» pasa a revisar). Sin las que dieron error. */
 export interface RrssPlacaCerrada {
   id: number;
   estado: RrssEstado;
   filas_del_lote: RrssFila[];
+  /** Opcional: un servidor anterior no lo manda. */
+  filas_revisadas?: RrssFila[];
 }
 
 export interface RrssCierre {

@@ -6,7 +6,9 @@ opinión del modelo ("me parece que coincide") no es una comparación.
 Por eso cada lado se lee POR SEPARADO y a ciegas: al leer una placa el modelo
 no ve el mailing, y al revés. Si viera los dos, tendería a "corregir" la
 placa hacia lo que dice el mailing y el error que hay que encontrar
-desaparecería en la lectura, antes de compararlo.
+desaparecería en la lectura, antes de compararlo. La única excepción es el
+NOMBRE de la campaña, para reconocer su logo (ver `referencia_del_logo`): no
+es un texto que se compare, es qué buscar para decir si el logo está.
 
 Mismo patrón que facturacion/extraccion.py: tool forzada (respuesta siempre
 estructurada, nunca texto libre) y las funciones no tocan la base; devuelven
@@ -154,6 +156,18 @@ _TOOL_MAILING = {
     },
 }
 
+# Cómo se reconoce el logo de la campaña. Antes se describía con el de OTRA
+# campaña ('Los Rompe del finde'), y un logo que es solo un título grande --el
+# de «Hola 2027 · Un verano Bien Tienda»-- se tomaba por un encabezado: 16 de 51
+# placas salieron con «falta el logo» y lo tenían (28/12/2026). Va sin nombrar
+# ninguna campaña: cada una tiene el suyo.
+_LOGO_DE_LA_CAMPANA = (
+    "El logo de la campaña suele ser el NOMBRE o el TÍTULO de la campaña, en letra grande y muchas "
+    "veces arriba de todo, a veces con una bajada o un slogan debajo. Cuenta como logo aunque sea solo "
+    "tipografía, sin ningún dibujo: no es un encabezado más. No es el isotipo de la tienda ni un texto "
+    "del producto."
+)
+
 _TOOL_PLACA = {
     "name": "registrar_placa",
     "description": "Registra lo que hay en UNA placa de redes sociales: el producto con su precio y los elementos fijos de la placa.",
@@ -166,7 +180,10 @@ _TOOL_PLACA = {
                 "required": _REQUERIDOS_PRODUCTO,
             },
             "fecha": {"type": "string", "description": "El texto de vigencia de la campaña. " + _LITERAL},
-            "logo_campana_presente": {"type": "boolean", "description": "true si está el logo de la campaña (ej. 'Los Rompe del finde')."},
+            "logo_campana_presente": {
+                "type": "boolean",
+                "description": "true si está el logo de la campaña. " + _LOGO_DE_LA_CAMPANA,
+            },
             "isotipo_presente": {"type": "boolean", "description": "true si está el isotipo/logo de la tienda (ej. el asterisco de Tienda Inglesa)."},
             "legal_bases": {"type": "string", "description": "La leyenda de bases y condiciones ('Bases y condiciones en ...'). " + _LITERAL},
             "legal_alcohol": {"type": "string", "description": "La leyenda de alcohol ('Beber con moderación...'). " + _LITERAL},
@@ -176,8 +193,9 @@ _TOOL_PLACA = {
                 "items": {"type": "string"},
                 "description": (
                     "Cualquier otro texto visible que NO sea nada de lo anterior. NO incluyas el texto que "
-                    "forma parte del logo de la campaña ('Los Rompe del finde') ni el nombre de la tienda: "
-                    "esos van en logo_campana_presente / isotipo_presente. Lista vacía si no hay."
+                    "forma parte del logo de la campaña (el nombre o título de la campaña, con su bajada) ni "
+                    "el nombre de la tienda: esos van en logo_campana_presente / isotipo_presente. Lista "
+                    "vacía si no hay."
                 ),
             },
             "imagen_producto": {
@@ -289,6 +307,11 @@ leer los textos legales.
 La placa tiene un producto (foto, descripción, y un círculo rojo con el precio
 de oferta) y elementos fijos (fecha de la campaña, logo, isotipo de la
 tienda, leyendas legales al pie). Cada campo de la tool explica qué va en él.
+
+El logo de la campaña suele ser el nombre o el título de la campaña: letra
+grande, muchas veces arriba de todo, a veces con una bajada o un slogan
+debajo. Cuenta como logo aunque sea solo tipografía, sin ningún dibujo: no lo
+tomes por un encabezado ni lo pases a otros_textos.
 
 Lo que importa acá es la EXACTITUD de cada carácter: lo que registres se va a
 comparar contra el mailing original y una diferencia de una coma, un espacio
@@ -1071,10 +1094,15 @@ class PlacaPreparada:
     tamaño. NO trae la imagen decodificada: una placa de 2250 px ocupa 15 a 30 MB
     en memoria, y tenerla viva mientras se espera al modelo, con varias placas a
     la vez, era lo que reventaba la memoria del servidor. Las etapas que la
-    necesitan de nuevo la reabren desde los bytes (decodificar tarda ~50 ms)."""
+    necesitan de nuevo la reabren desde los bytes (decodificar tarda ~50 ms).
+
+    `logo` es cómo se llama la campaña según el mailing (ver
+    `referencia_del_logo`): va en el pedido de la lectura para que Ramiro
+    reconozca el logo. Vacío si la fuente no lo dice (una planilla)."""
     bloques: list[dict]
     ancho: int
     alto: int
+    logo: str = ""
 
 
 def preparar_placa(datos: bytes) -> PlacaPreparada:
@@ -1155,10 +1183,51 @@ async def comparar_fotos(prep: PlacaPreparada, recorte_mailing_uri: str) -> tupl
     }, t_in, t_out
 
 
+# Cuántos nombres de promoción se pasan, y de qué largo: es una referencia, no
+# el mailing. Una campaña normal tiene uno o dos.
+_MAX_NOMBRES_DEL_LOGO = 4
+_LARGO_NOMBRE_DEL_LOGO = 90
+
+
+def referencia_del_logo(mailing: dict) -> str:
+    """Cómo se llama la campaña según el mailing ya leído, para reconocer su
+    logo en la placa: los nombres de las promociones que leyó
+    `promociones_del_mailing` (el de su encabezado), separados por « / ».
+    Cadena vacía si la fuente no los trae (una planilla, o un mailing leído
+    antes de que existiera esa pasada): alcanza con la descripción genérica.
+
+    Es la ÚNICA cosa del mailing que ve la lectura de la placa, y no se compara
+    contra nada: solo dice qué buscar para decidir si el logo está. Los textos
+    se siguen leyendo a ciegas (ver el comentario del módulo)."""
+    if (mailing or {}).get("origen") == "planilla":
+        return ""
+    nombres: list[str] = []
+    for p in (mailing or {}).get("promociones") or []:
+        nombre = limpiar_texto(p.get("nombre") if isinstance(p, dict) else "")[:_LARGO_NOMBRE_DEL_LOGO]
+        if nombre and nombre.lower() not in (n.lower() for n in nombres):
+            nombres.append(nombre)
+    return " / ".join(f"«{n}»" for n in nombres[:_MAX_NOMBRES_DEL_LOGO])
+
+
+def _pedido_de_la_placa(logo: str) -> str:
+    """El texto que acompaña a las imágenes de la placa. Con la referencia del
+    logo va en el mensaje y no en las instrucciones: así el sistema sigue igual
+    para todas las placas y se aprovecha el caché."""
+    if not logo:
+        return "Registrá esta placa."
+    cual = f"alguno de estos: {logo}" if logo.count("«") > 1 else logo
+    return (
+        "Registrá esta placa.\n\n"
+        f"Para reconocer el logo de la campaña: según el mailing, el logo de esta campaña dice {cual} "
+        "(o una parte, a veces con su bajada). Usalo SOLO para decidir logo_campana_presente: no leas ni "
+        "corrijas ningún otro texto con esto. Si en la placa no ves ningún logo de campaña, registrá false."
+    )
+
+
 async def leer_placa(prep: PlacaPreparada) -> tuple[dict, int, int]:
     """Lee UNA placa. Devuelve (lectura normalizada, tokens_in, tokens_out)."""
     raw, t_in, t_out = await _llamar(
-        _TOOL_PLACA, _INSTRUCCION_PLACA, prep.bloques, "Registrá esta placa.", max_tokens=3000,
+        _TOOL_PLACA, _INSTRUCCION_PLACA, prep.bloques, _pedido_de_la_placa(prep.logo), max_tokens=3000,
     )
     return normalizar_placa(raw), t_in, t_out
 

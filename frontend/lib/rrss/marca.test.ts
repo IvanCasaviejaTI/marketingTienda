@@ -94,6 +94,37 @@ igual('queda terminada y con el resumen', [cerrada.estado, cerrada.resumen], ['c
 const viejo = conElCierre(enVivo, { resumen: { total: 3 } })
 igual('un servidor anterior (sin placas) deja las placas como estaban', viejo.imagenes, enVivo.imagenes)
 
+// El logo que Ramiro no vio en una placa, cuando el resto de la campaña lo tiene (28/12/2026): al cerrar, la
+// fila pasa a revisar y la placa deja de ser «Hay que corregirla». Se reemplaza en su lugar, sin duplicarla.
+type FilaDePrueba = { campo: string; grupo: string; severidad?: string | null; nota?: string }
+const sinLogo = {
+  id: 10,
+  estado: 'en_proceso',
+  resumen: null as { total: number } | null,
+  imagenes: [
+    { id: 4, estado: 'diferencias', filas: [
+      { campo: 'precio', grupo: 'producto', severidad: null },
+      { campo: 'logo_campana', grupo: 'placa', severidad: 'error' },
+      { campo: 'isotipo', grupo: 'placa', severidad: null },
+    ] as FilaDePrueba[] },
+  ],
+}
+const logoRevisado = { campo: 'logo_campana', grupo: 'placa', severidad: 'aviso', nota: 'está en 2 de 3 placas' }
+const conLogo = conElCierre(sinLogo, {
+  resumen: { total: 1 },
+  placas: [{ id: 4, estado: 'avisos', filas_del_lote: [], filas_revisadas: [
+    logoRevisado, { campo: 'isotipo', grupo: 'placa', severidad: null }] }],
+})
+igual('el logo que la campaña tiene pasa a revisar, en su lugar y una sola vez', conLogo.imagenes[0], {
+  id: 4, estado: 'avisos', filas: [
+    { campo: 'precio', grupo: 'producto', severidad: null }, logoRevisado,
+    { campo: 'isotipo', grupo: 'placa', severidad: null },
+  ],
+})
+const sinRevisadas = conElCierre(sinLogo, { resumen: { total: 1 }, placas: [{ id: 4, estado: 'diferencias', filas_del_lote: [] }] })
+igual('sin filas revisadas (un servidor anterior) las filas de la placa quedan como estaban',
+  sinRevisadas.imagenes[0].filas, sinLogo.imagenes[0].filas)
+
 console.log('Cuándo se guarda')
 igual('la primera marca, siempre', hayCambio(null, true, ''), true)
 igual('la misma marca, no', hayCambio(bien, true, ''), false)
