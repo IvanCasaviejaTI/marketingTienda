@@ -356,6 +356,10 @@ async def cliente_por_documento(request: Request, db: AsyncSession = Depends(get
     anotado quién buscó (sin el documento) y cuántos encontró. El tope por minuto frena probar documentos de a miles."""
     from app.services import clientes_vip_documento as documento  # noqa: PLC0415
 
+    # Solo JSON (revisión del 28/12/2026): un formulario o un text/plain de otro sitio no necesita permiso del navegador
+    # para mandarse con la sesión de quien esté conectado; con application/json, sí.
+    if "application/json" not in (request.headers.get("content-type") or "").lower():
+        raise HTTPException(415, "Mandá el documento como JSON.")
     try:
         cuerpo = await request.json()
     except (ValueError, UnicodeDecodeError):
@@ -375,8 +379,9 @@ async def cliente_por_documento(request: Request, db: AsyncSession = Depends(get
     ids = [int(i) for i in (await db.execute(text(
         "SELECT DISTINCT d.id_cliente FROM vip_cliente_documento d JOIN vip_clientes v USING (id_cliente) "
         "WHERE d.doc_hash = ANY(:h) ORDER BY 1 LIMIT 5"), {"h": hashes})).scalars().all()]
+    # Con más de uno (una cédula vieja «ambigua» guarda dos formas), quedan anotados todos los que se mostraron.
     await _anotar_acceso(db, usuario, request, "clientes_vip.cliente.por_documento",
-                         str(ids[0]) if len(ids) == 1 else "", {"encontrados": len(ids)})
+                         ",".join(map(str, ids)), {"encontrados": len(ids)})
     if not ids:
         raise HTTPException(404, SIN_CLIENTE_CON_ESE_DOCUMENTO)
     return {"id_cliente": ids[0], "otros": ids[1:]}

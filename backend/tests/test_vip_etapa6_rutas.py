@@ -755,8 +755,13 @@ def test_buscar_un_cliente_por_su_documento(entorno):
         for malo in ("1234567890123", "abc", "", True, ["secreto-123"], {"x": "secreto-123"}):
             r = await emi.post("/clientes-vip/clientes/por-documento", json={"documento": malo})
             assert r.status_code == 422 and "secreto" not in r.text and "1234567890123" not in r.text, r.text
-        r = await emi.post("/clientes-vip/clientes/por-documento", content=b"{no es json")
+        r = await emi.post("/clientes-vip/clientes/por-documento", content=b"{no es json",
+                           headers={"content-type": "application/json"})
         assert r.status_code == 422
+        # Solo JSON: un text/plain (lo que puede mandar un sitio ajeno sin permiso del navegador) no se atiende.
+        r = await emi.post("/clientes-vip/clientes/por-documento", content=json.dumps({"documento": c3}).encode(),
+                           headers={"content-type": "text/plain"})
+        assert r.status_code == 415 and c3 not in r.text
         # Sin la clave en el servidor: 409, con qué falta.
         entorno.setattr(settings, "VIP_CEDULA_SAL", "")
         r = await emi.post("/clientes-vip/clientes/por-documento", json={"documento": c3})
@@ -769,7 +774,8 @@ def test_buscar_un_cliente_por_su_documento(entorno):
         # Queda anotado quién buscó y qué encontró; nunca el documento.
         async with d.Sesion() as s:
             filas = (await s.execute(select(AuditLog).where(AuditLog.action == "clientes_vip.cliente.por_documento"))).scalars().all()
-        assert len(filas) >= 5
+        # Las 3 que encontraron y la que no (lo que se corta antes, sin anotar: 422, 415, 409 y 403).
+        assert len(filas) == 4
         assert any(a.resource_id == str(IDS[3]) and a.details == {"encontrados": 1} for a in filas)
         texto = " ".join(f"{a.resource_id} {a.details}" for a in filas)
         assert c3 not in texto and otra not in texto

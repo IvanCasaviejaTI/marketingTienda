@@ -3857,7 +3857,9 @@
       "sinClave": "The ID number key is not configured on the server: without it you cannot search by ID number.",
       "sinPermiso": "You do not have permission to view VIP customers.",
       "muchas": "Too many searches in a row: wait a minute.",
-      "error": "Could not search right now. Try again in a moment."
+      "error": "Could not search right now. Try again in a moment.",
+      "varios": "That ID number matches {{n}} customers: choose which one to view.",
+      "cliente": "Customer {{n}}"
     }
   },
   "escuadron": {

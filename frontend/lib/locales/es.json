@@ -3944,7 +3944,9 @@
       "sinClave": "Falta configurar en el servidor la clave de las cédulas: sin ella no se puede buscar por documento.",
       "sinPermiso": "No tenés permiso para ver clientes VIP.",
       "muchas": "Demasiadas búsquedas seguidas: esperá un minuto.",
-      "error": "No se pudo buscar ahora. Probá de nuevo en un momento."
+      "error": "No se pudo buscar ahora. Probá de nuevo en un momento.",
+      "varios": "Ese documento coincide con {{n}} clientes: elegí cuál ver.",
+      "cliente": "Cliente {{n}}"
     }
   },
   "escuadron": {
