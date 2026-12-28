@@ -34,20 +34,24 @@
 // herramientas esté acá, o sea como sub menú del menú vips… más como botones que como modales abiertos, reducir el
 // ruido»):
 //  - la lista de herramientas la dibuja el menú lateral (components/layout/Sidebar.tsx). Acá la barra queda solo para
-//    cuando ese menú no está a la vista: en el celular y la tablet (menos de lg) y, en la notebook, si se ocultó. Lleva
-//    las mismas herramientas (HERRAMIENTAS_DEL_MENU) en una fila que se corre de costado, con la de ahora marcada;
+//    cuando ese submenú no se ve: en el celular (menos de md, donde el menú es un cajón; desde md el menú ya está fijo
+//    al costado, y con la barra la lista se veía dos veces) y, en la notebook, si el menú se ocultó, si el submenú se
+//    cerró con la flechita o si «Herramientas» quedó plegado (submenuALaVista). Lleva las mismas herramientas
+//    (HERRAMIENTAS_DEL_MENU) en una fila que se corre de costado, con la de ahora marcada;
 //  - la cabecera dice dónde se está: «Clientes VIP › ¿Cómo nos fue?» (el primero vuelve al Resumen);
 //  - el filtro general arranca plegado en «Filtrar», con los cortes elegidos a la vista (FiltroGeneral, `plegable`); si
 //    quedó abierto lo recuerda este navegador;
-//  - los links guardados a una parte que se mudó de herramienta llevan a donde está hoy (useLinksDeAntes).
+//  - los links guardados a una parte que se mudó de herramienta llevan a donde está hoy (useLinksDeAntes), también si
+//    se pegan en la barra del navegador estando ya en esa ruta (solo cambia el ancla);
+//  - los avisos (la banda de calidad, el de la etapa 2 y el del trabajo aparte), solo en el Resumen.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Download, FileUp, Filter, GitCompareArrows, Loader2, Lock, Star } from "lucide-react";
 import Ventana from "@/components/ui/Ventana";
 import {
-  FUERA_DE_LA_PANTALLA, HERRAMIENTAS_DEL_MENU, USAN_LA_EXPLICACION, adondeLleva, destinoDe, scrollAlCambiar,
+  FUERA_DE_LA_PANTALLA, HERRAMIENTAS_DEL_MENU, adondeLleva, destinoDe, scrollAlCambiar, submenuALaVista,
 } from "@/lib/clientes-vip/herramientas";
-import { useMenuLateral } from "@/store/menuLateral";
+import { useMenuLateral, useSubmenuVip } from "@/store/menuLateral";
 import { mesEn } from "@/lib/clientes-vip/filtro";
 import CargarArchivo from "./CargarArchivo";
 import CompararGrupos from "./CompararGrupos";
@@ -90,26 +94,42 @@ function useFiltroAbierto(): [boolean, (abierto: boolean) => void] {
   return [abierto, cambiar];
 }
 
+/** El ancla de la dirección, como se lee (una mal escrita, «#%», queda como vino en vez de romper la página). */
+function anclaDeAhora(): string {
+  try { return decodeURIComponent(window.location.hash); } catch { return window.location.hash; }
+}
+
 /** Los links guardados a una parte que hoy vive en otra herramienta (/clientes-vip#como-nos-fue, de la página única;
  *  /clientes-vip/analisis#que-lo-explica, de antes) llevan a donde está, con su mes y su filtro (adondeLleva). Las
- *  herramientas que salieron de la pantalla las lleva su propia página (HaciaLaPagina). */
+ *  herramientas que salieron de la pantalla las lleva su propia página (HaciaLaPagina).
+ *  Se mira al entrar a cada herramienta y también cuando solo cambia el ancla («hashchange»): pegar un link viejo en
+ *  la barra del navegador estando ya en esa ruta no recarga la página, y antes la pantalla se quedaba donde estaba. El
+ *  destino nunca trae un ancla que se mude de nuevo: no hay vuelta. */
 function useLinksDeAntes() {
   const { herramienta } = useVip();
   const router = useRouter();
   useEffect(() => {
     if (!herramienta || FUERA_DE_LA_PANTALLA[herramienta]) return;
-    const destino = adondeLleva(herramienta, decodeURIComponent(window.location.hash), window.location.search);
-    if (destino) router.replace(destino, { scroll: false });
+    const mirar = () => {
+      const destino = adondeLleva(herramienta, anclaDeAhora(), window.location.search);
+      if (destino) router.replace(destino, { scroll: false });
+    };
+    mirar();
+    window.addEventListener("hashchange", mirar);
+    return () => window.removeEventListener("hashchange", mirar);
   }, [herramienta, router]);
 }
 
-/** La fila de las herramientas, para cuando el menú lateral no está a la vista: en el celular y la tablet (es un cajón
- *  o no entra cómodo) y, en la notebook, si se ocultó. Con el menú a la vista, el submenú de «Clientes VIP» hace este
- *  trabajo y la barra no se dibuja. En el celular, arriba, «Filtrar» (abre la hoja del filtro) y «Comparar». Se pega
- *  arriba al bajar. */
+/** La fila de las herramientas, para cuando el submenú de «Clientes VIP» del menú lateral no se ve: en el celular
+ *  (menos de md: el menú es un cajón) y, desde md, si el menú se ocultó, si el submenú se cerró con la flechita o si
+ *  «Herramientas» quedó plegado (submenuALaVista). Con el submenú a la vista, él hace este trabajo y la barra no se
+ *  dibuja: el corte es md, el mismo del cajón (con lg, entre 768 y 1023 px la lista se veía dos veces). En el celular,
+ *  arriba, «Filtrar» (abre la hoja del filtro) y «Comparar». Se pega arriba al bajar. */
 function Barra() {
   const { t, hay, textoDelFiltroActual, tablero, setHojaDelFiltro, abrirComparar, herramienta } = useVip();
   const menuOculto = useMenuLateral((e) => e.oculto);
+  const desplegado = useSubmenuVip((e) => e.desplegado);
+  const sinSubmenu = !submenuALaVista({ oculto: menuOculto, desplegado });
   const actual = herramienta ? destinoDe(herramienta) : null;
   // La herramienta de ahora queda a la vista en la fila (que se corre de costado adentro de la barra, nunca la página).
   const fila = useRef<HTMLUListElement>(null);
@@ -119,14 +139,14 @@ function Barra() {
     if (ul && el) ul.scrollLeft = Math.max(0, el.offsetLeft - 12);
   }, [actual]);
   const botonCel = "flex min-h-[44px] items-center gap-2 rounded-md border bg-white text-sm dark:bg-slate-900";
-  const chip = `inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full border px-3 py-1.5 text-xs transition-colors duration-150 lg:min-h-0 lg:py-1 ${FOCO}`;
+  const chip = `inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-full border px-3 py-1.5 text-xs transition-colors duration-150 md:min-h-0 md:py-1 ${FOCO}`;
   const chipActual = "border-[#2a78d6] bg-[#2a78d6]/10 font-semibold text-slate-900 dark:border-[#5ea2ee] dark:bg-[#3987e5]/15 dark:text-slate-100";
   const chipComun = "border-slate-200 bg-white font-medium text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800";
   // Se pega al borde de arriba de <main>: el top negativo es su relleno (pt-3, sm:pt-5, lg:pt-6), y los márgenes
   // negativos, el de los costados. Con top-0 quedaba a 19 px del borde y lo de abajo se veía pasar por esa franja.
   return (
-    <nav data-vip-barra data-menu-oculto={menuOculto ? "" : undefined} aria-label={t("clientesVip.herramientas.navegacion")}
-         className="sticky -top-3 z-20 -mx-3 border-b border-slate-200 bg-slate-50 px-3 dark:border-slate-800 dark:bg-slate-950 sm:-top-5 sm:-mx-5 sm:px-5 lg:-top-6 lg:-mx-6 lg:hidden lg:px-6 lg:data-[menu-oculto]:block">
+    <nav data-vip-barra data-sin-submenu={sinSubmenu ? "" : undefined} aria-label={t("clientesVip.herramientas.navegacion")}
+         className="sticky -top-3 z-20 -mx-3 border-b border-slate-200 bg-slate-50 px-3 dark:border-slate-800 dark:bg-slate-950 sm:-top-5 sm:-mx-5 sm:px-5 md:hidden md:data-[sin-submenu]:block lg:-top-6 lg:-mx-6 lg:px-6">
       {/* Celular: «Filtrar» (abre la hoja del filtro) y «Comparar». */}
       <div className="flex items-center gap-2 pt-2 md:hidden">
         <button type="button" onClick={() => setHojaDelFiltro(true)} aria-haspopup="dialog"
@@ -180,9 +200,9 @@ function useScrollDeLasHerramientas() {
     // Con un ancla (#como-nos-fue) la herramienta la lleva a la vista.
     if (volver === undefined && window.location.hash) return;
     requestAnimationFrame(() => {
-      // Dónde empieza la barra sin pegarse: abajo del encabezado, más su margen. Si la barra no se dibuja (la notebook
-      // con el menú lateral a la vista: el submenú hace su trabajo), arriba de todo: se ve la cabecera, que dice en qué
-      // herramienta se está.
+      // Dónde empieza la barra sin pegarse: abajo del encabezado, más su margen. Si la barra no se dibuja (desde md,
+      // con el submenú del menú lateral a la vista: él hace su trabajo), arriba de todo: se ve la cabecera, que dice en
+      // qué herramienta se está.
       const encabezado = document.querySelector<HTMLElement>("[data-vip-encabezado]");
       const barra = document.querySelector<HTMLElement>("[data-vip-barra]");
       const arriba = main.getBoundingClientRect().top;
@@ -224,7 +244,6 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
   const hayDatos = !!(tablero?.ultimo_mes || g || errorDelFiltroGestion);
   const sinDatos = !!tablero && !tablero.ultimo_mes;
   const conFiltro = !!(tablero?.ultimo_mes || g || hay);
-  const usaLaEtapa2 = !!herramienta && USAN_LA_EXPLICACION.has(herramienta) && herramienta !== "datos";
   const subtitulo = ultimoMes
     ? (mes ? t("clientesVip.herramientas.encabezado.informeConHasta", { mes: mesEn(mes, idioma), ultimo: mesEn(ultimoMes, idioma) })
       : t("clientesVip.herramientas.encabezado.informe", { mes: mesEn(ultimoMes, idioma) }))
@@ -317,11 +336,11 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
       {g && viendo && herramienta === "resumen" && (
         <BandaDeCalidad g={g} onVer={tablero ? () => v.irAHerramienta("datos") : undefined} />
       )}
-      {/* El aviso de la etapa 2 (se está armando, espera, falló, es de la versión anterior), en todas las herramientas
-          que la usan: antes estaba solo en Análisis y en Qué hacer los bloques desaparecían sin decir por qué. En Datos,
-          adentro del panel. */}
-      {/* Los avisos, solo en el informe (Ivan, 28/12/2026: «deberían aparecer solo en el inicio»). */}
-      {g && viendo && usaLaEtapa2 && herramienta === "resumen" && <AvisoDeLaExplicacion v={v.exp} puedeRearmar={carga} />}
+      {/* El aviso de la etapa 2 (se está armando, espera, falló, es de la versión anterior). Los avisos, solo en el
+          inicio (Ivan, 28/12/2026: «deberían aparecer solo en el inicio»): con las herramientas separadas, en el Resumen,
+          que por eso pide la etapa 2 al entrar (USAN_LA_EXPLICACION). ¿Qué lo explica? dice en su lugar cuando todavía
+          no está (EnCamino) y Datos lo tiene adentro del panel. */}
+      {g && viendo && herramienta === "resumen" && <AvisoDeLaExplicacion v={v.exp} puedeRearmar={carga} />}
       {/* La etapa 5, después de una carga: lo nuevo se está armando y se actualiza solo (antes no se decía nada). */}
       {herramienta === "resumen" && <AvisoDelTrabajo />}
 

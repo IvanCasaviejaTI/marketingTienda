@@ -11,7 +11,7 @@ import {
   HERRAMIENTAS_DE_LAS_PREGUNTAS, MAS_HERRAMIENTAS, MAX_GUARDADAS, PAGINAS_PROPIAS, PARTES, RAIZ, USAN_LA_EXPLICACION, adondeLleva,
   busquedaAlAbrirComparar, cargaTrabada, claveDeLaComparacion, claveDeLaLista, comparaAbierto, conComparar, deAnclaVieja, destinoDe,
   enClientesVip, faltaElInforme, guardarRespuesta, hayQueVolverAPedir, herramientaDeLaRuta, hijosDelMenu, lineasDeEstado, linkA,
-  mesDeLaExplicacion, pestanasQueEntran, rutaDe, scrollAlCambiar, type LoQueYaLlego,
+  mesDeLaExplicacion, pestanasQueEntran, rutaDe, scrollAlCambiar, submenuALaVista, type LoQueYaLlego,
 } from './herramientas'
 import { SIN_FILTRO, leerFiltro, nuevaBusqueda, partesDelFiltro, textoDelFiltroEn, type Traducir } from './filtro'
 import type { AccionesVip } from './acciones'
@@ -324,10 +324,21 @@ prueba('los links viejos con ancla llevan a la herramienta que hoy tiene esa par
     assert.ok((HERRAMIENTAS_DEL_MENU as readonly string[]).includes(d.a), a)
     if (d.ancla) assert.ok(dondeSeDibuja[d.ancla]?.includes(`id="${d.ancla}"`), `${a} → ${d.ancla}`)
   }
+  // Sin vuelta: el destino de un link viejo se queda donde llega (su ancla, si deja una, no se muda de nuevo). El marco
+  // vuelve a mirar cada vez que cambia el ancla: con una vuelta no pararía.
+  for (const [a, d] of [...Object.entries(ANCLAS_VIEJAS), ...Object.entries(ANCLAS_MUDADAS.analisis ?? {})]) {
+    assert.equal(adondeLleva(d.a, d.ancla ? `#${d.ancla}` : '', d.comparar ? 'comparar=1' : ''), null, a)
+  }
   // Quién los lleva: el marco (las partes que se mudaron) y la página de cada herramienta que salió de la pantalla.
   const marco = leerArchivo('components/clientes-vip/MarcoVip.tsx')
-  assert.ok(marco.includes('const destino = adondeLleva(herramienta, decodeURIComponent(window.location.hash), window.location.search);'))
+  assert.ok(marco.includes('const destino = adondeLleva(herramienta, anclaDeAhora(), window.location.search);'))
   assert.ok(marco.includes('if (destino) router.replace(destino, { scroll: false });'))
+  // También si solo cambia el ancla (pegar /clientes-vip#como-nos-fue estando ya en /clientes-vip no recarga la página:
+  // el navegador avisa con «hashchange»), y el aviso se saca al irse. Un ancla mal escrita («#%») no rompe la página.
+  const links = /function useLinksDeAntes\(\) \{[\s\S]*?\n\}/.exec(marco)?.[0] ?? ''
+  assert.ok(links.includes('mirar();') && links.includes('window.addEventListener("hashchange", mirar);'))
+  assert.ok(links.includes('return () => window.removeEventListener("hashchange", mirar);'))
+  assert.ok(/function anclaDeAhora\(\): string \{\s*try \{ return decodeURIComponent\(window\.location\.hash\); \} catch \{ return window\.location\.hash; \}/.test(marco))
   assert.ok(leerArchivo('components/clientes-vip/HaciaLaPagina.tsx').includes('adondeLleva(h, hash, window.location.search) ?? linkA(h, window.location.search)'))
 })
 
@@ -458,9 +469,32 @@ prueba('el layout envuelve todo en Suspense (useSearchParams) y la navegación m
   assert.ok(marco.includes('<EnlaceVip a={h} actual={h === actual}'))
   assert.equal(marco.split('overflow-x-auto').length - 1, 1)
   assert.ok(!marco.includes('<MenuDeHerramientas />'))
-  // Con el menú lateral a la vista (lg) la barra no se dibuja: el submenú hace ese trabajo. Si se ocultó, vuelve.
+  // Con el submenú del menú lateral a la vista la barra no se dibuja: él hace ese trabajo. El corte es md, el mismo en
+  // que el menú deja de ser un cajón (con lg, entre 768 y 1023 px la lista se veía dos veces: el submenú y la barra).
   const nav = /<nav data-vip-barra[^>]*>/.exec(marco)?.[0] ?? ''
-  assert.ok(nav.includes(' lg:hidden ') && nav.includes('lg:data-[menu-oculto]:block') && nav.includes('data-menu-oculto={menuOculto ? "" : undefined}'))
+  assert.ok(nav.includes(' md:hidden ') && nav.includes('md:data-[sin-submenu]:block') && nav.includes('data-sin-submenu={sinSubmenu ? "" : undefined}'))
+  assert.ok(!nav.includes('lg:hidden') && !marco.includes('menu-oculto'))
+  const menu = readFileSync(join(process.cwd(), 'components/layout/Sidebar.tsx'), 'utf8')
+  assert.ok(menu.includes('"md:relative md:translate-x-0 md:min-h-screen md:visible"'), 'el menú lateral está fijo desde md')
+  assert.ok(marco.includes('md:min-h-0 md:py-1') && !marco.includes('lg:min-h-0'))
+  // Vuelve cuando el submenú no se ve: el menú oculto, el submenú cerrado con la flechita o «Herramientas» plegado
+  // (antes solo con el menú oculto: con el submenú cerrado no quedaba ninguna lista de herramientas en la pantalla).
+  assert.equal(submenuALaVista({ oculto: false, desplegado: true }), true)
+  assert.equal(submenuALaVista({ oculto: true, desplegado: true }), false)
+  assert.equal(submenuALaVista({ oculto: false, desplegado: false }), false)
+  assert.equal(submenuALaVista({ oculto: true, desplegado: false }), false)
+  // Mientras el menú no se dibujó (carga aparte) se supone a la vista: la barra no aparece un instante y se va.
+  assert.equal(submenuALaVista({ oculto: false, desplegado: null }), true)
+  assert.equal(submenuALaVista({ oculto: true, desplegado: null }), false)
+  assert.ok(marco.includes('const sinSubmenu = !submenuALaVista({ oculto: menuOculto, desplegado });'))
+  // El menú lo dice antes de pintar: desplegado o no mientras «Clientes VIP» está dibujado, y que no cuando no lo está.
+  assert.ok(/useLayoutEffect\(\(\) => \{\s*decir\(abierto\);\s*return \(\) => decir\(false\);\s*\}, \[abierto, decir\]\);/.test(menu))
+  assert.ok(menu.includes('const vipEnElMenu = verHerramientas && nav.some((n) => n.href === RAIZ_VIP);'))
+  // (con el usuario ya cargado: antes el menú está vacío y no dice nada).
+  assert.ok(/useLayoutEffect\(\(\) => \{\s*if \(hayUsuario && !vipEnElMenu\) decirSubmenuVip\(false\);\s*\}, \[hayUsuario, vipEnElMenu, decirSubmenuVip\]\);/.test(menu))
+  // No es una preferencia: no se guarda en el navegador (el que se guarda es «oculto»).
+  const tienda = readFileSync(join(process.cwd(), 'store/menuLateral.ts'), 'utf8')
+  assert.ok(/export const useSubmenuVip = create<EstadoSubmenuVip>\(\)\(set => \(\{\s*desplegado: null,/.test(tienda))
   // Sin desenfoque detrás de la barra (Lucía).
   assert.ok(!marco.includes('backdrop-blur'))
 })
@@ -571,12 +605,21 @@ prueba('mientras el perfil del mes se arma (409), no dice «no se pudo armar» y
   }
 })
 
-prueba('el aviso de la etapa 2 va en todas las herramientas que la usan (no solo en Análisis)', () => {
+prueba('el aviso de la etapa 2 va solo en el inicio (el Resumen), una vez; las demás lo dicen en su lugar', () => {
+  // Ivan (28/12/2026): «deberían aparecer solo en el inicio». Con las herramientas separadas, el inicio es el Resumen:
+  // el marco lo dibuja solo ahí (antes la prueba miraba una condición que ya no decidía nada).
   const marco = readFileSync(join(process.cwd(), 'components/clientes-vip/MarcoVip.tsx'), 'utf8')
-  assert.ok(marco.includes('USAN_LA_EXPLICACION.has(herramienta) && herramienta !== "datos"'))
-  assert.ok(marco.includes('<AvisoDeLaExplicacion v={v.exp} puedeRearmar={carga} />'))
-  // Una sola vez: Análisis ya no lo pone.
-  assert.ok(!readFileSync(join(process.cwd(), 'app/(dashboard)/clientes-vip/analisis/page.tsx'), 'utf8').includes('<AvisoDeLaExplicacion'))
+  assert.ok(marco.includes('{g && viendo && herramienta === "resumen" && <AvisoDeLaExplicacion v={v.exp} puedeRearmar={carga} />}'))
+  assert.equal(marco.split('<AvisoDeLaExplicacion').length - 1, 1)
+  assert.ok(!marco.includes('usaLaEtapa2') && !marco.includes('USAN_LA_EXPLICACION.has('))
+  // Por eso el Resumen pide la etapa 2 al entrar (si no, el aviso no tendría de dónde salir).
+  assert.ok(USAN_LA_EXPLICACION.has('resumen'))
+  // Ninguna página lo repite: ¿Qué lo explica? dice en su lugar cuando todavía no está (EnCamino).
+  const paginas = join(process.cwd(), 'app/(dashboard)/clientes-vip')
+  for (const h of ['.', 'analisis', 'que-lo-explica', 'que-hacer', 'oportunidades', 'perfil', 'clientes', 'acciones', 'datos']) {
+    assert.ok(!readFileSync(join(paginas, h, 'page.tsx'), 'utf8').includes('<AvisoDeLaExplicacion'), h)
+  }
+  assert.ok(readFileSync(join(process.cwd(), 'components/clientes-vip/Explicacion.tsx'), 'utf8').includes('if (!inf) return <EnCamino v={v} titulo="Productos y subcategorías" />;'))
   // En Datos, el error de la etapa 2 está adentro del panel.
   const exp = readFileSync(join(process.cwd(), 'components/clientes-vip/Explicacion.tsx'), 'utf8')
   assert.ok(/export function CalidadEtapa2[\s\S]*\{v\.error && \(/.test(exp))

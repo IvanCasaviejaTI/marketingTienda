@@ -28,3 +28,25 @@ export const useMenuLateral = create<EstadoMenuLateral>()(
     { name: 'core-menu-lateral', storage: createJSONStorage(() => localStorage) },
   ),
 )
+
+// ---------------------------------------------------------------------------
+// Si el submenú de «Clientes VIP» está desplegado en el menú (28/12/2026).
+//
+// Lo dice el menú (components/layout/Sidebar.tsx) y lo lee el marco de
+// Clientes VIP (components/clientes-vip/MarcoVip.tsx), que deja su fila de
+// herramientas solo cuando el submenú no se ve: el menú oculto, el submenú
+// cerrado con la flechita o «Herramientas» plegado. Sin eso, con el submenú
+// cerrado no quedaba ninguna lista de herramientas en la pantalla. Es de la
+// pantalla de ahora, no una preferencia: no se guarda en el navegador.
+// `null`: el menú todavía no se dibujó (carga aparte) y no dijo nada.
+// ---------------------------------------------------------------------------
+
+type EstadoSubmenuVip = {
+  desplegado: boolean | null
+  decir: (desplegado: boolean) => void
+}
+
+export const useSubmenuVip = create<EstadoSubmenuVip>()(set => ({
+  desplegado: null,
+  decir: desplegado => set({ desplegado }),
+}))
