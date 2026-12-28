@@ -321,6 +321,8 @@ export type LoyaltyVip = {
             vip_activos: number | null; pct_activos_que_canjearon: number | null }[]
   mes_pedido?: LoyaltyVip['meses'] extends (infer F)[] | undefined ? F | null : never
   canje_y_permanencia?: {
+    /** Con meses que faltan: el código y los meses, para nombrarlos en el idioma de la pantalla (textos.ts). */
+    aca_va_params?: { meses?: string[]; mas?: boolean; desde?: string; hasta?: string } | null
     aca_va?: string; aca_va_clave?: string | null; mes?: string; base?: string; despues?: string; clientes?: number
     canjearon?: number; es_estimacion?: true; regla: string; regla_clave?: string | null
     por_quintil?: (Partial<ConRango> & { quintil: number; canjearon: number; no_canjearon: number
@@ -335,7 +337,8 @@ export type LoyaltyVip = {
   cobertura?: { socios_vip: number; vip: number; pct: number | null; desde: string; hasta: string; meses: number
                 faltan: string[] }
   /** Con el filtro general: lo del grupo en los meses del blob (solo totales; con menos de 10, solo cuántos son). */
-  grupo?: LoyaltyDeUnGrupoVip & { texto: string; sobre: string; mes_del_grupo: string; aviso?: string; regla?: string
+  grupo?: LoyaltyDeUnGrupoVip & { texto: string; sobre: string; mes_del_grupo: string; aviso?: string; aviso_clave?: string | null
+                                  regla?: string
                                   regla_clave?: string | null }
   /** Lo mismo de todos los VIP del perfil (la misma medida y los mismos meses): para comparar con el grupo. */
   todos_los_vip?: LoyaltyDeUnGrupoVip
@@ -367,7 +370,7 @@ export type SalesforceVip = {
     regla_marca: string; regla_marca_clave?: string | null; anios_completados: number; meses_de_tickets: string[]
     regla_tickets: string; regla_tickets_clave?: string | null
     /** Solo meses cerrados. Con menos de 10 clientes en el mes, solo `clientes` y `aviso`. */
-    tickets: ({ mes: string; clientes: number; aviso: string } | {
+    tickets: ({ mes: string; clientes: number; aviso: string; aviso_clave?: string | null } | {
       mes: string; tickets: number; total: number; puntos: number; clientes: number
       venta_vip_de_esos_clientes: number | null
       pct_de_la_venta_vip: { es_estimacion: true; rango: [number, number]; regla: string } | null })[]

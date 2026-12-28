@@ -1044,6 +1044,8 @@ async def estado(db: AsyncSession) -> dict:
 # ---------------------------------------------------------------------------
 
 GRUPO_CHICO = 10
+# El aviso del grupo chico en la ficha de Loyalty (con código en vip_textos: la pantalla lo traduce).
+AVISO_GRUPO_CHICO = f"El grupo tiene menos de {GRUPO_CHICO} clientes: solo cuántos son."
 
 
 def _loyalty_de_un_grupo(cols, ids) -> dict:
@@ -1104,7 +1106,7 @@ async def resumen_de_loyalty(db: AsyncSession, mes: str | None, filtro) -> dict:
     grupo = {"texto": filtro_vip.texto(filtro, perfil.sucursales), "clientes": len(ids), "mes_del_grupo": perfil.mes,
              "sobre": filtro_vip.sobre_cuantos(len(ids), len(perfil), m)}
     if len(ids) < GRUPO_CHICO:
-        grupo["aviso"] = f"El grupo tiene menos de {GRUPO_CHICO} clientes: solo cuántos son."
+        grupo["aviso"] = AVISO_GRUPO_CHICO
     elif filas:
         meta, cols = pf.desempaquetar(bytes(filas[0][0]))
         grupo.update({"desde": meta.get("desde"), "hasta": meta.get("hasta"), **_loyalty_de_un_grupo(cols, ids)})

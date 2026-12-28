@@ -14,7 +14,7 @@ export type AcaVaDelServidor = { aca_va: string; falta: string; quien: string; c
 /** Un cuadro que puede venir con sus datos o con su «Acá va». */
 export type ConAcaVa<T> = ({ disponible: true } & T) | ({ disponible: false } & AcaVaDelServidor)
 /** El grupo del filtro con menos de 10 clientes: sin montos. */
-export type GrupoChico = { grupo_chico: true; aviso: string; clientes: number; filtro?: InfoDelFiltro | null }
+export type GrupoChico = { grupo_chico: true; aviso: string; aviso_clave?: string | null; clientes: number; filtro?: InfoDelFiltro | null }
 
 /** Hasta dónde un número describe a pocos clientes: con menos, va «menos de 10 clientes» y no el monto. */
 export const POCOS = 10

@@ -45,6 +45,8 @@ logger = logging.getLogger(__name__)
 
 MUESTRA_LINEAS = 200
 GRUPO_CHICO = 10
+# El aviso de un mes con pocos clientes (con código en vip_textos: la pantalla lo traduce).
+AVISO_GRUPO_CHICO = f"Menos de {GRUPO_CHICO} clientes en el mes: solo cuántos son."
 IVA_MIN, IVA_MAX = 1.00, 1.22
 # El mismo texto en todas partes (Loyalty, Datos y la ficha): qué falta y quién lo hace, sin nombres del servidor.
 SIN_CONFIGURAR = "Acá va: falta conectar Salesforce (Marketing Cloud), solo para leer; lo conecta Ivan."
@@ -193,7 +195,7 @@ def tickets_por_mes(por_mes: dict[str, dict], nuestra: dict[str, int]) -> list[d
         clientes = len(x["clientes"] - {None})
         if clientes < GRUPO_CHICO:
             salida.append({"mes": m, "clientes": clientes,
-                           "aviso": f"Menos de {GRUPO_CHICO} clientes en el mes: solo cuántos son."})
+                           "aviso": AVISO_GRUPO_CHICO})
             continue
         v = nuestra.get(m)
         rango = ([round(100 * x["total"] / IVA_MAX / v, 1), round(100 * x["total"] / IVA_MIN / v, 1)] if v else None)

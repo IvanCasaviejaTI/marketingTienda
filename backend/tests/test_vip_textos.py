@@ -13,6 +13,8 @@ from pathlib import Path
 import pytest
 
 from app.services import clientes_vip_tienda as tienda
+from app.services.clientes_vip_reglas import mes_en_palabras
+from app.services.vip_etapa6 import loyalty
 from app.services import vip_textos
 from app.services.vip_textos import CLAVES, PREFIJO, con_claves
 
@@ -41,7 +43,38 @@ def test_cada_codigo_esta_en_los_tres_idiomas():
         def hojas(d, pre):
             for k, v in d.items():
                 yield from hojas(v, f"{pre}{k}.") if isinstance(v, dict) else [f"{pre}{k}"]
-        assert set(hojas(arbol["clientesVip"]["servidor"], PREFIJO)) == set(CLAVES.values()), idioma
+        assert set(hojas(arbol["clientesVip"]["servidor"], PREFIJO)) == set(CLAVES.values()) | CON_PARAMETROS, idioma
+
+
+# Los textos con meses: el servicio manda el código y los meses (`aca_va_clave`, `aca_va_params`) y la pantalla los
+# arma con {{lista}}, {{desde}} y {{hasta}}. No están en CLAVES (no son un texto fijo): su castellano se compara abajo,
+# con meses de ejemplo.
+CON_PARAMETROS = {loyalty.CLAVE_FALTAN_MESES_VIP, loyalty.CLAVE_FALTAN_MESES_LOYALTY}
+
+
+def _como_la_pantalla_en_castellano(plantilla: str, params: dict) -> str:
+    """Lo que hace textoServidor (frontend/lib/clientes-vip/textos.ts) con es.json: los meses en palabras, «, » y «…»."""
+    lista = ", ".join(mes_en_palabras(m) for m in params["meses"]) + ("…" if params.get("mas") else "")
+    valores = {"lista": lista, **{k: mes_en_palabras(params[k]) for k in ("desde", "hasta") if k in params}}
+    for k, v in valores.items():
+        plantilla = plantilla.replace("{{" + k + "}}", v)
+    return plantilla
+
+
+@pytest.mark.parametrize("falta", [["2026-03"], ["2026-01", "2026-02", "2026-03", "2026-05"],
+                                   ["2025-12", "2026-01", "2026-02", "2026-03", "2026-04", "2026-07"]])
+def test_los_textos_con_meses_dicen_en_es_json_lo_mismo_que_el_servidor(falta):
+    es = _locale("es")
+    for r in (loyalty.aca_va_faltan_meses_vip(falta), loyalty.aca_va_faltan_meses_loyalty(falta, "2025-05", "2025-10")):
+        assert r["aca_va_clave"] in CON_PARAMETROS and r["aca_va_clave"].startswith(PREFIJO)
+        assert r["aca_va_params"]["meses"] == falta[:4] and r["aca_va_params"]["mas"] == (len(falta) > 4)
+        assert _como_la_pantalla_en_castellano(_buscar(es, r["aca_va_clave"]), r["aca_va_params"]) == r["aca_va"]
+        assert r["aca_va"] not in CLAVES and con_claves(r) == r          # con_claves no le pisa el código
+    # Y en inglés y portugués, la plantilla está traducida y lleva los mismos huecos.
+    for idioma in ("en", "pt"):
+        for c in CON_PARAMETROS:
+            x, original = _buscar(_locale(idioma), c), _buscar(es, c)
+            assert x != original and all((h in x) == (h in original) for h in ("{{lista}}", "{{desde}}", "{{hasta}}"))
 
 
 def test_es_json_dice_lo_mismo_que_el_servidor():
@@ -150,14 +183,11 @@ EN_LINEA_A_PROPOSITO = {
     "clientes_vip_escenarios.py:aviso:None if not faltan else 'Falta con qué p": 'lleva meses: va a la noche',
     "clientes_vip_etapa5.py:aviso:f'{mas_de_100} clientes dan más de 100%:": 'lleva números: va a la noche',
     "clientes_vip_filtro.py:aviso_comparten:f'Los dos grupos comparten {_miles(compa": 'lleva números: va a la noche',
-    "clientes_vip_filtro.py:aviso:f'El grupo tiene menos de {GRUPO_CHICO} ": 'lleva un número: va a la noche',
-    "clientes_vip_otras_cargas.py:aviso:f'El grupo tiene menos de {GRUPO_CHICO} ": 'lleva un número: va a la noche',
     'clientes_vip_otras_cargas.py:aviso:f"El archivo era la lista entera de {\' y': 'lleva nombres de datos: va a la noche',
     'clientes_vip_otras_cargas.py:regla:f"{desde_hasta(str(meta.get(\'desde\')), s': 'lleva meses: va a la noche',
-    "clientes_vip_salesforce.py:aviso:f'Menos de {GRUPO_CHICO} clientes en el ": 'lleva un número: va a la noche',
     "clientes_vip_tienda.py:regla:REGLA_PESO + (' ' + REGLA_IVA if alguno_": 'ya tiene código: reglaPeso / reglaPesoConIva',
-    'vip_etapa6/loyalty.py:aca_va:f"Acá va: faltan meses de la venta VIP p': 'lleva meses: va a la noche',
-    'vip_etapa6/loyalty.py:aca_va:f"Acá va: faltan meses de Loyalty en los': 'lleva meses: va a la noche',
+    "vip_etapa6/loyalty.py:aca_va:f'Acá va: faltan meses de la venta VIP p": 'lleva meses: va con su código y sus params (CON_PARAMETROS)',
+    "vip_etapa6/loyalty.py:aca_va:f'Acá va: faltan meses de Loyalty en los": 'lleva meses: va con su código y sus params (CON_PARAMETROS)',
     'vip_etapa6/seleccion.py:aca_va:f"{ACA_VA_REGLA} Ninguna ventana de 4 tr': 'lleva un porcentaje: va a la noche',
     'vip_etapa6/seleccion.py:aviso_ventana:f"La regla va de {mes_en_palabras(regla[': 'lleva meses: va a la noche',
     'vip_etapa6/seleccion.py:aca_va:f"Acá va: los meses de la regla (de {mes': 'lleva meses: va a la noche',

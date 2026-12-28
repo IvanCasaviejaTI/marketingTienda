@@ -59,7 +59,7 @@ function PuntosYCanjes({ d }: { d: LoyaltyVip }) {
       {/* Con el filtro: el grupo al lado de todos los VIP, con la misma medida y los mismos meses. */}
       {hay && gr && (
         <div className="mt-4 rounded-md bg-slate-50 p-3 text-sm dark:bg-slate-800/60">
-          {gr.aviso ? <p className={TEXTO}>{gr.aviso}</p> : (
+          {gr.aviso ? <p className={TEXTO}>{textoServidor(t, gr.aviso, gr.aviso_clave)}</p> : (
             <p className={TEXTO}>{t(`${K}.grupo`, {
               a: pct(gr.pct_que_canjeo), b: pct(todos?.pct_que_canjeo), desde: gr.desde ? mesEn(gr.desde, idioma) : "—",
               hasta: gr.hasta ? mesEn(gr.hasta, idioma) : "—" })}</p>
@@ -161,7 +161,7 @@ function SeQuedan({ d }: { d: LoyaltyVip }) {
   if (!c) return null;
   if (c.aca_va) {
     return (
-      <AcaVaDelServidor texto={c.aca_va} clave={c.aca_va_clave}>
+      <AcaVaDelServidor texto={c.aca_va} clave={c.aca_va_clave} params={c.aca_va_params}>
         <p className={`basis-full text-sm ${NOTA}`}>{t(`${K}.seQuedan.alcanza`)}</p>
         {carga && <button type="button" onClick={() => setCargando("loyalty")} className={BOTON_CHICO}>{t("clientesVip.etapa6.cargarArchivo")}</button>}
       </AcaVaDelServidor>
@@ -271,7 +271,7 @@ function EnSalesforce({ sf }: { sf: SalesforceVip }) {
                   {x.tickets.map((f) => ("aviso" in f ? (
                     <tr key={f.mes}>
                       <td className={TD}>{mesCorto(f.mes)}</td>
-                      <td colSpan={4} className={`py-2 pl-3 text-xs ${NOTA}`}>{t(`${K}.sf.clientes`, { n: numero(f.clientes) })} · {f.aviso}</td>
+                      <td colSpan={4} className={`py-2 pl-3 text-xs ${NOTA}`}>{t(`${K}.sf.clientes`, { n: numero(f.clientes) })} · {textoServidor(t, f.aviso, f.aviso_clave)}</td>
                     </tr>
                   ) : (
                     <tr key={f.mes}>

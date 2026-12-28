@@ -3764,7 +3764,9 @@
         "trimestreIncompleto": "Aqui vai: algum trimestre da janela da regra está incompleto no arquivo de todos os clientes; quem envia é a inteligência comercial.",
         "noEligeANadie": "Aqui vai: com a venda do arquivo, a regra não escolhe nenhum cliente (revise o valor mínimo ou os meses mínimos com compra); quem a muda é a Fidelidade, em Seleção › A regra.",
         "sinVentaEnLaEleccion": "Aqui vai: não há venda na janela da escolha para comparar.",
-        "sinVentaEnElPlacebo": "Aqui vai: na janela do placebo não há venda para comparar; quem envia é a inteligência comercial. Enquanto isso, a tendência da loja vai sozinha e o resto junto."
+        "sinVentaEnElPlacebo": "Aqui vai: na janela do placebo não há venda para comparar; quem envia é a inteligência comercial. Enquanto isso, a tendência da loja vai sozinha e o resto junto.",
+        "faltanMesesVip": "Aqui vai: faltam meses da venda VIP para comparar ({{lista}}); a Fidelidade os envia com o arquivo VIP.",
+        "faltanMesesLoyalty": "Aqui vai: faltam meses de Loyalty nos 6 meses de base ({{lista}}; a base vai de {{desde}} a {{hasta}}); a Fidelidade os envia."
       },
       "reglaPesoConIva": "O peso é a venda dos clientes VIP sobre a venda da loja do mesmo mês (e da mesma categoria ou filial, cruzando os nomes sem acentos nem maiúsculas). A venda VIP é sem IVA. Estimativa: a venda da loja veio com IVA e não dá para passar a sem IVA com uma taxa só (há venda isenta, de taxa mínima, 10%, e de taxa básica, 22%): o peso vai como intervalo, entre a venda VIP × 1,00 e × 1,22 sobre a da loja. A variação contra o ano anterior, se os dois meses vieram com IVA, vai como o intervalo mais largo (sem supor a mesma mistura de IVA nos dois anos).",
       "dias": {
@@ -3802,7 +3804,11 @@
         "matrizDeTodos": "Com a matriz de todos os clientes VIP (P), sem as entradas na lista e sem intervalo: um grupo tem poucos casos demais para montar a sua.",
         "cambioLaClave": "A chave dos documentos mudou no servidor: é preciso subi-los de novo.",
         "cambioLaClaveSalesforce": "A chave dos documentos mudou desde a última sincronização: é preciso subir os documentos de novo e sincronizar.",
-        "margenSinCliente": "A margem por artigo vem sem cliente (produto × mês): estes números são de todos os clientes VIP, não do grupo do filtro."
+        "margenSinCliente": "A margem por artigo vem sem cliente (produto × mês): estes números são de todos os clientes VIP, não do grupo do filtro.",
+        "grupoChicoFiltro": "O grupo tem menos de 10 clientes: não dou nenhum número além de quantos são (seria descrever esses clientes). Tente com um grupo maior.",
+        "grupoChicoLoyalty": "O grupo tem menos de 10 clientes: só quantos são.",
+        "grupoChicoSalesforce": "Menos de 10 clientes no mês: só quantos são.",
+        "grupoChicoMontos": "O grupo tem menos de 10 clientes: não se dão valores (seria descrever esses clientes). Tente com um grupo maior."
       },
       "reglaMarcaPropia": "A marca própria de cada artigo sai da carga mais nova que não diga «Sem dado»; o que continua sem dado é completado com o catálogo de marca própria. A cobertura é a parte da venda VIP por artigo do último mês que tem o dado, antes e depois do catálogo.",
       "reglaHoy": "Aplicar a mesma regra à última janela completa: não é uma estimativa. «Sairiam» são VIP que hoje não se qualificariam; «entrariam», clientes que não são VIP e hoje sim.",

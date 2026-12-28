@@ -7,7 +7,7 @@ import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Loader2, RotateCw } from "lucide-react";
 import type { ColorDelPunto, QueMostrar } from "@/lib/clientes-vip/etapa6";
-import { textoServidor } from "@/lib/clientes-vip/textos";
+import { textoServidor, type ParamsServidor } from "@/lib/clientes-vip/textos";
 import type { Traducir } from "@/lib/clientes-vip/filtro";
 
 export const NOTA = "text-slate-500 dark:text-slate-400";
@@ -49,11 +49,13 @@ export function RotuloEstimacion() {
  *  hacer algo (cargar el archivo), el botón. Con `clave` (el código de un texto fijo), en el idioma de la pantalla; sin
  *  ella, el castellano del servidor (textos.ts). `compacto`: una caja más chica; `enLinea`: adentro de una tarjeta,
  *  sin caja (ninguna caja adentro de otra), con la raya punteada al costado. */
-export function AcaVaDelServidor({ titulo, texto: delServidor, clave, children, compacto = false, enLinea = false, id }: {
-  titulo?: string; texto: string; clave?: string | null; children?: ReactNode; compacto?: boolean; enLinea?: boolean; id?: string
+export function AcaVaDelServidor({ titulo, texto: delServidor, clave, params, children, compacto = false, enLinea = false, id }: {
+  titulo?: string; texto: string; clave?: string | null; params?: ParamsServidor | null; children?: ReactNode; compacto?: boolean
+  enLinea?: boolean; id?: string
 }) {
-  const { t } = useTranslation();
-  const texto = textoServidor(t as unknown as Traducir, delServidor, clave);
+  const { t, i18n } = useTranslation();
+  // Con `params` (un «Acá va» con meses), los meses van en el idioma de la pantalla.
+  const texto = textoServidor(t as unknown as Traducir, delServidor, clave, params, i18n.language);
   if (enLinea) {
     return (
       <div id={id} className="min-w-0 border-l-2 border-dashed border-slate-300 pl-3 dark:border-slate-600">
