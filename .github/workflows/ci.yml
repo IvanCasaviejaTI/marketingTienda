@@ -5,6 +5,8 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Lo que publica el publicador (con el GITHUB_TOKEN) no dispara el push de arriba: lo lanza él a mano.
+  workflow_dispatch:
 
 jobs:
   frontend:

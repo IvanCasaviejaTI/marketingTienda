@@ -24,6 +24,11 @@
 # - Lo que hace el GITHUB_TOKEN no dispara otros workflows: por eso el script
 #   lanza «Armar pruebas» a mano (actions: write). Render y Vercel publican igual:
 #   escuchan a GitHub, no a Actions.
+# - Por lo mismo, después de publicar lanza a mano el CI en main (ci.yml acepta
+#   workflow_dispatch): si no, lo publicado quedaba sin sus pruebas corridas en main.
+# - GitHub saltea corridas programadas cuando está cargado: el segundo cron (a
+#   los 7 y a los 37) es de respaldo, un disparo más dos veces por hora; si salen
+#   los dos, la concurrencia pone uno detrás del otro y el segundo no hace nada.
 # - Un PR que cambia workflows no se publica desde acá (el token no puede): se
 #   le avisa a Ivan que lo publique él en GitHub.
 # - Solo corre desde main (schedule y workflow_dispatch): no ejecuta nada de un PR.
@@ -33,6 +38,7 @@ on:
   schedule:
     # Cada 5 minutos, corrido del 0: a la hora en punto GitHub demora los programados.
     - cron: "2-59/5 * * * *"
+    - cron: "7,37 * * * *"
   workflow_dispatch:
 
 permissions:

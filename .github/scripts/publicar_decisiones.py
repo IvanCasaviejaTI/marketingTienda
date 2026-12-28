@@ -72,6 +72,11 @@ NO_SON_PRUEBAS = {"armar", "soltar", "avisar", "cerrar"}
 ETIQUETA = "a-pruebas"
 # Cuánto se espera a que terminen las pruebas (o el armado de pruebas) antes de decir que no se pudo.
 PACIENCIA_MIN = 40
+# GitHub contesta UNKNOWN («todavía no vi si choca con main») mientras calcula, y suele resolverlo en segundos: en la
+# misma vuelta se vuelve a preguntar hasta 6 veces, cada 10 segundos (tope de un minuto por decisión, bien abajo de los
+# 15 del workflow). Antes eso esperaba a la vuelta siguiente y, pasado el plazo, volvía como «no se pudo».
+REINTENTOS_UNKNOWN = 6
+ESPERA_UNKNOWN_S = 10
 # Dentro de una vuelta, cuánto se espera a que el PR entre a la rama pruebas.
 ESPERA_PRUEBAS_S = 240
 CADA_S = 15
@@ -299,6 +304,9 @@ class GitHub:
     def armar_pruebas(self) -> None:
         self._cambia("lanzaría «Armar pruebas»", "workflow", "run", "armar-pruebas.yml", "--repo", self.repo,
                      "--ref", "main")
+
+    def lanzar_ci(self) -> None:
+        self._cambia("lanzaría el CI en main", "workflow", "run", "ci.yml", "--repo", self.repo, "--ref", "main")
 
     def crear_commit(self, arbol: str, padre: str, mensaje: str, nombre: str, email: str) -> str:
         cuerpo = json.dumps({"message": mensaje, "tree": arbol, "parents": [padre],
@@ -625,6 +633,16 @@ def _publicar(dec: dict, n: int, pr: dict, v: Vuelta) -> Hecha | NoSePudo | Espe
     if pr.get("isDraft"):
         v.gh.listo(n)
     rojas, corriendo, verdes = mirar_pruebas(pr.get("statusCheckRollup"))
+    # Con las pruebas en verde y solo falta que GitHub diga si choca con main: se le vuelve a preguntar en un rato.
+    sha_visto = pr["headRefOid"]
+    for _ in range(REINTENTOS_UNKNOWN):
+        if pr.get("mergeable") != "UNKNOWN" or rojas or corriendo or not verdes:
+            break
+        v.dormir(ESPERA_UNKNOWN_S)
+        pr = v.gh.pr(n)
+        if pr.get("headRefOid") != sha_visto:
+            return Esperar("la rama del PR cambió mientras se miraba")
+        rojas, corriendo, verdes = mirar_pruebas(pr.get("statusCheckRollup"))
     if rojas:
         return NoSePudo(f"No se publicó: las pruebas del PR están en rojo ({_corto(', '.join(rojas))}). "
                         "Hay que arreglarlas; después decidí de nuevo.")
@@ -685,11 +703,17 @@ def _mergear(n: int, sha: str, v: Vuelta) -> Hecha | NoSePudo | Esperar:
             v.dormir(10)
     else:
         return Esperar(f"GitHub no lo dejó publicar ({_corto(ultimo)})")
+    # Lo que hace el GITHUB_TOKEN no dispara otros workflows: el entorno de pruebas se rearma a mano y el CI de main
+    # también se lanza a mano (si no, main queda sin pruebas corridas sobre lo publicado). Si alguno falla, ya está
+    # publicado: solo se avisa en la corrida.
     try:
-        # Lo que hace el GITHUB_TOKEN no dispara otros workflows: el entorno de pruebas se rearma a mano.
         v.gh.armar_pruebas()
     except ErrorDeGitHub as e:
         print(f"  Publicado, pero no pude rearmar pruebas: {e}")
+    try:
+        v.gh.lanzar_ci()
+    except ErrorDeGitHub as e:
+        print(f"  Publicado, pero no pude lanzar el CI en main: {e}")
     return Hecha(NOTA_PUBLICADO, "hecho")
 
 
