@@ -120,6 +120,7 @@ async def _correr(prueba):
                 return await http.get(API, headers={"Authorization": f"Bearer {create_access_token(usuario.id)}"})
 
             d.pedir = pedir
+            d.Sesion = Sesion
             await prueba(d)
     finally:
         limiter.enabled = limite_antes
@@ -212,3 +213,26 @@ def test_la_ruta_no_la_tapa_ninguna_con_parametro():
     tapan = [r.path for r in cenefas_v2.router.routes
              if "GET" in getattr(r, "methods", set()) and r.path_regex.match(ruta)]
     assert tapan == []
+
+
+def test_un_lote_grande_no_se_come_la_lista():
+    # Ramiro (29/12/2026): con tope 50, un lote de 60 de hace 1 h dejaba
+    # afuera la suelta de hace 2 h y «Bajar todas» contaba 50 de 60.
+    async def prueba(d):
+        grande = uuid.uuid4()
+        hace = datetime.now(timezone.utc) - timedelta(minutes=30)
+        async with d.Sesion() as s:
+            for k in range(60):
+                s.add(CenefaJob(format="a4", export_type="pptx", status="done", created_by=d.yo.id, row_count=1,
+                                result_bytes=b"PK", result_path="x.pptx", lote_id=grande,
+                                excel_nombre=f"e{k // 5}.xlsx", template_nombre=f"P{k % 5}",
+                                created_at=hace, completed_at=hace))
+            await s.commit()
+        r = await d.pedir(d.yo)
+        assert r.status_code == 200
+        filas = r.json()
+        assert sum(1 for f in filas if f["lote_id"] == str(grande)) == 60
+        ids = {f["job_id"] for f in filas}
+        assert str(d.mia_suelta.id) in ids and str(d.mia_sin_completed.id) in ids
+
+    correr(prueba)

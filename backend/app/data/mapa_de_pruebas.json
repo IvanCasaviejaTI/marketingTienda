@@ -4927,6 +4927,45 @@
    ]
   },
   {
+   "clave": "cenefas.mias",
+   "area": "cenefas",
+   "tipo": "pantalla",
+   "pantalla": "Mis cenefas (/materiales/cenefas/mias)",
+   "ruta": "/materiales/cenefas/mias",
+   "api": [
+    "GET /api/v1/tools/cenefas/v2/mias",
+    "GET /api/v1/tools/cenefas/v2/lotes/{lote_id}/download",
+    "GET /api/v1/tools/cenefas/v2/jobs/{job_id}/download"
+   ],
+   "quien": "El equipo de Redexpres (las cenefas que se usan) y marketing de Tienda",
+   "permiso": "cenefas.view. Cada uno ve solo lo suyo, también el superusuario.",
+   "que_hace": "Las cenefas que generé en las últimas 24 horas y que todavía tienen el archivo (H-201, 29/12/2026): un lote se baja entero en un ZIP, una suelta en su archivo, con cuántas horas le quedan.",
+   "camino_feliz": "Generar una cenefa, cerrar la pestaña, entrar por «Mis cenefas» en Cenefas y bajarla: sale con el nombre de la plantilla y el Excel.",
+   "casos_borde": [
+    "Sin cenefas de las últimas 24 horas: lo dice y ofrece volver.",
+    "Un lote de más de 50 cenefas: sale entero y «Bajar todas (n)» cuenta todas."
+   ],
+   "como_romperla": [
+    "Abrir la pantalla, esperar a que la purga borre el archivo y tocar «Bajar»: aviso «ya se borró» y la tarjeta sale.",
+    "Entrar con otra cuenta: no ve lo ajeno. Una cuenta sin cenefas.view: vuelve a Cenefas."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Nada (bajar deja un audit_log).",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [
+    "pantallas"
+   ],
+   "umbral_ms": 8000,
+   "ia_rotacion": null,
+   "acceso": [
+    "cenefas.view"
+   ]
+  },
+  {
    "clave": "cenefas.crear-tipo",
    "area": "cenefas",
    "tipo": "funcion",
@@ -9378,39 +9417,39 @@
    "umbral_ms": 15000,
    "ia_rotacion": null
   },
- {
-  "clave": "escuadron.correo-entrada",
-  "area": "escuadron",
-  "tipo": "api",
-  "pantalla": "Buzón de entrada del correo (las rutinas)",
-  "ruta": null,
-  "api": [
-   "GET /api/v1/escuadron/correo/recibidos",
-   "POST /api/v1/escuadron/correo/recibidos/leer",
-   "GET /api/v1/escuadron/correo/recibidos/{correo_id}"
-  ],
-  "quien": "Las rutinas con la cuenta de agente",
-  "permiso": "Solo la cuenta de agente de las rutinas",
-  "que_hace": "Desde el 22/12/2026 (todo por Gmail) la plataforma lee por IMAP la casilla de Gmail del Escuadrón, en solo lectura, y se la pasa a las rutinas: la lista desde una fecha, sin texto, y los mails enteros por su id (gm-…). El texto va solo si el mail es de confianza (el sello de Google y el dominio); de lo propio, solo lo que salió por /correo/enviar.",
-  "camino_feliz": "Con la cuenta de agente, GET /escuadron/correo/recibidos con desde = hace 3 días y limite = 50 devuelve 200 con la casilla y los mails (solo lee: en Gmail no cambia nada).",
-  "casos_borde": [
-   "Un mail con un adjunto de varios MB: se baja hasta 1 MB y vuelve con recortado: true.",
-   "Un id de Resend de antes: 422 «contestá el mail nuevo»."
-  ],
-  "como_romperla": [
-   "Una persona admin o el superadmin (403); un id raro o de Resend (422); desde del futuro o de hace más de 400 días (422); pedir un «Recuperá tu contraseña» por su id (404, nunca su texto); un Authentication-Results falso agregado por el remitente o un remitente de sobre armado con comillas y paréntesis (no verificado); un «Fuera de la oficina» (automatico: true); con propios y cientos de avisos de la campanita, lo recibido sigue entrando (lo propio se filtra antes del tope); Gmail lento o caído (502); la contraseña de aplicación cambiada (503 con lo que contestó Gmail)."
-  ],
-  "usa_ia": false,
-  "critica": "alta",
-  "datos": {
-   "crea": "Nada (lee la casilla en solo lectura).",
-   "limpieza": "Nada."
+  {
+   "clave": "escuadron.correo-entrada",
+   "area": "escuadron",
+   "tipo": "api",
+   "pantalla": "Buzón de entrada del correo (las rutinas)",
+   "ruta": null,
+   "api": [
+    "GET /api/v1/escuadron/correo/recibidos",
+    "POST /api/v1/escuadron/correo/recibidos/leer",
+    "GET /api/v1/escuadron/correo/recibidos/{correo_id}"
+   ],
+   "quien": "Las rutinas con la cuenta de agente",
+   "permiso": "Solo la cuenta de agente de las rutinas",
+   "que_hace": "Desde el 22/12/2026 (todo por Gmail) la plataforma lee por IMAP la casilla de Gmail del Escuadrón, en solo lectura, y se la pasa a las rutinas: la lista desde una fecha, sin texto, y los mails enteros por su id (gm-…). El texto va solo si el mail es de confianza (el sello de Google y el dominio); de lo propio, solo lo que salió por /correo/enviar.",
+   "camino_feliz": "Con la cuenta de agente, GET /escuadron/correo/recibidos con desde = hace 3 días y limite = 50 devuelve 200 con la casilla y los mails (solo lee: en Gmail no cambia nada).",
+   "casos_borde": [
+    "Un mail con un adjunto de varios MB: se baja hasta 1 MB y vuelve con recortado: true.",
+    "Un id de Resend de antes: 422 «contestá el mail nuevo»."
+   ],
+   "como_romperla": [
+    "Una persona admin o el superadmin (403); un id raro o de Resend (422); desde del futuro o de hace más de 400 días (422); pedir un «Recuperá tu contraseña» por su id (404, nunca su texto); un Authentication-Results falso agregado por el remitente o un remitente de sobre armado con comillas y paréntesis (no verificado); un «Fuera de la oficina» (automatico: true); con propios y cientos de avisos de la campanita, lo recibido sigue entrando (lo propio se filtra antes del tope); Gmail lento o caído (502); la contraseña de aplicación cambiada (503 con lo que contestó Gmail)."
+   ],
+   "usa_ia": false,
+   "critica": "alta",
+   "datos": {
+    "crea": "Nada (lee la casilla en solo lectura).",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": 30000,
+   "ia_rotacion": null
   },
-  "donde": "solo_lectura_en_produccion",
-  "humo": [],
-  "umbral_ms": 30000,
-  "ia_rotacion": null
- },
   {
    "clave": "escuadron.pizarra",
    "area": "escuadron",

@@ -76,7 +76,7 @@ export default function CenefasMiasPage() {
         const fuera = new Set(grupo.cenefas.map((c) => c.job_id));
         setMias((prev) => (prev ?? []).filter((c) => !fuera.has(c.job_id)));
       } else {
-        toast.error(t("cenefasMias.error"));
+        toast.error(t("cenefasMias.errorAlBajar"));
       }
     } finally {
       setBajando(null);

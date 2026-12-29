@@ -438,6 +438,10 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
     allow_headers=["Authorization", "Content-Type"],
+    # La web y la API son orígenes distintos: sin esto el navegador le
+    # esconde a la página el nombre del archivo de cada descarga y todas
+    # bajaban como «cenefa.pptx» (Ramiro, 29/12/2026, H-201).
+    expose_headers=["Content-Disposition"],
 )
 
 

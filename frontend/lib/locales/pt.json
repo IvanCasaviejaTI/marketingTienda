@@ -571,11 +571,11 @@
         "error": "erro"
       },
       "verifTitulo": "Confirma que os cartazes saíram bem?",
-      "verifDetalle": "Abra o arquivo e confira. Ao confirmar, a rodada conta como verificada no relatório. O arquivo é apagado em 24 horas, confirmado ou não — os números permanecem.",
+      "verifDetalle": "Abra o arquivo e confira. Ao confirmar, a rodada conta como verificada no relatório. O arquivo é apagado em 24 horas, confirmado ou não (os números permanecem): até lá, você pode baixá-lo de novo em “Minhas faixas”, em Faixas.",
       "verifSi": "Sim, saíram bem",
       "verifNo": "Não, saíram com erro",
       "verifOk": "{{n}} rodada(s) verificadas: contam no relatório",
-      "verifHecha": "Rodada verificada: conta no relatório. O arquivo é apagado em 24 horas: baixe antes se precisar.",
+      "verifHecha": "Rodada verificada: conta no relatório. O arquivo fica guardado por 24 horas: até lá, você pode baixá-lo de novo em “Minhas faixas”, em Faixas.",
       "verifMalTitulo": "Marcado para revisar",
       "verifMalDetalle": "Não conta no relatório. Corrija e confirme de novo quando estiver certo.",
       "verifVolverAPreguntar": "Perguntar de novo",

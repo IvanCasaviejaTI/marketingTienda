@@ -24,8 +24,11 @@ from app.models.user import User
 
 router = APIRouter(prefix="/tools/cenefas/v2", tags=["cenefas-v2"])
 
-# Tope de lo que se muestra: un día de trabajo normal son unas pocas corridas.
-_MAXIMO = 50
+# Tope de filas, solo contra un caso raro: un lote solo ya puede tener 100
+# cenefas (20 Excel × 5 plantillas). Con 50, un lote grande se comía la lista,
+# las sueltas no aparecían y «Bajar todas (n)» contaba de menos (Ramiro,
+# 29/12/2026). Cada fila es chica (sin archivos ni datos del Excel).
+_MAXIMO = 500
 
 
 @router.get("/mias")

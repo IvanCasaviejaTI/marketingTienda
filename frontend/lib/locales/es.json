@@ -571,11 +571,11 @@
         "error": "error"
       },
       "verifTitulo": "¿Confirmás que las cenefas salieron bien?",
-      "verifDetalle": "Abrí el archivo y miralo. Si confirmás, la corrida suma como verificada en el informe. El archivo se borra a las 24 horas, confirmado o no: los números quedan igual.",
+      "verifDetalle": "Abrí el archivo y miralo. Si confirmás, la corrida suma como verificada en el informe. El archivo se borra a las 24 horas, confirmado o no (los números quedan igual): hasta entonces lo volvés a bajar desde «Mis cenefas», en Cenefas.",
       "verifSi": "Sí, salieron bien",
       "verifNo": "No, salieron mal",
       "verifOk": "{{n}} corrida(s) verificadas: suman en el informe",
-      "verifHecha": "Corrida verificada: suma en el informe. El archivo se borra a las 24 horas: bajalo antes si lo necesitás.",
+      "verifHecha": "Corrida verificada: suma en el informe. El archivo queda 24 horas: hasta entonces lo volvés a bajar desde «Mis cenefas», en Cenefas.",
       "verifMalTitulo": "Quedó marcado para revisar",
       "verifMalDetalle": "No suma en el informe. Corregí y volvé a confirmar cuando esté bien.",
       "verifVolverAPreguntar": "Volver a preguntar",

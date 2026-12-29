@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **290 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 109 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **291 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 110 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -23,7 +23,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Finanzas: presupuesto, canjes y facturas](#finanzas) | miércoles | 6 | 0 | Quien lleva el presupuesto de marketing |
 | [Medios: dashboard, GA4, campañas, La Triada y conexiones](#medios) | miércoles | 11 | 0 | El equipo de medios y marketing digital |
 | [Validación de RRSS](#rrss) | martes | 21 | 10 | El equipo de redes y marketing de Tienda Inglesa, antes de publicar las placas |
-| [Cenefas: el generador, el editor v2, el informe y lo aprendido](#cenefas) | martes | 27 | 7 | El equipo de Redexpres (las cenefas que se usan) y marketing de Tienda |
+| [Cenefas: el generador, el editor v2, el informe y lo aprendido](#cenefas) | martes | 28 | 7 | El equipo de Redexpres (las cenefas que se usan) y marketing de Tienda |
 | [El Convertidor y el Diccionario](#convertidor) | martes | 20 | 8 | El equipo de marketing de Tienda Inglesa que arma los listados de cenefas |
 | [Buscar precios y Buscar gemelos](#precios) | jueves | 21 | 7 | Pricing, Santiago y los comerciales de Tienda Inglesa |
 | [Listas de monitoreo, Relacionadas, Buscar pares y Mi surtido](#listas) | jueves | 22 | 5 | Pricing y comerciales que siguen precios de la competencia |
@@ -2462,6 +2462,24 @@ Noche: martes.
   - En Tienda Inglesa dice que no hay tipos, sin error. ?destino=inexistente vuelve al selector.
 - **Cómo intentar romperla:**
   - Cortar la red al cargar: «Reintentar», no «Todavía no hay ningún tipo»; los links «Informe» y «Lo aprendido» para quien no es superusuario.
+
+### Mis cenefas (/materiales/cenefas/mias)
+
+`cenefas.mias` · crítica media · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
+
+- **Dónde:** `/materiales/cenefas/mias`
+- **API:** `GET /api/v1/tools/cenefas/v2/mias` · `GET /api/v1/tools/cenefas/v2/lotes/{lote_id}/download` · `GET /api/v1/tools/cenefas/v2/jobs/{job_id}/download`
+- **Quién:** El equipo de Redexpres (las cenefas que se usan) y marketing de Tienda
+- **Permiso:** cenefas.view. Cada uno ve solo lo suyo, también el superusuario.
+- **Qué hace:** Las cenefas que generé en las últimas 24 horas y que todavía tienen el archivo (H-201, 29/12/2026): un lote se baja entero en un ZIP, una suelta en su archivo, con cuántas horas le quedan.
+- **Camino feliz:** Generar una cenefa, cerrar la pestaña, entrar por «Mis cenefas» en Cenefas y bajarla: sale con el nombre de la plantilla y el Excel.
+- **Casos borde:**
+  - Sin cenefas de las últimas 24 horas: lo dice y ofrece volver.
+  - Un lote de más de 50 cenefas: sale entero y «Bajar todas (n)» cuenta todas.
+- **Cómo intentar romperla:**
+  - Abrir la pantalla, esperar a que la purga borre el archivo y tocar «Bajar»: aviso «ya se borró» y la tarjeta sale.
+  - Entrar con otra cuenta: no ve lo ajeno. Una cuenta sin cenefas.view: vuelve a Cenefas.
+- **Datos:** crea Nada (bajar deja un audit_log). · se limpia: Nada.
 
 ### Crear un tipo de cenefa
 

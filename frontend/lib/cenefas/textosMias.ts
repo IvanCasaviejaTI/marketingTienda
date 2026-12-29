@@ -18,6 +18,7 @@ export const textosMias = {
     seBorraEn: 'Se borra en {{n}} h',
     yaNoEsta: 'Esta cenefa ya se borró: pasaron más de 24 horas. Volvé a generarla.',
     error: 'No se pudo traer la lista. Probá de nuevo en un rato.',
+    errorAlBajar: 'No se pudo bajar el archivo. Probá de nuevo en un rato.',
     sinNombre: 'Sin nombre',
   },
   en: {
@@ -31,6 +32,7 @@ export const textosMias = {
     seBorraEn: 'Deleted in {{n}} h',
     yaNoEsta: 'This banner was already deleted: more than 24 hours have passed. Generate it again.',
     error: "The list couldn't be loaded. Try again in a while.",
+    errorAlBajar: "The file couldn't be downloaded. Try again in a while.",
     sinNombre: 'Untitled',
   },
   pt: {
@@ -44,6 +46,7 @@ export const textosMias = {
     seBorraEn: 'Apagada em {{n}} h',
     yaNoEsta: 'Esta faixa já foi apagada: passaram mais de 24 horas. Gere de novo.',
     error: 'Não foi possível carregar a lista. Tente de novo daqui a pouco.',
+    errorAlBajar: 'Não foi possível baixar o arquivo. Tente de novo daqui a pouco.',
     sinNombre: 'Sem nome',
   },
 } as const
