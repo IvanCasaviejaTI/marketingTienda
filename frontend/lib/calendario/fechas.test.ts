@@ -6,7 +6,7 @@
  *     TZ=Asia/Tokyo npm run test:calendario
  *     TZ=America/Los_Angeles npm run test:calendario
  */
-import { conAnio, diaDeHoy, diaEnUruguay, fechaCorta, hoyIso } from './fechas'
+import { conAnio, cuantosDias, diaDeHoy, diaEnUruguay, fechaCorta, hoyIso } from './fechas'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -45,6 +45,10 @@ igual('el mismo año: sin el año', fechaCorta('2026-12-06', '2026-12-07'), '06/
 igual('sin referencia, como antes', fechaCorta('2027-12-06'), '06/12')
 igual('del año pasado también lleva el año', fechaCorta('2025-12-31', '2026-01-01'), '31/12/2025')
 igual('conAnio, siempre con el año', conAnio('2026-11-30'), '30/11/2026')
+
+// «1 días» en la ficha de una acción de un día (H-056).
+igual('un día, en singular', cuantosDias(1), '1 día')
+igual('varios, en plural', cuantosDias(3), '3 días')
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

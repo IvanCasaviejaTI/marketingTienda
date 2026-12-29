@@ -1,16 +1,17 @@
 "use client";
 
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
-import { Lock } from "lucide-react";
+import { ListChecks, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { calendarioApi, entregasApi } from "@/lib/api";
+import { extractErrorDetail } from "@/lib/errors";
 import type { Tarjeta } from "@/lib/calendario/entregas";
 import { useVistaEntregas } from "@/store/entregas";
 import { useCatalogoDeTipos } from "@/store/tiposDeTarea";
 import { usePermissionGuard } from "@/hooks/usePermissionGuard";
 import { hoyIso } from "@/lib/calendario/fechas";
 import {
-  armarMisTareas, avisosDeFalla, contarPendientes, pendientesPorMundo, resumenEnPartes, vacioQueSeMuestra,
+  armarMisTareas, avisosDeFalla, contarPendientes, pendientesPorMundo, resumenEnPartes, textoDelVacio, vacioQueSeMuestra,
   type TareaDeMisTareas,
 } from "@/lib/calendario/mis-tareas";
 import { PERMISOS_CALENDARIO } from "@/lib/calendario/permisos";
@@ -19,6 +20,7 @@ import { mundoEfectivo, mundosDe, useMundoElegido } from "@/lib/mundos";
 import { Aviso, Boton, LINEA, RECUADRO, TEXTO, TEXTO_SUAVE } from "@/components/calendario/entregas/ui";
 import { COLUMNAS_DE_MIS_TAREAS } from "@/components/calendario/mis-tareas/Fila";
 import { Lista } from "@/components/calendario/mis-tareas/Lista";
+import { useAtrasCierraLaTarjeta } from "@/components/calendario/mis-tareas/useAtrasCierraLaTarjeta";
 
 /**
  * Mis tareas: lo que la persona tiene asignado en el mundo en el que está.
@@ -67,6 +69,16 @@ function Esqueleto() {
   );
 }
 
+function VacioDeMisTareas({ titulo, bajada }: { titulo: string; bajada: string }) {
+  return (
+    <div className="card mb-4 flex flex-col items-center gap-2 px-6 py-10 text-center">
+      <ListChecks className="h-8 w-8 text-slate-300 dark:text-slate-600" aria-hidden />
+      <p className={`text-base font-semibold ${TEXTO}`}>{titulo}</p>
+      <p className={`max-w-md text-sm ${TEXTO_SUAVE}`}>{bajada}</p>
+    </div>
+  );
+}
+
 export default function MisTareasPage() {
   const { allowed, checked, user } = usePermissionGuard({ permission: PERMISOS_CALENDARIO.verMisTareas });
   const [tareas, setTareas] = useState<TareaDeMisTareas[] | null>(null);
@@ -78,6 +90,7 @@ export default function MisTareasPage() {
   const elegir = useMundoElegido(s => s.elegir);
   const mundo = mundoEfectivo(user, elegido);
   const abrir = useVistaEntregas(s => s.abrir);
+  useAtrasCierraLaTarjeta();
   const { tipos } = useCatalogoDeTipos();
   // Las entregas: lo que espera MI decisión y lo que me devolvieron con cambios.
   const [entregas, setEntregas] = useState<{ paraRevisar: Tarjeta[]; conCambios: Tarjeta[] }>({ paraRevisar: [], conCambios: [] });
@@ -125,8 +138,10 @@ export default function MisTareasPage() {
     setTareas(prev => prev?.map(x => (x.id === t.id ? { ...x, estado } : x)) ?? null);
     try {
       await calendarioApi.cambiarTarea(t.id, { estado });
-    } catch {
-      toast.error("No se pudo guardar el cambio.");
+    } catch (e) {
+      // Lo que dice el servidor, si lo dice (H-197): «Esta tarea ya no existe:
+      // la borró otra persona.» explica; «No se pudo guardar» solo, no.
+      toast.error(extractErrorDetail(e, "No se pudo guardar el cambio."));
       void cargar();
     }
   }
@@ -163,7 +178,7 @@ export default function MisTareasPage() {
     tareas, paraRevisar: entregas.paraRevisar, conCambios: entregas.conCambios,
     usuarioId: user?.id ?? null, mundo: mundo?.clave ?? null, saliendo,
   });
-  const { pendientes, vencidas, estaSemana } = contarPendientes(grupos, hoy);
+  const { pendientes, vencidas, vencenHoy, estaSemana } = contarPendientes(grupos, hoy);
   const abiertas = grupos.teToca.length + grupos.esperando.length;
   // Lo pendiente en los otros mundos a los que entra, contado por mundo.
   const porMundo = pendientesPorMundo(tareas, entregas.paraRevisar, entregas.conCambios);
@@ -176,7 +191,7 @@ export default function MisTareasPage() {
     falloTareas, falloEntregas, cantidadDelMundo: abiertas + grupos.hechas.length, cantidadAbiertas: abiertas,
   });
   const avisos = avisosDeFalla({ falloTareas, falloEntregas });
-  const resumen = resumenEnPartes({ falloTareas, falloEntregas, pendientes, vencidas, estaSemana, nombreMundo: mundo?.nombre });
+  const resumen = resumenEnPartes({ falloTareas, falloEntregas, pendientes, vencidas, vencenHoy, estaSemana, nombreMundo: mundo?.nombre });
   const nombreDeTipo = (clave: string | null) => (clave && tipos?.find(t => t.clave === clave)?.nombre) || null;
 
   return (
@@ -188,7 +203,7 @@ export default function MisTareasPage() {
             {resumen.map((p, i) => (
               <Fragment key={p.texto}>
                 {i > 0 && <span aria-hidden> · </span>}
-                <span className={p.vencida ? "font-semibold text-red-700 dark:text-red-400" : ""}>{p.texto}</span>
+                <span className={p.vencida ? "font-semibold text-red-700 dark:text-red-400" : p.hoy ? "font-semibold text-amber-700 dark:text-amber-400" : ""}>{p.texto}</span>
               </Fragment>
             ))}
           </p>
@@ -229,8 +244,14 @@ export default function MisTareasPage() {
         </Aviso>
       )}
 
+      {/* Sin nada abierto, una tarjeta con un ícono y una frase (H-144: era una
+          caja de punta cuadrada de borde a borde con una línea pegada a la
+          izquierda), como los vacíos de Colocación. El renglón de arriba ya no
+          lo repite. */}
+      {vacio && <VacioDeMisTareas {...textoDelVacio(vacio, mundo?.nombre)} />}
+
       {/* Con una falla y nada para mostrar, solo el aviso: una caja vacía no dice nada. */}
-      {(abiertas + grupos.hechas.length > 0 || vacio) && <Lista
+      {abiertas + grupos.hechas.length > 0 && <Lista
         grupos={grupos}
         hoy={hoy}
         nombreDeTipo={nombreDeTipo}
@@ -239,15 +260,6 @@ export default function MisTareasPage() {
         onTildar={tildar}
         onEstado={cambiarEstado}
         onAbrir={id => abrir(id, "ver")}
-        vacio={vacio && (
-          <p className={`px-4 py-6 text-sm ${TEXTO_SUAVE}`}>
-            {/* Al día, el renglón de arriba ya dice «No tenés nada pendiente en X.»:
-                acá no se repite. */}
-            {vacio === "sinAsignar"
-              ? "Todavía no te asignaron ninguna tarea. Cuando alguien te asigne una, te llega un aviso y aparece acá."
-              : "Nada por ahora."}
-          </p>
-        )}
       />}
     </div>
   );

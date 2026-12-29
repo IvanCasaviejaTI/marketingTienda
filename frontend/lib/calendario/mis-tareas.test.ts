@@ -10,7 +10,7 @@
  */
 import {
   armarMisTareas, avisosDeFalla, contarPendientes, cuandoVence, pasoSinTeToca, pendientesPorMundo, porQueDeLaFecha,
-  porVencimiento, resumenEnPartes, vacioQueSeMuestra, type TareaDeMisTareas,
+  porVencimiento, resumenEnPartes, textoDelVacio, vacioQueSeMuestra, type TareaDeMisTareas,
 } from './mis-tareas'
 import type { ResumenEntrega, Tarjeta } from './entregas'
 
@@ -148,9 +148,10 @@ const g10 = armar({
   ],
   saliendo: new Set(['recien']),
 })
-igual('cuenta vencidas y de esta semana, de los dos grupos abiertos', contarPendientes(g10, '2026-12-01'), { pendientes: 4, vencidas: 1, estaSemana: 2 })
+igual('cuenta vencidas, de hoy y de esta semana, de los dos grupos abiertos (H-056: hoy aparte)', contarPendientes(g10, '2026-12-01'),
+  { pendientes: 4, vencidas: 1, vencenHoy: 1, estaSemana: 1 })
 igual('cambio de año: 31/12 → la semana llega al 07/01', contarPendientes(armar({ tareas: [tarea('x', { vence: '2027-01-07' }), tarea('y', { vence: '2027-01-08' })] }), '2026-12-31'),
-  { pendientes: 2, vencidas: 0, estaSemana: 1 })
+  { pendientes: 2, vencidas: 0, vencenHoy: 0, estaSemana: 1 })
 
 // 10b. Lo que llevo y no hace nadie no espera a nadie (03/12/2026): me toca
 // hacerlo o asignarlo. Una tarea común sin asignado y una pieza de Tienda sin
@@ -180,8 +181,13 @@ igual('en plural, una de esta semana', resumenEnPartes({ ...sinFallas, pendiente
   [{ texto: 'Tienda Inglesa' }, { texto: '2 vencidas', vencida: true }, { texto: '1 vence esta semana' }])
 igual('nada urgente', resumenEnPartes({ ...sinFallas, pendientes: 2, vencidas: 0, estaSemana: 0, nombreMundo: 'Tienda Inglesa' }),
   [{ texto: 'Tienda Inglesa' }, { texto: 'Nada vencido' }])
-igual('sin nada pendiente', resumenEnPartes({ ...sinFallas, pendientes: 0, vencidas: 0, estaSemana: 0, nombreMundo: 'Redexpres' }),
-  [{ texto: 'No tenés nada pendiente en Redexpres.' }])
+igual('sin nada pendiente: solo el mundo, la tarjeta de abajo lo dice (H-144)', resumenEnPartes({ ...sinFallas, pendientes: 0, vencidas: 0, estaSemana: 0, nombreMundo: 'Redexpres' }),
+  [{ texto: 'Redexpres' }])
+igual('sin nada pendiente y sin mundo: nada', resumenEnPartes({ ...sinFallas, pendientes: 0, vencidas: 0, estaSemana: 0, nombreMundo: null }), [])
+igual('lo de hoy aparte, en ámbar (H-056)', resumenEnPartes({ ...sinFallas, pendientes: 4, vencidas: 1, vencenHoy: 2, estaSemana: 1, nombreMundo: 'Tienda Inglesa' }),
+  [{ texto: 'Tienda Inglesa' }, { texto: '1 vencida', vencida: true }, { texto: '2 vencen hoy', hoy: true }, { texto: '1 vence esta semana' }])
+igual('una sola hoy no dice «Nada vencido»', resumenEnPartes({ ...sinFallas, pendientes: 1, vencidas: 0, vencenHoy: 1, estaSemana: 0, nombreMundo: null }),
+  [{ texto: '1 vence hoy', hoy: true }])
 const conFalla = resumenEnPartes({ falloTareas: true, falloEntregas: false, pendientes: 0, vencidas: 0, estaSemana: 0, nombreMundo: 'Tienda Inglesa' })
 igual('con una falla y nada: no dice «No tenés nada pendiente»', conFalla, [{ texto: 'No se pudo traer todo lo que tenés en Tienda Inglesa.' }])
 const conFallaYAlgo = resumenEnPartes({ falloTareas: false, falloEntregas: true, pendientes: 2, vencidas: 0, estaSemana: 0, nombreMundo: 'Tienda Express' })
@@ -196,6 +202,12 @@ igual('con una falla, cuenta lo que hay', resumenEnPartes({ falloTareas: true, f
 console.log('Mis tareas: los vacíos y los avisos')
 igual('sin tareas asignadas', vacioQueSeMuestra({ ...sinFallas, cantidadDelMundo: 0, cantidadAbiertas: 0 }), 'sinAsignar')
 igual('todas hechas', vacioQueSeMuestra({ ...sinFallas, cantidadDelMundo: 3, cantidadAbiertas: 0 }), 'alDia')
+// H-194: la campanita le dijo «te asignó una tarea» y la tarea ya no estaba: no se le dice «todavía no te asignaron».
+igual('sin nada: «No tenés tareas pendientes», no «todavía no te asignaron»', textoDelVacio('sinAsignar', 'Tienda Inglesa').titulo,
+  'No tenés tareas pendientes en Tienda Inglesa')
+ok('ningún vacío dice «Todavía no te asignaron»', !['sinAsignar', 'alDia'].some(v =>
+  JSON.stringify(textoDelVacio(v as 'sinAsignar' | 'alDia', null)).includes('Todavía no te asignaron')))
+igual('al día, lo hecho está abajo', textoDelVacio('alDia', null).titulo, 'Estás al día')
 igual('con abiertas (también una pieza para revisar) no va ningún vacío', vacioQueSeMuestra({ ...sinFallas, cantidadDelMundo: 1, cantidadAbiertas: 1 }), null)
 igual('sin fallas no hay avisos', avisosDeFalla(sinFallas), [])
 igual('falló tareas y no hay ninguna: sin vacío',
