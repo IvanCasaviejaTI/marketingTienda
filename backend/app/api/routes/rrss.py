@@ -11,10 +11,11 @@ import json
 import logging
 import re
 import time
+from typing import Annotated
 
 import anthropic
 from PIL import Image
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Path, Request, Response, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -26,6 +27,7 @@ from app.core.deps import require_permission
 from app.core.externos import puede_tener
 from app.core.rate_limit import limiter
 from app.core.uploads import read_limited
+from app.models.audit_log import AuditLog
 from app.models.rrss_validacion import RrssValidacion, RrssValidacionImagen, RrssValidacionPagina
 from app.models.user import User
 from app.services import agentes
@@ -42,6 +44,10 @@ _MAX_IMAGENES_POR_VALIDACION = 150
 # Ni los tipos de archivo ni los tamaños máximos se escriben acá: viven en
 # app/data/rrss_archivos.json y los lee tanto este módulo como la pantalla
 # (GET /rrss/config). Ver archivos.py.
+
+# Los ids de la URL entran en la columna (INTEGER de Postgres): uno más largo
+# reventaba la consulta con un 500 en vez de decir que no existe. Así es un 422.
+IdDeLaBase = Annotated[int, Path(ge=1, le=2**31 - 1)]
 
 
 def _ya_no_esta() -> str:
@@ -244,6 +250,13 @@ async def crear_validacion(
     )
     db.add(v)
     await db.flush()
+    # Queda quién abrió la validación, para el uso por área (escuadron_uso
+    # cuenta «rrss»). Solo de qué fuente: ni el nombre del archivo, ni lo legal,
+    # ni la fecha, que el registro no se purga y la base tiene 500 MB.
+    db.add(AuditLog(
+        user_id=current_user.id, action="rrss.crear", resource="rrss_validacion", resource_id=str(v.id),
+        details={"fuente": origen},
+    ))
     # Las carillas ya viven en JPEG (imagenes.Carillas): se guardan tal cual, sin
     # abrirlas de nuevo ni volver a comprimirlas.
     for numero, (jpg, (ancho, alto)) in enumerate(
@@ -267,7 +280,7 @@ async def crear_validacion(
 @limiter.limit("240/minute")
 async def validar_imagen(
     request: Request,
-    validacion_id: int,
+    validacion_id: IdDeLaBase,
     archivo: UploadFile = File(...),
     # El rango de la columna (integer): un número más grande llegaba a la base
     # y daba 500; así se rechaza antes, con 422.
@@ -372,7 +385,7 @@ async def validar_imagen(
 
 @router.post("/validaciones/{validacion_id}/cerrar")
 async def cerrar_validacion(
-    validacion_id: int,
+    validacion_id: IdDeLaBase,
     current_user: User = Depends(require_permission("rrss.validate")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -380,6 +393,7 @@ async def cerrar_validacion(
     que solo se ve mirando el conjunto (formatos que faltan, CTA mezclados)."""
     v = await _get_validacion_or_404(db, validacion_id)
     _exigir_dueno(v, current_user)
+    estado_antes = v.estado
     # FOR UPDATE: una marca que llega mientras se cierra espera, y no se pisa al reescribir el resultado.
     # Sin la vista: acá no se usa.
     res = await db.execute(
@@ -432,6 +446,13 @@ async def cerrar_validacion(
 
     v.resumen = validador.resumir_lote([i.estado for i in filas], chequeos)
     v.estado = "completada"
+    # Se anota el primer cierre, no cada uno: «Reintentar las que fallaron»
+    # vuelve a cerrar un lote ya cerrado y eso no es otra validación.
+    if estado_antes != "completada":
+        db.add(AuditLog(
+            user_id=current_user.id, action="rrss.cerrar", resource="rrss_validacion",
+            resource_id=str(v.id), details={"placas": len(filas)},
+        ))
     # Cómo quedó cada placa, para que la pantalla en vivo muestre el estado definitivo sin volver a
     # pedir todo (las vistas y los recortes pesan): el estado, las filas del lote y las del logo y el
     # isotipo, que son las únicas que cambian al cerrar (no llevan recorte). Antes una placa seguía «Bien»
@@ -496,7 +517,7 @@ async def listar_validaciones(
 
 @router.get("/validaciones/{validacion_id}")
 async def get_validacion(
-    validacion_id: int,
+    validacion_id: IdDeLaBase,
     current_user: User = Depends(require_permission("rrss.view")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -512,8 +533,8 @@ class MarcaDePlaca(BaseModel):
 @limiter.limit("60/minute")
 async def marcar_placa(
     request: Request,
-    validacion_id: int,
-    imagen_id: int,
+    validacion_id: IdDeLaBase,
+    imagen_id: IdDeLaBase,
     body: MarcaDePlaca,
     current_user: User = Depends(require_permission("rrss.validate")),
     db: AsyncSession = Depends(get_db),
@@ -559,6 +580,12 @@ async def marcar_placa(
     marca = marcas.nueva(body.correcta, texto, current_user.id, senal_id, sabe)
     # Reasignar el dict entero: una mutación adentro del JSONB no se detecta como cambio.
     img.resultado = {**(img.resultado or {}), "marca": marca}
+    # La misma marca de nuevo ya volvió más arriba sin llegar acá. Qué estaba
+    # mal no va: es texto de la persona y para eso está la señal a Ramiro.
+    db.add(AuditLog(
+        user_id=current_user.id, action="rrss.marcar", resource="rrss_placa", resource_id=str(imagen_id),
+        details={"correcta": body.correcta, "validacion": validacion_id},
+    ))
     await db.commit()
     return {"marca": marcas.publica(marca)}
 
@@ -578,7 +605,7 @@ def _nombre_para_descarga(texto: str) -> str:
 @limiter.limit("6/minute")
 async def descargar_excel(
     request: Request,
-    validacion_id: int,
+    validacion_id: IdDeLaBase,
     _: User = Depends(require_permission("rrss.view")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -616,13 +643,16 @@ async def descargar_excel(
 
 @router.delete("/validaciones/{validacion_id}")
 async def borrar_validacion(
-    validacion_id: int,
+    validacion_id: IdDeLaBase,
     current_user: User = Depends(require_permission("rrss.validate")),
     db: AsyncSession = Depends(get_db),
 ):
     v = await _get_validacion_or_404(db, validacion_id)
     _exigir_dueno(v, current_user)
     await db.delete(v)  # las páginas y las placas se van en cascada
+    db.add(AuditLog(
+        user_id=current_user.id, action="rrss.borrar", resource="rrss_validacion", resource_id=str(validacion_id),
+    ))
     await db.commit()
     return {"ok": True}
 
