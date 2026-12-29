@@ -55,12 +55,19 @@ export function teclaEnCantidad(cortado: boolean, tecla: string): { bloquear: bo
 }
 
 /**
+ * «Notas libres» (otros): el servidor no acepta más que esto (H-190, 29/12/2026:
+ * por la API entraba 1 MB). Una nota de verdad no llega.
+ */
+export const LARGO_NOTAS = 1000
+
+/**
  * Cuántas letras entran en una casilla de texto (H-186, 23/12/2026). «Hojas
  * Amarillas» se guarda en una columna de 50 en la base: con 51 el servidor
  * fallaba y el local perdía lo escrito. Los demás textos de la planilla el
  * servidor los corta en 200. Pura.
  */
 export function largoMaximo(key: string): number {
+  if (key === 'otros') return LARGO_NOTAS
   return key === 'hojas_amarillas' ? 50 : 200
 }
 

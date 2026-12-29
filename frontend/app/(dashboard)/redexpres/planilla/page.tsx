@@ -561,6 +561,7 @@ export default function PlanillaPedidosPage() {
                         {row.can_edit && !row.confirmado ? (
                           <input
                             type="text"
+                            maxLength={largoMaximo("otros")}
                             value={getCellValue(row, "otros")}
                             onChange={(e) =>
                               handleCellChange(row.local_nombre, "otros", e.target.value)

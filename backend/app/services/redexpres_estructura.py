@@ -14,6 +14,9 @@ import copy
 import re
 import unicodedata
 
+# El tope más alto que se le puede poner a una columna (y el que vale si no tiene).
+TOPE_MAXIMO = 100000
+
 COLORES = ("blue", "purple", "orange", "pink", "emerald", "amber", "sky", "rose", "slate")
 
 # Campos de la tabla que ya existían: key -> es texto
@@ -73,6 +76,12 @@ class EstructuraInvalida(ValueError):
     pass
 
 
+def _sin_nulos(texto: str) -> str:
+    """El nombre de un grupo o una columna sin caracteres nulos: Postgres no los guarda en el JSONB y daba 500
+    (H-190). Se sacan en vez de rechazar: no se ven y nadie los escribe a propósito. Pura."""
+    return texto.replace("\x00", "")
+
+
 def validar(est: dict) -> dict:
     """Normaliza y valida lo que manda el editor. Levanta EstructuraInvalida."""
     if not isinstance(est, dict) or not isinstance(est.get("grupos"), list):
@@ -81,7 +90,7 @@ def validar(est: dict) -> dict:
     ids: set[str] = set()
     grupos = []
     for g in est["grupos"]:
-        label = str((g or {}).get("label", "")).strip()
+        label = _sin_nulos(str((g or {}).get("label", ""))).strip()
         if not label:
             raise EstructuraInvalida("Todo grupo necesita un nombre.")
         gid = str(g.get("id") or "").strip() or clave_desde_etiqueta(label, ids)[2:]
@@ -90,7 +99,7 @@ def validar(est: dict) -> dict:
         ids.add(gid)
         cols = []
         for c in g.get("cols") or []:
-            cl = str((c or {}).get("label", "")).strip()
+            cl = _sin_nulos(str((c or {}).get("label", ""))).strip()
             if not cl:
                 raise EstructuraInvalida(f"Hay una columna sin nombre en «{label}».")
             key = str(c.get("key") or "").strip() or clave_desde_etiqueta(cl, claves)
@@ -110,8 +119,8 @@ def validar(est: dict) -> dict:
                         mx = int(mx)
                     except (TypeError, ValueError):
                         raise EstructuraInvalida(f"El tope de «{cl}» tiene que ser un número.")
-                    if not 0 <= mx <= 100000:
-                        raise EstructuraInvalida(f"El tope de «{cl}» tiene que estar entre 0 y 100000.")
+                    if not 0 <= mx <= TOPE_MAXIMO:
+                        raise EstructuraInvalida(f"El tope de «{cl}» tiene que estar entre 0 y {TOPE_MAXIMO}.")
                     col["max"] = mx
             cols.append(col)
         color = g.get("color") if g.get("color") in COLORES else "slate"

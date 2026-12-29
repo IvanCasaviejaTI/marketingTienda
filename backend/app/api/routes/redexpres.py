@@ -1,9 +1,9 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Path
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
-from typing import Optional
+from typing import Annotated, Optional, Union
 from datetime import datetime, timezone
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from app.core.deps import get_current_user, require_permission
 from app.core.database import get_db
@@ -81,32 +81,74 @@ LOCALES: list[str] = [
 
 LOCALES_SET = set(LOCALES)
 
+# Año y mes de la dirección: integer de Postgres. Un año de 20 cifras no se puede ni buscar (la base contestaba
+# 500, H-190); uno de cuatro que no tiene planilla devuelve vacío, como siempre.
+Anio = Annotated[int, Path(ge=1, le=9999)]
+Mes = Annotated[int, Path(ge=1, le=12)]
+ID_MAXIMO = 2_147_483_647
+ANIO_DESDE, ANIO_HASTA = 2024, 2100
+MES_INVALIDO = f"Ese mes no es válido: el mes va del 1 al 12 y el año, de {ANIO_DESDE} a {ANIO_HASTA}"
+# «Notas libres» (otros) es Text en la base, pero aceptaba 1 MB por la API (H-190). Más que esto no es una nota.
+LARGO_NOTAS = 1000
+
+
+def _entero(valor) -> int | None:
+    """Un número entero tal cual llega en el JSON (5 o «5»), o None si no lo es («abc», 2.5, true, nada). Pura."""
+    if isinstance(valor, bool):
+        return None
+    if isinstance(valor, int):
+        return valor
+    if isinstance(valor, str) and valor.strip().isdecimal() and len(valor.strip()) <= 9:
+        return int(valor.strip())
+    return None
+
+
+def _sin_caracter_nulo(texto: str, etiqueta: str) -> None:
+    """Postgres no guarda el carácter nulo: «otros» o una nota con uno daba 500 (H-190). Pura."""
+    if "\x00" in texto:
+        raise HTTPException(status_code=422,
+                            detail=f"«{etiqueta}» tiene un carácter que no se puede guardar: escribilo de nuevo")
+
+
+def _periodo(year, month) -> tuple[int, int]:
+    """El año y el mes de un mes que se abre o se edita, o 400 con el motivo: antes «abc» daba 500 y un año de 20
+    cifras pasaba el control y reventaba en la base (H-190). Pura."""
+    anio, mes = _entero(year), _entero(month)
+    if anio is None or mes is None or not (1 <= mes <= 12) or not (ANIO_DESDE <= anio <= ANIO_HASTA):
+        raise HTTPException(status_code=400, detail=MES_INVALIDO)
+    return anio, mes
+
+
+# Las cantidades llegan tal cual (sin que pydantic convierta) y las revisa _chequear con el nombre de la columna:
+# antes «1.000» por la API se guardaba como 1 y true como 1 (H-190). La pantalla manda siempre enteros.
+Cantidad = Optional[Union[int, float, str, bool]]
+
 
 class PlanillaRowUpdate(BaseModel):
     # Topes por sucursal (no es un pool compartido entre locales) según la
     # lista de máximos por ítem que definió el negocio. Rechaza con 422 si
     # se supera — el frontend además clampea antes de llegar a guardar.
-    a4_oferta_vertical: Optional[int] = Field(default=None, ge=0)
-    cenefa_oferta_x3: Optional[int] = Field(default=None, ge=0)
-    pinchos: Optional[int] = Field(default=None, ge=0)
-    afiche_54x74: Optional[int] = Field(default=None, ge=0)
-    cenefa_valle_del_sol: Optional[int] = Field(default=None, ge=0)
-    cenefa_supremo_hogar: Optional[int] = Field(default=None, ge=0)
-    bombas_3xa4: Optional[int] = Field(default=None, ge=0)
-    bombas_a4: Optional[int] = Field(default=None, ge=0)
-    bombas_74x54: Optional[int] = Field(default=None, ge=0)
-    pinchos_bombas: Optional[int] = Field(default=None, ge=0)
-    sticker_valle_del_sol: Optional[int] = Field(default=None, ge=0)
-    sticker_carne: Optional[int] = Field(default=None, ge=0)
-    cenefas_preciazos: Optional[int] = Field(default=None, ge=0)        # Cenefas 3xA4 Preciazos
-    cenefas_a4_preciazos: Optional[int] = Field(default=None, ge=0)
-    afiche_super_ahorro: Optional[int] = Field(default=None, ge=0)       # Afiche A4 Super Ahorro
-    afiche_grande_preciazos: Optional[int] = Field(default=None, ge=0)
-    pinchos_dias_expres: Optional[int] = Field(default=None, ge=0)
+    a4_oferta_vertical: Cantidad = None
+    cenefa_oferta_x3: Cantidad = None
+    pinchos: Cantidad = None
+    afiche_54x74: Cantidad = None
+    cenefa_valle_del_sol: Cantidad = None
+    cenefa_supremo_hogar: Cantidad = None
+    bombas_3xa4: Cantidad = None
+    bombas_a4: Cantidad = None
+    bombas_74x54: Cantidad = None
+    pinchos_bombas: Cantidad = None
+    sticker_valle_del_sol: Cantidad = None
+    sticker_carne: Cantidad = None
+    cenefas_preciazos: Cantidad = None        # Cenefas 3xA4 Preciazos
+    cenefas_a4_preciazos: Cantidad = None
+    afiche_super_ahorro: Cantidad = None       # Afiche A4 Super Ahorro
+    afiche_grande_preciazos: Cantidad = None
+    pinchos_dias_expres: Cantidad = None
     hojas_amarillas: Optional[str] = None
     otros: Optional[str] = None
     # Columnas que agregó quien arma la planilla del mes (clave -> valor).
-    extras: Optional[dict[str, Optional[int | str]]] = None
+    extras: Optional[dict[str, Cantidad]] = None
 
 
 def _row_to_dict(row: PlanillaPedido, can_edit: bool) -> dict:
@@ -198,10 +240,7 @@ async def crear_mes(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("redexpres.manage")),
 ):
-    year = int(data.get("year", 0))
-    month = int(data.get("month", 0))
-    if not (1 <= month <= 12) or year < 2024:
-        raise HTTPException(status_code=400, detail="year y month inválidos")
+    year, month = _periodo(data.get("year"), data.get("month"))
 
     existing = await db.execute(
         select(PlanillaPedido).where(
@@ -240,8 +279,8 @@ async def crear_mes(
 
 @router.get("/estructura/{year}/{month}")
 async def get_estructura(
-    year: int,
-    month: int,
+    year: Anio,
+    month: Mes,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
@@ -252,8 +291,8 @@ async def get_estructura(
 
 @router.put("/estructura/{year}/{month}")
 async def put_estructura(
-    year: int,
-    month: int,
+    year: Anio,
+    month: Mes,
     data: dict,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("redexpres.manage")),
@@ -261,8 +300,7 @@ async def put_estructura(
     """Guarda la planilla del mes: agregar, renombrar, mover o sacar grupos y
     columnas, y cambiar los topes. Sacar una columna NO borra lo que las
     sucursales ya cargaron en ella: solo deja de mostrarse."""
-    if not (1 <= month <= 12) or year < 2024:
-        raise HTTPException(status_code=400, detail="year y month inválidos")
+    year, month = _periodo(year, month)
     try:
         nueva = est.validar(data.get("estructura") if "estructura" in data else data)
     except est.EstructuraInvalida as exc:
@@ -281,8 +319,8 @@ async def put_estructura(
 
 @router.get("/planilla/{year}/{month}")
 async def get_planilla(
-    year: int,
-    month: int,
+    year: Anio,
+    month: Mes,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("redexpres.view")),
 ):
@@ -306,8 +344,8 @@ async def get_planilla(
 
 @router.get("/mi-planilla/{year}/{month}")
 async def get_mi_planilla(
-    year: int,
-    month: int,
+    year: Anio,
+    month: Mes,
     local: Optional[str] = None,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -346,8 +384,8 @@ async def get_mi_planilla(
 
 @router.patch("/planilla/{year}/{month}/{local_nombre:path}")
 async def update_row(
-    year: int,
-    month: int,
+    year: Anio,
+    month: Mes,
     local_nombre: str,
     update: PlanillaRowUpdate,
     db: AsyncSession = Depends(get_db),
@@ -388,8 +426,11 @@ async def update_row(
             raise HTTPException(status_code=422, detail=f"La columna {key!r} no está en la planilla de este mes")
         if value is None:
             return None
-        if col.get("texto"):
+        # Si es texto lo dice el campo de la tabla (Hojas Amarillas siempre lo es), no solo la planilla guardada:
+        # una planilla vieja sin la marca «texto» la tomaba por cantidad y rechazaba la nota.
+        if est.BUILTIN.get(key, col.get("texto")):
             texto = str(value)
+            _sin_caracter_nulo(texto, col["label"])
             # Hojas Amarillas es la única columna de texto con tope en la base
             # (String(50)): si se pasa, Postgres revienta con 500 y el local
             # pierde lo escrito (H-186). Se frena antes con un 422 que se lee.
@@ -400,13 +441,19 @@ async def update_row(
             return texto[:200]
         if isinstance(value, bool) or not isinstance(value, int) or value < 0:
             raise HTTPException(status_code=422, detail=f"«{col['label']}» tiene que ser un número entero desde 0")
-        if col.get("max") is not None and value > col["max"]:
-            raise HTTPException(status_code=422, detail=f"«{col['label']}» no puede pasar de {col['max']}")
+        # Sin tope en la planilla, el más alto que deja poner el editor: más que eso la base no lo guarda (H-190).
+        tope = col.get("max") if col.get("max") is not None else est.TOPE_MAXIMO
+        if value > tope:
+            raise HTTPException(status_code=422, detail=f"«{col['label']}» no puede pasar de {tope}")
         return value
 
     for field, value in cambios.items():
         if field in est.BUILTIN and value is not None:
             value = _chequear(field, value)
+        elif field == "otros" and value is not None:
+            _sin_caracter_nulo(value, "Notas libres")
+            if len(value) > LARGO_NOTAS:
+                raise HTTPException(status_code=422, detail=f"«Notas libres» admite hasta {LARGO_NOTAS} caracteres")
         setattr(row, field, value)
     if extras_nuevos:
         actuales = dict(row.extras or {})
@@ -424,8 +471,8 @@ async def update_row(
 
 @router.post("/planilla/{year}/{month}/{local_nombre:path}/confirmar")
 async def confirmar_pedido(
-    year: int,
-    month: int,
+    year: Anio,
+    month: Mes,
     local_nombre: str,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_user),
@@ -456,8 +503,8 @@ async def confirmar_pedido(
 
 @router.post("/planilla/{year}/{month}/{local_nombre:path}/desconfirmar")
 async def desconfirmar_pedido(
-    year: int,
-    month: int,
+    year: Anio,
+    month: Mes,
     local_nombre: str,
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("redexpres.manage")),
@@ -513,12 +560,16 @@ async def create_asignacion(
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("redexpres.manage")),
 ):
-    user_id = data.get("user_id")
+    user_id = _entero(data.get("user_id"))
     local_nombre = data.get("local_nombre")
     if not user_id or not local_nombre:
-        raise HTTPException(status_code=400, detail="user_id y local_nombre requeridos")
-    if local_nombre not in LOCALES_SET:
+        raise HTTPException(status_code=400, detail="Falta elegir la persona y el local")
+    if not isinstance(local_nombre, str) or local_nombre not in LOCALES_SET:
         raise HTTPException(status_code=400, detail="Local no válido")
+    # Una persona que no existe: antes la base rechazaba la asignación con un 500 (H-190).
+    asignado = await db.get(User, user_id) if 1 <= user_id <= ID_MAXIMO else None
+    if asignado is None:
+        raise HTTPException(status_code=404, detail="No existe esa persona")
 
     existing = await db.execute(
         select(LocalAsignacion).where(
@@ -535,12 +586,10 @@ async def create_asignacion(
     # poder entrar. Un login de sucursal (sin permisos, o solo de Redexpres)
     # queda solo en Redexpres, aunque al crearlo haya nacido en Tienda Inglesa;
     # a una persona del equipo se le suma Redexpres a lo que ya tenía.
-    asignado = await db.get(User, user_id)
-    if asignado is not None:
-        if not es_del_equipo_de_tienda_inglesa(asignado.permissions):
-            asignado.mundos = ["redexpres"]
-        elif "redexpres" not in (asignado.mundos or []):
-            asignado.mundos = [*(asignado.mundos or []), "redexpres"]
+    if not es_del_equipo_de_tienda_inglesa(asignado.permissions):
+        asignado.mundos = ["redexpres"]
+    elif "redexpres" not in (asignado.mundos or []):
+        asignado.mundos = [*(asignado.mundos or []), "redexpres"]
     await db.commit()
     await db.refresh(asig)
     return {"id": asig.id, "user_id": asig.user_id, "local_nombre": asig.local_nombre}
@@ -548,7 +597,7 @@ async def create_asignacion(
 
 @router.delete("/asignaciones/{asig_id}")
 async def delete_asignacion(
-    asig_id: int,
+    asig_id: Annotated[int, Path(ge=1, le=ID_MAXIMO)],
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(require_permission("redexpres.manage")),
 ):
