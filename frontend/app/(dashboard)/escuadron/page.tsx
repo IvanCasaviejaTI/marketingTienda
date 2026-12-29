@@ -393,9 +393,11 @@ function LaOficinaDelEscuadron() {
       {/* Qué anda y qué no de la plataforma, arriba de todo (22/12/2026): Ivan lo ve sin preguntar. */}
       <SaludDeLaPlataforma />
 
+      {/* La oficina a lo ancho de la tarjeta (29/12/2026, «la ofi quedó re chiquita»): poco margen, así el dibujo ocupa
+          casi todo; en un celular de 390 px queda justo a 1× (352 px). */}
       <section
         aria-label={t("escuadron.laOficina", "La oficina")}
-        className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-white/10 dark:bg-navy-900 sm:p-4"
+        className="rounded-2xl border border-slate-200 bg-white p-1.5 shadow-sm dark:border-white/10 dark:bg-navy-900 sm:p-2"
       >
         {oficina ? (
           <OficinaPixel
