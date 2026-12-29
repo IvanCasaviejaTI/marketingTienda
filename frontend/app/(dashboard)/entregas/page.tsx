@@ -578,15 +578,20 @@ export default function TableroPage() {
     <div className="animate-fade-in">
       <Suspense fallback={null}><TarjetaEnLaDireccion /></Suspense>
 
+      {/* En el teléfono (H-052, 25/11/2026): el ícono y la explicación del
+          equipo se esconden, así la primera tarjeta se ve sin bajar dos
+          veces. La explicación habla de arrastrar, que es de la notebook;
+          en el teléfono se mueve con «Mover». A la agencia se le deja: le
+          dice cómo mandar a revisar. */}
       <header className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-3">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-sm shadow-brand-600/30">
+        <span className="hidden h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 to-brand-700 text-white shadow-sm shadow-brand-600/30 sm:flex">
           <Layers className="h-6 w-6" />
         </span>
         <div className="min-w-0 flex-1">
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
             {externo ? (user?.empresa ? `Tablero de ${user.empresa}` : "Mi tablero") : "Tableros"}
           </h1>
-          <p className="text-sm text-slate-600 dark:text-slate-400">
+          <p className={`text-sm text-slate-600 dark:text-slate-400 ${externo ? "" : "hidden sm:block"}`}>
             {externo
               ? `Lo que te pidieron${mundo ? ` en ${mundo.nombre}` : ""}. Arrastrá cada tarjeta a medida que avanzás: para mandarla a revisar, soltala en «Esperando feedback» y subí los materiales.`
               : `Las piezas de cada acción${mundo ? ` de ${mundo.nombre}` : ""}, en el tablero al que se mandaron. Arrastrá para mover; las finalizadas pasan solas a Archivado a los 10 días.`}
@@ -614,7 +619,9 @@ export default function TableroPage() {
       {delMundo && (
         <>
           {pestanas.length > 0 && (
-            <div className="mb-4 flex flex-wrap gap-2" role="tablist" aria-label="Tableros">
+            // En el teléfono, una sola fila que se desliza de costado (H-052:
+            // cuatro agencias ocupaban tres filas antes de la primera tarjeta).
+            <div className="mb-4 flex gap-2 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible sm:pb-0" role="tablist" aria-label="Tableros">
               {pestanas.map(p => {
                 const activa = filtro === p.clave;
                 const color = temaDelTablero(p.clave);
@@ -625,7 +632,7 @@ export default function TableroPage() {
                     role="tab"
                     aria-selected={activa}
                     onClick={() => setTablero(p.clave)}
-                    className={`flex min-h-[44px] items-center gap-2 rounded-xl border px-4 text-sm font-bold transition active:scale-[.98] ${
+                    className={`flex min-h-[44px] shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border px-4 text-sm font-bold transition active:scale-[.98] ${
                       activa
                         ? `${color.activa} shadow-sm`
                         : "border-slate-300 bg-white text-slate-700 hover:border-slate-400 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:text-white"
