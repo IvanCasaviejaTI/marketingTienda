@@ -730,6 +730,9 @@ async def columnas(
     excel_bytes = await read_limited(excel, "El Excel")
     try:
         nombres = listar_hojas(excel_bytes, excel.filename or "")
+    except ConvertidorParseError as e:
+        # Vacío o que no es un Excel: el motivo ya viene en castellano (H-203).
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         logger.error("convertidor columnas: %s", e, exc_info=True)
         raise HTTPException(status_code=400, detail=f"No pude leer el archivo: {e}")
@@ -1460,6 +1463,8 @@ async def sugerir_columnas_ia(
     excel_bytes = await read_limited(excel, "El Excel")
     try:
         filas = leer_filas(excel_bytes, excel.filename or "", hoja)
+    except ConvertidorParseError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=400, detail=f"No pude leer el archivo: {e}")
 

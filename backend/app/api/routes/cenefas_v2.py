@@ -39,6 +39,7 @@ from app.services.cenefas.component_renderer import (
     _variables_del_componente,
 )
 from app.services.cenefas.data_engine import load_products_con_headers
+from app.services.cenefas.excel_valido import NoEsExcel, revisar_excel
 from app.services.cenefas.revision_previa import listado_sin_convertir
 from app.services.cenefas.reglas_fijas import asegurar_reglas_fijas
 from app.services.cenefas.reglas_medicion import CRUDO as _REGLAS_DE_MEDICION
@@ -604,6 +605,8 @@ async def validate_csv(
     excel_bytes = await read_limited(excel, "El Excel")
     try:
         products, headers = load_products_con_headers(excel_bytes, vigencia, legales, usar_legales)
+    except NoEsExcel as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except KeyError as e:
         raise HTTPException(status_code=400, detail=f"Columna requerida faltante en el Excel: {e}")
     except Exception as e:
@@ -708,6 +711,14 @@ def _validate_template_payload(payload: dict) -> None:
 # Jobs de generación
 # ---------------------------------------------------------------------------
 
+def _frenar_si_no_es_excel(datos: bytes, nombre: str | None) -> None:
+    """400 con el nombre del archivo si no se puede abrir como Excel (H-203)."""
+    try:
+        revisar_excel(datos, nombre)
+    except NoEsExcel as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 def _parse_image_overrides(image_overrides_json: str) -> dict | None:
     """{variable: "ext:base64"} -> {variable: (bytes, ext)}.
 
@@ -765,6 +776,7 @@ async def create_job(
         raise HTTPException(status_code=400, detail="El Excel debe ser .xlsx o .xlsm")
 
     excel_bytes = await read_limited(excel, "El Excel")
+    _frenar_si_no_es_excel(excel_bytes, excel.filename)
     template_upload_bytes = await read_limited(template_upload, "El PPTX") if template_upload else None
 
     image_overrides = _parse_image_overrides(image_overrides_json)
@@ -1648,6 +1660,9 @@ async def create_lote(
         if not archivo.filename or not archivo.filename.lower().endswith((".xlsx", ".xlsm")):
             raise HTTPException(status_code=400, detail=f"{archivo.filename!r} no es un .xlsx/.xlsm")
         contenidos[archivo.filename] = await read_limited(archivo, "El Excel")
+        # Un Excel vacío o que no es Excel se dice ACÁ, al cargarlo, y no
+        # recién al generar como «File is not a zip file» (H-203).
+        _frenar_si_no_es_excel(contenidos[archivo.filename], archivo.filename)
 
     image_overrides = _parse_image_overrides(image_overrides_json)
 

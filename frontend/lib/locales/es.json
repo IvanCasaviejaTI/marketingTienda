@@ -543,6 +543,7 @@
       "agregarExcel": "Agregar Excel",
       "sinExcel": "Todavía no cargaste ningún Excel.",
       "excelRepetido": "Ese Excel ya estaba cargado",
+      "noEsExcel": "«{{nombre}}» no es un Excel (.xlsx) o está vacío. Abrilo en Excel, guardalo como «Libro de Excel (.xlsx)» y volvé a cargarlo.",
       "quitarExcel": "Quitar este Excel",
       "elegirPlantillas": "Elegir plantillas",
       "otraPlantilla": "Otra plantilla",
