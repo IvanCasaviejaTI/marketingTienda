@@ -527,30 +527,35 @@ export default function AnalyticsPage() {
                 // deshabilitar todavía para evitar un parpadeo. Si falló el fetch
                 // se setea a [] a propósito (ver useEffect) y acá queda todo gris.
                 const isAvailable = availablePlatforms === null || availablePlatforms.includes(p);
+                const elegida = platforms.includes(p);
                 return (
-                  <label
+                  // H-102: el clic solo andaba en el cuadradito; tocar «Google Analytics» no la tildaba.
+                  // Ahora toda la fila es la casilla (y se puede tildar con el teclado).
+                  <button
                     key={p}
-                    className={`flex items-center gap-3 group ${isAvailable ? "cursor-pointer" : "cursor-not-allowed opacity-40"}`}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={elegida}
+                    disabled={!isAvailable}
+                    onClick={() => setPlatforms((prev) => prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p])}
+                    className={`flex w-full items-center gap-3 group rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${isAvailable ? "cursor-pointer" : "cursor-not-allowed opacity-40"}`}
                     title={isAvailable ? undefined : "Sin conexión activa — conectala en Conexiones"}
                   >
-                    <div
-                      className={`w-4 h-4 rounded border-2 flex items-center justify-center transition-all ${
-                        platforms.includes(p) ? "bg-brand-600 border-brand-600" : `border-slate-300 ${isAvailable ? "group-hover:border-brand-400" : ""}`
+                    <span
+                      aria-hidden
+                      className={`w-4 h-4 rounded border-2 flex items-center justify-center shrink-0 transition-all ${
+                        elegida ? "bg-brand-600 border-brand-600" : `border-slate-300 ${isAvailable ? "group-hover:border-brand-400" : ""}`
                       }`}
-                      onClick={() => {
-                        if (!isAvailable) return;
-                        setPlatforms((prev) => prev.includes(p) ? prev.filter((x) => x !== p) : [...prev, p]);
-                      }}
                     >
-                      {platforms.includes(p) && (
+                      {elegida && (
                         <svg viewBox="0 0 10 8" className="w-2.5 h-2.5" fill="none">
                           <path d="M1 4l2.5 2.5L9 1" stroke="white" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
                         </svg>
                       )}
-                    </div>
+                    </span>
                     <span className="text-sm text-slate-700 dark:text-slate-300">{PLATFORM_LABELS[p]}</span>
                     {!isAvailable && <span className="text-[10px] text-slate-400 ml-auto shrink-0">Sin conexión</span>}
-                  </label>
+                  </button>
                 );
               })}
             </div>
