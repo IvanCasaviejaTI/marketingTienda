@@ -17,8 +17,9 @@
 // las Listas, Productos Tienda Inglesa, Colocación, Mis tareas y el Tablero
 // ya no cuelgan del permiso de otra pantalla.
 //
-// Lo que no está acá (el calendario, el perfil, la ayuda, el inicio) lo
-// resuelve cada pantalla o el layout.
+// Lo que no está acá (el perfil, la ayuda, el inicio) lo resuelve cada
+// pantalla o el layout. El calendario entró el 29/12/2026 (H-003): era el
+// único que decía «No tenés acceso» con su propio cartel, sin botón.
 // ---------------------------------------------------------------------------
 
 import type { CurrentUser } from '../types'
@@ -54,6 +55,7 @@ export const REQUISITOS: Requisito[] = [
   { prefijo: '/precios/tienda-inglesa', nombre: 'Los productos de Tienda Inglesa', permisos: ['precios.productos_ti'] },
   { prefijo: '/precios', nombre: 'Los precios', permisos: ['precios.search'] },
   { prefijo: '/colocacion', nombre: 'La colocación', permisos: ['colocacion.view'] },
+  { prefijo: '/calendario', nombre: 'El calendario', permisos: ['calendario.view'] },
   { prefijo: '/mis-tareas', nombre: 'Mis tareas', permisos: ['tareas.view'] },
   { prefijo: '/entregas', nombre: 'El tablero', permisos: ['tablero.view'] },
   { prefijo: '/clientes-vip', nombre: 'Clientes VIP', permisos: ['clientes_vip.view'] },
