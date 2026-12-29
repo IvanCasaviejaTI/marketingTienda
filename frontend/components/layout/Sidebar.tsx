@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { clsx } from "clsx";
 import { ES, GB, BR } from "country-flag-icons/react/3x2";
+import Margarita from "@/components/layout/Margarita";
 import { authApi, watchlistApi } from "@/lib/api";
 import { useTranslation } from "react-i18next";
 import { LANGUAGES, setLanguage, type LangCode } from "@/lib/i18n";
@@ -540,9 +541,8 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
         {/* Logo. La X del teléfono va al lado, no adentro del link. */}
         <div className="flex items-center gap-1 px-3 pb-3 pt-4 md:pb-4 md:pt-5">
           <Link href={inicioDe(currentUser, mundo?.clave)} onClick={handleNavClick} className="group flex min-w-0 flex-1 items-center gap-3 rounded-xl px-2 py-1">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 flex items-center justify-center shrink-0 shadow-sm shadow-brand-600/30 transition-transform group-hover:scale-105 group-active:scale-95">
-              <CalendarDays size={18} className="text-white" />
-            </div>
+            {/* La margarita de Tienda Inglesa (H-059): antes, un calendario. */}
+            <Margarita className="h-9 w-9 transition-transform group-hover:scale-105 group-active:scale-95" />
             <div className="flex-1 min-w-0">
               <p className="text-slate-900 dark:text-white font-bold text-[15px] leading-none">{MARCA}</p>
               <p className="text-slate-500 dark:text-slate-400 text-xs mt-1 truncate">{MARCA_BAJADA}</p>
@@ -580,22 +580,26 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
             >
               <span className="absolute inset-y-0 left-0 w-1" style={{ backgroundColor: mundo.color }} aria-hidden />
               <span className="h-2.5 w-2.5 shrink-0 rounded-full ring-4 ring-slate-100 dark:ring-white/5" style={{ backgroundColor: mundo.color }} />
+              {/* «Cambiar» va en el renglón de «Mundo» y el nombre tiene el
+                  ancho entero (H-004: al lado del botón quedaba «Tienda In…»). */}
               <span className="min-w-0 flex-1">
-                <span className="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{t("sidebar.mundo", "Mundo")}</span>
-                <span className="block truncate text-sm font-bold text-slate-900 dark:text-slate-100">{mundo.nombre}</span>
-              </span>
-              {/* Con texto y no solo el ícono (18/11/2026): Ivan buscaba cómo
-                  volver a la selección de mundos. */}
-              <span className="flex h-8 shrink-0 items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 text-xs font-semibold text-slate-600 transition group-hover:bg-brand-50 group-hover:text-brand-700 dark:bg-white/10 dark:text-slate-300 dark:group-hover:bg-brand-500/15 dark:group-hover:text-brand-200">
-                <ArrowLeftRight size={14} />
-                {t("sidebar.cambiar", "Cambiar")}
+                <span className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">{t("sidebar.mundo", "Mundo")}</span>
+                  {/* Con texto y no solo el ícono (18/11/2026): Ivan buscaba cómo
+                      volver a la selección de mundos. */}
+                  <span className="flex h-6 shrink-0 items-center gap-1 rounded-md bg-slate-100 px-2 text-xs font-semibold text-slate-600 transition group-hover:bg-brand-50 group-hover:text-brand-700 dark:bg-white/10 dark:text-slate-300 dark:group-hover:bg-brand-500/15 dark:group-hover:text-brand-200">
+                    <ArrowLeftRight size={12} aria-hidden />
+                    {t("sidebar.cambiar", "Cambiar")}
+                  </span>
+                </span>
+                <span className="mt-0.5 block text-sm font-bold leading-snug text-slate-900 [overflow-wrap:anywhere] dark:text-slate-100">{mundo.nombre}</span>
               </span>
             </Link>
           ) : (
             <div className="relative mx-3 mb-3 flex items-center gap-3 overflow-hidden rounded-xl bg-slate-50 py-2.5 pl-4 pr-3 dark:bg-white/5">
               <span className="absolute inset-y-0 left-0 w-1" style={{ backgroundColor: mundo.color }} aria-hidden />
               <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: mundo.color }} />
-              <span className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">{mundo.nombre}</span>
+              <span className="min-w-0 text-sm font-bold leading-snug text-slate-900 [overflow-wrap:anywhere] dark:text-slate-100">{mundo.nombre}</span>
             </div>
           )
         )}
