@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { cenefasV2Api } from "@/lib/api";
 import { useSuperuserGuard } from "@/hooks/useSuperuserGuard";
 import type { CenefaJob, CenefaJobIssue } from "@/types/cenefas";
 import {
   ChevronLeft, Download, Loader2, CheckCircle2,
-  AlertCircle, Clock, RefreshCw, X, AlertTriangle,
+  AlertCircle, Clock, RefreshCw, X, AlertTriangle, PlayCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { format, parseISO } from "date-fns";
@@ -14,6 +15,7 @@ import { es } from "date-fns/locale";
 import LuciaEnCenefas from "@/components/cenefas/LuciaEnCenefas";
 import { hasPermission } from "@/lib/permissions";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { dondeRetomar, motivoDelHistorial } from "@/lib/cenefas/corrida";
 
 const STATUS_CONFIG = {
   pending: { label: "En espera",   color: "text-slate-400",   bg: "bg-slate-100",   icon: <Clock      size={12} /> },
@@ -82,16 +84,20 @@ export default function JobsPage() {
   async function handleDownload(job: CenefaJob) {
     setDownloading(job.id);
     try {
-      const { data } = await cenefasV2Api.downloadJob(job.id);
+      const { data, headers } = await cenefasV2Api.downloadJob(job.id);
       const url = URL.createObjectURL(new Blob([data]));
+      // El servidor manda el nombre real (plantilla y Excel), como en la revisión del lote.
+      const cd = String(headers?.["content-disposition"] ?? "");
+      const nombre = cd.match(/filename="?([^";]+)"?/)?.[1];
       if (dlRef.current) {
         dlRef.current.href = url;
-        dlRef.current.download = `cenefas_${job.format}_${job.id.slice(0, 8)}.pptx`;
+        dlRef.current.download = nombre ?? `cenefas_${job.format}_${job.id.slice(0, 8)}.pptx`;
         dlRef.current.click();
       }
       URL.revokeObjectURL(url);
     } catch {
-      toast.error("El archivo ya no está disponible — las corridas sin verificar se borran a los 7 días");
+      // Decía «7 días»: desde el 26/11/2026 el archivo de toda corrida se borra a las 24 horas.
+      toast.error("El archivo ya no está disponible: se borra a las 24 horas de generado");
     } finally {
       setDownloading(null);
     }
@@ -236,6 +242,8 @@ export default function JobsPage() {
               const st     = STATUS_CONFIG[job.status] ?? STATUS_CONFIG.error;
               const active = job.status === "pending" || job.status === "running";
               const hasIssues = job.error_count > 0;
+              const motivo = motivoDelHistorial(job);
+              const retomar = dondeRetomar(job);
               return (
                 <li key={job.id} className="p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
@@ -244,6 +252,8 @@ export default function JobsPage() {
                       {st.icon} {st.label}
                     </span>
                   </div>
+                  <QueCorrida job={job} />
+                  {motivo && <p className="text-xs text-rose-600 dark:text-rose-400">{motivo}</p>}
                   <div className="flex items-center gap-4 text-sm text-slate-600 dark:text-slate-400">
                     <span className="font-semibold text-slate-700 dark:text-slate-300">
                       {FORMAT_LABELS[job.format] ?? job.format.toUpperCase()}
@@ -258,7 +268,7 @@ export default function JobsPage() {
                         {loadingDetail ? <Loader2 size={11} className="animate-spin" /> : <AlertCircle size={11} />}
                         {t("cenefas.historial.problemas")}: {job.error_count}
                       </button>
-                    ) : (
+                    ) : motivo ? null : (
                       <span className="text-slate-500 dark:text-slate-400">{t("cenefas.historial.problemas")}: 0</span>
                     )}
                   </div>
@@ -274,6 +284,11 @@ export default function JobsPage() {
                       }
                       {t("cenefas.historial.descargar")}
                     </button>
+                  )}
+                  {retomar && (
+                    <Link href={retomar} className="btn-secondary w-full min-h-[44px] justify-center">
+                      <PlayCircle size={14} /> Retomar la revisión
+                    </Link>
                   )}
                   {active && (
                     <p className="text-xs text-slate-400 dark:text-slate-500">procesando…</p>
@@ -296,10 +311,13 @@ export default function JobsPage() {
                 const st     = STATUS_CONFIG[job.status] ?? STATUS_CONFIG.error;
                 const active = job.status === "pending" || job.status === "running";
                 const hasIssues = job.error_count > 0;
+                const motivo = motivoDelHistorial(job);
+                const retomar = dondeRetomar(job);
                 return (
-                  <tr key={job.id} className="table-tr">
-                    <td className="table-td text-xs text-slate-500 dark:text-slate-400">
+                  <tr key={job.id} className="table-tr align-top">
+                    <td className="table-td text-xs text-slate-500 dark:text-slate-400 max-w-[220px]">
                       {fDate(job.created_at)}
+                      <QueCorrida job={job} />
                     </td>
                     <td className="table-td">
                       <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
@@ -310,6 +328,12 @@ export default function JobsPage() {
                       <span className={`inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-full ${st.bg} ${st.color}`}>
                         {st.icon} {st.label}
                       </span>
+                      {/* Por qué falló: antes la fila decía «Error» y «Problemas 0» (H-202). */}
+                      {motivo && (
+                        <p className="mt-1 max-w-[260px] text-xs text-rose-600 dark:text-rose-400 line-clamp-3" title={motivo}>
+                          {motivo}
+                        </p>
+                      )}
                     </td>
                     <td className="table-td text-sm text-slate-600 dark:text-slate-400">
                       {job.row_count ?? (active ? "—" : "—")}
@@ -326,7 +350,7 @@ export default function JobsPage() {
                           {job.error_count}
                         </button>
                       ) : (
-                        <span className="text-slate-400 dark:text-slate-500">0</span>
+                        <span className="text-slate-400 dark:text-slate-500">{motivo ? "—" : "0"}</span>
                       )}
                     </td>
                     <td className="table-td text-right">
@@ -342,6 +366,14 @@ export default function JobsPage() {
                           }
                           {t("cenefas.historial.descargar")}
                         </button>
+                      )}
+                      {retomar && (
+                        <Link
+                          href={retomar}
+                          className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-600 hover:text-brand-700"
+                        >
+                          <PlayCircle size={12} /> Retomar
+                        </Link>
                       )}
                       {active && (
                         <span className="text-xs text-slate-400 dark:text-slate-500">procesando…</span>
@@ -361,6 +393,17 @@ export default function JobsPage() {
       {/* Lucía, la de Cenefas (16/12/2026): con ai.cenefas, el permiso que pide su chat. */}
       {hasPermission(user, "ai.cenefas") && <LuciaEnCenefas contexto="cenefas_v2_jobs" />}
     </div>
+  );
+}
+
+/** Qué plantilla y qué Excel eran: con eso se reconoce la corrida (H-202). */
+function QueCorrida({ job }: { job: CenefaJob }) {
+  const partes = [job.template, job.excel].filter(Boolean);
+  if (!partes.length) return null;
+  return (
+    <span className="block mt-0.5 text-[11px] text-slate-400 dark:text-slate-500 truncate" title={partes.join(" · ")}>
+      {partes.join(" · ")}
+    </span>
   );
 }
 

@@ -477,6 +477,16 @@ export interface CenefaJob {
   };
   // Solo presente cuando status === "error" (ver _job_to_dict en cenefas_v2.py)
   validation_report?: { error?: string };
+  // Solo en el listado del Historial (GET /jobs, _para_el_historial, H-202):
+  // qué Excel y qué plantilla eran, el lote y su tipo de cenefa para retomar
+  // una «Esperando confirmación», por qué falló una en «Error» y si es de
+  // quien mira (solo esa se puede retomar).
+  excel?: string | null;
+  template?: string | null;
+  lote_id?: string | null;
+  categoria?: string | null;
+  motivo?: string | null;
+  es_mia?: boolean;
   // Solo presentes cuando status === "preview" (ver PreviewStep)
   template_def?: CenefaTemplate;
   preview_product?: Record<string, string>;

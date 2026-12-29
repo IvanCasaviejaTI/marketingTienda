@@ -45,9 +45,15 @@ interface CenefaPanelProps {
   categoryLabel: string;
   /** Excel ya convertido que llega desde el Convertidor. */
   excelInicial?: File | null;
+  /** El lote que trae la dirección (?lote=): se entra derecho a su revisión. */
+  loteInicial?: string | null;
+  /** Avisa el lote que se está revisando (null al volver a la carga), para dejarlo en la dirección. */
+  onCambiarLote?: (loteId: string | null) => void;
 }
 
-export default function CenefaPanel({ category, categoryLabel, excelInicial }: CenefaPanelProps) {
+export default function CenefaPanel({
+  category, categoryLabel, excelInicial, loteInicial, onCambiarLote,
+}: CenefaPanelProps) {
   const { t } = useTranslation();
 
   const [entradas, setEntradas] = useState<Entrada[]>(
@@ -59,7 +65,15 @@ export default function CenefaPanel({ category, categoryLabel, excelInicial }: C
   const [legales, setLegales] = useState("");
   const [cocarda, setCocarda] = useState<File | null>(null);
   const [enviando, setEnviando] = useState(false);
-  const [loteId, setLoteId] = useState<string | null>(null);
+  // El lote vivía solo acá: recargar a mitad de la revisión volvía a la carga
+  // y el lote quedaba «Esperando confirmación» sin forma de retomarlo (H-202).
+  // Ahora también va en la dirección, y de ahí vuelve al recargar o desde el
+  // Historial («Retomar»).
+  const [loteId, setLoteIdLocal] = useState<string | null>(loteInicial ?? null);
+  function setLoteId(id: string | null) {
+    setLoteIdLocal(id);
+    onCambiarLote?.(id);
+  }
 
   async function agregarExcels(files: FileList | null) {
     if (!files?.length) return;

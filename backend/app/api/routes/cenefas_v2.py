@@ -1096,13 +1096,16 @@ async def list_jobs(
     current_user: User = Depends(require_permission("cenefas.view")),
     db: AsyncSession = Depends(get_db),
 ):
-    """Lista los últimos 20 jobs."""
-    result = await db.execute(
-        select(CenefaJob)
-        .options(*_SIN_ARCHIVOS)
-        .order_by(CenefaJob.created_at.desc())
-        .limit(20)
-    )
+    """Lista los últimos 20 jobs: los de todos para un superusuario (la
+    pantalla del Historial es suya), los propios para cualquier otro.
+
+    Antes una cuenta común con cenefas.view leía por API las corridas de todos
+    --nombres de Excel y de plantilla-- aunque el detalle de las ajenas le diera
+    403 (mapa de pruebas, cenefas.corridas): el mismo criterio que _get_job."""
+    consulta = select(CenefaJob).options(*_SIN_ARCHIVOS)
+    if not current_user.is_superuser:
+        consulta = consulta.where(CenefaJob.created_by == current_user.id)
+    result = await db.execute(consulta.order_by(CenefaJob.created_at.desc()).limit(20))
     jobs = result.scalars().all()
     # include_preview=False, por lo mismo que el listado de un lote (ver el
     # docstring de _job_to_dict): con el preview puesto, esta lista lee de
@@ -1111,9 +1114,33 @@ async def list_jobs(
     # mientras hay una corrida activa, compitiendo con los workers que están
     # generando. Además mandaba template_def y preview_products (descripción,
     # SKU y precios del Excel) de jobs ajenos a cualquiera con cenefas.view,
-    # justo lo que _get_job se ocupa de impedir en el detalle. La lista solo
-    # dibuja id/status/format/row_count/error_count/created_at.
-    return [await _job_to_dict(j, include_preview=False) for j in jobs]
+    # justo lo que _get_job se ocupa de impedir en el detalle. La lista dibuja
+    # id/status/format/row_count/error_count/created_at y lo de
+    # _para_el_historial.
+    return [{**await _job_to_dict(j, include_preview=False), **_para_el_historial(j, current_user)}
+            for j in jobs]
+
+
+def _para_el_historial(job: CenefaJob, current_user: User) -> dict:
+    """Lo que el Historial necesita además del estado (H-202, 29/12/2026).
+
+    Una corrida en «Error» decía «Problemas 0» y nada más: ni qué Excel era ni
+    por qué falló. Y una «Esperando confirmación» no se podía retomar: el lote
+    vivía solo en la pantalla que lo había creado. Con el motivo, los nombres y
+    el lote (más su tipo de cenefa, que es la dirección de la pantalla) el
+    Historial dice qué pasó y lleva a la revisión. `es_mia`: solo quien la
+    pidió puede retomarla (get_lote filtra por dueño)."""
+    motivo = None
+    if job.status == "error":
+        motivo = str((job.validation_report or {}).get("error") or "").strip() or "Falló sin motivo registrado"
+    return {
+        "excel":     job.excel_nombre,
+        "template":  job.template_nombre,
+        "lote_id":   str(job.lote_id) if job.lote_id else None,
+        "categoria": job.categoria,
+        "motivo":    motivo,
+        "es_mia":    job.created_by == current_user.id,
+    }
 
 
 @router.get("/jobs/{job_id}")
