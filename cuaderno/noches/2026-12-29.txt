@@ -1,5 +1,5 @@
 empezo=2026-12-29T05:01Z
-latido=2026-12-29T05:01Z
-trabajado_min=0
-quien=sofia
-haciendo=Arrancando la noche: leyendo el encargo
+latido=2026-12-29T05:05Z
+trabajado_min=15
+quien=lucia
+haciendo=Lucía mira Cenefas en la copia; Ramiro y Martina rompen RRSS, Cenefas y Convertidor
