@@ -241,6 +241,7 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Evidencia:** ![H-201](recorridos/2026-12-29/martina-36-cel-cenefas.jpg) ![informe](recorridos/2026-12-29/martina-44-cel-intento.jpg)
 - **Idea de arreglo:** un link «Volver a bajar las de antes» en Cenefas y en el Informe, y que el aviso de las 24 horas diga dónde.
 - **Visto:** 29/12 (Martina a ciegas, iPhone 13: no lograda, 1/7)
+- **Estado:** En curso (29/12), rama `equipo/2026-12-29` (el día, plan 6): pantalla «Mis cenefas» (`/materiales/cenefas/mias`), con link al elegir el tipo, en el panel y en el Informe; el aviso de las 24 h dice dónde volver a bajarlas. VERDE de Ramiro en la segunda vuelta. Falta que Martina lo repita a ciegas en el celular ![antes y después](recorridos/2026-12-29/H-201-antes-despues.png)
 
 ### H-206 · Revisión del lote: «Fuera del papel» es una línea roja de 8 px
 - **Gravedad:** 🟠 Traba · **Quién:** equipo · **Dueño:** Lucía · **Dónde:** Cenefas → revisión del lote, notebook
