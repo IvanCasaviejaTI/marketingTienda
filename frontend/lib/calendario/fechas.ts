@@ -90,6 +90,12 @@ export function diasEntre(desde: string, hasta: string): number {
   return Math.round((aUTC(hasta) - aUTC(desde)) / 86_400_000)
 }
 
+/** «1 día», «3 días»: la ficha decía «1 días» en una acción de un solo día
+ *  (H-056, 25/11/2026). Pura. */
+export function cuantosDias(n: number): string {
+  return `${n} ${n === 1 ? 'día' : 'días'}`
+}
+
 /** Todas las fechas de `desde` a `hasta`, inclusive. */
 export function fechasDe(desde: string, hasta: string): string[] {
   const out: string[] = []

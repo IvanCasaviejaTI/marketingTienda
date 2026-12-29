@@ -44,7 +44,9 @@ function categoriaDestacada(banda: string | null): string | null {
  * toca en azul y «Volvió con cambios» en rojo.
  *
  * En una pieza el título abre la tarjeta (Ivan, 19/11/2026: «vos lo que
- * tendrías que abrirme es la tarjeta») y cubre la fila entera; el tilde, la
+ * tendrías que abrirme es la tarjeta») y cubre la fila entera. En una tarea
+ * común abre su acción en el calendario, donde está la tarea (H-056: tocar
+ * el título no hacía nada y solo abría el chip de la acción). El tilde, la
  * acción y el estado quedan por encima para seguir tocándose, y también (desde
  * 768) la bajada y «La hace», para que se lea su title cuando no entran. Lo
  * que no puede quedar en un title (en el celular no se lee) va escrito: el
@@ -95,6 +97,14 @@ export function Fila({ fila, hoy, nombreDeTipo, onTildar, onEstado, onAbrir }: {
           >
             {titulo}
           </button>
+        ) : seAbreLaAccion(fila) ? (
+          <Link
+            href={`/calendario?accion=${encodeURIComponent(fila.accion.id)}`}
+            title={`${fila.titulo} · Abrir la acción en el calendario`}
+            className="block w-full text-left outline-none after:absolute after:inset-0 after:content-[''] hover:underline hover:decoration-slate-400 hover:underline-offset-2 focus-visible:after:ring-2 focus-visible:after:ring-inset focus-visible:after:ring-brand-500"
+          >
+            {titulo}
+          </Link>
         ) : (
           <p title={fila.titulo}>{titulo}</p>
         )}
@@ -138,6 +148,12 @@ export function Fila({ fila, hoy, nombreDeTipo, onTildar, onEstado, onAbrir }: {
       <Vence fila={fila} hoy={hoy} />
     </li>
   )
+}
+
+/** Si la acción de la fila tiene ficha que abrir: no si es «Sin acción» ni
+ *  si queda fuera de lo que ve del calendario. */
+function seAbreLaAccion(fila: FilaDeMisTareas): boolean {
+  return !fila.accion.sinAccion && !fila.accion.fueraDeAlcance
 }
 
 /** El tilde (tarea común) o la miniatura (pieza), en un lugar de 44 px. */

@@ -248,17 +248,24 @@ export function armarMisTareas({ tareas, paraRevisar, conCambios, usuarioId, mun
 }
 
 /**
- * Lo urgente, contado (el renglón de arriba): cuántas están vencidas y cuántas
- * vencen esta semana (de hoy a 7 días), de «Te toca» y «Esperando a otros»;
- * lo hecho y lo recién tildado no cuenta. `pendientes`: las que no están hechas. Pura.
+ * Lo urgente, contado (el renglón de arriba): cuántas están vencidas, cuántas
+ * vencen hoy y cuántas en lo que queda de la semana (de mañana a 7 días), de
+ * «Te toca» y «Esperando a otros»; lo hecho y lo recién tildado no cuenta.
+ * `pendientes`: las que no están hechas. Pura.
+ *
+ * «Hoy» aparte desde H-056 (28/12/2026): «¿qué tengo hoy?» no tenía respuesta
+ * directa; lo de hoy iba mezclado en «vencen esta semana».
  */
-export function contarPendientes(grupos: GruposDeMisTareas, hoy: string): { pendientes: number; vencidas: number; estaSemana: number } {
+export function contarPendientes(grupos: GruposDeMisTareas, hoy: string): {
+  pendientes: number; vencidas: number; vencenHoy: number; estaSemana: number
+} {
   const abiertas = [...grupos.teToca, ...grupos.esperando].filter(f => !f.hecha)
   const enUnaSemana = sumarDias(hoy, 7)
   return {
     pendientes: abiertas.length,
     vencidas: abiertas.filter(f => f.vence && f.vence < hoy).length,
-    estaSemana: abiertas.filter(f => f.vence && f.vence >= hoy && f.vence <= enUnaSemana).length,
+    vencenHoy: abiertas.filter(f => f.vence === hoy).length,
+    estaSemana: abiertas.filter(f => f.vence && f.vence > hoy && f.vence <= enUnaSemana).length,
   }
 }
 
@@ -306,34 +313,59 @@ export function vacioQueSeMuestra({
   return null
 }
 
-/** Un pedazo del renglón de arriba. `vencida`: va en rojo. */
-export type ParteDelResumen = { texto: string; vencida?: boolean }
+/**
+ * Lo que dice la lista cuando no hay nada abierto (H-144 y H-194, 28/12/2026):
+ * una tarjeta con un título y una línea, en vez de una caja de borde a borde.
+ * «No tenés tareas pendientes» y no «Todavía no te asignaron ninguna»: a quien
+ * le reasignaron o le borraron una tarea, la campanita le dijo que sí le
+ * asignaron una. El renglón de arriba ya no lo repite (ver resumenEnPartes). Pura.
+ */
+export function textoDelVacio(vacio: VacioDeMisTareas, nombreMundo?: string | null): { titulo: string; bajada: string } {
+  const enMundo = nombreMundo ? ` en ${nombreMundo}` : ''
+  if (vacio === 'sinAsignar') {
+    return {
+      titulo: `No tenés tareas pendientes${enMundo}`,
+      bajada: 'Cuando alguien te asigne una, te llega un aviso a la campanita y aparece acá.',
+    }
+  }
+  return { titulo: 'Estás al día', bajada: `No te queda nada pendiente${enMundo}. Lo que terminaste está abajo, en «Hechas».` }
+}
+
+/** Un pedazo del renglón de arriba. `vencida`: va en rojo; `hoy`: en ámbar. */
+export type ParteDelResumen = { texto: string; vencida?: boolean; hoy?: boolean }
 
 /**
  * El renglón de abajo del título, en partes para pintar «1 vencida» en rojo
  * (02/12/2026; antes eran dos renglones y dos pastillas):
- * «Tienda Inglesa · 1 vencida · 2 vencen esta semana», «Tienda Inglesa · Nada
- * vencido» o «No tenés nada pendiente en Tienda Inglesa.». Con una falla no
- * se afirma nada que no se sepa: ni «No tenés nada pendiente» ni «Nada
+ * «Tienda Inglesa · 1 vencida · 1 vence hoy · 2 vencen esta semana»,
+ * «Tienda Inglesa · Nada vencido» o, sin nada pendiente, solo «Tienda
+ * Inglesa» (la tarjeta de abajo dice «No tenés tareas pendientes»). Con una
+ * falla no se afirma nada que no se sepa: ni que no hay nada ni «Nada
  * vencido» (el aviso de abajo dice qué faltó). Pura.
  */
 export function resumenEnPartes({
-  falloTareas, falloEntregas, pendientes, vencidas, estaSemana, nombreMundo,
+  falloTareas, falloEntregas, pendientes, vencidas, vencenHoy = 0, estaSemana, nombreMundo,
 }: FallosDeCarga & {
   pendientes: number
   vencidas: number
+  /** Las que vencen hoy (H-056). */
+  vencenHoy?: number
   estaSemana: number
   nombreMundo?: string | null
 }): ParteDelResumen[] {
   const falla = falloTareas || falloEntregas
   const enMundo = nombreMundo ? ` en ${nombreMundo}` : ''
   if (pendientes === 0) {
-    return [{ texto: falla ? `No se pudo traer todo lo que tenés${enMundo}.` : `No tenés nada pendiente${enMundo}.` }]
+    if (falla) return [{ texto: `No se pudo traer todo lo que tenés${enMundo}.` }]
+    // «No tenés tareas pendientes» lo dice la tarjeta de abajo (H-144): acá,
+    // solo el mundo.
+    return nombreMundo ? [{ texto: nombreMundo }] : []
   }
   const partes: ParteDelResumen[] = []
   if (vencidas > 0) partes.push({ texto: vencidas === 1 ? '1 vencida' : `${vencidas} vencidas`, vencida: true })
+  if (vencenHoy > 0) partes.push({ texto: vencenHoy === 1 ? '1 vence hoy' : `${vencenHoy} vencen hoy`, hoy: true })
   if (estaSemana > 0) partes.push({ texto: estaSemana === 1 ? '1 vence esta semana' : `${estaSemana} vencen esta semana` })
-  if (vencidas === 0 && estaSemana === 0 && !falla) partes.push({ texto: 'Nada vencido' })
+  if (vencidas === 0 && vencenHoy === 0 && estaSemana === 0 && !falla) partes.push({ texto: 'Nada vencido' })
   // Con una falla y nada urgente, lo que hay: el nombre del mundo solo no dice nada.
   if (partes.length === 0) partes.push({ texto: pendientes === 1 ? '1 pendiente' : `${pendientes} pendientes` })
   return nombreMundo ? [{ texto: nombreMundo }, ...partes] : partes
