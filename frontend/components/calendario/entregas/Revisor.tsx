@@ -8,12 +8,17 @@ import { entregasApi } from '@/lib/api'
 import { conQueComparar, mismaMedida, type Eleccion } from '@/lib/calendario/comparar'
 import {
   avanzarSinDecirQueFalta, botonGrandeAlRevisar, diaDelEnvio, enviosParaComparar, faltanAlAprobar, fechaDelEnvio,
-  nombreDeFase, preguntarSinAbrir, textoDeAprobar, versionConLoPedido,
+  nombreDeFase, preguntarSinAbrir, textoAlPedirCambios, textoDeAprobar, versionConLoPedido,
   type DetalleEntregas, type Marca, type TipoDecision, type Version,
 } from '@/lib/calendario/entregas'
 import {
   faltanEnLaFase, fueraDeMedida, listaParaElRevisor, piezasDelEnvio, rotuloDeMiniatura, type Hallazgo,
 } from '@/lib/calendario/para-revisar'
+import {
+  claveDeRevision, leerBorradorDeRevision, resumenDeLoGuardado, revisionParaElEnvio, type RevisionRecuperada,
+} from '@/lib/calendario/borrador-revision'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
+import { borrarBorrador, guardarRevision, leerBorradorDeRevisionGuardado } from './borradores'
 import { rotuloDeArchivo } from '@/lib/calendario/nombres'
 import {
   marcaDesdeObservacion, textoConArchivo, tieneLugar, type ObservacionIA, type RevisionIA,
@@ -112,13 +117,16 @@ function observacionDe(h: Hallazgo, revision: RevisionIA | null): ObservacionIA 
  * el triple) y, si no hay, con el envío anterior; «Comparar con» deja elegir
  * cualquier imagen de cualquier envío anterior (lib/calendario/comparar.ts).
  */
-export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCancelar }: {
+export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCancelar, onTraerLoUltimo }: {
   detalle: DetalleEntregas
   version: Version
   /** El envío anterior (versionAnterior): con él se compara si ninguna imagen de antes mide lo mismo. */
   anterior: Version | null
   onListo: () => void
   onCancelar: () => void
+  /** La agencia volvió a mandar mientras se revisaba: traer la tarjeta de
+   *  nuevo sin salir de revisar (H-095; lo marcado queda guardado). */
+  onTraerLoUltimo?: () => void
 }) {
   const { t } = useTranslation()
   const nombre = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'Alguien'
@@ -162,6 +170,60 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
   // abrir) y lo que se descartó mientras se revisa (lo que no es de la IA).
   const [pasadas, setPasadas] = useState<string[]>([])
   const [descartadas, setDescartadas] = useState<string[]>([])
+
+  // Lo marcado y escrito sin mandar queda guardado en este navegador (H-095,
+  // 26/11/2026; Martina, 22/12/2026: recargó con una marca y una nota y se
+  // perdieron). Si al volver es el mismo envío, vuelve solo; si la agencia
+  // mandó otro mientras tanto, se ofrece traerlo (`ofrecido`). Hasta saber
+  // si había algo no se guarda nada (lo vacío del primer momento pisaría lo
+  // que se quiere recuperar), y mientras se ofrece, tampoco.
+  const { user } = useCurrentUser()
+  const claveBorrador = user?.id != null ? claveDeRevision(user.id, detalle.tarea.id) : null
+  const [buscado, setBuscado] = useState(false)
+  const [ofrecido, setOfrecido] = useState<RevisionRecuperada | null>(null)
+  const paraRecuperar = useRef({ version, envios: detalle.fases.flatMap(f => f.versiones) })
+  useEffect(() => { paraRecuperar.current = { version, envios: detalle.fases.flatMap(f => f.versiones) } })
+  useEffect(() => {
+    if (!claveBorrador) return
+    let vivo = true
+    void leerBorradorDeRevisionGuardado(claveBorrador).then(crudo => {
+      if (!vivo) return
+      const { version: v, envios } = paraRecuperar.current
+      const guardado = leerBorradorDeRevision(crudo)
+      const recuperada = guardado ? revisionParaElEnvio(guardado, v, envios, Date.now()) : null
+      if (recuperada && !recuperada.deOtroEnvio) {
+        // Si en este ratito ya se empezó a marcar o escribir, manda lo nuevo.
+        const marcas = recuperada.marcas.map((m, i) => ({ ...m, clave: `r${i}${Math.random().toString(36).slice(2, 6)}` }))
+        setNuevas(prev => (prev.length > 0 ? prev : marcas))
+        setComentario(prev => (prev.trim() ? prev : recuperada.comentario))
+        setNotaInterna(prev => (prev.trim() ? prev : recuperada.notaInterna))
+        toast.success(`Volvió lo que tenías sin mandar: ${resumenDeLoGuardado(recuperada)}.`)
+      } else if (recuperada) {
+        setOfrecido(recuperada)
+      } else if (crudo != null) {
+        void borrarBorrador(claveBorrador)
+      }
+      setBuscado(true)
+    })
+    return () => { vivo = false }
+  }, [claveBorrador])
+  // Se guarda solo, un rato después del último cambio.
+  useEffect(() => {
+    if (!claveBorrador || !buscado || ofrecido) return
+    const reloj = window.setTimeout(() => {
+      void guardarRevision(claveBorrador, { versionId: version.id, marcas: nuevas, comentario, notaInterna })
+    }, 400)
+    return () => window.clearTimeout(reloj)
+  }, [claveBorrador, buscado, ofrecido, version.id, nuevas, comentario, notaInterna])
+  /** Guardar ya, sin esperar (antes de pedir que traiga lo último). */
+  function guardarAhora() {
+    if (!claveBorrador || ofrecido) return
+    void guardarRevision(claveBorrador, { versionId: version.id, marcas: nuevas, comentario, notaInterna })
+  }
+  /** Lo que se había decidido no mandar, o ya se mandó: que no vuelva. */
+  function olvidarLoGuardado() {
+    if (claveBorrador) void borrarBorrador(claveBorrador)
+  }
 
   useEffect(() => {
     if (!verIA) return
@@ -425,6 +487,27 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
     setNuevas(prev => prev.filter(n => n.desde !== h.id))
   }
 
+  /** «Traerlo a este envío» (H-095): las marcas del envío anterior, cada una
+   *  en la imagen del mismo lugar (hasta el tope de marcas), y lo escrito
+   *  abajo de lo que ya haya. */
+  function traerLoGuardado() {
+    if (!ofrecido) return
+    const lugar = Math.max(0, detalle.limites.marcas - version.marcas.length - nuevas.length)
+    const marcas = ofrecido.marcas.slice(0, lugar)
+    const sumar = (prev: string, texto: string) => (!texto.trim() ? prev : prev.trim() ? `${prev.trimEnd()}\n${texto}` : texto)
+    setNuevas(prev => [...prev, ...marcas.map((m, i) => ({ ...m, clave: `t${i}${Math.random().toString(36).slice(2, 6)}` }))])
+    setComentario(prev => sumar(prev, ofrecido.comentario))
+    setNotaInterna(prev => sumar(prev, ofrecido.notaInterna))
+    if (marcas[0]) setActiva(marcas[0].imagenId)
+    if (marcas.length < ofrecido.marcas.length) toast.error(t('calendario.revisar.demasiadasMarcas', { n: detalle.limites.marcas }))
+    setOfrecido(null)
+  }
+
+  function descartarLoGuardado() {
+    setOfrecido(null)
+    olvidarLoGuardado()
+  }
+
   /** «Descartar»: lo de la IA queda guardado ya (el siguiente de la cadena lo
    *  ve descartado); lo demás, solo mientras se revisa. */
   async function descartarFila({ h, o }: FilaParaRevisar, descartada: boolean) {
@@ -457,8 +540,12 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
         })),
         notaInterna: notaInterna.trim() || null,
       })
+      // Lo que se mandó ya no es un borrador (H-095).
+      olvidarLoGuardado()
+      // Con marcas o solo con el comentario, y a quién vuelve (H-097: decía
+      // «con tus marcas» aunque no hubiera ninguna).
       const texto = decision === 'cambios'
-        ? 'Listo: volvió a la agencia con tus marcas.'
+        ? textoAlPedirCambios(nuevas.length, quienLoMando)
         : decision === 'avanzar'
           ? 'Listo: le diste el OK. Sigue con lo que falta.'
           : data.resultado === 'aprobada'
@@ -469,7 +556,21 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
       toast.success(texto)
       onListo()
     } catch (e) {
-      toast.error(detalleDeError(e) ?? 'No se pudo guardar la decisión. Probá de nuevo.')
+      // La agencia volvió a mandar mientras se revisaba (o alguien ya lo
+      // decidió): el servidor no deja decidir sobre lo viejo (409). Lo
+      // marcado queda guardado y «Traer lo último» abre lo nuevo sin
+      // perderlo (H-095: «recargá» borraba las marcas).
+      const conflicto = (e as { response?: { status?: number } })?.response?.status === 409
+      if (conflicto && onTraerLoUltimo) {
+        guardarAhora()
+        toast.error(detalleDeError(e) ?? 'Mientras revisabas cambió lo que está para revisar.', {
+          description: 'Lo que marcaste y escribiste quedó guardado.',
+          duration: 15_000,
+          action: { label: 'Traer lo último', onClick: onTraerLoUltimo },
+        })
+      } else {
+        toast.error(detalleDeError(e) ?? 'No se pudo guardar la decisión. Probá de nuevo.')
+      }
       setEnviando(null)
     }
   }
@@ -499,6 +600,9 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
 
   function cancelar() {
     if (hayAlgo && !confirmandoSalir) { setConfirmandoSalir(true); return }
+    // Salir sin mandar es descartar lo de esta revisión. Lo que se ofrecía
+    // del envío anterior y no se tocó sigue guardado para la próxima.
+    if (!ofrecido) olvidarLoGuardado()
     onCancelar()
   }
 
@@ -789,6 +893,20 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
           </div>
 
           <div className="space-y-5 px-4 pb-6 pt-3 sm:px-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain lg:px-5">
+            {/* Lo que quedó sin mandar del envío anterior (H-095): la agencia
+                volvió a mandar mientras se revisaba. */}
+            {ofrecido && (
+              <Aviso tono="atencion" titulo="Tenías una revisión sin mandar" role="status">
+                <p>
+                  Del envío anterior quedó {resumenDeLoGuardado(ofrecido)}.
+                  {ofrecido.marcas.length > 0 && ' Cada marca va a la imagen del mismo lugar en este envío.'}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <Boton variante="primario" onClick={traerLoGuardado} disabled={!!enviando}>Traerlo a este envío</Boton>
+                  <Boton onClick={descartarLoGuardado} disabled={!!enviando}>Descartar</Boton>
+                </div>
+              </Aviso>
+            )}
             {respaldoDe != null && (
               <Aviso>
                 Le tocaba a {nombre(respaldoDe)}. Decidís vos como respaldo: queda anotado.
@@ -939,7 +1057,7 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
             </p>
             {/* Sin rojo (26/11/2026): el rojo es de las marcas y de «Pedir cambios». */}
             <Boton onClick={() => setConfirmandoSalir(false)}>Seguir revisando</Boton>
-            <Boton autoFocus onClick={onCancelar}>Salir sin mandar</Boton>
+            <Boton autoFocus onClick={cancelar}>Salir sin mandar</Boton>
           </div>
         ) : sinAbrirPara ? (
           // H-135: la ronda es solo un link y no se abrió desde acá. El foco va a

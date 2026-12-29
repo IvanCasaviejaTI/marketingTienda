@@ -11,6 +11,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   VIDA_DEL_BORRADOR_MS, armarBorrador, borradorVigente, type BorradorDeEntrega, type ImagenGuardada,
 } from '@/lib/calendario/borrador'
+import { armarBorradorDeRevision, type BorradorDeRevision } from '@/lib/calendario/borrador-revision'
 
 const BASE = 'core-tienda-borradores'
 const TABLA = 'entregas'
@@ -87,6 +88,25 @@ export function guardarBorrador(clave: string, borrador: BorradorDeEntrega) {
 
 export function borrarBorrador(clave: string) {
   return enLaTabla('readwrite', tabla => tabla.delete(clave))
+}
+
+// La revisión sin mandar (H-095, lib/calendario/borrador-revision.ts): en la
+// misma tabla, con su propia clave (claveDeRevision). Se lee como llega
+// (`unknown`) y la regla la valida; se borra con borrarBorrador, la vieja
+// la barre barrerLoViejo y al cerrar sesión se va con todo lo demás.
+
+export async function leerBorradorDeRevisionGuardado(clave: string): Promise<unknown> {
+  barrerLoViejo(Date.now())
+  return (await enLaTabla<unknown>('readonly', tabla => tabla.get(clave))) ?? null
+}
+
+/** Guarda lo de la revisión con la hora de ahora; si ya no queda nada
+ *  (ni marcas ni nada escrito), lo borra. */
+export function guardarRevision(clave: string, cargado: Parameters<typeof armarBorradorDeRevision>[0]) {
+  const borrador: BorradorDeRevision | null = armarBorradorDeRevision(cargado, Date.now())
+  return borrador
+    ? enLaTabla('readwrite', tabla => tabla.put(borrador, clave))
+    : borrarBorrador(clave)
 }
 
 /** Al cerrar sesión: lo que alguien dejó a medio cargar no queda en la compu. */

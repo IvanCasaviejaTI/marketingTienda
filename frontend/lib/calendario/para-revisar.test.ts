@@ -13,6 +13,9 @@ import {
   porEstado, rotuloDeMiniatura, type Hallazgo,
 } from './para-revisar'
 import type { ArchivoDeVersion, FaseDetalle, Marca, Version } from './entregas'
+import {
+  armarBorradorDeRevision, claveDeRevision, leerBorradorDeRevision, resumenDeLoGuardado, revisionParaElEnvio,
+} from './borrador-revision'
 import type { ObservacionIA, RevisionIA } from './revision-ia'
 
 let fallos = 0
@@ -297,6 +300,60 @@ igual('sin archivos (envío de antes) o sin imagen: nada, o sin número',
   igual('un envío de antes (sin archivos, o la imagen sin archivo): nada',
     [rotuloDeMiniatura({ archivo: 'ar-1' }, undefined), rotuloDeMiniatura({ archivo: null }, archivos), rotuloDeMiniatura({}, archivos)],
     [null, null, null])
+}
+
+// ---------------------------------------------------------------------------
+// La revisión sin mandar, guardada en el navegador (H-095): recargar, o que la
+// agencia vuelva a mandar mientras se revisa, ya no borra las marcas.
+// ---------------------------------------------------------------------------
+{
+  const AHORA = Date.parse('2026-12-29T15:00:00Z')
+  const marcaA = { imagenId: 'v1-im2', x: 0.25, y: 0.5, texto: 'El fondo tiene que ser negro', observacionIA: 'ia-3', desde: 'cambio-1' }
+  const cargado = { versionId: 'v1', marcas: [marcaA], comentario: 'Falta el doble mobile', notaInterna: '' }
+  const guardado = armarBorradorDeRevision(cargado, AHORA)
+  igual('se guarda el envío, cuándo, las marcas (sin la clave de la pantalla) y lo escrito', guardado,
+    { versionId: 'v1', guardado: AHORA, marcas: [marcaA], comentario: 'Falta el doble mobile', notaInterna: '' })
+  igual('sin marcas ni nada escrito (espacios solos): nada que guardar',
+    armarBorradorDeRevision({ versionId: 'v1', marcas: [], comentario: '  ', notaInterna: '\n' }, AHORA), null)
+  igual('la clave es de la persona y la tarjeta, y no choca con la del borrador de la entrega',
+    claveDeRevision(7, 'ta-1'), 'revision:7:ta-1')
+
+  igual('lo que llega del navegador se lee igual', leerBorradorDeRevision(JSON.parse(JSON.stringify(guardado))), guardado)
+  igual('lo que no tiene forma de borrador: nada',
+    [leerBorradorDeRevision(null), leerBorradorDeRevision('x'), leerBorradorDeRevision({ versionId: 'v1', guardado: AHORA }),
+      leerBorradorDeRevision({ fase: 'f1', ronda: 2, versionId: 'v1', guardado: AHORA, imagenes: [] })],
+    [null, null, null, null])
+  igual('una marca a medias (sin punto, o fuera de la imagen) se descarta', leerBorradorDeRevision({
+    versionId: 'v1', guardado: AHORA, comentario: 'x',
+    marcas: [{ imagenId: 'v1-im1', x: 0.1, texto: 'a' }, { imagenId: 'v1-im1', x: 1.4, y: 0.2, texto: 'b' }, marcaA],
+  })?.marcas, [marcaA])
+
+  const v1 = { id: 'v1', imagenes: [{ id: 'v1-im1', orden: 0 }, { id: 'v1-im2', orden: 1 }] }
+  const v2 = { id: 'v2', imagenes: [{ id: 'v2-im1', orden: 0 }, { id: 'v2-im2', orden: 1 }] }
+  const b = guardado as NonNullable<typeof guardado>
+  igual('el mismo envío, un rato después: vuelve todo tal cual', revisionParaElEnvio(b, v1, [v1], AHORA + 60_000),
+    { deOtroEnvio: false, marcas: [marcaA], comentario: 'Falta el doble mobile', notaInterna: '' })
+  igual('la agencia mandó otro: la marca va a la imagen del mismo lugar, sin lo que la ataba a aquel envío',
+    revisionParaElEnvio(b, v2, [v1, v2], AHORA + 60_000),
+    { deOtroEnvio: true, marcas: [{ imagenId: 'v2-im2', x: 0.25, y: 0.5, texto: 'El fondo tiene que ser negro' }],
+      comentario: 'Falta el doble mobile', notaInterna: '' })
+  igual('si el nuevo trae menos imágenes, a la primera',
+    revisionParaElEnvio(b, { id: 'v2', imagenes: [{ id: 'v2-im1', orden: 0 }] }, [v1], AHORA)?.marcas.map(m => m.imagenId), ['v2-im1'])
+  igual('las imágenes vencidas no cuentan',
+    revisionParaElEnvio(b, { id: 'v2', imagenes: [{ id: 'v2-im1', orden: 0 }, { id: 'v2-im2', orden: 1, purgada: true }] }, [v1], AHORA)
+      ?.marcas.map(m => m.imagenId), ['v2-im1'])
+  igual('el nuevo vino solo con un link: las marcas pasan al comentario, una por renglón',
+    revisionParaElEnvio(b, { id: 'v2', imagenes: [] }, [v1], AHORA),
+    { deOtroEnvio: true, marcas: [], comentario: 'Falta el doble mobile\n- El fondo tiene que ser negro', notaInterna: '' })
+  igual('de hace un día o más, o «del futuro»: nada',
+    [revisionParaElEnvio(b, v1, [v1], AHORA + 24 * 60 * 60 * 1000), revisionParaElEnvio(b, v1, [v1], AHORA - 1000)], [null, null])
+
+  igual('qué quedó, en pocas palabras', [
+    resumenDeLoGuardado({ marcas: [marcaA, marcaA], comentario: 'x', notaInterna: '' }),
+    resumenDeLoGuardado({ marcas: [marcaA], comentario: '', notaInterna: '' }),
+    resumenDeLoGuardado({ marcas: [marcaA], comentario: 'x', notaInterna: 'y' }),
+    resumenDeLoGuardado({ marcas: [], comentario: '', notaInterna: 'y' }),
+  ], ['2 marcas y el comentario para quien la hace', '1 marca', '1 marca, el comentario para quien la hace y la nota interna', 'la nota interna'])
 }
 
 if (fallos) { console.log(`\n${fallos} prueba(s) fallaron`); process.exit(1) }

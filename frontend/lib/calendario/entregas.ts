@@ -490,6 +490,18 @@ export function avanzarSinDecirQueFalta(grande: 'avanzar' | 'terminar', comentar
 }
 
 /**
+ * Lo que dice el aviso verde después de pedir cambios (H-097, 01/12/2026:
+ * pidiendo cambios solo con un comentario, sin marcas, decía «volvió a la
+ * agencia con tus marcas»). A quién vuelve: la agencia por su nombre, o la
+ * persona de Tienda que la hace; si no se sabe, «quien la hace». Pura.
+ */
+export function textoAlPedirCambios(marcas: number, aQuien: string | null | undefined): string {
+  const quien = aQuien?.trim() || 'quien la hace'
+  if (marcas <= 0) return `Listo: volvió a ${quien} con tu comentario.`
+  return `Listo: volvió a ${quien} con ${marcas === 1 ? 'tu marca' : `tus ${marcas} marcas`}.`
+}
+
+/**
  * Quiénes decidieron un envío para que quedara como está (H-113, 26/11/2026:
  * la línea decía «Aprobada · Agencia de prueba» y no se sabía quién de
  * Tienda la había aprobado; Martina: «yo no aprobé nada, ¿quién la

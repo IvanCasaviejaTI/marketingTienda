@@ -17,7 +17,7 @@ import { diaEnUruguay } from './fechas'
 import {
   avanzarSinDecirQueFalta, botonGrandeAlRevisar, conOk, diaDelEnvio, enviosPorFecha, esFaseAutomatica, estadoDeFase,
   etiquetaDecision, faltanAlAprobar, fechaDelEnvio, fechaDia, nombreDeFase, pasoEnLaVista, proximoPaso, reaperturas,
-  preguntarSinAbrir, quienesDecidieron, seNombranLasFases, textoDeAprobar, type FaseDetalle, type ResumenEntrega, type Tarjeta, type Version,
+  preguntarSinAbrir, quienesDecidieron, seNombranLasFases, textoAlPedirCambios, textoDeAprobar, type FaseDetalle, type ResumenEntrega, type Tarjeta, type Version,
 } from './entregas'
 import {
   descripcionDelPedido, detalleSinPedido, linkValido, nombreDeTarjeta, pedidoDesdeTexto, pedidoEnLista, type TipoDeTarea,
@@ -595,6 +595,14 @@ console.log('Quién decidió cada envío (H-113)')
     quienesDecidieron(version('v8', 'f1', 8, null)),
   ], [null, null, null])
 }
+
+console.log('El aviso al pedir cambios (H-097)')
+igual('con una marca', textoAlPedirCambios(1, 'Agencia de prueba'), 'Listo: volvió a Agencia de prueba con tu marca.')
+igual('con varias', textoAlPedirCambios(3, 'Agencia de prueba'), 'Listo: volvió a Agencia de prueba con tus 3 marcas.')
+igual('solo con un comentario: no dice «tus marcas»', textoAlPedirCambios(0, 'Agencia de prueba'),
+  'Listo: volvió a Agencia de prueba con tu comentario.')
+igual('la hace alguien de Tienda: su nombre', textoAlPedirCambios(1, 'Lucía'), 'Listo: volvió a Lucía con tu marca.')
+igual('sin saber quién la hace', textoAlPedirCambios(0, null), 'Listo: volvió a quien la hace con tu comentario.')
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)
