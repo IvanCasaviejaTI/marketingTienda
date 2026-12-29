@@ -25,9 +25,15 @@ function prefiereQuieto(): boolean {
  * según lo que está haciendo. Tocar (o hacer clic) a alguien abre la
  * conversación con esa persona.
  *
- * Se dibuja a 352×200 (lib/escuadron/escena.ts) y se agranda de a enteros
- * (2×, 3×), sin suavizar, para que los pixeles queden parejos; si no entra,
- * ocupa el ancho. Se mueve a 30 cuadros por segundo (caminan, se estiran,
+ * Se dibuja a ANCHO×ALTO (lib/escuadron/escena.ts) y ocupa todo el ancho de
+ * su tarjeta, con la proporción del dibujo (29/12/2026, Ivan: «la ofi quedó
+ * re chiquita»: antes se agrandaba solo de a enteros, 2× o 3×, y en una
+ * pantalla de 1440 quedaba en 704 px dentro de una tarjeta de 900, con mucho
+ * blanco a los costados). Agrandada va sin suavizar (image-rendering:
+ * pixelated), así los pixeles quedan cuadrados y nítidos; achicada (un
+ * celular angosto, menos de ANCHO px) va suavizada, para no perder filas ni
+ * columnas del dibujo. Los clics se ubican por la proporción (aQuien), así
+ * que andan a cualquier tamaño. Se mueve a 30 cuadros por segundo (caminan, se estiran,
  * pasan las nubes) y se dibuja solo cuando cambia el cuadro; con la pestaña
  * oculta no dibuja (requestAnimationFrame se frena solo) y si la persona
  * prefiere menos movimiento, queda quieta (cada uno en su lugar).
@@ -87,15 +93,11 @@ export default function OficinaPixel({
   const [ancho, setAncho] = useState<number | null>(null)
   const [encima, setEncima] = useState<string | null>(null)
 
-  // El tamaño: de a enteros si entra al menos dos veces; si no, el ancho que haya.
+  // El tamaño: todo el ancho que haya (para saber si va agrandada o achicada).
   useEffect(() => {
     const marco = marcoRef.current
     if (!marco) return
-    const medir = () => {
-      const disponible = marco.clientWidth
-      const veces = Math.floor(disponible / ANCHO)
-      setAncho(veces >= 2 ? veces * ANCHO : disponible)
-    }
+    const medir = () => setAncho(marco.clientWidth)
     medir()
     const observador = new ResizeObserver(medir)
     observador.observe(marco)
@@ -193,9 +195,9 @@ export default function OficinaPixel({
         }}
         className={`block rounded-xl border border-slate-200 shadow-sm dark:border-white/10 ${encima ? 'cursor-pointer' : 'cursor-default'}`}
         style={{
-          width: ancho ?? '100%',
+          width: '100%',
           aspectRatio: `${ANCHO} / ${ALTO}`,
-          imageRendering: 'pixelated',
+          imageRendering: ancho !== null && ancho < ANCHO ? 'auto' : 'pixelated',
           touchAction: 'manipulation',
         }}
       />

@@ -7,6 +7,13 @@
  * filtros, la línea de la última prueba de la mañana y si se puede decir que «todo anda» (solo si hoy se probó algo en
  * producción: sin pruebas, nunca).
  *
+ * Ordenado (29/12/2026). Ivan: «esto está horrendo, ¿por qué están así las alertas?… ordenalo». Arriba decía «4 no
+ * andan» y la lista roja mostraba una sola: el número cuenta el estado «actual» de cada función (el del servidor, que
+ * toma lo que vio el Escuadrón en la copia cuando en producción no se probó o «no se pudo»), pero la lista miraba solo
+ * lo que falló en producción, y las otras tres caían en «Lo que encontró el Escuadrón en la copia». Ahora el número, la
+ * lista y los chips de cada área salen de la misma cuenta (`contar`, `loQueNoAnda`, `porArea`): coinciden siempre. Lo
+ * de la copia que no cuenta como «no anda» (producción lo vio andar después, o es viejo) queda como aviso aparte.
+ *
  * Puro, sin React ni `window`: lo prueba `npm run test:escuadron`.
  */
 
@@ -171,26 +178,65 @@ export function versionCorta(commit: string | null | undefined): string | null {
 
 const ORDEN_CRITICA: Record<Critica, number> = { alta: 0, media: 1, baja: 2 }
 
-/** Lo que no anda en producción, primero las críticas y después lo que falla hace más tiempo. Pura. */
+export type CuentasDeSalud = Record<EstadoMostrado, number>
+
+/** Cuántas funciones hay en cada estado mostrado (el mismo `estadoDe` que la lista y las áreas: coinciden). Pura. */
+export function contar(funciones: FuncionDeSalud[]): CuentasDeSalud {
+  const c: CuentasDeSalud = { anda: 0, no_anda: 0, no_se_pudo: 0, vencida: 0, nunca: 0 }
+  for (const f of funciones) c[estadoDe(f)]++
+  return c
+}
+
+/**
+ * Todo lo que no anda: las funciones cuyo estado que cuenta es «no anda», en producción o en la copia (cuando en
+ * producción no se probó o no se pudo). Es lo mismo que cuenta `contar(...).no_anda`: el número y la lista coinciden
+ * siempre. Primero las que se usan todos los días, después lo que falla en producción y, entre iguales, lo que falla
+ * hace más tiempo. Pura.
+ */
 export function loQueNoAnda(funciones: FuncionDeSalud[]): FuncionDeSalud[] {
+  const desde = (f: FuncionDeSalud) => Date.parse(resultadoDe(f)?.desde_at ?? '') || 0
+  const enLaCopia = (f: FuncionDeSalud) => (f.actual?.entorno === 'copia' ? 1 : 0)
   return funciones
-    .filter(f => f.produccion?.estado === 'no_anda')
+    .filter(f => estadoDe(f) === 'no_anda')
     .sort((a, b) => ORDEN_CRITICA[a.critica] - ORDEN_CRITICA[b.critica]
-      || (Date.parse(a.produccion?.desde_at ?? '') || 0) - (Date.parse(b.produccion?.desde_at ?? '') || 0)
+      || enLaCopia(a) - enLaCopia(b)
+      || desde(a) - desde(b)
       || a.clave.localeCompare(b.clave))
 }
 
 /**
- * Lo que encontró el Escuadrón en la copia (la sesión de cada noche) y todavía no se vio andar en producción: no anda
- * en la copia y en producción no hay nada más nuevo que diga que anda. Lo que ya no anda en producción no se repite.
- * Pura.
+ * Lo que encontró el Escuadrón en la copia (la sesión de cada noche) y no cuenta como «no anda»: en la copia no anduvo,
+ * pero lo que cuenta es otra cosa (producción lo vio andar y está al día, o la de la copia es vieja). Solo lo que en
+ * producción no se vio andar después: si producción lo probó más tarde y anduvo, ya no se avisa. Lo que ya está en
+ * `loQueNoAnda` no se repite. Pura.
  */
 export function loQueNoAndaEnLaCopia(funciones: FuncionDeSalud[]): FuncionDeSalud[] {
   return funciones
-    .filter(f => f.copia?.estado === 'no_anda' && f.produccion?.estado !== 'no_anda')
+    .filter(f => f.copia?.estado === 'no_anda' && estadoDe(f) !== 'no_anda')
     .filter(f => !f.produccion || f.produccion.estado !== 'anda'
       || (Date.parse(f.copia?.probado_at ?? '') || 0) > (Date.parse(f.produccion.probado_at ?? '') || 0))
     .sort((a, b) => ORDEN_CRITICA[a.critica] - ORDEN_CRITICA[b.critica] || a.clave.localeCompare(b.clave))
+}
+
+/**
+ * El nombre corto de un área, para el chip y el título del renglón: lo de antes de los dos puntos, sin paréntesis y
+ * hasta la primera coma o « y » («Buscar precios y Buscar gemelos» → «Buscar precios»; «Redexpres: la planilla…» →
+ * «Redexpres»). El nombre entero va al lado, en chico. Pura.
+ */
+export function nombreCortoDeArea(nombre: string): string {
+  const corto = nombre.split(':')[0].replace(/\s*\([^)]*\)/g, '').split(',')[0].split(' y ')[0].trim()
+  return corto || nombre
+}
+
+/** Lo que dice el nombre entero además del corto (lo de después de los dos puntos, o el nombre entero si el corto lo
+ *  recortó); null si el corto ya lo dice todo. Pura. */
+export function restoDelNombreDeArea(nombre: string): string | null {
+  const i = nombre.indexOf(':')
+  if (i >= 0) {
+    const resto = nombre.slice(i + 1).trim()
+    return resto ? resto.charAt(0).toLocaleUpperCase('es') + resto.slice(1) : null
+  }
+  return nombreCortoDeArea(nombre) === nombre.trim() ? null : nombre.trim()
 }
 
 /** El nombre de quien lo probó, con mayúscula («ramiro» → «Ramiro»). Pura. */
@@ -210,19 +256,52 @@ export function filtrar(funciones: FuncionDeSalud[], filtro: FiltroDeSalud): Fun
 }
 
 const ORDEN_ESTADO: Record<EstadoMostrado, number> = { no_anda: 0, no_se_pudo: 1, nunca: 2, vencida: 3, anda: 4 }
+/** Del peor al mejor: el orden de los chips de un área y de su gravedad. */
+export const ESTADOS_DEL_PEOR_AL_MEJOR: EstadoMostrado[] = ['no_anda', 'no_se_pudo', 'nunca', 'vencida', 'anda']
 
-/** Las funciones de cada área (en el orden de las áreas del servidor), lo peor primero. Pura. */
-export function porArea(areas: AreaDeSalud[], funciones: FuncionDeSalud[]): { area: AreaDeSalud; funciones: FuncionDeSalud[] }[] {
+/** El peor estado de un grupo de cuentas (sin funciones, «nunca»). Pura. */
+export function peorDe(c: CuentasDeSalud): EstadoMostrado {
+  return ESTADOS_DEL_PEOR_AL_MEJOR.find(e => c[e] > 0) ?? 'nunca'
+}
+
+export interface GrupoDeArea {
+  area: AreaDeSalud
+  /** Las cuentas de todas las funciones del área (no solo las del filtro): lo que dicen sus chips. */
+  cuentas: CuentasDeSalud
+  peor: EstadoMostrado
+  /** Las funciones del área que pasan el filtro, lo peor primero. */
+  funciones: FuncionDeSalud[]
+}
+
+/**
+ * Las áreas por gravedad: primero las que tienen algo que no anda, después las que tienen cosas sin poder probar, sin
+ * probar o para volver a probar, y al final las que andan todo; entre iguales, la que tiene más de lo peor y después
+ * el orden del servidor (el del menú). Cada una con las cuentas de todas sus funciones (lo que dicen los chips: salen
+ * de la misma cuenta que el número de arriba) y las que pasan el filtro (`visibles`), lo peor primero. Las áreas sin
+ * nada visible no van. Pura.
+ */
+export function porArea(areas: AreaDeSalud[], funciones: FuncionDeSalud[], visibles: FuncionDeSalud[] = funciones): GrupoDeArea[] {
+  const posicion = new Map(areas.map((a, i) => [a.clave, i]))
+  const seVe = new Set(visibles.map(f => f.clave))
   return areas
-    .map(area => ({
-      area,
-      funciones: funciones
-        .filter(f => f.area === area.clave)
-        .sort((a, b) => ORDEN_ESTADO[estadoDe(a)] - ORDEN_ESTADO[estadoDe(b)]
-          || ORDEN_CRITICA[a.critica] - ORDEN_CRITICA[b.critica]
-          || a.nombre.localeCompare(b.nombre, 'es')),
-    }))
+    .map(area => {
+      const delArea = funciones.filter(f => f.area === area.clave)
+      const cuentas = contar(delArea)
+      return {
+        area,
+        cuentas,
+        peor: peorDe(cuentas),
+        funciones: delArea
+          .filter(f => seVe.has(f.clave))
+          .sort((a, b) => ORDEN_ESTADO[estadoDe(a)] - ORDEN_ESTADO[estadoDe(b)]
+            || ORDEN_CRITICA[a.critica] - ORDEN_CRITICA[b.critica]
+            || a.nombre.localeCompare(b.nombre, 'es')),
+      }
+    })
     .filter(g => g.funciones.length > 0)
+    .sort((a, b) => ORDEN_ESTADO[a.peor] - ORDEN_ESTADO[b.peor]
+      || (a.peor === 'anda' ? 0 : b.cuentas[a.peor] - a.cuentas[a.peor])
+      || (posicion.get(a.area.clave) ?? 0) - (posicion.get(b.area.clave) ?? 0))
 }
 
 /** La ruta para «Abrir la pantalla»: solo una ruta propia de la plataforma, sin parámetros raros. Pura. */

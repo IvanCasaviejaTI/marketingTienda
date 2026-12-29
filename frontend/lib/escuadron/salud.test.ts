@@ -5,9 +5,10 @@
  * y «todo anda» solo si hoy se probó algo en producción. Sin navegador: `npm run test:escuadron`.
  */
 import {
-  cuandoCorto, errorEnUnaFrase, estadoDe, filtrar, haceCuanto, loQueNoAnda, loQueNoAndaEnLaCopia, loQueSePuedeDecir,
-  minutosDe, nombreDeQuien, porArea, porcentaje, resultadoDe, rutaParaAbrir, versionCorta, type AreaDeSalud,
-  type FuncionDeSalud, type ResultadoDeSalud, type SaludDeLaPlataforma,
+  contar, cuandoCorto, errorEnUnaFrase, estadoDe, filtrar, haceCuanto, loQueNoAnda, loQueNoAndaEnLaCopia,
+  loQueSePuedeDecir, minutosDe, nombreCortoDeArea, nombreDeQuien, peorDe, porArea, porcentaje, restoDelNombreDeArea,
+  resultadoDe, rutaParaAbrir, versionCorta, type AreaDeSalud, type FuncionDeSalud, type ResultadoDeSalud,
+  type SaludDeLaPlataforma,
 } from './salud'
 
 let fallos = 0
@@ -84,7 +85,29 @@ igual('anda en la copia y nunca en producción: anda (en la copia)', [estadoDe(s
 igual('el resultado que se muestra es el de la copia', resultadoDe(soloCopia)?.quien, 'martina')
 const grisYCopia = funcion('clientes-vip.cargar', { produccion: resultado('no_se_pudo', { error: 'sin permiso (a propósito)' }), copia: resultado('no_anda', { probado_at: HACE(30) }) })
 igual('gris a propósito en producción y roto en la copia: no anda (en la copia)', [estadoDe(grisYCopia), grisYCopia.actual?.entorno], ['no_anda', 'copia'])
-igual('pero no entra en «Lo que no anda» de producción', loQueNoAnda([grisYCopia]).length, 0)
+igual('y entra en «Lo que no anda»: cuenta en el número, así que va en la lista', loQueNoAnda([grisYCopia]).length, 1)
+
+console.log('El número y la lista coinciden (29/12: arriba decía 4 y la lista roja mostraba 1)')
+// Lo que había en producción el 29/12/2026: una falla en producción y tres que vio Ramiro en la copia (dos que en
+// producción nunca se probaron y una que en producción «no se pudo»), más una de la copia que producción vio andar
+// después.
+const comparar = funcion('precios.comparar-con-tienda', { critica: 'alta', produccion: resultado('no_anda', { desde_at: HACE(40), error: '503: No se pudo traer el catálogo' }) })
+const cantidades = funcion('redexpres.cargar-cantidades', { critica: 'alta', copia: resultado('no_anda', { origen: 'exploratoria', desde_at: HACE(60 * 24 * 6), probado_at: HACE(60 * 24 * 6) }) })
+const factura = funcion('finanzas.confirmar-factura', { copia: resultado('no_anda', { origen: 'exploratoria', desde_at: HACE(60 * 24 * 6), probado_at: HACE(60 * 24 * 6) }) })
+const corridas = funcion('cenefas.corridas', { critica: 'baja', produccion: resultado('no_se_pudo', { error: 'sin navegador en la nube', probado_at: HACE(45) }),
+  copia: resultado('no_anda', { origen: 'exploratoria', probado_at: HACE(300) }) })
+const loteArreglado = funcion('cenefas.generar-lote', { critica: 'alta', produccion: resultado('anda', { probado_at: HACE(40) }),
+  copia: resultado('no_anda', { origen: 'exploratoria', probado_at: HACE(300) }) })
+const del29 = [loteArreglado, corridas, factura, anda, comparar, cantidades, nunca]
+igual('cuenta 4 que no andan', contar(del29).no_anda, 4)
+igual('y la lista trae las 4: primero lo de todos los días (producción antes que la copia), después la semanal y la que se usa poco',
+  loQueNoAnda(del29).map(f => f.clave),
+  ['precios.comparar-con-tienda', 'redexpres.cargar-cantidades', 'finanzas.confirmar-factura', 'cenefas.corridas'])
+igual('ninguna de las 4 se repite en los avisos de la copia', loQueNoAndaEnLaCopia(del29).map(f => f.clave), [])
+igual('las cuentas suman el total', Object.values(contar(del29)).reduce((s, n) => s + n, 0), del29.length)
+for (const [nombre, lista] of [['con las de la prueba', todas], ['con las del 29/12', del29], ['con todas juntas', [...todas, ...del29]]] as const) {
+  igual(`número = largo de la lista (${nombre})`, contar([...lista]).no_anda, loQueNoAnda([...lista]).length)
+}
 
 console.log('Lo que encontró el Escuadrón en la copia')
 const copiaNueva = funcion('tablero.mover', { copia: resultado('no_anda', { origen: 'exploratoria', probado_at: HACE(10) }),
@@ -93,8 +116,12 @@ const copiaVieja = funcion('tablero.buscar', { copia: resultado('no_anda', { pro
   produccion: resultado('anda', { probado_at: HACE(60) }) })
 const copiaSinProd = funcion('admin.roles', { critica: 'baja', copia: resultado('no_anda') })
 const enLasDos = funcion('rrss.excel', { critica: 'alta', copia: resultado('no_anda'), produccion: resultado('no_anda') })
-igual('la de la copia más nueva que la de producción, y la que nunca se probó en producción',
-  loQueNoAndaEnLaCopia([copiaNueva, copiaVieja, copiaSinProd, enLasDos]).map(f => f.clave), ['tablero.mover', 'admin.roles'])
+const grisYCopiaVieja = funcion('clientes-vip.subir', { produccion: resultado('no_se_pudo', { probado_at: HACE(30) }),
+  copia: resultado('no_anda', { probado_at: HACE(60 * 24 * 20), vencida: true }) })
+igual('queda como aviso: la de la copia más nueva que una verde de producción al día, y una vieja con producción en gris',
+  loQueNoAndaEnLaCopia([copiaNueva, copiaVieja, copiaSinProd, enLasDos, grisYCopiaVieja]).map(f => f.clave), ['clientes-vip.subir', 'tablero.mover'])
+igual('esas dos no cuentan como «no anda» (por eso van aparte)', [estadoDe(copiaNueva), estadoDe(grisYCopiaVieja)], ['anda', 'no_se_pudo'])
+igual('la que nunca se probó en producción ya está en «Lo que no anda»: no se repite', loQueNoAnda([copiaSinProd]).map(f => f.clave), ['admin.roles'])
 igual('el nombre de quien, con mayúscula', [nombreDeQuien('ramiro'), nombreDeQuien(null)], ['Ramiro', null])
 
 console.log('Los filtros')
@@ -120,9 +147,37 @@ const areas: AreaDeSalud[] = [
   { clave: 'medios', nombre: 'Medios', noche: 'miercoles', peor: 'nunca', anda: 0, no_anda: 0, no_se_pudo: 0, vencida: 0, nunca: 0 },
 ]
 const rrssBien = funcion('rrss.excel', { critica: 'alta', produccion: resultado('anda') })
-igual('en el orden del servidor, sin las áreas vacías', porArea(areas, [anda, rrssBien, rrss]).map(g => g.area.clave), ['rrss', 'precios'])
+igual('sin las áreas vacías', porArea(areas, [anda, rrssBien, rrss]).map(g => g.area.clave), ['rrss', 'precios'])
 igual('dentro del área, lo que no anda primero', porArea(areas, [rrssBien, rrss])[0].funciones.map(f => f.clave),
   ['rrss.validar-planilla', 'rrss.excel'])
+// En el orden del menú: precios (anda todo), medios (nunca probada), listas (no se pudo), rrss (no anda), cenefas (no anda x2).
+const delMenu: AreaDeSalud[] = ['precios', 'medios', 'listas', 'rrss', 'cenefas'].map(clave => (
+  { clave, nombre: clave, noche: 'lunes', peor: 'anda', anda: 0, no_anda: 0, no_se_pudo: 0, vencida: 0, nunca: 0 }))
+const deTodas = [
+  anda,
+  funcion('medios.ga4'),
+  funcion('listas.crear', { produccion: resultado('no_se_pudo') }), funcion('listas.borrar', { produccion: resultado('anda') }),
+  rrss, rrssBien,
+  cenefa, funcion('cenefas.editor', { produccion: resultado('no_anda') }), funcion('cenefas.informe', { produccion: resultado('no_se_pudo') }),
+]
+igual('por gravedad: primero lo que no anda (la que tiene más, antes), después lo que no se pudo probar, lo sin probar y al final lo que anda todo',
+  porArea(delMenu, deTodas).map(g => g.area.clave), ['cenefas', 'rrss', 'listas', 'medios', 'precios'])
+igual('los chips de un área cuentan todas sus funciones, aunque el filtro muestre menos',
+  porArea(delMenu, deTodas, filtrar(deTodas, 'no_anda')).map(g => [g.area.clave, g.cuentas.no_anda, g.cuentas.no_se_pudo, g.cuentas.anda, g.funciones.length]),
+  [['cenefas', 2, 1, 0, 2], ['rrss', 1, 0, 1, 1]])
+igual('la suma de «no anda» de las áreas es el número de arriba',
+  porArea(delMenu, deTodas).reduce((s, g) => s + g.cuentas.no_anda, 0), contar(deTodas).no_anda)
+igual('el peor de unas cuentas', [peorDe(contar([anda, vieja])), peorDe(contar([anda])), peorDe(contar([]))], ['vencida', 'anda', 'nunca'])
+
+console.log('El nombre corto de un área')
+igual('lo de antes de los dos puntos', nombreCortoDeArea('Redexpres: la planilla de pedidos y Mi pedido'), 'Redexpres')
+igual('hasta « y »', nombreCortoDeArea('Buscar precios y Buscar gemelos'), 'Buscar precios')
+igual('sin paréntesis', nombreCortoDeArea('Clientes VIP (confidencial)'), 'Clientes VIP')
+igual('hasta la primera coma', nombreCortoDeArea('Listas de monitoreo, Relacionadas, Buscar pares y Mi surtido'), 'Listas de monitoreo')
+igual('el que ya es corto queda igual', nombreCortoDeArea('Mis tareas'), 'Mis tareas')
+igual('el resto: lo de después de los dos puntos, con mayúscula', restoDelNombreDeArea('General: inicio, Materiales y la Guía'), 'Inicio, Materiales y la Guía')
+igual('el resto: el nombre entero si el corto lo recortó', restoDelNombreDeArea('Buscar precios y Buscar gemelos'), 'Buscar precios y Buscar gemelos')
+igual('sin resto si el corto lo dice todo', restoDelNombreDeArea('Mis tareas'), null)
 
 console.log('Abrir la pantalla y el error')
 igual('la url que dejó la prueba', rutaParaAbrir(funcion('a.b', { ruta: '/x', produccion: resultado('no_anda', { url: '/materiales/cenefas' }) })), '/materiales/cenefas')
