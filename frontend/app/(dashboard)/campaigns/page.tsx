@@ -11,7 +11,7 @@ import DeltaBadge from "@/components/ui/DeltaBadge";
 import SearchableChecklist from "@/components/ui/SearchableChecklist";
 import { fNum, fMoney, fMoneyExact } from "@/lib/format";
 import { useTranslation } from "react-i18next";
-import { pctChange, getCompareDates } from "@/lib/period";
+import { PERIODOS_RAPIDOS, TOQUE_DE_FILTRO, pctChange, getCompareDates } from "@/lib/period";
 
 const PLATFORMS = ["meta", "google_ads", "tiktok", "dv360"] as const;
 // Meta Ads: sync manual pausado — conexión eliminada (2026-07-06), la data
@@ -261,7 +261,8 @@ export default function CampaignsPage() {
         <div className="flex gap-1.5 flex-wrap">
           {["all", ...PLATFORMS].map((p) => (
             <button key={p} onClick={() => setFilter(p)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 ${
+              aria-pressed={filterPlatform === p}
+              className={`${TOQUE_DE_FILTRO} px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 ${
                 filterPlatform === p
                   ? "bg-brand-600 text-white shadow-sm"
                   : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
@@ -273,7 +274,7 @@ export default function CampaignsPage() {
 
         {/* Selector de campañas: buscar + tildar un subconjunto específico */}
         <button onClick={() => setShowCampaignPicker((v) => !v)}
-          className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 flex items-center gap-1.5 ${
+          className={`${TOQUE_DE_FILTRO} px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 flex items-center gap-1.5 ${
             showCampaignPicker ? "bg-brand-600 text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
           }`}>
           <Search size={12} />
@@ -304,11 +305,11 @@ export default function CampaignsPage() {
         <div className="flex flex-col gap-2">
           <div className="flex items-center gap-2 flex-wrap">
             <div className="flex gap-1">
-              {[{l:"7D",d:7},{l:"30D",d:30},{l:"90D",d:90}].map(({l,d}) => (
+              {PERIODOS_RAPIDOS.map((d) => (
                 <button key={d}
                   onClick={() => { setDateFrom(format(subDays(new Date(), d), "yyyy-MM-dd")); setDateTo(format(new Date(), "yyyy-MM-dd")); }}
-                  className="px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
-                  {l}
+                  className={`${TOQUE_DE_FILTRO} px-2.5 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors`}>
+                  {t("dashboard.periodoDias", { n: d })}
                 </button>
               ))}
             </div>
@@ -318,7 +319,8 @@ export default function CampaignsPage() {
             <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}
               className="input py-2 text-xs w-36" />
             <button onClick={() => setComparing(c => !c)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 ${
+              aria-pressed={comparing}
+              className={`${TOQUE_DE_FILTRO} px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 ${
                 comparing ? "bg-brand-600 text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
               }`}>
               {t("campaigns.compare")}

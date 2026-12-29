@@ -189,6 +189,7 @@
     "revenueInversion": "receita / investimento",
     "lastNDays": "últimos {{n}} dias",
     "delAl": "de {{desde}} a {{hasta}}",
+    "periodoDias": "{{n}} dias",
     "allPlatforms": "todas as plataformas",
     "prevPeriod": "vs. período anterior",
     "prevYear": "vs. ano anterior",

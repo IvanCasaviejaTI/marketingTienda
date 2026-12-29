@@ -54,3 +54,11 @@ export function pctChange(curr: number, prev: number): number | undefined {
   if (prev === 0) return undefined;
   return ((curr - prev) / prev) * 100;
 }
+
+// Los atajos de fecha de Medios (Dashboard, Analytics GA4 y Campañas). H-145
+// (04/12/2026): decían «7D · 30D · 90D», que no es una palabra de la gente, y
+// en el celular medían 28 px de alto, pegados entre sí: se tocaba el vecino.
+export const PERIODOS_RAPIDOS = [7, 30, 90] as const;
+
+/** Lo que agranda cada botón de esos filtros a 44 px de alto en el celular (en la notebook, como siempre). */
+export const TOQUE_DE_FILTRO = "min-h-[44px] sm:min-h-0";

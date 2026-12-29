@@ -189,6 +189,7 @@
     "revenueInversion": "revenue / inversión",
     "lastNDays": "últimos {{n}} días",
     "delAl": "del {{desde}} al {{hasta}}",
+    "periodoDias": "{{n}} días",
     "allPlatforms": "todas las plataformas",
     "prevPeriod": "vs. período anterior",
     "prevYear": "vs. año anterior",

@@ -15,13 +15,7 @@ import DeltaBadge from "@/components/ui/DeltaBadge";
 import { toast } from "sonner";
 import { fNum, fMoney } from "@/lib/format";
 import { useTranslation } from "react-i18next";
-import { CompareMode, getCompareDates, getCompareLabel } from "@/lib/period";
-
-const PERIODS = [
-  { label: "7D", days: 7 },
-  { label: "30D", days: 30 },
-  { label: "90D", days: 90 },
-];
+import { CompareMode, PERIODOS_RAPIDOS, TOQUE_DE_FILTRO, getCompareDates, getCompareLabel } from "@/lib/period";
 
 const DF_LOCALES: Record<string, Locale> = { es, en: enUS, pt: ptBR };
 
@@ -181,14 +175,15 @@ export default function CanalesPage() {
         <div className="flex flex-col gap-1.5 items-start sm:items-end">
           <div className="flex items-center gap-2 flex-wrap">
             <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1">
-              {PERIODS.map(({ label, days }) => (
+              {PERIODOS_RAPIDOS.map((days) => (
                 <button key={days} onClick={() => { setPeriod(days); setIsCustom(false); }}
-                  className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 ${
+                  aria-pressed={!isCustom && period === days}
+                  className={`${TOQUE_DE_FILTRO} px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 ${
                     !isCustom && period === days
                       ? "bg-white dark:bg-slate-700 shadow-sm text-slate-800 dark:text-slate-100"
-                      : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                      : "text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100"
                   }`}>
-                  {label}
+                  {t("dashboard.periodoDias", { n: days })}
                 </button>
               ))}
               <button
@@ -197,17 +192,19 @@ export default function CanalesPage() {
                   if (!customFrom) setCustomFrom(format(subDays(new Date(), 30), "yyyy-MM-dd"));
                   if (!customTo)   setCustomTo(format(new Date(), "yyyy-MM-dd"));
                 }}
-                className={`px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 flex items-center gap-1 ${
+                aria-pressed={isCustom}
+                className={`${TOQUE_DE_FILTRO} px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-all duration-150 flex items-center gap-1 ${
                   isCustom
                     ? "bg-white dark:bg-slate-700 shadow-sm text-slate-800 dark:text-slate-100"
-                    : "text-slate-500 dark:text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                    : "text-slate-600 dark:text-slate-300 hover:text-slate-800 dark:hover:text-slate-100"
                 }`}>
                 <Calendar size={11} />
                 {t("canales.custom")}
               </button>
             </div>
             <button onClick={() => setComparing((c) => !c)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 ${
+              aria-pressed={comparing}
+              className={`${TOQUE_DE_FILTRO} px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 ${
                 comparing ? "bg-brand-600 text-white" : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700"
               }`}>
               {t("canales.compare")}
