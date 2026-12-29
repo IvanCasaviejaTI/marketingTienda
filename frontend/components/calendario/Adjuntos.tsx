@@ -5,8 +5,8 @@ import { Download, File as IconoArchivo, FileArchive, FileImage, FileSpreadsheet
 import { toast } from 'sonner'
 import { adjuntosApi } from '@/lib/api'
 import {
-  ACEPTA_ADJUNTOS, EVENTO_ADJUNTOS, MAX_ADJUNTOS, MAX_BYTES_ADJUNTO, claseDeArchivo, sumarArchivos,
-  type Adjunto, type ClaseDeArchivo,
+  ACEPTA_ADJUNTOS, BYTES_PARA_RECONOCER, EVENTO_ADJUNTOS, MAX_ADJUNTOS, MAX_BYTES_ADJUNTO, claseDeArchivo,
+  contenidoQueNoCoincide, sumarArchivos, type Adjunto, type ClaseDeArchivo,
 } from '@/lib/calendario/adjuntos'
 import { pesoLegible } from '@/lib/calendario/zip'
 import { Aviso, Boton, LINEA, TEXTO, TEXTO_SUAVE, claseDeBoton } from './entregas/ui'
@@ -111,10 +111,22 @@ export function ElegirAdjuntos({ valor, onCambiar, ayuda }: {
   ayuda?: string
 }) {
   const [avisos, setAvisos] = useState<string[]>([])
-  function sumar(nuevos: File[]) {
-    const r = sumarArchivos(valor, nuevos)
+  async function sumar(nuevos: File[]) {
+    // Lo de adentro se mira antes de sumarlo (H-096): un .svg renombrado a
+    // .png lo rechazaba el servidor recién con la tarea ya creada, y el
+    // pedido le llegaba a la agencia sin el archivo.
+    const malos = new Map<File, string>()
+    await Promise.all(nuevos.map(async f => {
+      try {
+        const motivo = contenidoQueNoCoincide(f.name, new Uint8Array(await f.slice(0, BYTES_PARA_RECONOCER).arrayBuffer()))
+        if (motivo) malos.set(f, motivo)
+      } catch {
+        // Si no se puede leer, lo mira el servidor como siempre.
+      }
+    }))
+    const r = sumarArchivos(valor, nuevos.filter(f => !malos.has(f)))
     onCambiar(r.lista)
-    setAvisos(r.avisos)
+    setAvisos([...malos.values(), ...r.avisos])
   }
   return (
     <div className="min-w-0">
@@ -140,7 +152,7 @@ export function ElegirAdjuntos({ valor, onCambiar, ayuda }: {
           ))}
         </ul>
       )}
-      {valor.length < MAX_ADJUNTOS && <BotonAdjuntar onElegidos={sumar} etiqueta={valor.length > 0 ? 'Adjuntar otro' : 'Adjuntar archivo'} />}
+      {valor.length < MAX_ADJUNTOS && <BotonAdjuntar onElegidos={f => void sumar(f)} etiqueta={valor.length > 0 ? 'Adjuntar otro' : 'Adjuntar archivo'} />}
       <p className="mt-1.5 text-xs text-slate-600 dark:text-slate-400">{AYUDA}{ayuda ? `. ${ayuda}` : ''}</p>
       {avisos.map(a => (
         <p key={a} role="alert" className="mt-1.5 rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900 ring-1 ring-amber-300 dark:bg-amber-500/10 dark:text-amber-100 dark:ring-amber-500/40">
