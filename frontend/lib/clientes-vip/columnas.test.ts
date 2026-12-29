@@ -3,7 +3,7 @@
 // csv o lo que sea que tenga»): npm run test:clientes-vip. Con datos inventados.
 import assert from 'node:assert/strict'
 import {
-  adivinarColumnas, esColumnaDeIva, hayQuePreguntar, ivaDeLaVenta, nombresRepetidos, paraRecordar, reconocer, type Campo,
+  adivinarColumnas, claveDelMes, esColumnaDeIva, hayQuePreguntar, ivaDeLaVenta, mesesParaElegir, mesFijoDe, nombresRepetidos, paraRecordar, reconocer, type Campo,
   type Lectura, type Mapa,
 } from './columnas'
 import { ArchivoInvalido, HayQueElegirColumnas, Resumidor } from './resumen'
@@ -367,6 +367,65 @@ prueba('el costo de la línea, opcional y solo con nombres exactos (etapa 5)', (
   assert.equal(hayQuePreguntar(a), true)
   assert.ok(adivinarColumnas(['id cliente', 'fecha', 'venta']).faltan.includes('margen_neto_sin_iva'))
   assert.deepEqual(nombresRepetidos(), [])
+})
+
+prueba('un archivo de un solo mes, sin la fecha: el mes lo dice quien carga y no se guarda para el próximo', () => {
+  assert.equal(mesFijoDe({ fecha: claveDelMes('2026-11') }), '2026-11')
+  for (const mal of ['mes:2026-13', 'mes:', 'fecha', undefined]) assert.equal(mesFijoDe({ fecha: mal }), null)
+  const meses = mesesParaElegir(new Date('2026-12-29T12:00:00Z'))
+  assert.deepEqual([meses[0], meses[1], meses[11], meses[12]], ['2026-11', '2026-10', '2025-12', '2026-12'])
+  assert.equal(mesesParaElegir(new Date('2027-01-05T12:00:00Z'))[0], '2026-12')
+  // Sin la fecha se pregunta, con lo demás ya reconocido.
+  const CSV = 'Nro cliente;Sucursal;Cantidad de compras;Venta neta sin IVA;Costo sin IVA\n7;Centro;4;1000;600\n8;Centro;2;500;400\n'
+  const pedido = pedidoDe(CSV)
+  assert.ok(pedido.faltan.includes('fecha') && pedido.faltan.includes('margen_neto_sin_iva'))
+  assert.deepEqual([pedido.sugerido.compras, pedido.sugerido.costo], ['cantidad_de_compras', 'costo_sin_iva'])
+  const r = new Resumidor(HOY, { mapa: { ...pedido.sugerido, fecha: claveDelMes('2026-11') } })
+  r.agregarTexto(CSV)
+  const res = r.terminar()
+  assert.deepEqual(res.meses, ['2026-11'])
+  assert.deepEqual(res.filas.map(f => [f[0], f[2], f[3], f[5]]), [[7, 1000, 400, 4], [8, 500, 100, 2]])  // margen = venta − costo
+  assert.deepEqual([res.dias.length, res.sinDia, res.margenDe], [0, 2, 'costo'])
+  // Guardado, el archivo de diciembre entraría en noviembre sin preguntar.
+  assert.equal(paraRecordar(res.lectura, res.filas.length), null)
+  // Una columna «Mes» también sirve de fecha, pero se pregunta.
+  assert.equal(adivinarColumnas(['cliente', 'mes', 'venta neta']).dudas.fecha, 'dudosa')
+})
+
+prueba('un mes a mano que todavía no llegó no entra', () => {
+  const r = new Resumidor(HOY, { mapa: { id_cliente: 'cliente', venta_neta_sin_iva: 'venta', fecha: claveDelMes('2027-01') } })
+  r.agregarTexto('cliente;venta\n7;1000\n')
+  assert.equal(r.terminar().filas.length, 0)
+})
+
+prueba('cuántas compras hizo cada cliente, en un archivo ya sumado', () => {
+  const leer = (texto: string, mapa: Mapa) => {
+    const r = new Resumidor(HOY, { mapa: { fecha: claveDelMes('2026-11'), ...mapa } })
+    r.agregarTexto(texto)
+    return r.terminar()
+  }
+  const base: Mapa = { id_cliente: 'cliente', venta_neta_sin_iva: 'venta', sucursal: 'sucursal', compras: 'compras' }
+  // Por sucursal: se suman.
+  const a = leer('cliente;sucursal;compras;venta\n7;Centro;3;100\n7;Pocitos;2;50\n', base)
+  assert.equal(a.filas[0][5], 5)
+  const deA = (d: string, v: string) => a.dimensiones.find(x => x.dimension === d && x.valor === v)?.tickets
+  assert.deepEqual([deA('sucursal', 'Centro'), deA('sucursal', 'Pocitos')], [3, 2])
+  // Por categoría: una misma compra está en varias filas; va el número más alto y no la suma, vengan como vengan.
+  const b = leer('cliente;sucursal;rubro;compras;venta\n7;Centro;Lácteos;3;100\n7;Centro;Carnes;4;200\n7;Centro;Bazar;1;50\n',
+    { ...base, categoria: 'rubro' })
+  assert.equal(b.filas[0][5], 4)
+  const deB = (d: string, v: string) => b.dimensiones.find(x => x.dimension === d && x.valor === v)?.tickets
+  assert.deepEqual([deB('sucursal', 'Centro'), deB('categoria', 'Lácteos'), deB('categoria', 'Carnes')], [4, 3, 4])
+  // Una celda vacía cuenta una compra; con el número de ticket, la cantidad no se usa.
+  assert.equal(leer('cliente;sucursal;compras;venta\n7;Centro;;100\n', base).filas[0][5], 1)
+  assert.equal(leer('cliente;sucursal;ticket;compras;venta\n7;Centro;91;8;100\n7;Centro;92;8;50\n', { ...base, id_ticket: 'ticket' }).filas[0][5], 2)
+})
+
+prueba('«Tickets», en plural, puede ser cuántos hizo: se pregunta', () => {
+  assert.equal(adivinarColumnas(['cliente', 'fecha', 'tickets', 'venta neta']).dudas.id_ticket, 'dudosa')
+  assert.equal(adivinarColumnas(['cliente', 'fecha', 'ticket', 'venta neta']).dudas.id_ticket, undefined)
+  assert.equal(reconocer('Cantidad de tickets')?.campo, 'compras')
+  assert.equal(reconocer('Compras'), null)            // puede ser la plata
 })
 
 console.log(`columnas de Clientes VIP: ${pasaron} pruebas en verde`)

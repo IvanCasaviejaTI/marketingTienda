@@ -25,8 +25,10 @@ export const COLUMNAS = [
  *  de la línea (etapa 5): si el archivo no trae el margen pero trae el costo,
  *  margen = venta − costo (solo con nombres exactos: «Costo», «Costo neto sin
  *  IVA», «Costo de venta», «CMV»; uno con IVA o por unidad no se toma solo). La
- *  cédula (etapa 6): solo para cruzar con Salesforce (ver ALIAS). */
-export const OPCIONALES = ['sku', 'producto', 'subcategoria', 'marca', 'marca_propia', 'costo', 'cedula'] as const
+ *  cédula (etapa 6): solo para cruzar con Salesforce (ver ALIAS). `compras`
+ *  (29/12/2026): cuántas compras hizo el cliente, para un archivo ya sumado
+ *  (sin una fila por línea de ticket); solo se usa si no está el ticket. */
+export const OPCIONALES = ['sku', 'producto', 'subcategoria', 'marca', 'marca_propia', 'costo', 'cedula', 'compras'] as const
 
 export type Columna = (typeof COLUMNAS)[number]
 export type Opcional = (typeof OPCIONALES)[number]
@@ -43,6 +45,27 @@ export const IMPRESCINDIBLES: readonly Campo[] = ['id_cliente', 'fecha', 'venta_
 
 /** Para cada dato, la columna elegida (su clave, ver clavesDeColumnas). Sin el dato: «No la tengo». */
 export type Mapa = Partial<Record<Campo, string>>
+
+/** Un archivo de un solo mes que no trae la fecha (29/12/2026, el Excel de noviembre): en el lugar de la columna de
+ *  la fecha va el mes que dijo quien carga («mes:2026-11»), y todas las filas son de ese mes. */
+const MES_FIJO = 'mes:'
+export const claveDelMes = (mes: string) => `${MES_FIJO}${mes}`
+
+/** El mes que dijo quien carga («AAAA-MM»), o null si la fecha sale de una columna. Pura. */
+export function mesFijoDe(mapa: Mapa): string | null {
+  const m = /^mes:(\d{4}-(?:0[1-9]|1[0-2]))$/.exec(mapa.fecha ?? '')
+  return m ? m[1] : null
+}
+
+/** Los meses que se ofrecen para un archivo sin fecha: el último cerrado primero, los de antes y al final el que está
+ *  en curso. Pura. */
+export function mesesParaElegir(hoy: Date, cuantos = 12): string[] {
+  const mes = (atras: number) => {
+    const n = hoy.getFullYear() * 12 + hoy.getMonth() - atras
+    return `${Math.floor(n / 12)}-${String((n % 12) + 1).padStart(2, '0')}`
+  }
+  return [...Array.from({ length: cuantos }, (_, k) => mes(k + 1)), mes(0)]
+}
 
 /** Por qué se pregunta un dato aunque se haya encontrado una columna. */
 export type Duda = 'empate' | 'conIva' | 'dudosa'
@@ -80,9 +103,11 @@ export type Lectura = {
 }
 
 /** El mapa para acordarse la próxima vez que venga el mismo formato: solo si lo eligió quien carga,
- *  las columnas tienen nombre y con él entró alguna compra (con ninguna, seguro está mal). Pura. */
+ *  las columnas tienen nombre, la fecha es una columna y con él entró alguna compra (con ninguna, seguro está mal). Pura. */
 export function paraRecordar(lectura: Lectura | null, compras: number): { firma: string; mapa: Mapa } | null {
   if (!lectura || !lectura.elegidas || lectura.sinCabecera || compras <= 0) return null
+  // El mes dicho a mano es de este archivo: guardado, el del mes que viene entraría en el mes equivocado sin preguntar.
+  if (mesFijoDe(lectura.mapa)) return null
   return { firma: lectura.firma, mapa: lectura.mapa }
 }
 
@@ -140,7 +165,7 @@ const NOMBRES: Record<Campo, string[]> = {
   ],
   fecha: [
     'fecha', 'fecha compra', 'fecha venta', 'fecha ticket', 'fecha factura', 'fecha comprobante', 'fecha emision',
-    'fecha operacion', 'fecha transaccion', 'fecha pedido', 'fecha hora', 'fecha y hora', 'date', 'dia?', 'day?',
+    'fecha operacion', 'fecha transaccion', 'fecha pedido', 'fecha hora', 'fecha y hora', 'date', 'dia?', 'day?', 'mes?', 'periodo?',
   ],
   sucursal: [
     'sucursal', 'nombre sucursal', 'sucursal nombre', 'local', 'nombre local', 'tienda', 'punto venta', 'pdv', 'store',
@@ -171,6 +196,9 @@ const NOMBRES: Record<Campo, string[]> = {
   // al recibirla y no la guarda). Antes «Cédula» era un nombre dudoso del cliente: ahora es este dato.
   cedula: ['cedula', 'nro cedula', 'cedula identidad', 'ci', 'documento identidad', 'nro documento identidad'],
   // El costo de la línea, solo con estos nombres (sin IVA o sin decirlo): «Costo unitario» o «Costo de envío» no.
+  // Cuántas compras hizo (un archivo ya sumado). «Compras» sola no: puede ser la plata.
+  compras: ['cantidad compras', 'cantidad de compra', 'nro compras', 'cantidad ticket', 'cantidad transaccion',
+    'cantidad visitas', 'visitas'],
   costo: ['costo neto', 'costo', 'costo de venta', 'costo venta', 'cmv', 'costo mercaderia vendida'],
 }
 
@@ -326,7 +354,9 @@ export function reconocer(nombre: string, ctx?: Contexto): { campo: Campo; orden
   if (porcentaje && (plata || c.campo === 'unidades' || c.campo === 'costo')) return null
   // El costo con IVA no se toma solo (el margen saldría mal): se elige a mano si hace falta.
   if (c.campo === 'costo') return iva === 'con' ? null : { campo: c.campo, orden: (iva === 'sin' ? 0 : 1) * 100 + c.rango, dudosa: false, conIva: false }
-  if (!plata) return { campo: c.campo, orden: c.rango, dudosa: c.dudosa, conIva: false }
+  // «Tickets», en plural, puede ser cuántos hizo y no el número de cada uno: se pregunta.
+  const plural = c.campo === 'id_ticket' && todas.some(p => p === 'tickets' || p === 'facturas' || p === 'boletas')
+  if (!plata) return { campo: c.campo, orden: c.rango, dudosa: c.dudosa || plural, conIva: false }
   if (c.campo === 'margen_neto_sin_iva') {
     return { campo: c.campo, orden: (iva === 'sin' ? 0 : iva === 'nada' ? 1 : 2) * 100 + c.rango, dudosa: false, conIva: iva === 'con' }
   }

@@ -130,6 +130,19 @@ def test_estable_creciendo_bajando():
     assert baja["segmento"] == "Bajando" and 0 < baja["riesgo"] < 50
 
 
+def test_con_pocos_meses_cargados_no_se_inventa_una_tendencia():
+    # Un solo mes (29/12/2026): salían todos «Creciendo» y la venta esperada era la mitad de la del mes.
+    uno = vip.perfil(_hist({0: 10_000}), OCT, OCT)
+    assert (uno["segmento"], uno["riesgo"], uno["venta_esperada"]) == ("Estable", 0, 10_000)
+    dos = vip.perfil(_hist({0: 10_000, 1: 2_000}), OCT, vip.sumar_meses(OCT, -1))
+    assert (dos["segmento"], dos["venta_esperada"]) == ("Estable", 7_000)       # (5 × 10.000 + 3 × 2.000) ÷ 8
+    # El que no compró el último mes se ve igual; con 6 meses cargados, se compara como siempre.
+    assert vip.perfil(_hist({1: 10_000}), OCT, vip.sumar_meses(OCT, -1))["segmento"] == "En riesgo"
+    seis = {0: 15_000, 1: 15_000, 2: 15_000, 3: 10_000, 4: 10_000, 5: 10_000}
+    assert vip.perfil(_hist(seis), OCT, vip.sumar_meses(OCT, -5))["segmento"] == "Creciendo"
+    assert vip.perfil(_hist(seis), OCT, vip.sumar_meses(OCT, -4))["segmento"] == "Estable"
+
+
 def test_el_que_no_compro_el_ultimo_mes_esta_en_riesgo_y_a_los_3_se_perdio():
     sin_octubre = vip.perfil(_hist({1: 10_000, 2: 10_000, 3: 10_000, 4: 10_000, 5: 10_000}), OCT, DESDE)
     assert sin_octubre["segmento"] == "En riesgo"

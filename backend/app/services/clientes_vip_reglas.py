@@ -153,6 +153,10 @@ def lmdi(ahora: tuple[float, float, float], antes: tuple[float, float, float]) -
 # El estado de cada cliente (microsegmento)
 # ---------------------------------------------------------------------------
 
+# Los últimos 3 meses contra los 3 de antes: con menos meses cargados, el estado no compara.
+MESES_PARA_COMPARAR = 6
+
+
 def perfil(historial: dict[date, tuple[int, int]], ultimo: date, primer_mes_datos: date,
            estacional: float = 1.0) -> dict:
     """Segmento, riesgo (0-100) y venta esperada del mes que viene de UN
@@ -165,6 +169,9 @@ def perfil(historial: dict[date, tuple[int, int]], ultimo: date, primer_mes_dato
       meses cayeron más de 40% contra los 3 de antes.
     - Bajando: cayeron entre 10% y 40%. Creciendo: subieron más de 10%.
       Estable: el resto.
+    - Con menos de 6 meses cargados no hay 3 meses contra 3 para comparar: no se
+      dice que creció ni que bajó (29/12/2026: con un solo mes salían todos
+      «Creciendo» y la venta esperada era la mitad de la del mes).
     """
     def venta(k: int) -> int:
         return historial.get(sumar_meses(ultimo, -k), (0, 0))[0]
@@ -179,13 +186,16 @@ def perfil(historial: dict[date, tuple[int, int]], ultimo: date, primer_mes_dato
     v3, v3a = sum(venta(k) for k in range(3)), sum(venta(k) for k in range(3, 6))
     t3, t3a = sum(tickets(k) for k in range(3)), sum(tickets(k) for k in range(3, 6))
     razon = v3 / v3a if v3a > 0 else (2.0 if v3 > 0 else 1.0)
+    cargados = meses_entre(primer_mes_datos, ultimo) + 1
+    if cargados < MESES_PARA_COMPARAR:
+        razon, t3a = 1.0, 0
     nuevo = con_compra[0] >= sumar_meses(ultimo, -2) and meses_entre(primer_mes_datos, con_compra[0]) >= 3
 
     if recencia >= 3:
         segmento = "Perdido"
     elif nuevo:
         segmento = "Nuevo"
-    elif recencia >= 1 or (v3a > 0 and razon < 0.6):
+    elif recencia >= 1 or razon < 0.6:
         segmento = "En riesgo"
     elif razon < 0.9:
         segmento = "Bajando"
@@ -201,7 +211,9 @@ def perfil(historial: dict[date, tuple[int, int]], ultimo: date, primer_mes_dato
         caida_frecuencia = max(0.0, min(1.0, 1 - t3 / t3a)) if t3a > 0 else 0.0
         riesgo = round(100 * (0.45 * min(recencia, 3) / 3 + 0.35 * caida + 0.20 * caida_frecuencia))
 
-    base = 0.5 * venta(0) + 0.3 * venta(1) + 0.2 * venta(2)
+    # Con menos de 3 meses cargados, los que faltan no son ventas en 0: el peso se reparte entre los que hay.
+    pesos = (0.5, 0.3, 0.2)[:max(1, cargados)]
+    base = sum(p * venta(k) for k, p in enumerate(pesos)) / sum(pesos)
     return {"segmento": segmento, "riesgo": int(riesgo), "venta_esperada": max(0, round(base * estacional))}
 
 

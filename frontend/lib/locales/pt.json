@@ -2203,7 +2203,15 @@
         "venta_neta_sin_iva": "a venda",
         "margen_neto_sin_iva": "a margem",
         "unidades": "as unidades",
-        "costo": "Custo sem IVA da linha"
+        "costo": "Custo sem IVA da linha",
+        "compras": "Quantidade de compras"
+      },
+      "margenDelCosto": "Sem margem, sai da conta: a venda menos o custo de cada linha.",
+      "comprasDeLaColumna": "Sem ticket, as compras de cada cliente saem da coluna que diz quantas fez.",
+      "sinFecha": {
+        "grupo": "O arquivo não traz a data",
+        "esTodoDe": "É tudo de {{mes}}",
+        "queCambia": "Todas as linhas vão para esse mês. Sem a data de cada compra não há venda por dia."
       },
       "esDeCostos": "Este arquivo parece ser o do custo por artigo (sku, mês e custo), não o do mês. Para carregá-lo como custo, toque em «O custo por artigo».",
       "leyendo": "Lendo {{nombre}}…",

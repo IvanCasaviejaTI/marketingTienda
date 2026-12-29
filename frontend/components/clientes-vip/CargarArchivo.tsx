@@ -63,7 +63,7 @@ import {
 } from "@/lib/clientes-vip/confirmar";
 import { mesLargo, numero, plata } from "@/lib/clientes-vip/tipos";
 import { cargaTrabada } from "@/lib/clientes-vip/herramientas";
-import ElegirColumnas, { SIN_LA_COLUMNA } from "./ElegirColumnas";
+import ElegirColumnas, { sinLaColumna } from "./ElegirColumnas";
 import OtraCarga from "./OtraCarga";
 import CargarExterno from "./CargarExterno";
 import { pareceDeCostos } from "@/lib/clientes-vip/etapa5";
@@ -213,13 +213,16 @@ function FilasQueNoEntran({ r }: { r: Resumen }) {
 /** Los datos que el archivo no trae y qué se hizo en su lugar (sin ticket, cómo se cuentan las compras). */
 function LoQueNoTrae({ l }: { l: Lectura }) {
   const { t } = useTranslation();
-  const faltan = COLUMNAS.filter((c) => !l.mapa[c] && SIN_LA_COLUMNA[c]);
+  const faltan = COLUMNAS.flatMap((c) => {
+    const que = l.mapa[c] ? null : sinLaColumna(c, l.mapa);
+    return que ? [{ c, texto: "clave" in que ? t(que.clave) : que.texto }] : [];
+  });
   if (!faltan.length) return null;
   return (
     <div className="mt-3 text-sm text-slate-600 dark:text-slate-300">
       <p>{t("clientesVip.carga.loQueNoTrae")}</p>
       <ul className="mt-1 pl-5 list-disc space-y-0.5">
-        {faltan.map((c) => <li key={c}>{SIN_LA_COLUMNA[c]}</li>)}
+        {faltan.map((f) => <li key={f.c}>{f.texto}</li>)}
       </ul>
     </div>
   );

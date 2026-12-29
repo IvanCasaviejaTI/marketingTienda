@@ -47,10 +47,16 @@
 // en ese mes va con «margen_sabe» = 0: queda sin margen por artículo), y si la
 // columna parece el costo por unidad y no el de la línea, no se usa (se lee de
 // nuevo sin ella: HayQueReleer con `costo: 'no'`).
+//
+// Un archivo ya sumado (29/12/2026, el Excel de noviembre: todavía no se sabe
+// si viene con una fila por línea de ticket o ya sumado por cliente). Sin
+// columna de fecha, el mes lo dice quien carga (mesFijoDe) y no hay venta por
+// día. Sin número de ticket, las compras pueden salir de la columna que dice
+// cuántas hizo (`compras`, ver comprasNuevas).
 // ---------------------------------------------------------------------------
 import {
   adivinarColumnas, clavePorPosicion, clavesDeColumnas, COLUMNAS, esPorPosicion, hayQuePreguntar, IMPRESCINDIBLES,
-  ivaDeLaVenta, OPCIONALES, type Campo, type Columna, type ColumnaDelArchivo, type Lectura, type Mapa, type Opcional,
+  ivaDeLaVenta, mesFijoDe, OPCIONALES, type Campo, type Columna, type ColumnaDelArchivo, type Lectura, type Mapa, type Opcional,
   type PedidoDeColumnas,
 } from './columnas'
 import {
@@ -320,6 +326,12 @@ function canalDe(texto: string): number {
   return NOMBRES_DE_CANAL[clave] ?? 3
 }
 
+/** Cuántas compras dice una celda («4», «4,0»); null si no dice un número (se cuentan como si no estuviera). */
+function comprasDichas(texto: string | undefined): number | null {
+  const m = /^\s*(\d{1,5})(?:[.,]0+)?\s*$/.exec(texto ?? '')
+  return m ? Number(m[1]) : null
+}
+
 function marcaPropia(texto: string): 0 | 1 | 2 {
   const t = texto.trim().toLowerCase()
   if (t === 'si' || t === 'sí' || t === 's' || t === 'true' || t === '1') return 0
@@ -420,6 +432,10 @@ export class Resumidor {
   private ancho = 0
   private deTexto = false
   private sinTicket = false
+  /** El mes que dijo quien carga, si el archivo no trae la fecha (columnas.ts). */
+  private mesFijo: string | null = null
+  /** Con la columna `compras`: las ya contadas de cada cliente, mes, sucursal y canal. */
+  private comprasContadas = new Map<string, number>()
   private candidatas: string[][] = []
   private pendientes: string[] = []
   private pedido: PedidoDeColumnas | null = null
@@ -739,7 +755,8 @@ export class Resumidor {
       return this.fila(c, sep)
     }
     const claves = clavesDeColumnas(c)
-    const tiene = (m: Mapa) => IMPRESCINDIBLES.every(k => m[k]) && Object.values(m).every(k => k && claves.includes(k))
+    const tiene = (m: Mapa) => IMPRESCINDIBLES.every(k => m[k])
+      && Object.values(m).every(k => k && (claves.includes(k) || (k === m.fecha && mesFijoDe(m) !== null)))
     if (elegido && tiene(elegido)) return this.usarCabecera(c, claves, elegido, sep, true, true)
     const recordado = elegido ? undefined : this.recordados[claves.join('|')]
     if (recordado && tiene(recordado)) return this.usarCabecera(c, claves, recordado, sep, true, true)
@@ -768,7 +785,8 @@ export class Resumidor {
       // Por su lugar («#3»), aunque la primera fila tenga menos celdas que las demás.
       return k.startsWith('#') ? Number(k.slice(1)) - 1 : claves.indexOf(k)
     }
-    const faltan = IMPRESCINDIBLES.filter(c => donde(c) < 0)
+    this.mesFijo = mesFijoDe(mapa)
+    const faltan = IMPRESCINDIBLES.filter(c => donde(c) < 0 && !(c === 'fecha' && this.mesFijo))
     if (faltan.length) throw new ArchivoInvalido(`Faltan columnas: ${faltan.join(', ')}.`)
     this.idx = Object.fromEntries(COLUMNAS.map(c => [c, donde(c)])) as Record<Columna, number>
     this.opc = {}
@@ -867,8 +885,9 @@ export class Resumidor {
   }
 
   /** Subcategoría por cliente (con los meses en que la compró), producto por mes y el catálogo.
-   *  `compra`: la compra entera, si sus filas no vienen juntas (si no, alcanza con idTicket). */
-  private sumarDetalle(c: string[], cliente: number, mes: string, ic: number, compra: EstadoDeCompra | null,
+   *  `compra`: la compra entera, si sus filas no vienen juntas (si no, alcanza con idTicket), o cuántas compras dice
+   *  la fila (la columna `compras`). */
+  private sumarDetalle(c: string[], cliente: number, mes: string, ic: number, compra: EstadoDeCompra | number | null,
                        venta: number, unidades: number, mp: 0 | 1 | 2, margen = 0, sinCosto = false) {
     const o = this.opc
     if (o.subcategoria !== undefined) {
@@ -897,7 +916,9 @@ export class Resumidor {
       k.margen += margen
       if (sinCosto) k.sinCosto = true
       k.unidades += unidades
-      if (compra) {
+      if (typeof compra === 'number') {
+        k.tickets += compra
+      } else if (compra) {
         const skus = compra.skus ??= new Set()
         if (!skus.has(sku)) {
           skus.add(sku)
@@ -955,8 +976,8 @@ export class Resumidor {
     }
   }
 
-  /** `nueva`: si la compra cuenta para este total (sin saberlo, es nueva si no es la de la fila anterior). */
-  private sumarDim(mes: string, dim: Dimension, valor: string, venta: number, margen: number, unidades: number, nueva?: boolean) {
+  /** `nueva`: si la compra cuenta para este total (sin saberlo, es nueva si no es la de la fila anterior), o cuántas. */
+  private sumarDim(mes: string, dim: Dimension, valor: string, venta: number, margen: number, unidades: number, nueva?: boolean | number) {
     const clave = `${mes}|${dim}|${valor}`
     let a = this.dims.get(clave)
     if (!a) {
@@ -971,8 +992,8 @@ export class Resumidor {
         a.tickets++
         a.ultimoTicket = this.idTicket
       }
-    } else if (nueva) {
-      a.tickets++
+    } else {
+      a.tickets += Number(nueva)
     }
   }
 
@@ -1098,6 +1119,20 @@ export class Resumidor {
     return false
   }
 
+  /** Las compras que suma una fila que dice cuántas hizo. Si el archivo separa por categoría (o por producto, marca…),
+   *  una misma compra está en varias filas: de cada cliente, sucursal, canal y día va el número más alto, no la suma
+   *  (como mínimo hizo esas). Si no separa por nada de eso, se suman. */
+  private comprasNuevas(clave: string, dichas: number): number {
+    const o = this.opc
+    const separa = this.idx!.categoria >= 0 || o.subcategoria !== undefined || o.sku !== undefined
+      || o.producto !== undefined || o.marca !== undefined || o.marca_propia !== undefined
+    if (!separa) return dichas
+    const antes = this.comprasContadas.get(clave) ?? 0
+    if (dichas <= antes) return 0
+    this.comprasContadas.set(clave, dichas)
+    return dichas - antes
+  }
+
   /** Una fila de compras, ya en celdas. */
   private datos(c: string[]): void {
     const i = this.idx!
@@ -1116,7 +1151,7 @@ export class Resumidor {
       }
       return this.sinCliente(c, dato)
     }
-    const fecha = c[i.fecha] ?? ''
+    const fecha = this.mesFijo ?? c[i.fecha] ?? ''
     if (fecha !== this.fechaAnterior) this.leerLaFecha(fecha)
     if (this.problemaFecha) return this.descartar(this.problemaFecha, fecha)
     const mes = this.mesFecha
@@ -1179,6 +1214,8 @@ export class Resumidor {
     a.categoria[ic] += venta
     a.catUnidades[ic] += unidades
     const nombreCat = this.categorias[ic]
+    // Cuántas compras dice la fila (solo si no hay columna del ticket; ver comprasNuevas).
+    const dichas = this.sinTicket && this.opc.compras !== undefined ? comprasDichas(c[this.opc.compras]) : null
     // La venta del día y la del día y la categoría (las compras se cuentan abajo, como las del mes).
     let enDia: AcumDia | null = null
     let enDiaCat: AcumDia | null = null
@@ -1195,6 +1232,21 @@ export class Resumidor {
       enDiaCanal.margen += margen
     } else {
       this.sinDia++
+    }
+
+    if (dichas !== null) {
+      const nuevas = this.comprasNuevas(`${clave}|${sucursal}|${canal}|${dia}`, dichas)
+      a.tickets += nuevas
+      if (enDia) enDia.tickets += nuevas
+      if (enDiaCat) enDiaCat.tickets += dichas
+      if (enDiaCanal) enDiaCanal.tickets += nuevas
+      a.catTickets[ic] += dichas
+      this.sumarDetalle(c, cliente, mes, ic, dichas, venta, unidades, mp, margen, sinCosto)
+      this.sumarDim(mes, 'categoria', nombreCat, venta, margen, unidades, dichas)
+      this.sumarDim(mes, 'sucursal', sucursal, venta, margen, unidades, nuevas)
+      this.sumarDim(mes, 'canal', CANALES[canal], venta, margen, unidades, nuevas)
+      this.sumarDim(mes, 'marca_propia', NOMBRE_MP[mp], venta, margen, unidades, nuevas)
+      return
     }
 
     if (this.desordenado) {

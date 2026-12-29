@@ -176,7 +176,8 @@ REGLAS_DE_SEGMENTO = [
     ("Bajando", "Lo que compró en los últimos 3 meses cayó entre 10% y 40% contra los 3 de antes."),
     ("Creciendo", ("Lo que compró en los últimos 3 meses subió más de 10% contra los 3 de antes "
                    "(o no había comprado en los 3 de antes).")),
-    ("Estable", "El resto: lo que compró en los últimos 3 meses cambió 10% o menos contra los 3 de antes."),
+    ("Estable", ("El resto: lo que compró en los últimos 3 meses cambió 10% o menos contra los 3 de antes "
+                 "(o todavía no hay 6 meses cargados para comparar).")),
 ]
 
 # Qué mide el «riesgo» de la plataforma (la cuenta de `perfil`), en una línea.
@@ -228,6 +229,10 @@ def ficha(id_cliente: int, filas: list[tuple], ultimo: date, primer_mes_datos: d
 # ---------------------------------------------------------------------------
 # Valentina: la venta del mes que viene (puro)
 # ---------------------------------------------------------------------------
+
+# Con menos meses cargados que estos, la venta del mes que viene no se predice.
+MESES_PARA_PREDECIR = 3
+
 
 def _por_anio_anterior(serie: dict[date, int], objetivo: date) -> float | None:
     """La venta del mismo mes del año anterior, con la tendencia de los
@@ -457,7 +462,9 @@ async def tablero(db: AsyncSession) -> dict:
         "meses": await kpis_por_mes(db),
         "dimensiones": await dimensiones(db, ultimo),
         "segmentos": segs,
-        "prediccion": prediccion_global(serie, ultimo, sum(s["venta_esperada"] for s in segs)),
+        # Con uno o dos meses cargados no hay tendencia que proyectar: sin predicción, mejor que una inventada.
+        "prediccion": (prediccion_global(serie, ultimo, sum(s["venta_esperada"] for s in segs))
+                       if len(serie) >= MESES_PARA_PREDECIR else None),
         "prediccion_valentina": suya,
         "memoria": sum(1 for m in await memoria(db) if not m["tema"].startswith("_")),
         "informe": fila_informe(informe),

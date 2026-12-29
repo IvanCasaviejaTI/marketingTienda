@@ -10,7 +10,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Campo, Duda, Mapa, PedidoDeColumnas } from "@/lib/clientes-vip/columnas";
-import { IMPRESCINDIBLES } from "@/lib/clientes-vip/columnas";
+import { claveDelMes, IMPRESCINDIBLES, mesesParaElegir, mesFijoDe } from "@/lib/clientes-vip/columnas";
+import { mesLargo } from "@/lib/clientes-vip/tipos";
 
 /** `clave`: el nombre en clientesVip (es, en y pt), para los datos nuevos de la etapa 5. */
 type Dato = { campo: Campo; nombre: string; clave?: string };
@@ -20,7 +21,12 @@ const PRINCIPALES: Dato[] = [
   { campo: "fecha", nombre: "Fecha de la compra" },
   { campo: "venta_neta_sin_iva", nombre: "Venta sin IVA" },
   { campo: "id_ticket", nombre: "Ticket o comprobante" },
+  // 29/12/2026: para un archivo ya sumado por cliente. Se muestra solo si no se eligió el ticket.
+  { campo: "compras", nombre: "Cantidad de compras", clave: "clientesVip.carga.campo.compras" },
   { campo: "margen_neto_sin_iva", nombre: "Margen sin IVA" },
+  // Etapa 5: con «No la tengo» en el margen, el margen de cada línea sale de venta − este costo (el margen por artículo).
+  // A la vista (29/12/2026): Ivan quiere el margen cruzando la venta con el costo, y estaba adentro del desplegable.
+  { campo: "costo", nombre: "Costo sin IVA de la línea", clave: "clientesVip.carga.campo.costo" },
   { campo: "unidades", nombre: "Unidades" },
   { campo: "sucursal", nombre: "Sucursal" },
   { campo: "canal", nombre: "Canal" },
@@ -33,8 +39,6 @@ const DEL_DETALLE: Dato[] = [
   { campo: "subcategoria", nombre: "Subcategoría" },
   { campo: "marca", nombre: "Marca" },
   { campo: "marca_propia", nombre: "Marca propia (sí o no)" },
-  // Etapa 5: con «No la tengo» en el margen, el margen de cada línea sale de venta − este costo (el margen por artículo).
-  { campo: "costo", nombre: "Costo sin IVA de la línea", clave: "clientesVip.carga.campo.costo" },
 ];
 
 /** Qué pasa si un dato queda en «No la tengo» (lo mismo que hace lib/clientes-vip/resumen.ts). */
@@ -48,8 +52,18 @@ export const SIN_LA_COLUMNA: Partial<Record<Campo, string>> = {
   marca_propia: "Sin marca propia, la venta va a «Sin dato».",
 };
 
+/** Lo mismo, según lo que sí se eligió: sin margen pero con el costo, sale de la cuenta; sin ticket pero con la cantidad
+ *  de compras, se cuentan esas. La clave de la traducción o el texto fijo; null si no hay nada que decir. */
+export function sinLaColumna(campo: Campo, mapa: Mapa): { clave: string } | { texto: string } | null {
+  if (campo === "margen_neto_sin_iva" && mapa.costo) return { clave: "clientesVip.carga.margenDelCosto" };
+  if (campo === "id_ticket" && mapa.compras) return { clave: "clientesVip.carga.comprasDeLaColumna" };
+  const texto = SIN_LA_COLUMNA[campo];
+  return texto ? { texto } : null;
+}
+
 const DUDOSA: Partial<Record<Campo, string>> = {
   id_cliente: "¿Es el número del cliente? Tiene que ser un número, no el nombre.",
+  id_ticket: "¿Es el número de cada ticket? Si dice cuántas compras hizo, elegí «No la tengo» y ponela en «Cantidad de compras».",
   fecha: "¿Es la fecha de la compra? Si es solo el día del mes, no sirve.",
   venta_neta_sin_iva: "No dice si es con o sin IVA: confirmá que es sin IVA.",
   // «Departamento» (revisión del 15/12/2026): puede ser Montevideo o Canelones, no la categoría.
@@ -63,11 +77,13 @@ function textoDeDuda(campo: Campo, duda: Duda): string {
 }
 
 /** El desplegable de un dato: las columnas del archivo, con un ejemplo de cada una. */
-function Selector({ dato, pedido, elegida, onElegir }: {
-  dato: Dato; pedido: PedidoDeColumnas; elegida: string; onElegir: (campo: Campo, clave: string) => void;
+function Selector({ dato, pedido, mapa, onElegir }: {
+  dato: Dato; pedido: PedidoDeColumnas; mapa: Mapa; onElegir: (campo: Campo, clave: string) => void;
 }) {
   const { t } = useTranslation();
   const { campo } = dato;
+  const elegida = mapa[campo] ?? "";
+  const falta = elegida ? null : sinLaColumna(campo, mapa);
   const imprescindible = IMPRESCINDIBLES.includes(campo);
   const duda = pedido.dudas[campo];
   // La duda es de la columna que se había sugerido: si se elige otra, ya no se muestra.
@@ -84,11 +100,22 @@ function Selector({ dato, pedido, elegida, onElegir }: {
         {pedido.columnas.map((c) => (
           <option key={c.clave} value={c.clave}>{c.ejemplo ? `${c.nombre} (ej.: ${c.ejemplo})` : c.nombre}</option>
         ))}
+        {/* Un archivo de un solo mes, sin la fecha de cada compra (29/12/2026, el Excel de noviembre). */}
+        {campo === "fecha" && (
+          <optgroup label={t("clientesVip.carga.sinFecha.grupo")}>
+            {mesesParaElegir(new Date()).map((m) => (
+              <option key={m} value={claveDelMes(m)}>{t("clientesVip.carga.sinFecha.esTodoDe", { mes: mesLargo(m) })}</option>
+            ))}
+          </optgroup>
+        )}
       </select>
+      {campo === "fecha" && mesFijoDe(mapa) && (
+        <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">{t("clientesVip.carga.sinFecha.queCambia")}</span>
+      )}
       {aviso && <span className="mt-1 block text-xs text-amber-700 dark:text-amber-400">{aviso}</span>}
       {!elegida && imprescindible && <span className="mt-1 block text-xs text-red-700 dark:text-red-400">Sin este dato no se puede cargar.</span>}
-      {!elegida && !imprescindible && SIN_LA_COLUMNA[campo] && (
-        <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">{SIN_LA_COLUMNA[campo]}</span>
+      {!imprescindible && falta && (
+        <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">{"clave" in falta ? t(falta.clave) : falta.texto}</span>
       )}
     </label>
   );
@@ -119,7 +146,7 @@ export default function ElegirColumnas({
     });
   }
 
-  const selector = (d: Dato) => <Selector key={d.campo} dato={d} pedido={pedido} elegida={mapa[d.campo] ?? ""} onElegir={elegir} />;
+  const selector = (d: Dato) => <Selector key={d.campo} dato={d} pedido={pedido} mapa={mapa} onElegir={elegir} />;
 
   return (
     <div>
@@ -132,14 +159,14 @@ export default function ElegirColumnas({
               ? `No reconocí los nombres de las columnas de ${donde}. Decime cuál es cada dato.`
               : `No reconocí todas las columnas de ${donde}, o tengo dudas con alguna. Revisá cuál es cada dato.`}
       </p>
-      {!porLugar && (
+      {!porLugar && !mesFijoDe(mapa) && (
         <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
           Lo que elijas queda guardado en esta computadora: la próxima vez que cargues un archivo con estas mismas columnas, no te pregunto.
         </p>
       )}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        {PRINCIPALES.map(selector)}
+        {PRINCIPALES.filter((d) => d.campo !== "compras" || !mapa.id_ticket).map(selector)}
       </div>
 
       <details className="mt-4">

@@ -2203,7 +2203,15 @@
         "venta_neta_sin_iva": "the sales",
         "margen_neto_sin_iva": "the margin",
         "unidades": "the units",
-        "costo": "Line cost without VAT"
+        "costo": "Line cost without VAT",
+        "compras": "Number of purchases"
+      },
+      "margenDelCosto": "Without a margin column, it is worked out: sales minus the cost of each row.",
+      "comprasDeLaColumna": "Without a ticket, each customer's purchases come from the column that says how many they made.",
+      "sinFecha": {
+        "grupo": "The file has no date",
+        "esTodoDe": "It is all from {{mes}}",
+        "queCambia": "Every row goes to that month. Without the date of each purchase there are no sales by day."
       },
       "esDeCostos": "This file looks like the cost per item (sku, month and cost), not the month's file. To upload it as the cost, tap «The cost per item».",
       "leyendo": "Reading {{nombre}}…",
