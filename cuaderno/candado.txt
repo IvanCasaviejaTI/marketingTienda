@@ -1,6 +1,6 @@
-quien=
-vuelta=
-que=
-desde=
-latido=
-solto=valentina 2026-12-28T13:13Z
+quien=bruno
+vuelta=e88b148d
+que=Carrusel de GDU sin imagen no dice «listo» (plan del día, 2)
+desde=2026-12-29T11:07Z
+latido=2026-12-29T11:07Z
+solto=
