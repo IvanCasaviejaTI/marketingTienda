@@ -12,6 +12,7 @@ import { hasPermission } from "@/lib/permissions";
 import DestinoModal from "@/components/cenefas/DestinoModal";
 import CenefaPanel from "@/components/cenefas/CenefaPanel";
 import { tomarExcelConvertido } from "@/lib/cenefaHandoff";
+import { direccionDelLote } from "@/lib/cenefas/corrida";
 import LuciaEnCenefas from "@/components/cenefas/LuciaEnCenefas";
 import { mundoEfectivo, useMundoElegido } from "@/lib/mundos";
 
@@ -90,6 +91,13 @@ function CenefasHost() {
     router.replace("/materiales/cenefas");
   }
 
+  // El lote en revisión queda en la dirección (?lote=): recargar vuelve a la
+  // misma revisión en vez de a la carga, y el Historial puede mandar acá a
+  // retomar una «Esperando confirmación» (H-202).
+  function cambiarLote(slug: string, loteId: string | null) {
+    router.replace(loteId ? direccionDelLote(slug, loteId) : `/materiales/cenefas?destino=${slug}`);
+  }
+
   // Un ?destino= que ya no existe (mundo borrado, link viejo) vuelve al
   // selector en vez de renderizar un panel sin plantillas y sin nombre.
   const destinoValido = destino !== null && (loading || destinoActual !== null);
@@ -143,6 +151,8 @@ function CenefasHost() {
           key={destinoActual.slug}
           category={destinoActual.slug}
           categoryLabel={destinoActual.nombre}
+          loteInicial={searchParams.get("lote")}
+          onCambiarLote={(loteId) => cambiarLote(destinoActual.slug, loteId)}
           excelInicial={excelConvertido}
         />
       ) : (

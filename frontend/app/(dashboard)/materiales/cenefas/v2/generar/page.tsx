@@ -79,6 +79,13 @@ export default function GenerarPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const paramId = params.get("template_id");
+    // Una corrida suelta que quedó «Esperando confirmación» se retoma desde el
+    // Historial (?job=, H-202): se entra derecho a su revisión.
+    const paramJob = params.get("job");
+    if (paramJob) {
+      setJobId(paramJob);
+      setStep(3);
+    }
 
     Promise.all([
       cenefasV2Api.listTemplates(),
@@ -190,6 +197,15 @@ export default function GenerarPage() {
       iniciandoRef.current = false;
       setIniciando(false);
     }
+  }
+
+  // Al volver de una corrida retomada desde el Historial (?job=, H-202) se
+  // saca de la dirección: si no, recargar la volvería a abrir.
+  function sacarCorridaDeLaDireccion() {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("job")) return;
+    url.searchParams.delete("job");
+    window.history.replaceState(null, "", url.pathname + url.search);
   }
 
   function fileToBase64(file: File): Promise<string> {
@@ -573,7 +589,7 @@ export default function GenerarPage() {
       {step === 3 && jobId && (
         <PreviewStep
           jobId={jobId}
-          onBack={() => { setJobId(null); setStep(tmplMode === "v2" && validation ? 2 : 1); }}
+          onBack={() => { setJobId(null); sacarCorridaDeLaDireccion(); setStep(tmplMode === "v2" && validation ? 2 : 1); }}
         />
       )}
       {/* Lucía, la de Cenefas (16/12/2026): con ai.cenefas, el permiso que pide su chat. */}

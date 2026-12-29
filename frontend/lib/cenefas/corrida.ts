@@ -74,3 +74,44 @@ function motivoDelError(corrida: CorridaConsultada): string | null {
   const motivo = corrida.validation_report?.error;
   return typeof motivo === "string" && motivo.trim() ? motivo.trim() : null;
 }
+
+// ---------------------------------------------------------------------------
+// El Historial (/materiales/cenefas/v2/jobs) y la revisión del lote (H-202)
+// ---------------------------------------------------------------------------
+
+/** Lo que importa de cada corrida del listado GET /tools/cenefas/v2/jobs. */
+export interface CorridaDelHistorial {
+  id: string;
+  status: string;
+  lote_id?: string | null;
+  /** El tipo de cenefa (destino) del lote: la pantalla de Cenefas lo lleva en la dirección. */
+  categoria?: string | null;
+  /** Solo quien la pidió puede retomarla (el servidor filtra el lote por dueño). */
+  es_mia?: boolean;
+  motivo?: string | null;
+}
+
+/** La dirección de la revisión de un lote: con ella, recargar vuelve a la misma revisión. */
+export function direccionDelLote(destino: string, loteId: string): string {
+  return `/materiales/cenefas?destino=${encodeURIComponent(destino)}&lote=${encodeURIComponent(loteId)}`;
+}
+
+/**
+ * Dónde retomar una corrida que quedó «Esperando confirmación». Antes el
+ * Historial la mostraba y no había forma de volver a ella: el lote vivía solo
+ * en la pantalla que lo creó. Un lote vuelve a su revisión en Cenefas; una
+ * corrida suelta (la del Generar del editor), a la de Generar. null = no hay
+ * nada para retomar desde acá.
+ */
+export function dondeRetomar(c: CorridaDelHistorial): string | null {
+  if (c.status !== 'preview' || !c.es_mia) return null;
+  if (c.lote_id) return c.categoria ? direccionDelLote(c.categoria, c.lote_id) : null;
+  return `/materiales/cenefas/v2/generar?job=${encodeURIComponent(c.id)}`;
+}
+
+/** Por qué falló una corrida en «Error», para escribirlo en el Historial (antes: «Problemas 0»). */
+export function motivoDelHistorial(c: CorridaDelHistorial): string | null {
+  if (c.status !== 'error') return null;
+  const motivo = typeof c.motivo === 'string' ? c.motivo.trim() : '';
+  return motivo || 'Falló sin motivo registrado';
+}

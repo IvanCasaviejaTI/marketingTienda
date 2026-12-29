@@ -38,6 +38,7 @@ interface LotePreviewStepProps {
 export default function LotePreviewStep({ loteId, onBack }: LotePreviewStepProps) {
   const { t } = useTranslation();
   const [lote, setLote] = useState<CenefaLote | null>(null);
+  const [noEncontrado, setNoEncontrado] = useState(false);
   const [indice, setIndice] = useState(0);
   const [detalle, setDetalle] = useState<CenefaLoteItem | null>(null);
   const [confirmando, setConfirmando] = useState(false);
@@ -119,8 +120,18 @@ export default function LotePreviewStep({ loteId, onBack }: LotePreviewStepProps
         clearInterval(pollRef.current);
         pollRef.current = null;
       }
-    } catch {
-      /* reintenta en el proximo tick */
+    } catch (err: any) {
+      // El lote ahora puede llegar por la dirección (recargar, «Retomar» del
+      // Historial, H-202): uno que no existe o es de otra persona da 404 y no
+      // va a aparecer, así que se dice en vez de girar para siempre. Lo demás
+      // (un corte de red) reintenta en el próximo tick.
+      if (err?.response?.status === 404) {
+        setNoEncontrado(true);
+        if (pollRef.current) {
+          clearInterval(pollRef.current);
+          pollRef.current = null;
+        }
+      }
     }
   }, [loteId]);
 
@@ -365,6 +376,20 @@ export default function LotePreviewStep({ loteId, onBack }: LotePreviewStepProps
     } finally {
       setVerificando(false);
     }
+  }
+
+  if (!lote && noEncontrado) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 gap-3 text-center">
+        <AlertCircle size={26} className="text-slate-400" />
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          No encontramos esas cenefas: el lote no existe o lo pidió otra persona.
+        </p>
+        <button onClick={onBack} className="btn-secondary flex items-center gap-1.5">
+          <ArrowLeft size={15} /> {t("cenefas.lote.volver")}
+        </button>
+      </div>
+    );
   }
 
   if (!lote) {
