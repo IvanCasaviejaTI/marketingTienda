@@ -37,8 +37,11 @@ ok('Mis tareas tiene el suyo', requisitoDe('/mis-tareas')?.permisos.join() === '
 ok('el Tablero tiene el suyo', requisitoDe('/entregas')?.permisos.join() === 'tablero.view')
 ok('Pedido de Packaging tiene su permiso de entrada', requisitoDe('/packaging/pedido')?.permisos.join() === 'packaging.pedido.view')
 ok('Tablero de Packaging tiene su permiso de entrada', requisitoDe('/packaging/tablero')?.permisos.join() === 'packaging.tablero.view')
-ok('el calendario no pasa por acá', requisitoDe('/calendario') === null)
-ok('ni el perfil', requisitoDe('/perfil') === null)
+// H-003: el calendario era el único con su propio cartel (escudo rojo, una línea y sin botón).
+ok('el calendario pide el suyo (el mismo cartel que las demás)', requisitoDe('/calendario')?.permisos.join() === 'calendario.view')
+ok('se dice «al calendario»', aLaHerramienta(requisitoDe('/calendario')?.nombre ?? '') === 'al calendario')
+ok('el perfil no pasa por acá', requisitoDe('/perfil') === null)
+ok('ni el inicio ni la ayuda', requisitoDe('/home') === null && requisitoDe('/ayuda') === null)
 ok('una ruta que empieza igual no se confunde', requisitoDe('/preciosos') === null)
 
 console.log('Cómo se dice')
@@ -56,6 +59,8 @@ ok('Mi pedido: con un local asignado', puedeEntrar('/redexpres/mi-pedido', usuar
 ok('Mi pedido: sin local, no', !puedeEntrar('/redexpres/mi-pedido', ana))
 ok('lo que no pide nada, todos', puedeEntrar('/ayuda', ana))
 ok('con el calendario solo, al tablero no', !puedeEntrar('/entregas', ana))
+ok('con el calendario, al calendario sí', puedeEntrar('/calendario', ana))
+ok('sin el calendario (un local), al calendario no', !puedeEntrar('/calendario', usuario({ permissions: ['ai.don_tino'] })))
 ok('con Mis tareas solo, a Mis tareas sí', puedeEntrar('/mis-tareas', usuario({ permissions: ['tareas.view'] })))
 ok('con Buscar precios solo, a las listas no', !puedeEntrar('/precios/listas', usuario({ permissions: ['precios.search'] })))
 ok('con las listas solas, a Buscar precios no', !puedeEntrar('/precios', usuario({ permissions: ['precios.listas'] })))
