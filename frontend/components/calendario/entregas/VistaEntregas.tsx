@@ -270,12 +270,17 @@ function Contenido({ tareaId }: { tareaId: string }) {
           <FormularioEntrega detalle={detalle} onListo={listo} onCancelar={() => (soloEsto ? cerrar() : setModo('ver'))} />
         )}
         {detalle && modo === 'revisar' && detalle.puedo.decidir && version && (
+          // Por envío (H-095): si la agencia vuelve a mandar mientras se
+          // revisa, «Traer lo último» abre el nuevo de cero y ofrece pasarle
+          // lo que se había marcado.
           <Revisor
+            key={version.id}
             detalle={detalle}
             version={version}
             anterior={versionAnterior(detalle.fases, version)}
             onListo={listo}
             onCancelar={() => (soloEsto ? cerrar() : setModo('ver'))}
+            onTraerLoUltimo={() => setRecarga(n => n + 1)}
           />
         )}
         {detalle && modo === 'configurar' && detalle.puedo.configurar && (
