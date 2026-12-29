@@ -93,7 +93,7 @@ export default function CenefasMiasPage() {
         <Link
           href={VOLVER}
           aria-label={t("cenefasMias.volver")}
-          className="p-2 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+          className="p-2 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
         >
           <ChevronLeft size={18} />
         </Link>

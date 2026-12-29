@@ -168,14 +168,6 @@ export default function InformePage() {
     <div className="p-6 space-y-5 max-w-6xl mx-auto">
       <a ref={dlRef} className="hidden" />
 
-      {/* Lo que generé yo en las últimas 24 horas, para volver a bajarlo (H-201). */}
-      <Link
-        href="/materiales/cenefas/mias"
-        className="inline-flex items-center gap-1.5 min-h-[44px] text-sm font-semibold text-brand-600 dark:text-brand-400 hover:underline"
-      >
-        <Download size={14} aria-hidden="true" /> {tr("cenefasMias.link")}
-      </Link>
-
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3">
           <Link
@@ -214,6 +206,14 @@ export default function InformePage() {
           </button>
         </div>
       </div>
+
+      {/* Lo que generé yo en las últimas 24 horas, para volver a bajarlo (H-201). */}
+      <Link
+        href="/materiales/cenefas/mias"
+        className="inline-flex items-center gap-1.5 min-h-[44px] text-sm font-semibold text-brand-600 dark:text-brand-400 hover:underline"
+      >
+        <Download size={14} aria-hidden="true" /> {tr("cenefasMias.link")}
+      </Link>
 
       {/* Filtros */}
       <div className="card p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">

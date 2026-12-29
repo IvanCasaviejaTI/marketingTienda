@@ -9,8 +9,8 @@
 export const textosMias = {
   es: {
     link: 'Volver a bajar las de antes (24 horas)',
-    titulo: 'Mis cenefas de las últimas 24 horas',
-    subtitulo: 'Las que generaste vos. Cada archivo se borra 24 horas después de generarse.',
+    titulo: 'Mis cenefas',
+    subtitulo: 'Las que generaste en las últimas 24 horas. Después se borran.',
     vacio: 'No tenés cenefas de las últimas 24 horas',
     volver: 'Volver a Cenefas',
     bajar: 'Bajar',
@@ -22,8 +22,8 @@ export const textosMias = {
   },
   en: {
     link: 'Download earlier ones again (24 hours)',
-    titulo: 'My banners from the last 24 hours',
-    subtitulo: 'The ones you generated. Each file is deleted 24 hours after it was generated.',
+    titulo: 'My banners',
+    subtitulo: 'The ones you generated in the last 24 hours. After that they are deleted.',
     vacio: "You don't have any banners from the last 24 hours",
     volver: 'Back to Banners',
     bajar: 'Download',
@@ -35,8 +35,8 @@ export const textosMias = {
   },
   pt: {
     link: 'Baixar de novo as anteriores (24 horas)',
-    titulo: 'Minhas faixas das últimas 24 horas',
-    subtitulo: 'As que você gerou. Cada arquivo é apagado 24 horas depois de gerado.',
+    titulo: 'Minhas faixas',
+    subtitulo: 'As que você gerou nas últimas 24 horas. Depois são apagadas.',
     vacio: 'Você não tem faixas das últimas 24 horas',
     volver: 'Voltar para Faixas',
     bajar: 'Baixar',

@@ -2,7 +2,7 @@
 import { Suspense, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeftRight, BarChart3, Brain, Presentation } from "lucide-react";
+import { ArrowLeftRight, BarChart3, Brain, Download, Presentation } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { cenefasV2Api } from "@/lib/api";
@@ -146,6 +146,18 @@ function CenefasHost() {
           excelInicial={excelConvertido}
         />
       ) : (
+        <>
+        {/* La primera pantalla al entrar: quien vuelve a bajar no tiene por qué
+            elegir un tipo antes (H-201). Arriba de la tarjeta, para que en el
+            celular no quede debajo de la lista de tipos. */}
+        <div className="flex justify-center -mb-8">
+          <Link
+            href="/materiales/cenefas/mias"
+            className="flex items-center gap-1.5 min-h-[44px] px-4 rounded-xl text-sm font-semibold text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/30"
+          >
+            <Download size={14} className="shrink-0" aria-hidden="true" /> {t("cenefasMias.link")}
+          </Link>
+        </div>
         <DestinoModal
           destinos={destinos}
           loading={loading}
@@ -157,6 +169,7 @@ function CenefasHost() {
           onCreated={(d) => { setDestinos((prev) => [...prev, d]); }}
           onDeleted={(slug) => setDestinos((prev) => prev.filter((d) => d.slug !== slug))}
         />
+        </>
       )}
 
       {/* Con ai.cenefas, el permiso que pide su chat en el servidor (sin él, el botón contestaba 403). */}
