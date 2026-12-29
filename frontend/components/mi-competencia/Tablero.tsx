@@ -8,7 +8,7 @@ import type { Filtro, ResumenDelDia } from '@/lib/mi-competencia'
  * arriba… info, KPIs, métricas»): las cifras del día, que se tocan para ver
  * solo eso, y cuántas campañas hay por cadena y por sección.
  */
-export function Cifras({ resumen, delDia, cadena, filtro, onFiltro, onRebaja }: {
+export function Cifras({ resumen, delDia, cadena, filtro, onFiltro, onRebaja, dia = null }: {
   resumen: ResumenDelDia
   /** Todas las campañas del día, también las de fuera de lo suyo. */
   delDia: number
@@ -17,18 +17,25 @@ export function Cifras({ resumen, delDia, cadena, filtro, onFiltro, onRebaja }: 
   filtro: Filtro
   onFiltro: (f: Filtro) => void
   onRebaja: (clave: string) => void
+  /** El día de la corrida («26/12») si no es la de hoy; null si es de hoy. */
+  dia?: string | null
 }) {
   const { t } = useTranslation()
   const r = resumen
   const alternar = (f: Filtro) => onFiltro(filtro === f ? 'todas' : f)
+  // Con una corrida vieja no se dice «hoy» (H-160): se dice de qué día son.
+  const paraVos = dia
+    ? (cadena ? t('miCompetencia.kpiEnCadenaElDia', '{{cadena}} el {{dia}}', { cadena, dia })
+      : t('miCompetencia.kpiParaVosElDia', 'Para vos el {{dia}}', { dia }))
+    : (cadena ? t('miCompetencia.kpiEnCadena', '{{cadena}} hoy', { cadena }) : t('miCompetencia.kpiParaVos', 'Para vos hoy'))
   return (
     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">
-      <Cifra etiqueta={cadena ? t('miCompetencia.kpiEnCadena', '{{cadena}} hoy', { cadena }) : t('miCompetencia.kpiParaVos', 'Para vos hoy')} valor={r.total}
+      <Cifra etiqueta={paraVos} valor={r.total}
         bajada={cadena ? t('miCompetencia.kpiDeLaCadena', 'campañas de esta cadena')
           : delDia > r.total ? t('miCompetencia.kpiDeTotal', 'de {{n}} campañas del día', { n: delDia }) : t('miCompetencia.kpiTodas', 'todas las del día')}
         activo={filtro === 'todas'} onClick={() => onFiltro('todas')} />
-      <Cifra etiqueta={t('miCompetencia.kpiNuevas', 'Nuevas hoy')} valor={r.nuevas}
-        bajada={t('miCompetencia.kpiNuevasBajada', 'no estaban ayer')}
+      <Cifra etiqueta={dia ? t('miCompetencia.kpiNuevasElDia', 'Nuevas el {{dia}}', { dia }) : t('miCompetencia.kpiNuevas', 'Nuevas hoy')} valor={r.nuevas}
+        bajada={dia ? t('miCompetencia.kpiNuevasBajadaElDia', 'no estaban el día anterior') : t('miCompetencia.kpiNuevasBajada', 'no estaban ayer')}
         activo={filtro === 'nuevas'} onClick={() => alternar('nuevas')} />
       <Cifra etiqueta={t('miCompetencia.kpiFuertes', 'Fuertes')} valor={r.fuertes}
         bajada={t('miCompetencia.kpiFuertesBajada', 'por lugar, banco y descuento')}
