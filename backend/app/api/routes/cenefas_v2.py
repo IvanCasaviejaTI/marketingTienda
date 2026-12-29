@@ -1575,6 +1575,16 @@ MAX_PLANTILLAS_POR_EXCEL = 5
 MAX_EXCELS_POR_LOTE = 20
 
 
+def _par_bien_formado(par) -> bool:
+    """Un par de pares_json: {"excel": texto, "templates": [texto, ...]} (templates puede faltar)."""
+    if not isinstance(par, dict) or not isinstance(par.get("excel"), str):
+        return False
+    plantillas = par.get("templates")
+    return plantillas is None or (
+        isinstance(plantillas, list) and all(isinstance(t, str) for t in plantillas)
+    )
+
+
 @router.post("/lotes", status_code=status.HTTP_202_ACCEPTED)
 async def create_lote(
     background_tasks: BackgroundTasks,
@@ -1599,6 +1609,14 @@ async def create_lote(
             raise ValueError
     except (ValueError, TypeError):
         raise HTTPException(status_code=400, detail="pares_json no es un JSON válido")
+    # La forma de cada par se revisa ACÁ, antes de usarla: ["a"] o
+    # {"templates": 5} llegaban hasta un .get() o un len() y salían como un 500
+    # (H-205, Ramiro 29/12/2026).
+    if not all(_par_bien_formado(p) for p in pares):
+        raise HTTPException(
+            status_code=400,
+            detail='Cada par de pares_json tiene que ser {"excel": "nombre.xlsx", "templates": ["id", ...]}',
+        )
 
     if not pares:
         raise HTTPException(status_code=400, detail="No hay ningún Excel emparejado con una plantilla")
