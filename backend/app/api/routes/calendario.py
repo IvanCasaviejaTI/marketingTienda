@@ -103,7 +103,51 @@ from app.services import agencias, controles_redexpres, entregas as reglas_entre
 from app.services.entregas import resumenes_de_entregas
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/calendario", tags=["calendario"])
+
+# Un carácter nulo (\x00) no se puede guardar en Postgres: llegaba hasta la
+# base y volvía un 500 sin explicación, que además ensuciaba la salud de la
+# plataforma (H-198, 28/12/2026). Se frena antes, con un 422 que dice qué
+# pasa: en todo lo que se manda en el cuerpo (`_Entrada`) y en la dirección
+# (`_sin_nulos_en_la_direccion`, para todas las rutas de este archivo).
+_CON_NULO = "Hay un carácter que no se puede guardar (un nulo, invisible): borralo y probá de nuevo"
+
+
+def tiene_nulo(valor) -> bool:
+    """Si en algo que llegó del front (un texto, o una lista o un diccionario
+    con textos, en cualquier nivel) hay un carácter nulo. Pura."""
+    if isinstance(valor, str):
+        return "\x00" in valor
+    if isinstance(valor, dict):
+        return any(tiene_nulo(k) or tiene_nulo(v) for k, v in valor.items())
+    if isinstance(valor, (list, tuple)):
+        return any(tiene_nulo(v) for v in valor)
+    return False
+
+
+class _Entrada(BaseModel):
+    """La base de todo lo que manda el front al calendario: sin caracteres
+    nulos en ningún campo (H-198)."""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _sin_nulos(cls, data):
+        if tiene_nulo(data):
+            raise ValueError(_CON_NULO)
+        return data
+
+
+async def _sin_nulos_en_la_direccion(request: Request) -> None:
+    """Un id con un nulo (`/calendario/ubicar/a%00b`) no existe: 422 antes
+    de preguntarle a la base, que con eso tiraba un 500 (H-198)."""
+    if tiene_nulo(list(request.path_params.values())) or tiene_nulo(list(request.query_params.values())):
+        raise HTTPException(status_code=422, detail=_CON_NULO)
+
+
+# El id de una persona: `users.id` es un integer de Postgres. Con 10**20 la
+# consulta reventaba en la base con un 500 (H-198): fuera de rango, 422.
+IdDePersona = Annotated[int, Field(ge=1, le=2_147_483_647)]
+
+router = APIRouter(prefix="/calendario", tags=["calendario"], dependencies=[Depends(_sin_nulos_en_la_direccion)])
 
 _CLAVE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 _ID = r"^[A-Za-z0-9_-]{1,64}$"
@@ -697,7 +741,7 @@ async def listar_personas(
 # Barras
 # ---------------------------------------------------------------------------
 
-class BarraNueva(BaseModel):
+class BarraNueva(_Entrada):
     id: str = Field(..., pattern=_ID)
     mundo: str = Field(MUNDO_POR_DEFECTO, max_length=32)
     seccion: Seccion
@@ -744,7 +788,7 @@ class BarraNueva(BaseModel):
         return self
 
 
-class BarraCambios(BaseModel):
+class BarraCambios(_Entrada):
     """Solo viaja lo que cambió, y solo eso se escribe."""
     banda: str | None = Field(None, min_length=1, max_length=200)
     carril: int | None = Field(None, ge=0, le=500)
@@ -993,6 +1037,9 @@ async def borrar_barra(
             Notificacion.origen_tipo.in_(ORIGENES_DEL_LOCAL),
             Notificacion.origen_ref.in_([f"{barra_id}:{i}" for i in locales]),
         ))
+    # Los «te asignó una tarea» de sus tareas tampoco llevan a nada: lo dicen
+    # (H-194: la campanita decía que tenía una tarea y Mis tareas, que no).
+    await _corregir_avisos_viejos(db, NOTA_TAREA_BORRADA, accion_id=barra_id)
     await db.delete(barra)
     rev = await _nueva_revision(db, mundo)
     await db.commit()
@@ -1003,7 +1050,7 @@ async def borrar_barra(
 # Piezas
 # ---------------------------------------------------------------------------
 
-class PiezaNueva(BaseModel):
+class PiezaNueva(_Entrada):
     id: str = Field(..., pattern=_ID)
     area: Area
     formato: str = Field(..., min_length=1, max_length=100)
@@ -1012,13 +1059,34 @@ class PiezaNueva(BaseModel):
     hasta: Fecha | None = None
     hora: str | None = Field(None, pattern=_HORA)
 
+    @model_validator(mode="after")
+    def _en_orden(self):
+        revisar_fechas_de_pieza(self.desde, self.hasta)
+        return self
 
-class PiezaCambios(BaseModel):
+
+class PiezaCambios(_Entrada):
     estado: Estado | None = None
     desde: Fecha | None = None
     hasta: Fecha | None = None
     hora: str | None = Field(None, pattern=_HORA)
     enSharePoint: bool | None = None
+
+    @model_validator(mode="after")
+    def _en_orden(self):
+        revisar_fechas_de_pieza(self.desde, self.hasta)
+        return self
+
+
+_PIEZA_AL_REVES = "La pieza termina antes de empezar: el «hasta» va el mismo día o después del «desde»"
+
+
+def revisar_fechas_de_pieza(desde: date | None, hasta: date | None) -> None:
+    """Una pieza con sus dos fechas: el «hasta» no puede ir antes del «desde»
+    (H-198: se guardaba igual). Con una sola, o ninguna (va con la acción),
+    no hay nada que comparar. Pura: un ValueError con el porqué."""
+    if desde is not None and hasta is not None and hasta < desde:
+        raise ValueError(_PIEZA_AL_REVES)
 
 
 @router.post("/barras/{barra_id}/piezas", status_code=201)
@@ -1076,6 +1144,11 @@ async def cambiar_pieza(
         pieza.hasta = payload.hasta
     if "hora" in campos:
         pieza.hora = payload.hora
+    # Con una sola de las fechas en el cambio, contra la que ya tenía.
+    try:
+        revisar_fechas_de_pieza(pieza.desde, pieza.hasta)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     if "enSharePoint" in campos and payload.enSharePoint is not None:
         pieza.en_sharepoint = payload.enSharePoint
     rev = await _nueva_revision(db, mundo)
@@ -1107,10 +1180,10 @@ async def quitar_pieza(
 # Avisos
 # ---------------------------------------------------------------------------
 
-class AvisoNuevo(BaseModel):
+class AvisoNuevo(_Entrada):
     id: str = Field(..., pattern=_ID)
     diasAntes: int = Field(..., ge=1, le=365)
-    destinatarios: list[int] = Field(..., min_length=1, max_length=200)
+    destinatarios: list[IdDePersona] = Field(..., min_length=1, max_length=200)
     # Contar los días desde que sale este envío y no desde que arranca la
     # acción (0084, 20/11/2026). Una pieza de envío de la misma acción.
     piezaId: str | None = Field(None, pattern=_ID)
@@ -1194,7 +1267,7 @@ async def quitar_aviso(
 # Posiciones de Retail Media en el header
 # ---------------------------------------------------------------------------
 
-class PosicionesRM(BaseModel):
+class PosicionesRM(_Entrada):
     posiciones: list[int] = Field(..., min_length=1, max_length=10)
 
     @field_validator("posiciones")
@@ -1573,6 +1646,79 @@ def _avisar(db: AsyncSession, user_id: int, mensaje: str, barra_id: str, tarea_i
     ))
 
 
+# «Tildar, deshacer y volver a tildar» le mandaba un «terminó la tarea» por
+# vez a quien la creó (H-196, 28/12/2026). El mismo aviso no se repite si
+# todavía no lo leyó o si salió hace menos de esto.
+_MINUTOS_SIN_REPETIR_HECHA = 10
+
+
+async def _ya_salio_el_aviso_de_hecha(db: AsyncSession, user_id: int, ref: str, mensaje: str) -> bool:
+    hace_poco = datetime.now(timezone.utc) - timedelta(minutes=_MINUTOS_SIN_REPETIR_HECHA)
+    return (await db.execute(
+        select(Notificacion.id).where(
+            Notificacion.user_id == user_id,
+            Notificacion.origen_tipo == TIPO_TAREA,
+            Notificacion.origen_ref == ref,
+            Notificacion.mensaje == mensaje,
+            or_(Notificacion.leida.is_(False), Notificacion.created_at >= hace_poco),
+        ).limit(1)
+    )).scalar_one_or_none() is not None
+
+
+async def _sacar_aviso_de_hecha_sin_leer(db: AsyncSession, user_id: int, ref: str, titulo: str) -> None:
+    """La tarea se volvió a abrir: el «terminó la tarea» que quien la creó
+    todavía no leyó ya no es cierto (H-196). El que ya leyó queda: es lo que
+    pasó."""
+    await db.execute(delete(Notificacion).where(
+        Notificacion.user_id == user_id,
+        Notificacion.origen_tipo == TIPO_TAREA,
+        Notificacion.origen_ref == ref,
+        Notificacion.leida.is_(False),
+        Notificacion.mensaje.contains(f" terminó la tarea «{titulo}»", autoescape=True),
+    ))
+
+
+# La campanita decía «te asignó una tarea» y Mis tareas, «Todavía no te
+# asignaron ninguna»: la tarea se había borrado o pasado a otra persona y el
+# aviso no lo contaba (H-194, 28/12/2026). El aviso que dejó de ser cierto lo
+# dice al final, y deja de contar como nuevo (ni número en la campanita, ni
+# mail si todavía no salió).
+NOTA_TAREA_BORRADA = "Ya no está: la borraron."
+NOTA_YA_NO_ES_TUYA = "Ya no está a tu nombre."
+
+
+async def _corregir_avisos_viejos(
+    db: AsyncSession, nota: str, *, accion_id: str, tarea_id: str | None = None,
+    solo_de: set[int] | None = None,
+) -> None:
+    """Les agrega `nota` a los avisos de las tareas (y de sus tarjetas) de
+    `accion_id`, o de una sola (`tarea_id`). `solo_de`: solo los de esas
+    personas, y solo los de asignar (no el «terminó la tarea» de quien la
+    creó). No hace commit: va en la transacción de quien llama."""
+    if solo_de is not None and not solo_de:
+        return
+    if tarea_id is None:
+        de_la_tarea = Notificacion.origen_ref.startswith(f"{accion_id}:", autoescape=True)
+    else:
+        ref = referencia_de_tarea(accion_id, tarea_id)
+        de_la_tarea = or_(Notificacion.origen_ref == ref, Notificacion.origen_ref.startswith(f"{ref}:", autoescape=True))
+    condiciones = [
+        Notificacion.origen_tipo.in_((TIPO_TAREA, reglas_entregas.ORIGEN)),
+        de_la_tarea,
+        ~Notificacion.mensaje.endswith(nota, autoescape=True),
+    ]
+    if solo_de is not None:
+        condiciones += [
+            Notificacion.user_id.in_(solo_de),
+            ~Notificacion.mensaje.contains(" terminó la tarea «", autoescape=True),
+        ]
+    await db.execute(
+        update(Notificacion).where(*condiciones)
+        .values(mensaje=Notificacion.mensaje + f" {nota}", leida=True, mail_pendiente=False)
+        .execution_options(synchronize_session=False)
+    )
+
+
 async def _asignable_o_422(db: AsyncSession, user_id: int, mundo: str) -> User:
     usuario = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
     if usuario is None or not _puede_ver_el_mundo(usuario, mundo):
@@ -1592,7 +1738,7 @@ async def _responsable_o_422(db: AsyncSession, user_id: int, mundo: str) -> User
     return usuario
 
 
-class TareaNueva(BaseModel):
+class TareaNueva(_Entrada):
     id: str = Field(..., pattern=_ID)
     # Desde la 0090 no hay tareas adentro de otra: si viene, se rechaza
     # (_UN_SOLO_NIVEL). Queda para decirle eso a una pantalla vieja.
@@ -1601,7 +1747,7 @@ class TareaNueva(BaseModel):
     # <Tipo>"). Con título, va ese: el nombre se puede cambiar al crearla (0090).
     titulo: str = Field("", max_length=500)
     descripcion: str | None = Field(None, max_length=5000)
-    asignadoA: int | None = None
+    asignadoA: IdDePersona | None = None
     vence: Fecha | None = None
     # Quién la hace (0070): 'tienda', 'agencia' (de la plataforma: cuál, en
     # `agencia`) o 'fuera' (una agencia que no usa la plataforma: su nombre en
@@ -1610,7 +1756,7 @@ class TareaNueva(BaseModel):
     agencia: str | None = Field(None, max_length=120)
     # Quién la lleva por Tienda si la hace una agencia (0090): alguien del
     # equipo. En una tarea de Tienda no va (la lleva quien la tiene asignada).
-    responsable: int | None = None
+    responsable: IdDePersona | None = None
     # El tipo de tarea (app/services/tipos_de_tarea.py) y lo que se tildó.
     # Con tipo, es una pieza: le nace su tarjeta.
     tipo: str | None = Field(None, max_length=20)
@@ -1641,7 +1787,7 @@ class TareaNueva(BaseModel):
         return self
 
 
-class TareaCambios(BaseModel):
+class TareaCambios(_Entrada):
     """Solo viaja lo que cambió. `asignadoA`, `responsable`, `vence` y
     `descripcion` pueden venir en null a propósito: es sacarle la persona, el
     responsable, la fecha o el detalle.
@@ -1652,8 +1798,8 @@ class TareaCambios(BaseModel):
     titulo: str | None = Field(None, min_length=1, max_length=500)
     descripcion: str | None = Field(None, max_length=5000)
     estado: EstadoTarea | None = None
-    asignadoA: int | None = None
-    responsable: int | None = None
+    asignadoA: IdDePersona | None = None
+    responsable: IdDePersona | None = None
     vence: Fecha | None = None
     agencia: str | None = Field(None, max_length=120)
 
@@ -1661,7 +1807,7 @@ class TareaCambios(BaseModel):
 _A_UNA_AGENCIA_O_A_UNA_PERSONA = "Se le pasa a una agencia o a una persona, no a las dos a la vez"
 
 
-class OrdenDeTareas(BaseModel):
+class OrdenDeTareas(_Entrada):
     """Las tareas de una acción, en el orden nuevo."""
     ids: list[str] = Field(..., min_length=1, max_length=500)
 
@@ -1961,6 +2107,8 @@ async def cambiar_tarea(
     if tarea is None:
         raise HTTPException(status_code=404, detail="Esta tarea ya no existe: la borró otra persona.")
     estado_antes = tarea.estado
+    # Quiénes la tenían: si alguno deja de tenerla, su aviso lo dice (H-194).
+    la_tenian = {tarea.asignado_a_id, tarea.responsable_id}
     campos = payload.model_fields_set
     solo_estado = campos <= {"estado"}
     es_suya = tarea.asignado_a_id == current_user.id
@@ -2095,12 +2243,20 @@ async def cambiar_tarea(
                 entrega.archivada_por_id = None
                 entrega.desarchivada_at = ahora
         # A quien la creó le interesa saber que se terminó, salvo que la haya
-        # terminado esa misma persona.
+        # terminado esa misma persona. Una vez: tildar, deshacer y volver a
+        # tildar no le manda uno por vez (H-196).
+        ref = referencia_de_tarea(barra.id, tarea.id)
         if payload.estado == "hecha" and tarea.creado_por_id and tarea.creado_por_id != current_user.id:
-            _avisar(db, tarea.creado_por_id, mensaje_de_tarea_hecha(
-                current_user.full_name, tarea.titulo, accion_texto,
-            ), barra.id, tarea.id)
-            avisados += 1
+            mensaje = mensaje_de_tarea_hecha(current_user.full_name, tarea.titulo, accion_texto)
+            if not await _ya_salio_el_aviso_de_hecha(db, tarea.creado_por_id, ref, mensaje):
+                _avisar(db, tarea.creado_por_id, mensaje, barra.id, tarea.id)
+                avisados += 1
+        elif era == "hecha" and tarea.creado_por_id:
+            await _sacar_aviso_de_hecha_sin_leer(db, tarea.creado_por_id, ref, tarea.titulo)
+    # Quien la tenía (hacía o llevaba) y ya no: su «te asignó» lo dice (H-194).
+    ya_no = la_tenian - {tarea.asignado_a_id, tarea.responsable_id, None}
+    if ya_no:
+        await _corregir_avisos_viejos(db, NOTA_YA_NO_ES_TUYA, accion_id=barra.id, tarea_id=tarea.id, solo_de=ya_no)
     # El registro: un tilde es «tareas.estado» y solo si el estado cambió (un
     # PATCH con el mismo estado no deja fila). Si viene cualquier otro campo,
     # «tareas.cambiar» con los nombres (nunca los valores), sin comparar si
@@ -2131,9 +2287,10 @@ async def borrar_tarea(
     hacer en su lugar."""
     _exigir_gestion_de_tareas(current_user)
     # Bloqueada antes de mirar si tiene entregas (ver _exigir_que_no_haya_entregas).
-    mundo = await _exigir_mundo_de(db, (await db.execute(
+    barra_id = (await db.execute(
         select(CalendarioTarea.barra_id).where(CalendarioTarea.id == tarea_id).with_for_update()
-    )).scalar_one_or_none(), current_user)
+    )).scalar_one_or_none()
+    mundo = await _exigir_mundo_de(db, barra_id, current_user)
     await _exigir_que_no_haya_entregas(db, [tarea_id], accion=False)
     borradas = await db.execute(delete(CalendarioTarea).where(CalendarioTarea.id == tarea_id))
     if borradas.rowcount:
@@ -2142,6 +2299,8 @@ async def borrar_tarea(
         db.add(AuditLog(
             user_id=current_user.id, action="tareas.borrar", resource="calendario_tarea", resource_id=tarea_id,
         ))
+        # Su «te asignó una tarea» ya no lleva a nada: lo dice (H-194).
+        await _corregir_avisos_viejos(db, NOTA_TAREA_BORRADA, accion_id=barra_id, tarea_id=tarea_id)
     rev = await _nueva_revision(db, mundo)
     await db.commit()
     return {"id": tarea_id, "borrada": True, "rev": _rev_para(current_user, rev)}
@@ -2254,7 +2413,7 @@ async def ubicar_barra(
 _TAREAS_POR_PLANTILLA = 60
 
 
-class TareaDePlantilla(BaseModel):
+class TareaDePlantilla(_Entrada):
     """Una tarea de la plantilla. Van todas en un solo nivel, como las de una
     acción (0090): `parentId` queda solo para rechazar una pantalla vieja."""
     id: str = Field(..., pattern=_ID)
@@ -2262,7 +2421,7 @@ class TareaDePlantilla(BaseModel):
     titulo: str = Field(..., min_length=1, max_length=500)
     descripcion: str | None = Field(None, max_length=5000)
     # Una persona fija. Sin nadie, la tarea se crea sin asignar.
-    asignadoA: int | None = None
+    asignadoA: IdDePersona | None = None
     # Desde dónde se cuenta el vencimiento, y cuántos días (negativo = antes).
     # Sin ancla, la tarea se crea sin fecha.
     ancla: Ancla | None = "inicio"
@@ -2272,7 +2431,7 @@ class TareaDePlantilla(BaseModel):
     para: ParaQuien = "tienda"
     agencia: str | None = Field(None, max_length=120)
     # Quién la lleva por Tienda si la hace una agencia (0090).
-    responsable: int | None = None
+    responsable: IdDePersona | None = None
     # El tipo de tarea (Banners, Cenefas...), lo tildado y los datos de más:
     # con tipo, la tarea nace como pieza, con su tarjeta y el nombre
     # "<Acción> - <Tipo>" de la acción donde se aplica.
@@ -2336,7 +2495,7 @@ def categoria_de_plantilla(v: str | None) -> str | None:
     return v
 
 
-class PlantillaDatos(BaseModel):
+class PlantillaDatos(_Entrada):
     """Una plantilla entera: se guarda siempre completa, como se ve en su editor."""
     mundo: str = Field(MUNDO_POR_DEFECTO, max_length=32)
     nombre: str = Field(..., min_length=1, max_length=200)
@@ -2365,7 +2524,7 @@ class PlantillaDatos(BaseModel):
 _PATRON_ID = re.compile(_ID)
 
 
-class PlantillaAplicada(BaseModel):
+class PlantillaAplicada(_Entrada):
     plantillaId: str = Field(..., pattern=_ID)
     # El id de cada tarea nueva, por el id de su tarea en la plantilla. Los
     # genera el front, como el de cualquier tarea: así la ficha las muestra
@@ -2718,7 +2877,7 @@ async def aplicar_plantilla(
 # cada fila nueva está en app/services/calendario_copia.py; acá se busca,
 # se decide quién sigue pudiendo ver el mundo y se guarda todo junto.
 
-class CopiaDeBarra(BaseModel):
+class CopiaDeBarra(_Entrada):
     # Lo genera el front, como al crear una acción: un reintento de la misma
     # copia (se cortó la conexión y la pantalla vuelve a mandarla) no la
     # duplica.
