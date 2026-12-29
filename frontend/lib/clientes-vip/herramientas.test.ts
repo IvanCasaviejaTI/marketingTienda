@@ -227,7 +227,7 @@ prueba('menos ruido: en cada herramienta, lo secundario va en desplegables cerra
   assert.ok(gestion.includes('<EncabezadoDeSeccion titulo="La venta contra el año anterior"') && gestion.includes('titulo={`Venta VIP por mes'))
   assert.ok(leerArchivo('app/(dashboard)/clientes-vip/analisis/page.tsx').includes('<Plegable plano id="detalle-sucursales"'))
   // ¿Qué lo explica?: a la vista, la descomposición y la cascada; cerrados, los tipos de cliente y los artículos.
-  assert.ok(gestion.includes('titulo="Descomposición de la variación de venta"') && gestion.includes('id="por-tipo-de-cliente"'))
+  assert.ok(gestion.includes('titulo="¿Por qué cambió la venta?"') && gestion.includes('id="por-tipo-de-cliente"'))
   const exp = leerArchivo('components/clientes-vip/Explicacion.tsx')
   assert.ok(exp.includes('<Tarjeta className="lg:col-span-2" titulo="Aporte de cada categoría a la variación"'))
   assert.equal(exp.split('<TarjetaPlegada className="lg:col-span-2" id="nuevos-y-dejados"').length - 1, 2)

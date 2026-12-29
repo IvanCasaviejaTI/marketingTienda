@@ -11,7 +11,7 @@ import { barrasDeCascada } from './explicacion'
 import type { Gestion } from './gestion'
 import {
   COLOR_DEL_MATIZ, MATICES, MATIZ_DEL_ESTADO, MATIZ_DEL_GRUPO, MATIZ_DE_LA_OFERTA, chipDeVariacion, coberturaDelDato, escalaDivergente,
-  filasDelAporte, frasesDelResumen, indicadoresDeClientes, indicadoresDeLosFactores, lineaDelMinigrafico, matizDeLaProbabilidad, matizDelEstado,
+  cuentaDeLaDescomposicion, filasDelAporte, frasesDelResumen, indicadoresDeClientes, indicadoresDeLosFactores, porqueDelFactor, lineaDelMinigrafico, matizDeLaProbabilidad, matizDelEstado,
   matizDelNivel, matizDelPuntaje, miniIndicadoresDelResumen, puntosCortos, serieDelAnio, textosDelAporte, tipoDeGrupo, variablesDelMatiz,
 } from './tablero'
 
@@ -321,6 +321,12 @@ prueba('los tres factores de la descomposición, como indicadores', () => {
   ])
   // Los tres efectos suman la variación total.
   assert.equal(f.reduce((s, x) => s + x.valor, 0), -20_000_000)
+  // Cada uno dice su porqué en palabras, según para qué lado movió la venta (Ivan, 29/12/2026).
+  assert.deepEqual(f.map((x) => x.porque), ['Por menos clientes', 'Porque vinieron menos veces', 'Porque gastaron más por compra'])
+  assert.equal(porqueDelFactor('clientes', 1), 'Por más clientes')
+  assert.equal(porqueDelFactor('compras_por_cliente', 0), 'Vinieron las mismas veces')
+  // Y la cuenta muestra que suman la caída.
+  assert.equal(cuentaDeLaDescomposicion(-20_000_000, f.map((x) => x.valor)), '−$ 7,8 M − $ 16,5 M + $ 4,3 M = −$ 20 M')
 })
 
 // ---------------------------------------------------------------------------
