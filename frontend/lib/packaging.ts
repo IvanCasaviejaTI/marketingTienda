@@ -442,6 +442,73 @@ export function textoEntregasPendientes(n: number | null | undefined): string | 
   return n === 1 ? "1 entrega para aprobar" : `${n} entregas para aprobar`;
 }
 
+// ---------------------------------------------------------------------------
+// El menú del pedido (29/12/2026). Ivan, mirando el tablero: «no tenemos
+// opción de borrar; me gustaría que al hacerle clic derecho aparezca la opción
+// de borrar y alguna que otra opción que veas, como el select para mandar a
+// diferentes columnas». Sale con clic derecho en la tarjeta, manteniéndola
+// apretada en el celular o con «⋯»; «Mover» abre el mismo menú en sus
+// columnas. Lo dibuja components/packaging/MenuDelPedido.tsx.
+// ---------------------------------------------------------------------------
+
+export type OpcionDelPedido = "abrir" | "mover" | "asignar" | "copiar" | "borrar";
+
+/**
+ * Lo que ve cada uno en el menú: quien coordina (packaging.tablero.manage)
+ * abre, mueve, asigna, copia el link y borra (al final, en rojo); los demás,
+ * abrir y copiar el link. Lo mismo controla el servidor.
+ */
+export function opcionesDelMenuDelPedido(puedeGestionar: boolean): OpcionDelPedido[] {
+  return puedeGestionar ? ["abrir", "mover", "asignar", "copiar", "borrar"] : ["abrir", "copiar"];
+}
+
+/** «Mover a»: todas las columnas, con la que tiene ahora marcada. */
+export function columnasParaMover(estado: PackagingEstado) {
+  return COLUMNAS_PACKAGING.map((c) => ({ estado: c.estado, titulo: c.titulo, grupo: c.grupo, color: c.color, actual: c.estado === estado }));
+}
+
+export type PersonaParaAsignar = { id: number | null; nombre: string; actual: boolean };
+
+/**
+ * «Asignar a»: como el desplegable «Quién lo tiene» de la ficha. Primero «Sin
+ * asignar»; si quien lo tiene ya no está en la lista (la desactivaron), igual
+ * aparece, para que se vea; y la persona que lo tiene, marcada.
+ */
+export function personasParaAsignar(
+  usuarios: UsuarioAsignablePackaging[],
+  s: Pick<SolicitudPackaging, "asignado_a_id" | "asignado_a">,
+): PersonaParaAsignar[] {
+  const lista: PersonaParaAsignar[] = [{ id: null, nombre: "Sin asignar", actual: s.asignado_a_id == null }];
+  if (s.asignado_a_id != null && !usuarios.some((u) => u.id === s.asignado_a_id)) {
+    lista.push({ id: s.asignado_a_id, nombre: s.asignado_a ?? "Alguien", actual: true });
+  }
+  for (const u of usuarios) lista.push({ id: u.id, nombre: u.nombre, actual: u.id === s.asignado_a_id });
+  return lista;
+}
+
+/** El link que abre la ficha del pedido en el tablero: «https://…/packaging/tablero?pedido=12». */
+export function linkDelPedido(origen: string, id: number): string {
+  return `${origen.replace(/\/+$/, "")}/packaging/tablero?pedido=${id}`;
+}
+
+/** El pedido que pide abrir el link («?pedido=12»), o null. */
+export function pedidoDelLink(busqueda: string): number | null {
+  const valor = new URLSearchParams(busqueda).get("pedido");
+  if (!valor || !/^\d+$/.test(valor)) return null;
+  const id = Number(valor);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+/** La pregunta antes de borrar: qué pedido es y qué se va con él. */
+export function preguntaParaBorrar(s: Pick<SolicitudPackaging, "marca" | "producto">): { texto: string; detalle: string } {
+  const marca = s.marca?.trim();
+  const cual = marca ? `${marca} · ${s.producto}` : s.producto;
+  return {
+    texto: `¿Borrar el pedido «${cual}»?`,
+    detalle: "Se borran el pedido, sus archivos (troquel, legales y los que subieron las áreas) y sus comentarios. No se puede deshacer.",
+  };
+}
+
 /** «29/12, 14:30»: cuándo se subió una entrega, en hora de Uruguay. */
 export function fechaYHoraPackaging(iso: string | null): string | null {
   if (!iso) return null;

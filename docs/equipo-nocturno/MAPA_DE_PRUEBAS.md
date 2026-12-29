@@ -1664,21 +1664,24 @@ Noche: lunes.
 - **Cómo intentar romperla:**
   - Sin el permiso: «No tenés permiso». 500 pedidos; la pestaña horas en segundo plano; celular; modo oscuro.
 
-### Packaging · mover, asignar y editar un pedido
+### Packaging · mover, asignar, editar y borrar un pedido
 
 `packaging.mover-asignar-editar` · crítica media · funcion · sin IA · solo en la copia
 
-- **API:** `PATCH /api/v1/packaging/solicitudes/{id}` · `GET /api/v1/packaging/usuarios`
+- **API:** `PATCH /api/v1/packaging/solicitudes/{id}` · `DELETE /api/v1/packaging/solicitudes/{id}` · `GET /api/v1/packaging/usuarios`
 - **Quién:** El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12)
 - **Permiso:** packaging.tablero.manage
-- **Qué hace:** Cambia la etapa (arrastrar, «Mover a», «Siguiente»), lo asigna a una persona activa del equipo o corrige sus datos. No queda en audit_logs.
-- **Camino feliz:** En la copia: mover el pedido de prueba de Diseño a Legales y a Finalizados; asignárselo y quitarlo.
+- **Qué hace:** Cambia la etapa (arrastrar, «Mover», el menú del pedido o la columna de la ficha), lo asigna a una persona activa del equipo, corrige sus datos o lo borra. El menú del pedido sale con clic derecho en la tarjeta, manteniéndola apretada en el celular o con «⋯»: Abrir, Mover a, Asignar a, Copiar link del pedido y Borrar (quien no coordina ve Abrir y Copiar link). Borrar pregunta antes y se lleva el pedido, sus entregas y sus archivos (también del Storage); si el Storage falla no se borra nada. Mover, asignar y editar no quedan en audit_logs; borrar sí (packaging.borrar).
+- **Camino feliz:** En la copia: mover el pedido de prueba de Diseño a Legales y a Finalizados; asignárselo y quitarlo; copiar su link y abrirlo; crear otro pedido de prueba con un archivo y borrarlo desde el menú.
 - **Casos borde:**
   - Asignar a una persona desactivada: no la ofrece.
   - Mover dos veces rápido: queda en la última etapa, sin saltos.
+  - El menú en la columna de la derecha o abajo de todo: abre hacia la izquierda o hacia arriba, sin cortarse.
+  - Borrar sin el permiso de coordinar: 403 y no se borra nada; un pedido que ya no está: 404.
+  - Borrar con el Storage caído o sin su clave: 502 o 503 y el pedido queda entero; el segundo intento termina.
 - **Cómo intentar romperla:**
-  - Soltar en la misma columna; moverlo dos veces rápido; dos personas a la vez; estado inventado o null (422); asignar a un inactivo, externo o inexistente (400); id 0 (422); producto vacío (¿el error se ve o sale «[object Object]»?).
-- **Datos:** crea La etapa, la asignación o los datos. · se limpia: Volverlo atrás.
+  - Soltar en la misma columna; moverlo dos veces rápido; dos personas a la vez; estado inventado o null (422); asignar a un inactivo, externo o inexistente (400); id 0 (422); producto vacío (¿el error se ve o sale «[object Object]»?); el menú con el teclado (flechas, Enter, Esc) y en el celular manteniendo apretado; borrar dos veces el mismo pedido; borrar mientras otra persona le sube un archivo.
+- **Datos:** crea La etapa, la asignación o los datos; borrar saca el pedido, sus entregas y sus archivos (base y Storage) y deja una fila en audit_logs. · se limpia: Volverlo atrás; para borrar, usar un pedido de prueba creado para eso.
 
 ### Packaging · archivos del pedido y entregas de cada área
 

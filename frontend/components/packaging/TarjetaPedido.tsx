@@ -1,11 +1,25 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
-import { ArrowRightLeft, CalendarClock, Inbox, Package, UserRound } from 'lucide-react'
+import { useEffect, useRef, useState, type MouseEvent as EventoDeMouse } from 'react'
+import { ArrowRightLeft, CalendarClock, Ellipsis, Inbox, Package, UserRound } from 'lucide-react'
 import {
-  COLUMNAS_PACKAGING, aQuienLeToca, columnaPackaging, fechaCortaPackaging, marcaYTrabajo, textoDeOctogonos,
-  textoEntregasPendientes, type PackagingEstado, type SolicitudPackaging,
+  aQuienLeToca, columnaPackaging, fechaCortaPackaging, marcaYTrabajo, textoDeOctogonos,
+  textoEntregasPendientes, type PackagingEstado, type SolicitudPackaging, type UsuarioAsignablePackaging,
 } from '@/lib/packaging'
+import { punto, type Rect } from '@/lib/menuFlotante'
+import { MenuDelPedido, type MenuAbierto } from '@/components/packaging/MenuDelPedido'
+
+/** Cuánto hay que mantener apretada la tarjeta en el celular para que salga el menú. */
+const MANTENER_MS = 500
+/** Si el dedo se corre más que esto, está deslizando la pantalla: no es mantener apretado. */
+const TOLERANCIA_PX = 10
+
+let vueltas = 0
+
+function rectDe(el: Element): Rect {
+  const r = el.getBoundingClientRect()
+  return { x: r.left, y: r.top, ancho: r.width, alto: r.height }
+}
 
 /**
  * Un pedido en el tablero de Packaging. Es la tarjeta del tablero de las
@@ -20,19 +34,29 @@ import {
  *
  * 29/12/2026: arriba va la marca con el trabajo («TI · Ajustar legales») y,
  * a quien coordina, cuántas entregas de las áreas esperan su aprobación.
+ *
+ * 29/12/2026 (Ivan): con clic derecho, manteniéndola apretada en el celular o
+ * con «⋯» sale el menú del pedido (MenuDelPedido): abrir, mover, asignar,
+ * copiar el link y borrar. «Mover» abre el mismo menú en sus columnas, y ya no
+ * se corta contra el borde del tablero.
  */
 export function TarjetaPedido({
-  solicitud, usuarioId, orden = 0, arrastrandose = false, puedeMover, ocupado = false,
-  onAbrir, onMover, onDragStart, onDragEnd,
+  solicitud, usuarioId, orden = 0, arrastrandose = false, puedeGestionar, usuarios, ocupado = false,
+  onAbrir, onMover, onAsignar, onBorrar, onDragStart, onDragEnd,
 }: {
   solicitud: SolicitudPackaging
   usuarioId: number | null
   orden?: number
   arrastrandose?: boolean
-  puedeMover: boolean
+  /** Quien coordina (packaging.tablero.manage): arrastra, mueve, asigna y borra. */
+  puedeGestionar: boolean
+  /** A quién se puede asignar (se carga solo para quien coordina). */
+  usuarios: UsuarioAsignablePackaging[]
   ocupado?: boolean
   onAbrir: () => void
   onMover: (estado: PackagingEstado) => void
+  onAsignar: (id: number | null) => void
+  onBorrar: () => void
   onDragStart: (e: React.DragEvent<HTMLDivElement>) => void
   onDragEnd: () => void
 }) {
@@ -41,25 +65,100 @@ export function TarjetaPedido({
   const octogonos = textoDeOctogonos(solicitud)
   const entro = fechaCortaPackaging(solicitud.created_at)
   const paraAprobar = textoEntregasPendientes(solicitud.entregas_pendientes)
+
+  const [menu, setMenu] = useState<(MenuAbierto & { vuelta: number; origen: 'tarjeta' | 'mover' | 'mas' }) | null>(null)
+  const botonAbrir = useRef<HTMLButtonElement>(null)
+  // Mantener apretado en el celular (Safari no manda el clic derecho): dónde se apoyó el dedo y el reloj.
+  const apretado = useRef<{ reloj: number; x: number; y: number } | null>(null)
+  // Si el menú salió por mantener apretado, el toque que termina no abre la ficha.
+  const tragarToque = useRef(false)
+
+  function abrirMenu(m: Omit<MenuAbierto, 'devolverFocoA'> & { origen: 'tarjeta' | 'mover' | 'mas'; devolverFocoA?: HTMLElement | null }) {
+    vueltas += 1
+    setMenu({ ...m, devolverFocoA: m.devolverFocoA ?? botonAbrir.current, vuelta: vueltas })
+  }
+  function cerrarMenu(devolverFoco: boolean) {
+    const destino = menu?.devolverFocoA
+    setMenu(null)
+    if (devolverFoco && destino?.isConnected) destino.focus({ preventScroll: true })
+  }
+  function soltarDedo() {
+    if (apretado.current) window.clearTimeout(apretado.current.reloj)
+    apretado.current = null
+  }
+  useEffect(() => soltarDedo, [])
+
+  function clicDerecho(e: EventoDeMouse<HTMLDivElement>) {
+    e.preventDefault()
+    soltarDedo()
+    // En Android, mantener apretado también manda el clic derecho: si el menú ya salió, no se abre otra vez.
+    if (tragarToque.current && menu) return
+    // Con la tecla de menú (o Mayús+F10) no hay dónde se hizo clic: sale debajo del pedido.
+    const conTeclado = e.clientX === 0 && e.clientY === 0
+    const ancla = conTeclado && botonAbrir.current ? rectDe(botonAbrir.current) : punto(e.clientX, e.clientY)
+    abrirMenu({ ancla, alinear: 'inicio', panel: 'principal', boton: null, conTeclado, origen: 'tarjeta' })
+  }
+
+  /** «Mover» y «⋯»: abren el menú pegado al botón; con el menú abierto desde ese botón, lo cierran. */
+  function desdeBoton(e: EventoDeMouse<HTMLButtonElement>, origen: 'mover' | 'mas') {
+    if (menu?.origen === origen) { cerrarMenu(false); return }
+    const boton = e.currentTarget
+    abrirMenu({
+      ancla: rectDe(boton), alinear: 'fin', panel: origen === 'mover' ? 'mover' : 'principal', boton,
+      devolverFocoA: boton, conTeclado: e.detail === 0, origen,
+    })
+  }
+
   return (
     <li style={{ animationDelay: `${Math.min(orden, 8) * 25}ms` }} className="animate-rise">
       <div
-        draggable={puedeMover}
-        onDragStart={onDragStart}
+        draggable={puedeGestionar}
+        onDragStart={e => { soltarDedo(); onDragStart(e) }}
         onDragEnd={onDragEnd}
+        onContextMenu={clicDerecho}
+        onTouchStart={e => {
+          tragarToque.current = false
+          soltarDedo()
+          if (e.touches.length !== 1) return
+          const { clientX: x, clientY: y } = e.touches[0]
+          const reloj = window.setTimeout(() => {
+            apretado.current = null
+            tragarToque.current = true
+            abrirMenu({ ancla: punto(x, y), alinear: 'inicio', panel: 'principal', boton: null, conTeclado: false, origen: 'tarjeta' })
+          }, MANTENER_MS)
+          apretado.current = { reloj, x, y }
+        }}
+        onTouchMove={e => {
+          const a = apretado.current
+          const t = e.touches[0]
+          if (a && t && Math.hypot(t.clientX - a.x, t.clientY - a.y) > TOLERANCIA_PX) soltarDedo()
+        }}
+        onTouchEnd={() => {
+          soltarDedo()
+          // El toque que termina el «mantener apretado» ya pasó: el próximo clic vale.
+          if (tragarToque.current) window.setTimeout(() => { tragarToque.current = false }, 400)
+        }}
+        onTouchCancel={soltarDedo}
+        onClickCapture={e => {
+          if (!tragarToque.current) return
+          tragarToque.current = false
+          e.preventDefault()
+          e.stopPropagation()
+        }}
         data-pedido={solicitud.id}
-        className={`group relative rounded border bg-white transition-[border-color,opacity] dark:bg-slate-900 ${
+        className={`group relative rounded border bg-white transition-[border-color,opacity] [-webkit-touch-callout:none] dark:bg-slate-900 [@media(pointer:coarse)]:select-none ${
           arrastrandose ? 'opacity-40 ring-2 ring-dashed ring-slate-400 dark:ring-slate-500' : ''
         } ${
           turno?.aMi ? 'border-brand-500 dark:border-brand-400' : 'border-slate-300 hover:border-slate-500 dark:border-slate-700 dark:hover:border-slate-500'
-        } ${puedeMover ? 'cursor-grab active:cursor-grabbing' : ''}`}
+        } ${puedeGestionar ? 'cursor-grab active:cursor-grabbing' : ''} ${menu ? '!border-slate-500 dark:!border-slate-400' : ''}`}
       >
         {/* El color de la etapa, como un lomo a la izquierda. */}
         <span aria-hidden className={`absolute inset-y-2 left-0 w-1 ${etapa.color}`} />
         <button
+          ref={botonAbrir}
           type="button"
           draggable={false}
-          onClick={onAbrir}
+          onClick={() => { setMenu(null); onAbrir() }}
           aria-label={`Abrir el pedido de ${solicitud.producto}`}
           className="flex w-full flex-col gap-2 rounded py-3 pl-4 pr-3 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
         >
@@ -117,66 +216,55 @@ export function TarjetaPedido({
             <UserRound className="h-3.5 w-3.5 shrink-0" aria-hidden />
             <span className="truncate">{solicitud.asignado_a ?? 'Sin asignar'}</span>
           </span>
-          {puedeMover && (
-            <MoverPedidoA solicitud={solicitud} deshabilitado={ocupado} onMover={onMover} />
-          )}
+          <div className="ml-auto flex items-center" draggable={false} onDragStart={e => { e.preventDefault(); e.stopPropagation() }}>
+            {puedeGestionar && (
+              <button
+                type="button"
+                disabled={ocupado}
+                onClick={e => desdeBoton(e, 'mover')}
+                aria-expanded={menu?.origen === 'mover'}
+                aria-haspopup="menu"
+                aria-label={`Mover a… (${solicitud.producto})`}
+                title="Mover a otra columna"
+                className={`${BOTON_DEL_PIE} gap-1 px-2 text-xs font-semibold`}
+              >
+                <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden />
+                <span className="md:sr-only 2xl:not-sr-only">Mover</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={e => desdeBoton(e, 'mas')}
+              aria-expanded={menu?.origen === 'mas'}
+              aria-haspopup="menu"
+              aria-label={`Más opciones (${solicitud.producto})`}
+              title="Más opciones (o clic derecho en el pedido)"
+              className={`${BOTON_DEL_PIE} w-11 justify-center md:w-9`}
+            >
+              <Ellipsis className="h-4 w-4" aria-hidden />
+            </button>
+          </div>
         </div>
       </div>
+      {menu && (
+        <MenuDelPedido
+          key={menu.vuelta}
+          solicitud={solicitud}
+          abierto={menu}
+          puedeGestionar={puedeGestionar}
+          usuarios={usuarios}
+          ocupado={ocupado}
+          onCerrar={cerrarMenu}
+          onAbrir={onAbrir}
+          onMover={onMover}
+          onAsignar={onAsignar}
+          onBorrar={onBorrar}
+        />
+      )}
     </li>
   )
 }
 
-/** «Mover a…»: las otras etapas, con quién las trabaja. Es lo mismo que arrastrar. */
-function MoverPedidoA({ solicitud, deshabilitado, onMover }: {
-  solicitud: SolicitudPackaging
-  deshabilitado: boolean
-  onMover: (estado: PackagingEstado) => void
-}) {
-  const [abierto, setAbierto] = useState(false)
-  const caja = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!abierto) return
-    const fuera = (e: PointerEvent) => { if (!caja.current?.contains(e.target as Node)) setAbierto(false) }
-    const tecla = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.stopPropagation(); setAbierto(false) } }
-    document.addEventListener('pointerdown', fuera)
-    window.addEventListener('keydown', tecla, true)
-    return () => { document.removeEventListener('pointerdown', fuera); window.removeEventListener('keydown', tecla, true) }
-  }, [abierto])
-  return (
-    <div ref={caja} className="relative ml-auto" draggable={false} onDragStart={e => { e.preventDefault(); e.stopPropagation() }}>
-      <button
-        type="button"
-        disabled={deshabilitado}
-        onClick={() => setAbierto(v => !v)}
-        aria-expanded={abierto}
-        aria-haspopup="menu"
-        aria-label={`Mover a… (${solicitud.producto})`}
-        title="Mover a otra etapa"
-        className="flex min-h-[44px] items-center gap-1 rounded px-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:text-slate-200 dark:hover:bg-slate-800 md:min-h-[36px]"
-      >
-        <ArrowRightLeft className="h-3.5 w-3.5" aria-hidden />
-        <span className="md:sr-only 2xl:not-sr-only">Mover</span>
-      </button>
-      {abierto && (
-        <div role="menu" aria-label={`Mover ${solicitud.producto}`}
-          className="absolute bottom-full right-0 z-20 mb-1 w-56 animate-scale-in overflow-hidden rounded border border-slate-300 bg-white py-1 shadow-pop dark:border-slate-700 dark:bg-slate-900">
-          {COLUMNAS_PACKAGING.filter(c => c.estado !== solicitud.estado).map(c => (
-            <button
-              key={c.estado}
-              type="button"
-              role="menuitem"
-              onClick={() => { setAbierto(false); onMover(c.estado) }}
-              className="flex min-h-[44px] w-full items-center gap-2.5 px-3 text-left text-sm text-slate-800 transition hover:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800"
-            >
-              <span className={`h-2.5 w-2.5 shrink-0 rounded-[1px] ${c.color}`} aria-hidden />
-              <span className="min-w-0">
-                <span className="block font-semibold">{c.titulo}</span>
-                <span className="block text-xs text-slate-500 dark:text-slate-400">{c.grupo}</span>
-              </span>
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
+const BOTON_DEL_PIE =
+  'flex min-h-[44px] items-center rounded text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50 ' +
+  'aria-expanded:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800 dark:aria-expanded:bg-slate-800 md:min-h-[36px]'

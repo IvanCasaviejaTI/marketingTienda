@@ -113,7 +113,7 @@ ALL_PERMISSIONS: dict[str, str] = {
     "packaging.pedido.view":   "Entrar a Pedido de Packaging",
     "packaging.pedido.create": "Crear pedidos de Packaging",
     "packaging.tablero.view": "Entrar al Tablero de Packaging",
-    "packaging.tablero.manage": "Mover, asignar y editar pedidos de Packaging",
+    "packaging.tablero.manage": "Mover, asignar, editar y borrar pedidos de Packaging",
 
     # Campañas de la competencia (0106, 07/12/2026): el scrapeo de cada día
     # corre en el servidor y Valentina (la cuenta de agente del Escuadrón
