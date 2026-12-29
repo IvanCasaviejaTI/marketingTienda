@@ -10,7 +10,7 @@
  */
 import {
   estadoDeHallazgo, faltanEnLaFase, fueraDeMedida, leerHallazgos, listaParaElRevisor, listaParaQuienManda, ordenDeLectura, pideAtencion, piezasDelEnvio,
-  porEstado, type Hallazgo,
+  porEstado, rotuloDeMiniatura, type Hallazgo,
 } from './para-revisar'
 import type { ArchivoDeVersion, FaseDetalle, Marca, Version } from './entregas'
 import type { ObservacionIA, RevisionIA } from './revision-ia'
@@ -283,6 +283,21 @@ igual('fuera de medida: la 1000×500, imagen 3', fueraDeMedida(
 igual('sin archivos (envío de antes) o sin imagen: nada, o sin número',
   [fueraDeMedida(undefined), fueraDeMedida([]), fueraDeMedida([archivo('ar-9', null, false, 'raro.png')])],
   [[], [], [{ nombre: 'raro', imagen: null }]])
+
+// Qué es cada miniatura (H-114): la pieza, «Fuera de medida» o la medida.
+{
+  const archivos = [
+    archivo('ar-1', ' Header  (mobile) ', true), archivo('ar-2', null, false, 'Banners 1000x500.png'),
+    { ...archivo('ar-3', null, null, 'otra.png'), ancho: 1080, alto: 1920 }, archivo('ar-4', null, null, 'folleto.pdf'),
+  ]
+  igual('la pieza del pedido, en una línea', rotuloDeMiniatura({ archivo: 'ar-1' }, archivos), 'Header (mobile)')
+  igual('la que no es de ninguna medida del pedido', rotuloDeMiniatura({ archivo: 'ar-2' }, archivos), 'Fuera de medida')
+  igual('sin pieza ni veredicto: su medida', rotuloDeMiniatura({ archivo: 'ar-3' }, archivos), '1080×1920')
+  igual('sin pieza ni medida (un PDF): nada', rotuloDeMiniatura({ archivo: 'ar-4' }, archivos), null)
+  igual('un envío de antes (sin archivos, o la imagen sin archivo): nada',
+    [rotuloDeMiniatura({ archivo: 'ar-1' }, undefined), rotuloDeMiniatura({ archivo: null }, archivos), rotuloDeMiniatura({}, archivos)],
+    [null, null, null])
+}
 
 if (fallos) { console.log(`\n${fallos} prueba(s) fallaron`); process.exit(1) }
 console.log('\npara-revisar: todo bien')

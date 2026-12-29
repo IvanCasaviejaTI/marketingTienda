@@ -17,7 +17,7 @@ import { diaEnUruguay } from './fechas'
 import {
   avanzarSinDecirQueFalta, botonGrandeAlRevisar, conOk, diaDelEnvio, enviosPorFecha, esFaseAutomatica, estadoDeFase,
   etiquetaDecision, faltanAlAprobar, fechaDelEnvio, fechaDia, nombreDeFase, pasoEnLaVista, proximoPaso, reaperturas,
-  preguntarSinAbrir, seNombranLasFases, textoDeAprobar, type FaseDetalle, type ResumenEntrega, type Tarjeta, type Version,
+  preguntarSinAbrir, quienesDecidieron, seNombranLasFases, textoDeAprobar, type FaseDetalle, type ResumenEntrega, type Tarjeta, type Version,
 } from './entregas'
 import {
   descripcionDelPedido, detalleSinPedido, linkValido, nombreDeTarjeta, pedidoDesdeTexto, pedidoEnLista, type TipoDeTarea,
@@ -564,6 +564,37 @@ igual('cada una en la columna de su momento: nada que aclarar', [
   avisoDeColumnaAMano('finalizado', 'aprobada'), avisoDeColumnaAMano('archivado', 'produccion'),
   avisoDeColumnaAMano(undefined, 'revision'),
 ], [null, null, null, null, null, null, null])
+
+console.log('Quién decidió cada envío (H-113)')
+{
+  const decision = (
+    aprobador: number | null, d: Version['decisiones'][number]['decision'], orden: number, fecha: string,
+    decididoPor: number | null = aprobador,
+  ) => ({ aprobador, decididoPor, orden, decision: d, comentario: null, fecha })
+  const aprobada = { ...version('v1', 'f1', 1, null), decisiones: [
+    decision(5, 'aprobada', 1, '2026-11-26T05:15:00Z'), decision(4, 'aprobada', 0, '2026-11-26T05:10:00Z'),
+  ] }
+  igual('aprobada por la cadena: los dos, en el orden de la cadena, y la fecha de la última',
+    quienesDecidieron(aprobada), { personas: [4, 5], fecha: '2026-11-26T05:15:00Z' })
+  igual('con cambios: solo quien los pidió (no quien aprobó antes en la cadena)', quienesDecidieron({
+    ...version('v2', 'f1', 2, null), estado: 'cambios',
+    decisiones: [decision(4, 'aprobada', 0, '2026-11-26T05:10:00Z'), decision(5, 'cambios', 1, '2026-11-26T05:20:00Z')],
+  }), { personas: [5], fecha: '2026-11-26T05:20:00Z' })
+  igual('decidió otra persona como respaldo: esa persona', quienesDecidieron({
+    ...version('v3', 'f1', 3, null), decisiones: [decision(4, 'aprobada', 0, '2026-11-26T05:10:00Z', 9)],
+  }), { personas: [9], fecha: '2026-11-26T05:10:00Z' })
+  igual('el «aprobada con cambios» de antes del 19/11 cuenta como aprobada', quienesDecidieron({
+    ...version('v4', 'f1', 4, null), decisiones: [decision(4, 'aprobada-con-cambios', 0, '2026-11-18T05:10:00Z')],
+  })?.personas, [4])
+  igual('el OK para avanzar: quien lo dio', quienesDecidieron({
+    ...version('v5', 'f1', 5, null), estado: 'avanzar', decisiones: [decision(6, 'avanzar', 0, '2026-11-26T06:00:00Z')],
+  })?.personas, [6])
+  igual('en revisión, reemplazado o sin decisiones (datos viejos): nada', [
+    quienesDecidieron({ ...version('v6', 'f1', 6, null), estado: 'revision' }),
+    quienesDecidieron({ ...version('v7', 'f1', 7, null), estado: 'reemplazada' }),
+    quienesDecidieron(version('v8', 'f1', 8, null)),
+  ], [null, null, null])
+}
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

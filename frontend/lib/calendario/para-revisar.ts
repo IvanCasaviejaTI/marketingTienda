@@ -396,3 +396,24 @@ export function fueraDeMedida(
     return { nombre: rotuloDeArchivo(a.nombre, a.sku), imagen: i === -1 ? null : i + 1 }
   })
 }
+
+/**
+ * Qué es cada imagen de un envío, para escribirlo debajo de su miniatura
+ * (H-114, 26/11/2026: las miniaturas no decían qué pieza era cada una; se
+ * leía la medida solo porque las imágenes de prueba la traen escrita
+ * adentro, y para saber cuál era el Header había que cruzar medidas con
+ * «Lo que se pidió»). La pieza del pedido de su archivo («Header
+ * (mobile)»); si no es de ninguna medida del pedido, «Fuera de medida»; si
+ * no se sabe la pieza, su medida; null si el envío es de antes del
+ * 02/12/2026 (sin archivos). Pura.
+ */
+export function rotuloDeMiniatura(
+  imagen: Pick<ImagenDeVersion, 'archivo'>, archivos: readonly ArchivoDeVersion[] | null | undefined,
+): string | null {
+  const archivo = imagen.archivo ? (archivos ?? []).find(a => a.id === imagen.archivo) : undefined
+  if (!archivo) return null
+  const pieza = enUnaLinea(archivo.pieza)
+  if (pieza) return pieza
+  if (archivo.coincide === false) return 'Fuera de medida'
+  return archivo.ancho && archivo.alto ? `${archivo.ancho}×${archivo.alto}` : null
+}
