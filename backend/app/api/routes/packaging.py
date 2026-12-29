@@ -5,6 +5,7 @@ cada área.
   GET    /packaging/usuarios                       — a quién se puede asignar (packaging.tablero.manage)
   POST   /packaging/solicitudes                    — pedir (packaging.pedido.create)
   PATCH  /packaging/solicitudes/{id}               — mover, asignar y editar (packaging.tablero.manage)
+  DELETE /packaging/solicitudes/{id}               — borrar el pedido con sus entregas y archivos (packaging.tablero.manage)
   GET    /packaging/solicitudes/{id}/ficha         — los archivos del pedido y las entregas que ve quien mira
   POST   /packaging/solicitudes/{id}/archivos      — adjuntar al troquel o a los legales (multipart)
   DELETE /packaging/archivos/{id}                  — sacar un archivo del pedido
@@ -31,14 +32,15 @@ from typing import Literal, get_args
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.core.database import get_db
-from app.core.deps import require_any_permission, require_permission
+from app.core.deps import client_ip, require_any_permission, require_permission
 from app.core.externos import puede_tener
 from app.core.rate_limit import limiter
+from app.models.audit_log import AuditLog
 from app.models.packaging import PackagingArchivo, PackagingEntrega, PackagingSolicitud
 from app.models.user import User
 from app.services import packaging_archivos as archivos_svc
@@ -303,6 +305,73 @@ async def actualizar_solicitud(
     await db.commit()
     await db.refresh(solicitud)
     return await _con_nombres(db, solicitud, coordina=True)
+
+
+_SIN_STORAGE_PARA_BORRAR = (
+    "No se puede borrar el pedido: tiene archivos y el servidor no tiene la clave del Storage para sacarlos. "
+    "No se borró nada. Avisale a quien administra Core Tienda."
+)
+_STORAGE_FALLO_AL_BORRAR = (
+    "No se pudieron sacar los archivos del pedido del Storage, así que el pedido no se borró. Probá de nuevo en un rato."
+)
+
+
+@router.delete("/solicitudes/{solicitud_id}")
+@limiter.limit("30/minute")
+async def borrar_solicitud(
+    request: Request,
+    solicitud_id: int,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_permission(PERMISO_GESTIONAR)),
+):
+    """Borra el pedido con sus entregas y sus archivos, también los del Storage (Ivan, 29/12/2026: «no tenemos opción
+    de borrar»). Solo quien coordina; queda en audit_logs quién lo borró y qué era.
+
+    El orden cuida que no quede nada a medias:
+
+    1. Se traba el pedido (FOR UPDATE). Un archivo que se esté subiendo justo ahora espera; cuando sigue, el pedido ya
+       no está, su fila no entra y se saca solo del Storage (ver adjuntar_al_pedido y entregar).
+    2. Se sacan sus archivos del Storage. Si el Storage falla, o el servidor no tiene su clave, no se toca la base: el
+       pedido sigue entero en el tablero y se dice que se pruebe de nuevo. Borrar en el Storage algo que ya no está no
+       da error, así que el segundo intento termina lo que haya quedado.
+    3. Recién ahí, en una sola transacción, el registro en audit_logs y se borran de la base sus archivos, sus
+       entregas (los comentarios de las áreas) y el pedido.
+
+    Al revés (la base primero), con el Storage caído quedarían archivos huérfanos para siempre en el bucket (1 GB para
+    toda la plataforma) que nadie ve ni cuenta en el tope de Packaging."""
+    solicitud = await db.get(PackagingSolicitud, solicitud_id, with_for_update=True)
+    if solicitud is None:
+        raise HTTPException(status_code=404, detail="No encontramos ese pedido de Packaging.")
+    archivos = (await db.execute(
+        select(PackagingArchivo.clave, PackagingArchivo.tamano).where(PackagingArchivo.solicitud_id == solicitud.id)
+    )).all()
+    entregas = (await db.execute(
+        select(func.count()).select_from(PackagingEntrega).where(PackagingEntrega.solicitud_id == solicitud.id)
+    )).scalar_one()
+    claves = [clave for clave, _ in archivos]
+    if claves:
+        alm = archivos_svc.almacen()
+        if alm is None:
+            raise HTTPException(status_code=503, detail=_SIN_STORAGE_PARA_BORRAR)
+        try:
+            await archivos_svc.borrar_todos_del_storage(alm, claves)
+        except Exception as exc:  # noqa: BLE001  (el error del Storage puede traer su dirección: no se muestra)
+            raise HTTPException(status_code=502, detail=_STORAGE_FALLO_AL_BORRAR) from exc
+
+    db.add(AuditLog(
+        user_id=user.id, action="packaging.borrar", resource="packaging_solicitud", resource_id=str(solicitud.id),
+        ip_address=client_ip(request),
+        details={
+            "marca": solicitud.marca, "producto": solicitud.producto, "tipo_trabajo": solicitud.tipo_trabajo,
+            "estado": solicitud.estado, "creado_por_id": solicitud.creado_por_id, "asignado_a_id": solicitud.asignado_a_id,
+            "archivos": len(claves), "bytes": sum(tamano for _, tamano in archivos), "entregas": entregas,
+        },
+    ))
+    await db.execute(delete(PackagingArchivo).where(PackagingArchivo.solicitud_id == solicitud.id))
+    await db.execute(delete(PackagingEntrega).where(PackagingEntrega.solicitud_id == solicitud.id))
+    await db.delete(solicitud)
+    await db.commit()
+    return {"id": solicitud_id, "borrado": True, "archivos": len(claves), "entregas": entregas}
 
 
 # --------------------------------------------------------------------------- los archivos y las entregas

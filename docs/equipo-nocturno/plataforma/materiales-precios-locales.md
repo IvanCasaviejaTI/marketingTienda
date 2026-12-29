@@ -169,6 +169,14 @@ listas de precios y las validaciones de RRSS son comunes (no filtran por mundo).
   gestión se puede editar, asignar y mover entre etapas. En teléfono se elige
   una etapa por vez; en notebook se ven todas las columnas. A quien coordina,
   la tarjeta le dice cuántas entregas esperan su aprobación.
+- **Menú del pedido (29/12/2026):** clic derecho en la tarjeta, mantenerla
+  apretada en el teléfono o «⋯»: Abrir, Mover a, Asignar a, Copiar link del
+  pedido (`/packaging/tablero?pedido=<id>` abre su ficha) y Borrar. Quien no
+  coordina ve Abrir y Copiar link. El menú se dibuja arriba de todo y se
+  acomoda para no salirse de la pantalla (`frontend/lib/menuFlotante.ts`).
+  Borrar pregunta antes y se lleva el pedido, sus entregas y sus archivos:
+  primero del Storage y, solo si eso salió, de la base (queda en `audit_logs`,
+  `packaging.borrar`); con el Storage caído no se borra nada.
 - **Entregas de las áreas (ficha):** quien entra al tablero sube su entrega
   (comentario y/o archivos, en una etapa). Hasta que quien coordina
   (`packaging.tablero.manage`) la aprueba, la ven solo quien la subió y quien

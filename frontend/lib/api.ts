@@ -3720,6 +3720,9 @@ export const packagingApi = {
     estado?: SolicitudPackaging["estado"];
     asignado_a_id?: number | null;
   }) => api.patch<SolicitudPackaging>(`/packaging/solicitudes/${id}`, body),
+  /** Borrar el pedido con sus archivos y sus entregas (solo quien coordina, 29/12/2026). */
+  borrar: (id: number) =>
+    api.delete<{ id: number; borrado: boolean; archivos: number; entregas: number }>(`/packaging/solicitudes/${id}`, ESPERA),
   /** Los archivos del pedido y las entregas de las áreas que ve quien mira (29/12/2026). */
   ficha: (id: number) => api.get<FichaPackaging>(`/packaging/solicitudes/${id}/ficha`, ESPERA),
   /** Adjuntar al troquel o a los legales: hasta 25 MB cada uno, se espera según lo que se sube. */

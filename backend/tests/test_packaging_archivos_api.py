@@ -13,8 +13,12 @@ URL = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="Sin TEST_DATABASE_URL: estas pruebas necesitan una base Postgres")
 
 if URL:
+    from sqlalchemy import func, select
+
     from app.api.routes.packaging import PERMISO_CREAR, PERMISO_GESTIONAR, PERMISO_VER_PEDIDO, PERMISO_VER_TABLERO
     from app.core.config import settings
+    from app.models.audit_log import AuditLog
+    from app.models.packaging import PackagingArchivo, PackagingEntrega, PackagingSolicitud
     from app.services import packaging_archivos as pa
     from test_tablero_agencia_api import Cliente, _persona, correr
 
@@ -279,4 +283,136 @@ def test_las_entregas_las_ven_quien_las_subio_y_quien_coordina_hasta_que_se_apru
         # Quien no entra al tablero no entrega.
         assert (await Cliente(d.http, g.comercial).post(
             f"/packaging/solicitudes/{pedido['id']}/entregas", data={"comentario": "x"})).status_code == 403
+    correr(prueba)
+
+
+# --------------------------------------------------------------------------- borrar un pedido (29/12/2026)
+
+async def _cuantos(d, modelo, solicitud_id) -> int:
+    async with d.Sesion() as s:
+        return (await s.execute(
+            select(func.count()).select_from(modelo).where(modelo.solicitud_id == solicitud_id)
+        )).scalar_one()
+
+
+async def _registros_de_borrado(d, solicitud_id) -> list:
+    async with d.Sesion() as s:
+        return list((await s.execute(
+            select(AuditLog).where(AuditLog.action == "packaging.borrar", AuditLog.resource_id == str(solicitud_id))
+        )).scalars())
+
+
+def test_borrar_un_pedido_se_lleva_sus_archivos_y_sus_entregas_y_queda_en_la_auditoria(s3):
+    async def prueba(d):
+        g = await _gente(d)
+        comercial, disenio, coordina = Cliente(d.http, g.comercial), Cliente(d.http, g.disenio), Cliente(d.http, g.coordina)
+        pedido = (await comercial.post("/packaging/solicitudes", json=_pedido())).json()
+        otro = (await comercial.post("/packaging/solicitudes", json=_pedido(producto="Yerba 1 kg"))).json()
+
+        # El pedido tiene un archivo en el troquel, una entrega de Diseño con su archivo y un comentario de quien
+        # coordina; el otro pedido, un archivo en los legales, que no se toca.
+        r = await comercial.post(f"/packaging/solicitudes/{pedido['id']}/archivos", data={"campo": "troquel"},
+                                 files=[_archivo("Troquel.pdf", PDF, "application/pdf")])
+        assert r.status_code == 201, r.text
+        r = await disenio.post(f"/packaging/solicitudes/{pedido['id']}/entregas", data={"comentario": "Frente v1"},
+                               files=[_archivo("Frente v1.pdf", PDF, "application/pdf")])
+        assert r.status_code == 201, r.text
+        r = await coordina.post(f"/packaging/solicitudes/{pedido['id']}/entregas", data={"comentario": "Va a Mia"})
+        assert r.status_code == 201, r.text
+        r = await comercial.post(f"/packaging/solicitudes/{otro['id']}/archivos", data={"campo": "legales"},
+                                 files=[_archivo("Rotulo.png", PNG, "image/png")])
+        assert r.status_code == 201, r.text
+        del_pedido = {k for k in s3.objetos if k.startswith(f"pedidos/{pedido['id']}/")}
+        assert len(del_pedido) == 2
+
+        url = f"/packaging/solicitudes/{pedido['id']}"
+        # Sin el permiso de coordinar, no: ni quien lo pidió ni quien solo mira el tablero. No se borra nada.
+        assert (await comercial.delete(url)).status_code == 403
+        assert (await disenio.delete(url)).status_code == 403
+        assert del_pedido <= set(s3.objetos)
+        assert await _cuantos(d, PackagingArchivo, pedido["id"]) == 2
+        assert await _registros_de_borrado(d, pedido["id"]) == []
+
+        # Quien coordina lo borra.
+        r = await coordina.delete(url)
+        assert r.status_code == 200, r.text
+        assert r.json() == {"id": pedido["id"], "borrado": True, "archivos": 2, "entregas": 2}
+
+        # Se fue del tablero, del Storage y de la base (el pedido, sus archivos y sus entregas). El otro sigue entero.
+        ids = [p["id"] for p in (await coordina.get("/packaging/solicitudes")).json()]
+        assert pedido["id"] not in ids and otro["id"] in ids
+        assert not any(k.startswith(f"pedidos/{pedido['id']}/") for k in s3.objetos)
+        assert any(k.startswith(f"pedidos/{otro['id']}/") for k in s3.objetos)
+        assert await _cuantos(d, PackagingArchivo, pedido["id"]) == 0
+        assert await _cuantos(d, PackagingEntrega, pedido["id"]) == 0
+        async with d.Sesion() as s:
+            assert await s.get(PackagingSolicitud, pedido["id"]) is None
+        assert await _cuantos(d, PackagingArchivo, otro["id"]) == 1
+        assert (await coordina.get(f"{url}/ficha")).status_code == 404
+
+        # Queda en la auditoría quién lo borró y qué era.
+        [registro] = await _registros_de_borrado(d, pedido["id"])
+        assert registro.user_id == g.coordina.id and registro.resource == "packaging_solicitud"
+        assert registro.details["marca"] == "VDS" and registro.details["producto"] == "Galletitas 200 g"
+        assert registro.details["archivos"] == 2 and registro.details["entregas"] == 2
+        assert registro.details["bytes"] == 2 * len(PDF)
+
+        # Otra vez, o uno que nunca existió: 404.
+        assert (await coordina.delete(url)).status_code == 404
+        assert (await coordina.delete("/packaging/solicitudes/987654321")).status_code == 404
+    correr(prueba)
+
+
+def test_si_el_storage_falla_el_pedido_no_se_borra_y_el_segundo_intento_termina(s3, monkeypatch):
+    async def prueba(d):
+        g = await _gente(d)
+        comercial, coordina = Cliente(d.http, g.comercial), Cliente(d.http, g.coordina)
+        pedido = (await comercial.post("/packaging/solicitudes", json=_pedido())).json()
+        r = await comercial.post(f"/packaging/solicitudes/{pedido['id']}/archivos", data={"campo": "troquel"},
+                                 files=[_archivo("Troquel.pdf", PDF, "application/pdf"), _archivo("Envase.ai", AI)])
+        assert r.status_code == 201, r.text
+        url = f"/packaging/solicitudes/{pedido['id']}"
+
+        def del_pedido():
+            return [k for k in s3.objetos if k.startswith(f"pedidos/{pedido['id']}/")]
+
+        # El Storage saca el primer archivo y se cae con el segundo.
+        estado = {"caido": True, "sacados": 0}
+
+        def borrar(Bucket, Key):
+            if estado["caido"] and estado["sacados"] >= 1:
+                raise RuntimeError("https://storage.interno/... no responde")
+            estado["sacados"] += 1
+            s3.objetos.pop(Key, None)
+
+        monkeypatch.setattr(s3, "delete_object", borrar)
+        r = await coordina.delete(url)
+        assert r.status_code == 502 and "el pedido no se borró" in r.json()["detail"]
+        assert "storage.interno" not in r.text
+        # La base no se tocó: el pedido sigue en el tablero con sus dos archivos y no hay registro de borrado.
+        assert pedido["id"] in [p["id"] for p in (await coordina.get("/packaging/solicitudes")).json()]
+        assert await _cuantos(d, PackagingArchivo, pedido["id"]) == 2
+        assert await _registros_de_borrado(d, pedido["id"]) == []
+        assert len(del_pedido()) == 1
+
+        # Sin la clave del Storage tampoco se borra un pedido con archivos (no se podrían sacar)...
+        monkeypatch.setattr(pa, "almacen", lambda: None)
+        r = await coordina.delete(url)
+        assert r.status_code == 503 and "No se borró nada" in r.json()["detail"]
+        assert await _cuantos(d, PackagingArchivo, pedido["id"]) == 2
+        # ...pero uno sin archivos, sí.
+        sin_archivos = (await comercial.post("/packaging/solicitudes", json=_pedido(producto="Sin archivos"))).json()
+        r = await coordina.delete(f"/packaging/solicitudes/{sin_archivos['id']}")
+        assert r.status_code == 200 and r.json()["archivos"] == 0
+
+        # Con el Storage de vuelta, el segundo intento termina (sacar lo que ya no está no da error).
+        alm = pa.Almacen(s3)
+        monkeypatch.setattr(pa, "almacen", lambda: alm)
+        estado["caido"] = False
+        r = await coordina.delete(url)
+        assert r.status_code == 200, r.text
+        assert r.json()["archivos"] == 2
+        assert del_pedido() == []
+        assert await _cuantos(d, PackagingArchivo, pedido["id"]) == 0
+        assert len(await _registros_de_borrado(d, pedido["id"])) == 1
     correr(prueba)
