@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **291 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 109 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **292 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 110 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -29,7 +29,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Listas de monitoreo, Relacionadas, Buscar pares y Mi surtido](#listas) | jueves | 22 | 5 | Pricing y comerciales que siguen precios de la competencia |
 | [Productos Tienda Inglesa y la ficha de cadenas](#productos-ti) | jueves | 4 | 0 | Pricing y quien necesita el catálogo del e-commerce |
 | [Mi competencia, las campañas y los precios de la semana](#competencia) | jueves | 11 | 4 | Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta) |
-| [Clientes VIP (confidencial)](#clientes-vip) | miércoles | 23 | 1 | Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso» |
+| [Clientes VIP (confidencial)](#clientes-vip) | miércoles | 24 | 1 | Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso» |
 | [La oficina del Escuadrón, la pizarra, la biblioteca y Tus pedidos](#escuadron) | viernes | 14 | 6 | Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente |
 | [Los chats de los agentes](#chats) | viernes | 3 | 0 | Todas las personas, en el chat de cada herramienta |
 
@@ -4217,6 +4217,24 @@ Noche: miércoles.
 - **Cómo intentar romperla:**
   - Entrar por el link con un filtro que no existe (?quintil=9) o con ?comparar=1; «atrás» con una ventana abierta; celular a 390 px.
 - **Datos:** crea audit_logs. · se limpia: Nada.
+
+### Clientes VIP · El mes (/clientes-vip/el-mes)
+
+`clientes-vip.pantalla-el-mes` · crítica media · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
+
+- **Dónde:** `/clientes-vip/el-mes`
+- **API:** `GET /api/v1/clientes-vip/tablero` · `GET /api/v1/ecosistema/mes`
+- **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
+- **Permiso:** clientes_vip.view para entrar a la sección; cada fuente del mes con su permiso: calendario.view (con su alcance), mi_competencia.view o campanas_competencia.leer, precios.listas (las listas propias y compartidas) y clientes_vip.view (confidencial)
+- **Qué hace:** El mes (29/12/2026, la etapa 1 del Ecosistema conectado): lo que pasó en el mes elegido en el marco, sin cargar nada a mano. Una tarjeta por fuente que la persona ve (acciones del Calendario de Tienda Inglesa, campañas de la competencia de cada día hábil, cambios de precio de sus listas y acciones registradas en Clientes VIP) que además la oculta o la muestra; la línea de tiempo (los días en el eje, un carril por fuente con su color, los precios como una columna por día) y la lista de los eventos en tarjetas, con fechas, tipo, canales, quién, categorías (las secciones de Tienda, o «sin categoría») y productos (o «sin productos»).
+- **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia: el último mes cargado muestra las acciones del Calendario de ese mes con su canal, tocar una tarjeta de fuente la oculta del dibujo y de la lista, y tocar una barra lleva a su renglón resaltado.
+- **Casos borde:**
+  - Una persona sin alguna de las fuentes no la ve (ni su tarjeta ni su carril); sin ninguna, el servidor contesta 403.
+  - Del Calendario con el alcance limitado: la fuente está, pero el mes queda fuera de lo que ve (lo dice).
+  - Sin campañas guardadas del mes, sin listas de precios o sin acciones VIP: cada tarjeta lo dice, sin inventar.
+  - Si el Storage de las campañas no contesta: esa fuente dice que no se pudo leer y las demás llegan igual.
+- **Cómo intentar romperla:**
+  - Cambiar de mes rápido en el marco (se ve el de antes más tenue hasta que llega el nuevo); ocultar todas las fuentes; celular a 390 px (el nombre del carril va arriba); un mes de más de 300 campañas.
 
 ### Clientes VIP · ¿Qué podemos hacer? (/clientes-vip/que-hacer)
 

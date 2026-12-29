@@ -45,7 +45,8 @@ const leer = (a: string) => readFileSync(join(process.cwd(), a), 'utf8')
 const numero = (n: number) => String(Math.round(n))
 
 prueba('las dos herramientas nuevas tienen su ruta, su lugar en el menú (en el orden de la pregunta) y sus partes', () => {
-  assert.deepEqual([...HERRAMIENTAS], ['resumen', 'analisis', 'que-lo-explica', 'dias', 'que-hacer', 'oportunidades', 'acciones', 'perfil', 'clientes', 'seleccion', 'loyalty', 'datos'])
+  assert.deepEqual([...HERRAMIENTAS], ['resumen', 'analisis', 'que-lo-explica', 'el-mes', 'dias', 'que-hacer', 'oportunidades', 'acciones', 'perfil',
+    'clientes', 'seleccion', 'loyalty', 'datos'])
   assert.equal(rutaDe('dias'), '/clientes-vip/dias')
   assert.equal(herramientaDeLaRuta('/clientes-vip/oportunidades?quintil=5#donde-crecer'), 'oportunidades')
   assert.deepEqual(PARTES.dias, ['dia-de-la-semana', 'dia-del-mes', 'canal', 'cada-dia'])
