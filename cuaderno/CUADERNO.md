@@ -18,6 +18,29 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 
 ## En curso
 
+**Noche del 29/12 (Lucía, Bruno, Ramiro y Martina, en la copia; área del martes: rrss, cenefas y convertidor):** vistos en pantalla los de #223: **H-138, H-167, H-115 y H-112 a Hechos**; H-027 sigue (el cuerpo, no la barra) y va en la rama. Ramiro rompió ~115 casos (salud: 25 claves, 22 anda, 2 no anda, 1 no se pudo): nuevos H-200 (en curso), H-202 a H-205. **H-122 visto en pantalla:** «Reintentar las que fallaron (2)» aparece con el lote cerrado y anda con doble clic. Martina a ciegas: cenefas del 30/12 al 5/1 en notebook, con dificultad (3/7, la fecha salió bien); volver a bajarlas en el celular, no lograda (1/7): H-201. Lucía: H-206. Martina: H-207.
+
+### H-200 · Cenefas: un lote con un Excel malo y uno bueno deja el bueno «en cola» para siempre
+- **Gravedad:** 🔴 Roto · **Quién:** equipo de promo y marca · **Dueño:** Lucía (pantalla), Bruno (arreglo) · **Dónde:** Cenefas → generar → revisión del lote, notebook
+- **Qué ve una persona:** carga dos Excel (uno vacío o fallado y uno bueno), genera, y el bueno queda «en cola» en la revisión más de 60 s; no se puede confirmar ni bajar, aunque el servidor ya lo terminó.
+- **Por qué importa:** un archivo malo en el lote bloquea las cenefas buenas sin decir nada.
+- **Cómo repetirlo:** Redexpres → Cenefas → cargar un .xlsx vacío y uno bueno → plantilla en los dos → Generar.
+- **Evidencia:** ![H-200](recorridos/2026-12-29/romper-cenefa-en-cola-para-siempre.jpg). `get_lote` (`cenefas_v2.py`) devuelve `parcial` apenas hay un error aunque otras sigan pendientes, y `LotePreviewStep.tsx` deja de consultar si no es `running`.
+- **Visto:** 29/12 (Ramiro, copia, dos corridas)
+- **Estado:** En curso (29/12), rama `nocturno/2026-12-29`.
+
+### H-027 · Editor de cenefas en el celular: la barra de arriba se encima y se corta
+- **Gravedad:** 🟠 Traba · **Quién:** equipo · **Dónde:** Editor de plantillas `/materiales/cenefas/v2`, celular
+- **Qué ve una persona:** los botones de arriba («Nuevo», contadores, «Guía de variables», «Cargar») se pisan y quedan cortados.
+- **Por qué importa:** no se puede usar el editor desde el celular.
+- **Cómo repetirlo:** equipo en el celular → /materiales/cenefas/v2.
+- **Evidencia:** ![H-027](recorridos/2026-11-25/H-027.jpg)
+- **Procesos 26/11:** captura 033 de Sofía · proceso P34
+- **Visto:** 25/11 (Lucía) · 26/11 (sigue) · 26/11 noche (Lucía: sigue) · 04/12 (Lucía, celular: sigue: la barra del editor «Nuevo template · Guía de variables · Cargar» se corta y se pisa con el cartel «Elegir base») · 17/12 (barrido, celular: sigue la barra de arriba cortada en `/materiales/cenefas/v2`) · 17/12 (Lucía, celular: la barra «Nuevo template · 0 reglas · 3 usos · Guía de variables · Cargar» se pisa con el título, texto partido y botones de 28–30 px; sube a 🟠 para Lucía)
+- **Visto:** 29/12 (Lucía, copia, iPhone 13): la barra ya no pasa (#223), pero el editor sigue inusable: tres columnas fijas (224 + lienzo + 256 px) y la cenefa queda en ~40 px ![H-027](recorridos/2026-12-29/H-027-visto.jpg)
+- **Estado:** En curso (29/12), rama `nocturno/2026-12-29`: pestañas Componentes / Cenefa / Propiedades en el celular ![ahora](recorridos/2026-12-29/H-027-ahora.jpg)
+
+
 ### H-066 · Las ventanas de Finanzas y Administración dejan una franja blanca arriba
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** Subir factura; Editar usuario, notebook
 - **Qué ve una persona:** todo se oscurece menos una franja blanca de 24 px arriba.
@@ -210,6 +233,51 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Estado:** En curso (22/12), rama `nocturno/2026-12-22` (PR #244): mejora 3 (entró como reserva en lugar de H-054).
 
 ## Abiertos (de más a menos importante)
+
+### H-201 · En el celular no se encuentra cómo volver a bajar las cenefas ya hechas
+- **Gravedad:** 🟠 Traba · **Quién:** equipo de promo y marca (en el depósito, con el celular) · **Dueño:** Lucía · **Dónde:** Cenefas en el celular
+- **Qué ve una persona:** entra a Cenefas (Más → Herramientas → flechita) y ve «Todavía no cargaste ningún Excel»; «Informe» muestra la corrida con su fecha pero sin descarga. El Historial con «Descargar» existe (`/materiales/cenefas/v2/jobs`) pero no lo encontró. El único texto es, al generar, «El archivo se borra a las 24 horas», sin decir dónde volver a bajarlo.
+- **Por qué importa:** quien manda a imprimir desde el depósito termina rehaciendo todo.
+- **Evidencia:** ![H-201](recorridos/2026-12-29/martina-36-cel-cenefas.jpg) ![informe](recorridos/2026-12-29/martina-44-cel-intento.jpg)
+- **Idea de arreglo:** un link «Volver a bajar las de antes» en Cenefas y en el Informe, y que el aviso de las 24 horas diga dónde.
+- **Visto:** 29/12 (Martina a ciegas, iPhone 13: no lograda, 1/7)
+
+### H-206 · Revisión del lote: «Fuera del papel» es una línea roja de 8 px
+- **Gravedad:** 🟠 Traba · **Quién:** equipo · **Dueño:** Lucía · **Dónde:** Cenefas → revisión del lote, notebook
+- **Qué ve una persona:** con la plantilla de ejemplo del repo, el precio se sale del papel por la derecha y el único aviso es «Fuera del papel (1): precioOferta (derecha 11,0 cm)» en letra diminuta, fuera de las «cosas para revisar».
+- **Por qué importa:** quien revisa no sabe si se imprime así.
+- **Evidencia:** ![H-206](recorridos/2026-12-29/cenefas-revision-titulo-cortado-y-canvas.jpg)
+- **Idea de arreglo:** sumarlo como una de las «cosas para revisar»; confirmar si el PPTX sale igual.
+- **Visto:** 29/12 (Lucía, copia)
+
+### H-202 · Cenefas: recargar en la revisión pierde el lote y el Historial no dice por qué falló una corrida
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dueño:** Lucía · **Dónde:** Cenefas → revisión; Historial
+- **Qué ve una persona:** al recargar a mitad de la revisión vuelve al principio; en el Historial queda «Esperando confirmación» sin forma de retomarla. Las corridas en «Error» dicen «Problemas 0» y no qué Excel era ni el motivo.
+- **Evidencia:** ![H-202](recorridos/2026-12-29/romper-cenefa-historial-sin-retomar.jpg). El `loteId` vive solo en el estado de `CenefaPanel.tsx`.
+- **Visto:** 29/12 (Ramiro, copia)
+
+### H-203 · Un Excel vacío o que no es Excel dice «File is not a zip file»
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dueño:** Lucía · **Dónde:** Cenefas (recién al generar) y Convertidor (`/columnas`, `/preview`)
+- **Qué ve una persona:** un error en inglés que no dice qué hacer.
+- **Idea de arreglo:** validar al cargar: «Ese archivo no es un Excel (.xlsx) o está vacío».
+- **Visto:** 29/12 (Ramiro, copia)
+
+### H-207 · Cenefas: el Excel de ejemplo trae centavos y la cenefa los redondea sin avisar
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dueño:** Lucía · **Dónde:** Cenefas, el PPTX bajado
+- **Qué ve una persona:** en el Excel de ejemplo la copa vale 74,50 y la cenefa dice «$ 75» (también «$74,50 la unidad» → «$75 la unidad»); ninguno de los avisos lo dice. El redondeo es a propósito (Ivan, 02/12: sin centavos), pero quien lo ve por primera vez cree que es un error. Además «Generar y descargar PPTX» no descarga: abre la revisión y «Generar la cenefa» queda fuera de la vista.
+- **Idea de arreglo:** que el ejemplo venga sin centavos o que la revisión diga «Los precios se redondean sin centavos (74,50 → 75)».
+- **Evidencia:** ![H-207](recorridos/2026-12-29/martina-21-generado.jpg)
+- **Visto:** 29/12 (Martina a ciegas)
+
+### H-204 · Dos confirmaciones del lote al mismo tiempo dejan la corrida en error y sin archivo
+- **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (doble clic con red lenta) · **Dueño:** Tomás · **Dónde:** API `confirm_lote` (`cenefas_v2.py`)
+- **Qué ve una persona:** las dos responden «confirmadas: 1» y la corrida termina en error. Con 0,15 s de diferencia anda. No toma las filas de forma atómica.
+- **Visto:** 29/12 (Ramiro, por API en la copia)
+
+### H-205 · Tres 500 y un mapeo sin nombre con datos mal formados (solo por API)
+- **Gravedad:** ⚪ Detalle · **Dueño:** Tomás · **Dónde:** `POST /cenefas/v2/lotes` con `pares_json=["a"]` o `"templates":5`; `convertidor/preview` con multiplicador `"nan"`; un mapeo con nombre en blanco se guarda; `preview` acepta multiplicador 0 o -1.
+- **Visto:** 29/12 (Ramiro, copia)
+
 
 ### H-186 · Mi pedido: «Hojas Amarillas» con más de 50 letras da «Error al guardar» y lo escrito se pierde
 - **Gravedad:** 🟠 Traba · **Quién:** local (y equipo en la Planilla) · **Dueño:** Bruno · **Dónde:** `/redexpres` → Mi pedido, celular
@@ -475,15 +543,6 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Visto:** 25/11 (Martina a ciegas) · 26/11 (amplía) · 16/12 (Martina a ciegas, local en el celular: dudó entre «Pinchos» (Ofertas) y «Pinchos Días Expres» (abajo, en Otros items); escribió 10 y no vio ningún «Guardado» junto a la casilla, solo el texto gris del final «se guardan automáticamente…»)
 - **Estado parcial:** la parte del guardado («Guardado»/«Reintentar» junto a lo que se escribe) está en `main` por el PR #220 (16/12). Queda abierto lo de los nombres: varios casilleros dicen «cenefa» y «Pinchos» / «Pinchos Días Expres» en dos lugares.
 
-### H-167 · Cenefas: la Vigencia que escribís no se usa si el Excel trae vigencia; la cenefa sale con otra fecha y nada lo dice
-- **Gravedad:** 🟠 Traba · **Quién:** equipo de promo y marca (cenefas de Redexpres y de Tienda) · **Dónde:** Cenefas `/materiales/cenefas` → revisión del lote, notebook
-- **Qué ve una persona:** escribe en «Vigencia *» (obligatoria, con asterisco) «Del 18 al 24/12» y genera. En la revisión, la cenefa dice «Válido del 24.8 al 27.9»: la vigencia que venía en una columna del Excel. Ningún aviso dice que lo escrito no se usó, y entre las «9 cosas para revisar» no aparece.
-- **Por qué importa:** la vigencia es lo que el cliente lee en la góndola. Si el Excel de gestión trae la de la semana pasada (o la de ejemplo, como acá), se imprimen cenefas con fechas viejas en todos los locales, y la persona cree que puso la buena porque el campo se lo pidió.
-- **Cómo repetirlo:** equipo en Redexpres → Cenefas → Agregar Excel (el de «Descargar plantilla Excel», 5 productos con la columna vigencia llena) → Elegir plantillas → Cargar nueva plantilla A4 (`Base cenefa A4 1.pptx`) → elegirla → Vigencia «Del 18 al 24/12» → Generar y descargar PPTX → mirar arriba a la derecha de la cenefa.
-- **Evidencia:** ![H-167](recorridos/2026-12-17/H-167.jpg) (arriba lo escrito; abajo la cenefa con «Válido del 24.8 al 27.9»). En el servidor la columna del Excel gana y el campo es solo de respaldo (`data_engine.process_row`: `if not result["vigencia"]: result["vigencia"] = vigencia`).
-- **Idea de arreglo:** que la pantalla diga cuál vale («5 de 5 filas ya traen vigencia en el Excel: se usa esa») y deje elegir cuál usar, o que el campo deje de ser obligatorio cuando el Excel ya la trae.
-- **Visto:** 17/12 (Sofía)
-
 ### H-168 · Buscar precios: «Más barato» es un paquete de 500 g cuando buscaste 1 kg, y dice 5244 «relevantes» para un arroz
 - **Gravedad:** 🟠 Traba · **Quién:** equipo de promo y marca y comerciales que comparan precios · **Dónde:** Buscar precios `/precios`, notebook
 - **Qué ve una persona:** busca «arroz saman 1kg». El cartel dice «Encontramos 5244 producto(s) relevantes» y la pestaña «Todas (5244)», pero la lista tiene unas 47 filas. El renglón verde de arriba dice «Más barato: Arroz Blanco SAMAN 500 g en Devoto — $25,00», que no es el producto buscado ni aparece en la lista. Ordenado «por relevancia», arriba salen 14 filas de arroz para sushi (kansushi) y en la lista hay «Arroz Integral para perros SAMAN 2 kg».
@@ -716,16 +775,6 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Idea de arreglo:** sin historia suficiente, «Nuevo» o «Sin historia» en vez de «Creciendo».
 - **Visto:** 26/11 (Sofía) · proceso P48
 
-### H-115 · Cenefas: la Vigencia obligatoria no dice qué escribir ni si hay que tocar «Guardar»
-- **Gravedad:** 🟡 Traba · **Quién:** equipo · **Dónde:** Cenefas → Rompe Precios, «Configuración», notebook
-- **Qué ve una persona:** «Vigencia *» es un campo vacío con una flechita. Al abrirla: «Sin opciones guardadas — escribí un valor y hacé clic en "Guardar"». No hay ejemplo de formato (¿«del 27 al 29/11»?, ¿fechas?) y no se sabe si el valor se usa sin tocar «Guardar». El título pide «el Excel de productos y la plantilla PPTX», pero lugar para la plantilla recién aparece después de cargar el Excel. Y a pesar del asterisco, se puede seguir sin vigencia (H-112).
-- **Por qué importa:** la vigencia sale impresa en cada cenefa del fin de semana: si se escribe mal o queda vacía, hay que reimprimir todo.
-- **Cómo repetirlo:** Cenefas → Rompe Precios → tocar la flechita de Vigencia.
-- **Evidencia:** ![H-115](recorridos/2026-11-26/H-115.jpg)
-- **Idea de arreglo:** ~~no dejar seguir sin vigencia~~ → **Ivan (26/11, mail): «La vigencia no debería ser obligatoria, bajemos la importancia ya que muchas cenefas lo traen implícito en su diseño».** Sacar el asterisco, ejemplo en el campo («Ej.: Válido del 27/11 al 29/11») y aclarar que «Guardar» es solo para recordarlo. Baja de 🟠 a 🟡. Va en paquete con H-112.
-- **Ojo (26/11, PR #101):** Tienda Inglesa ya no tiene tipos de cenefa (Rompe Precios, Pruebas y los demás se borraron a pedido de Ivan; Redexpres quedó igual). Para repetirlo, creá un tipo nuevo en Tienda Inglesa o usá Redexpres; si ya no aplica, cerralo.
-- **Visto:** 26/11 noche (Martina a ciegas) · 03/12 (Sofía, en Redexpres: sigue «Vigencia *» vacía sin ejemplo y deja generar igual) · 03/12 (Martina a ciegas, cenefas de Redexpres con vigencia del 4 al 7/12, facilidad 2/7: el campo es angosto, no dice el formato y el «Guardar» de la lista la confundió; además «Generar y descargar PPTX» no dice que es para imprimir, y «cocarda» y «PPTX» no se entienden; no terminó porque el selector de archivos no anda en su herramienta) · 17/12 (Sofía, Redexpres: sigue «Sin opciones guardadas — escribí un valor y hacé clic en "Guardar"» y el botón Guardar recién aparece al escribir; además lo escrito no se usa si el Excel trae vigencia: H-167) · 17/12 (Martina a ciegas, Redexpres: no terminó por un límite de la prueba, no puede adjuntar archivos; notó que Vigencia es texto libre sin formato y que «hacé clic en Guardar» nombra un botón que recién aparece al escribir)
-
 ### H-043 · Una plantilla armada en el editor no aparece al hacer cenefas
 - **Gravedad:** 🟠 Traba · **Quién:** equipo · **Dónde:** Editor `/materiales/cenefas/v2` y Cenefas → Pruebas, notebook
 - **Qué ve una persona:** «Template creado», pero en Cenefas → Elegir plantillas: «Todavía no hay plantillas guardadas». Solo aparece en el motor v2, que falla (H-008).
@@ -749,15 +798,6 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Cómo repetirlo:** equipo → /campaigns en 1366×768.
 - **Evidencia:** ![H-026](recorridos/2026-11-25/H-026.jpg)
 - **Visto:** 25/11 (Lucía) · 25/11 (auditoría) · 26/11 (Lucía: sigue) · 26/11 noche (Lucía: sigue) · 01/12 (Lucía: sigue: encabezados con ícono, sin ícono y centrado en columna angosta (Materiales, Diccionario, Mis tareas) frente a Campañas, Canales y Dashboard sin ícono pegados a la izquierda; mismo botón lila en Nueva tarjeta, Subir factura, Cargar archivo y Nuevo usuario)) · 18/12 (Lucía, barrido: confirmado en la cuenta del equipo en /settings, notebook de 768 px de alto: «Conexiones» está marcado pero queda tapado por la flechita de bajar al pie del menú; no se ve dónde estás) ![H-026](recorridos/2026-12-18/H-026.jpg)
-
-### H-027 · Editor de cenefas en el celular: la barra de arriba se encima y se corta
-- **Gravedad:** 🟠 Traba · **Quién:** equipo · **Dónde:** Editor de plantillas `/materiales/cenefas/v2`, celular
-- **Qué ve una persona:** los botones de arriba («Nuevo», contadores, «Guía de variables», «Cargar») se pisan y quedan cortados.
-- **Por qué importa:** no se puede usar el editor desde el celular.
-- **Cómo repetirlo:** equipo en el celular → /materiales/cenefas/v2.
-- **Evidencia:** ![H-027](recorridos/2026-11-25/H-027.jpg)
-- **Procesos 26/11:** captura 033 de Sofía · proceso P34
-- **Visto:** 25/11 (Lucía) · 26/11 (sigue) · 26/11 noche (Lucía: sigue) · 04/12 (Lucía, celular: sigue: la barra del editor «Nuevo template · Guía de variables · Cargar» se corta y se pisa con el cartel «Elegir base») · 17/12 (barrido, celular: sigue la barra de arriba cortada en `/materiales/cenefas/v2`) · 17/12 (Lucía, celular: la barra «Nuevo template · 0 reglas · 3 usos · Guía de variables · Cargar» se pisa con el título, texto partido y botones de 28–30 px; sube a 🟠 para Lucía)
 
 ### H-096 · Un archivo rechazado al crear la tarea no la frena: el pedido sale sin el adjunto
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** ficha de la acción → Crear tarea → Adjuntar archivo
@@ -1160,16 +1200,6 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Evidencia:** captura 149 de Sofía.
 - **Visto:** 26/11 (Sofía) · proceso P51 · 27/11 (sigue)
 
-### H-112 · Cenefas: antes de generar dice «Se van a generar 1 cenefas» con un Excel de 5 productos
-- **Gravedad:** ⚪ Detalle · **Quién:** equipo · **Dónde:** Cenefas → Rompe Precios `/materiales/cenefas?destino=rompe_precios`, notebook
-- **Qué ve una persona:** con el Excel de ejemplo (5 productos) y una plantilla elegida, abajo dice «Se van a generar 1 cenefas a partir de 1 Excel» (cuenta plantillas, no cenefas, y con «1 cenefas» mal escrito). Al lado, el botón «Generar y descargar PPTX» está activo aunque la Vigencia (con asterisco) está vacía, y no descarga nada: lleva a la revisión del lote (H-050).
-- **Por qué importa:** quien prepara cenefas para el fin de semana no sabe cuántas va a imprimir y duda de si cargó bien el Excel; el botón promete algo que no hace.
-- **Cómo repetirlo:** Cenefas → Rompe Precios → Agregar Excel (el de «Descargar plantilla Excel») → Elegir plantillas → Cargar nueva plantilla (A4, `Base cenefa A4 1.pptx`) → elegirla → mirar el cuadro de abajo a la derecha.
-- **Evidencia:** ![H-112](recorridos/2026-11-26/H-112.jpg)
-- **Idea de arreglo:** «Se van a generar 5 cenefas (1 plantilla)» y el botón «Revisar y generar», apagado sin vigencia.
-- **Ojo (26/11, PR #101):** Tienda Inglesa ya no tiene tipos de cenefa (Rompe Precios, Pruebas y los demás se borraron a pedido de Ivan; Redexpres quedó igual). Para repetirlo, creá un tipo nuevo en Tienda Inglesa o usá Redexpres; si ya no aplica, cerralo.
-- **Visto:** 26/11 noche (Sofía) · 26/11 noche (Martina: tampoco supo si la vigencia cuenta, ver H-115) · 03/12 (Sofía, en Redexpres: sigue «Se van a generar 1 cenefas a partir de 1 Excel» con el Excel de ejemplo de 5 productos) ![H-112](recorridos/2026-12-03/H-112.jpg) · 17/12 (Sofía, Redexpres: sigue «Se van a generar 1 cenefas a partir de 1 Excel» con 5 productos)
-
 ### H-129 · Mi perfil: el círculo de iniciales dice «LD» en el menú y «L» en la tarjeta, y hay un escudito gris sin texto
 - **Gravedad:** ⚪ Detalle · **Quién:** todos · **Dónde:** `/perfil`, notebook
 - **Qué ve una persona:** la misma persona tiene dos «fotos» distintas (LD/AD abajo en el menú, L/A en la tarjeta, otro tamaño y color) y un escudito gris a la derecha que no dice qué es.
@@ -1236,15 +1266,6 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Idea de arreglo:** «Agencia de prueba mandó la corrección de …» en el segundo envío.
 - **Visto:** 03/12 (Sofía)
 
-### H-138 · Historial de generaciones en el celular: «Descargar», lo único que se hace ahí, queda fuera de la pantalla
-- **Gravedad:** 🟠 Traba · **Quién:** equipo (quien genera cenefas) · **Dónde:** `/materiales/cenefas/v2/jobs`, celular claro
-- **Qué ve una persona:** una tabla con FECHA, FORMATO, ESTADO y FILAS; la quinta columna se corta contra el borde (se alcanza a ver el comienzo de «ISSUES» y un círculo) y la sexta, «Descargar», no se ve. Nada avisa que la tabla se desliza. En la notebook la misma fila sí muestra «Descargar».
-- **Por qué importa:** el aviso de arriba dice que el archivo se borra a las 24 horas, y en el celular la persona ve la fila «Listo» sin saber cómo bajarlo. «ISSUES» además es inglés suelto (ver H-064).
-- **Cómo repetirlo:** equipo en el celular → Materiales → Cenefas → «Historial» (`/materiales/cenefas/v2/jobs`) con una corrida hecha.
-- **Evidencia:** ![H-138](recorridos/2026-12-03/H-138.jpg); hoja `equipo-celular-claro-3`
-- **Idea de arreglo:** en el celular, cada corrida como una tarjeta con «Descargar» grande (44 px) y «Problemas» en castellano en vez de «ISSUES», en lugar de tabla.
-- **Visto:** 03/12 (Lucía) · 17/12 (barrido, celular: sigue; las columnas se cortan en «FILAS» y «Descargar» no se ve) · 17/12 (Lucía, celular: la tabla se corta y «Descargar» no se ve)
-
 ### H-139 · La Triada en el celular abre ya bajada: no se ve el título ni dónde elegir plataformas y fechas
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo (jefatura) · **Dónde:** `/analytics`, celular claro
 - **Qué ve una persona:** al entrar, la pantalla arranca en «Comparar períodos» y «Nueva conversación»; «La Triada», las plataformas y el período quedaron arriba, fuera de la vista. Se ve el chat con el saludo y la burbuja de Don Tino al lado del mensaje.
@@ -1299,6 +1320,52 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Fuente:** al escribir las bibliotecas (25/11); confirmado en el código el 26/11.
 
 ## Hechos
+
+### H-138 · Historial de generaciones en el celular: «Descargar», lo único que se hace ahí, queda fuera de la pantalla
+- **Gravedad:** 🟠 Traba · **Quién:** equipo (quien genera cenefas) · **Dónde:** `/materiales/cenefas/v2/jobs`, celular claro
+- **Qué ve una persona:** una tabla con FECHA, FORMATO, ESTADO y FILAS; la quinta columna se corta contra el borde (se alcanza a ver el comienzo de «ISSUES» y un círculo) y la sexta, «Descargar», no se ve. Nada avisa que la tabla se desliza. En la notebook la misma fila sí muestra «Descargar».
+- **Por qué importa:** el aviso de arriba dice que el archivo se borra a las 24 horas, y en el celular la persona ve la fila «Listo» sin saber cómo bajarlo. «ISSUES» además es inglés suelto (ver H-064).
+- **Cómo repetirlo:** equipo en el celular → Materiales → Cenefas → «Historial» (`/materiales/cenefas/v2/jobs`) con una corrida hecha.
+- **Evidencia:** ![H-138](recorridos/2026-12-03/H-138.jpg); hoja `equipo-celular-claro-3`
+- **Idea de arreglo:** en el celular, cada corrida como una tarjeta con «Descargar» grande (44 px) y «Problemas» en castellano en vez de «ISSUES», en lugar de tabla.
+- **Visto:** 03/12 (Lucía) · 17/12 (barrido, celular: sigue; las columnas se cortan en «FILAS» y «Descargar» no se ve) · 17/12 (Lucía, celular: la tabla se corta y «Descargar» no se ve)
+- **Visto:** 29/12 (Lucía, copia, iPhone 13): ya no pasa; cada corrida es una tarjeta con «Descargar» de 44 px ![H-138](recorridos/2026-12-29/H-138-visto.jpg)
+- **Estado:** Hecho (29/12), por #223, visto en pantalla.
+
+### H-167 · Cenefas: la Vigencia que escribís no se usa si el Excel trae vigencia; la cenefa sale con otra fecha y nada lo dice
+- **Gravedad:** 🟠 Traba · **Quién:** equipo de promo y marca (cenefas de Redexpres y de Tienda) · **Dónde:** Cenefas `/materiales/cenefas` → revisión del lote, notebook
+- **Qué ve una persona:** escribe en «Vigencia *» (obligatoria, con asterisco) «Del 18 al 24/12» y genera. En la revisión, la cenefa dice «Válido del 24.8 al 27.9»: la vigencia que venía en una columna del Excel. Ningún aviso dice que lo escrito no se usó, y entre las «9 cosas para revisar» no aparece.
+- **Por qué importa:** la vigencia es lo que el cliente lee en la góndola. Si el Excel de gestión trae la de la semana pasada (o la de ejemplo, como acá), se imprimen cenefas con fechas viejas en todos los locales, y la persona cree que puso la buena porque el campo se lo pidió.
+- **Cómo repetirlo:** equipo en Redexpres → Cenefas → Agregar Excel (el de «Descargar plantilla Excel», 5 productos con la columna vigencia llena) → Elegir plantillas → Cargar nueva plantilla A4 (`Base cenefa A4 1.pptx`) → elegirla → Vigencia «Del 18 al 24/12» → Generar y descargar PPTX → mirar arriba a la derecha de la cenefa.
+- **Evidencia:** ![H-167](recorridos/2026-12-17/H-167.jpg) (arriba lo escrito; abajo la cenefa con «Válido del 24.8 al 27.9»). En el servidor la columna del Excel gana y el campo es solo de respaldo (`data_engine.process_row`: `if not result["vigencia"]: result["vigencia"] = vigencia`).
+- **Idea de arreglo:** que la pantalla diga cuál vale («5 de 5 filas ya traen vigencia en el Excel: se usa esa») y deje elegir cuál usar, o que el campo deje de ser obligatorio cuando el Excel ya la trae.
+- **Visto:** 17/12 (Sofía)
+- **Visto:** 29/12 (Lucía, copia): ya no pasa; la cenefa dice lo escrito y el primer aviso dice «Se usa la vigencia que escribiste en las 5 cenefas» ![H-167](recorridos/2026-12-29/H-167-visto.jpg). Martina a ciegas: «del 30/12 al 5/1» salió en las 5
+- **Estado:** Hecho (29/12), por #223, visto en pantalla.
+
+### H-115 · Cenefas: la Vigencia obligatoria no dice qué escribir ni si hay que tocar «Guardar»
+- **Gravedad:** 🟡 Traba · **Quién:** equipo · **Dónde:** Cenefas → Rompe Precios, «Configuración», notebook
+- **Qué ve una persona:** «Vigencia *» es un campo vacío con una flechita. Al abrirla: «Sin opciones guardadas — escribí un valor y hacé clic en "Guardar"». No hay ejemplo de formato (¿«del 27 al 29/11»?, ¿fechas?) y no se sabe si el valor se usa sin tocar «Guardar». El título pide «el Excel de productos y la plantilla PPTX», pero lugar para la plantilla recién aparece después de cargar el Excel. Y a pesar del asterisco, se puede seguir sin vigencia (H-112).
+- **Por qué importa:** la vigencia sale impresa en cada cenefa del fin de semana: si se escribe mal o queda vacía, hay que reimprimir todo.
+- **Cómo repetirlo:** Cenefas → Rompe Precios → tocar la flechita de Vigencia.
+- **Evidencia:** ![H-115](recorridos/2026-11-26/H-115.jpg)
+- **Idea de arreglo:** ~~no dejar seguir sin vigencia~~ → **Ivan (26/11, mail): «La vigencia no debería ser obligatoria, bajemos la importancia ya que muchas cenefas lo traen implícito en su diseño».** Sacar el asterisco, ejemplo en el campo («Ej.: Válido del 27/11 al 29/11») y aclarar que «Guardar» es solo para recordarlo. Baja de 🟠 a 🟡. Va en paquete con H-112.
+- **Ojo (26/11, PR #101):** Tienda Inglesa ya no tiene tipos de cenefa (Rompe Precios, Pruebas y los demás se borraron a pedido de Ivan; Redexpres quedó igual). Para repetirlo, creá un tipo nuevo en Tienda Inglesa o usá Redexpres; si ya no aplica, cerralo.
+- **Visto:** 26/11 noche (Martina a ciegas) · 03/12 (Sofía, en Redexpres: sigue «Vigencia *» vacía sin ejemplo y deja generar igual) · 03/12 (Martina a ciegas, cenefas de Redexpres con vigencia del 4 al 7/12, facilidad 2/7: el campo es angosto, no dice el formato y el «Guardar» de la lista la confundió; además «Generar y descargar PPTX» no dice que es para imprimir, y «cocarda» y «PPTX» no se entienden; no terminó porque el selector de archivos no anda en su herramienta) · 17/12 (Sofía, Redexpres: sigue «Sin opciones guardadas — escribí un valor y hacé clic en "Guardar"» y el botón Guardar recién aparece al escribir; además lo escrito no se usa si el Excel trae vigencia: H-167) · 17/12 (Martina a ciegas, Redexpres: no terminó por un límite de la prueba, no puede adjuntar archivos; notó que Vigencia es texto libre sin formato y que «hacé clic en Guardar» nombra un botón que recién aparece al escribir)
+- **Visto:** 29/12 (Lucía, copia): ya no pasa; «Vigencia (opcional)», con ejemplo y «Guardar para la próxima»
+- **Estado:** Hecho (29/12), por #223, visto en pantalla.
+
+### H-112 · Cenefas: antes de generar dice «Se van a generar 1 cenefas» con un Excel de 5 productos
+- **Gravedad:** ⚪ Detalle · **Quién:** equipo · **Dónde:** Cenefas → Rompe Precios `/materiales/cenefas?destino=rompe_precios`, notebook
+- **Qué ve una persona:** con el Excel de ejemplo (5 productos) y una plantilla elegida, abajo dice «Se van a generar 1 cenefas a partir de 1 Excel» (cuenta plantillas, no cenefas, y con «1 cenefas» mal escrito). Al lado, el botón «Generar y descargar PPTX» está activo aunque la Vigencia (con asterisco) está vacía, y no descarga nada: lleva a la revisión del lote (H-050).
+- **Por qué importa:** quien prepara cenefas para el fin de semana no sabe cuántas va a imprimir y duda de si cargó bien el Excel; el botón promete algo que no hace.
+- **Cómo repetirlo:** Cenefas → Rompe Precios → Agregar Excel (el de «Descargar plantilla Excel») → Elegir plantillas → Cargar nueva plantilla (A4, `Base cenefa A4 1.pptx`) → elegirla → mirar el cuadro de abajo a la derecha.
+- **Evidencia:** ![H-112](recorridos/2026-11-26/H-112.jpg)
+- **Idea de arreglo:** «Se van a generar 5 cenefas (1 plantilla)» y el botón «Revisar y generar», apagado sin vigencia.
+- **Ojo (26/11, PR #101):** Tienda Inglesa ya no tiene tipos de cenefa (Rompe Precios, Pruebas y los demás se borraron a pedido de Ivan; Redexpres quedó igual). Para repetirlo, creá un tipo nuevo en Tienda Inglesa o usá Redexpres; si ya no aplica, cerralo.
+- **Visto:** 26/11 noche (Sofía) · 26/11 noche (Martina: tampoco supo si la vigencia cuenta, ver H-115) · 03/12 (Sofía, en Redexpres: sigue «Se van a generar 1 cenefas a partir de 1 Excel» con el Excel de ejemplo de 5 productos) ![H-112](recorridos/2026-12-03/H-112.jpg) · 17/12 (Sofía, Redexpres: sigue «Se van a generar 1 cenefas a partir de 1 Excel» con 5 productos)
+- **Visto:** 29/12 (Lucía, copia): ya no pasa; «Se va a generar 1 archivo de cenefas (1 plantilla) a partir de 1 Excel»
+- **Estado:** Hecho (29/12), por #223, visto en pantalla.
 
 ### H-154 · Agencia en el celular: «Sumar archivos» abre el cuadro fuera de la pantalla y parece que no hizo nada
 - **Gravedad:** 🟠 Traba (sube 15/12: Martina a ciegas se trabó ahí) · **Quién:** agencia · **Dónde:** Mi tablero `/entregas` → ficha de una tarjeta en «Esperando feedback», celular claro
@@ -1666,7 +1733,7 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Idea de arreglo:** que reintentar reabra el lote para esas placas, o que el lote no se cierre mientras haya placas para reintentar.
 - **Visto:** 26/11 (Ramiro, revisando el #100; ya pasaba en `main` desde el 21/09/2026) · 01/12 (no se volvió a probar en pantalla: la zona de RRSS no tocaba esta noche)
 - **Estado:** Hecho · PR #102 en `main` (27/11) · probado por Ramiro en VERDE (27/11); falta mirarlo en pantalla en un recorrido de jueves
-
+- **Visto:** 29/12 (Ramiro, copia): ya se ve en pantalla; con el lote cerrado sale «Reintentar las que fallaron (2)» y anda con doble clic, sin 4xx.
 ### H-125 · Al dar de alta a alguien, la opción «Cuenta de agente… como la de Valentina» no se entiende
 - **Gravedad:** ⚪ Detalle · **Quién:** jefatura (quien administra) · **Dónde:** `/admin` → Nuevo usuario → Del equipo, notebook
 - **Qué ve una persona:** entre los campos de la persona nueva hay una casilla «Cuenta de agente: no pedir cambio de contraseña. Ni la primera vez ni cada 60 días. Para cuentas que entran solas, como la de Valentina.» Para quien administra en Tienda, «agente» y «Valentina» no dicen nada (Valentina es un agente del Escuadrón).
