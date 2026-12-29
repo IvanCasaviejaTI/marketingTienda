@@ -6,3 +6,4 @@ utc	n	estado	quien	detalle
 2026-12-29T11:14Z	2	hecho	bruno	VERDE de Ramiro (203 pruebas de campañas; la nueva roja en main). Rama equipo/2026-12-29 (bff9d4e6), sale con la noche
 2026-12-29T11:15Z	3	tomado	bruno	la vuelta de las 08
 2026-12-29T11:22Z	3	hecho	bruno	VERDE de Ramiro (75 pruebas; las nuevas rojas en main). En equipo/2026-12-29 (e9990ce8). Falta verlo en la corrida real de la prueba de mañana
+2026-12-29T11:23Z	4	pendiente	valentina	11:23 UTC: la búsqueda de Productos de TI dio 503 en 10,2 s (intento real, no la espera): sin IA, no se corrió Comparar. Repetir la búsqueda pasados 15 min, en la próxima vuelta
