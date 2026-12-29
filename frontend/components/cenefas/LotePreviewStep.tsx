@@ -108,7 +108,14 @@ export default function LotePreviewStep({ loteId, onBack }: LotePreviewStepProps
     try {
       const { data } = await cenefasV2Api.getLote(loteId);
       setLote(data);
-      if (data.status !== "running" && pollRef.current) {
+      // Se deja de consultar recién cuando ninguna cenefa sigue en curso, no
+      // solo por el estado del lote: si el servidor volviera a cortar antes
+      // (un error que gana con otras en cola), la buena no queda «en cola»
+      // para siempre (Ramiro, 29/12/2026).
+      const quedaEnCurso = data.cenefas.some(
+        (c) => c.status === "pending" || c.status === "running",
+      );
+      if (data.status !== "running" && !quedaEnCurso && pollRef.current) {
         clearInterval(pollRef.current);
         pollRef.current = null;
       }
@@ -500,7 +507,7 @@ export default function LotePreviewStep({ loteId, onBack }: LotePreviewStepProps
                 : "btn-secondary"
             }`}
           >
-            {verCapacidad ? "Ver datos reales" : "Ver capacidad (XXX)"}
+            {verCapacidad ? t("cenefas.lote.verDatosReales") : t("cenefas.lote.verCapacidad")}
           </button>
 
           <button

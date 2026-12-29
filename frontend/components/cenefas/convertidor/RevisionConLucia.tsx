@@ -129,7 +129,10 @@ export default function RevisionConLucia({
         ) : (
           <Icon size={15} className={`${estilo.icono} shrink-0`} />
         )}
-        <span className={`${estilo.titulo} shrink-0`}>
+        {/* min-w-0 y no shrink-0: en una columna angosta (el paso de vista
+            previa del lote) el título baja de renglón en vez de cortarse
+            contra el borde; el resumen de al lado es el que cede. */}
+        <span className={`${estilo.titulo} min-w-0`}>
           {t(`${i18nPrefix}.barra`, { count: total })}
         </span>
         <span className="text-xs text-slate-400 truncate flex-1 min-w-0">{resumen}</span>

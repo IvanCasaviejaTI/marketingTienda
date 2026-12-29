@@ -1702,6 +1702,27 @@ async def create_lote(
     return {"lote_id": str(lote_id), "cenefas": creados}
 
 
+def _estado_del_lote(estados: set[str]) -> str:
+    """El estado del lote entero a partir del de cada cenefa.
+
+    Mientras alguna siga pendiente o corriendo, el lote está «running»: la
+    revisión (LotePreviewStep) deja de consultar apenas el lote sale de
+    «running». Antes un error ganaba primero y devolvía «parcial» con otras
+    cenefas todavía en cola, y esas quedaban «en cola» para siempre en la
+    pantalla y no se podían generar (Ramiro, 29/12/2026: un Excel vacío y uno
+    bueno en el mismo lote). «parcial» y «error» solo cuando ya no queda nada
+    en curso."""
+    if estados & {"pending", "running"}:
+        return "running"
+    if "error" in estados:
+        return "error" if estados == {"error"} else "parcial"
+    if estados <= {"done"}:
+        return "done"
+    if estados <= {"preview", "done"}:
+        return "preview"
+    return "running"
+
+
 @router.get("/lotes/{lote_id}")
 async def get_lote(
     lote_id: uuid.UUID,
@@ -1726,15 +1747,7 @@ async def get_lote(
         d["template"] = job.template_nombre
         cenefas.append(d)
 
-    estados = {c["status"] for c in cenefas}
-    if "error" in estados:
-        estado = "error" if estados == {"error"} else "parcial"
-    elif estados <= {"done"}:
-        estado = "done"
-    elif estados <= {"preview", "done"}:
-        estado = "preview"
-    else:
-        estado = "running"
+    estado = _estado_del_lote({c["status"] for c in cenefas})
 
     return {"lote_id": str(lote_id), "status": estado, "total": len(cenefas), "cenefas": cenefas}
 

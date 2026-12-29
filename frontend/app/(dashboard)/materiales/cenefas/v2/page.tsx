@@ -39,6 +39,16 @@ const VARIABLES_REFERENCE = CENEFA_VARIABLES;
 
 export type LeftPanel = "components" | "rules" | "variables";
 
+// En el celular y la tablet las tres columnas no entran (H-027, 29/12/2026): se ve una
+// por vez, elegida con estas pestañas. Desde lg (1024 px) se ven las tres como siempre; el encabezado va en z-30 para que su menú «Cargar» quede arriba de las reglas del lienzo.
+type VistaMovil = "componentes" | "cenefa" | "propiedades";
+
+const VISTAS_MOVIL: { id: VistaMovil; label: string }[] = [
+  { id: "componentes", label: "Componentes" },
+  { id: "cenefa",      label: "Cenefa"      },
+  { id: "propiedades", label: "Propiedades" },
+];
+
 // ---------------------------------------------------------------------------
 // Página principal del editor
 // ---------------------------------------------------------------------------
@@ -56,6 +66,7 @@ export default function EditorPage() {
     initNew, loadTemplate, markSaved,
     setTemplateName,
     activeFormat, setSlotBands,
+    selectedComponentId,
   } = useEditorStore();
 
   const [formats,      setFormats]      = useState<CenefaFormat[]>([]);
@@ -70,6 +81,7 @@ export default function EditorPage() {
   const [editingTmplId,   setEditingTmplId]   = useState<string | null>(null);
   const [editingTmplName, setEditingTmplName] = useState("");
   const [deletingTmplId,  setDeletingTmplId]  = useState<string | null>(null);
+  const [vistaMovil,      setVistaMovil]      = useState<VistaMovil>("cenefa");
   const tmplMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -255,7 +267,7 @@ export default function EditorPage() {
       {/* ── Barra superior ── */}
       {/* En el celular los botones bajan a una segunda línea y miden 44 px
           para el dedo; los contadores se esconden (H-027, 17/12/2026). */}
-      <header className="relative z-10 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex-shrink-0">
+      <header className="relative z-30 flex flex-wrap sm:flex-nowrap items-center gap-x-3 gap-y-2 px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 bg-white dark:bg-slate-900 flex-shrink-0">
         <a
           href="/materiales/cenefas"
           aria-label="Volver a cenefas"
@@ -429,11 +441,46 @@ export default function EditorPage() {
         </button>
       </header>
 
+      {/* ── Pestañas del celular: una columna por vez ── */}
+      {!showImport && (
+        <div role="tablist" aria-label="Partes del editor" className="lg:hidden flex flex-shrink-0 border-b border-slate-100 dark:border-slate-800">
+          {VISTAS_MOVIL.map(({ id, label }) => {
+            const activa = vistaMovil === id;
+            // Al tocar un cuadro en el lienzo no saltamos solos de pestaña (se
+            // perdería el lienzo en medio de un arrastre): la de Propiedades
+            // avisa con un punto que hay algo elegido para editar.
+            const avisa = id === "propiedades" && !activa && !!selectedComponentId;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={activa}
+                onClick={() => setVistaMovil(id)}
+                className={`flex-1 min-h-[44px] flex items-center justify-center gap-1.5 text-sm font-medium border-b-2 transition-colors ${
+                  activa
+                    ? "text-brand-600 border-brand-600"
+                    : "text-slate-500 dark:text-slate-400 border-transparent hover:text-slate-700 dark:hover:text-slate-200"
+                }`}
+              >
+                {label}
+                {avisa && (
+                  <>
+                    <span aria-hidden="true" className="w-2 h-2 rounded-full bg-brand-600" />
+                    <span className="sr-only">(hay un componente elegido)</span>
+                  </>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
       {/* ── Área de trabajo ── */}
       <div className="flex flex-1 min-h-0">
         {/* Panel izquierdo */}
         {!showImport && (
-          <aside className="w-56 flex-shrink-0 border-r border-slate-100 dark:border-slate-800 flex flex-col animate-slide-in-left">
+          <aside className={`${vistaMovil === "componentes" ? "flex" : "hidden"} lg:flex w-full lg:w-56 flex-shrink-0 border-r border-slate-100 dark:border-slate-800 flex-col animate-slide-in-left`}>
             <div className="flex border-b border-slate-100 dark:border-slate-800">
               {leftPanelDef.map(({ id, label, icon }) => (
                 <button
@@ -467,11 +514,11 @@ export default function EditorPage() {
             <ImportPanel onDismiss={() => setShowImport(false)} />
           </main>
         ) : (
-          <main className="relative flex-1 overflow-auto bg-slate-100 dark:bg-slate-950 flex flex-col items-center p-6 gap-4">
+          <main className={`${vistaMovil === "cenefa" ? "flex" : "hidden"} lg:flex relative flex-1 overflow-auto bg-slate-100 dark:bg-slate-950 flex-col items-center p-3 lg:p-6 gap-4`}>
             {template.components.length === 0 && (
               <div className="flex items-center gap-2 text-xs text-slate-400 dark:text-slate-500 bg-white dark:bg-slate-900 rounded-lg px-3 py-2 border border-slate-200 dark:border-slate-700 self-start">
                 <AlertCircle size={13} />
-                Agregá componentes desde el panel izquierdo para comenzar a diseñar
+                Agregá componentes desde el panel Componentes para comenzar a diseñar
               </div>
             )}
             {/* w-full: sin esto el div raíz de Canvas se ajusta a su propio
@@ -487,7 +534,7 @@ export default function EditorPage() {
 
         {/* Panel derecho */}
         {!showImport && (
-          <aside className="w-64 flex-shrink-0 border-l border-slate-100 dark:border-slate-800 flex flex-col min-h-0 animate-slide-in-right">
+          <aside className={`${vistaMovil === "propiedades" ? "flex" : "hidden"} lg:flex w-full lg:w-64 flex-shrink-0 border-l border-slate-100 dark:border-slate-800 flex-col min-h-0 animate-slide-in-right`}>
             <div className="px-4 py-2.5 border-b border-slate-100 dark:border-slate-800 flex-shrink-0">
               <p className="text-[10px] font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider">
                 Propiedades

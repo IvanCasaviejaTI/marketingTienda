@@ -557,6 +557,8 @@
       "generarTodas_other": "Generate all {{count}}",
       "descargarZip": "Download ZIP ({{n}})",
       "generando": "Generating {{n}} shelf tags...",
+      "verCapacidad": "See how much text fits",
+      "verDatosReales": "See real data",
       "conError": "{{n}} failed",
       "faltanProcesar": "{{n}} still processing...",
       "yaGenerada": "Ready",

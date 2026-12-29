@@ -557,6 +557,8 @@
       "generarTodas_other": "Gerar as {{count}}",
       "descargarZip": "Baixar ZIP ({{n}})",
       "generando": "Gerando {{n}} cenefas...",
+      "verCapacidad": "Ver quanto texto cabe",
+      "verDatosReales": "Ver dados reais",
       "conError": "{{n}} falharam",
       "faltanProcesar": "processando {{n}}...",
       "yaGenerada": "Pronta",
