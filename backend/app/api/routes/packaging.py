@@ -147,6 +147,17 @@ class RevisionDeEntrega(BaseModel):
         return self
 
 
+def _mensaje_de(exc: ValidationError) -> str:
+    """Lo que está mal, dicho para la persona («Escribí la marca…»). Antes iba la lista de errores de pydantic tal
+    cual: traía el ValueError adentro, no se podía pasar a JSON y salía un 500 en vez del 422."""
+    mensajes: list[str] = []
+    for error in exc.errors():
+        mensaje = str(error.get("msg") or "").removeprefix("Value error, ").strip()
+        if mensaje and mensaje not in mensajes:
+            mensajes.append(mensaje)
+    return " ".join(mensajes) or "Revisá los datos del pedido."
+
+
 def _iso(fecha: datetime | None) -> str | None:
     return fecha.isoformat() if fecha else None
 
@@ -277,7 +288,7 @@ async def actualizar_solicitud(
         try:
             normalizada = SolicitudNueva.model_validate(datos)
         except ValidationError as exc:
-            raise HTTPException(status_code=422, detail=exc.errors()) from exc
+            raise HTTPException(status_code=422, detail=_mensaje_de(exc)) from exc
         for campo, valor in normalizada.model_dump().items():
             setattr(solicitud, campo, valor)
 

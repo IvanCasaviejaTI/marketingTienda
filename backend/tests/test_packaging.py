@@ -119,6 +119,17 @@ def test_los_archivos_del_pedido_los_suben_quien_lo_pidio_y_quien_coordina():
     assert not pa.puede_adjuntar_al_pedido(3, None, coordina=False, crea=True)
 
 
+def test_lo_que_falta_al_editar_se_dice_en_palabras_y_se_puede_mandar_como_json():
+    import json
+
+    from app.api.routes.packaging import _mensaje_de
+
+    with pytest.raises(ValidationError) as exc:
+        _solicitud(marca="VDS", manual="premium")
+    assert _mensaje_de(exc.value) == "El manual premium es solo de Tienda Inglesa (TI). Elegí el manual básico."
+    json.dumps({"detail": _mensaje_de(exc.value)})  # la lista de pydantic traía un ValueError: era un 500
+
+
 def test_rechazar_pide_un_motivo_y_aprobar_lo_borra():
     with pytest.raises(ValidationError, match="por qué la rechazás"):
         RevisionDeEntrega(estado="rechazada", motivo="   ")
