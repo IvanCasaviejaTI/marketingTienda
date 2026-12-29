@@ -6,7 +6,9 @@
  */
 import * as fs from 'fs'
 import * as path from 'path'
-import { NECESITA, SECCIONES, alternarPermiso, armarSecciones, clavesConLugar } from './permisos'
+import {
+  NECESITA, SECCIONES, alternarPermiso, armarSecciones, cambiarElRolPierdeAjustes, clavesConLugar, permisosDelRol,
+} from './permisos'
 
 let fallos = 0
 function ok(nombre: string, cond: boolean, detalle = '') {
@@ -118,6 +120,21 @@ ok('pedir no necesita la oficina, como en el servidor', !('escuadron.pedir' in N
 for (const [permiso, necesita] of Object.entries(NECESITA)) {
   ok(`${permiso} y ${necesita} existen en el servidor`, delServidor.includes(permiso) && delServidor.includes(necesita))
 }
+
+// H-011: cambiar el rol en la fila reemplaza los permisos; si se habían ajustado a mano, se pregunta antes.
+console.log('Cambiar el rol avisa si se pierden ajustes a mano')
+const usuario = { permissions: ['calendario.view', 'calendario.edit', 'tareas.view'] }
+const lector = { permissions: ['calendario.view', 'calendario.edit', 'tareas.view'], view_only: true }
+ok('lo que siembra un rol es lo suyo', permisosDelRol(usuario).join() === 'calendario.view,calendario.edit,tareas.view')
+ok('uno de solo lectura siembra solo los «.view»', permisosDelRol(lector).join() === 'calendario.view,tareas.view')
+ok('sin rol, nada', permisosDelRol(null).length === 0)
+ok('con los del rol tal cual, no pregunta',
+  !cambiarElRolPierdeAjustes(['tareas.view', 'calendario.edit', 'calendario.view'], usuario))
+ok('con uno sumado a mano, pregunta', cambiarElRolPierdeAjustes([...usuario.permissions, 'precios.search'], usuario))
+ok('con uno sacado a mano, pregunta', cambiarElRolPierdeAjustes(['calendario.view', 'tareas.view'], usuario))
+ok('sin rol y sin permisos, no pregunta', !cambiarElRolPierdeAjustes([], null))
+ok('sin rol y con permisos tildados, pregunta', cambiarElRolPierdeAjustes(['calendario.view'], null))
+ok('de solo lectura con sus «.view», no pregunta', !cambiarElRolPierdeAjustes(['calendario.view', 'tareas.view'], lector))
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

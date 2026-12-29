@@ -185,3 +185,28 @@ export function alternarPermiso(elegidos: Set<string>, clave: string): Set<strin
   }
   return nuevos
 }
+
+export type RolConPermisos = { permissions: string[]; view_only?: boolean }
+
+/**
+ * Lo que siembra un rol al asignarlo, como `_seed_permissions_for_role` en el
+ * servidor (backend/app/api/routes/admin.py): sus permisos y, si es de solo
+ * lectura, solo los «.view». Sin rol, ninguno. Pura.
+ */
+export function permisosDelRol(rol: RolConPermisos | null | undefined): string[] {
+  if (!rol) return []
+  const todos = rol.permissions ?? []
+  return rol.view_only ? todos.filter(p => p.endsWith('.view')) : todos
+}
+
+/**
+ * Si cambiarle el rol a una cuenta le borra permisos ajustados a mano (H-011):
+ * asignar un rol reemplaza todos sus permisos por los del rol nuevo, y si los
+ * que tiene hoy no son los que sembró su rol, se pierden sin aviso. Pura.
+ */
+export function cambiarElRolPierdeAjustes(actuales: string[], rolActual: RolConPermisos | null | undefined): boolean {
+  const sembrados = new Set(permisosDelRol(rolActual))
+  const tiene = new Set(actuales ?? [])
+  if (sembrados.size !== tiene.size) return true
+  return [...tiene].some(p => !sembrados.has(p))
+}
