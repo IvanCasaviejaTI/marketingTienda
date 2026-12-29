@@ -455,7 +455,7 @@ Sospecha: quien no tiene barra **no tiene cómo ver sus avisos en el celular** (
 ### 2.7 La campanita
 - **Notebook:** botón con campana, "Notificaciones" y el número en rojo (hasta 99+). Abre una lista de 26rem debajo.
 - **Celular:** "Avisos" en la barra de abajo, hoja desde abajo (75% del alto).
-- **Contenido:** los últimos 50 avisos, con ícono por tipo: tarea, entrega, aviso de acción, header, colocación, precio que sube o baja, alerta de campaña. Lo no leído tiene fondo azulado y una rayita. Cada aviso dice "hace 5 minutos" y tiene "Marcar como leída"; arriba, "Marcar todas como leídas". Tocar un aviso lleva a su lugar (la ficha de la acción, Mis tareas, el tablero, Fotos, Listas de monitoreo, Campañas).
+- **Contenido:** los últimos 50 avisos, con ícono por tipo: tarea, entrega, aviso de acción, header, colocación, cambios de precio (todos en un aviso), alerta de campaña. Lo no leído tiene fondo azulado y una rayita. Cada aviso dice "hace 5 minutos" y tiene "Marcar como leída"; arriba, "Marcar todas como leídas". Tocar un aviso lleva a su lugar (la ficha de la acción, Mis tareas, el tablero, Fotos, Cambios de precio, Campañas).
 - **El número** se pregunta al entrar, cada minuto con la pestaña a la vista y al volver a ella.
 - **Endpoints:** `GET /notificaciones`, `GET /notificaciones/no-leidas/count`, `POST /notificaciones/{id}/marcar-leida`, `POST /notificaciones/marcar-todas-leidas`. El servidor filtra por permiso y por alcance.
 - **Estados:** cargando → 3 renglones grises. Vacío → campana tachada, "Todavía no tenés notificaciones". Error al marcar todas → "No se pudieron marcar como leídas".

@@ -3,13 +3,13 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 import { createPortal } from "react-dom";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle, Bell, BellOff, CalendarClock, CalendarDays, Camera, Check, CheckCheck, ClipboardList, Layers, ListChecks, TrendingDown, TrendingUp,
+  AlertTriangle, ArrowDownUp, Bell, BellOff, CalendarClock, CalendarDays, Camera, Check, CheckCheck, ClipboardList, Layers, ListChecks, TrendingDown, TrendingUp,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
 import { watchlistApi, type Notificacion } from "@/lib/api";
-import { diaUy } from "@/lib/precios/cambios";
+import { destinoDelAviso, diaUy } from "@/lib/precios/cambios";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { alcanceDe } from "@/lib/alcance";
 import { destinoDeAvisoSinAccion } from "@/lib/calendario/sin-accion";
@@ -33,6 +33,10 @@ function Chip({ tono, children }: { tono: string; children: React.ReactNode }) {
 // fecha que se acerca.
 function notifIcon(tipo: string) {
   switch (tipo) {
+    // Los cambios de precio, todos en un aviso (28/12/2026). Los dos de abajo
+    // son de antes de ese cambio, uno por producto.
+    case "precios_cambiaron":
+      return <Chip tono="bg-amber-100 dark:bg-amber-500/15"><ArrowDownUp size={15} className="text-amber-700 dark:text-amber-300" /></Chip>;
     case "precio_baja":
       return <Chip tono="bg-emerald-100 dark:bg-emerald-500/15"><TrendingDown size={15} className="text-emerald-600 dark:text-emerald-400" /></Chip>;
     case "precio_sube":
@@ -89,6 +93,9 @@ function cuandoFue(iso: string, idioma: string): string {
 // ya existen (watchlist_item_id, origen_tipo), sin necesidad de un campo
 // nuevo. Cualquier tipo futuro no mapeado no navega, en vez de adivinar.
 function resolverDestino(n: Notificacion, user?: CurrentUser | null): string | null {
+  // Los cambios de precio, juntos en un aviso (Ivan, 28/12/2026): la lista de
+  // los productos que cambiaron y nada más.
+  if (n.origen_tipo === "precios_cambiaron") return destinoDelAviso(n.origen_ref);
   // Un cambio de precio: las listas con lo que cambió desde ese día primero
   // (lib/precios/cambios.ts), igual que el botón del mail del resumen.
   if (n.watchlist_item_id != null) {

@@ -314,10 +314,11 @@
    ],
    "quien": "Todo el equipo de Tienda Inglesa",
    "permiso": "Cualquier sesión",
-   "que_hace": "Los avisos recientes con el número de no leídos (precios, cadena arreglada, calendario, colocación, Redexpres, pedidos del Escuadrón). Cada aviso lleva a su lugar.",
+   "que_hace": "Los avisos recientes con el número de no leídos (los cambios de precio, todos juntos en un aviso; cadena arreglada, calendario, colocación, Redexpres, pedidos del Escuadrón). Cada aviso lleva a su lugar.",
    "camino_feliz": "Con un aviso sin leer, tocar la campanita: aparece arriba; al tocarlo lleva a su pantalla y queda leído; «Marcar todas» deja el contador en 0.",
    "casos_borde": [
     "500 avisos (la lista y el contador).",
+    "Miles de productos con cambio de precio: un solo aviso, que en el número cuenta 1.",
     "El día del link tiene que ser de Montevideo."
    ],
    "como_romperla": [
@@ -7391,7 +7392,7 @@
    ],
    "quien": "Pricing y comerciales que siguen precios de la competencia",
    "permiso": "precios.listas",
-   "que_hace": "Desde el mail del resumen o un aviso, cuenta cuántos productos de cada lista cambiaron desde ese día y abre esas listas.",
+   "que_hace": "Desde el mail del resumen, cuenta cuántos productos de cada lista cambiaron desde ese día y abre esas listas.",
    "camino_feliz": "/precios/listas?cambios=<ayer>: cada lista dice «N cambiaron».",
    "casos_borde": [
     "?cambios= con una fecha mal escrita: no rompe, la ignora.",
@@ -7410,6 +7411,43 @@
    "humo": [],
    "umbral_ms": 15000,
    "ia_rotacion": null
+  },
+  {
+   "clave": "listas.cambios-del-aviso",
+   "area": "listas",
+   "tipo": "pantalla",
+   "pantalla": "Cambios de precio (/precios/listas/cambios)",
+   "ruta": "/precios/listas/cambios",
+   "api": [
+    "GET /api/v1/watchlist/cambios/productos"
+   ],
+   "quien": "Pricing y comerciales que siguen precios de la competencia",
+   "permiso": "precios.listas",
+   "que_hace": "La abre el aviso único de la campanita (?aviso=de-hasta): solo los productos que cambiaron de precio, de cuánto a cuánto, de a 100. Si después volvió a cambiar, dice cuánto está hoy.",
+   "camino_feliz": "Tocar el aviso de los cambios de precio: abre la lista con la misma cantidad que dice el aviso, y el número de la campanita baja en 1.",
+   "casos_borde": [
+    "Recargar la página después de leer el aviso: muestra lo mismo.",
+    "Un producto que cambió dos veces: aparece una sola vez.",
+    "Un aviso de hace más de 30 días: dice que no hay productos."
+   ],
+   "como_romperla": [
+    "?aviso=abc, sin ?aviso= o con el rango de otra persona (no muestra nada); de=0 (422); pagina=999 (la última); celular; sin precios.listas (403)."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Nada.",
+    "limpieza": "Nada."
+   },
+   "donde": "produccion",
+   "humo": [
+    "pantallas"
+   ],
+   "umbral_ms": 15000,
+   "ia_rotacion": null,
+   "acceso": [
+    "precios.listas"
+   ]
   },
   {
    "clave": "listas.chequeo-diario",

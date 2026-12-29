@@ -19,7 +19,8 @@ watchlist.py — listas de monitoreo de precios + notificaciones.
   POST   /watchlist/{id}/compartir          — compartir con un usuario (solo dueño)
   DELETE /watchlist/{id}/compartir/{uid}    — revocar (dueño, o el propio colaborador)
   GET    /watchlist/usuarios-compartibles   — usuarios activos disponibles para compartir
-  GET    /notificaciones                    — recientes del usuario
+  GET    /watchlist/cambios/productos       — los productos de un aviso de precios de la campanita
+  GET    /notificaciones                    — recientes del usuario (los cambios de precio, juntos en un aviso)
   GET    /notificaciones/no-leidas/count    — para el badge del bell
   POST   /notificaciones/{id}/marcar-leida
   POST   /notificaciones/marcar-todas-leidas
@@ -45,12 +46,13 @@ from app.core import alcance, externos
 from app.core.database import get_db
 from app.core.deps import client_ip as _client_ip, get_current_user, require_permission
 from app.core.mundos import mundos_de
-from app.services import agencias, avisos_de_listas, lista_por_paginas, listas_livianas
+from app.services import agencias, aviso_de_precios, avisos_de_listas, lista_por_paginas, listas_livianas
 from app.models.audit_log import AuditLog
 from app.models.calendario import CalendarioBarra, CalendarioTarea
 from app.models.local_asignacion import LocalAsignacion
 from app.models.user import User
 from app.services import entregas as entregas_reglas
+from app.services.avisos_por_mail import TIPOS_PRECIOS
 from app.services.colocacion import ORIGEN_COMPLETA, ORIGENES_DEL_LOCAL
 from app.services.redexpres_avisos import ORIGENES as ORIGENES_DE_MI_PEDIDO
 from app.models.watchlist import Watchlist
@@ -466,6 +468,20 @@ async def cambios_desde_el_dia(
     listas = [l for l, _ in await _listas_de(db, current_user.id)]
     cuenta = await listas_livianas.cambios_desde(db, listas, current_user.id, desde)
     return {"desde": desde.isoformat(), "listas": {str(wid): n for wid, n in cuenta.items()}}
+
+
+@router.get("/watchlist/cambios/productos")
+async def productos_del_aviso(
+    de: int = Query(ge=1, le=2_147_483_647),
+    hasta: int = Query(ge=1, le=2_147_483_647),
+    pagina: int = Query(1, ge=1, le=1_000_000),
+    current_user: User = Depends(require_permission("precios.listas")),
+    db: AsyncSession = Depends(get_db),
+):
+    """La lista que abre el aviso único de los cambios de precio (Ivan,
+    28/12/2026): solo los productos de ese aviso de la persona, por páginas
+    (ver app/services/aviso_de_precios.py)."""
+    return await aviso_de_precios.productos(db, current_user.id, de, hasta, pagina)
 
 
 @router.get("/watchlist/seguidos")
@@ -984,6 +1000,12 @@ async def _es_sucursal_si_hace_falta(db: AsyncSession, user: User, notifs) -> bo
     )).first() is not None
 
 
+def _ve_los_precios(user: User) -> bool:
+    """Si le llegan los avisos de las listas de monitoreo: la misma regla que
+    `_notif_visible` (y a una cuenta externa, nunca)."""
+    return not externos.es_externo(user) and (user.is_superuser or "precios.listas" in (user.permissions or []))
+
+
 @router.get("/notificaciones")
 async def listar_notificaciones(
     current_user: User = Depends(get_current_user),
@@ -991,7 +1013,7 @@ async def listar_notificaciones(
 ):
     result = await db.execute(
         select(Notificacion)
-        .where(Notificacion.user_id == current_user.id)
+        .where(Notificacion.user_id == current_user.id, Notificacion.tipo.not_in(TIPOS_PRECIOS))
         .order_by(Notificacion.created_at.desc())
         .limit(50)
     )
@@ -1003,7 +1025,10 @@ async def listar_notificaciones(
         notifs = await _recortar_al_alcance(
             db, current_user, [n for n in todas if _notif_visible(current_user, n, es_sucursal)], externo=False,
         )
-    return [
+    # Los cambios de precio van juntos (Ivan, 28/12/2026): un aviso con todo lo
+    # que no leyó, y no uno por producto.
+    de_precios = await aviso_de_precios.avisos(db, current_user.id) if _ve_los_precios(current_user) else []
+    salida = de_precios + [
         {
             "id": n.id,
             "tipo": n.tipo,
@@ -1016,21 +1041,28 @@ async def listar_notificaciones(
         }
         for n in notifs
     ]
+    return sorted(salida, key=lambda n: n["created_at"] or "", reverse=True)[:50]
 
 
 async def no_leidas_de(db: AsyncSession, usuario: User) -> int:
     """El número de la campanita: las no leídas que la persona puede ver. Lo
     usan el contador y quien marca avisos como leídos y devuelve el número al
-    día (ver entregas.avisos_leidos), así los dos cuentan igual."""
-    result = await db.execute(
-        select(Notificacion).where(Notificacion.user_id == usuario.id, Notificacion.leida == False)
-    )
-    todas = result.scalars().all()
+    día (ver entregas.avisos_leidos), así los dos cuentan igual.
+
+    Se pregunta cada minuto por cada pestaña abierta: de los cambios de precio
+    (miles por persona) la base solo contesta si hay (cuentan 1, son un solo
+    aviso) y de los demás baja lo justo para saber si los puede ver."""
+    todas = (await db.execute(
+        select(Notificacion.origen_tipo, Notificacion.origen_ref)
+        .where(Notificacion.user_id == usuario.id, Notificacion.leida == False,  # noqa: E712
+               Notificacion.tipo.not_in(TIPOS_PRECIOS))
+    )).all()
     if externos.es_externo(usuario):
         return len(await _recortar_al_alcance(db, usuario, todas, externo=True))
     es_sucursal = await _es_sucursal_si_hace_falta(db, usuario, todas)
     visibles = [n for n in todas if _notif_visible(usuario, n, es_sucursal)]
-    return len(await _recortar_al_alcance(db, usuario, visibles, externo=False))
+    otros = len(await _recortar_al_alcance(db, usuario, visibles, externo=False))
+    return otros + int(_ve_los_precios(usuario) and await aviso_de_precios.hay_sin_leer(db, usuario.id))
 
 
 @router.get("/notificaciones/no-leidas/count")
@@ -1054,7 +1086,11 @@ async def marcar_leida(
     if not notif:
         raise HTTPException(status_code=404, detail="Notificación no encontrada")
 
-    notif.leida = True
+    if notif.tipo in TIPOS_PRECIOS:
+        # Un aviso junta muchos productos: se leen todos, hasta el último que tenía.
+        await aviso_de_precios.marcar_leido(db, current_user.id, notif.id)
+    else:
+        notif.leida = True
     await db.commit()
     return {"ok": True}
 

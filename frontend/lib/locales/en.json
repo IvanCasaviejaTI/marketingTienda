@@ -1906,7 +1906,24 @@
       "enLaLista_other": "{{count}} changed price",
       "marca": "Changed",
       "antes": "Before: {{precio}}",
-      "otraMoneda": "currency changed"
+      "otraMoneda": "currency changed",
+      "lista": {
+        "titulo": "Price changes",
+        "resumen_one": "1 product on your lists changed price",
+        "resumen_other": "{{cuantos}} products on your lists changed price",
+        "elDia": "{{resumen}} on {{dia}}.",
+        "entre": "{{resumen}} between {{desde}} and {{hasta}}.",
+        "suben_one": "1 went up",
+        "suben_other": "{{cuantos}} went up",
+        "bajan_one": "1 went down",
+        "bajan_other": "{{cuantos}} went down",
+        "otros_one": "1 changed currency",
+        "otros_other": "{{cuantos}} changed currency",
+        "hoy": "Today it is {{precio}}",
+        "vacio": "There are no products to show for this alert: they are no longer on your lists or it is over a month old.",
+        "error": "Couldn't load the products.",
+        "verListas": "See my lists"
+      }
     },
     "avisos": {
       "boton": "Alerts",

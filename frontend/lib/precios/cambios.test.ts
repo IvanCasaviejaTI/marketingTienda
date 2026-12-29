@@ -4,7 +4,9 @@
  *
  *     npm run test:precios
  */
-import { alReactivar, cambioDeMoneda, cambioDesde, diaCorto, diaDelLink, diaUy, primero } from './cambios'
+import {
+  alReactivar, cambioDeMoneda, cambioDesde, destinoDelAviso, diaCorto, diaDelLink, diaUy, primero, rangoDelAviso,
+} from './cambios'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -38,6 +40,13 @@ igual('sin precio anterior', cambioDesde({ precio_actual: 90, moneda: 'UYU', ant
 igual('ya no está cargado', cambioDesde({ ...bajo, precio_actual: null }, hoy), false)
 igual('mismo precio, otra moneda', cambioDesde({ precio_actual: 100, moneda: 'USD', antes: { precio: 100, moneda: 'UYU', desde: '2026-12-07T10:00:00Z' } }, hoy), true)
 igual('mismo precio y moneda', cambioDesde({ ...bajo, precio_actual: 100 }, hoy), false)
+
+console.log('El aviso único de la campanita')
+igual('sus productos', rangoDelAviso('120-4580'), { de: 120, hasta: 4580 })
+igual('uno solo', rangoDelAviso('7-7'), { de: 7, hasta: 7 })
+igual('cualquier otra cosa no', [null, undefined, '', '7', '0-5', '9-3', '1-2-3', '1-<b>'].map(rangoDelAviso), Array(8).fill(null))
+igual('lleva a su lista', destinoDelAviso('120-4580'), '/precios/listas/cambios?aviso=120-4580')
+igual('sin la referencia, a las listas', destinoDelAviso(null), '/precios/listas')
 
 console.log('Cambio de moneda')
 igual('de pesos a dólares', cambioDeMoneda('UYU', 'USD'), true)

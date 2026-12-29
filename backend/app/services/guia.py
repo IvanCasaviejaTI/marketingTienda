@@ -560,7 +560,8 @@ SECCIONES: tuple[Seccion, ...] = (
                 "volver a cualquiera.",
             ), permisos=("precios.search",)),
             Parte("Listas de monitoreo", (
-                "Seguís productos de la competencia: se chequean solos una vez por día y avisan si cambia el precio. "
+                "Seguís productos de la competencia: se chequean solos una vez por día. Los que cambiaron de precio te "
+                "llegan juntos en un solo aviso de la campanita: tocándolo ves la lista, de cuánto a cuánto. "
                 "Se pueden compartir.",
             ), mundos=("tienda_inglesa",), permisos=("precios.listas",)),
             # Desde el 03/12/2026, pedido de Santiago (pricing) por Ivan.

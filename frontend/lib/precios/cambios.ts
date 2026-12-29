@@ -22,6 +22,23 @@ export function diaDelLink(valor: string | null | undefined): string | null {
   return valor && /^\d{4}-\d{2}-\d{2}$/.test(valor) ? valor : null
 }
 
+/** El aviso único de la campanita (Ivan, 28/12/2026: «una notificación única
+ *  que me lleva a una lista de productos formada por esa notificación»): su
+ *  referencia es «de-hasta», la primera y la última fila que junta
+ *  (backend/app/services/aviso_de_precios.py). null si no es una. */
+export function rangoDelAviso(ref: string | null | undefined): { de: number; hasta: number } | null {
+  const m = /^(\d{1,10})-(\d{1,10})$/.exec(ref ?? '')
+  if (!m) return null
+  const [de, hasta] = [Number(m[1]), Number(m[2])]
+  return de > 0 && hasta >= de ? { de, hasta } : null
+}
+
+/** A dónde lleva ese aviso: la lista con sus productos y nada más. */
+export function destinoDelAviso(ref: string | null | undefined): string {
+  const r = rangoDelAviso(ref)
+  return r ? `/precios/listas/cambios?aviso=${r.de}-${r.hasta}` : '/precios/listas'
+}
+
 /** «07/12», para mostrarlo. */
 export function diaCorto(dia: string): string {
   const [, mes, d] = dia.split('-')

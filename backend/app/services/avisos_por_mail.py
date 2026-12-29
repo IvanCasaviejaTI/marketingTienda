@@ -97,6 +97,8 @@ def destino(n) -> str:
     ref = n.origen_ref or ""
     partes = ref.split(":")
     if getattr(n, "watchlist_item_id", None) is not None:
+        # Las filas de precio salen en el resumen (en la campanita van en un
+        # solo aviso, con su propia lista: aviso_de_precios.py).
         return destino_de_precios(getattr(n, "created_at", None))
     tipo = n.origen_tipo
     if tipo == "campaign_alert":
