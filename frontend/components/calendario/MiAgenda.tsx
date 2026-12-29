@@ -90,12 +90,19 @@ export function MiAgenda() {
   )
 }
 
-/** Sin calendario conectado: una sola línea con el botón, no una rejilla vacía. */
+/**
+ * Sin calendario conectado: una sola línea con el botón, no una rejilla vacía.
+ *
+ * El botón va secundario (H-029): con el mismo violeta lleno que «Nueva
+ * acción», no quedaba claro cuál era lo principal de la pantalla. Y en el
+ * teléfono no va (H-051): el link se saca de la configuración de Outlook o
+ * Google en la compu, y la tira se comía media pantalla antes del mes.
+ */
 function TiraConectar({ onConectar }: { onConectar: () => void }) {
   return (
     <section
       aria-label="Mi agenda"
-      className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-2.5 dark:border-slate-700 dark:bg-slate-900 sm:px-5"
+      className="hidden flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-2.5 dark:border-slate-700 dark:bg-slate-900 sm:flex sm:px-5"
     >
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-500/20">
         <CalendarDays className="h-4 w-4" />
@@ -107,7 +114,7 @@ function TiraConectar({ onConectar }: { onConectar: () => void }) {
       <button
         type="button"
         onClick={onConectar}
-        className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl bg-brand-600 px-3.5 text-xs font-semibold text-white shadow-sm transition hover:bg-brand-700 active:scale-95"
+        className="flex h-9 shrink-0 items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3.5 text-xs font-semibold text-slate-700 transition hover:border-brand-300 hover:bg-brand-50 hover:text-brand-700 active:scale-95 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:border-brand-500/40 dark:hover:bg-brand-500/10 dark:hover:text-brand-200"
       >
         <Link2 className="h-3.5 w-3.5" />
         Conectar mi calendario
@@ -291,8 +298,22 @@ function DialogoDia({
 function Marco({
   caja, titulo, onCerrar, children,
 }: { caja: React.RefObject<HTMLDivElement>; titulo: string; onCerrar: () => void; children: React.ReactNode }) {
+  // Escape cierra aunque el foco no esté adentro (H-171): al tocar «Conectar»
+  // el botón se apaga mientras lee el link, el navegador manda el foco al
+  // <body> y un onKeyDown en el marco ya no escuchaba la tecla.
+  const cerrar = useRef(onCerrar)
+  useEffect(() => { cerrar.current = onCerrar })
+  useEffect(() => {
+    const tecla = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return
+      e.preventDefault()
+      cerrar.current()
+    }
+    document.addEventListener('keydown', tecla)
+    return () => document.removeEventListener('keydown', tecla)
+  }, [])
   return (
-    <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-4" onKeyDown={e => { if (e.key === 'Escape') onCerrar() }}>
+    <div className="fixed inset-0 z-[60] flex items-end justify-center sm:items-center sm:p-4">
       <div className="velo animate-fade-in" onClick={onCerrar} aria-hidden />
       <div
         ref={caja}

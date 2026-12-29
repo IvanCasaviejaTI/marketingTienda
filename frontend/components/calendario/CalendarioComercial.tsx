@@ -3,7 +3,7 @@
 import { CalendarDays, Eye, EyeOff, Star } from 'lucide-react'
 import { CabeceraDias, EtiquetaBanda, FilaRejilla, Renglones, useAnchoTotal, useZoomParaNombres } from './Rejilla'
 import { MarcoScroll } from './MarcoScroll'
-import { NuevaAccion } from './NuevaAccion'
+import { NuevaAccion, SoloMirar } from './NuevaAccion'
 import { Seccion } from './Seccion'
 import { esBandaRetirada, esSinCategoria, nivelDeCategoria } from '@/lib/calendario/categorias'
 import { diaDeHoy, hoyIso, isoDe } from '@/lib/calendario/fechas'
@@ -50,7 +50,7 @@ export function CalendarioComercial() {
       titulo="Calendario comercial"
       bajada="Las acciones por categoría. Tocá una acción para ver sus tareas, sus piezas y sus avisos."
       contador={`${acciones} ${acciones === 1 ? 'acción' : 'acciones'}`}
-      acciones={vacias > 0 || editable ? (
+      acciones={(
         <div className="flex w-full items-center gap-2 sm:w-auto">
           {vacias > 0 && (
             <button
@@ -79,9 +79,9 @@ export function CalendarioComercial() {
           {/* "Nueva acción y punto" también acá, no solo en la lista: nace sin
               categoría y se abre su ficha. El + de cada fila sigue creando en
               esa categoría, sin abrirla, para cargar varias seguidas. */}
-          {editable && <NuevaAccion diaInicial={isoDe(mes.clave, hoy ?? 1)} />}
+          {editable ? <NuevaAccion diaInicial={isoDe(mes.clave, hoy ?? 1)} /> : <SoloMirar />}
         </div>
-      ) : undefined}
+      )}
     >
       <MarcoScroll ancho={ancho} zoom={zoom}>
           <CabeceraDias mes={mes} hoy={hoy} titulo="Categoría" />

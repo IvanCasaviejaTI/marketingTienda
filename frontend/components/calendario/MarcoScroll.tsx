@@ -7,13 +7,18 @@ import { useCalendario } from '@/lib/calendario/store'
 /**
  * Si el mes no entra a lo ancho (en el teléfono, o con zoom), arranca con hoy
  * a la vista, un día después del borde: abrir el calendario el 20 y ver del 1
- * al 7 obligaba a correrlo cada vez. Devuelve dónde lo dejó, o null.
+ * al 7 obligaba a correrlo cada vez. En un mes sin hoy (otro mes), arranca en
+ * el día 1 (H-195, 28/12/2026: la flecha de «mes siguiente» dejaba el scroll
+ * donde estaba y caía en el 26 al 31 de enero). Devuelve dónde lo dejó, o null.
  */
 function llevarAHoy(el: HTMLDivElement): number | null {
   if (el.scrollWidth <= el.clientWidth) return null
   const hoy = el.querySelector<HTMLElement>('[data-hoy]')
   const etiqueta = el.querySelector<HTMLElement>('[data-etiqueta]')
-  if (!hoy) return null
+  if (!hoy) {
+    el.scrollLeft = 0
+    return 0
+  }
   const caja = el.getBoundingClientRect()
   const dia = hoy.getBoundingClientRect()
   const destino = Math.max(0, Math.round(el.scrollLeft + (dia.left - caja.left) - (etiqueta?.offsetWidth ?? 0) - dia.width))
@@ -31,6 +36,8 @@ export function MarcoScroll({ ancho, zoom, children }: { ancho: number | string;
   const interior = useRef<HTMLDivElement>(null)
   /** Si el mes no entra a lo ancho: solo entonces el marco scrollea (de costado). */
   const [desborda, setDesborda] = useState(false)
+  /** Mientras la persona no lo corra a mano, se acomoda solo para mostrar hoy. */
+  const solo = useRef(true)
 
   useEffect(() => {
     const el = ref.current
@@ -45,6 +52,10 @@ export function MarcoScroll({ ancho, zoom, children }: { ancho: number | string;
     let espera = 0
     const observador = new ResizeObserver(() => {
       window.clearTimeout(espera)
+      // Mientras nadie lo corrió, cada cambio de tamaño lo vuelve a acomodar
+      // (H-195): la letra, el zoom o el ancho de los nombres pueden terminar
+      // de llegar después de los primeros cuadros, y al entrar quedaba en el 1.
+      if (solo.current) llevarAHoy(el)
       if (!sale()) setDesborda(false)
       else espera = window.setTimeout(() => setDesborda(sale()), 250)
     })
@@ -52,11 +63,12 @@ export function MarcoScroll({ ancho, zoom, children }: { ancho: number | string;
     observador.observe(adentro)
     return () => { observador.disconnect(); window.clearTimeout(espera) }
   }, [])
-  /** Mientras la persona no lo corra a mano, se acomoda solo para mostrar hoy. */
-  const solo = useRef(true)
   /** «Hoy» o la tecla T (H-051): vuelve a acomodarse aunque la persona lo haya corrido. */
   const pedidoDeHoy = useCalendario(s => s.pedidoDeHoy)
   const ultimoPedido = useRef(pedidoDeHoy)
+  /** Pasar de mes también (H-195): el mes nuevo arranca en hoy o en el día 1. */
+  const mes = useCalendario(s => s.mesActivo)
+  const ultimoMes = useRef(mes)
 
   // Cada vez que cambia el ancho (el zoom del teléfono se pone recién al
   // montar, o se pasa de mes) se vuelve a acomodar en hoy, si nadie lo tocó.
@@ -66,8 +78,9 @@ export function MarcoScroll({ ancho, zoom, children }: { ancho: number | string;
   useEffect(() => {
     const el = ref.current
     if (!el) return
-    if (pedidoDeHoy !== ultimoPedido.current) {
+    if (pedidoDeHoy !== ultimoPedido.current || mes !== ultimoMes.current) {
       ultimoPedido.current = pedidoDeHoy
+      ultimoMes.current = mes
       solo.current = true
     }
     if (!solo.current) return
@@ -83,7 +96,7 @@ export function MarcoScroll({ ancho, zoom, children }: { ancho: number | string;
     }
     cuadro = requestAnimationFrame(acomodar)
     return () => cancelAnimationFrame(cuadro)
-  }, [ancho, desborda, pedidoDeHoy])
+  }, [ancho, desborda, pedidoDeHoy, mes])
 
   // Lo corrió la persona solo si lo tocó: el dedo, el mouse, la rueda o una
   // tecla sobre el marco. Antes contaba cualquier scroll distinto del puesto,
