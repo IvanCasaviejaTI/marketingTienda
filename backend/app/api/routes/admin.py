@@ -14,9 +14,10 @@ import string
 from datetime import date, datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
-from pydantic import BaseModel, EmailStr, Field
-from app.schemas.auth import _validate_password_strength
+from pydantic import BaseModel, EmailStr, Field, field_validator
+from app.schemas.auth import _validate_password_strength, nombre_de_cuenta
 from sqlalchemy import case, delete, or_, select, desc, func, text, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
@@ -304,6 +305,12 @@ class CreateUserRequest(BaseModel):
     # competencia» (ver _crear_comercial).
     es_comercial: bool = False
 
+    # Sin vacío ni de más de 255 letras (H-148): antes uno largo daba un 500.
+    @field_validator("full_name")
+    @classmethod
+    def nombre_valido(cls, v: str) -> str:
+        return nombre_de_cuenta(v)
+
 
 class UpdateAlcanceRequest(BaseModel):
     calendario_alcance: str
@@ -342,6 +349,39 @@ class UpdateMundosRequest(BaseModel):
 class UpdateUserRequest(BaseModel):
     full_name: str | None = None
     email: EmailStr | None = None
+
+    @field_validator("full_name")
+    @classmethod
+    def nombre_valido(cls, v: str | None) -> str | None:
+        return None if v is None else nombre_de_cuenta(v)
+
+
+# Lo que lee quien da de alta (o le cambia el mail a) una cuenta con un mail
+# que ya tiene otra, también si cambian solo las mayúsculas (H-148).
+_MAIL_CON_CUENTA = "Ese mail ya tiene una cuenta."
+
+
+async def _mail_con_cuenta(db: AsyncSession, email: str, menos: int | None = None) -> bool:
+    """Si ya hay una cuenta con ese mail, sin mirar mayúsculas (el login
+    tampoco las mira: auth.cuenta_por_email). `menos`: la cuenta que se edita."""
+    consulta = select(User.id).where(func.lower(User.email) == email.strip().lower())
+    if menos is not None:
+        consulta = consulta.where(User.id != menos)
+    return (await db.execute(consulta.limit(1))).scalar_one_or_none() is not None
+
+
+async def _guardar_sin_mail_repetido(db: AsyncSession) -> None:
+    """Escribe en la base lo pendiente. Si dos altas con el mismo mail llegan
+    a la vez, las dos pasan la pregunta de arriba y la segunda choca con el
+    índice único de la base: antes era un «Internal server error» (H-148);
+    ahora, el mismo 409 que si hubiera llegado después."""
+    try:
+        await db.flush()
+    except IntegrityError as exc:
+        await db.rollback()
+        if "email" in str(getattr(exc, "orig", exc)).lower():
+            raise HTTPException(status_code=409, detail=_MAIL_CON_CUENTA) from exc
+        raise
 
 
 def _seed_permissions_for_role(role: Role | None) -> list[str]:
@@ -428,9 +468,8 @@ async def create_user(
     current_user: User = Depends(_require_user_management),
     db: AsyncSession = Depends(get_db),
 ):
-    existing = await db.execute(select(User).where(User.email == payload.email))
-    if existing.scalar_one_or_none():
-        raise HTTPException(status_code=409, detail="Email ya registrado")
+    if await _mail_con_cuenta(db, payload.email):
+        raise HTTPException(status_code=409, detail=_MAIL_CON_CUENTA)
 
     if payload.clave_fija and not current_user.is_superuser:
         raise HTTPException(status_code=403, detail="Solo el superadmin puede crear una cuenta de agente")
@@ -478,7 +517,7 @@ async def create_user(
         password_changed_at=datetime.now(timezone.utc),
     )
     db.add(user)
-    await db.flush()
+    await _guardar_sin_mail_repetido(db)
     db.add(AuditLog(
         user_id=current_user.id, action="admin.user.create", resource="user", resource_id=str(user.id),
         details={"email": user.email, "role_id": user.role_id, "clave_fija": user.clave_fija}, ip_address=_client_ip(request),
@@ -521,7 +560,7 @@ async def _crear_comercial(
         password_changed_at=datetime.now(timezone.utc),
     )
     db.add(user)
-    await db.flush()
+    await _guardar_sin_mail_repetido(db)
     db.add(AuditLog(
         user_id=current_user.id, action="admin.user.create", resource="user", resource_id=str(user.id),
         details={"email": user.email, "comercial": True}, ip_address=_client_ip(request),
@@ -570,7 +609,7 @@ async def _crear_externo(
         password_changed_at=datetime.now(timezone.utc),
     )
     db.add(user)
-    await db.flush()
+    await _guardar_sin_mail_repetido(db)
     db.add(AuditLog(
         user_id=current_user.id, action="admin.user.create", resource="user", resource_id=str(user.id),
         details={"email": user.email, "externo": True, "empresa": empresa, "mundos": mundos},
@@ -604,15 +643,15 @@ async def update_user(
                 status_code=422,
                 detail="Una sucursal entra con el nombre del local, no con un mail: ese usuario no se cambia desde acá",
             )
-        existing = await db.execute(select(User).where(User.email == payload.email))
-        if existing.scalar_one_or_none():
-            raise HTTPException(status_code=409, detail="El email ya está en uso por otro usuario")
+        if await _mail_con_cuenta(db, payload.email, menos=user.id):
+            raise HTTPException(status_code=409, detail=_MAIL_CON_CUENTA)
         user.email = payload.email
 
     if payload.full_name is not None:
         user.full_name = payload.full_name
 
     db.add(user)
+    await _guardar_sin_mail_repetido(db)
     db.add(AuditLog(
         user_id=current_user.id, action="admin.user.update", resource="user", resource_id=str(user.id),
         details={"email": user.email, "full_name": user.full_name}, ip_address=_client_ip(request),
@@ -692,10 +731,13 @@ async def assign_role(
         if role.name == "Superadmin" and not current_user.is_superuser:
             raise HTTPException(status_code=403, detail="Solo el Super Admin puede asignar ese rol")
         _ensure_can_grant(current_user, _seed_permissions_for_role(role))
-        # Sync is_superuser with Superadmin role
-        user.is_superuser = role.name == "Superadmin"
-    else:
-        user.is_superuser = False
+    # Nadie se deja afuera a sí mismo (H-011): el Super Admin que se ponía
+    # otro rol (o ninguno) perdía de una el panel y lo que solo él puede. La
+    # pantalla no le ofrece el selector en su fila; acá se frena igual.
+    if user.id == current_user.id and current_user.is_superuser and (role is None or role.name != "Superadmin"):
+        raise HTTPException(status_code=403, detail="No podés sacarte a vos mismo el rol de Super Admin")
+    # Sync is_superuser with Superadmin role
+    user.is_superuser = role is not None and role.name == "Superadmin"
 
     role_id_anterior = user.role_id
     user.role_id = payload.role_id

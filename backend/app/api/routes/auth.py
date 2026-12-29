@@ -24,6 +24,7 @@ from app.services import agencias
 from app.models.audit_log import AuditLog
 from app.models.local_asignacion import LocalAsignacion
 from app.schemas.auth import (
+    CambiarNombreRequest,
     UserLogin,
     TokenResponse,
     RefreshRequest,
@@ -113,6 +114,26 @@ _LOGIN_LOCKOUT_MINUTES = 15
 _HASH_DE_RELLENO = hash_password(secrets.token_urlsafe(16))
 
 
+async def cuenta_por_email(db: AsyncSession, escrito: str) -> User | None:
+    """La cuenta de ese mail (o del nombre del local, en una sucursal), como lo
+    escribe la persona (H-012, 26/11/2026: «Ana@…» o un espacio de más al final
+    rebotaban como «contraseña incorrecta» y sumaban intentos hasta el bloqueo).
+
+    Primero tal cual; si no hay, sin espacios en los bordes y sin mirar
+    mayúsculas. Si sin mayúsculas coinciden dos cuentas (de antes, cuando el
+    alta no lo frenaba), ninguna: no se elige por la persona."""
+    texto = (escrito or "").strip()
+    if not texto:
+        return None
+    exacta = (await db.execute(select(User).where(User.email == texto))).scalar_one_or_none()
+    if exacta is not None:
+        return exacta
+    parecidas = (await db.execute(
+        select(User).where(func.lower(User.email) == texto.lower()).limit(2)
+    )).scalars().all()
+    return parecidas[0] if len(parecidas) == 1 else None
+
+
 @router.post("/login", response_model=TokenResponse)
 @limiter.limit("10/minute")
 async def login(payload: UserLogin, request: Request, response: Response, db: AsyncSession = Depends(get_db)):
@@ -125,8 +146,7 @@ async def login(payload: UserLogin, request: Request, response: Response, db: As
     # También las desactivadas: pasan por el mismo conteo, bloqueo y
     # comparación que las activas (mismo tiempo, mismas respuestas), y recién
     # con la clave correcta se les dice que están desactivadas (H-049).
-    result = await db.execute(select(User).where(User.email == payload.email))
-    user = result.scalar_one_or_none()
+    user = await cuenta_por_email(db, payload.email)
 
     now = datetime.now(timezone.utc)
 
@@ -320,6 +340,36 @@ async def cambiar_preferencias(
     return {"avisosPorMail": usuario.avisos_por_mail}
 
 
+@router.patch("/me/nombre")
+@limiter.limit("10/minute")
+async def cambiar_mi_nombre(
+    request: Request,
+    payload: CambiarNombreRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Cada uno corrige cómo se llama (H-104, 26/11/2026: quien quedaba mal
+    escrito al darlo de alta dependía de un admin). Una sucursal no: su nombre
+    es el del local y lo comparte todo el personal (como la contraseña)."""
+    es_sucursal = (await db.execute(
+        select(LocalAsignacion.id).where(LocalAsignacion.user_id == current_user.id).limit(1)
+    )).scalar_one_or_none()
+    if es_sucursal is not None:
+        raise HTTPException(
+            status_code=403,
+            detail="El nombre de una sucursal es el del local: lo cambia quien administra Core Tienda",
+        )
+    usuario = await db.get(User, current_user.id)
+    antes = usuario.full_name
+    usuario.full_name = payload.full_name
+    db.add(AuditLog(
+        user_id=usuario.id, action="user.update_name", resource="user", resource_id=str(usuario.id),
+        details={"antes": antes, "despues": usuario.full_name}, ip_address=_client_ip(request),
+    ))
+    await db.commit()
+    return {"full_name": usuario.full_name}
+
+
 @router.post("/forgot-password", status_code=200)
 @limiter.limit("5/minute")
 async def forgot_password(
@@ -337,8 +387,10 @@ async def forgot_password(
             detail="La recuperación por mail todavía no está activada. Pedile a quien administra la plataforma que te genere una contraseña nueva.",
         )
 
-    result = await db.execute(select(User).where(User.email == payload.email, User.is_active == True))
-    user = result.scalar_one_or_none()
+    # Con el mismo criterio que el login (H-012): «Ana@…» encuentra a «ana@…».
+    user = await cuenta_por_email(db, payload.email)
+    if user is not None and not user.is_active:
+        user = None
 
     if user:
         from app.models.password_reset_token import PasswordResetToken

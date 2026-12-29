@@ -917,6 +917,38 @@
    "ia_rotacion": null
   },
   {
+   "clave": "entrada.mi-nombre",
+   "area": "entrada",
+   "tipo": "funcion",
+   "pantalla": "Mi perfil: cambiar mi nombre",
+   "ruta": "/perfil",
+   "api": [
+    "PATCH /api/v1/auth/me/nombre"
+   ],
+   "quien": "Todas las personas con cuenta",
+   "permiso": "Cualquier sesión, salvo usuarios de sucursal (403)",
+   "que_hace": "El lápiz al lado del nombre lo deja corregir (H-104); el nuevo se ve en el menú y en el panel de usuarios, y queda en la auditoría (user.update_name).",
+   "camino_feliz": "Solo con una cuenta descartable: tocar el lápiz, escribir otro nombre, Guardar, ver «Listo» y el nombre nuevo en el menú.",
+   "casos_borde": [
+    "Solo espacios: no se guarda y dice «Escribí el nombre».",
+    "Cancelar: vuelve el nombre de antes, sin guardar nada."
+   ],
+   "como_romperla": [
+    "256 letras: 422 «El nombre puede tener hasta 255 letras». Más de 10 por minuto: 429.",
+    "Con el pase de un local: 403 «El nombre de una sucursal es el del local…»."
+   ],
+   "usa_ia": false,
+   "critica": "baja",
+   "datos": {
+    "crea": "full_name nuevo y auditoría user.update_name.",
+    "limpieza": "Volver a poner el nombre de antes."
+   },
+   "donde": "solo_copia",
+   "humo": [],
+   "umbral_ms": 15000,
+   "ia_rotacion": null
+  },
+  {
    "clave": "entrada.cerrar-sesion",
    "area": "entrada",
    "tipo": "funcion",
