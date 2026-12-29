@@ -375,7 +375,8 @@ def test_una_cadena_de_gdu_sin_el_carrusel_principal_no_esta_lista():
     # 23/12/2026: GDU cambió cómo arma el carrusel; las tres salieron «ok» con solo banners de abajo.
     esperadas = ["Disco", "Devoto", "Géant", "LOi"]
     datos = _dia([_fila("Disco", "a", posicion="Banner de portada 1"),
-                  _fila("Devoto", "b", posicion="Banner de portada 2; Carrusel principal 3/10"),
+                  _fila("Devoto", "b", posicion="Banner de portada 2; Carrusel principal 3/10",
+                        imagen="https://x/1.webp"),
                   _fila("Géant", "c", posicion="Banner de portada 1"), _fila("LOi", "d")])
     r = ch.chequear(datos, "ok", {}, esperadas)
     assert not r["listo"] and r["faltan"] == [] and r["gdu_sin_carrusel"] == ["Disco", "Géant"]
@@ -385,12 +386,68 @@ def test_una_cadena_de_gdu_sin_el_carrusel_principal_no_esta_lista():
 
 
 def test_una_cadena_de_gdu_que_falta_no_se_avisa_dos_veces():
-    datos = _dia([_fila("Disco", "a", posicion="Carrusel principal 1/9")],
+    datos = _dia([_fila("Disco", "a", posicion="Carrusel principal 1/9", imagen="https://x/1.webp")],
                  cadenas={"Disco": {"estado": "ok", "filas": 1},
                           "Devoto": {"estado": cd.NO_SE_PUDO, "detalle": "HTTP 500", "filas": 0}})
     r = ch.chequear(datos, "ok", {}, ["Disco", "Devoto"])
     assert r["gdu_sin_carrusel"] == [] and [x["cadena"] for x in r["faltan"]] == ["Devoto"]
     assert len(r["para_el_mail"]) == 1
+
+
+def test_el_carrusel_de_gdu_casi_sin_imagen_no_esta_listo():
+    # Si GDU renombra el atributo de la carga diferida, las diapositivas salen con imagen="" y sin hash:
+    # el carrusel «se leyó», pero sin los banners no hay campañas que leer.
+    datos = _dia([_fila("Disco", "a", posicion="Carrusel principal 1/3"),
+                  _fila("Disco", "b", posicion="Carrusel principal 2/3"),
+                  _fila("Disco", "c", posicion="Carrusel principal 3/3", imagen="https://x/3.webp", imagen_hash=H1)])
+    r = ch.chequear(datos, "ok", {H1: {"promo": "x"}}, ["Disco"])
+    assert not r["listo"] and r["faltan"] == [] and r["gdu_sin_carrusel"] == []
+    assert r["gdu_carrusel_sin_imagen"] == ["Disco"]
+    assert len(r["para_el_mail"]) == 1 and "2 de 3" in r["para_el_mail"][0]
+    assert r["para_el_mail"][0].startswith("Disco: se leyó el carrusel principal")
+    assert r["alerta_a_ivan"] is not None and "casi sin imágenes" in r["alerta_a_ivan"]
+
+
+def _carrusel(cadena, con, sin, **kw):
+    """Filas del carrusel de una cadena: `con` con imagen y `sin` sin imagen ni hash."""
+    n = con + sin
+    return [_fila(cadena, f"{cadena}{i}", posicion=f"Carrusel principal {i}/{n}",
+                  **({"imagen": f"https://x/{i}.webp"} if i <= con else {}), **kw) for i in range(1, n + 1)]
+
+
+def test_el_carrusel_con_la_mitad_sin_imagen_no_avisa():
+    r = ch.chequear(_dia(_carrusel("Disco", 2, 2)), "ok", {}, ["Disco"])
+    assert r["listo"] and r["gdu_carrusel_sin_imagen"] == [] and r["para_el_mail"] == []
+
+
+def test_una_fila_con_hash_y_sin_imagen_cuenta_con_imagen():
+    datos = _dia([_fila("Disco", "a", posicion="Carrusel principal 1/1", imagen_hash=H1)])
+    r = ch.chequear(datos, "ok", {H1: {"promo": "x"}}, ["Disco"])
+    assert r["listo"] and r["gdu_carrusel_sin_imagen"] == []
+
+
+def test_las_tres_de_gdu_casi_sin_imagen_van_en_una_sola_linea():
+    datos = _dia(_carrusel("Disco", 0, 9) + _carrusel("Devoto", 1, 4) + _carrusel("Géant", 0, 1))
+    r = ch.chequear(datos, "ok", {}, ["Disco", "Devoto", "Géant"])
+    assert r["gdu_carrusel_sin_imagen"] == ["Disco", "Devoto", "Géant"]
+    assert r["para_el_mail"] == [("Disco, Devoto y Géant: se leyó el carrusel principal, pero salió casi sin "
+                                  "imágenes en las tres (el sitio cambió cómo las carga); esas campañas pueden "
+                                  "estar incompletas")]
+    assert "carrusel principal de Disco, Devoto, Géant salió casi sin imágenes" in r["alerta_a_ivan"]
+
+
+def test_una_cadena_sin_carrusel_no_se_avisa_como_sin_imagen():
+    datos = _dia([_fila("Disco", "a", posicion="Banner de portada 1")] + _carrusel("Géant", 1, 0))
+    r = ch.chequear(datos, "ok", {}, ["Disco", "Géant"])
+    assert r["gdu_sin_carrusel"] == ["Disco"] and r["gdu_carrusel_sin_imagen"] == []
+    assert len(r["para_el_mail"]) == 1
+
+
+def test_las_tres_de_gdu_sin_carrusel_van_en_una_sola_linea():
+    datos = _dia([_fila(c, c, posicion="Banner de portada 1") for c in ("Disco", "Devoto", "Géant")])
+    r = ch.chequear(datos, "ok", {}, ["Disco", "Devoto", "Géant"])
+    assert r["gdu_sin_carrusel"] == ["Disco", "Devoto", "Géant"]
+    assert len(r["para_el_mail"]) == 1 and r["para_el_mail"][0].startswith("Disco, Devoto y Géant: se leyó, pero sin")
 
 
 def test_el_chequeo_sale_con_1_si_falta_algo(tmp_path, capsys):
