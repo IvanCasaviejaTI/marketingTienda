@@ -13,7 +13,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | Área | Noche | Funciones | Críticas | Quién la usa |
 |---|---|---|---|---|
 | [General: inicio, Materiales, la Guía, la campanita y el servidor](#general) | viernes | 11 | 4 | Todo el equipo de Tienda Inglesa |
-| [La entrada: entrar, contraseñas, mundos, perfil y sesión](#entrada) | viernes | 14 | 4 | Todas las personas con cuenta |
+| [La entrada: entrar, contraseñas, mundos, perfil y sesión](#entrada) | viernes | 15 | 4 | Todas las personas con cuenta |
 | [Administración: usuarios, permisos, roles, auditoría y uso de IA](#admin) | viernes | 21 | 2 | Ivan y los admins de la plataforma |
 | [Calendario: acciones, piezas, avisos, headers y Retail Media](#calendario) | lunes | 29 | 7 | El equipo de promo y marca de Tienda Inglesa y de Redexpres, todos los días |
 | [Mis tareas](#tareas) | lunes | 3 | 2 | Cada persona del equipo, para ver lo que le toca |
@@ -433,6 +433,24 @@ Noche: viernes.
 - **Cómo intentar romperla:**
   - Doble clic rápido; servidor caído (vuelve al estado anterior y avisa); avisosPorMail="sí" por la API (422).
 - **Datos:** crea avisos_por_mail en la cuenta. · se limpia: La cuenta de pruebas lo deja apagado.
+
+### Mi perfil: cambiar mi nombre
+
+`entrada.mi-nombre` · crítica baja · funcion · sin IA · solo en la copia
+
+- **Dónde:** `/perfil`
+- **API:** `PATCH /api/v1/auth/me/nombre`
+- **Quién:** Todas las personas con cuenta
+- **Permiso:** Cualquier sesión, salvo usuarios de sucursal (403)
+- **Qué hace:** El lápiz al lado del nombre lo deja corregir (H-104); el nuevo se ve en el menú y en el panel de usuarios, y queda en la auditoría (user.update_name).
+- **Camino feliz:** Solo con una cuenta descartable: tocar el lápiz, escribir otro nombre, Guardar, ver «Listo» y el nombre nuevo en el menú.
+- **Casos borde:**
+  - Solo espacios: no se guarda y dice «Escribí el nombre».
+  - Cancelar: vuelve el nombre de antes, sin guardar nada.
+- **Cómo intentar romperla:**
+  - 256 letras: 422 «El nombre puede tener hasta 255 letras». Más de 10 por minuto: 429.
+  - Con el pase de un local: 403 «El nombre de una sucursal es el del local…».
+- **Datos:** crea full_name nuevo y auditoría user.update_name. · se limpia: Volver a poner el nombre de antes.
 
 ### Cerrar sesión
 

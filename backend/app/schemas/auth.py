@@ -20,6 +20,32 @@ def _validate_password_strength(v: str) -> str:
     return v
 
 
+# El largo de users.full_name: con uno más, la base lo rechazaba y la persona
+# leía «Internal server error» (H-148, 04/12/2026).
+NOMBRE_MAXIMO = 255
+
+
+def nombre_de_cuenta(v: str) -> str:
+    """El nombre de una cuenta, sin espacios en los bordes: ni vacío ni más
+    largo de lo que entra en la base. Lo usan el alta y la edición del panel de
+    usuarios y «Mi perfil» (H-104)."""
+    v = (v or "").strip()
+    if not v:
+        raise ValueError("Escribí el nombre.")
+    if len(v) > NOMBRE_MAXIMO:
+        raise ValueError(f"El nombre puede tener hasta {NOMBRE_MAXIMO} letras.")
+    return v
+
+
+class CambiarNombreRequest(BaseModel):
+    full_name: str
+
+    @field_validator("full_name")
+    @classmethod
+    def nombre(cls, v: str) -> str:
+        return nombre_de_cuenta(v)
+
+
 class UserLogin(BaseModel):
     # No es EmailStr a propósito: los usuarios de sucursal de Redexpres
     # loguean con el nombre del local como "email" (ver create_sucursal_users.py),
