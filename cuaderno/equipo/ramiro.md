@@ -30,5 +30,6 @@
 - 23/12 · «otras» en el uso es menos de 3 personas, no un error.
 - 23/12 · antes de aceptar una tarea, ver que su dueño tenga acceso para hacerla.
 - 28/12: si un commit dice «la pantalla lo traduce», buscar que el front lea el `*_clave`. Con `node_modules` enlazado en un worktree, `next build` (Turbopack) no anda: copiarlo. La API local solo acepta CORS desde :3000; para otro puerto, `ctx.route` en Playwright. La cuenta de pruebas es de solo mirar en Calendario: para consignas de crear, usar otra.
+- 29/12 · probar siempre los lotes mixtos (uno que falla y otro que anda), no solo cada error suelto. Cuando algo escondido en el celular pasa a verse, abrir todos los menús que caen encima (sticky, z-index). Antes de pytest con base, `alembic upgrade head`. H-122 quedó visto en pantalla.
 
 ## Lo que me contó la gente

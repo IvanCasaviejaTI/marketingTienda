@@ -11,3 +11,4 @@
 ## Lo que aprendí
 
 - 28/12 · antes de elegir un hallazgo del cuaderno, mirar en main si ya se arregló (#223 cerró varias mías que siguen «Abiertas»).
+- 29/12 · si un arreglo de celular dice «barra», mirar también el cuerpo de la pantalla: #223 arregló el título de H-027 y no el problema de fondo.

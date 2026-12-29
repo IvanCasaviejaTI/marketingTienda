@@ -30,3 +30,4 @@
 ## Lo que aprendí
 
 - 28/12 · en mismo_producto.equivalente_ti, «fallo» mezcla error de llamada y JSON ilegible: mirar la causa antes de arreglar.
+- 29/12 · en la copia el front corre como `next-server`: `pkill -f "next start"` no lo frena. H-027 con pestañas y punto en Propiedades (no saltar de pestaña, para no perder el lienzo a mitad de un arrastre). El «(XXX)» describía el relleno con X, no un número que faltaba.
