@@ -16,7 +16,7 @@ import { ProductosDeLaAccion } from './ProductosDeLaAccion'
 import { CLASE_MANIJA, useDeslizarParaCerrar } from './useDeslizarParaCerrar'
 import { categoriasParaElegir } from '@/lib/calendario/categorias'
 import { textoSobre } from '@/lib/calendario/colores'
-import { diasEntre, fechaCorta, hoyIso, rangoLargo, sumarDias } from '@/lib/calendario/fechas'
+import { cuantosDias, diasEntre, fechaCorta, hoyIso, rangoLargo, sumarDias } from '@/lib/calendario/fechas'
 import { desdeQue, enviosDe, fechaBase, nombreDeEnvio } from '@/lib/calendario/avisos'
 import { useCalendario, useCategoriasDelMundo, useHeaderDerivado } from '@/lib/calendario/store'
 import { usePermisosCalendario } from '@/lib/calendario/permisos'
@@ -256,12 +256,12 @@ export function PanelAccion() {
                     )}
                     <SemaforoDeLaFicha accion={accion} />
                   </div>
-                  <h2 id="ficha-titulo" className="mt-2.5 text-2xl font-bold leading-tight tracking-tight text-balance">{accion.nombre}</h2>
+                  <h2 id="ficha-titulo" className="mt-2.5 text-2xl font-bold leading-tight tracking-tight text-balance [overflow-wrap:anywhere]">{accion.nombre}</h2>
                   <p className="mt-1.5 flex items-center gap-1.5 text-sm opacity-80">
                     <CalendarDays className="h-4 w-4 shrink-0" aria-hidden />
                     <span>
                       {rangoLargo(accion.desde, accion.hasta).replace(/^./, c => c.toUpperCase())}
-                      {' · '}{diasEntre(accion.desde, accion.hasta) + 1} días
+                      {' · '}{cuantosDias(diasEntre(accion.desde, accion.hasta) + 1)}
                     </span>
                   </p>
                 </div>
@@ -499,7 +499,7 @@ function FichaEnvio({
               </span>
               <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${ahora.tono}`}>{ahora.texto}</span>
             </div>
-            <h2 id="ficha-titulo" className="mt-2.5 text-2xl font-bold leading-tight tracking-tight text-balance">{envio.nombre}</h2>
+            <h2 id="ficha-titulo" className="mt-2.5 text-2xl font-bold leading-tight tracking-tight text-balance [overflow-wrap:anywhere]">{envio.nombre}</h2>
             <p className="mt-1.5 flex items-center gap-1.5 text-sm opacity-80">
               <Clock className="h-4 w-4 shrink-0" aria-hidden />
               <span>
@@ -643,7 +643,7 @@ function BloqueAvisos({
                       {NOMBRE_DEL_CONTROL[a.control] ?? a.control}
                     </span>
                   )}
-                  <span className="font-semibold text-slate-800 dark:text-slate-100">{a.diasAntes} días {desdeQue(accion, a, esEnvio)}</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-100">{cuantosDias(a.diasAntes)} {desdeQue(accion, a, esEnvio)}</span>
                   <span className="text-slate-500 dark:text-slate-400"> · {estadoDe(a)}</span>
                 </p>
                 <p className="truncate text-xs text-slate-500 dark:text-slate-400">
@@ -657,7 +657,7 @@ function BloqueAvisos({
                   type="button"
                   onClick={() => quitarAviso(a.id)}
                   className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 active:scale-95 dark:text-slate-400 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
-                  aria-label={`Quitar el aviso de ${a.diasAntes} días antes`}
+                  aria-label={`Quitar el aviso de ${cuantosDias(a.diasAntes)} antes`}
                   title="Quitar este aviso"
                 >
                   <X className="h-4 w-4" />
