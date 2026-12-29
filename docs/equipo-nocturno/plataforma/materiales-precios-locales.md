@@ -886,8 +886,14 @@ El asistente de cenefas y descripciones. Exige `ai.cenefas` en el servidor.
   tanda. `/health` dice cuánta memoria tiene la API (`memoria_mb`) y qué
   trabajo corre (`trabajo`). Hasta el 07/12/2026 corría cada 24 h contadas desde el último y la
   hora se iba corriendo (los avisos llegaban a las 6 de la tarde). Los
-  cambios de precio van a la campanita uno por producto (menos a quien apagó
-  los avisos de esa lista o de ese producto: tabla `preferencias_de_avisos`,
+  cambios de precio van a la campanita juntos en un solo aviso (Ivan, 28/12/2026:
+  antes, uno por producto): todo lo que la persona no leyó es uno, cuenta 1 en
+  el número y abre `/precios/listas/cambios?aviso=<de>-<hasta>`, la lista con
+  esos productos y nada más, de cuánto a cuánto; al abrirlo queda leído y lo que
+  cambie después arma otro (lo leído queda uno por día). En la base se guarda una
+  fila por producto y persona, de ahí sale el mail; se juntan al leer
+  (`services/aviso_de_precios.py`). No le llega (ni hay fila) a quien apagó
+  los avisos de esa lista o de ese producto (tabla `preferencias_de_avisos`,
   0107, solo lo que alguien cambió; si no le llega a nadie, no se arma el
   aviso; el precio se guarda igual). Desde el 15/12/2026 el aviso es una
   frase fija, sin IA («X (Ta-Ta) cambió de $100.00 a $90.00.»; si cambió de
@@ -925,7 +931,7 @@ El asistente de cenefas y descripciones. Exige `ai.cenefas` en el servidor.
 - **Datos para probarla:** buscar en `/precios` y tocar la estrellita (crea la
   lista). Para "Compartidas" hace falta un segundo usuario con `precios.search`.
   En pruebas el chequeo diario está apagado: siempre "todavía sin chequear".
-- **Código:** `frontend/app/(dashboard)/precios/listas/page.tsx`,
+- **Código:** `frontend/app/(dashboard)/precios/listas/page.tsx`, `listas/cambios/page.tsx`,
   `components/precios/{SeguirButton,CompartirListaModal,WatchlistsContext}.tsx`,
   `components/precios/CampanitaDeAvisos.tsx`, `lib/precios/{avisos,plegadas,livianas,paginas}.ts`,
   `routes/watchlist.py`, `services/watchlist_service.py`, `services/{listas_livianas,lista_por_paginas}.py`,

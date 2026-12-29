@@ -893,6 +893,8 @@ Acá se escriben sin el prefijo.
   - `calendario_entrega` (tarjeta nueva, para revisar, cambios pedidos, aprobada, finalizada, devuelta,
     comentario) → `/entregas?tarea=…` (abre la tarjeta encima del tablero).
   - `colocacion_completa` → `/calendario?accion=…&pestana=fotos`.
+  - `precios_cambiaron` (todos los cambios de precio sin leer, en un solo aviso; 28/12/2026) →
+    `/precios/listas/cambios?aviso=…`, la lista de esos productos.
   - Endpoints: `GET /notificaciones`, `GET /notificaciones/no-leidas/count`, `POST
     /notificaciones/{id}/marcar-leida`, `POST /notificaciones/marcar-todas-leidas`.
 - **Mails que salen de este flujo** (`backend/app/services/avisos_por_mail.py`, cada minuto, cambios de

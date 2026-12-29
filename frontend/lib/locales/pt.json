@@ -1906,7 +1906,24 @@
       "enLaLista_other": "{{count}} mudaram de preço",
       "marca": "Mudou",
       "antes": "Antes: {{precio}}",
-      "otraMoneda": "mudou de moeda"
+      "otraMoneda": "mudou de moeda",
+      "lista": {
+        "titulo": "Mudanças de preço",
+        "resumen_one": "1 produto das suas listas mudou de preço",
+        "resumen_other": "{{cuantos}} produtos das suas listas mudaram de preço",
+        "elDia": "{{resumen}} em {{dia}}.",
+        "entre": "{{resumen}} entre {{desde}} e {{hasta}}.",
+        "suben_one": "1 subiu",
+        "suben_other": "{{cuantos}} subiram",
+        "bajan_one": "1 baixou",
+        "bajan_other": "{{cuantos}} baixaram",
+        "otros_one": "1 mudou de moeda",
+        "otros_other": "{{cuantos}} mudaram de moeda",
+        "hoy": "Hoje está a {{precio}}",
+        "vacio": "Não há produtos para mostrar neste aviso: já não estão nas suas listas ou passou mais de um mês.",
+        "error": "Não foi possível carregar os produtos.",
+        "verListas": "Ver minhas listas"
+      }
     },
     "avisos": {
       "boton": "Avisos",

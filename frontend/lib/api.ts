@@ -2370,6 +2370,38 @@ export interface UsuarioCompartible {
   full_name: string;
 }
 
+/** Un producto del aviso único de los cambios de precio (backend/app/services/aviso_de_precios.py). */
+export interface ProductoDelAviso {
+  id: number;
+  nombre: string;
+  tienda: string;
+  sucursal_nombre: string | null;
+  url: string;
+  lista: string;
+  /** El precio que se avisó y el de antes. */
+  precio: number | null;
+  moneda: string;
+  antes: { precio: number; moneda: string } | null;
+  cambio_el: string;
+  /** Si después del aviso volvió a cambiar, el de hoy. */
+  precio_hoy: number | null;
+  moneda_hoy: string;
+}
+
+export interface ProductosDelAviso {
+  total: number;
+  suben: number;
+  bajan: number;
+  otros: number;
+  /** Los días (de Uruguay) del primer y del último cambio. */
+  desde: string | null;
+  ultimo: string | null;
+  pagina: number;
+  paginas: number;
+  por_pagina: number;
+  productos: ProductoDelAviso[];
+}
+
 export interface Notificacion {
   id: number;
   tipo: string;
@@ -2393,6 +2425,9 @@ export const watchlistApi = {
   /** Con el link del mail de los cambios: cuántos productos de cada lista cambiaron desde ese día (y se avisaron). */
   cambios: (desde: string) =>
     api.get<{ desde: string; listas: Record<string, number> }>("/watchlist/cambios", { params: { desde } }),
+  /** Los productos del aviso único de la campanita, por páginas. */
+  productosDelAviso: (de: number, hasta: number, pagina: number) =>
+    api.get<ProductosDelAviso>("/watchlist/cambios/productos", { params: { de, hasta, pagina } }),
   seguidos: () => api.get<ProductoSeguido[]>("/watchlist/seguidos"),
   crear: (nombre: string, fecha_fin?: string | null) =>
     api.post<WatchlistConItems>("/watchlist", { nombre, fecha_fin }),

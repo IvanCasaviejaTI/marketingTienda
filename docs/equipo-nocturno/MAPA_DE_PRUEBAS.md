@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **289 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 108 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **290 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 109 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -26,7 +26,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Cenefas: el generador, el editor v2, el informe y lo aprendido](#cenefas) | martes | 27 | 7 | El equipo de Redexpres (las cenefas que se usan) y marketing de Tienda |
 | [El Convertidor y el Diccionario](#convertidor) | martes | 20 | 8 | El equipo de marketing de Tienda Inglesa que arma los listados de cenefas |
 | [Buscar precios y Buscar gemelos](#precios) | jueves | 21 | 7 | Pricing, Santiago y los comerciales de Tienda Inglesa |
-| [Listas de monitoreo, Relacionadas, Buscar pares y Mi surtido](#listas) | jueves | 21 | 5 | Pricing y comerciales que siguen precios de la competencia |
+| [Listas de monitoreo, Relacionadas, Buscar pares y Mi surtido](#listas) | jueves | 22 | 5 | Pricing y comerciales que siguen precios de la competencia |
 | [Productos Tienda Inglesa y la ficha de cadenas](#productos-ti) | jueves | 4 | 0 | Pricing y quien necesita el catálogo del e-commerce |
 | [Mi competencia, las campañas y los precios de la semana](#competencia) | jueves | 11 | 4 | Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta) |
 | [Clientes VIP (confidencial)](#clientes-vip) | miércoles | 23 | 1 | Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso» |
@@ -127,10 +127,11 @@ Noche: viernes.
 - **API:** `GET /api/v1/notificaciones` · `GET /api/v1/notificaciones/no-leidas/count` · `POST /api/v1/notificaciones/{id}/marcar-leida` · `POST /api/v1/notificaciones/marcar-todas-leidas`
 - **Quién:** Todo el equipo de Tienda Inglesa
 - **Permiso:** Cualquier sesión
-- **Qué hace:** Los avisos recientes con el número de no leídos (precios, cadena arreglada, calendario, colocación, Redexpres, pedidos del Escuadrón). Cada aviso lleva a su lugar.
+- **Qué hace:** Los avisos recientes con el número de no leídos (los cambios de precio, todos juntos en un aviso; cadena arreglada, calendario, colocación, Redexpres, pedidos del Escuadrón). Cada aviso lleva a su lugar.
 - **Camino feliz:** Con un aviso sin leer, tocar la campanita: aparece arriba; al tocarlo lleva a su pantalla y queda leído; «Marcar todas» deja el contador en 0.
 - **Casos borde:**
   - 500 avisos (la lista y el contador).
+  - Miles de productos con cambio de precio: un solo aviso, que en el número cuenta 1.
   - El día del link tiene que ser de Montevideo.
 - **Cómo intentar romperla:**
   - Marcar leído un aviso de otra persona o inexistente (404); un origen_ref que no es número (no puede navegar a cualquier lado); celular.
@@ -3670,13 +3671,30 @@ Noche: jueves.
 - **API:** `GET /api/v1/watchlist/cambios`
 - **Quién:** Pricing y comerciales que siguen precios de la competencia
 - **Permiso:** precios.listas
-- **Qué hace:** Desde el mail del resumen o un aviso, cuenta cuántos productos de cada lista cambiaron desde ese día y abre esas listas.
+- **Qué hace:** Desde el mail del resumen, cuenta cuántos productos de cada lista cambiaron desde ese día y abre esas listas.
 - **Camino feliz:** /precios/listas?cambios=<ayer>: cada lista dice «N cambiaron».
 - **Casos borde:**
   - ?cambios= con una fecha mal escrita: no rompe, la ignora.
   - Una fecha de hace un año.
 - **Cómo intentar romperla:**
   - ?cambios=2026-13-45 o texto (lo ignora); fecha futura; desde= inválido (422).
+
+### Cambios de precio (/precios/listas/cambios)
+
+`listas.cambios-del-aviso` · crítica media · pantalla · sin IA · en producción, limpiando lo que crea · prueba de la mañana: `pantallas`
+
+- **Dónde:** `/precios/listas/cambios`
+- **API:** `GET /api/v1/watchlist/cambios/productos`
+- **Quién:** Pricing y comerciales que siguen precios de la competencia
+- **Permiso:** precios.listas
+- **Qué hace:** La abre el aviso único de la campanita (?aviso=de-hasta): solo los productos que cambiaron de precio, de cuánto a cuánto, de a 100. Si después volvió a cambiar, dice cuánto está hoy.
+- **Camino feliz:** Tocar el aviso de los cambios de precio: abre la lista con la misma cantidad que dice el aviso, y el número de la campanita baja en 1.
+- **Casos borde:**
+  - Recargar la página después de leer el aviso: muestra lo mismo.
+  - Un producto que cambió dos veces: aparece una sola vez.
+  - Un aviso de hace más de 30 días: dice que no hay productos.
+- **Cómo intentar romperla:**
+  - ?aviso=abc, sin ?aviso= o con el rango de otra persona (no muestra nada); de=0 (422); pagina=999 (la última); celular; sin precios.listas (403).
 
 ### El chequeo diario de las listas (fondo)
 
