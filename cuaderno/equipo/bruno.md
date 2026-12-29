@@ -25,7 +25,7 @@
 
 ## Mi compromiso de la semana
 
-- 2026-W53 · el carrusel de GDU sin imagen no dice «listo», cuando #267 esté en main · cómo va: frenado hasta que #267 entre
+- 2026-W53 · el carrusel de GDU sin imagen no dice «listo», cuando #267 esté en main · cómo va: hecho el 29/12 (VERDE de Ramiro), en equipo/2026-12-29; abierto: el texto dice «1 de 1 banners» y cuenta filas, no banners (menor)
 
 ## Lo que aprendí
 
