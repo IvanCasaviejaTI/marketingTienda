@@ -19,7 +19,8 @@ import {
 import { ESPACIOS, PASILLOS, camino, enElMundo, largo, queHace, type MundoDe } from './mundo'
 import {
   DICHOS, MAX_HISTORIAL, MAX_MENSAJE, bloquesDeTexto, dichoDeError, fuentesValidas, historialParaElServidor, leerEventos, leerRespuesta,
-  nombreDePila, porQueNoSePuedeHablar, saludo, saludoParaPedir, sinMarkdown, type LectorDeBytes, type Mensaje,
+  nombreDePila, porQueNoSePuedeHablar, puedeSacarElCartel, saludo, saludoParaPedir, sinElCartel, sinMarkdown,
+  type LectorDeBytes, type Mensaje,
 } from './chat'
 import { enlaceInterno, enlaceSeguro, estadoDelPr, faltan, fechaCorta, haceCuanto, horaCorta, imagenPermitida } from './archivo'
 import { PRECURSORES, mesDicho, periodoDicho, vecesDicho } from './precursores'
@@ -857,6 +858,27 @@ console.log('La cafetera y la taza (en el mostrador)')
   ok('…adentro del mostrador', TAZA.x > MOSTRADOR.x && TAZA.x + TAZA.w < MOSTRADOR.x + MOSTRADOR.w)
   igual('…y se ve donde dice TAZA: el blanco adentro y el contorno abajo', [en(TAZA.x + 1, TAZA.y), en(TAZA.x, TAZA.y + TAZA.h - 1)],
     [rgba('#f8f4ec'), rgba(CONTORNO)])
+}
+
+// «Ya lo leí» del cartel rojo (Ivan, 29/12/2026: «una vez lo leo, basta»).
+{
+  ok('el superadmin saca el cartel', puedeSacarElCartel({ is_superuser: true, permissions: [] }))
+  ok('…un admin también', puedeSacarElCartel({ permissions: ['platform.admin'] }))
+  ok('…y la cuenta de agente', puedeSacarElCartel({ permissions: ['escuadron.contar'] }))
+  ok('con solo la oficina, no', !puedeSacarElCartel({ permissions: ['escuadron.oficina'] }))
+  ok('sin usuario, no', !puedeSacarElCartel(null))
+
+  const alerta = { texto: 'No se pudo leer: Botiga', en: '2026-12-29T07:55:00-03:00' }
+  const oficina = { integrantes: [{ clave: 'valentina', estado: 'trabajando', que_hace: 'Campañas', alerta },
+    { clave: 'sofia', estado: 'descansando', que_hace: '', alerta }] }
+  const sin = sinElCartel(oficina, 'valentina')
+  igual('saca solo el de ese agente', sin?.integrantes.map(i => i.alerta), [null, alerta])
+  igual('…sin tocar lo que está haciendo', sin?.integrantes[0].que_hace, 'Campañas')
+  igual('…ni la oficina de antes', oficina.integrantes[0].alerta, alerta)
+  const conLoNuevo = sinElCartel(oficina, 'valentina', { clave: 'valentina', estado: 'descansando', que_hace: 'Listo', alerta })
+  igual('con lo que contestó el servidor, ese en su lugar y sin cartel',
+    [conLoNuevo?.integrantes[0].estado, conLoNuevo?.integrantes[0].alerta], ['descansando', null])
+  igual('sin oficina, nada', sinElCartel(null, 'valentina'), null)
 }
 
 laLecturaDeLaRespuesta().then(() => {

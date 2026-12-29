@@ -341,9 +341,12 @@ FarmaShop; DIMM, Stienda, Zona Tecno y AMV; y Fama y Estación Hogar, página po
 página. Y dos más, del pedido de Ivan del mismo día: **Super en Casa** (la tienda
 en línea de muchos supermercados, cada local habilitado como una sucursal: ~218.000
 filas) y **Sodimac**; son 24. **Desde el 29/12/2026, los lunes se baja el scrapeo total**
-(Ivan: los links del mail son el total): las 21 cadenas que la plataforma sabe bajar desde el servidor,
+(Ivan: los links del mail son el total): las 20 cadenas que la plataforma sabe bajar desde el servidor,
 con todas sus sucursales (GDU entero), `veredicto_scrapeo.DEL_LUNES`; Super en Casa no, porque no deja
-entrar a servidores de fuera de Uruguay (`veredicto_scrapeo.NO_DESDE_EL_SERVIDOR`). Del 14/12 al
+entrar a servidores de fuera de Uruguay, ni (desde el 29/12/2026) Electrohogar, que le contesta al
+servidor una verificación anti-robots en vez de los productos (`veredicto_scrapeo.NO_DESDE_EL_SERVIDOR`,
+con su porqué en el mail): las dos se bajan desde la PC de la oficina, y tampoco se buscan en vivo ni
+las mira el chequeo diario de las listas (`live_search.DESDE_LA_OFICINA`). Del 14/12 al
 28/12/2026 se bajaba solo lo que usa pricing (y el servidor tenía 512 MB; hoy, 2 GB). **El adjunto
 del mail sigue siendo lo de pricing**: **GDU en sus 16 sucursales de Maldonado y sus dos grandes
 superficies** (3 de Disco y 13 de Devoto en Maldonado, con Géant Maldonado, que GDU tiene con Devoto,

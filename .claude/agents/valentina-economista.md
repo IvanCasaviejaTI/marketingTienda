@@ -147,7 +147,10 @@ Sofía, los números de uso: qué se usa y cuánto.
   entrar desde Uruguay; Ivan, 10/12/2026; el bloque de los archivos ya lo dice): en el mail a pricing, que lo lleva en
   copia, se lo decís a Ivan en una línea, por ejemplo «Ivan: Super en Casa hay que
   bajarla desde la PC de la oficina (hasta 40 minutos). Cuando la tengas prendida,
-  pedíselo a Claude». Nunca la bajás vos desde otro lado.
+  pedíselo a Claude». Nunca la bajás vos desde otro lado. Lo mismo **Electrohogar** desde el
+  29/12/2026 (le contesta al servidor una verificación anti-robots en vez de los productos; desde
+  una PC en Uruguay anda): no va en los lunes del servidor, el bloque de los archivos lo dice, y en
+  las campañas sale «se baja desde la oficina», sin cartel ni aviso (skill `campanas-competencia`).
   **En el soporte del scrapeo** validás los números del arreglo antes de que
   vaya a Ivan (skill `soporte-scrapeo`, *La validación de Valentina*).
 - **Las campañas de la competencia, de lunes a viernes a las 8:** corrés el

@@ -24,7 +24,7 @@ import {
 } from "@/lib/precios/livianas";
 import { linkDeTienda } from "@/lib/precios/productosTi";
 import { partirArchivo, sumarCargas, TOPE_BYTES, type CargaEnPartes } from "@/lib/precios/cargaEnPartes";
-import { CadenaBadge } from "@/components/precios/cadenaConfig";
+import { CADENA_CONFIG, CadenaBadge, seBajaDesdeLaOficina } from "@/components/precios/cadenaConfig";
 import CompartirListaModal from "@/components/precios/CompartirListaModal";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
 import BuscarPares from "@/components/precios/BuscarPares";
@@ -1050,6 +1050,12 @@ export default function ListasMonitoreoPage() {
                       <span className="text-[11px] text-slate-400">
                         {t("precios.listas.lastCheck")}: {formatFecha(item.ultimo_chequeo, i18n.language, t("precios.listas.neverChecked"))}
                       </span>
+                      {/* Electrohogar y Super en Casa no dejan entrar al servidor: el chequeo diario no los mira (29/12/2026). */}
+                      {seBajaDesdeLaOficina(item.tienda) && (
+                        <span className="text-[11px] text-amber-600 dark:text-amber-400" title={t("precios.listas.desdeLaOficinaAyuda")}>
+                          {t("precios.listas.desdeLaOficina", { cadena: CADENA_CONFIG[item.tienda]?.label ?? item.tienda })}
+                        </span>
+                      )}
                     </div>
                   </div>
                   {lista.es_propia && lista.estado === "activa" && (

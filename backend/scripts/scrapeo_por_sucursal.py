@@ -296,7 +296,8 @@ def armar_cadena(cadena: str, conteo: Counter, rutas: dict[tuple, Path], destino
 
 def _del_lunes() -> set[str]:
     """Las cadenas de los lunes (veredicto_scrapeo.DEL_LUNES): «faltan» son solo esas. Desde el
-    29/12/2026, el scrapeo total: todas las que se bajan desde el servidor (Super en Casa no), y de
+    29/12/2026, el scrapeo total: todas las que se bajan desde el servidor (Super en Casa y
+    Electrohogar no: veredicto_scrapeo.NO_DESDE_EL_SERVIDOR), y de
     GDU, Disco, Devoto y Géant enteras."""
     from veredicto_scrapeo import DEL_LUNES  # noqa: PLC0415  (vive al lado; solo biblioteca estándar)
 

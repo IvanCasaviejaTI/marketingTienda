@@ -734,10 +734,13 @@ async def actualizar(
     sus cadenas (como el chequeo diario, con sus avisos) y pone al día el de
     Tienda. Con tope: hasta TOPE_ACTUALIZAR productos, y si se buscaron hace
     menos de ESPERA_ACTUALIZAR, no se vuelve a buscar."""
+    from app.services.scraper.live_search import DESDE_LA_OFICINA
     from app.services.watchlist_service import aplicar_chequeo, chequear_item
 
     rel, lista = await _relacion(db, relacion_id, current_user.id, solo_dueno=False)
-    items = (await _items_de(db, rel.id))[:TOPE_ACTUALIZAR]
+    # Los de las cadenas que no dejan entrar al servidor (Super en Casa, Electrohogar) no se
+    # buscan: quedan con su último precio y su fecha (la pantalla avisa por qué).
+    items = [it for it in await _items_de(db, rel.id) if it.tienda not in DESDE_LA_OFICINA][:TOPE_ACTUALIZAR]
     ahora = datetime.now(timezone.utc)
     recientes = [it for it in items if it.ultimo_chequeo and ahora - it.ultimo_chequeo < ESPERA_ACTUALIZAR]
     al_dia = bool(items) and len(recientes) == len(items)

@@ -88,9 +88,14 @@ CADENAS = ["GDU", "Ta-Ta", "ElDorado", "LOi", "FarmaShop", "Pigalle", "Electroho
            "SuperEnCasa", "Sodimac"]
 # Las que el servidor de la plataforma no puede bajar, con su porqué (el mail lo dice). Super en
 # Casa no deja entrar a servidores de fuera de Uruguay (10/12/2026, ver CONOCIDOS): se baja desde
-# la PC de la oficina, avisándole antes a Ivan.
+# la PC de la oficina, avisándole antes a Ivan. Electrohogar (Ivan, 29/12/2026) le contesta al
+# servidor con su verificación anti-robots en vez de los productos, desde por lo menos el 21/12
+# (el 15/12 todavía andaba); desde una PC en Uruguay anda: igual que Super en Casa. Son las de
+# live_search.DESDE_LA_OFICINA (lo controla tests/test_electrohogar_desde_la_oficina.py).
 NO_DESDE_EL_SERVIDOR = {
     "SuperEnCasa": "no deja entrar a servidores de fuera de Uruguay: se baja desde la PC de la oficina",
+    "Electrohogar": "no deja entrar al servidor de la plataforma, le contesta con una verificación anti-robots: "
+                    "se baja desde la PC de la oficina",
 }
 # Las que se bajan los lunes: desde el 29/12/2026, EL SCRAPEO TOTAL (Ivan: los links del mail a
 # pricing son el total, todas las cadenas que la plataforma sabe bajar desde el servidor y todas sus

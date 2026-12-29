@@ -38,7 +38,9 @@ import SaludDeLaPlataforma from "@/components/escuadron/SaludDeLaPlataforma";
 import RetratoPixel from "@/components/escuadron/RetratoPixel";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { escuadronApi, type IntegranteEnLaOficina, type LaOficina, type ParaPedir } from "@/lib/api";
-import { DICHOS, nombreDePila, porQueNoSePuedeHablar, saludo, saludoParaPedir } from "@/lib/escuadron/chat";
+import {
+  DICHOS, nombreDePila, porQueNoSePuedeHablar, puedeSacarElCartel, saludo, saludoParaPedir, sinElCartel,
+} from "@/lib/escuadron/chat";
 import { enlaceInterno, horaCorta } from "@/lib/escuadron/archivo";
 import { esHoraDeAlmorzar, ubicar } from "@/lib/escuadron/escena";
 import { enElMundo, queHace, type MundoDe } from "@/lib/escuadron/mundo";
@@ -46,6 +48,7 @@ import { puedeVerLosProyectos } from "@/lib/escuadron/proyectos";
 import { extractErrorDetail } from "@/lib/errors";
 import { hasPermission } from "@/lib/permissions";
 import { useEscuadron } from "@/store/escuadron";
+import { toast } from "sonner";
 
 const ES_PRUEBAS = process.env.NEXT_PUBLIC_ENTORNO === "pruebas";
 /** Cada cuánto se mira qué está haciendo cada uno (con la pestaña a la vista). */
@@ -246,6 +249,20 @@ function LaOficinaDelEscuadron() {
         setRelojDeLaLista(Number.isNaN(delServidor) ? Date.now() : delServidor);
       })
       .catch((e) => setError(extractErrorDetail(e, t("escuadron.noSePudo", "No pude ver la oficina. Probá de nuevo en un rato."))));
+  }, [t]);
+
+  // «Ya lo leí» del cartel rojo (Ivan, 29/12/2026: «ya entendí, una vez lo leo, basta»): se va de la pantalla
+  // apenas contesta el servidor, y el mismo texto no vuelve a prenderse ese día. Solo quien lo puede sacar.
+  const puedeSacarlo = puedeSacarElCartel(user);
+  const sacarElCartel = useCallback(async (clave: string) => {
+    try {
+      const { data } = await escuadronApi.alertaLeida(clave);
+      setOficina((o) => sinElCartel(o, clave, data));
+    } catch (e) {
+      // 404: ya no tenía cartel (lo sacó otro, o venció): igual se va de la pantalla.
+      if ((e as { response?: { status?: number } }).response?.status === 404) setOficina((o) => sinElCartel(o, clave));
+      else toast.error(extractErrorDetail(e, t("escuadron.noSePudoSacarElCartel", "No pude sacar el cartel. Probá de nuevo en un rato.")));
+    }
   }, [t]);
 
   // Al entrar, cada minuto mientras se ve la pestaña y al volver a ella.
@@ -459,10 +476,19 @@ function LaOficinaDelEscuadron() {
                   </p>
                 )}
                 {i.alerta && (
-                  <p className="flex items-start gap-1.5 rounded-lg bg-red-50 px-2 py-1.5 text-xs font-medium text-red-800 dark:bg-red-950/40 dark:text-red-300">
+                  <div className="flex items-start gap-1.5 rounded-lg bg-red-50 px-2 py-1.5 text-xs font-medium text-red-800 dark:bg-red-950/40 dark:text-red-300">
                     <AlertTriangle size={14} className="mt-px shrink-0" aria-hidden />
-                    <span>{i.alerta.texto}</span>
-                  </p>
+                    <span className="min-w-0 flex-1">{i.alerta.texto}</span>
+                    {puedeSacarlo && (
+                      <button
+                        type="button"
+                        onClick={() => void sacarElCartel(i.clave)}
+                        className="shrink-0 rounded-md border border-red-300 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-red-800 hover:bg-red-100 dark:border-red-800 dark:bg-red-950 dark:text-red-200 dark:hover:bg-red-900/60"
+                      >
+                        {t("escuadron.yaLoLei", "Ya lo leí")}
+                      </button>
+                    )}
+                  </div>
                 )}
                 {i.entrega && (() => {
                   const enlace = enlaceInterno(i.entrega.enlace);
@@ -522,6 +548,8 @@ function LaOficinaDelEscuadron() {
             decirLocal(conQuien.clave, saludo(nombreDePila(user?.full_name), conQuien));
           }}
           onCerrar={cerrar}
+          // Tocar el «!» del dibujo abre esta conversación: ahí se lee el cartel y se saca (29/12/2026).
+          onCartelLeido={puedeSacarlo ? () => sacarElCartel(conQuien.clave) : undefined}
         />
       )}
 

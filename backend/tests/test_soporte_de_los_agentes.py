@@ -157,8 +157,11 @@ def test_valentina_dice_que_trajo_que_fallo_y_que_quedo_anotado():
     ya se lo pasé al equipo técnico. Cuando lo arreglen te aviso y lo completo acá»."""
     frase = sc.frase_de_la_busqueda(["Ta-Ta", "ElDorado", "GDU"], {"FarmaShop": ls.FallaDeCadena("bloqueo").como_dict()})
     assert frase.startswith("Te traje lo de Ta-Ta, El Dorado y Disco, Devoto y Géant.")
-    assert "FarmaShop no respondió: no nos dejó entrar." in frase
+    # Ivan, 29/12/2026: la que no deja entrar al servidor lo dice así, no «no respondió».
+    assert "FarmaShop no deja entrar al servidor de la plataforma." in frase
     assert "Ya se lo pasé a Bruno, del Escuadrón" in frase and "campanita" in frase and "lo completo acá" in frase
+    otra = sc.frase_de_la_busqueda([], {"FarmaShop": ls.FallaDeCadena("tiempo").como_dict()})
+    assert "FarmaShop no respondió: no contestó a tiempo." in otra
 
 
 def test_lo_de_afuera_se_explica_y_no_se_promete_un_arreglo():
@@ -263,7 +266,8 @@ def test_la_busqueda_de_los_chats_dice_que_no_respondio(monkeypatch):
     salida = json.loads(asyncio.run(buscar_precios_para_chat("leche")))
     assert [r["tienda"] for r in salida["resultados"]] == ["Ta-Ta"]
     assert salida["contestaron_sin_productos"] == ["El Dorado"]
-    assert salida["no_respondieron"] == [{"cadena": "FarmaShop", "motivo": "no nos dejó entrar", "de_afuera": False,
+    assert salida["no_respondieron"] == [{"cadena": "FarmaShop", "motivo": "no deja entrar al servidor de la plataforma",
+                                          "de_afuera": False,
                                           "anotada_para_el_equipo_tecnico": False}]  # sin base, no se anota
     ls._cache.clear()
 
@@ -289,7 +293,7 @@ def test_abre_un_pedido_por_cadena_con_lo_tecnico_y_nada_de_nadie(tmp_path):
     assert hechos == ["2026-12-03-farmashop-en-vivo.md: nuevo"]  # El Dorado todavía no, Electrohogar es de afuera
     texto = (tmp_path / "2026-12-03-farmashop-en-vivo.md").read_text(encoding="utf-8")
     assert "- **Estado:** abierto" in texto and "- **Visto:** 03/12" in texto
-    assert "bloqueo — no nos dejó entrar" in texto
+    assert "bloqueo — no deja entrar al servidor de la plataforma" in texto
     assert "?q=x" not in texto  # sin la consulta de la URL
     assert "probar_cadena_en_vivo.py FarmaShop" in texto
     # El veredicto de los lunes no lo confunde con su pedido de la cadena.
@@ -395,7 +399,8 @@ def test_cuando_vuelve_a_andar_avisa_en_la_campanita_y_lleva_a_la_conversacion()
                 contestaron=["Ta-Ta"], fallas={"FarmaShop": ls.FallaDeCadena("bloqueo", "HTTP 403")},
                 conversacion_id=None, items_por_cadena={"Ta-Ta": 5, "FarmaShop": 0})
         conv_id = r["conversacion_id"]
-        assert conv_id and "FarmaShop no respondió" in r["mensaje"]
+        # Un bloqueo se dice así desde el 29/12/2026 (no «no respondió»).
+        assert conv_id and "FarmaShop no deja entrar al servidor de la plataforma" in r["mensaje"]
         async with d.Sesion() as s:
             conv = await s.get(ConversacionDePrecios, conv_id)
             assert conv.pendientes == ["FarmaShop"] and conv.mensajes[-1]["rol"] == sc.ROL_VALENTINA
@@ -533,10 +538,12 @@ def test_buscar_precios_dice_quien_no_respondio_y_valentina_lo_anota(monkeypatch
         por_cadena = {e["cadena"]: e for e in eventos if "cadena" in e}
         assert por_cadena["ElDorado"]["items"] == [] and "falla" not in por_cadena["ElDorado"]  # no lo tiene
         assert por_cadena["FarmaShop"]["falla"]["tipo"] == "bloqueo"
-        assert por_cadena["FarmaShop"]["error"] == "FarmaShop no respondió: no nos dejó entrar"
+        # Ivan, 29/12/2026: «no deja entrar al servidor», nunca «0 resultados» ni «OK».
+        assert por_cadena["FarmaShop"]["error"] == "FarmaShop no deja entrar al servidor de la plataforma"
         assert "_falla" not in por_cadena["FarmaShop"]
         fin = eventos[-1]
         assert fin["done"] is True and [c["cadena"] for c in fin["no_respondieron"]] == ["FarmaShop"]
+        assert fin["no_respondieron"][0]["frase"] == "FarmaShop no deja entrar al servidor de la plataforma"
         assert fin["conversacion_id"] and fin["mensaje_tina"].startswith("Te traje lo de Ta-Ta.")
         assert [f.cadena for f in await _abiertas(d)] == ["FarmaShop"]
 

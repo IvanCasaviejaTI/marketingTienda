@@ -9,6 +9,8 @@
   agente), y si quiere, lo que entregó (con un enlace a una pantalla de la
   plataforma) o un cartel. Pasado ese rato, vuelve a lo de siempre; la
   entrega se ve hasta que termina el día y el cartel, tres días.
+- POST /escuadron/alerta/{agente}/leida: «Ya lo leí» del cartel (29/12/2026; un admin o la cuenta de
+  agente). Lo saca sin tocar el estado, y el mismo texto no vuelve a prenderse ese día.
 - GET /escuadron/archivo y /escuadron/archivo/item: la biblioteca (el
   archivo del Escuadrón: sus PR, sus cambios y sus mails; los mails, solo el
   equipo de Tienda Inglesa). Ver app/services/escuadron_archivo.py.
@@ -383,6 +385,31 @@ async def avisar(
     if estado is None:
         raise HTTPException(status_code=409, detail=NO_HACE_ESO)
     return _como_json(integrante, estado)
+
+
+# «Ya lo leí» del cartel rojo (Ivan, 29/12/2026: «ya entendí, una vez lo leo, basta»): quien administra
+# el Escuadrón (un admin, o la cuenta de agente, que ya lo podía sacar con el PUT de arriba).
+SACA_LA_ALERTA = require_any_permission("platform.admin", "escuadron.contar")
+NO_HAY_ALERTA = "No tiene ningún cartel para sacar."
+
+
+@router.post("/alerta/{agente}/leida")
+@limiter.limit("30/minute")
+async def alerta_leida(
+    request: Request,
+    agente: str,
+    current_user: User = Depends(SACA_LA_ALERTA),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    """Saca el cartel de su escritorio y lo anota como leído: si el agente lo repite con el mismo texto
+    el mismo día, no vuelve a prenderse (escuadron.alerta_ya_leida). No le cambia el estado, lo que está
+    haciendo ni lo que entregó. 404 si no tiene cartel."""
+    integrante = _integrante_o_404(agente)
+    ahora = escuadron.hora_de_ahora()
+    if not await escuadron.leer_alerta(db, integrante, ahora):
+        raise HTTPException(status_code=404, detail=NO_HAY_ALERTA)
+    estados = await escuadron.leer_estados(db, ahora)
+    return _como_json(integrante, estados[integrante.clave])
 
 
 @router.get("/pizarra")

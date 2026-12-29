@@ -80,7 +80,9 @@ def _se_busca(cadena: str) -> bool:
     """Si la plataforma todavía busca en esa cadena. Una que se sacó (cerró)
     puede tener una falla abierta de antes en la base: no se vuelve a probar
     (probar_cadena no la conoce y la anotaría como «no contestó a tiempo») ni le
-    llega al Escuadrón, porque no hay nada que arreglar."""
+    llega al Escuadrón, porque no hay nada que arreglar. Lo mismo las que no
+    dejan entrar al servidor y se bajan desde la oficina (live_search.DESDE_LA_OFICINA:
+    Super en Casa y, desde el 29/12/2026, Electrohogar)."""
     from app.services.scraper.live_search import _CADENAS_TODAS
 
     return cadena in _CADENAS_TODAS
@@ -122,14 +124,18 @@ def _lista(nombres: list[str]) -> str:
 
 def frase_de_la_busqueda(encontradas: list[str], fallas: dict[str, dict]) -> str:
     """Lo que dice Valentina cuando una búsqueda termina con alguna cadena que
-    no contestó. `fallas`: {cadena: FallaDeCadena.como_dict()}."""
+    no contestó. `fallas`: {cadena: FallaDeCadena.como_dict()}. La que no deja
+    entrar al servidor lo dice así («Electrohogar no deja entrar al servidor de la
+    plataforma»), no «no respondió» (live_search.frase_de_falla)."""
+    from app.services.scraper.live_search import frase_de_falla
+
     partes: list[str] = []
     if encontradas:
         partes.append(f"Te traje lo de {_lista([nombre_de(c) for c in encontradas])}.")
     del_codigo = {c: f for c, f in fallas.items() if not f.get("de_afuera")}
     de_afuera = {c: f for c, f in fallas.items() if f.get("de_afuera")}
     for cadena, falla in del_codigo.items():
-        partes.append(f"{nombre_de(cadena)} no respondió: {falla['motivo']}.")
+        partes.append(f"{frase_de_falla(nombre_de(cadena), falla.get('tipo') or 'error', falla.get('motivo'))}.")
     if del_codigo:
         cuales = _lista([nombre_de(c) for c in del_codigo])
         partes.append(
@@ -159,6 +165,10 @@ def frase_de_lo_completado(completadas: dict[str, int], siguen: dict[str, "Caden
             continue
         if falla is not None and falla.tipo in _de_afuera():
             partes.append(f"{nombre_de(cadena)} sigue sin estar{desde}: {_motivo(falla.tipo)}. Si vuelve, te aviso.")
+            continue
+        if falla is not None and falla.tipo == "bloqueo":
+            partes.append(f"{nombre_de(cadena)} sigue sin dejar entrar al servidor de la plataforma{desde}. "
+                          "Bruno, del Escuadrón, ya lo tiene; te aviso apenas ande.")
             continue
         partes.append(
             f"{nombre_de(cadena)} sigue sin responder{desde}. Bruno, del Escuadrón, ya lo tiene; te aviso apenas ande."
@@ -480,6 +490,10 @@ async def contexto_para_valentina(db, conversacion: ConversacionDePrecios | None
         elif f.tipo in _de_afuera():
             lineas.append(f"- {nombre_de(c)}: {_motivo(f.tipo)} (desde el {_hora(f.desde)}); es de afuera, "
                           "no lo arregla Bruno (el del Escuadrón que arregla las cadenas).")
+        elif f.tipo == "bloqueo":
+            lineas.append(f"- {nombre_de(c)}: {_motivo(f.tipo)} desde el {_hora(f.desde)} (no es que no "
+                          "tenga el producto); Bruno, del Escuadrón, ya lo tiene anotado y la plataforma avisa "
+                          "en la campanita cuando ande.")
         else:
             lineas.append(f"- {nombre_de(c)}: sigue sin responder desde el {_hora(f.desde)}; Bruno, del "
                           "Escuadrón, ya lo tiene anotado y la plataforma avisa en la campanita cuando ande.")

@@ -80,7 +80,7 @@ _DATA_DIR = Path(os.environ.get("SCRAPER_DATA_DIR", "/tmp/scraper"))
 MOTIVOS = {
     "no_existe": "su página no existe (el sitio está caído para todos)",
     "tiempo":    "no contestó a tiempo",
-    "bloqueo":   "no nos dejó entrar",
+    "bloqueo":   "no deja entrar al servidor de la plataforma",
     "caido":     "su sitio está dando error",
     "cambio":    "cambió cómo muestra los productos",
     "conexion":  "no se pudo conectar",
@@ -91,6 +91,17 @@ MOTIVOS = {
 # que no deja entrar desde fuera de Uruguay (Super en Casa, el 10/12/2026). No
 # abre pedido al Escuadrón; Valentina lo explica y no promete un arreglo.
 DE_AFUERA = frozenset({"no_existe", "pais"})
+# Las que no dejan entrar al servidor se dicen así, con el nombre adelante y sin «no
+# respondió»: «Electrohogar no deja entrar al servidor de la plataforma». Ivan, 29/12/2026:
+# las pantallas dicen la verdad, nunca «0 resultados» ni «OK».
+NO_DEJA_ENTRAR = frozenset({"bloqueo", "pais"})
+
+
+def frase_de_falla(nombre: str, tipo: str, motivo: str | None = None) -> str:
+    """La falla de una cadena en una frase, sin punto final: «Electrohogar no deja entrar al
+    servidor de la plataforma» o «FarmaShop no respondió: no contestó a tiempo»."""
+    motivo = motivo or MOTIVOS.get(tipo, MOTIVOS["error"])
+    return f"{nombre} {motivo}" if tipo in NO_DEJA_ENTRAR else f"{nombre} no respondió: {motivo}"
 
 _SIN_RESOLVER = ("nameresolution", "name or service not known", "getaddrinfo failed",
                  "nodename nor servname", "failed to resolve", "no address associated",
@@ -114,6 +125,10 @@ class FallaDeCadena(Exception):
     @property
     def de_afuera(self) -> bool:
         return self.tipo in DE_AFUERA
+
+    def frase(self, nombre: str) -> str:
+        """Lo que dicen las pantallas (frase_de_falla), con el nombre de la cadena."""
+        return frase_de_falla(nombre, self.tipo, self.motivo)
 
     def como_dict(self, cadena: str | None = None) -> dict:
         d = {"tipo": self.tipo, "motivo": self.motivo, "de_afuera": self.de_afuera, "detalle": self.detalle}
@@ -1157,6 +1172,9 @@ def _buscar_woocommerce(term: str, base_url: str, tienda_nombre: str) -> list[Pr
 # 05/12/2026 y desde el 10/12/2026 («JSONDecodeError … char 0»), mientras desde una PC y desde
 # servidores de 8 países la misma consulta daba los productos: no cambió el sitio, no nos dejó
 # entrar. No se esquiva (skill soporte-scrapeo): se dice bien y se espera.
+# Desde por lo menos el 21/12/2026 (el 15/12 todavía andaba) se lo contesta al servidor de la
+# plataforma siempre, mientras desde una PC en Uruguay anda: Ivan, 29/12/2026, sale de la búsqueda
+# en vivo como Super en Casa (DESDE_LA_OFICINA).
 _VERIFICACION_ANTI_ROBOTS = ("sgcaptcha", "captcha", "challenge-platform", "just a moment")
 
 
@@ -2586,20 +2604,32 @@ _BASE_DEL_LINK.update({SUPERENCASA: SUPERENCASA_BASE, SODIMAC: SODIMAC_BASE})
 # límite de consultas y cada una es un solo pedido por búsqueda.
 # Sodimac (hogar y construcción, como Estación Hogar), del 09/12/2026, también:
 # un pedido por búsqueda.
-# Super en Casa no (_SOLO_DESDE_URUGUAY): no deja entrar a servidores de fuera
-# de Uruguay y el de la plataforma está en Estados Unidos (ver
-# _SUPERENCASA_FUERA_DE_URUGUAY). Ivan, 10/12/2026: sale de la búsqueda en vivo
-# y se baja desde la PC de la oficina, avisándole antes. Su búsqueda queda en
-# _tareas_disponibles para probarla (probar_cadena) el día que nos dejen entrar.
+# Las que no dejan entrar al servidor de la plataforma (DESDE_LA_OFICINA) no:
+# - Super en Casa no deja entrar a servidores de fuera de Uruguay y el de la
+#   plataforma está en Estados Unidos (ver _SUPERENCASA_FUERA_DE_URUGUAY). Ivan,
+#   10/12/2026: sale de la búsqueda en vivo y se baja desde la PC de la oficina,
+#   avisándole antes.
+# - Electrohogar le contesta al servidor con su verificación anti-robots en vez de
+#   los productos (ver _VERIFICACION_ANTI_ROBOTS), desde por lo menos el 21/12/2026;
+#   desde una PC en Uruguay anda. Ivan, 29/12/2026: igual que Super en Casa.
+# Tampoco se miran en el chequeo diario de las listas (watchlist_service: sus
+# productos quedan, con el aviso) ni en el scrapeo de los lunes en el servidor
+# (veredicto_scrapeo.NO_DESDE_EL_SERVIDOR). Su búsqueda queda en
+# _tareas_disponibles para probarla (probar_cadena, probar_cadena_en_vivo.py) el
+# día que nos dejen entrar; la plataforma no la prueba sola (soporte_cadenas._se_busca).
+DESDE_LA_OFICINA = {
+    SUPERENCASA: "no deja entrar a servidores de fuera de Uruguay, como el de la plataforma",
+    "Electrohogar": "no deja entrar al servidor de la plataforma (le contesta con una verificación anti-robots)",
+}
 _CADENAS_DEFAULT = [
     "Ta-Ta", "ElDorado", "GDU", "FarmaShop", "Botiga", "Pigalle",
-    "Electrohogar", "CoverCompany", "DIMM", "Stienda", "Fama",
+    "CoverCompany", "DIMM", "Stienda", "Fama",
     "Zona Tecno", "AMV", "Estación Hogar",
     "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino",
     SODIMAC,
 ]
 _CADENAS_OPT_IN = ["LOi"]
-_SOLO_DESDE_URUGUAY = [SUPERENCASA]
+_DESDE_LA_OFICINA = list(DESDE_LA_OFICINA)
 _CADENAS_TODAS  = _CADENAS_DEFAULT + _CADENAS_OPT_IN
 
 

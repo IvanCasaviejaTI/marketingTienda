@@ -19,7 +19,7 @@ su propio proceso (la memoria de uno se devuelve antes de arrancar el siguiente)
    segunda fila, al mismo tiempo. Deja corrida.log (el log de cada cadena entero, debajo de su
    cabecera) y cadenas.tsv igual que el .sh: el veredicto los lee sin cambios. Desde el 29/12/2026,
    el scrapeo total (veredicto_scrapeo.DEL_LUNES: todas las que se bajan desde el servidor, con todas
-   sus sucursales; Super en Casa no deja entrar a servidores de fuera de Uruguay).
+   sus sucursales; Super en Casa y Electrohogar no dejan entrar al servidor: NO_DESDE_EL_SERVIDOR).
 2. El Excel liviano (scrapeo_liviano.py, el adjunto del mail: solo lo de pricing, DEL_ADJUNTO y de
    GDU sus sucursales de SUCURSALES_GDU_DEL_ADJUNTO) y resumen_semana.json.
 3. El control de precios (verificar_precios.py, Ivan, 09/12/2026: «que los precios correspondan
@@ -100,7 +100,8 @@ TOPE_MIN = 170  # la corrida entera; la API le pasa el suyo (PRECIOS_SEMANA_TOPE
 RESERVA = 0.45
 # El control de precios: unos 225 productos, casi todos en lote; en una PC, con la red lenta del
 # 09/12/2026 (~4 s por pedido), tardó pocos minutos. Si se pasa, se corta y el veredicto dice «falló».
-# Desde el 29/12/2026, con el total, son 21 cadenas (~315 productos): 20 minutos, como el .sh.
+# Desde el 29/12/2026, con el total, son 20 cadenas (~300 productos; Electrohogar salió ese día, como
+# Super en Casa): 20 minutos, como el .sh.
 TOPE_CONTROL_MIN = 20
 SIN_STORAGE = ("Sin Storage: el servidor no tiene la clave (PRECIOS_S3_*). Los Excel por cadena no se "
                "subieron y lo demás quedó en una carpeta temporal del servidor, que se pierde al reiniciar.")

@@ -1,6 +1,6 @@
 ---
 name: campanas-competencia
-description: Las campañas de la competencia de cada día hábil, el oficio de Valentina (Escuadrón Lechuza) de lunes a viernes a las 8 (hora de Montevideo) — bajar de la plataforma la corrida del día (el servidor scrapea las 22 cadenas a las 7:30), completar desde la nube lo que faltó, leer los banners nuevos (las pautas de las marcas solo están en la imagen), chequear que esté todo antes de mandar, mandarle a marketing (Lucía) qué arrancó hoy, qué sigue y qué hay para mirar, con el Excel adjunto (y los lunes la presentación de GDU con los banners) y el link a Mi competencia, y llevar lo que aprende de cada competidor. Lo que respondan a ese mail llega a la casilla del Escuadrón y lo contesta el turno de correo, como Valentina, con criterio propio: este skill dice cómo bajar la corrida del día y sus aprendizajes para contestar. Usalo en cada vuelta de la rutina de campañas, cuando el turno de correo contesta una respuesta a las campañas y cuando alguien pregunte por las promos de la competencia.
+description: Las campañas de la competencia de cada día hábil, el oficio de Valentina (Escuadrón Lechuza) de lunes a viernes a las 8 (hora de Montevideo) — bajar de la plataforma la corrida del día (el servidor scrapea 21 de las 22 cadenas a las 7:30; Electrohogar no lo deja entrar y se baja desde la oficina), completar desde la nube lo que faltó, leer los banners nuevos (las pautas de las marcas solo están en la imagen), chequear que esté todo antes de mandar, mandarle a marketing (Lucía) qué arrancó hoy, qué sigue y qué hay para mirar, con el Excel adjunto (y los lunes la presentación de GDU con los banners) y el link a Mi competencia, y llevar lo que aprende de cada competidor. Lo que respondan a ese mail llega a la casilla del Escuadrón y lo contesta el turno de correo, como Valentina, con criterio propio: este skill dice cómo bajar la corrida del día y sus aprendizajes para contestar. Usalo en cada vuelta de la rutina de campañas, cuando el turno de correo contesta una respuesta a las campañas y cuando alguien pregunte por las promos de la competencia.
 ---
 
 # Las campañas de la competencia
@@ -29,6 +29,20 @@ los banners lo leés vos, mirando cada imagen nueva. Muchos son **pautas
 pagas de una marca** (Coca-Cola, Samsung) que no están en ninguna bases y
 condiciones: solo vos las ves. Lo que la plataforma no trajo, lo corrés
 directo desde la nube.
+
+**Electrohogar, desde la oficina (Ivan, 29/12/2026).** Desde por lo menos el
+21/12 electrohogar.uy le contesta al servidor de la plataforma una verificación
+anti-robots en vez de su página (desde una PC en Uruguay anda). La corrida de
+las 7:30 no la intenta: sale con estado **«se baja desde la oficina»**
+(`campanas_del_dia.DESDE_LA_OFICINA`), no como «no se pudo leer», y no prende
+el cartel rojo de tu escritorio. `completar_desde_la_nube.py faltan` la pone
+igual en `correr`: probala desde la nube; si sale, queda lo de la nube, y si
+no, sigue «se baja desde la oficina». El chequeo antes de mandar no la cuenta
+como que falta ni le avisa a Ivan: va en `desde_la_oficina` y en una línea de
+`para_el_mail` («Electrohogar: se baja desde la oficina (…)»), que va al pie
+de «Siguen vigentes» como las demás. Las campañas de Electrohogar se pueden
+bajar desde la PC de la oficina con `campanas_del_dia.py --solo-cadenas
+Electrohogar`. No se esquiva el bloqueo.
 
 ## Lo que trae la rutina (no va al repo)
 
@@ -158,7 +172,9 @@ python3 $D/chequeo_antes_de_mandar.py --dia $S/campanas_$F.json --lecturas $S/le
 ```
 
 - **Sale con 0:** están las 22 cadenas (una que se leyó bien y hoy no tiene
-  campañas publicadas cuenta) y el historial anduvo.
+  campañas publicadas cuenta, y Electrohogar «se baja desde la oficina»
+  también: va en `desde_la_oficina` y su línea en `para_el_mail`, sin aviso a
+  Ivan) y el historial anduvo.
 - **Sale con 1:** algo sigue faltando después de todos los caminos
   (plataforma, nube y banners). **Antes** del mail a marketing, mandale a
   Ivan solo el aviso corto de `alerta_a_ivan` (paso 4). El mail a marketing

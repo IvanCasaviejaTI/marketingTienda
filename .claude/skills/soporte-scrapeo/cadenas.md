@@ -8,7 +8,9 @@ Desde el 09/12/2026 son las 24 de Buscar precios (GDU son Disco, Devoto y Géant
 lunes son `GDU Ta-Ta ElDorado LOi FarmaShop Pigalle Electrohogar CoverCompany Farmacity SanRoque ElClon
 Mosca Divino Botiga DIMM Stienda ZonaTecno AMV Fama EstacionHogar SuperEnCasa Sodimac` (sin espacios: el
 `.sh` las separa por espacio). Las filas llevan el nombre de Buscar precios («Zona Tecno», «Estación
-Hogar», «Super en Casa»).
+Hogar», «Super en Casa»). Super en Casa y, desde el 29/12/2026, Electrohogar no dejan entrar al servidor
+de la plataforma: no van en los lunes del servidor (`LUNES` del `.sh`, `veredicto_scrapeo.DEL_LUNES`) y se
+bajan desde la PC de la oficina (`NO_DESDE_EL_SERVIDOR`, con su porqué en el mail).
 
 Los topes de tiempo están en `precios_de_la_semana.sh`: GDU 60 min, FarmaShop 90, El Dorado 45, El Clon
 40, Super en Casa 40, Ta-Ta 30, San Roque 30, Mosca 30, Fama 30, Estación Hogar 30, Sodimac 30 y el resto
@@ -229,6 +231,14 @@ con respuestas guardadas de cada sitio en `tests/data/`.
 
 ## Electrohogar (WooCommerce)
 
+- **Desde la oficina (29/12/2026):** está en SiteGround, y desde por lo menos el 21/12/2026 le contesta al
+  servidor de la plataforma (Render, Estados Unidos) un HTTP 202 `text/html` con su verificación anti-robots
+  (`/.well-known/sgcaptcha/`) en vez de los productos; el 15/12 todavía andaba, y desde una PC en Uruguay anda
+  (con el User-Agent de requests: con cara de Chrome corta la conexión). Ivan: como Super en Casa. No se busca en
+  vivo, el chequeo diario de las listas no mira sus productos, no va en los lunes del servidor (se baja desde la
+  PC de la oficina) y las campañas la informan «se baja desde la oficina». No se esquiva: el día que deje entrar,
+  `probar_cadena_en_vivo.py Electrohogar` lo dice y vuelve con un PR (sacarla de `DESDE_LA_OFICINA` y de
+  `NO_DESDE_EL_SERVIDOR`, y del `LUNES` del `.sh`).
 - **Código:** `bajar_woocommerce`.
 - **API:** la Store API (`<base>/wp-json/wc/store/v1/products?per_page=100&page=N`), sin login. El total
   viene en las cabeceras `X-WP-Total` y `X-WP-TotalPages` de la primera página. Los precios, en la

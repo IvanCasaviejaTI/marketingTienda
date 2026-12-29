@@ -217,14 +217,21 @@ AL_EMPEZAR = {"estado": "trabajando", "que_hace": "Bajando las campañas de la c
 def oficina_al_terminar(final: dict) -> dict:
     """Lo que Valentina deja en su escritorio cuando termina la corrida: lo que bajó (no hay una
     pantalla de las campañas: el enlace va vacío) y, si alguna cadena no se pudo leer, el cartel
-    con cuáles (sin el detalle técnico). Si falló, solo el cartel. Pura."""
+    con cuáles (sin el detalle técnico). Si falló, solo el cartel. Pura.
+
+    Las que no dejan entrar al servidor (Electrohogar, Ivan 29/12/2026) no prenden el cartel:
+    se dicen en la entrega, «se baja desde la oficina» (la corrida no las intenta)."""
     if final.get("estado") != "terminada":
         error = str(final.get("error") or "no terminó")
         return {"estado": "descansando", "que_hace": "", "minutos": 1,
                 "alerta": f"Las campañas de hoy no se pudieron bajar: {error}"}
     filas, nuevas = final.get("filas"), final.get("nuevas")
     cuanto = f": {filas} promos, {nuevas} nuevas" if isinstance(filas, int) and isinstance(nuevas, int) else ""
-    faltan = [str(c).split(" (")[0] for c in final.get("no_se_pudo_leer") or []]
+    de_la_oficina = [str(c) for c in final.get("desde_la_oficina") or []]
+    faltan = [c for c in (str(x).split(" (")[0] for x in final.get("no_se_pudo_leer") or []) if c not in de_la_oficina]
+    if de_la_oficina:
+        cuanto += f" ({', '.join(de_la_oficina)} se baja desde la oficina)" if len(de_la_oficina) == 1 \
+            else f" ({', '.join(de_la_oficina)} se bajan desde la oficina)"
     return {"estado": "descansando", "que_hace": "", "minutos": 1,
             "entrega": f"Bajé las campañas de la competencia de hoy{cuanto}", "enlace": "",
             "alerta": f"No se pudo leer: {', '.join(faltan)}" if faltan else ""}

@@ -4,7 +4,8 @@
  *     npm run test:precios
  */
 import {
-  comoMensajeDelChat, conversacionDeLaDireccion, destinoDeCadenaArreglada, listaConY, separarNoRespondieron, sumarSinRepetir,
+  comoMensajeDelChat, conversacionDeLaDireccion, destinoDeCadenaArreglada, fraseDeLaQueNoRespondio, listaConY,
+  separarNoRespondieron, sinPorQue, sumarSinRepetir,
 } from './soporte'
 
 let fallos = 0
@@ -47,6 +48,15 @@ const nuevos = [fila('FarmaShop', 'Producto 2'), fila('Ta-Ta', 'Producto 1', 'mv
 igual('suma lo nuevo una sola vez', sumarSinRepetir(actuales, nuevos).map((r) => `${r.tienda}/${r.sucursal_id}`),
   ['Ta-Ta/mvd', 'Ta-Ta/salto', 'FarmaShop/null'])
 igual('otro precio en la misma sucursal es otra fila', sumarSinRepetir(actuales, [fila('Ta-Ta', 'Producto 1', 'mvd', 90)]).length, 3)
+
+// Ivan, 29/12/2026: la que no deja entrar al servidor lo dice así, nunca «0 resultados» ni «no respondió».
+const bloqueada = { cadena: 'Electrohogar', nombre: 'Electrohogar', motivo: 'no deja entrar al servidor de la plataforma',
+  de_afuera: false, frase: 'Electrohogar no deja entrar al servidor de la plataforma' }
+igual('con la frase del servidor', fraseDeLaQueNoRespondio(bloqueada), 'Electrohogar no deja entrar al servidor de la plataforma')
+igual('sin frase (un servidor de antes), «no respondió» con el motivo', fraseDeLaQueNoRespondio(farma),
+  'FarmaShop no respondió: no nos dejó entrar')
+igual('gemelos: las que dijeron por qué no van en «no contestaron»', sinPorQue(['Electrohogar', 'Pigalle'], [bloqueada]), ['Pigalle'])
+igual('gemelos: sin la lista del servidor, todas', sinPorQue(['Pigalle'], undefined), ['Pigalle'])
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

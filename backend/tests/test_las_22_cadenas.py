@@ -398,9 +398,11 @@ def test_magento_sin_entidades_html(tmp_path, monkeypatch):
 def test_las_22_estan_en_la_corrida_de_los_lunes(tmp_path):
     disponibles = st.cadenas_disponibles(tmp_path, None)
     assert list(disponibles) == vs.CADENAS
-    # Los lunes, desde el 29/12/2026, el scrapeo total: todas menos Super en Casa (no deja entrar a
-    # servidores de fuera de Uruguay). El adjunto del mail sigue siendo lo que usa pricing.
-    assert vs.DEL_LUNES == [c for c in vs.CADENAS if c != "SuperEnCasa"] and set(vs.NO_DESDE_EL_SERVIDOR) == {"SuperEnCasa"}
+    # Los lunes, desde el 29/12/2026, el scrapeo total: todas menos las que no dejan entrar al
+    # servidor, Super en Casa (servidores de fuera de Uruguay) y Electrohogar (su verificación
+    # anti-robots). El adjunto del mail sigue siendo lo que usa pricing.
+    afuera = {"SuperEnCasa", "Electrohogar"}
+    assert vs.DEL_LUNES == [c for c in vs.CADENAS if c not in afuera] and set(vs.NO_DESDE_EL_SERVIDOR) == afuera
     assert scrapeo_liviano.ESPERADAS == vs.DEL_ADJUNTO == ["GDU", "Ta-Ta", "ElDorado"]
     for cadena in vs.CADENAS:
         assert vs.DOMINIOS[cadena] and cadena in pe.TOPES_MIN, cadena
@@ -465,10 +467,11 @@ def test_el_excel_por_sucursal_arma_tambien_las_nuevas(tmp_path):
     assert sorted(a["archivo"] for a in indice["archivos"]) == [
         "Precios Fama 2026-12-14.xlsx", "Precios Zona Tecno 2026-12-14.xlsx"]
     assert indice["cadenas"]["Fama"] == {"sucursales": 1, "filas": 2}
-    # «Faltan» son las de los lunes que no vinieron: desde el 29/12/2026, el total (Super en Casa no se baja
-    # desde el servidor: no falta).
-    assert indice["faltan"] == [n for n, _, _ in sps.CADENAS if n not in ("Fama", "Zona Tecno", "Super en Casa")]
-    assert len(indice["faltan"]) == 21 and "Super en Casa" not in indice["faltan"]
+    # «Faltan» son las de los lunes que no vinieron: desde el 29/12/2026, el total (Super en Casa y
+    # Electrohogar no se bajan desde el servidor: no faltan).
+    afuera = ("Fama", "Zona Tecno", "Super en Casa", "Electrohogar")
+    assert indice["faltan"] == [n for n, _, _ in sps.CADENAS if n not in afuera]
+    assert len(indice["faltan"]) == 20 and "Electrohogar" not in indice["faltan"]
     from openpyxl import load_workbook
     hoja = load_workbook(tmp_path / "excel" / "Precios Fama 2026-12-14.xlsx")["Precios"]
     assert {hoja.cell(row=i, column=1).value for i in (2, 3)} == {sps.SIN_SUCURSAL}

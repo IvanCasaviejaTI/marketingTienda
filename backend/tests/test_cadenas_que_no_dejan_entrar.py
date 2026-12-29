@@ -6,7 +6,10 @@ para el equipo técnico». Ninguno de los dos era un cambio del sitio:
 
 - Electrohogar (en SiteGround) a veces le contesta al servidor de la plataforma
   con su verificación anti-robots (un 202 con una página) en vez de los
-  productos: es «no nos dejó entrar», y el detalle dice qué llegó.
+  productos: es un bloqueo («no deja entrar al servidor de la plataforma», desde
+  el 29/12/2026), y el detalle dice qué llegó. Desde el 21/12/2026 se lo contesta
+  siempre: sale de la búsqueda en vivo como Super en Casa
+  (test_electrohogar_desde_la_oficina.py), pero su búsqueda se sigue probando acá.
 - Super en Casa no deja entrar a servidores de fuera de Uruguay (403 de Apache
   desde 14 países, 200 desde Uruguay): es de afuera; Valentina no promete un
   arreglo. Y su buscador estaba caído para todos (30 s hasta el error): con los
@@ -68,7 +71,8 @@ def test_la_verificacion_anti_robots_de_electrohogar_es_un_bloqueo(monkeypatch):
                         lambda url, **kw: _Resp(status=202, text=_SGCAPTCHA, tipo="text/html"))
     r = ls.probar_cadena("Electrohogar", "aire acondicionado")
     assert r["anda"] is False
-    assert r["tipo"] == "bloqueo" and r["motivo"] == "no nos dejó entrar" and r["de_afuera"] is False
+    assert r["tipo"] == "bloqueo" and r["motivo"] == "no deja entrar al servidor de la plataforma"
+    assert r["de_afuera"] is False
     assert "202" in r["detalle"] and "text/html" in r["detalle"] and "anti-robots" in r["detalle"]
     assert "aire" not in r["detalle"]  # nunca lo que se buscó
 
@@ -173,7 +177,7 @@ def _falla(tipo: str, minutos: int = 60) -> CadenaConFalla:
 def test_fuera_de_uruguay_no_le_llega_al_escuadron():
     assert sc.para_el_escuadron(_falla("pais")) is False
     otra = _falla("bloqueo")
-    otra.cadena = "Electrohogar"
+    otra.cadena = "FarmaShop"  # Electrohogar ya no se busca en vivo (29/12/2026)
     assert sc.para_el_escuadron(otra) is True
 
 

@@ -40,11 +40,14 @@ DIR="${1:-/tmp/precios}"
 # en Casa y Sodimac, del pedido de Ivan de ese día.
 TODAS="GDU Ta-Ta ElDorado LOi FarmaShop Pigalle Electrohogar CoverCompany Farmacity SanRoque ElClon Mosca Divino Botiga DIMM Stienda ZonaTecno AMV Fama EstacionHogar SuperEnCasa Sodimac"
 # Las que se bajan los lunes (veredicto_scrapeo.DEL_LUNES): desde el 29/12/2026,
-# el scrapeo total, todas las de TODAS con todas sus sucursales menos Super en
-# Casa (no deja entrar a servidores de fuera de Uruguay). Del 14/12 al 28/12
-# era solo lo de pricing; eso sigue siendo el adjunto del mail (el liviano:
-# veredicto_scrapeo.DEL_ADJUNTO y SUCURSALES_GDU_DEL_ADJUNTO).
-LUNES="GDU Ta-Ta ElDorado LOi FarmaShop Pigalle Electrohogar CoverCompany Farmacity SanRoque ElClon Mosca Divino Botiga DIMM Stienda ZonaTecno AMV Fama EstacionHogar Sodimac"
+# el scrapeo total, todas las de TODAS con todas sus sucursales menos las que no
+# dejan entrar al servidor (veredicto_scrapeo.NO_DESDE_EL_SERVIDOR): Super en
+# Casa (servidores de fuera de Uruguay) y, desde el 29/12/2026, Electrohogar (su
+# verificación anti-robots). Esas se bajan desde la PC de la oficina, con
+# CADENAS="Electrohogar SuperEnCasa". Del 14/12 al 28/12 era solo lo de pricing;
+# eso sigue siendo el adjunto del mail (el liviano: veredicto_scrapeo.DEL_ADJUNTO
+# y SUCURSALES_GDU_DEL_ADJUNTO).
+LUNES="GDU Ta-Ta ElDorado LOi FarmaShop Pigalle CoverCompany Farmacity SanRoque ElClon Mosca Divino Botiga DIMM Stienda ZonaTecno AMV Fama EstacionHogar Sodimac"
 LISTA="${CADENAS:-$LUNES}"
 # Topes (estimado del 01/12/2026: la corrida entera, 1 a 2 horas). GDU baja
 # ~66.000 productos × 72 sucursales (~30 min); FarmaShop tiene páginas de 10

@@ -30,7 +30,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Productos Tienda Inglesa y la ficha de cadenas](#productos-ti) | jueves | 5 | 0 | Pricing y quien necesita el catálogo del e-commerce |
 | [Mi competencia, las campañas y los precios de la semana](#competencia) | jueves | 11 | 4 | Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta) |
 | [Clientes VIP (confidencial)](#clientes-vip) | miércoles | 24 | 1 | Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso» |
-| [La oficina del Escuadrón, la pizarra, la biblioteca y Tus pedidos](#escuadron) | viernes | 14 | 6 | Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente |
+| [La oficina del Escuadrón, la pizarra, la biblioteca y Tus pedidos](#escuadron) | viernes | 15 | 6 | Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente |
 | [Los chats de los agentes](#chats) | viernes | 3 | 0 | Todas las personas, en el chat de cada herramienta |
 
 Dónde se prueba cada cosa:
@@ -4705,6 +4705,23 @@ Noche: viernes.
 - **Cómo intentar romperla:**
   - minutos 0 o 721 (422); agente inventado (404); si_hace que no coincide (409); sin el permiso (403); entrega de 201 (422).
 - **Datos:** crea El estado. · se limpia: Vence solo.
+
+### «Ya lo leí» del cartel rojo de un escritorio
+
+`escuadron.alerta-leida` · crítica baja · api · sin IA · solo en la copia
+
+- **Dónde:** `/escuadron`
+- **API:** `POST /api/v1/escuadron/alerta/{agente}/leida`
+- **Quién:** Ivan y quien administra el Escuadrón (un admin o la cuenta de agente)
+- **Permiso:** platform.admin o escuadron.contar
+- **Qué hace:** Al tocar el «!» (o abrir la conversación) se ve el cartel con «Ya lo leí»: lo saca sin tocar el estado ni lo que está haciendo, y el mismo texto no vuelve a prenderse ese día.
+- **Camino feliz:** Valentina con «No se pudo leer: Botiga»: tocar su «!», leer el cartel, «Ya lo leí»; el cartel se va y la corrida que repite lo mismo ese día no lo vuelve a prender.
+- **Casos borde:**
+  - Un agente sin cartel (404).
+  - El mismo texto al día siguiente, o uno distinto el mismo día: vuelve a prenderse.
+- **Cómo intentar romperla:**
+  - agente inventado (404); sin cartel (404); sin el permiso, con solo la oficina (403); 31 por minuto (429).
+- **Datos:** crea Anota el cartel leído en el estado del agente. · se limpia: Nada: se pisa con el próximo.
 
 ### Buzón de salida del correo (las rutinas)
 

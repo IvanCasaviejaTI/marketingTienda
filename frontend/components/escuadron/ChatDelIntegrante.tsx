@@ -80,6 +80,7 @@ export default function ChatDelIntegrante({
   onParar,
   onBorrar,
   onCerrar,
+  onCartelLeido,
 }: {
   integrante: IntegranteEnLaOficina
   mensajes: Mensaje[]
@@ -95,9 +96,12 @@ export default function ChatDelIntegrante({
   onParar: () => void
   onBorrar: () => void
   onCerrar: () => void
+  /** «Ya lo leí» del cartel rojo (29/12/2026): solo si quien mira lo puede sacar (puedeSacarElCartel). */
+  onCartelLeido?: () => Promise<void>
 }) {
   const { t } = useTranslation()
   const [texto, setTexto] = useState('')
+  const [sacando, setSacando] = useState(false)
   const campoRef = useRef<HTMLInputElement>(null)
   const finRef = useRef<HTMLLIElement>(null)
 
@@ -171,10 +175,24 @@ export default function ChatDelIntegrante({
 
       {/* Lo que le salió mal y lo que dejó hoy en su escritorio (el cartel y la carpeta del dibujo). */}
       {integrante.alerta && (
-        <p className="flex shrink-0 items-start gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-xs font-medium text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
+        <div className="flex shrink-0 items-start gap-2 border-b border-red-200 bg-red-50 px-4 py-2 text-xs font-medium text-red-800 dark:border-red-900/50 dark:bg-red-950/40 dark:text-red-300">
           <AlertTriangle size={14} className="mt-px shrink-0" aria-hidden />
-          <span>{integrante.alerta.texto}</span>
-        </p>
+          <span className="min-w-0 flex-1">{integrante.alerta.texto}</span>
+          {/* Ivan, 29/12/2026: «ya entendí, una vez lo leo, basta». */}
+          {onCartelLeido && (
+            <button
+              type="button"
+              onClick={() => {
+                setSacando(true)
+                onCartelLeido().finally(() => setSacando(false))
+              }}
+              disabled={sacando}
+              className="shrink-0 rounded-lg border border-red-300 bg-white px-2 py-1 text-xs font-semibold text-red-800 hover:bg-red-100 disabled:opacity-60 dark:border-red-800 dark:bg-red-950 dark:text-red-200 dark:hover:bg-red-900/60"
+            >
+              {t('escuadron.yaLoLei', 'Ya lo leí')}
+            </button>
+          )}
+        </div>
       )}
       {integrante.entrega && (() => {
         const enlace = enlaceInterno(integrante.entrega.enlace)

@@ -358,6 +358,10 @@ def test_una_cadena_caida_no_es_que_no_lo_tenga(monkeypatch, sin_internet):
     res = asyncio.run(r.buscar_gemelos(coca, ["Ta-Ta", "GDU", "ElDorado"], usar_ia=False, cat=cat, buscar=buscar))
     assert res["sin_tiempo"] == ["GDU"]
     assert res["sin_encontrar"] == ["ElDorado"]
+    # Ivan, 29/12/2026: con su porqué, para que la pantalla diga «no deja entrar al servidor» y no
+    # «no contestaron».
+    assert [(c["cadena"], c["tipo"]) for c in res["no_respondieron"]] == [("GDU", "bloqueo")]
+    assert res["no_respondieron"][0]["frase"] == "Disco, Devoto y Géant no deja entrar al servidor de la plataforma"
 
 def test_un_codigo_generico_no_se_cree(monkeypatch, sin_internet):
     """Si buscando el código de barras una cadena trae dos productos

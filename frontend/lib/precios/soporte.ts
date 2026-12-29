@@ -10,6 +10,22 @@ export interface CadenaSinRespuesta {
   nombre: string
   motivo: string
   de_afuera: boolean
+  /** Lo que dice la pantalla (desde el 29/12/2026): «Electrohogar no deja entrar al servidor de la plataforma». */
+  frase?: string
+}
+
+/** Lo que dice la pantalla de una cadena que no contestó, sin punto final: la frase del servidor
+ *  («Electrohogar no deja entrar al servidor de la plataforma»: Ivan, 29/12/2026, nunca «0
+ *  resultados») o, si no vino (un servidor de antes), «FarmaShop no respondió: no contestó a tiempo». */
+export function fraseDeLaQueNoRespondio(c: CadenaSinRespuesta): string {
+  return c.frase || `${c.nombre} no respondió: ${c.motivo}`
+}
+
+/** De las que no contestaron en «Buscar gemelos» (sin_tiempo), las que no dijeron por qué: las que
+ *  sí (no_respondieron) van aparte, cada una con su frase. */
+export function sinPorQue(sinTiempo: string[] | null | undefined, conPorQue: { cadena: string }[] | null | undefined): string[] {
+  const dichas = new Set((conPorQue ?? []).map((c) => c.cadena))
+  return (sinTiempo ?? []).filter((c) => !dichas.has(c))
 }
 
 /** Las que no contestaron, separadas: las que arregla Bruno, del Escuadrón, y

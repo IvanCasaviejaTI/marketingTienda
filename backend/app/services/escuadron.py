@@ -30,7 +30,9 @@ a 2 de la tarde»):
 - la noche se ve sola: el servidor lee el marcador público de la noche en el
   cuaderno (noche_de_hoy) y los siete salen trabajando mientras late;
 - cada uno deja en su escritorio lo que entregó hoy y, si algo se trabó, un
-  cartel (entrega_de, alerta_de). Lo que hace el servidor por Valentina (las
+  cartel (entrega_de, alerta_de). Quien administra el Escuadrón lo saca con
+  «Ya lo leí» (leer_alerta) y el mismo texto no vuelve a prenderse ese día
+  (alerta_ya_leida; Ivan, 29/12/2026: «una vez lo leo, basta»). Lo que hace el servidor por Valentina (las
   campañas de las 7:30, los precios de los lunes) lo cuenta él mismo
   (contar_desde_el_servidor).
 
@@ -326,6 +328,16 @@ def alerta_de(fila: Any | None, ahora: datetime) -> dict | None:
     if not texto or en is None or ahora - en > timedelta(days=ALERTA_DIAS):
         return None
     return {"texto": texto, "en": _iso(en)}
+
+
+def alerta_ya_leida(fila: Any | None, texto: str, ahora: datetime) -> bool:
+    """Si ese cartel ya se leyó hoy (hora de Montevideo): el mismo texto que el último que se sacó con
+    «Ya lo leí» (leer_alerta), y ese mismo día. Otro texto, o al día siguiente, no. Pura."""
+    leida = getattr(fila, "alerta_leida", None) or ""
+    en = getattr(fila, "alerta_leida_en", None)
+    if not texto or not leida or en is None or leida != texto:
+        return False
+    return en.astimezone(URUGUAY).date() == ahora.astimezone(URUGUAY).date()
 
 
 def parado(fila: Any, parados: frozenset[str]) -> bool:
@@ -945,10 +957,30 @@ async def avisar(db, integrante: Integrante, estado: str, que_hace: str, minutos
         if fila.entrega and alerta is None:
             fila.alerta, fila.alerta_en = "", None
     if alerta is not None:
-        fila.alerta = una_linea(alerta, MAX_ALERTA)
+        texto = una_linea(alerta, MAX_ALERTA)
+        if alerta_ya_leida(fila, texto, ahora):
+            # Ya lo leyeron hoy (Ivan, 29/12/2026: «una vez lo leo, basta»): lo que avisa es eso,
+            # y eso ya está leído, así que no queda cartel.
+            texto = ""
+        fila.alerta = texto
         fila.alerta_en = ahora if fila.alerta else None
     await db.commit()
     return estado_de(integrante, fila, ahora)
+
+
+async def leer_alerta(db, integrante: Integrante, ahora: datetime) -> bool:
+    """«Ya lo leí»: saca el cartel de su escritorio y lo anota como leído (alerta_ya_leida: el
+    mismo texto no vuelve a prenderse ese día). No toca su estado, lo que está haciendo ni lo que
+    entregó. False si no tenía cartel (no cambia nada). Hace commit."""
+    from app.models.escuadron_estado import EscuadronEstado
+
+    fila = await db.get(EscuadronEstado, integrante.clave)
+    if fila is None or alerta_de(fila, ahora) is None:
+        return False
+    fila.alerta_leida, fila.alerta_leida_en = fila.alerta, ahora
+    fila.alerta, fila.alerta_en = "", None
+    await db.commit()
+    return True
 
 
 async def _contar_de_verdad(agente: str, estado: str, que_hace: str = "", minutos: int = 60, *,

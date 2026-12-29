@@ -618,19 +618,26 @@ El asistente de cenefas y descripciones. Exige `ai.cenefas` en el servidor.
 
 ### Buscar precios — `/precios`
 
-- **Para qué sirve:** buscar un producto en vivo en 21 cadenas (supermercados,
+- **Para qué sirve:** buscar un producto en vivo en 21 cadenas (19 en la
+  pantalla, que cuenta a Disco, Devoto y Géant como una; supermercados,
   farmacias, electrodomésticos, hogar y bazar, papelería), comparar precios y
-  seguir productos. Desde el 09/12/2026 están Super en Casa (supermercados: la
-  tienda en línea de muchos supermercados independientes; en vivo busca en 6 de
-  sus locales, uno por empresa de Montevideo y Canelones, y cada uno sale como
-  una sucursal, «Super Liro 3 (Montevideo)») y Sodimac (hogar y construcción).
+  seguir productos. Desde el 09/12/2026 está Sodimac (hogar y construcción).
+  Super en Casa (desde el 10/12/2026) y Electrohogar (desde el 29/12/2026) no se
+  buscan en vivo: no dejan entrar al servidor de la plataforma y se bajan desde
+  la PC de la oficina (`live_search.DESDE_LA_OFICINA`).
+- **Si una cadena no deja entrar al servidor** (cualquiera, 29/12/2026): la
+  pantalla dice «X no deja entrar al servidor de la plataforma» (arriba de la
+  lista, en «Solo este producto» y en «Buscar gemelos»), nunca «0 resultados».
+  En las listas de monitoreo, los productos de Electrohogar y Super en Casa
+  quedan con su último precio y el aviso «no deja entrar al servidor: se baja
+  desde la oficina»: el chequeo diario no los mira.
 - **Quién la ve:** `precios.search` (menú "COMERCIAL → Buscar precios"). Solo
   Tienda Inglesa. Valentina (chat y reporte) exige `ai.precios`.
 - **Qué hay en la pantalla:**
   - Antes de buscar: lupa, "Buscar precios en vivo", buscador ("Ej: arroz 5kg…
     (Enter para buscar)"), botón "Fuentes (N/M)" con panel por categorías
     (Supermercados, Farmacia, Electrónica, Hogar y bazar, Otros), "Restablecer" y
-    nota de que LOi queda afuera por defecto; chips de cadenas; "21 cadenas · 140+
+    nota de que LOi queda afuera por defecto; chips de cadenas; "19 cadenas · 140+
     sucursales".
   - Buscando: "Valentina está revisando los resultados uno por uno." con su cara en pixel art.
   - Al terminar: modal "Búsqueda lista — Encontramos N producto(s) relevantes,
