@@ -78,7 +78,7 @@ import { ICONO, tono } from "./aspecto";
 import { useVip } from "./ProveedorVip";
 import type { HerramientaDelMenu } from "@/lib/clientes-vip/herramientas";
 import {
-  MATIZ_DEL_GRUPO, coberturaDelDato, escalaDivergente, frasesDelResumen, indicadoresDeLosFactores, matizDeLaProbabilidad, miniIndicadoresDelResumen,
+  MATIZ_DEL_GRUPO, coberturaDelDato, cuentaDeLaDescomposicion, escalaDivergente, frasesDelResumen, indicadoresDeLosFactores, matizDeLaProbabilidad, miniIndicadoresDelResumen,
   serieDelAnio, tipoDeGrupo, type MiniIndicador as DatoChico, type TipoDeGrupo,
 } from "@/lib/clientes-vip/tablero";
 import {
@@ -894,22 +894,30 @@ function Descomposicion({ g }: { g: Gestion }) {
   if (!d) return null;
   const factores = indicadoresDeLosFactores(d.factores);
   const escala = escalaDivergente(factores.map((f) => f.valor));
+  // Ivan (29/12/2026): con «Clientes activos −$ 10 M» al lado de «Variación de la venta −$ 33,5 M» no se entendía que
+  // las tres tarjetas son las partes de la caída. Ahora cada una dice su porqué en palabras y abajo va la cuenta.
   return (
-    <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4" role="group" aria-label="Lo que aportó cada factor a la variación">
-      <Indicador etiqueta="Variación de la venta" valor={plataConSigno(d.total)}
-                 variacion={<ChipDeVariacion v={d.variacion} contra={`vs ${mesCorto(g.anterior)}`} />}
-                 contexto={`${mesCorto(g.mes)}: ${plata(d.venta)} · ${mesCorto(g.anterior)}: ${plata(d.venta_antes)}`} />
-      {factores.map((f) => (
-        <Indicador key={f.factor} acento={f.matiz} etiqueta={f.nombre} valor={f.efecto}
-                   variacion={<ChipDeVariacion v={d.factores.find((x) => x.factor === f.factor)?.puntos} puntos />}
-                   contexto={`${mesCorto(g.mes)}: ${f.ahora} · ${mesCorto(g.anterior)}: ${f.antes} (${f.variacion})`}
-                   ayuda={`${f.nombre}: ${f.efecto} (${f.puntos}). ${mesCorto(g.mes)}: ${f.ahora}; ${mesCorto(g.anterior)}: ${f.antes} (${f.variacion}).`}>
-          <span className="relative mt-3 block">
-            <span aria-hidden className="absolute -inset-y-1 w-px bg-slate-300 dark:bg-slate-600" style={{ left: `${escala.cero}%` }} />
-            <BarraDesdeElCero valor={f.valor} escala={escala} />
-          </span>
-        </Indicador>
-      ))}
+    <div className="space-y-3">
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 lg:grid-cols-4" role="group" aria-label="Las tres partes de lo que cambió la venta">
+        <Indicador etiqueta="Cuánto cambió la venta" valor={plataConSigno(d.total)}
+                   variacion={<ChipDeVariacion v={d.variacion} contra={`vs ${mesCorto(g.anterior)}`} />}
+                   contexto={`${mesCorto(g.mes)}: ${plata(d.venta)} · ${mesCorto(g.anterior)}: ${plata(d.venta_antes)}`} />
+        {factores.map((f) => (
+          <Indicador key={f.factor} acento={f.matiz} etiqueta={f.porque} valor={f.efecto}
+                     variacion={<ChipDeVariacion v={d.factores.find((x) => x.factor === f.factor)?.puntos} puntos />}
+                     contexto={`${f.nombre}: ${f.ahora} en ${mesCorto(g.mes)} · ${f.antes} en ${mesCorto(g.anterior)} (${f.variacion})`}
+                     ayuda={`${f.porque}: ${f.efecto} (${f.puntos}) de los ${plataConSigno(d.total)}. ${f.nombre}: ${f.ahora} en ${mesCorto(g.mes)} y ${f.antes} en ${mesCorto(g.anterior)} (${f.variacion}).`}>
+            <span className="relative mt-3 block">
+              <span aria-hidden className="absolute -inset-y-1 w-px bg-slate-300 dark:bg-slate-600" style={{ left: `${escala.cero}%` }} />
+              <BarraDesdeElCero valor={f.valor} escala={escala} />
+            </span>
+          </Indicador>
+        ))}
+      </div>
+      <p className={`${TARJETA} px-4 py-3 text-sm text-slate-700 dark:text-slate-200`}>
+        <span className="font-semibold tabular-nums text-slate-900 dark:text-slate-50">{cuentaDeLaDescomposicion(d.total, factores.map((f) => f.valor))}</span>
+        <span className="text-slate-500 dark:text-slate-400"> · las tres partes suman lo que cambió la venta</span>
+      </p>
     </div>
   );
 }
@@ -1096,8 +1104,8 @@ export function QueLoExplica({ g, etapa2, porTipo, tituloOculto = false }: {
     <Seccion id="que-lo-explica" titulo="¿Qué lo explica?" frase={fraseQueLoExplica(g)} tituloOculto={tituloOculto}>
       {/* A la vista, lo principal: la descomposición y, de la etapa 2, el aporte de cada categoría. Lo demás, cerrado. */}
       <div className="space-y-3">
-        <EncabezadoDeSeccion titulo="Descomposición de la variación de venta"
-                             sub="Clientes activos × compras por cliente × gasto por compra, con el método LMDI: los tres efectos suman la variación total." />
+        <EncabezadoDeSeccion titulo="¿Por qué cambió la venta?"
+                             sub="En tres partes: cuántos clientes compraron, cuántas veces vino cada uno y cuánto gastó en cada compra." />
         {d ? <Descomposicion g={g} /> : <p className={`${TARJETA} p-4 text-sm text-slate-600 dark:text-slate-300`}>{queLoExplica(g)}</p>}
       </div>
 

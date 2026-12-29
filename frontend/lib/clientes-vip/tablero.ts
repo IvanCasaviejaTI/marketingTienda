@@ -336,6 +336,10 @@ export function textosDelAporte(f: Pick<FilaDeAporte, 'valor' | 'puntos' | 'part
 
 export type IndicadorDeFactor = {
   factor: Factor['factor']; nombre: string
+  /** El porqué en palabras, según para qué lado movió la venta: «Por menos clientes», «Porque vinieron menos veces»,
+   *  «Porque gastaron más por compra» (Ivan, 29/12/2026: con «Clientes activos −$ 10 M» no se entendía que las tres
+   *  partes suman la caída). */
+  porque: string
   /** El efecto en la venta, con signo («−$ 16,5 M»), y sus puntos («−8,2 pts»). */
   efecto: string; puntos: string
   /** El valor de ahora y el de antes, ya escritos, y su variación. */
@@ -343,12 +347,34 @@ export type IndicadorDeFactor = {
   valor: number; matiz: Matiz
 }
 
+const PORQUE: Record<Factor['factor'], [menos: string, mas: string, igual: string]> = {
+  clientes: ['Por menos clientes', 'Por más clientes', 'Los mismos clientes'],
+  compras_por_cliente: ['Porque vinieron menos veces', 'Porque vinieron más veces', 'Vinieron las mismas veces'],
+  gasto_por_compra: ['Porque gastaron menos por compra', 'Porque gastaron más por compra', 'Gastaron lo mismo por compra'],
+}
+
+/** El porqué de un factor según el signo de su efecto en la venta. Pura. */
+export function porqueDelFactor(factor: Factor['factor'], efecto: number): string {
+  const [menos, mas, igual] = PORQUE[factor]
+  return efecto < 0 ? menos : efecto > 0 ? mas : igual
+}
+
+/** La cuenta que muestra que las tres partes suman la variación: «−$ 10 M − $ 30,2 M + $ 6,7 M = −$ 33,5 M». Pura. */
+export function cuentaDeLaDescomposicion(total: number, efectos: readonly number[]): string {
+  const partes = efectos.map((e, i) => {
+    const texto = plataConSigno(Math.abs(e)).replace(/^[+−-]\s*/, '')
+    return i === 0 ? `${e < 0 ? '−' : ''}${texto}` : `${e < 0 ? '−' : '+'} ${texto}`
+  })
+  return `${partes.join(' ')} = ${plataConSigno(total)}`
+}
+
 /** Los tres factores (clientes × compras por cliente × gasto por compra), cada uno con su efecto, sus puntos y de
  *  cuánto a cuánto pasó. Los tres efectos suman la variación total. Pura. */
 export function indicadoresDeLosFactores(factores: readonly Factor[]): IndicadorDeFactor[] {
   const valor = (f: Factor, x: number) => (f.factor === 'gasto_por_compra' ? plata(x) : numero(x, f.factor === 'compras_por_cliente' ? 2 : 0))
   return factores.map((f) => ({
-    factor: f.factor, nombre: NOMBRE_DEL_FACTOR[f.factor], efecto: plataConSigno(f.efecto), puntos: puntosCortos(f.puntos),
+    factor: f.factor, nombre: NOMBRE_DEL_FACTOR[f.factor], porque: porqueDelFactor(f.factor, f.efecto),
+    efecto: plataConSigno(f.efecto), puntos: puntosCortos(f.puntos),
     ahora: valor(f, f.ahora), antes: valor(f, f.antes), variacion: porcentaje(f.variacion), valor: f.efecto, matiz: signoAMatiz(f.puntos),
   }))
 }
