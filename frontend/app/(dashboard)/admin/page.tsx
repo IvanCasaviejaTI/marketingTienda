@@ -5,7 +5,7 @@ import { api } from "@/lib/api";
 import { usePermissionGuard } from "@/hooks/usePermissionGuard";
 import { useCurrentUserStore } from "@/store/currentUser";
 import {
-  Users, UserPlus, KeyRound, ShieldAlert, ShieldCheck,
+  Users, UserPlus, KeyRound, ShieldCheck,
   Loader2, XCircle, ChevronDown, UserCheck, UserX,
   Plus, Trash2, Pencil, X, Shield, History, Cpu, Store, Building2, Bot, Dices, Copy, Binoculars,
 } from "lucide-react";
@@ -19,12 +19,14 @@ import {
   type FiltroDeRol, type MotivoDeClave, type PaseDeAgencia, type PreguntaDelPase,
 } from "@/lib/admin/usuarios";
 import { claveAleatoria } from "@/lib/admin/clave";
-import { alternarPermiso } from "@/lib/admin/permisos";
+import { alternarPermiso, cambiarElRolPierdeAjustes } from "@/lib/admin/permisos";
+import { extractErrorDetail } from "@/lib/errors";
 import AuditLogTab from "./AuditLogTab";
 import ListaDePermisos from "./ListaDePermisos";
 import AiUsageTab from "./AiUsageTab";
 import UserActivityModal from "./UserActivityModal";
 import { preguntar } from "@/store/preguntas";
+import SinAcceso from "@/components/layout/SinAcceso";
 
 type AdminTab = "usuarios" | "auditoria" | "ia";
 
@@ -408,8 +410,8 @@ function UserEditorModal({
       toast.success(t("admin.userEditor.updated"));
       onSaved();
       onClose();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail ?? t("admin.userEditor.saveError"));
+    } catch (err) {
+      toast.error(extractErrorDetail(err, t("admin.userEditor.saveError")));
     } finally {
       setSaving(false);
     }
@@ -433,6 +435,7 @@ function UserEditorModal({
               <input
                 className="input text-sm w-full"
                 value={fullName}
+                maxLength={255}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder={t("admin.userEditor.fullName")}
               />
@@ -908,8 +911,9 @@ export default function AdminPage() {
       else if (form.es_comercial) setLista("comerciales");
       setForm({ email: "", full_name: "", password: "", role_id: "", es_externo: false, empresa: "", es_comercial: false, clave_fija: false });
       await load();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail ?? t("admin.createForm.createError"));
+    } catch (err) {
+      // En palabras también el de la validación (H-148: el nombre largo).
+      toast.error(extractErrorDetail(err, t("admin.createForm.createError")));
     } finally {
       setCreando(false);
     }
@@ -936,14 +940,27 @@ export default function AdminPage() {
   }
 
   async function handleAssignRole(userId: number, roleId: string) {
+    // Cambiar el rol reemplaza todos sus permisos por los del rol nuevo (H-011):
+    // si se le habían ajustado a mano, se pregunta antes de perderlos. Mientras
+    // tanto el selector sigue en el rol de antes (es controlado).
+    const cuenta = users.find((u) => u.id === userId);
+    if (cuenta && cambiarElRolPierdeAjustes(cuenta.permissions, roles.find((r) => r.id === cuenta.role_id))) {
+      const nuevo = roleId === "" ? t("admin.noRole") : roles.find((r) => String(r.id) === roleId)?.name ?? roleId;
+      if (!(await preguntar({
+        texto: `¿Pasar a ${cuenta.full_name || cuenta.email} a «${nuevo}»?`,
+        detalle: "Sus permisos pasan a ser los del rol nuevo: se pierden los que se le ajustaron a mano. " +
+          "Si querés conservarlos, cambiá los permisos uno por uno con «Editar».",
+        si: "Cambiar el rol",
+      }))) return;
+    }
     try {
       await api.patch(`/admin/users/${userId}/role`, {
         role_id: roleId === "" ? null : Number(roleId),
       });
       toast.success(t("admin.roleUpdated"));
       await load();
-    } catch (err: any) {
-      toast.error(err?.response?.data?.detail ?? t("admin.roleAssignError"));
+    } catch (err) {
+      toast.error(extractErrorDetail(err, t("admin.roleAssignError")));
     }
   }
 
@@ -1047,14 +1064,9 @@ export default function AdminPage() {
     }
   }
 
-  if (checked && !allowed) {
-    return (
-      <div className="flex flex-col items-center justify-center h-64 gap-3">
-        <ShieldAlert size={40} className="text-rose-400" />
-        <p className="text-slate-600 dark:text-slate-400 font-medium">{t("admin.accessDenied")}</p>
-      </div>
-    );
-  }
+  // El mismo cartel que el resto de las pantallas sin permiso (H-003): candado,
+  // qué es y «Volver al inicio». Casi nunca llega acá: el layout lo dice antes.
+  if (checked && !allowed) return <SinAcceso pathname="/admin" />;
 
   const ROLE_COLORS: Record<string, string> = {
     Superadmin: "bg-rose-100 text-rose-700",
@@ -1172,7 +1184,7 @@ export default function AdminPage() {
             </p>
           )}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <input required className="input text-sm" placeholder={t("admin.createForm.namePlaceholder")}
+            <input required maxLength={255} className="input text-sm" placeholder={t("admin.createForm.namePlaceholder")}
               value={form.full_name} onChange={(e) => setForm((f) => ({ ...f, full_name: e.target.value }))} />
             <input required type="email" className="input text-sm" placeholder={t("admin.createForm.emailPlaceholder")}
               value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} />
@@ -1474,11 +1486,17 @@ export default function AdminPage() {
                 </button>
 
                 {/* Role selector — el Super Admin no se reasigna desde acá, y
-                    una cuenta externa no lleva rol (el servidor lo rechaza). */}
+                    una cuenta externa no lleva rol (el servidor lo rechaza).
+                    El propio tampoco (H-011): el servidor no deja cambiárselo. */}
                 {u.is_superuser ? (
                   <span className="text-[11px] text-slate-400 dark:text-slate-500 italic shrink-0 px-1">—</span>
                 ) : u.es_externo ? (
                   <span className="hidden shrink-0 px-1 text-[11px] text-slate-500 dark:text-slate-400 sm:inline">Sin rol</span>
+                ) : u.id === yo?.id ? (
+                  <span title="Tu propio rol lo cambia otra persona que administre"
+                    className="hidden shrink-0 px-1 text-[11px] text-slate-500 dark:text-slate-400 sm:inline">
+                    {u.role_name ?? t("admin.noRole")}
+                  </span>
                 ) : (
                   <div className="relative shrink-0">
                     <select
