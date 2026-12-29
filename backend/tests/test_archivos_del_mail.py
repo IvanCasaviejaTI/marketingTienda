@@ -68,7 +68,8 @@ def test_las_partes_dicen_de_que_sucursal_a_cual(tmp_path, capsys):
     assert ": de Express Berro a Portal Américas" in texto
     assert texto.index("[Parte 1 de 2]") < texto.index("[Parte 2 de 2]") < texto.index("**Las demás**")
     numeros = json.loads(capsys.readouterr().out)
-    assert numeros["cadenas"]["Devoto"] == {"filas": 2000, "sucursales": 63, "partes": 2}
+    assert numeros["cadenas"]["Devoto"] == {"filas": 2000, "sucursales": 63, "partes": 2, "precio_unico": False}
+    assert numeros["cadenas"]["FarmaShop"]["precio_unico"] is True
     assert numeros["total_filas"] == 2000 + 125966 + 18099 and numeros["faltan"] == ["Géant"]
 
 
@@ -101,3 +102,51 @@ def test_sin_descargar_todo_quedan_solo_las_partes(tmp_path):
     texto, numeros = am.armar(json.loads((_carpeta(tmp_path) / "excel" / "links.json").read_text(encoding="utf-8")))
     assert "Descargar todo" not in texto and "Si preferís" not in texto
     assert numeros["descargar_todo"] is False
+
+
+# ── Qué es cada cosa (Ivan, 29/12/2026) ───────────────────────────────────────
+# El adjunto: las sucursales de pricing (como siempre). Los links: el scrapeo total, todas las cadenas
+# que se bajan desde el servidor y todas sus sucursales. Con las cantidades reales.
+
+ADJUNTO = {"fecha": "07/12/2026", "total_productos": 123456, "solo_pricing": True,
+           "sucursales": {"Disco": 3, "Devoto": 14, "Geant": 2, "Ta-Ta": 15, "ElDorado": 17},
+           "cadenas": [], "fallaron": []}
+
+
+def test_el_bloque_dice_que_es_el_adjunto_y_que_son_los_links(tmp_path, capsys):
+    carpeta = _carpeta(tmp_path)
+    ruta = carpeta / "excel" / "links.json"
+    links = json.loads(ruta.read_text(encoding="utf-8"))
+    ruta.write_text(json.dumps({**links, "mb_total": 172.4}, ensure_ascii=False), encoding="utf-8")
+    (carpeta / "resumen_semana.json").write_text(json.dumps(ADJUNTO), encoding="utf-8")
+    assert am.main(["--dir", str(carpeta), "--salida", str(tmp_path / "archivos.md")]) == 0
+    texto = (tmp_path / "archivos.md").read_text(encoding="utf-8")
+    assert texto.startswith("### 📥 Los archivos\n\n**Qué es cada cosa**\n")
+    assert ("- **El adjunto** (el Excel liviano): solo las sucursales de pricing: Disco (3 sucursales), "
+            "Devoto (14 sucursales), Géant (2 sucursales), Ta-Ta (15 sucursales) y El Dorado (17 sucursales). "
+            "Una fila por producto y cadena: 123.456 filas.") in texto
+    assert ("- **Los links** (abajo): el scrapeo total, todas las cadenas que se bajan desde el servidor y todas "
+            "sus sucursales: 3 cadenas, 78 sucursales en las 2 que tienen sucursales y 1 con un solo precio para "
+            "todo el país; 146.065 filas, una por producto y sucursal (172 MB). No están: Super en Casa (no deja "
+            "entrar a servidores de fuera de Uruguay: se baja desde la PC de la oficina). Esta semana no "
+            "llegaron: Géant.") in texto
+    # Primero qué es cada cosa, después hasta cuándo andan los links y las partes.
+    assert texto.index("Qué es cada cosa") < texto.index("Los links funcionan") < texto.index("[Parte 1 de 2]")
+    assert "⚠️" not in texto   # 172 MB: no pasa el tope
+    numeros = json.loads(capsys.readouterr().out)
+    assert numeros["adjunto"] == {"filas": 123456, "sucursales": ADJUNTO["sucursales"], "solo_pricing": True}
+    assert numeros["mb_total"] == 172.4
+
+
+def test_si_la_semana_pasa_el_tope_el_mail_avisa(tmp_path):
+    links = json.loads((_carpeta(tmp_path) / "excel" / "links.json").read_text(encoding="utf-8"))
+    aviso = "Aviso para Ivan: los Excel de esta semana pesan 412 MB, más que el tope de 300 MB."
+    texto, _ = am.armar({**links, "mb_total": 412.0, "aviso_tope": aviso}, ADJUNTO)
+    assert f"⚠️ {aviso}" in texto and texto.index(aviso) < texto.index("Los links funcionan")
+
+
+def test_sin_el_resumen_del_adjunto_dice_solo_lo_de_los_links(tmp_path):
+    links = json.loads((_carpeta(tmp_path) / "excel" / "links.json").read_text(encoding="utf-8"))
+    texto, numeros = am.armar(links)
+    assert "**El adjunto**" not in texto and "- **Los links** (abajo): el scrapeo total" in texto
+    assert "adjunto" not in numeros

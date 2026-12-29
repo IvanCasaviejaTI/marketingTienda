@@ -2,11 +2,11 @@
 
 Sin red y sin scrapear: un PYTHON falso anota cómo lo llamaron y sale con 0 (o
 con lo que pida la prueba). Lo que cuida (soporte del scrapeo, 02/12/2026):
-- una corrida de una sola cadena nunca sube al Storage: subir_precios.py borra
-  el bucket entero y dejaría a pricing con los archivos de esa sola cadena;
+- una corrida de una sola cadena nunca sube al Storage: subir_precios.py deja en
+  el bucket solo lo que subió y dejaría a pricing con los archivos de esa sola cadena;
 - cadenas.tsv dice cómo terminó cada cadena (124 = pasó su tope);
 - lo de una corrida anterior en la misma carpeta pasa a anterior/;
-- la lista de cadenas es la misma que la del veredicto y la del liviano.
+- la lista de cadenas es la misma que la del veredicto (y el adjunto, lo de pricing).
 Lo que corre el script se saltea si no hay bash (el de WSL no sirve: no entiende
 las rutas de Windows).
 """
@@ -30,9 +30,11 @@ def test_la_lista_de_cadenas_es_la_misma_que_la_del_veredicto_y_la_del_liviano()
     todas = re.search(r'^TODAS="([^"]+)"', texto, re.M).group(1).split()
     lunes = re.search(r'^LUNES="([^"]+)"', texto, re.M).group(1).split()
     assert todas == veredicto_scrapeo.CADENAS
-    # Desde el 14/12/2026, los lunes solo lo que usa pricing (Santiago): GDU, Ta-Ta y El Dorado.
-    assert lunes == veredicto_scrapeo.DEL_LUNES == scrapeo_liviano.ESPERADAS == ["GDU", "Ta-Ta", "ElDorado"]
-    assert set(lunes) <= set(todas)
+    # Desde el 29/12/2026, los lunes el scrapeo total: todas menos Super en Casa (no deja entrar a
+    # servidores de fuera de Uruguay). El adjunto (el liviano) sigue siendo lo de pricing.
+    assert lunes == veredicto_scrapeo.DEL_LUNES == [c for c in todas if c != "SuperEnCasa"]
+    assert len(lunes) == 21 and set(lunes) <= set(todas)
+    assert scrapeo_liviano.ESPERADAS == veredicto_scrapeo.DEL_ADJUNTO == ["GDU", "Ta-Ta", "ElDorado"]
 
 
 def _bash() -> str | None:
@@ -104,7 +106,7 @@ def test_la_corrida_completa_con_clave_si_sube(tmp_path):
     """La otra mitad: sin CADENAS y con la clave, sube (con el Python falso no sube nada de verdad)."""
     r, _, llamadas = _correr(tmp_path, PRECIOS_S3_KEY_ID="de-mentira", TOPE_POR_CADENA="20s")
     assert r.returncode == 0, r.stderr
-    assert sum("scrapeo_total.py" in x for x in llamadas) == len(veredicto_scrapeo.DEL_LUNES) == 3
+    assert sum("scrapeo_total.py" in x for x in llamadas) == len(veredicto_scrapeo.DEL_LUNES) == 21
     assert any("subir_precios.py" in x for x in llamadas)
     assert "=== Subida al Storage" in r.stdout
 

@@ -398,8 +398,10 @@ def test_magento_sin_entidades_html(tmp_path, monkeypatch):
 def test_las_22_estan_en_la_corrida_de_los_lunes(tmp_path):
     disponibles = st.cadenas_disponibles(tmp_path, None)
     assert list(disponibles) == vs.CADENAS
-    # Los lunes, desde el 14/12/2026, solo lo que usa pricing; las 22 se siguen sabiendo bajar.
-    assert scrapeo_liviano.ESPERADAS == vs.DEL_LUNES == ["GDU", "Ta-Ta", "ElDorado"]
+    # Los lunes, desde el 29/12/2026, el scrapeo total: todas menos Super en Casa (no deja entrar a
+    # servidores de fuera de Uruguay). El adjunto del mail sigue siendo lo que usa pricing.
+    assert vs.DEL_LUNES == [c for c in vs.CADENAS if c != "SuperEnCasa"] and set(vs.NO_DESDE_EL_SERVIDOR) == {"SuperEnCasa"}
+    assert scrapeo_liviano.ESPERADAS == vs.DEL_ADJUNTO == ["GDU", "Ta-Ta", "ElDorado"]
     for cadena in vs.CADENAS:
         assert vs.DOMINIOS[cadena] and cadena in pe.TOPES_MIN, cadena
     for cadena in NUEVAS:
@@ -463,8 +465,10 @@ def test_el_excel_por_sucursal_arma_tambien_las_nuevas(tmp_path):
     assert sorted(a["archivo"] for a in indice["archivos"]) == [
         "Precios Fama 2026-12-14.xlsx", "Precios Zona Tecno 2026-12-14.xlsx"]
     assert indice["cadenas"]["Fama"] == {"sucursales": 1, "filas": 2}
-    # «Faltan» son solo las de los lunes (14/12/2026): las demás ya no se bajan los lunes.
-    assert indice["faltan"] == ["Disco", "Devoto", "Géant", "Ta-Ta", "El Dorado"]
+    # «Faltan» son las de los lunes que no vinieron: desde el 29/12/2026, el total (Super en Casa no se baja
+    # desde el servidor: no falta).
+    assert indice["faltan"] == [n for n, _, _ in sps.CADENAS if n not in ("Fama", "Zona Tecno", "Super en Casa")]
+    assert len(indice["faltan"]) == 21 and "Super en Casa" not in indice["faltan"]
     from openpyxl import load_workbook
     hoja = load_workbook(tmp_path / "excel" / "Precios Fama 2026-12-14.xlsx")["Precios"]
     assert {hoja.cell(row=i, column=1).value for i in (2, 3)} == {sps.SIN_SUCURSAL}
@@ -482,18 +486,19 @@ def test_la_cobertura_explica_las_22(tmp_path):
                                  "con_precio": 1}, "sucursales": {}, "fallidos_total": 0},
     }
     (tmp_path / "resumen.json").write_text(json.dumps(resumen), encoding="utf-8")
-    resultado = scrapeo_liviano.armar(tmp_path, tmp_path / "liviano.xlsx")
-    assert set(resultado["fallaron"]) == set(vs.DEL_LUNES)
+    # Todo lo bajado (el adjunto del mail lleva solo lo de pricing: test_scrapeo_liviano.py).
+    resultado = scrapeo_liviano.armar(tmp_path, tmp_path / "liviano.xlsx", recorte=None)
+    assert set(resultado["fallaron"]) == set(vs.DEL_ADJUNTO)
     from openpyxl import load_workbook
     filas = [[c for c in fila] for fila in load_workbook(tmp_path / "liviano.xlsx")["Cobertura"].iter_rows(values_only=True)]
     por_cadena = {f[0]: f for f in filas if f and f[0]}
     assert por_cadena["Estación Hogar"][1] == "Catálogo completo: 6 de 6 páginas de producto (4 productos con precio)"
     assert por_cadena["Estación Hogar"][2] == se.NOTAS["Estación Hogar"]
     assert por_cadena["Botiga"][1].startswith("Catálogo completo") and "árbol" in por_cadena["Botiga"][2]
-    for clave in vs.DEL_LUNES:
+    for clave in vs.DEL_ADJUNTO:
         assert por_cadena[se.nombre_en_la_cobertura(clave)][1] == se.NO_SE_BAJO, clave
     assert por_cadena["Disco, Devoto y Géant"][1] == se.NO_SE_BAJO
-    # Una que no es de los lunes y no vino no figura como «no se bajó».
+    # Una que no es del adjunto y no vino no figura como «no se bajó» (el veredicto la juzga).
     assert "Zona Tecno" not in por_cadena
     assert any(f and f[2] == se.TODAS_ESTAN for f in filas)
 

@@ -19,7 +19,16 @@ comprimido y sigue con la otra; el Excel se escribe al final, leyendo esos
 archivos en el orden de siempre. Sale lo mismo que antes. Los JSONL pueden venir
 comprimidos (jsonl_scrapeo.py).
 
-    python scripts/scrapeo_liviano.py --dir /tmp/scrapeo_total [--excel salida.xlsx]
+Solo lo de pricing (Ivan, 29/12/2026): desde ese día el lunes baja el scrapeo
+total (todas las cadenas y todas sus sucursales, que van en los links del mail),
+y el adjunto sigue siendo lo de antes: las cadenas de DEL_ADJUNTO y, de GDU, solo
+las sucursales de SUCURSALES_GDU_DEL_ADJUNTO (veredicto_scrapeo.py). Las demás
+filas se saltean al leer, sin armar su JSON (la de GDU dice su sucursal al
+principio de la línea). resumen_semana.json cuenta lo del adjunto y, en
+«sucursales», cuántas trae cada cadena (el mail lo dice). Medido con un GDU del
+tamaño del total (4,4 millones de filas, 29/12/2026): 69 s y 149 MB de pico.
+
+    python scripts/scrapeo_liviano.py --dir /tmp/scrapeo_total [--excel salida.xlsx] [--todo]
 """
 from __future__ import annotations
 
@@ -47,15 +56,23 @@ import jsonl_scrapeo  # noqa: E402  (vive al lado; solo biblioteca estándar)
 from scrapeo_excel import (  # noqa: E402  (vive al lado)
     AZUL, GRIS, MIRA_LA_COBERTURA, NOTA_ACTIVOS, NOTAS, _alcance, _hoja_cobertura, _limpiar,
 )
-from veredicto_scrapeo import DEL_LUNES  # noqa: E402  (vive al lado)
+from veredicto_scrapeo import DEL_ADJUNTO, SUCURSALES_GDU_DEL_ADJUNTO  # noqa: E402  (vive al lado)
 
 log = logging.getLogger("scrapeo.liviano")
 
-# Las cadenas que tiene que traer una corrida completa (el JSONL de cada una):
-# las de los lunes del veredicto, que son las de precios_de_la_semana.sh. GDU
-# trae Disco, Devoto y Géant en un solo archivo. Desde el 14/12/2026, GDU (sus
-# sucursales de Maldonado), Ta-Ta y El Dorado: lo que usa pricing.
-ESPERADAS = list(DEL_LUNES)
+# Las cadenas que tiene que traer el adjunto (el JSONL de cada una): lo que usa
+# pricing (veredicto_scrapeo.DEL_ADJUNTO). GDU trae Disco, Devoto y Géant en un
+# solo archivo. Desde el 14/12/2026, GDU (sus sucursales de Maldonado y los dos
+# Géant), Ta-Ta y El Dorado; desde el 29/12/2026 el lunes baja el total, y esto
+# sigue igual.
+ESPERADAS = list(DEL_ADJUNTO)
+# El recorte del adjunto: de qué JSONL (cadenas de scrapeo_total) y, de GDU, de qué
+# sucursales (sucursal_id). None: todo lo bajado (--todo, o una prueba).
+ADJUNTO = {"cadenas": tuple(DEL_ADJUNTO), "sucursales": {"GDU": frozenset(SUCURSALES_GDU_DEL_ADJUNTO)}}
+# Lo que dice la hoja Resumen del adjunto: qué trae y dónde está el resto.
+SOLO_PRICING = ("Este adjunto trae solo las sucursales de pricing: GDU en Maldonado y sus dos Géant grandes "
+                "(Nuevocentro y Parque Roosevelt), Ta-Ta y El Dorado. El scrapeo total (todas las cadenas y todas "
+                "sus sucursales, una fila por producto y sucursal) está en los links del mail.")
 
 COLUMNAS = [
     ("Cadena", 12), ("SKU", 14), ("Código de barras", 17), ("Producto", 60), ("Marca", 18),
@@ -116,7 +133,8 @@ def resumen_de(productos: dict, resumen_corrida: dict, presentes: set) -> dict:
     return _resumen({c: len(skus) for c, skus in por_cadena.items()}, len(productos), resumen_corrida, presentes)
 
 
-def _resumen(skus_por_cadena: dict, total: int, resumen_corrida: dict, presentes: set) -> dict:
+def _resumen(skus_por_cadena: dict, total: int, resumen_corrida: dict, presentes: set,
+             esperadas=None) -> dict:
     """resumen_de con lo que se contó de cada cadena: {cadena: productos distintos} (en el orden en que
     aparecieron) y el total de filas del Excel."""
     contados = {c: range(n) for c, n in skus_por_cadena.items()}  # _alcance solo mira cuántos son
@@ -128,7 +146,7 @@ def _resumen(skus_por_cadena: dict, total: int, resumen_corrida: dict, presentes
         "fecha": datetime.now().strftime("%d/%m/%Y"),
         "total_productos": total,
         "cadenas": cadenas,
-        "fallaron": [c for c in ESPERADAS if c not in presentes],
+        "fallaron": [c for c in (ESPERADAS if esperadas is None else esperadas) if c not in presentes],
     }
 
 
@@ -155,6 +173,26 @@ def _cadena_de(linea: str):
     return reg.get("cadena") if isinstance(reg, dict) else _ROTA
 
 
+_SUCURSAL_ID = ', "sucursal_id": "'
+
+
+def _sucursal_de(linea: str):
+    """El sucursal_id de una línea de scrapeo_total sin leerla entera: va segundo, justo después de
+    «cadena» («{"cadena": "Disco", "sucursal_id": "105", …»). _ROTA si la línea no tiene esa forma
+    (entonces se lee entera). Con el total, la mayoría de las filas de GDU no van al adjunto: así no
+    se arma su JSON."""
+    if not linea.startswith(_PREFIJO):
+        return _ROTA
+    fin = linea.find('"', len(_PREFIJO))
+    if fin < 0 or not linea.startswith(_SUCURSAL_ID, fin + 1):
+        return _ROTA
+    desde = fin + 1 + len(_SUCURSAL_ID)
+    hasta = linea.find('"', desde)
+    if hasta < 0 or "\\" in linea[desde:hasta]:
+        return _ROTA
+    return linea[desde:hasta]
+
+
 def _vacia(linea: str) -> bool:
     return len(linea) < 3 and not linea.strip()  # json.loads no necesita que se le saque el salto de línea
 
@@ -171,9 +209,10 @@ def cadenas_de(ruta: Path) -> list:
     return list(vistas)
 
 
-def registros(ruta: Path, cadena):
+def registros(ruta: Path, cadena, sucursales=None, vistas: set | None = None):
     """Las filas de una cadena de un JSONL, sin repetidas (como _leer de scrapeo_excel, que leía todas
-    las cadenas juntas), cada una con su número de línea.
+    las cadenas juntas), cada una con su número de línea. Con `sucursales` (los sucursal_id del
+    adjunto), solo las de esas; en `vistas` deja las sucursales de lo que devolvió.
 
     Repetida es la misma fila en la misma SUCURSAL (08/12/2026): desde que el JSONL trae una fila por
     producto y sucursal, sin mirar la sucursal se quedaba con una sola de todas las que tenían el mismo
@@ -186,9 +225,15 @@ def registros(ruta: Path, cadena):
         for n, linea in enumerate(f):
             if _vacia(linea) or _cadena_de(linea) != cadena:
                 continue
+            if sucursales is not None:
+                suc = _sucursal_de(linea)
+                if suc is not _ROTA and suc not in sucursales:
+                    continue  # no va al adjunto: ni se arma su JSON
             try:
                 reg = json.loads(linea)
             except ValueError:
+                continue
+            if sucursales is not None and str(reg.get("sucursal_id")) not in sucursales:
                 continue
             clave = (reg.get("sku"), reg.get("precio"), reg.get("sucursales_detalle"))
             bit = 1 << numero.setdefault(reg.get("sucursal"), len(numero))
@@ -197,21 +242,36 @@ def registros(ruta: Path, cadena):
                 continue
             vistos[clave] = ya | bit
             yield n, reg
+    if vistas is not None:
+        vistas.update(s for s in numero if s)
 
 
-def _de_la_cadena(cadena, rutas: list, primera: dict):
-    """Las filas de una cadena de todos sus archivos. Anota en `primera` dónde está la primera con
-    precio (archivo, línea): las cadenas se ordenan por cuántos productos tienen y, si empatan, por
-    eso, como cuando se juntaban todas en memoria."""
+def _de_la_cadena(cadena, rutas: list, primera: dict, filtros: dict | None = None, vistas: set | None = None):
+    """Las filas de una cadena de todos sus archivos (con el filtro de sucursales de cada archivo, si
+    hay). Anota en `primera` dónde está la primera con precio (archivo, línea): las cadenas se ordenan
+    por cuántos productos tienen y, si empatan, por eso, como cuando se juntaban todas en memoria."""
     for k, ruta in rutas:
-        for n, reg in registros(ruta, cadena):
+        for n, reg in registros(ruta, cadena, (filtros or {}).get(ruta), vistas):
             if cadena not in primera and _numero(reg.get("precio")) is not None:
                 primera[cadena] = (k, n)
             yield reg
 
 
-def armar(carpeta: Path, destino: Path) -> dict:
-    jsonls = jsonl_scrapeo.todos(carpeta)
+def recortar(jsonls: list[Path], recorte: dict | None) -> tuple[list[Path], dict]:
+    """Los JSONL que van al Excel y el filtro de sucursales de cada uno: con el recorte del adjunto,
+    solo las cadenas de pricing y, de GDU, sus sucursales; sin recorte (None), todo. Pura."""
+    if recorte is None:
+        return list(jsonls), {}
+    elegidos = [r for r in jsonls if jsonl_scrapeo.nombre_de(r) in recorte["cadenas"]]
+    sucursales = recorte.get("sucursales") or {}
+    return elegidos, {r: sucursales[jsonl_scrapeo.nombre_de(r)] for r in elegidos
+                      if jsonl_scrapeo.nombre_de(r) in sucursales}
+
+
+def armar(carpeta: Path, destino: Path, recorte: dict | None = ADJUNTO) -> dict:
+    """El Excel liviano y resumen_semana.json. Por defecto, el adjunto del mail (ADJUNTO: lo de
+    pricing); con recorte=None, todo lo que haya en la carpeta."""
+    jsonls, filtros = recortar(jsonl_scrapeo.todos(carpeta), recorte)
     presentes = {jsonl_scrapeo.nombre_de(r) for r in jsonls}
     resumen_corrida: dict = {}
     if (carpeta / "resumen.json").exists():
@@ -229,14 +289,17 @@ def armar(carpeta: Path, destino: Path) -> dict:
     tmp = Path(tempfile.mkdtemp(prefix="liviano_", dir=carpeta))
     try:
         skus_por_cadena: dict = {}
+        sucursales_de: dict = {}
         filas_de: dict = {}
         primera: dict = {}
         total = 0
         for i, (cadena, rutas) in enumerate(archivos_de.items()):
-            productos = agrupar(_de_la_cadena(cadena, rutas, primera))
+            vistas: set = set()
+            productos = agrupar(_de_la_cadena(cadena, rutas, primera, filtros, vistas))
             if not productos:
                 continue
             skus_por_cadena[cadena] = len({sku for (_c, sku, _m) in productos})
+            sucursales_de[cadena] = len(vistas)
             total += len(productos)
             filas_de[cadena] = tmp / f"{i}.jsonl.gz"
             with gzip.open(filas_de[cadena], "wt", encoding="utf-8", compresslevel=1) as f:
@@ -244,7 +307,11 @@ def armar(carpeta: Path, destino: Path) -> dict:
                     f.write(json.dumps([_limpiar(v) for v in fila(p)], ensure_ascii=False) + "\n")
             del productos
         skus_por_cadena = dict(sorted(skus_por_cadena.items(), key=lambda kv: primera[kv[0]]))
-        resumen = _resumen(skus_por_cadena, total, resumen_corrida, presentes)
+        resumen = _resumen(skus_por_cadena, total, resumen_corrida, presentes,
+                           esperadas=None if recorte is None else list(recorte["cadenas"]))
+        # Lo que el mail cuenta del adjunto (archivos_del_mail.py): cuántas sucursales trae cada cadena.
+        resumen["solo_pricing"] = recorte is not None
+        resumen["sucursales"] = {c["cadena"]: sucursales_de[c["cadena"]] for c in resumen["cadenas"]}
 
         wb = Workbook(write_only=True)
         _hoja_resumen(wb, resumen)
@@ -311,7 +378,10 @@ def _hoja_resumen(wb, resumen: dict) -> None:
     ws.append([])
     ws.append(["UNA FILA = un producto en una cadena. Los precios son entre sus sucursales: el más común "
                "(el que tienen más sucursales), el mínimo, el máximo y el promedio."])
-    ws.append(["El detalle por sucursal está en el Excel completo del scrapeo; este es el liviano, para el mail."])
+    if resumen.get("solo_pricing"):
+        ws.append([SOLO_PRICING])
+    else:
+        ws.append(["El detalle por sucursal está en el Excel completo del scrapeo; este es el liviano, para el mail."])
     ws.append([NOTA_ACTIVOS])
     ws.append([MIRA_LA_COBERTURA])
 
@@ -320,11 +390,13 @@ def main() -> int:
     ap = argparse.ArgumentParser(description="Excel liviano de los precios de la competencia")
     ap.add_argument("--dir", default=str(Path.home() / "scrapeo_total"))
     ap.add_argument("--excel", default=None)
+    ap.add_argument("--todo", action="store_true",
+                    help="todo lo bajado, no solo lo de pricing (por defecto, el adjunto del mail)")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
     carpeta = Path(args.dir)
     destino = Path(args.excel) if args.excel else carpeta / f"Precios competencia {datetime.now():%Y-%m-%d} (resumen).xlsx"
-    resumen = armar(carpeta, destino)
+    resumen = armar(carpeta, destino, recorte=None if args.todo else ADJUNTO)
     json.dump(resumen, sys.stdout, ensure_ascii=False, indent=1)
     print()
     return 0

@@ -1,5 +1,6 @@
-"""Subir los Excel por sucursal al Storage: se borra la semana anterior, se sube lo
-nuevo y cada archivo queda con un link de 7 días (Ivan, 02/12/2026). Sin red: S3 falso."""
+"""Subir los Excel por sucursal al Storage: se sube lo nuevo, cada archivo queda con un link
+de 7 días (Ivan, 02/12/2026) y, recién con todo subido, se borra la semana anterior
+(29/12/2026: queda solo la última semana completa). Sin red: S3 falso."""
 import json
 import re
 import sys
@@ -14,9 +15,11 @@ import subir_precios as sp  # noqa: E402
 
 
 class S3Falso:
-    def __init__(self, hay):
+    def __init__(self, hay, falla_en: str | None = None):
         self.objetos = dict.fromkeys(hay, b"viejo")
         self.borrados, self.subidos, self.firmados = [], [], []
+        self.orden: list[str] = []  # «sube …» y «borra …», en el orden en que pasaron
+        self.falla_en = falla_en    # la clave cuya subida falla (se corta la red en el medio)
 
     def head_bucket(self, Bucket):
         return {}
@@ -30,6 +33,7 @@ class S3Falso:
 
     def delete_object(self, Bucket, Key):
         self.borrados.append(Key)
+        self.orden.append(f"borra {Key}")
         self.objetos.pop(Key, None)
 
     def delete_objects(self, Bucket, Delete):
@@ -37,7 +41,10 @@ class S3Falso:
         raise AssertionError("borrado en lote: el Storage de Supabase lo rechaza")
 
     def upload_file(self, ruta, Bucket, Key, ExtraArgs=None):
+        if Key == self.falla_en:
+            raise ConnectionError("se cortó la subida")
         self.subidos.append(Key)
+        self.orden.append(f"sube {Key}")
         self.objetos[Key] = Path(ruta).read_bytes()
 
     def generate_presigned_url(self, _op, Params, ExpiresIn):
@@ -64,17 +71,66 @@ def _carpeta(tmp_path, archivos, productos=True):
     }), encoding="utf-8")
 
 
-def test_borra_lo_viejo_sube_lo_nuevo_y_arma_links_de_7_dias(tmp_path):
+def test_sube_lo_nuevo_arma_links_de_7_dias_y_recien_despues_borra_lo_viejo(tmp_path):
     _carpeta(tmp_path, ["Precios Disco 2026-12-07 (parte 1 de 2).xlsx", "Precios Disco 2026-12-07 (parte 2 de 2).xlsx"])
     s3 = S3Falso(["2026-11-30/Precios Disco 2026-11-30.xlsx", "2026-11-30/manifiesto.json"])
     salida = sp.subir(tmp_path, s3=s3, bucket="precios-semana")
-    assert s3.borrados == ["2026-11-30/Precios Disco 2026-11-30.xlsx", "2026-11-30/manifiesto.json"]
-    assert s3.subidos == ["2026-12-07/Precios Disco 2026-12-07 (parte 1 de 2).xlsx",
-                          "2026-12-07/Precios Disco 2026-12-07 (parte 2 de 2).xlsx",
-                          "2026-12-07/manifiesto.json"]
+    # Primero todo lo nuevo (las partes y el manifiesto) y recién después se borra la semana anterior:
+    # si la subida se corta, queda la semana anterior entera (29/12/2026).
+    assert s3.orden == ["sube 2026-12-07/Precios Disco 2026-12-07 (parte 1 de 2).xlsx",
+                        "sube 2026-12-07/Precios Disco 2026-12-07 (parte 2 de 2).xlsx",
+                        "sube 2026-12-07/manifiesto.json",
+                        "borra 2026-11-30/Precios Disco 2026-11-30.xlsx", "borra 2026-11-30/manifiesto.json"]
+    assert sorted(s3.objetos) == ["2026-12-07/Precios Disco 2026-12-07 (parte 1 de 2).xlsx",
+                                  "2026-12-07/Precios Disco 2026-12-07 (parte 2 de 2).xlsx",
+                                  "2026-12-07/manifiesto.json"]   # solo la última semana
     assert s3.firmados == [7 * 24 * 3600] * 3  # las dos partes y el manifiesto
     assert [a["url"] for a in salida["archivos"]][0].startswith("https://s3.falso/2026-12-07/")
     assert json.loads((tmp_path / "links.json").read_text(encoding="utf-8"))["vence_en_dias"] == 7
+    assert salida["borrados"] == 2
+
+
+def test_si_la_subida_se_corta_no_borra_la_semana_anterior(tmp_path):
+    _carpeta(tmp_path, ["Precios Disco 2026-12-07 (parte 1 de 2).xlsx", "Precios Disco 2026-12-07 (parte 2 de 2).xlsx"])
+    viejos = ["2026-11-30/Precios Disco 2026-11-30.xlsx", "2026-11-30/manifiesto.json"]
+    s3 = S3Falso(viejos, falla_en="2026-12-07/Precios Disco 2026-12-07 (parte 2 de 2).xlsx")
+    with pytest.raises(ConnectionError):
+        sp.subir(tmp_path, s3=s3, bucket="precios-semana")
+    assert s3.borrados == [] and set(viejos) <= set(s3.objetos)
+    assert not (tmp_path / "links.json").exists()
+
+
+def test_si_se_vuelve_a_correr_el_mismo_dia_quedan_solo_las_partes_nuevas(tmp_path):
+    """Las claves de la misma fecha se pisan; una parte que ya no está (antes eran 2, ahora 1) se borra."""
+    _carpeta(tmp_path, ["Precios Disco 2026-12-07.xlsx"])
+    s3 = S3Falso(["2026-12-07/Precios Disco 2026-12-07 (parte 1 de 2).xlsx",
+                  "2026-12-07/Precios Disco 2026-12-07 (parte 2 de 2).xlsx",
+                  "2026-12-07/manifiesto.json"])
+    sp.subir(tmp_path, s3=s3, bucket="precios-semana")
+    assert sorted(s3.objetos) == ["2026-12-07/Precios Disco 2026-12-07.xlsx", "2026-12-07/manifiesto.json"]
+    assert "2026-12-07/manifiesto.json" not in s3.borrados   # se pisó, no se borró
+
+
+def test_lo_que_se_borra_es_todo_lo_que_no_es_de_esta_subida():
+    assert sp.a_borrar(["a/1.xlsx", "b/1.xlsx", "b/manifiesto.json"], ["b/1.xlsx", "b/manifiesto.json"]) == ["a/1.xlsx"]
+    assert sp.a_borrar([], ["b/1.xlsx"]) == [] and sp.a_borrar(["a/1.xlsx"], []) == ["a/1.xlsx"]
+
+
+def test_si_la_semana_pasa_el_tope_links_json_trae_el_aviso_para_el_mail(tmp_path):
+    """El scrapeo total pesaba ~160 MB en diciembre; el tope de una semana es 300 (dos semanas conviven
+    mientras se reemplaza, y el Storage gratis tiene 1 GB entre todo)."""
+    assert sp.TOPE_SEMANA_MB == 300 and sp.aviso_de_tope(172.0) is None and sp.aviso_de_tope(300.0) is None
+    aviso = sp.aviso_de_tope(412.4)
+    assert aviso.startswith("Aviso para Ivan: los Excel de esta semana pesan 412 MB, más que el tope de 300 MB")
+    assert "1 GB" in aviso and "Se subió igual" in aviso
+    nombres = ["Precios Disco 2026-12-07.xlsx"]
+    _carpeta(tmp_path, nombres)
+    with (tmp_path / nombres[0]).open("r+b") as f:
+        f.truncate(int(3.5 * 1_048_576))
+    salida = sp.subir(tmp_path, s3=S3Falso([]), bucket="precios-semana")
+    assert salida["mb_total"] == 3.5 and salida["aviso_tope"] is None and salida["tope_semana_mb"] == 300
+    links = json.loads((tmp_path / "links.json").read_text(encoding="utf-8"))
+    assert links["mb_total"] == 3.5 and links["aviso_tope"] is None
 
 
 def test_los_nombres_van_sin_tildes(tmp_path):

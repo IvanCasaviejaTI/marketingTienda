@@ -49,9 +49,11 @@ GRIS = "F2F4F7"
 # del 28/09 decía los totales del 21/09, y de FarmaShop afirmaba que "los que
 # faltan no traen precio" cuando en realidad el corte era el timeout.
 NOTAS = {
-    "Disco": "Parte de GDU. Sus 3 sucursales de Maldonado (los lunes, desde el 14/12/2026).",
-    "Devoto": "Parte de GDU. Sus 12 sucursales de Maldonado (algunas son de temporada) y Géant Maldonado, "
-              "que GDU tiene con Devoto.",
+    # Lo que dice el adjunto del mail (el liviano), que trae solo lo de pricing: las sucursales de
+    # GDU de veredicto_scrapeo.SUCURSALES_GDU_DEL_ADJUNTO. Todas van en los links (29/12/2026).
+    "Disco": "Parte de GDU. En el adjunto, sus 3 sucursales de Maldonado; todas, en los links del mail.",
+    "Devoto": "Parte de GDU. En el adjunto, sus sucursales de Maldonado (algunas son de temporada) y Géant "
+              "Maldonado, que GDU tiene con Devoto; todas, en los links del mail.",
     "Geant": "Parte de GDU. Sus dos grandes superficies: Géant Nuevocentro y Géant Parque Roosevelt "
              "(Géant Maldonado está en Devoto, como la tiene GDU).",
     "Ta-Ta": "Catálogo completo por sucursal: 15 regiones (una por departamento), bajado por categoría.",
@@ -150,10 +152,12 @@ def _alcance(cadena: str, productos: dict, resumen: dict) -> str:
 # AMV por el listado de Fenicio, y Fama y Estación Hogar por su sitemap. Si
 # vuelve a faltar alguna por algo que no se puede, va acá con su porqué.
 SIN_CATALOGO: list[tuple[str, str]] = []
-TODAS_ESTAN = ("Desde el 14/12/2026, los lunes se baja lo que usa pricing: Disco y Devoto en sus "
-               "sucursales de Maldonado (con Géant Maldonado, que GDU tiene con Devoto), los dos Géant "
-               "(Nuevocentro y Parque Roosevelt), y Ta-Ta y El Dorado enteras. Si arriba falta alguna, es que esta "
-               "semana no se pudo bajar: el veredicto dice por qué.")
+TODAS_ESTAN = ("El adjunto del mail trae lo que usa pricing: Disco y Devoto en sus sucursales de Maldonado "
+               "(con Géant Maldonado, que GDU tiene con Devoto), los dos Géant (Nuevocentro y Parque Roosevelt), "
+               "y Ta-Ta y El Dorado enteras. Desde el 29/12/2026, el scrapeo total (todas las cadenas que se bajan "
+               "desde el servidor, con todas sus sucursales) va en los links del mail; Super en Casa no, porque no "
+               "deja entrar a servidores de fuera de Uruguay. Si arriba falta alguna, es que esta semana no se pudo "
+               "bajar: el veredicto dice por qué.")
 
 # Solo productos activos: los inactivos son los que el sitio no muestra (sin
 # stock, discontinuados). Confirmado con Ivan el 21/09/2026.

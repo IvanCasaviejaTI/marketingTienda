@@ -157,13 +157,15 @@ def repartir(carpeta: Path, tmp: Path) -> tuple[dict[str, Counter], dict[tuple, 
     for nombre, archivo, valor in CADENAS:
         por_archivo[jsonl_scrapeo.nombre_de(Path(archivo))][valor] = nombre
     rutas: dict[tuple, Path] = {}
-    abiertos: dict[tuple, object] = {}
-    try:
-        for archivo, valores in por_archivo.items():
-            ruta = jsonl_scrapeo.ruta_de(carpeta, archivo)
-            if not ruta.exists():
-                log.warning("%s: no está (esa cadena no se bajó)", ruta.name)
-                continue
+    for archivo, valores in por_archivo.items():
+        ruta = jsonl_scrapeo.ruta_de(carpeta, archivo)
+        if not ruta.exists():
+            log.warning("%s: no está (esa cadena no se bajó)", ruta.name)
+            continue
+        # Los de un JSONL se cierran al terminarlo: con el total (29/12/2026) son ~100 sucursales de GDU
+        # y unas 150 en todas las cadenas, y cada uno abierto ocupa su búfer de compresión.
+        abiertos: dict[tuple, object] = {}
+        try:
             with jsonl_scrapeo.abrir(ruta) as f:
                 for linea in f:
                     try:
@@ -182,9 +184,9 @@ def repartir(carpeta: Path, tmp: Path) -> tuple[dict[str, Counter], dict[tuple, 
                         rutas[clave] = d / f"{len(rutas)}.jsonl.gz"
                         abiertos[clave] = gzip.open(rutas[clave], "wt", encoding="utf-8", compresslevel=1)
                     abiertos[clave].write(json.dumps(_fila(reg), ensure_ascii=False) + "\n")
-    finally:
-        for f in abiertos.values():
-            f.close()
+        finally:
+            for f in abiertos.values():
+                f.close()
     conteo: dict[str, Counter] = defaultdict(Counter)
     repetidos = Counter()
     for (nombre, suc), ruta in rutas.items():
@@ -293,18 +295,12 @@ def armar_cadena(cadena: str, conteo: Counter, rutas: dict[tuple, Path], destino
 
 
 def _del_lunes() -> set[str]:
-    """Las cadenas de los lunes (veredicto_scrapeo.DEL_LUNES): «faltan» son solo esas (14/12/2026:
-    las demás ya no se bajan los lunes, no faltan)."""
+    """Las cadenas de los lunes (veredicto_scrapeo.DEL_LUNES): «faltan» son solo esas. Desde el
+    29/12/2026, el scrapeo total: todas las que se bajan desde el servidor (Super en Casa no), y de
+    GDU, Disco, Devoto y Géant enteras."""
     from veredicto_scrapeo import DEL_LUNES  # noqa: PLC0415  (vive al lado; solo biblioteca estándar)
 
     return set(DEL_LUNES)
-
-
-def _gdu_del_lunes() -> tuple[str, ...]:
-    """Las cadenas de GDU que trae el lunes (veredicto_scrapeo.CADENAS_GDU_DEL_LUNES, 14/12/2026)."""
-    from veredicto_scrapeo import CADENAS_GDU_DEL_LUNES  # noqa: PLC0415
-
-    return CADENAS_GDU_DEL_LUNES
 
 
 def armar(carpeta: Path, destino: Path, fecha: str | None = None,
@@ -326,9 +322,7 @@ def armar(carpeta: Path, destino: Path, fecha: str | None = None,
         "fecha": fecha,
         "archivos": archivos,
         "cadenas": {n: {"sucursales": len(c), "filas": sum(c.values())} for n, c in conteo.items()},
-        "faltan": [n for n, archivo, en_filas in CADENAS
-                   if not conteo.get(n) and Path(archivo).stem in _del_lunes()
-                   and (Path(archivo).stem != "GDU" or en_filas in _gdu_del_lunes())],
+        "faltan": [n for n, archivo, _ in CADENAS if not conteo.get(n) and Path(archivo).stem in _del_lunes()],
         "mb_total": round(sum(a["mb"] for a in archivos), 1),
     }
     (destino / "indice.json").write_text(json.dumps(indice, ensure_ascii=False, indent=1), encoding="utf-8")

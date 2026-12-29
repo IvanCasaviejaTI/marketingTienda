@@ -407,12 +407,15 @@ estén preguntando una cosa a una, esa una le tiene que preguntar a la otra».
    - por mail mostramos imágenes que estén en internet (con su link), pero
      no adjuntamos archivos. Una sola excepción (Ivan, 01/12/2026): el
      informe semanal de precios de la competencia lleva los links del Storage
-     (el bloque lo arma `backend/scripts/archivos_del_mail.py`: primero el
-     link de «Descargar todo», que junta las partes en un Excel por cadena en
-     el navegador, con su aviso de transferencia, y después las partes) y el Excel
-     liviano adjunto (`enviar --adjunto`, lo arma
-     `backend/scripts/scrapeo_liviano.py`: trae las cadenas que no tienen
-     link y, si la subida falla, va solo). Y el mail diario de campañas de
+     (el bloque lo arma `backend/scripts/archivos_del_mail.py`: primero qué es
+     cada cosa, con las cantidades reales, después el link de «Descargar todo»,
+     que junta las partes en un Excel por cadena en el navegador, con su aviso
+     de transferencia, y después las partes) y el Excel liviano adjunto
+     (`enviar --adjunto`, lo arma `backend/scripts/scrapeo_liviano.py`). Desde
+     el 29/12/2026 (Ivan) el adjunto trae solo las sucursales de pricing (GDU
+     en Maldonado y sus dos Géant, Ta-Ta y El Dorado) y los links, el scrapeo
+     total: todas las cadenas que se bajan desde el servidor y todas sus
+     sucursales. Si la subida falla, el adjunto va solo. Y el mail diario de campañas de
      la competencia lleva su Excel del día y, solo los lunes, la
      presentación de GDU con los banners (`.pptx`; Ivan, 15/12/2026; skill
      `campanas-competencia`). Nunca se adjunta otra cosa, ni nada que venga

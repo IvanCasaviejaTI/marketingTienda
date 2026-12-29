@@ -17,22 +17,30 @@ su propio proceso (la memoria de uno se devuelve antes de arrancar el siguiente)
 1. Cada cadena con scrapeo_total.py, con su tope (TOPES_MIN) y sin pasarse del tope de la corrida
    menos lo que se guarda para el final (RESERVA). Las que esperan al sitio (EN_PARALELO) van en una
    segunda fila, al mismo tiempo. Deja corrida.log (el log de cada cadena entero, debajo de su
-   cabecera) y cadenas.tsv igual que el .sh: el veredicto los lee sin cambios.
-2. El Excel liviano (scrapeo_liviano.py, el adjunto del mail) y resumen_semana.json.
+   cabecera) y cadenas.tsv igual que el .sh: el veredicto los lee sin cambios. Desde el 29/12/2026,
+   el scrapeo total (veredicto_scrapeo.DEL_LUNES: todas las que se bajan desde el servidor, con todas
+   sus sucursales; Super en Casa no deja entrar a servidores de fuera de Uruguay).
+2. El Excel liviano (scrapeo_liviano.py, el adjunto del mail: solo lo de pricing, DEL_ADJUNTO y de
+   GDU sus sucursales de SUCURSALES_GDU_DEL_ADJUNTO) y resumen_semana.json.
 3. El control de precios (verificar_precios.py, Ivan, 09/12/2026: «que los precios correspondan
    realmente a los precios que se muestran en la web»): 15 productos de cada cadena, en vivo, con el
    código del chequeo diario → verificacion_precios.json, que lee el veredicto. Con su propio tope
    (TOPE_CONTROL_MIN): casi todo es esperar a los sitios, y la muestra ya la dejó el scrapeo.
-4. Los Excel por cadena, una fila por producto y sucursal (scrapeo_por_sucursal.py).
+4. Los Excel por cadena, una fila por producto y sucursal (scrapeo_por_sucursal.py): el total, lo
+   que va en los links del mail.
 5. La subida de esos Excel al Storage con sus links de 7 días (subir_precios.py → links.json), solo
-   con la corrida completa y la clave. Subidos, se borran del disco.
+   con la corrida completa y la clave: sube la semana nueva y recién después borra la anterior.
+   Subidos, se borran del disco.
 6. El veredicto por cadena (veredicto_scrapeo.py --json). Leídos, se borran los JSONL.
 7. El bloque «📥 Los archivos» del mail (archivos_del_mail.py).
 8. Guarda el resumen, el veredicto, los links, el bloque y el Excel liviano en el Storage
    (almacen_precios.py) y el estado de la corrida, y borra la carpeta de trabajo.
 
 Para que entrara en Render (512 MB compartidos con la API hasta el 14/12/2026; poco disco), los JSONL se escriben
-comprimidos (SCRAPEO_JSONL_GZ=1; GDU son ~5 millones de filas: ~1,8 GB sin comprimir).
+comprimidos (SCRAPEO_JSONL_GZ=1; GDU son ~5 millones de filas: ~1,8 GB sin comprimir). Nada junta todo en
+memoria: cada cadena va en su proceso y escribe a medida que llega, y cada paso de después lee una cadena
+(o una sucursal) por vez. Medido con GDU entero (08/12/2026, PR #163): ningún paso pasó de ~180 MB, y
+el disco, de ~900 MB (lo de cada paso se borra al terminar).
 
 Sin la clave del Storage (PRECIOS_S3_*), no sube los Excel por cadena y guarda lo demás en una
 carpeta temporal del servidor (se pierde al reiniciar). Nunca escribe el texto de un error: solo
@@ -89,7 +97,8 @@ TOPE_MIN = 170  # la corrida entera; la API le pasa el suyo (PRECIOS_SEMANA_TOPE
 RESERVA = 0.45
 # El control de precios: unos 225 productos, casi todos en lote; en una PC, con la red lenta del
 # 09/12/2026 (~4 s por pedido), tardó pocos minutos. Si se pasa, se corta y el veredicto dice «falló».
-TOPE_CONTROL_MIN = 15
+# Desde el 29/12/2026, con el total, son 21 cadenas (~315 productos): 20 minutos, como el .sh.
+TOPE_CONTROL_MIN = 20
 SIN_STORAGE = ("Sin Storage: el servidor no tiene la clave (PRECIOS_S3_*). Los Excel por cadena no se "
                "subieron y lo demás quedó en una carpeta temporal del servidor, que se pierde al reiniciar.")
 
@@ -334,7 +343,10 @@ def correr(fecha: str, trabajo: Path, almacen: alm.Almacen, cadenas: list[str] |
     veredicto = _leer_json(trabajo / "veredicto.json") or {}
     resumen = _leer_json(trabajo / "resumen_semana.json") or {}
     links = _leer_json(trabajo / "excel" / "links.json") or {}
+    indice = _leer_json(trabajo / "excel" / "indice.json") or {}
     avisos = [] if almacen.hay_storage else [SIN_STORAGE]
+    if links.get("aviso_tope"):
+        avisos.append(links["aviso_tope"])
     estado = {
         "fecha": fecha, "estado": "terminada", "intento": intento,
         "inicio": inicio.isoformat(timespec="seconds"), "fin": ahora_uy().isoformat(timespec="seconds"),
@@ -343,7 +355,10 @@ def correr(fecha: str, trabajo: Path, almacen: alm.Almacen, cadenas: list[str] |
                     for k, v in codigos.items()},
         "resultados": {r.get("cadena"): r.get("resultado") for r in veredicto.get("cadenas") or []},
         "veredicto": {"codigo": veredicto.get("codigo"), "lineas": veredicto.get("lineas") or []},
+        # total_productos y fallaron son del adjunto (lo de pricing); filas_links y mb_links, del total.
         "total_productos": resumen.get("total_productos"), "fallaron": resumen.get("fallaron") or [],
+        "filas_links": sum((c or {}).get("filas") or 0 for c in (indice.get("cadenas") or {}).values()),
+        "mb_links": links.get("mb_total"),
         "links": len(links.get("archivos") or []), "pasos": hecho["pasos"], "guardados": guardados,
         "storage": "ok" if almacen.hay_storage else "sin storage", "borrados_por_viejos": borrados,
         "parcial": bool(cadenas), "limitada": bool(limite_paginas), "avisos": avisos,

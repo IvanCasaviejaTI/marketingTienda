@@ -267,10 +267,10 @@ def test_gdu_lote_que_falla_sucursal_desconocida_y_la_cotizacion(tmp_path, monke
     assert r["filas"] == 200
 
 
-def test_gdu_de_los_lunes_guarda_solo_sus_sucursales_y_mide_igual(tmp_path, monkeypatch):
-    """Los lunes, desde el 14/12/2026, solo las filas de las sucursales de Maldonado (lo que usa
-    pricing). Los pedidos son los mismos (cada lote de precios trae todas las sucursales) y lo que se
-    mide para el veredicto también: con precio es «en alguna sucursal»."""
+def test_gdu_con_sucursales_pedidas_guarda_solo_esas_y_mide_igual(tmp_path, monkeypatch):
+    """Con --sucursales-gdu (una corrida a mano; del 14/12 al 28/12/2026, los lunes), solo las filas de
+    esas sucursales. Los pedidos son los mismos (cada lote de precios trae todas las sucursales) y lo que
+    se mide para el veredicto también: con precio es «en alguna sucursal»."""
     productos = [{"id": str(i), "description": {"name": f"Producto {i}"}} for i in range(3)]
     monkeypatch.setattr(st.gdu, "_get_jwt", lambda cache: "jwt")
     monkeypatch.setattr(st.gdu, "_build_session", lambda jwt: object())
@@ -295,21 +295,23 @@ def test_gdu_de_los_lunes_guarda_solo_sus_sucursales_y_mide_igual(tmp_path, monk
     assert r["extra"]["sucursales_desconocidas"] == {}   # la de Montevideo no es «desconocida»
 
 
-def test_las_sucursales_de_gdu_de_los_lunes():
+def test_las_sucursales_de_gdu_del_adjunto_y_el_lunes_las_baja_todas():
     from app.services.scraper.gdu_rest import clasificar_sucursal
-    from veredicto_scrapeo import CADENAS_GDU_DEL_LUNES, REFERENCIA_GDU_DEL_LUNES, SUCURSALES_GDU_DEL_LUNES
+    from veredicto_scrapeo import REFERENCIA_GDU_DEL_LUNES, SUCURSALES_GDU_DEL_ADJUNTO
 
-    assert len(SUCURSALES_GDU_DEL_LUNES) == 18 and "3031" in SUCURSALES_GDU_DEL_LUNES   # Géant Maldonado
-    assert {"1501", "5201"} <= set(SUCURSALES_GDU_DEL_LUNES)   # los dos Géant (grandes superficies)
-    assert set(REFERENCIA_GDU_DEL_LUNES.values()) <= set(SUCURSALES_GDU_DEL_LUNES)
-    # Las cadenas que trae el lunes son las de esas sucursales para GDU: Géant Maldonado es de Devoto
+    assert len(SUCURSALES_GDU_DEL_ADJUNTO) == 18 and "3031" in SUCURSALES_GDU_DEL_ADJUNTO   # Géant Maldonado
+    assert {"1501", "5201"} <= set(SUCURSALES_GDU_DEL_ADJUNTO)   # los dos Géant (grandes superficies)
+    assert set(REFERENCIA_GDU_DEL_LUNES.values()) <= set(SUCURSALES_GDU_DEL_ADJUNTO)
+    # Las cadenas del adjunto son las de esas sucursales para GDU: Géant Maldonado es de Devoto
     # (la corrida del 14/12/2026 decía «falta Géant» y el control de Géant daba 0 de 0).
-    por_cadena = {clasificar_sucursal(i, n) for i, n in SUCURSALES_GDU_DEL_LUNES.items()}
+    por_cadena = {clasificar_sucursal(i, n) for i, n in SUCURSALES_GDU_DEL_ADJUNTO.items()}
     assert clasificar_sucursal("3031", "Géant Maldonado") == "Devoto"
-    assert por_cadena == set(CADENAS_GDU_DEL_LUNES) == set(REFERENCIA_GDU_DEL_LUNES) == {"Disco", "Devoto", "Geant"}
+    assert por_cadena == set(REFERENCIA_GDU_DEL_LUNES) == {"Disco", "Devoto", "Geant"}
     assert all(clasificar_sucursal(s, "") == c for c, s in REFERENCIA_GDU_DEL_LUNES.items())
-    assert st.sucursales_gdu(None) == set(SUCURSALES_GDU_DEL_LUNES)   # por defecto, las de los lunes
+    # Desde el 29/12/2026, el lunes es el scrapeo total: por defecto, todas las sucursales de GDU.
+    assert st.sucursales_gdu(None) is None and st.sucursales_gdu([]) is None
     assert st.sucursales_gdu(["todas"]) is None
+    assert st.sucursales_gdu(["adjunto"]) == set(SUCURSALES_GDU_DEL_ADJUNTO)
     assert st.sucursales_gdu(["101", " 3031 "]) == {"101", "3031"}
 
 

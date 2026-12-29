@@ -24,9 +24,9 @@
 # Variables:
 #   CADENAS="Ta-Ta ElDorado"  solo esas (separadas por espacio, cualquiera de TODAS;
 #                             por defecto, las de LUNES). Una corrida con CADENAS NUNCA sube al
-#                             Storage: la subida borra el bucket entero y
-#                             reemplazaría los archivos de toda la semana por
-#                             los de esas cadenas (soporte del scrapeo, 02/12/2026).
+#                             Storage: la subida deja en el bucket solo lo que
+#                             subió y reemplazaría los archivos de toda la semana
+#                             por los de esas cadenas (soporte del scrapeo, 02/12/2026).
 #   SOLO_BAJAR=1              solo baja: no arma los Excel ni sube.
 #   PYTHON                    un Python ya preparado (una PC con su venv, o el
 #                             /tmp/venv del soporte); si no, arma el suyo.
@@ -39,10 +39,12 @@ DIR="${1:-/tmp/precios}"
 # 09/12/2026, las 22 de Buscar precios (GDU son Disco, Devoto y Géant), y Super
 # en Casa y Sodimac, del pedido de Ivan de ese día.
 TODAS="GDU Ta-Ta ElDorado LOi FarmaShop Pigalle Electrohogar CoverCompany Farmacity SanRoque ElClon Mosca Divino Botiga DIMM Stienda ZonaTecno AMV Fama EstacionHogar SuperEnCasa Sodimac"
-# Las que se bajan los lunes (veredicto_scrapeo.DEL_LUNES y el liviano): desde el
-# 14/12/2026, lo que usa pricing (Santiago): GDU en sus sucursales de Maldonado
-# (scrapeo_total.py guarda solo esas), Ta-Ta y El Dorado.
-LUNES="GDU Ta-Ta ElDorado"
+# Las que se bajan los lunes (veredicto_scrapeo.DEL_LUNES): desde el 29/12/2026,
+# el scrapeo total, todas las de TODAS con todas sus sucursales menos Super en
+# Casa (no deja entrar a servidores de fuera de Uruguay). Del 14/12 al 28/12
+# era solo lo de pricing; eso sigue siendo el adjunto del mail (el liviano:
+# veredicto_scrapeo.DEL_ADJUNTO y SUCURSALES_GDU_DEL_ADJUNTO).
+LUNES="GDU Ta-Ta ElDorado LOi FarmaShop Pigalle Electrohogar CoverCompany Farmacity SanRoque ElClon Mosca Divino Botiga DIMM Stienda ZonaTecno AMV Fama EstacionHogar Sodimac"
 LISTA="${CADENAS:-$LUNES}"
 # Topes (estimado del 01/12/2026: la corrida entera, 1 a 2 horas). GDU baja
 # ~66.000 productos × 72 sucursales (~30 min); FarmaShop tiene páginas de 10
@@ -143,16 +145,17 @@ timeout 20m "$PY" scripts/verificar_precios.py --dir "$DIR" --cadenas $LISTA > "
 if [ -n "${SOLO_BAJAR:-}" ]; then
   echo "=== Sin Excel ni subida: SOLO_BAJAR (solo se baja)"
 else
+  # El adjunto del mail: solo lo de pricing (29/12/2026; el liviano elige esas filas).
   echo "=== Excel liviano $(date +%H:%M:%S)"
   "$PY" scripts/scrapeo_liviano.py --dir "$DIR" > "$DIR/liviano.log" 2>&1 || echo "!!! no se pudo armar el Excel liviano (ver liviano.log)"
-  # Para pricing (Ivan, 02/12/2026): una fila por producto y sucursal, un Excel por
-  # cadena (todas las de TODAS desde el 09/12/2026), en partes de menos de 50 MB.
+  # Los links del mail, el total (Ivan, 02/12/2026): una fila por producto y sucursal,
+  # un Excel por cadena (todas las bajadas), en partes de menos de 50 MB.
   echo "=== Excel por sucursal $(date +%H:%M:%S)"
   "$PY" scripts/scrapeo_por_sucursal.py --dir "$DIR" > "$DIR/por_sucursal.log" 2>&1 || echo "!!! no se pudo armar el Excel por sucursal (ver por_sucursal.log)"
   # Y se suben al Storage de la plataforma, con un link de 7 días cada uno y el
   # de la página «Descargar todo», que junta las partes en el navegador
   # (excel/links.json, para el mail). Solo con la corrida completa y la clave
-  # S3: subir_precios.py borra el bucket entero antes de subir.
+  # S3: subir_precios.py, después de subir, borra todo lo demás del bucket.
   if [ -n "${CADENAS:-}" ]; then
     echo "=== Sin subida: corrida parcial (la subida reemplaza los archivos de toda la semana)"
   elif [ -z "${PRECIOS_S3_KEY_ID:-}" ]; then

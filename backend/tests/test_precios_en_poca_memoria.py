@@ -112,7 +112,7 @@ def test_el_liviano_sale_igual_que_con_todo_en_memoria(tmp_path, semilla):
                 (carpeta / f"{nombre}.jsonl").write_text(texto, encoding="utf-8")
     esperadas, resumen_esperado = _referencia_liviano(referencia, {"GDU", "Pigalle"})
 
-    resumen = sl.armar(tmp_path, tmp_path / "liviano.xlsx")
+    resumen = sl.armar(tmp_path, tmp_path / "liviano.xlsx", recorte=None)  # todo (el adjunto, abajo)
     hechas = [list(f) for f in load_workbook(tmp_path / "liviano.xlsx", read_only=True)["Productos"].iter_rows(
         min_row=2, values_only=True)]
     hechas = [[float(v) if isinstance(v, (int, float)) else v for v in f] for f in hechas]
@@ -122,6 +122,34 @@ def test_el_liviano_sale_igual_que_con_todo_en_memoria(tmp_path, semilla):
     assert resumen["total_productos"] == resumen_esperado["total_productos"] == len(esperadas)
     assert "GDU" not in resumen["fallaron"] and "Pigalle" not in resumen["fallaron"]
     assert not list(tmp_path.glob("liviano_*"))  # lo temporal se borró
+
+
+@pytest.mark.parametrize("semilla", [4, 5])
+def test_el_adjunto_sale_igual_que_si_solo_se_hubiera_bajado_lo_de_pricing(tmp_path, semilla):
+    """Desde el 29/12/2026 el lunes baja el total y el adjunto saltea al leer lo que no es de pricing (sin
+    armar el JSON de esas filas): sale lo mismo que el liviano de antes, que tenía solo esas filas."""
+    r = random.Random(semilla)
+    ids = ["105", "3009", "1501", "101", "3500", None]   # tres del adjunto y tres que no
+    gdu = [{**f, "sucursal_id": i, "sucursal": f"{f['cadena']} {i}"}
+           for f, i in ((f, r.choice(ids)) for f in _filas_al_azar(semilla))]
+    pigalle = [{**f, "cadena": "Pigalle", "sucursal": None, "sucursal_id": None} for f in _filas_al_azar(semilla + 10, 50)]
+    solo = tmp_path / "solo"
+    solo.mkdir()
+    _escribir(solo / "GDU.jsonl", [f for f in gdu if f["sucursal_id"] in vs.SUCURSALES_GDU_DEL_ADJUNTO])
+    total = tmp_path / "total"
+    total.mkdir()
+    _escribir(total / "GDU.jsonl", gdu, comprimido=True)
+    _escribir(total / "Pigalle.jsonl", pigalle)
+
+    esperado = sl.armar(solo, solo / "x.xlsx", recorte=None)
+    hecho = sl.armar(total, total / "x.xlsx")
+
+    def filas(carpeta):
+        return [list(f) for f in load_workbook(carpeta / "x.xlsx", read_only=True)["Productos"].iter_rows(
+            min_row=2, values_only=True)]
+    assert filas(total) == filas(solo) and filas(total)
+    assert hecho["cadenas"] == esperado["cadenas"] and hecho["total_productos"] == esperado["total_productos"]
+    assert hecho["sucursales"] == esperado["sucursales"] and hecho["solo_pricing"] is True
 
 
 def test_la_cadena_de_una_linea_sin_leerla_entera():

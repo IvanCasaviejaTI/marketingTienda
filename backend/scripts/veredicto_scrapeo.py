@@ -76,8 +76,8 @@ MINIMO_CON_PRECIO = 0.80
 # lunes, por más de esto: lo visto, lo que tiene precio, las filas y lo que el sitio
 # dice que publica (si eso baja, ¿cambió cómo se mide?).
 TOLERANCIA_CONTRA_EL_LUNES = 0.01
-# Las cadenas de los lunes: la misma lista que precios_de_la_semana.sh (TODAS) y
-# que el liviano (lo controla tests/test_precios_de_la_semana_sh.py). Desde el
+# Las cadenas que se saben bajar: la misma lista que precios_de_la_semana.sh (TODAS)
+# (lo controla tests/test_precios_de_la_semana_sh.py). Desde el
 # 09/12/2026, las 22 de Buscar precios (GDU son Disco, Devoto y Géant): Botiga
 # por su propio árbol, separada de FarmaShop; DIMM, Stienda, Zona Tecno y AMV por
 # el listado de Fenicio; Fama y Estación Hogar por las páginas de su sitemap. Y
@@ -86,17 +86,28 @@ CADENAS = ["GDU", "Ta-Ta", "ElDorado", "LOi", "FarmaShop", "Pigalle", "Electroho
            "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino",
            "Botiga", "DIMM", "Stienda", "ZonaTecno", "AMV", "Fama", "EstacionHogar",
            "SuperEnCasa", "Sodimac"]
-# Las que se bajan los lunes (14/12/2026). Santiago (pricing) le confirmó a Ivan que
-# lo único que le sirve es GDU en las sucursales de Maldonado, Ta-Ta y El Dorado; Ivan:
-# «podemos evitar hacer el scrapeo de todo el resto de los lugares los lunes» (menos
-# carga para los sitios y para el servidor: 22 cadenas eran 5,2 millones de filas). Las
-# otras siguen sabiendo bajarse (CADENAS, para el soporte o una corrida a mano).
-DEL_LUNES = ["GDU", "Ta-Ta", "ElDorado"]
-# De GDU, solo estas sucursales (las 16 del departamento de Maldonado en la lista de GDU
-# del 14/12/2026; algunas son de temporada y fuera del verano vienen sin precios). La API
-# de precios trae todas las sucursales de cada producto en el mismo pedido: esto no cambia
-# cuántos pedidos se hacen, sí cuántas filas se guardan.
-SUCURSALES_GDU_DEL_LUNES = {
+# Las que el servidor de la plataforma no puede bajar, con su porqué (el mail lo dice). Super en
+# Casa no deja entrar a servidores de fuera de Uruguay (10/12/2026, ver CONOCIDOS): se baja desde
+# la PC de la oficina, avisándole antes a Ivan.
+NO_DESDE_EL_SERVIDOR = {
+    "SuperEnCasa": "no deja entrar a servidores de fuera de Uruguay: se baja desde la PC de la oficina",
+}
+# Las que se bajan los lunes: desde el 29/12/2026, EL SCRAPEO TOTAL (Ivan: los links del mail a
+# pricing son el total, todas las cadenas que la plataforma sabe bajar desde el servidor y todas sus
+# sucursales). Del 14/12 al 28/12 se bajaba solo lo de pricing (DEL_ADJUNTO), en parte porque el
+# servidor tenía 512 MB; desde el 14/12 tiene 2 GB, y cada cadena va en su proceso, escribiendo a
+# disco a medida que llega (precios_en_la_plataforma.py). Lo controla
+# tests/test_precios_de_la_semana_sh.py contra el LUNES del .sh.
+DEL_LUNES = [c for c in CADENAS if c not in NO_DESDE_EL_SERVIDOR]
+# Lo que va al ADJUNTO del mail (el Excel liviano, scrapeo_liviano.py): lo que usa pricing. Santiago
+# le confirmó a Ivan (14/12/2026) que lo que le sirve a diario es GDU en las sucursales de Maldonado
+# y sus grandes superficies, Ta-Ta y El Dorado. Desde el 29/12/2026 el adjunto sigue siendo eso (el
+# mismo contenido) y el total va en los links.
+DEL_ADJUNTO = ["GDU", "Ta-Ta", "ElDorado"]
+# De GDU, el adjunto lleva solo estas sucursales (las 16 del departamento de Maldonado en la lista de
+# GDU del 14/12/2026, algunas de temporada, y los dos Géant). El lunes las baja todas: la API de
+# precios trae todas las sucursales de cada producto en el mismo pedido.
+SUCURSALES_GDU_DEL_ADJUNTO = {
     "3031": "Géant Maldonado",  # para GDU es de Devoto (su número está entre los de Devoto): va en su Excel
     "3009": "Devoto Fresh Market Punta del Este", "3013": "Devoto Piriápolis Rambla",
     "3014": "Devoto HiperPiria", "3026": "Fresh Market José Ignacio 2", "3027": "Fresh Market La Barra",
@@ -110,13 +121,10 @@ SUCURSALES_GDU_DEL_LUNES = {
     "1501": "Géant Nuevocentro", "5201": "Géant Parque Roosevelt",
 }
 # El control de precios de los lunes (verificar_precios.py) mira GDU en una sucursal de cada cadena:
-# desde el 14/12/2026, una de Maldonado (las de Montevideo de la plataforma ya no se bajan los lunes) y,
-# de Géant, Nuevocentro (la de siempre).
+# desde el 14/12/2026, una de las del adjunto (lo que usa pricing; el total también las trae): de
+# Disco y Devoto, una de Maldonado, y de Géant, Nuevocentro (la de siempre). Géant Maldonado (3031) va
+# con Devoto: GDU la tiene así (gdu_rest.clasificar_sucursal, por el número).
 REFERENCIA_GDU_DEL_LUNES = {"Disco": "105", "Devoto": "3009", "Geant": "1501"}
-# Las cadenas de GDU que trae el lunes: Disco, Devoto y Géant (sus dos sucursales). Géant Maldonado
-# (3031) va con Devoto: GDU la tiene así (gdu_rest.clasificar_sucursal, por el número), y así va en el
-# Excel de Devoto desde el primer envío a pricing (02/12/2026).
-CADENAS_GDU_DEL_LUNES = ("Disco", "Devoto", "Geant")
 # El control de precios de los lunes (verificar_precios.py). Ivan, 09/12/2026: «lo más importante es que
 # los precios correspondan realmente a los precios que se muestran en la web». Unos productos de cada cadena,
 # consultados en vivo con el código del chequeo diario: si alguno tiene otro precio (u otra moneda), la
