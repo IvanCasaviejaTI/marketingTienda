@@ -67,12 +67,15 @@ function detalleDeError(e: unknown): string | null {
 }
 
 /** El selector escondido y su botón: elegir uno o varios archivos. */
-export function BotonAdjuntar({ onElegidos, cargando = false, etiqueta = 'Adjuntar archivo', clase = BOTON_ADJUNTAR }: {
+export function BotonAdjuntar({ onElegidos, cargando = false, etiqueta = 'Adjuntar archivo', clase = BOTON_ADJUNTAR, acepta = ACEPTA_ADJUNTOS, ayuda = AYUDA }: {
   onElegidos: (archivos: File[]) => void
   cargando?: boolean
   etiqueta?: string
   /** Las clases del botón: en la tarjeta, las de sus piezas comunes. */
   clase?: string
+  /** Qué ofrece el selector y qué dice al pasar por encima (Packaging acepta otros tipos, 29/12/2026). */
+  acepta?: string
+  ayuda?: string
 }) {
   const ref = useRef<HTMLInputElement>(null)
   return (
@@ -81,7 +84,7 @@ export function BotonAdjuntar({ onElegidos, cargando = false, etiqueta = 'Adjunt
         ref={ref}
         type="file"
         multiple
-        accept={ACEPTA_ADJUNTOS}
+        accept={acepta}
         className="sr-only"
         tabIndex={-1}
         aria-hidden
@@ -92,7 +95,7 @@ export function BotonAdjuntar({ onElegidos, cargando = false, etiqueta = 'Adjunt
           if (elegidos.length > 0) onElegidos(elegidos)
         }}
       />
-      <button type="button" onClick={() => ref.current?.click()} disabled={cargando} className={clase} title={AYUDA}>
+      <button type="button" onClick={() => ref.current?.click()} disabled={cargando} className={clase} title={ayuda}>
         {cargando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Paperclip className="h-4 w-4" />}
         {cargando ? 'Subiendo…' : etiqueta}
       </button>

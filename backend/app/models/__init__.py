@@ -58,7 +58,7 @@ from app.models.escuadron_archivo import EscuadronArchivo
 from app.models.pizarra_escuadron import PizarraEscuadron
 from app.models.proyecto_escuadron import Proyecto, ProyectoEtapa, ProyectoEtapaTarjeta, ProyectoHistorial
 from app.models.perfil_comercial import PerfilComercial
-from app.models.packaging import PackagingSolicitud
+from app.models.packaging import PackagingArchivo, PackagingEntrega, PackagingSolicitud
 from app.models.salud_plataforma import SaludCorrida, SaludPlataforma
 
 __all__ = [
@@ -83,7 +83,7 @@ __all__ = [
     "CalendarioDecision", "CalendarioRevisionIA", "CalendarioComentario", "CalendarioAdjunto",
     "AgendaExterna",
     "VipCarga", "VipCliente", "VipClienteMes", "VipInforme", "VipMesDimension", "AgenteMemoria", "AgenteSenal", "EscuadronEstado", "EscuadronArchivo", "PizarraEscuadron", "PerfilComercial", "VipDetalle", "VipClienteValentina", "VipGestionGuardada", "VipDia", "VipDiaCategoria",
-    "PackagingSolicitud",
+    "PackagingSolicitud", "PackagingEntrega", "PackagingArchivo",
     "Proyecto", "ProyectoEtapa", "ProyectoEtapaTarjeta", "ProyectoHistorial",
     "FichaCadena", "PreferenciaDeAviso",
     "SaludPlataforma", "SaludCorrida",

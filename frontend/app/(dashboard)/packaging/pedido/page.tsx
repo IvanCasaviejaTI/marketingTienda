@@ -9,8 +9,11 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
 import { packagingApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
-import { datosVacios, faltaEnElPedido, pedidoParaMandar, type DatosDelPedido } from "@/lib/packaging";
+import {
+  columnaPackaging, datosVacios, faltaEnElPedido, pedidoParaMandar, type CampoConArchivos, type DatosDelPedido,
+} from "@/lib/packaging";
 import { CamposDelPedido } from "@/components/packaging/CamposDelPedido";
+import { ElegirArchivosPackaging } from "@/components/packaging/ArchivosYEntregas";
 import { Aviso, Boton, claseDeBoton } from "@/components/calendario/entregas/ui";
 
 /**
@@ -19,6 +22,10 @@ import { Aviso, Boton, claseDeBoton } from "@/components/calendario/entregas/ui"
  * tienen estilos». Los mismos dos recuadros que la ficha del pedido, cada uno
  * en una rejilla de dos columnas parejas; arriba, a la derecha, ir al
  * tablero; abajo, a la derecha, crear.
+ *
+ * 29/12/2026: el troquel y los legales llevan archivos (no obligatorios), que
+ * se suben apenas se crea el pedido; el pedido arranca en la etapa que dice el
+ * servidor («Ajustar legales», en Legales).
  */
 export default function FormularioPackagingPage() {
   const router = useRouter();
@@ -26,9 +33,15 @@ export default function FormularioPackagingPage() {
   const puedeCrear = hasPermission(user, "packaging.pedido.create");
   const puedeVerTablero = hasPermission(user, "packaging.tablero.view");
   const [datos, setDatos] = useState<DatosDelPedido>(datosVacios);
+  const [archivos, setArchivos] = useState<Record<CampoConArchivos, File[]>>({ troquel: [], legales: [] });
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [creado, setCreado] = useState<string | null>(null);
+
+  function elegir(campo: CampoConArchivos, lista: File[]) {
+    setArchivos((actuales) => ({ ...actuales, [campo]: lista }));
+    setCreado(null);
+  }
 
   async function enviar(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -38,10 +51,28 @@ export default function FormularioPackagingPage() {
     setEnviando(true);
     try {
       const { data } = await packagingApi.crear(pedidoParaMandar(datos));
-      toast.success(`Pedido de ${data.producto} creado en Diseño.`);
+      // Los archivos, apenas existe el pedido. Si no suben, el pedido igual quedó creado: se dice.
+      let sinSubir: string | null = null;
+      let subidos = 0;
+      for (const campo of ["troquel", "legales"] as const) {
+        if (archivos[campo].length === 0 || sinSubir) continue;
+        try {
+          await packagingApi.adjuntar(data.id, campo, archivos[campo]);
+          subidos += archivos[campo].length;
+        } catch (e) {
+          sinSubir = extractErrorDetail(e, "No se pudieron subir los archivos.");
+        }
+      }
+      const etapa = columnaPackaging(data.estado).titulo;
+      if (sinSubir) {
+        toast.error(`El pedido de ${data.producto} se creó en ${etapa}, pero ${subidos > 0 ? "algunos archivos no se subieron" : "los archivos no se subieron"}: ${sinSubir} Pedile a quien coordina Packaging que los adjunte desde la ficha.`, { duration: 12_000 });
+      } else {
+        toast.success(`Pedido de ${data.producto} creado en ${etapa}${subidos > 0 ? `, con ${subidos === 1 ? "1 archivo" : `${subidos} archivos`}` : ""}.`);
+      }
       if (puedeVerTablero) router.push("/packaging/tablero");
       else {
         setDatos(datosVacios());
+        setArchivos({ troquel: [], legales: [] });
         setCreado(data.producto);
       }
     } catch (e) {
@@ -76,7 +107,13 @@ export default function FormularioPackagingPage() {
 
       <form onSubmit={enviar} noValidate>
         <fieldset disabled={!puedeCrear || enviando} className="min-w-0">
-          <CamposDelPedido datos={datos} onCambiar={d => { setDatos(d); setError(null); setCreado(null); }} />
+          <CamposDelPedido
+            datos={datos}
+            onCambiar={d => { setDatos(d); setError(null); setCreado(null); }}
+            conEtapaInicial
+            archivosTroquel={<ElegirArchivosPackaging valor={archivos.troquel} onCambiar={l => elegir("troquel", l)} />}
+            archivosLegales={<ElegirArchivosPackaging valor={archivos.legales} onCambiar={l => elegir("legales", l)} />}
+          />
         </fieldset>
 
         {error && <Aviso tono="peligro" role="alert" className="mt-4">{error}</Aviso>}

@@ -214,6 +214,7 @@ export default function TableroPackagingPage() {
 
       {seleccionada && (
         <FichaPedido
+          key={seleccionada.id}
           solicitud={seleccionada}
           usuarioId={user?.id ?? null}
           puedeGestionar={puedeGestionar}
@@ -223,6 +224,7 @@ export default function TableroPackagingPage() {
           onMover={(estado) => void actualizar(seleccionada, { estado })}
           onAsignar={(id) => void actualizar(seleccionada, { asignado_a_id: id })}
           onGuardar={guardar}
+          onCambioEntregas={() => void traer()}
         />
       )}
     </div>
