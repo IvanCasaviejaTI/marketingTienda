@@ -164,6 +164,17 @@ python3 $D/chequeo_antes_de_mandar.py --dia $S/campanas_$F.json --lecturas $S/le
   Ivan solo el aviso corto de `alerta_a_ivan` (paso 4). El mail a marketing
   sale igual, con las líneas de `para_el_mail` al final de «Siguen
   vigentes»: cada cadena que falta, con su motivo.
+- **`gdu_sin_carrusel` no vacío** (también sale con 1): Disco, Devoto o Géant
+  se leyeron «ok», pero sin ninguna fila «Carrusel principal». El sitio cambió
+  cómo arma la portada y faltan esas campañas: el listo es falso aunque la
+  cadena diga «ok» y no esté en `faltan`. Va igual que una que falta: antes
+  el aviso a Ivan (`alerta_a_ivan` ya lo nombra) y las líneas de
+  `para_el_mail` en el mail. No lo completes desde la nube: corre el mismo
+  código. Es un pedido técnico para el soporte del scrapeo (skill
+  `soporte-scrapeo`): dejalo en `cuaderno/soporte/AAAA-MM-DD-gdu-carrusel.md`,
+  con la forma de «El pedido técnico» y las cadenas y filas del día. El
+  `2026-12-24-gdu-carrusel-plan-b.md` ya no sirve: era para correr el arreglo
+  del #267 antes de que se publicara, y ya corre en la plataforma.
 - **`banners.sin_leer` mayor que 0:** te faltó mirar alguno de `para_leer`;
   volvé al paso 2. Si `quedan_por_el_tope` no es 0, una línea al pie del mail
   («N banners más quedan para mañana»).
@@ -180,6 +191,22 @@ Y antes de escribir, mirá:
 - **`comparado_con` vacío** (el primer día, o sin historial): todo sale como
   nuevo. No mandes «Arrancaron hoy»: decí que es la foto del día y arrancá por
   «Siguen vigentes».
+- **El día después de una corrida incompleta.** Lo que aparece en «Arrancaron
+  hoy» de una cadena puede ser solo que ayer no se leyó. Si ayer la cadena
+  estuvo en `faltan`, ya se cuida sola: «Nuevas hoy» no la compara y sale en
+  `sin_comparar` del `resumen.json`; esas van en «Siguen vigentes», con «ayer
+  no se pudo leer». Lo que no se cuida solo es GDU sin carrusel: ayer dijo
+  «ok», así que hoy las filas del carrusel que no tienen bases pueden salir
+  como nuevas. Mirá el día de
+  `comparado_con` con el mismo chequeo:
+  `python3 $D/chequeo_antes_de_mandar.py --dia $S/historial/<comparado_con>.json --historial ok`
+  y fijate en `gdu_sin_carrusel`. Si en la salida `faltan` las 22 con «no hay
+  resultado del día», el archivo no está: no se comprobó nada. Si ayer esa cadena salió sin carrusel, sus
+  campañas del carrusel no van en «Arrancaron hoy»: van en «Siguen vigentes»
+  con «ayer no se leyó el carrusel; pueden venir de antes». Solo ponela como
+  nueva si la `vigencia` de la fila dice que arranca hoy. `desde_cuando` con
+  fecha de hoy no prueba nada (es lo que sale en toda fila que no estaba en el
+  historial); con una fecha anterior, ya venía.
 - **Verificá lo que vas a destacar.** Si una fecha, un porcentaje o un banco
   te suena raro, abrí la fuente (el link de la fila) o la imagen. Lo que no
   está en el Excel, en la imagen o en la página, no lo afirmes.
@@ -559,6 +586,7 @@ se puede sacar de la lista.
 | `!!! no se pudieron instalar las dependencias` | no hay Excel: mail solo a Ivan, con las últimas líneas de `pip.log` |
 | `!!! No hay resultado del día` | ni la plataforma ni la nube: mail solo a Ivan con las líneas `!!!` del log |
 | una cadena en `faltan` del chequeo | una línea en el mail con su motivo, y antes el aviso a Ivan |
+| `gdu_sin_carrusel` del chequeo no vacío | el sitio de GDU cambió la portada: aviso a Ivan antes, las líneas de `para_el_mail` en el mail, el pedido en `cuaderno/soporte/` (paso 3), y mañana su carrusel no va en «Arrancaron hoy» sin mirarlo |
 | `!!! no se pudo instalar python-pptx` o `!!! No se pudo armar la presentación de GDU` (los lunes) | el mail sale igual, sin la presentación, con la línea de que hoy no va |
 | `!!! no se pudieron bajar los banners de GDU` (los lunes) | nada: la presentación sale con los que haya y los demás con «Sin imagen» |
 | `Los adjuntos pesan … entre todos` (al mandar) | primero sacá la presentación (`mv $S/campanas_gdu_$F.pptx $S/no_va_campanas_gdu_$F.pptx`: si queda, el mismo bloque la vuelve a sumar y el asunto la nombra), cambiá en `mail.md` la línea de la presentación por «Hoy no va la presentación de GDU: pesaba demasiado para el mail. Todas las campañas están en el Excel.» y corré el mismo bloque del mail: sale solo con el Excel |
