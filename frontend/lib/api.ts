@@ -274,6 +274,9 @@ export const authApi = {
   /** Lo que cada uno elige para sí: hoy, si quiere los avisos por mail. */
   preferencias: (datos: { avisosPorMail: boolean }) =>
     api.patch<{ avisosPorMail: boolean }>("/auth/me/preferencias", datos),
+  /** Corregir el nombre propio desde Mi perfil (H-104). Una sucursal no puede. */
+  cambiarNombre: (full_name: string) =>
+    api.patch<{ full_name: string }>("/auth/me/nombre", { full_name }),
   resetPassword: (token: string, new_password: string) =>
     api.post("/auth/reset-password", { token, new_password }),
   changePassword: async (current_password: string, new_password: string) => {
