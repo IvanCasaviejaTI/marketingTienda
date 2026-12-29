@@ -4239,6 +4239,8 @@
     "nadaParaVos": "No campaigns for what you follow today. The rest are below.",
     "sinTusSecciones": "No campaigns for {{secciones}} today.",
     "sinTusSeccionesEn": "No campaigns for {{secciones}} at {{cadenas}} today.",
+    "sinTusSeccionesElDia": "There were no campaigns for {{secciones}} on {{dia}}.",
+    "sinTusSeccionesElDiaEn": "There were no campaigns for {{secciones}} at {{cadenas}} on {{dia}}.",
     "lasQueVesSonGenerales": "The ones below are general, for the whole store.",
     "ocultas": "{{n}} marked “Not interested” are hidden.",
     "fuera": "{{n}} more campaigns, from other sections or chains",

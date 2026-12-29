@@ -4239,6 +4239,8 @@
     "nadaParaVos": "Hoje não há campanhas do que você acompanha. Abaixo estão as demais.",
     "sinTusSecciones": "Hoje não há campanhas de {{secciones}}.",
     "sinTusSeccionesEn": "Hoje não há campanhas de {{secciones}} em {{cadenas}}.",
+    "sinTusSeccionesElDia": "Em {{dia}} não houve campanhas de {{secciones}}.",
+    "sinTusSeccionesElDiaEn": "Em {{dia}} não houve campanhas de {{secciones}} em {{cadenas}}.",
     "lasQueVesSonGenerales": "As que você vê são gerais, para a loja toda.",
     "ocultas": "{{n}} marcadas “Não me interessa” não aparecem.",
     "fuera": "Mais {{n}} campanhas, de outras seções ou redes",

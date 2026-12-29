@@ -17,7 +17,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { ChevronDown, Eye, RefreshCw, UserRound } from "lucide-react";
+import { ChevronDown, Eye, Info, RefreshCw, UserRound } from "lucide-react";
 import Carrusel from "@/components/mi-competencia/Carrusel";
 import DetalleDeCampana from "@/components/mi-competencia/DetalleDeCampana";
 import EditorDePerfil from "@/components/mi-competencia/EditorDePerfil";
@@ -393,15 +393,26 @@ function VistaDeMiCompetencia() {
                 </span>
               </div>
               {perfil && !vacio && campanas.length > 0 && sinLoSuyo.falta && (
-                <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-                  {perfil.cadenas.length
-                    ? t("miCompetencia.sinTusSeccionesEn", "Hoy no hay campañas de {{secciones}} en {{cadenas}}.", {
-                      secciones: perfil.secciones.map(seccionDicha).join(", "), cadenas: perfil.cadenas.join(", "),
-                    })
-                    : t("miCompetencia.sinTusSecciones", "Hoy no hay campañas de {{secciones}}.", {
-                      secciones: perfil.secciones.map(seccionDicha).join(", "),
-                    })}
-                  {sinLoSuyo.todasGenerales && ` ${t("miCompetencia.lasQueVesSonGenerales", "Las que ves son generales, para toda la tienda.")}`}
+                // Gris y no ámbar: es un dato del día, no un error ni algo que se espera.
+                <p role="status" className="flex items-start gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200">
+                  <Info size={16} className="mt-0.5 shrink-0" aria-hidden />
+                  <span>
+                    {/* Con una corrida vieja no se dice «hoy»: va el día, como en la bajada. */}
+                    {(() => {
+                      const datos = {
+                        secciones: perfil.secciones.map(seccionDicha).join(", "), cadenas: perfil.cadenas.join(", "), dia: diaCorto(fecha),
+                      };
+                      if (perfil.cadenas.length) {
+                        return esDeHoy
+                          ? t("miCompetencia.sinTusSeccionesEn", "Hoy no hay campañas de {{secciones}} en {{cadenas}}.", datos)
+                          : t("miCompetencia.sinTusSeccionesElDiaEn", "El {{dia}} no hubo campañas de {{secciones}} en {{cadenas}}.", datos);
+                      }
+                      return esDeHoy
+                        ? t("miCompetencia.sinTusSecciones", "Hoy no hay campañas de {{secciones}}.", datos)
+                        : t("miCompetencia.sinTusSeccionesElDia", "El {{dia}} no hubo campañas de {{secciones}}.", datos);
+                    })()}
+                    {sinLoSuyo.todasGenerales && ` ${t("miCompetencia.lasQueVesSonGenerales", "Las que ves son generales, para toda la tienda.")}`}
+                  </span>
                 </p>
               )}
               {campanas.length === 0 ? (
