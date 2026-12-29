@@ -3,9 +3,10 @@ import { useState } from "react";
 import Link from "next/link";
 import { authApi } from "@/lib/api";
 import { toast } from "sonner";
-import { BarChart3, Loader2, Mail, ArrowLeft, CheckCircle2 } from "lucide-react";
+import { Loader2, Mail, ArrowLeft, CheckCircle2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { usePaginaLista } from "@/hooks/usePaginaLista";
+import Margarita from "@/components/layout/Margarita";
 
 export default function ForgotPasswordPage() {
   const { t } = useTranslation();
@@ -40,9 +41,7 @@ export default function ForgotPasswordPage() {
     <div className="min-h-screen flex items-center justify-center p-8 bg-slate-50">
       <div className="w-full max-w-sm animate-fade-in">
         <div className="flex items-center gap-2.5 mb-8">
-          <div className="w-8 h-8 rounded-xl bg-brand-500 flex items-center justify-center">
-            <BarChart3 size={16} className="text-white" />
-          </div>
+          <Margarita className="h-8 w-8" />
           <span className="font-bold text-slate-800">Core Tienda</span>
         </div>
 

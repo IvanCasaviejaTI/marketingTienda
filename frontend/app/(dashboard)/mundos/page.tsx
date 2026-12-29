@@ -2,7 +2,8 @@
 
 import { useEffect, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, CalendarDays, History } from "lucide-react";
+import { ArrowRight, History } from "lucide-react";
+import Margarita from "@/components/layout/Margarita";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { MARCA, inicioDe, mundosDe, useMundoElegido, type Mundo } from "@/lib/mundos";
 import { volverDeLaBusqueda } from "@/lib/volver";
@@ -56,9 +57,8 @@ export default function MundosPage() {
       />
 
       <div className="relative flex items-center gap-2.5">
-        <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-brand-500 to-brand-700 shadow-sm shadow-brand-600/30">
-          <CalendarDays className="h-[18px] w-[18px] text-white" />
-        </span>
+        {/* La margarita de Tienda Inglesa (H-059): antes, un calendario. */}
+        <Margarita />
         <span className="text-sm font-bold text-slate-900 dark:text-slate-100">{MARCA}</span>
       </div>
 

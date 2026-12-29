@@ -4,10 +4,11 @@ import { useRouter } from "next/navigation";
 import { authApi } from "@/lib/api";
 import { toast } from "sonner";
 import Link from "next/link";
-import { Eye, EyeOff, Loader2, BarChart3, CalendarDays, ListChecks, Tag, Presentation } from "lucide-react";
+import { Eye, EyeOff, Loader2, CalendarDays, ListChecks, Tag, Presentation } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { usePaginaLista } from "@/hooks/usePaginaLista";
-import { RobotMascot, RobotMini } from "@/components/RobotMascot";
+import { RobotMascot } from "@/components/RobotMascot";
+import Margarita from "@/components/layout/Margarita";
 import { inicioDe } from "@/lib/mundos";
 import { volverDeLaBusqueda } from "@/lib/volver";
 
@@ -102,9 +103,7 @@ export default function LoginPage() {
 
         <div className="relative z-10">
           <div className="flex items-center gap-3 mb-12">
-            <div className="w-9 h-9 rounded-xl bg-brand-500 flex items-center justify-center">
-              <BarChart3 size={18} className="text-white" />
-            </div>
+            <Margarita />
             <span className="text-white font-bold text-lg tracking-tight">Core Tienda</span>
           </div>
 
@@ -146,9 +145,9 @@ export default function LoginPage() {
       {/* ── Right panel ────────────────────────────── */}
       <div className="flex-1 flex items-center justify-center p-8 bg-slate-50 dark:bg-slate-950">
         <div className="w-full max-w-sm animate-fade-in">
-          {/* Mobile logo */}
+          {/* Mobile logo: la margarita, como en la notebook (H-059; antes era Don Tino). */}
           <div className="flex items-center gap-2.5 mb-8 lg:hidden">
-            <RobotMini />
+            <Margarita className="h-8 w-8" />
             <span className="font-bold text-slate-800 dark:text-slate-100">Core Tienda</span>
           </div>
 
