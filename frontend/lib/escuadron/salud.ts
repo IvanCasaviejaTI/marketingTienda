@@ -14,6 +14,10 @@
  * lista y los chips de cada área salen de la misma cuenta (`contar`, `loQueNoAnda`, `porArea`): coinciden siempre. Lo
  * de la copia que no cuenta como «no anda» (producción lo vio andar después, o es viejo) queda como aviso aparte.
  *
+ * En ventanas (29/12/2026). Ivan: «está ordenado, está más lindo, pero debería ser modales que se abren por encima, no
+ * algo que genere scroll». Nada se despliega en la página: cada área es una tarjetita (`estadosConCuenta` da sus chips)
+ * y su detalle se abre en una ventana (`grupoDeArea`), igual que cada falla y los avisos de la copia.
+ *
  * Puro, sin React ni `window`: lo prueba `npm run test:escuadron`.
  */
 
@@ -302,6 +306,20 @@ export function porArea(areas: AreaDeSalud[], funciones: FuncionDeSalud[], visib
     .sort((a, b) => ORDEN_ESTADO[a.peor] - ORDEN_ESTADO[b.peor]
       || (a.peor === 'anda' ? 0 : b.cuentas[a.peor] - a.cuentas[a.peor])
       || (posicion.get(a.area.clave) ?? 0) - (posicion.get(b.area.clave) ?? 0))
+}
+
+/** Los estados que tienen algo en unas cuentas, del peor al mejor: los chips de una tarjeta de área. Pura. */
+export function estadosConCuenta(c: CuentasDeSalud): EstadoMostrado[] {
+  return ESTADOS_DEL_PEOR_AL_MEJOR.filter(e => c[e] > 0)
+}
+
+/**
+ * Lo que muestra la ventana de un área (29/12/2026, todo el detalle en ventanas): el mismo grupo que su tarjeta (las
+ * cuentas de todas sus funciones y las que pasan el filtro, lo peor primero). Si con el filtro no queda ninguna, o el
+ * área ya no está, null: la ventana no se abre vacía. Pura.
+ */
+export function grupoDeArea(areas: AreaDeSalud[], funciones: FuncionDeSalud[], clave: string, filtro: FiltroDeSalud = 'todo'): GrupoDeArea | null {
+  return porArea(areas.filter(a => a.clave === clave), funciones, filtrar(funciones, filtro))[0] ?? null
 }
 
 /** La ruta para «Abrir la pantalla»: solo una ruta propia de la plataforma, sin parámetros raros. Pura. */
