@@ -7869,6 +7869,40 @@
     "precios.productos_ti"
    ]
   },
+ {
+  "clave": "productos-ti.buscar",
+  "area": "productos-ti",
+  "tipo": "funcion",
+  "pantalla": "Buscar en el catálogo de Tienda Inglesa (por la API)",
+  "ruta": null,
+  "api": [
+   "POST /api/v1/productos-ti/buscar"
+  ],
+  "quien": "Pricing y quien necesita el catálogo del e-commerce; «Comparar con Tienda Inglesa» depende de él",
+  "permiso": "precios.productos_ti",
+  "que_hace": "Busca en el catálogo de Tienda Inglesa (unos 53.000, se renueva cada 6 horas) y dice cuántos productos tiene y cuándo se bajó.",
+  "camino_feliz": "«dulce de leche»: 15 con precio, más de 1.000 en el catálogo, bajado hace menos de 12 horas.",
+  "casos_borde": [
+   "El feed no contesta: 503 en unos 10 s (la conexión de 10 s).",
+   "Después de un fallo, 503 en menos de 2 s durante 15 minutos: es la espera, no un intento.",
+   "La renovación falla y sigue contestando con el catálogo viejo (más de 12 horas)."
+  ],
+  "como_romperla": [
+   "Catálogo caído (503); la primera búsqueda después de vencer (medir); 1 letra (400); 61 por minuto (429); sin precios.productos_ti (403)."
+  ],
+  "usa_ia": false,
+  "critica": "media",
+  "datos": {
+   "crea": "Nada.",
+   "limpieza": "Nada."
+  },
+  "donde": "solo_lectura_en_produccion",
+  "humo": [
+   "solo-este"
+  ],
+  "umbral_ms": 15000,
+  "ia_rotacion": null
+ },
   {
    "clave": "productos-ti.fotos",
    "area": "productos-ti",

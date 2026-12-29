@@ -135,7 +135,7 @@ def test_las_criticas_de_todos_los_dias_se_prueban_cada_manana(mapa):
     diarios = {c for p in R.PASOS if len(p.dias) == 5 for c in R.claves_que_cubre(p, mapa)}
     for clave in ("rrss.validar-planilla", "rrss.validar-mailing", "rrss.revisar-placas", "rrss.excel",
                   "rrss.borrar", "cenefas.generar-lote", "convertidor.export", "precios.buscar", "entrada.entrar",
-                  "precios.solo-este", "precios.comparar-con-tienda"):
+                  "precios.solo-este", "precios.comparar-con-tienda", "productos-ti.buscar"):
         assert clave in diarios, clave
     assert R.paso("rrss-planilla").usa_ia and R.paso("rrss-mailing").usa_ia
 

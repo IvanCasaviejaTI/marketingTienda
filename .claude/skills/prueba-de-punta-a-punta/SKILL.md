@@ -104,8 +104,10 @@ Los pasos de cada día (`registro.py`): servidor, entrar, pantallas, link vencid
 (las placas 01 y 02 de `backend/evals/ejemplos/ramiro_rrss` como yerba y aceite y un CSV de 3 filas: la yerba con el
 precio bien, el aceite con diferencias, «1 producto sin placa», el Excel con la fila del aceite y su imagen, «Las de hoy»
 y borrarla), **RRSS con mailing por la API**, **Buscar precios** en Ta-Ta y El Dorado por la pantalla (elegidas en el
-panel «Fuentes», como una persona; los chips, el modal de marcas, «Más barato», el Excel), **«Solo este producto» y
-«Comparar con Tienda Inglesa»** (se usan todos los días: se prueban todos los días), una **lista** (crear, ver, borrar
+panel «Fuentes», como una persona; los chips, el modal de marcas, «Más barato», el Excel), **la búsqueda de Productos
+de TI** («dulce de leche» por la API, sin IA: separa «el catálogo no baja» de «falla la IA de Comparar»; un 503 en
+menos de 2 s es la espera de 15 min tras un fallo, no un intento; si no anda, Comparar queda «no se pudo»), **«Solo
+este producto» y «Comparar con Tienda Inglesa»** (se usan todos los días: se prueban todos los días), una **lista** (crear, ver, borrar
 y la fija), una **cenefa chica** de Redexpres (preview, confirmar con «No guardar» y el PPTX con el precio), el
 **Convertidor** (3 filas, Lucía propone 2 descripciones sin aprobarlas, el Excel), **lo de fondo** (la purga de RRSS,
 la retención de cenefas con la corrida de la prueba de ayer, la cotización, Mi competencia, las campañas del día hábil
