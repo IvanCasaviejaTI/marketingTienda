@@ -105,7 +105,9 @@ def test_la_marca_va_aparte_y_ajustar_legales_arranca_en_legales(s3):
         assert r.status_code == 200 and r.json()["estado"] == "diseno" and r.json()["tipo_trabajo"] == "ajustar_legales"
         # Si le cambia la marca a otra, el premium ya no va.
         r = await coordina.patch(f"/packaging/solicitudes/{pedido_id}", json={"marca": "VDS"})
-        assert r.status_code == 422
+        assert r.status_code == 422 and "solo de Tienda Inglesa" in r.json()["detail"]
+        r = await coordina.patch(f"/packaging/solicitudes/{pedido_id}", json={"producto": "   "})
+        assert r.status_code == 422 and r.json()["detail"] == "Escribí el producto."
         r = await coordina.patch(f"/packaging/solicitudes/{pedido_id}", json={"marca": "VDS", "manual": "basico"})
         assert r.status_code == 200 and r.json()["marca"] == "VDS" and r.json()["manual"] == "basico"
     correr(prueba)
