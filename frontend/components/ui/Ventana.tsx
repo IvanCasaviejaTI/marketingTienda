@@ -12,6 +12,8 @@
 //    ventana: no se separaba de lo de atrás);
 //  - `intentoDeCerrar`: «atrás» (el gesto de Android) mientras trabaja no la cierra; quien la abre suma uno y la
 //    ventana avisa que hay que esperar. Que «atrás» la cierre lo maneja quien la abre (lib/ventana.ts, el historial).
+//  - `hoja` (29/12/2026, la salud de la oficina): en el celular sube desde abajo, como una hoja (la misma animación
+//    que el editor del calendario); en la compu, igual que siempre. Las que no la piden quedan como estaban.
 // Lo puro (qué hace cada tecla, a quién vuelve el foco, la pila) está probado en lib/ventana.test.ts.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
@@ -36,6 +38,7 @@ const ANCHOS = { chica: 'md:max-w-xl', media: 'md:max-w-2xl', grande: 'md:max-w-
 
 export default function Ventana({
   titulo, bajada, onCerrar, children, pie, bloqueada = false, avisoBloqueada, ancho = 'media', inicial, intentoDeCerrar = 0,
+  hoja = false,
 }: {
   titulo: ReactNode
   bajada?: ReactNode
@@ -52,6 +55,8 @@ export default function Ventana({
   inicial?: RefObject<HTMLElement | null>
   /** Sube cuando se intentó cerrar desde afuera (con «atrás») mientras está bloqueada: avisa que hay que esperar. */
   intentoDeCerrar?: number
+  /** En el celular (donde ocupa toda la pantalla) entra subiendo desde abajo, como una hoja. */
+  hoja?: boolean
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -108,7 +113,7 @@ export default function Ventana({
          onMouseDown={(e) => { if (e.target === e.currentTarget) intentarCerrar() }}>
       <div ref={caja} role="dialog" aria-modal="true" aria-labelledby={`${id}-titulo`} aria-describedby={bajada ? `${id}-bajada` : undefined}
            tabIndex={-1} aria-busy={bloqueada || undefined}
-           className={`flex h-[100dvh] w-full flex-col bg-white outline-none dark:bg-slate-900 md:h-auto md:max-h-[min(54rem,calc(100dvh-3rem))] md:rounded-lg md:border md:border-slate-200 md:shadow-xl md:dark:border-slate-700 ${ANCHOS[ancho]}`}>
+           className={`flex h-[100dvh] w-full flex-col bg-white outline-none dark:bg-slate-900 md:h-auto md:max-h-[min(54rem,calc(100dvh-3rem))] md:rounded-lg md:border md:border-slate-200 md:shadow-xl md:dark:border-slate-700 ${ANCHOS[ancho]} ${hoja ? 'max-md:motion-safe:animate-sheet-up' : ''}`}>
         <div className="flex shrink-0 items-start gap-3 border-b border-slate-200 pl-4 pr-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] dark:border-slate-800 md:pl-5 md:pr-3 md:pt-3">
           <div className="min-w-0 flex-1 pt-2">
             <h2 id={`${id}-titulo`} className="text-base font-semibold text-slate-900 dark:text-slate-100">{titulo}</h2>

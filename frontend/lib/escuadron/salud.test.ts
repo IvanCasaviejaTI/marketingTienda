@@ -5,8 +5,8 @@
  * y «todo anda» solo si hoy se probó algo en producción. Sin navegador: `npm run test:escuadron`.
  */
 import {
-  contar, cuandoCorto, errorEnUnaFrase, estadoDe, filtrar, haceCuanto, loQueNoAnda, loQueNoAndaEnLaCopia,
-  loQueSePuedeDecir, minutosDe, nombreCortoDeArea, nombreDeQuien, peorDe, porArea, porcentaje, restoDelNombreDeArea,
+  contar, cuandoCorto, errorEnUnaFrase, estadoDe, estadosConCuenta, filtrar, grupoDeArea, haceCuanto, loQueNoAnda,
+  loQueNoAndaEnLaCopia, loQueSePuedeDecir, minutosDe, nombreCortoDeArea, nombreDeQuien, peorDe, porArea, porcentaje, restoDelNombreDeArea,
   resultadoDe, rutaParaAbrir, versionCorta, type AreaDeSalud, type FuncionDeSalud, type ResultadoDeSalud,
   type SaludDeLaPlataforma,
 } from './salud'
@@ -168,6 +168,22 @@ igual('los chips de un área cuentan todas sus funciones, aunque el filtro muest
 igual('la suma de «no anda» de las áreas es el número de arriba',
   porArea(delMenu, deTodas).reduce((s, g) => s + g.cuentas.no_anda, 0), contar(deTodas).no_anda)
 igual('el peor de unas cuentas', [peorDe(contar([anda, vieja])), peorDe(contar([anda])), peorDe(contar([]))], ['vencida', 'anda', 'nunca'])
+
+console.log('La tarjeta y la ventana de un área (29/12: todo el detalle en ventanas)')
+igual('los chips de la tarjeta: solo lo que tiene algo, del peor al mejor',
+  estadosConCuenta(contar(deTodas.filter(f => f.area === 'cenefas'))), ['no_anda', 'no_se_pudo'])
+igual('sin funciones, sin chips', estadosConCuenta(contar([])), [])
+const deCenefas = grupoDeArea(delMenu, deTodas, 'cenefas')
+igual('la ventana de un área: sus cuentas y sus funciones, lo peor primero (y lo de todos los días antes)',
+  [deCenefas?.area.clave, deCenefas?.cuentas.no_anda, deCenefas?.funciones.map(f => f.clave)],
+  ['cenefas', 2, ['cenefas.generar-lote', 'cenefas.editor', 'cenefas.informe']])
+const cenefasNoAnda = grupoDeArea(delMenu, deTodas, 'cenefas', 'no_anda')
+igual('con un filtro, la ventana muestra lo que pasa el filtro (los chips siguen contando todo)',
+  [cenefasNoAnda?.funciones.length, cenefasNoAnda?.cuentas.no_se_pudo], [2, 1])
+igual('es el mismo grupo que su tarjeta', JSON.stringify(grupoDeArea(delMenu, deTodas, 'rrss')),
+  JSON.stringify(porArea(delMenu, deTodas).find(g => g.area.clave === 'rrss')))
+igual('si con el filtro no queda nada, no se abre vacía', grupoDeArea(delMenu, deTodas, 'precios', 'no_anda'), null)
+igual('un área que ya no está, tampoco', grupoDeArea(delMenu, deTodas, 'no-existe'), null)
 
 console.log('El nombre corto de un área')
 igual('lo de antes de los dos puntos', nombreCortoDeArea('Redexpres: la planilla de pedidos y Mi pedido'), 'Redexpres')

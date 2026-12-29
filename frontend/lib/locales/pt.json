@@ -4228,7 +4228,13 @@
     "comoEstan": "Como estão as {{n}} funções",
     "coberturaPct": "Testado nos últimos 7 dias: {{n}} de {{total}} funções ({{pct}} %)",
     "capturaDe": "Captura: {{nombre}}",
-    "cerrar": "Fechar"
+    "cerrar": "Fechar",
+    "nFunciones1": "1 função",
+    "nFunciones": "{{n}} funções",
+    "conFiltro": "Com o filtro «{{filtro}}»: {{n}} de {{total}}",
+    "motivo": "Motivo",
+    "avisos": "Avisos",
+    "detalleTecnico": "Detalhe técnico"
   },
   "perfil": {
     "claveDelLocalTitulo": "A senha da loja",

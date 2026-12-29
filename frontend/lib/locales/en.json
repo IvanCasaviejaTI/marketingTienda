@@ -4228,7 +4228,13 @@
     "comoEstan": "How the {{n}} functions are doing",
     "coberturaPct": "Tested in the last 7 days: {{n}} of {{total}} functions ({{pct}} %)",
     "capturaDe": "Screenshot: {{nombre}}",
-    "cerrar": "Close"
+    "cerrar": "Close",
+    "nFunciones1": "1 function",
+    "nFunciones": "{{n}} functions",
+    "conFiltro": "With the filter “{{filtro}}”: {{n}} of {{total}}",
+    "motivo": "Reason",
+    "avisos": "Warnings",
+    "detalleTecnico": "Technical details"
   },
   "perfil": {
     "claveDelLocalTitulo": "Your store's password",

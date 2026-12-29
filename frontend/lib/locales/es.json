@@ -4315,7 +4315,13 @@
     "comoEstan": "Cómo están las {{n}} funciones",
     "coberturaPct": "Probado en los últimos 7 días: {{n}} de {{total}} funciones ({{pct}} %)",
     "capturaDe": "Captura: {{nombre}}",
-    "cerrar": "Cerrar"
+    "cerrar": "Cerrar",
+    "nFunciones1": "1 función",
+    "nFunciones": "{{n}} funciones",
+    "conFiltro": "Con el filtro «{{filtro}}»: {{n}} de {{total}}",
+    "motivo": "Motivo",
+    "avisos": "Avisos",
+    "detalleTecnico": "Detalle técnico"
   },
   "perfil": {
     "claveDelLocalTitulo": "La contraseña del local",
