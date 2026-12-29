@@ -1958,6 +1958,9 @@ export interface NoRespondio {
   motivo: string;
   de_afuera: boolean;
   detalle?: string;
+  /** Lo que dice la pantalla, con el nombre: «Electrohogar no deja entrar al servidor de la
+   *  plataforma» o «FarmaShop no respondió: no contestó a tiempo» (live_search.frase_de_falla). */
+  frase?: string;
 }
 
 /** Un mensaje guardado del chat de Valentina en Precios (solo texto). */
@@ -2509,6 +2512,8 @@ export interface GemelosResponse {
   frases?: string[];
   sin_encontrar: string[];
   sin_tiempo: string[];
+  /** De las de sin_tiempo, las que dijeron por qué no contestaron (con su frase), desde el 29/12/2026. */
+  no_respondieron?: NoRespondio[];
   ia: EstadoIA;
   usage: AiTaskUsage;
 }
@@ -3366,6 +3371,10 @@ export interface PedidoAlIntegrante {
  */
 export const escuadronApi = {
   ver: () => api.get<LaOficina>("/escuadron", ESPERA),
+  /** «Ya lo leí» del cartel rojo (29/12/2026): lo saca sin tocar lo que está haciendo, y el mismo texto no
+   *  vuelve a prenderse ese día. Un admin o la cuenta de agente (puedeSacarElCartel). */
+  alertaLeida: (agente: string) =>
+    api.post<IntegranteEnLaOficina>(`/escuadron/alerta/${encodeURIComponent(agente)}/leida`, {}, ESPERA),
   /** «Tus pedidos»: con quién se habla para pedir un cambio (Clara) y si se le puede hablar ahora. */
   paraPedir: () => api.get<ParaPedir>("/escuadron/para-pedir", ESPERA),
   /** El archivo (la biblioteca): la primera vez del rato se pone al día con GitHub, por eso espera más. */

@@ -537,8 +537,11 @@ SECCIONES: tuple[Seccion, ...] = (
         resumen="Los precios de la competencia, en vivo.",
         partes=(
             Parte("Buscar", (
-                "Escribís el producto o pegás el código de barras: busca en vivo en 22 cadenas (supermercados, "
+                "Escribís el producto o pegás el código de barras: busca en vivo en 21 cadenas (supermercados, "
                 "farmacias, electrodomésticos, hogar y papelería).",
+                # Ivan, 29/12/2026: como Super en Casa.
+                "Electrohogar y Super en Casa no se buscan en vivo: no dejan entrar al servidor de la plataforma y "
+                "se bajan desde la oficina.",
                 "Filtrás por cadena, ordenás por precio y **Ver gráfico** compara con tu precio.",
             ), permisos=("precios.search",)),
             # Desde el 03/12/2026, pedido de Ivan.
@@ -553,7 +556,8 @@ SECCIONES: tuple[Seccion, ...] = (
             # lo hace Valentina, que heredó lo de Doña Tina, y la cadena la arregla Bruno.
             Parte("Si una cadena no responde", (
                 "Arriba de la lista se avisa qué cadena **no respondió** y por qué (no es lo mismo que «no lo "
-                "tiene»), y Valentina lo dice en su chat: qué trajo y qué no.",
+                "tiene»), y Valentina lo dice en su chat: qué trajo y qué no. Si una no deja entrar al servidor "
+                "de la plataforma, lo dice así: «Electrohogar no deja entrar al servidor de la plataforma».",
                 "No hace falta avisar: queda anotado solo para el equipo técnico. Cuando vuelve a andar llega un "
                 "aviso a la campanita («Bruno, del Escuadrón, arregló…»); tocándolo volvés a esa consulta y Valentina la completa.",
                 "Tus conversaciones con Valentina quedan guardadas: el reloj, arriba en su chat, las muestra para "
@@ -563,6 +567,8 @@ SECCIONES: tuple[Seccion, ...] = (
                 "Seguís productos de la competencia: se chequean solos una vez por día. Los que cambiaron de precio te "
                 "llegan juntos en un solo aviso de la campanita: tocándolo ves la lista, de cuánto a cuánto. "
                 "Se pueden compartir.",
+                "Los de Electrohogar y Super en Casa quedan en la lista con su último precio, pero el chequeo diario "
+                "no los mira: no dejan entrar al servidor de la plataforma (cada uno lo avisa).",
             ), mundos=("tienda_inglesa",), permisos=("precios.listas",)),
             # Desde el 03/12/2026, pedido de Santiago (pricing) por Ivan.
             Parte("Productos relacionados", (

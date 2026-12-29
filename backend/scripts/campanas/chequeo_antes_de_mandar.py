@@ -4,13 +4,15 @@
 El mail no sale incompleto sin avisar. Para cada cadena tiene que haber un resultado (de la
 plataforma, o completado desde la nube); el historial tiene que haber andado. Si después de todos
 los caminos todavía falta algo, el mail sale igual con esas cadenas nombradas y su motivo, y ANTES
-va un aviso corto a Ivan (alerta_a_ivan).
+va un aviso corto a Ivan (alerta_a_ivan). Las que no dejan entrar al servidor y se bajan desde la
+oficina (campanas_del_dia.DESDE_LA_OFICINA: Electrohogar, desde el 29/12/2026) no faltan: van en
+«desde_la_oficina» y en una línea del mail («Electrohogar: se baja desde la oficina (…)»), sin aviso.
 
     python chequeo_antes_de_mandar.py --dia $S/campanas_2026-12-07.json --lecturas $S/lecturas.json \
         --historial "$(cat $S/historial.estado)"
 
-Devuelve un JSON (listo, faltan, gdu_sin_carrusel, gdu_carrusel_sin_imagen, historial, banners, alerta_a_ivan,
-para_el_mail)
+Devuelve un JSON (listo, faltan, desde_la_oficina, gdu_sin_carrusel, gdu_carrusel_sin_imagen, historial, banners,
+alerta_a_ivan, para_el_mail)
 y sale con 0 si está todo, 1 si falta algo (el mail va igual, con el aviso a Ivan antes).
 """
 from __future__ import annotations
@@ -80,12 +82,18 @@ def chequear(datos: dict | None, historial: str, lecturas: dict | None = None,
     esperadas = esperadas or cn.cadenas_esperadas()
     cadenas = (datos or {}).get("cadenas") or {}
     filas = (datos or {}).get("promos") or []
-    lista, faltan = [], []
+    lista, faltan, de_la_oficina = [], [], []
     for c in esperadas:
         x = cadenas.get(c)
         if x and x.get("estado") == "ok":
             lista.append({"cadena": c, "estado": "ok", "filas": x.get("filas", 0), "camino": x.get("camino") or "",
                           "nota": "" if x.get("filas") else "se leyó y no tiene campañas publicadas hoy"})
+            continue
+        if x and x.get("estado") == cn.cd.DESDE_OFICINA:
+            # No deja entrar al servidor (Electrohogar, Ivan 29/12/2026): se dice en el mail, sin aviso a Ivan.
+            lista.append({"cadena": c, "estado": cn.cd.DESDE_OFICINA, "filas": 0, "camino": x.get("camino") or "",
+                          "motivo": x.get("detalle") or ""})
+            de_la_oficina.append({"cadena": c, "motivo": x.get("detalle") or ""})
             continue
         motivo = (x or {}).get("detalle") or ("no está en el resultado del día" if datos else "no hay resultado del día")
         if c in cn.BLOQUEADAS_EN_LA_NUBE:  # la nube no la pudo completar
@@ -101,6 +109,8 @@ def chequear(datos: dict | None, historial: str, lecturas: dict | None = None,
     fecha = (datos or {}).get("fecha") or ""
     dia = dt.date.fromisoformat(fecha).strftime("%d/%m") if fecha else "hoy"
     para_el_mail = [f"{x['cadena']}: no se pudo leer hoy ({x['motivo']})" for x in faltan]
+    para_el_mail += [f"{x['cadena']}: {cn.cd.DESDE_OFICINA}" + (f" ({x['motivo']})" if x["motivo"] else "")
+                     for x in de_la_oficina]
     sin_carrusel = gdu_sin_carrusel(cadenas, filas, esperadas)
     # Si fallan todas las de GDU, una sola línea: tres líneas iguales en el mail no dicen más que una.
     sobre_carrusel = ("sin el carrusel principal de la portada (el sitio cambió cómo lo arma); faltan esas "
@@ -136,7 +146,7 @@ def chequear(datos: dict | None, historial: str, lecturas: dict | None = None,
         alerta = (f"Campañas de la competencia del {dia}, antes del mail a marketing. " + " ".join(partes)
                   + " El mail sale igual, con esto marcado.")
     return {"listo": not faltan and historial_ok and not sin_carrusel and not sin_imagen, "fecha": fecha,
-            "cadenas": lista, "faltan": faltan, "gdu_sin_carrusel": sin_carrusel,
+            "cadenas": lista, "faltan": faltan, "desde_la_oficina": de_la_oficina, "gdu_sin_carrusel": sin_carrusel,
             "gdu_carrusel_sin_imagen": list(sin_imagen),
             "historial": {"ok": historial_ok, "detalle": historial or ""},
             "banners": {"con_imagen": len(con_imagen), "sin_leer": len(sin_leer)},

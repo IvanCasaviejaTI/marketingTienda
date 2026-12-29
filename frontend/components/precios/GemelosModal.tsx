@@ -35,6 +35,7 @@ import {
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
 import { CadenaBadge } from "@/components/precios/cadenaConfig";
+import { fraseDeLaQueNoRespondio, sinPorQue } from "@/lib/precios/soporte";
 import ValentinaTrabajando from "@/components/ValentinaTrabajando";
 import FotoCadena from "@/components/precios/FotoCadena";
 
@@ -396,7 +397,14 @@ export default function GemelosModal({
 
               <div className="text-[11px] text-slate-400 space-y-0.5">
                 {res.sin_encontrar.length > 0 && <p>{t("precios.relacionados.noEsta", { cadenas: res.sin_encontrar.join(", ") })}</p>}
-                {res.sin_tiempo.length > 0 && <p>{t("precios.relacionados.noContestaron", { cadenas: res.sin_tiempo.join(", ") })}</p>}
+                {/* Las que dijeron por qué, con su frase («Electrohogar no deja entrar al servidor de la
+                    plataforma», 29/12/2026); las demás, «no contestaron». */}
+                {(res.no_respondieron ?? []).map((c) => (
+                  <p key={c.cadena} className="text-amber-600 dark:text-amber-400">{fraseDeLaQueNoRespondio(c)}.</p>
+                ))}
+                {sinPorQue(res.sin_tiempo, res.no_respondieron).length > 0 && (
+                  <p>{t("precios.relacionados.noContestaron", { cadenas: sinPorQue(res.sin_tiempo, res.no_respondieron).join(", ") })}</p>
+                )}
                 {res.ia === "sin_permiso" && <p>{t(equivalentes ? "precios.relacionados.equivalente.sinIa" : "precios.relacionados.sinIa")}</p>}
                 {res.ia === "fallo" && <p>{t(equivalentes ? "precios.relacionados.equivalente.iaFallo" : "precios.relacionados.iaFallo")}</p>}
                 {res.usage?.cost_usd > 0 && <p>{t("precios.relacionados.costo", { usd: res.usage.cost_usd.toFixed(3) })}</p>}

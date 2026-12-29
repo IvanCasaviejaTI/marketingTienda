@@ -74,7 +74,7 @@ import {
 import { diferenciaConTi, textoDiferencia } from "@/lib/precios/soloEste";
 import { linkDeTienda } from "@/lib/precios/productosTi";
 import { preguntar } from "@/store/preguntas";
-import { CADENA_CONFIG, CadenaBadge } from "@/components/precios/cadenaConfig";
+import { CADENA_CONFIG, CadenaBadge, seBajaDesdeLaOficina } from "@/components/precios/cadenaConfig";
 import FotoCadena from "@/components/precios/FotoCadena";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
 import BuscarParecido from "@/components/precios/BuscarParecido";
@@ -880,6 +880,12 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar, marcada = false, surtido =
           ? t("precios.relacionados.enVivo")
           : it.ultimo_chequeo ? t("precios.relacionados.chequeado", { fecha: fecha(it.ultimo_chequeo, i18n.language) }) : t("precios.listas.neverChecked")}
       </span>
+      {/* Electrohogar y Super en Casa no dejan entrar al servidor: el chequeo no los mira (29/12/2026). */}
+      {!enVivo && seBajaDesdeLaOficina(it.tienda) && (
+        <span className="text-[10px] text-amber-600 dark:text-amber-400" title={t("precios.listas.desdeLaOficinaAyuda")}>
+          {t("precios.listas.desdeLaOficina", { cadena: CADENA_CONFIG[it.tienda]?.label ?? it.tienda })}
+        </span>
+      )}
     </div>
   );
 }

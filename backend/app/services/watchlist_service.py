@@ -34,6 +34,7 @@ from app.services.scraper.live_search import (
     buscar_loi, leer_link, POR_LINK,
 )
 from app.services.scraper.live_search import SODIMAC, SUPERENCASA, buscar_sodimac, buscar_superencasa
+from app.services.scraper.live_search import DESDE_LA_OFICINA
 from app.services.scraper.adapters import ProductRecord
 
 logger = logging.getLogger(__name__)
@@ -182,7 +183,11 @@ async def chequear_item(item: WatchlistItem) -> ProductRecord | str | None:
     chequeo terminaría comparando sucursales distintas entre corridas y
     generando falsos "cambios de precio". Nunca se cae a otra sucursal: si
     el producto aparece en otras pero no en la seguida, devuelve NO_CARGADO;
-    si no aparece en ninguna, None, como "producto no encontrado"."""
+    si no aparece en ninguna, None, como "producto no encontrado".
+
+    Los de las cadenas que no dejan entrar al servidor (live_search.DESDE_LA_OFICINA)
+    no llegan acá: el chequeo diario no los elige (_activos) y «Actualizar ahora»
+    de una relación los saltea. La búsqueda queda para el día que dejen entrar."""
     buscar_fn = _BUSCAR_POR_CADENA.get(item.tienda)
     if not buscar_fn:
         logger.warning("watchlist: cadena desconocida '%s' para item %s", item.tienda, item.id)
@@ -506,8 +511,13 @@ def cuando_chequear(ahora: datetime, hora: int, hecho_hoy: bool) -> datetime:
 
 
 def _activos():
+    """Los productos que mira el chequeo: los de las listas activas, menos los de las cadenas que
+    no dejan entrar al servidor (live_search.DESDE_LA_OFICINA: Super en Casa y, desde el
+    29/12/2026, Electrohogar). Esos quedan en la lista con su último precio y la pantalla avisa
+    que el chequeo no los mira (Ivan, 29/12/2026); antes se pedían igual cada día y todos daban
+    «error re-buscando item … bloqueo»."""
     return (select(WatchlistItem.id).join(Watchlist, Watchlist.id == WatchlistItem.watchlist_id)
-            .where(Watchlist.estado == "activa"))
+            .where(Watchlist.estado == "activa", WatchlistItem.tienda.not_in(list(DESDE_LA_OFICINA))))
 
 
 def _sin_mirar_desde(consulta, desde: datetime | None):

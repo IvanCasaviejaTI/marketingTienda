@@ -47,6 +47,13 @@ Solo biblioteca estándar: corre con el `python3` de la nube, sin venv.
   (*El control de precios*). Las que no tienen total (CoverCompany):
   la lista terminó sola (fin natural). Ojo: en Ta-Ta y El Dorado las sucursales son las de la lista fija
   del código; una sucursal nueva del sitio no se detecta (`cadenas.md`).
+- **Las que no se bajan desde el servidor** (`NO_DESDE_EL_SERVIDOR` del veredicto, con su porqué en el mail): Super
+  en Casa (no deja entrar a servidores de fuera de Uruguay) y, desde el 29/12/2026, Electrohogar (le contesta al
+  servidor de la plataforma un 202 con su verificación anti-robots de SiteGround en vez de los productos; desde una
+  PC en Uruguay anda). No están en los lunes del servidor (`DEL_LUNES`): se bajan desde la PC de la oficina
+  (`CADENAS="Electrohogar SuperEnCasa"`), avisándole antes a Ivan. Tampoco se buscan en vivo ni las mira el chequeo
+  diario de las listas (`live_search.DESDE_LA_OFICINA`). Su búsqueda y su bajada quedan en el código: el día que dejen
+  entrar, se prueban con `probar_cadena_en_vivo.py` y vuelven con un PR. No es para esquivar.
 - **YA CONOCIDO:** lo que está en `CONOCIDOS` del veredicto (hoy, Super en Casa: no deja entrar a servidores de fuera de
   Uruguay y se baja desde la PC de la oficina, avisándole antes a Ivan). No abre pedido. Vale solo si
   eso explica la falla (0 filas, o la cadena cortada): con filas y la cobertura baja, es HAY QUE

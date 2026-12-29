@@ -94,10 +94,13 @@ async def buscar_vivo(
 
 def _no_respondieron(fallas: dict) -> list[dict]:
     """Las cadenas que no contestaron, como las ve el frontend: el porqué en
-    palabras simples y si es algo de afuera (no lo arregla el equipo técnico)."""
+    palabras simples y si es algo de afuera (no lo arregla el equipo técnico).
+    `frase`, lo que dice la pantalla: «Electrohogar no deja entrar al servidor de
+    la plataforma» (live_search.frase_de_falla)."""
     from app.services.soporte_cadenas import nombre_de
 
-    return [{**f.como_dict(), "cadena": c, "nombre": nombre_de(c)} for c, f in fallas.items()]
+    return [{**f.como_dict(), "cadena": c, "nombre": nombre_de(c), "frase": f.frase(nombre_de(c))}
+            for c, f in fallas.items()]
 
 
 async def _anotar_fallas(db, fallas: dict, contestaron: list[str], *, user_id: int, termino: str) -> None:
@@ -259,22 +262,29 @@ async def buscar_vivo_stream(
                     items = [_record_a_dict(r) for r in records if r.nombre and r.precio]
                     payload: dict = {"cadena": cadena, "items": items}
                     if falla is not None:
-                        # «FarmaShop no respondió: no nos dejó entrar» en vez de «0».
+                        # «Electrohogar no deja entrar al servidor de la plataforma» o
+                        # «FarmaShop no respondió: no contestó a tiempo» en vez de «0».
                         payload["falla"] = falla.como_dict()
-                        payload["error"] = f"{nombre_de(cadena)} no respondió: {falla.motivo}"
+                        payload["error"] = falla.frase(nombre_de(cadena))
                         payload["_falla"] = falla  # para generate(); no viaja
                     # Se manda el dict crudo (no pre-serializado) -- generate() necesita
                     # los items en Python para acumularlos y correr el filtro final de
                     # Valentina antes de mandar el evento "done".
                     loop.call_soon_threadsafe(queue.put_nowait, payload)
-                    logger.info("buscar_vivo_stream: %s OK — %d items para '%s'", cadena, len(items), q)
+                    if falla is None:
+                        logger.info("buscar_vivo_stream: %s OK — %d items para '%s'", cadena, len(items), q)
+                    else:
+                        # Hasta el 29/12/2026 decía «OK — 0 items» también acá: Electrohogar
+                        # bloqueaba al servidor y el registro parecía que no tenía nada.
+                        logger.warning("buscar_vivo_stream: %s no respondió (%s: %s) para '%s'",
+                                       cadena, falla.tipo, falla.detalle or falla.motivo, q)
                 except Exception as chain_exc:
                     logger.error("buscar_vivo_stream: error serializando %s — %s", cadena, chain_exc, exc_info=True)
                     from app.services.scraper.live_search import falla_de
 
                     falla_interna = falla_de(chain_exc)
                     fallback = {"cadena": cadena, "items": [], "falla": falla_interna.como_dict(),
-                                "error": f"{nombre_de(cadena)} no respondió: {falla_interna.motivo}",
+                                "error": falla_interna.frase(nombre_de(cadena)),
                                 "_falla": falla_interna}
                     loop.call_soon_threadsafe(queue.put_nowait, fallback)
         except Exception as exc:

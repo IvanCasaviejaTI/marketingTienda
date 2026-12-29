@@ -25,6 +25,9 @@ from pathlib import Path
 BANCOS = ("Santander", "HiperMás", "OCA", "BROU", "Itaú", "BBVA", "Scotiabank", "Midinero", "Prex", "Cabal",
           "Creditel", "ANDA", "Visa", "Mastercard")
 CAMPOS = ("cadena", "promo", "tipo", "dias", "medio_condicion", "vigencia", "posicion", "fuente")
+# El estado de las que no dejan entrar al servidor (campanas_del_dia.DESDE_OFICINA, el mismo texto: lo
+# controla tests/test_electrohogar_desde_la_oficina.py): no van en «no_se_pudo_leer» sino aparte.
+DESDE_OFICINA = "se baja desde la oficina"
 
 
 def fuerza(fila: dict) -> tuple[int, list[str]]:
@@ -124,7 +127,10 @@ def resumen(hoy: dict, historial: list[dict]) -> dict:
         "ocr": hoy.get("ocr", ""),
         "cadenas": hoy.get("cadenas") or {},
         "no_se_pudo_leer": [f"{c} ({x.get('detalle')})" if x.get("detalle") else c
-                            for c, x in (hoy.get("cadenas") or {}).items() if x.get("estado") != "ok"],
+                            for c, x in (hoy.get("cadenas") or {}).items()
+                            if x.get("estado") not in ("ok", DESDE_OFICINA)],
+        "desde_la_oficina": [f"{c} ({x.get('detalle')})" if x.get("detalle") else c
+                             for c, x in (hoy.get("cadenas") or {}).items() if x.get("estado") == DESDE_OFICINA],
         "sin_comparar": hoy.get("sin_comparar") or [],
         "arrancaron_hoy": ordenar(arrancaron),
         "siguen": ordenar(siguen, tope=3),

@@ -63,6 +63,14 @@ GDU = {"Disco": "www.disco.com.uy", "Devoto": "www.devoto.com.uy", "Géant": "ww
 # la cadena sale como «no se pudo leer hoy» aunque haya algo de los bancos.
 SITIO = {**GDU, "Ta-Ta": "www.tata.com.uy", "El Dorado": "www.eldorado.com.uy"}
 NO_SE_PUDO = "no se pudo leer hoy"
+# Las que no dejan entrar al servidor de la plataforma, con su porqué. La corrida de la plataforma
+# (--camino plataforma) no las intenta: salen «se baja desde la oficina», sin alerta ni cartel en la
+# oficina (Ivan, 29/12/2026: Electrohogar le contesta al servidor con su verificación anti-robots
+# desde por lo menos el 21/12, como Super en Casa en los precios; desde una PC en Uruguay se lee,
+# con --solo-cadenas Electrohogar). Desde la nube se puede probar igual (completar_desde_la_nube.py):
+# si no sale, sigue «se baja desde la oficina».
+DESDE_LA_OFICINA = {"Electrohogar": "no deja entrar al servidor de la plataforma"}
+DESDE_OFICINA = "se baja desde la oficina"
 # La columna «Tipo» del Excel: de quién es la campaña. Sale de las bases (o de la página del banco)
 # y, en los banners sin bases, de lo que lee Valentina en la imagen (lecturas_valentina.py): muchos
 # headers son pautas pagas de una marca (Coca-Cola, Samsung) que no tienen bases en ningún lado.
@@ -1323,12 +1331,16 @@ def nuevas_hoy(filas: list[dict], anterior: dict | None) -> tuple[list[dict], li
 
 
 def estado_de_cadenas(filas, sitios: dict[str, str], web: Web, fallos: dict[str, str], nuevas,
-                      camino: str = "directo") -> dict:
+                      camino: str = "directo", desde_la_oficina: dict[str, str] | None = None) -> dict:
     """Por cadena: cuántas filas trae, cuántas son nuevas, si su sitio se pudo leer hoy y por qué
-    camino salió («plataforma», «Valentina directo»)."""
+    camino salió («plataforma», «Valentina directo»). Las de `desde_la_oficina` (no se intentaron:
+    DESDE_LA_OFICINA), con estado DESDE_OFICINA y su porqué."""
     out = {}
-    for c in orden_cadenas(set(sitios) | {f["cadena"] for f in filas}):
+    desde_la_oficina = desde_la_oficina or {}
+    for c in orden_cadenas(set(sitios) | {f["cadena"] for f in filas} | set(desde_la_oficina)):
         estado, detalle = web.estado_sitio(sitios[c]) if sitios.get(c) else ("ok", "")
+        if c in desde_la_oficina:
+            estado, detalle = DESDE_OFICINA, desde_la_oficina[c]
         if c in fallos:
             estado, detalle = NO_SE_PUDO, fallos[c]
         out[c] = {"filas": sum(f["cadena"] == c for f in filas), "nuevas": sum(f["cadena"] == c for f in nuevas),
@@ -1348,6 +1360,12 @@ def filas_para_excel(filas: list[dict], cadenas: dict) -> list[dict]:
     out, avisadas = [], set()
     for c in orden_cadenas(set(cadenas) | {f["cadena"] for f in filas}):
         x = cadenas.get(c) or {}
+        if x.get("estado") == DESDE_OFICINA and c not in avisadas:
+            # No es que su sitio no contestó: no deja entrar al servidor y se baja desde la oficina.
+            avisadas.add(c)
+            out.append({"cadena": c, "promo": f"{DESDE_OFICINA.capitalize()}"
+                        + (f" ({x['detalle']})" if x.get("detalle") else "") + ".",
+                        "origen": "Aviso", "fuente": f"https://{x['sitio']}/" if x.get("sitio") else ""})
         if x.get("estado", "ok") != "ok" and c not in avisadas:
             avisadas.add(c)
             resto = " Lo de abajo sale de páginas de bancos." if any(f["cadena"] == c for f in filas) else ""
@@ -1512,6 +1530,8 @@ def main(argv=None):
     salida.mkdir(parents=True, exist_ok=True)
     web = Web()
     items, tiempos, sitios, fallos = [], {}, {}, {}
+    # Las que no dejan entrar al servidor: la corrida de la plataforma no las intenta (DESDE_LA_OFICINA).
+    desde_la_oficina: dict[str, str] = {}
     # (nombre, cadenas que trae, si son sitios propios de esas cadenas, función). Santander y los
     # bancos son complemento de las cinco: corren si se pide cualquiera de ellas.
     grandes = [("GDU (Disco, Devoto, Géant)", list(GDU), True, lambda: recolectar_gdu(web, hoy, {})),
@@ -1549,6 +1569,10 @@ def main(argv=None):
             if not pedida(nombre):
                 continue
             sitios[nombre] = urlparse(str(getattr(mod, "BASE", ""))).netloc
+            if a.camino == "plataforma" and nombre in DESDE_LA_OFICINA:
+                desde_la_oficina[nombre] = DESDE_LA_OFICINA[nombre]
+                print(f"{nombre}: {DESDE_OFICINA} ({DESDE_LA_OFICINA[nombre]})", flush=True)
+                continue
             nuevos = [x for x in (mod.recolectar(web, hoy) or []) if isinstance(x, dict) and x.get("cadena")]
         except Exception as e:  # un módulo roto no corta los demás
             web.log.append(f"FALLÓ {nombre}: {type(e).__name__}: {e}")
@@ -1577,15 +1601,21 @@ def main(argv=None):
     anterior = leer_anterior(Path(a.anterior) if a.anterior else None, salida, fecha)
     previo = (anterior or {}).get("fecha")
     nuevas, sin_comparar = nuevas_hoy(filas, anterior)
-    cadenas = estado_de_cadenas(filas, sitios, web, fallos, nuevas, camino=a.camino)
-    no_leidas = [f"{c} ({x['detalle']})" if x["detalle"] else c for c, x in cadenas.items() if x["estado"] != "ok"]
+    cadenas = estado_de_cadenas(filas, sitios, web, fallos, nuevas, camino=a.camino,
+                                desde_la_oficina=desde_la_oficina)
+    no_leidas = [f"{c} ({x['detalle']})" if x["detalle"] else c for c, x in cadenas.items()
+                 if x["estado"] not in ("ok", DESDE_OFICINA)]
+    de_la_oficina = [f"{c} ({x['detalle']})" if x["detalle"] else c for c, x in cadenas.items()
+                     if x["estado"] == DESDE_OFICINA]
     hosts = [{"host": h, **v} for h, v in sorted(web.hosts.items())]
     dur = round(time.time() - t0, 1)
     info = [f"Campañas de la competencia del {hoy:%d/%m/%Y}. Generado {dt.datetime.now(UY):%d/%m/%Y %H:%M} en "
             f"{dur} s, {web.pedidos} pedidos HTTP, {len(cadenas)} cadenas.",
             f"«Nuevas hoy» comparado con: {('la corrida del ' + previo) if previo else 'nada (primera corrida: todo es nuevo)'}."
             + (f" Sin comparar (en esa corrida no se pudieron leer): {', '.join(sin_comparar)}." if sin_comparar else ""),
-            f"No se pudo leer hoy: {', '.join(no_leidas)}." if no_leidas else "Se pudieron leer todas las cadenas.",
+            (f"No se pudo leer hoy: {', '.join(no_leidas)}." if no_leidas else "Se pudieron leer todas las cadenas.")
+            + (f" Se bajan desde la oficina (no se intentan desde el servidor): {', '.join(de_la_oficina)}."
+               if de_la_oficina else ""),
             "Fuentes principales: bases y condiciones de cada cadena (GDU: CMS de bases; Ta-Ta: "
             "/beneficios-y-promociones; El Dorado: /promos; Santander: bases de las promos en las cadenas; las "
             "demás, sus páginas de bases, términos y promociones) y banners de portada con su posición.",

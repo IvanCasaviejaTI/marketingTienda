@@ -1590,11 +1590,14 @@ def _primero_las_lentas(pedidos: list[tuple[str, str]]) -> list[tuple[str, str]]
     return sorted(pedidos, key=lambda p: _LENTAS.index(p[1]) if p[1] in _LENTAS else len(_LENTAS))
 
 
-async def _en_vivo(termino: str, cadena: str, buscar: Buscador | None, tope_segundos: float) -> list[dict] | None:
+async def _en_vivo(termino: str, cadena: str, buscar: Buscador | None, tope_segundos: float,
+                   fallas: dict | None = None) -> list[dict] | None:
     """Una búsqueda de gemelos (un término en una cadena), con su turno
     (live_search.BUSQUEDAS_A_LA_VEZ en todo el servidor). None si la cadena no
     contestó (caída, bloqueo, error o sin tiempo): no es lo mismo que «no lo
-    tiene».
+    tiene». En `fallas` queda el porqué, si la cadena lo dijo (su
+    live_search.FallaDeCadena): así la pantalla dice «Electrohogar no deja
+    entrar al servidor de la plataforma» y no «no contestaron» (Ivan, 29/12/2026).
 
     El turno antes del reloj: el tope de tiempo es para la cadena, no para la
     espera. Si la cadena no contesta a tiempo, el turno se suelta cuando de
@@ -1640,7 +1643,22 @@ async def _en_vivo(termino: str, cadena: str, buscar: Buscador | None, tope_segu
         return None
     except Exception as exc:
         log.warning("relacionados: falló «%s» en %s — %s", termino, cadena, exc)
+        from app.services.scraper.live_search import FallaDeCadena
+
+        if fallas is not None and isinstance(exc, FallaDeCadena):
+            fallas.setdefault(cadena, exc)
         return None
+
+
+def no_respondieron(fallas: dict, sin_tiempo: set[str], encontradas: set[str]) -> list[dict]:
+    """Las cadenas de una búsqueda de gemelos que no contestaron y dijeron por qué
+    (_en_vivo), como en Buscar precios (routes/precios._no_respondieron): con
+    `frase`, lo que dice la pantalla. Las que no dijeron nada (se les acabó el
+    tiempo) siguen en «sin_tiempo»."""
+    from app.services.soporte_cadenas import nombre_de
+
+    return [{**f.como_dict(), "cadena": c, "nombre": nombre_de(c), "frase": f.frase(nombre_de(c))}
+            for c, f in sorted(fallas.items()) if c in sin_tiempo and c not in encontradas]
 
 
 async def _con_fotos(candidatos: list[dict]) -> tuple[dict[str, list[dict]], list[str]]:
@@ -1739,9 +1757,10 @@ async def buscar_gemelos(
 
     sin_tiempo: set[str] = set()
     respondieron: set[str] = set()
+    fallas: dict = {}  # el porqué de las que no contestaron, si lo dijeron
 
     async def uno(termino: str, cadena: str) -> list[tuple[str, dict]]:
-        items = await _en_vivo(termino, cadena, buscar, tope_segundos)
+        items = await _en_vivo(termino, cadena, buscar, tope_segundos, fallas)
         if items is None:
             sin_tiempo.add(cadena)
             return []
@@ -1849,6 +1868,8 @@ async def buscar_gemelos(
         "consultas": consultas,
         "sin_encontrar": [c for c in cadenas if c not in encontradas and c not in sin_tiempo],
         "sin_tiempo": sorted(c for c in sin_tiempo if c not in encontradas),
+        # De las de «sin_tiempo», las que dijeron por qué (la pantalla lo dice con su frase).
+        "no_respondieron": no_respondieron(fallas, sin_tiempo, encontradas),
         "ia": ia,
         "usage_items": usage,
     }
@@ -1978,9 +1999,10 @@ async def buscar_equivalentes(
     frases = frases or frases_de_indicaciones(indicaciones, ti_producto.nombre, ti_producto.marca)
 
     sin_tiempo: set[str] = set()
+    fallas: dict = {}  # el porqué de las que no contestaron, si lo dijeron
 
     async def uno(frase: str, cadena: str) -> list[tuple[str, dict]]:
-        items = await _en_vivo(frase, cadena, buscar, tope_segundos)
+        items = await _en_vivo(frase, cadena, buscar, tope_segundos, fallas)
         if items is None:
             sin_tiempo.add(cadena)
             return []
@@ -2049,6 +2071,7 @@ async def buscar_equivalentes(
         "consultas": frases,
         "sin_encontrar": [c for c in cadenas if c not in encontradas and c not in sin_tiempo],
         "sin_tiempo": sorted(c for c in sin_tiempo if c not in encontradas),
+        "no_respondieron": no_respondieron(fallas, sin_tiempo, encontradas),
         "ia": ia,
         "usage_items": usage,
     }

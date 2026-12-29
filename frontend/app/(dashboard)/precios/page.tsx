@@ -14,7 +14,7 @@ import ComparisonModal from "@/components/precios/ComparisonModal";
 import TotalesPorMarcaModal from "@/components/precios/TotalesPorMarcaModal";
 import { CADENA_CONFIG, CADENA_CATEGORIA, CadenaBadge } from "@/components/precios/cadenaConfig";
 import ValentinaEnPrecios, { type EventoDelChat } from "@/components/precios/ValentinaEnPrecios";
-import { conversacionDeLaDireccion, listaConY, separarNoRespondieron, sumarSinRepetir } from "@/lib/precios/soporte";
+import { conversacionDeLaDireccion, fraseDeLaQueNoRespondio, listaConY, separarNoRespondieron, sumarSinRepetir } from "@/lib/precios/soporte";
 import ValentinaTrabajando from "@/components/ValentinaTrabajando";
 import SeguirButton from "@/components/precios/SeguirButton";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
@@ -33,9 +33,12 @@ const CATEGORIA_KEYS: Record<string, string> = {
 };
 
 // Cadenas consultadas por defecto — debe reflejar _CADENAS_DEFAULT en
-// backend/app/services/scraper/live_search.py. LOi queda fuera de esta lista
-// a propósito (ver comentario junto a sourceCadenas en el componente).
-const CADENAS_DEFAULT = ["Ta-Ta", "ElDorado", "GDU", "FarmaShop", "Botiga", "Pigalle", "Fama", "Stienda", "CoverCompany", "DIMM", "Electrohogar", "Zona Tecno", "AMV", "Estación Hogar", "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino", "Sodimac"];
+// backend/app/services/scraper/live_search.py (lo controla
+// backend/tests/test_electrohogar_desde_la_oficina.py). LOi queda fuera de esta lista
+// a propósito (ver comentario junto a sourceCadenas en el componente). Super en
+// Casa y, desde el 29/12/2026, Electrohogar tampoco: no dejan entrar al servidor
+// y se bajan desde la oficina (CADENAS_DESDE_LA_OFICINA).
+const CADENAS_DEFAULT = ["Ta-Ta", "ElDorado", "GDU", "FarmaShop", "Botiga", "Pigalle", "Fama", "Stienda", "CoverCompany", "DIMM", "Zona Tecno", "AMV", "Estación Hogar", "Farmacity", "SanRoque", "ElClon", "Mosca", "Divino", "Sodimac"];
 const CADENAS_TODAS    = [...CADENAS_DEFAULT, "LOi"];
 
 // Una fila de la lista de resultados — puede representar varias sucursales
@@ -286,7 +289,7 @@ export default function PreciosPage() {
               setCadenasDone((prev) => [...prev, data.cadena]);
               setResults((prev) => [...(prev ?? []), ...(data.items as ProductoVivo[])]);
               if (data.error) {
-                // El porqué en palabras simples («no nos dejó entrar»), no el error técnico.
+                // El porqué en palabras simples («no deja entrar al servidor de la plataforma»), no el error técnico.
                 setCadenaErrors((prev) => ({ ...prev, [data.cadena]: data.falla?.motivo ?? data.error }));
               }
             }
@@ -462,7 +465,7 @@ export default function PreciosPage() {
   const precioTi = productoTi ? precioActualTi(productoTi) : null;
   const resumen = solo?.respuesta ? resumenSolo(solo.respuesta) : null;
   const etiquetas = (lista: string[]) => lista.map((c) => CADENA_CONFIG[c]?.label ?? c);
-  // «FarmaShop, Botiga, Pigalle, Fama y 14 más»: con 21 cadenas la lista entera no entra.
+  // «FarmaShop, Botiga, Pigalle, Fama y 14 más»: con 19 cadenas la lista entera no entra.
   const nombresDeCadenas = (lista: string[]) => {
     const { visibles, resto } = listaCorta(etiquetas(lista));
     return visibles.join(", ") + (resto > 0 ? ` ${t("precios.solo.yMas", { count: resto })}` : "");
@@ -825,10 +828,14 @@ export default function PreciosPage() {
                     {t("precios.solo.noEsta", { cadenas: nombresDeCadenas(solo.respuesta.sin_encontrar) })}
                   </p>
                 )}
+                {/* Cada una con su porqué: «Electrohogar no deja entrar al servidor de la plataforma» (29/12/2026). */}
                 {solo.respuesta && (solo.respuesta.no_respondieron ?? []).length > 0 && (
-                  <p className="text-[11px] text-amber-600 dark:text-amber-400" title={(solo.respuesta.no_respondieron ?? []).map((c) => `${c.nombre}: ${c.motivo}`).join(" · ")}>
-                    {t("precios.solo.noRespondieron", { cadenas: listaConY((solo.respuesta.no_respondieron ?? []).map((c) => c.nombre)) })}
-                  </p>
+                  <div className="text-[11px] text-amber-600 dark:text-amber-400">
+                    {(solo.respuesta.no_respondieron ?? []).map((c) => (
+                      <p key={c.cadena}>{fraseDeLaQueNoRespondio(c)}.</p>
+                    ))}
+                    {(solo.respuesta.no_respondieron ?? []).some((c) => !c.de_afuera) && <p>{t("precios.solo.anotado")}</p>}
+                  </div>
                 )}
                 {solo.respuesta && solo.respuesta.sin_tiempo.length > 0 && (
                   <p className="text-[11px] text-amber-600 dark:text-amber-400" title={etiquetas(solo.respuesta.sin_tiempo).join(", ")}>
@@ -874,7 +881,8 @@ export default function PreciosPage() {
                 <div className="min-w-0 space-y-0.5">
                   {delCodigo.map((c) => (
                     <p key={c.cadena} className="text-xs text-slate-700 dark:text-slate-200">
-                      {t("precios.soporte.noRespondio", { cadena: c.nombre, motivo: c.motivo })}
+                      {/* La frase del servidor («Electrohogar no deja entrar al servidor de la plataforma»). */}
+                      {c.frase ? `${c.frase}.` : t("precios.soporte.noRespondio", { cadena: c.nombre, motivo: c.motivo })}
                     </p>
                   ))}
                   {delCodigo.length > 0 && (

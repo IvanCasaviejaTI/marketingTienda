@@ -10,6 +10,8 @@ minutos de tope, se corta este proceso y no la API. Una sola por vez.
 1. Baja del Storage los JSON de los últimos 10 días (el último es «el anterior», para «Nuevas hoy»).
 2. Corre las 22 cadenas y los bancos (campanas_del_dia.py, --camino plataforma). Sin OCR: en el
    servidor (512 MB hasta el 14/12/2026) no entraba; el texto de los banners lo lee Valentina (lecturas_valentina.py).
+   Las que no dejan entrar al servidor (cd.DESDE_LA_OFICINA: Electrohogar, desde el 29/12/2026) no se
+   intentan: van en «desde_la_oficina» y no en «no_se_pudo_leer» (no prenden el cartel de la oficina).
 3. Arma el resumen del mail (resumen_del_dia.py).
 4. Guarda los banners del día (por su huella), achicados a 1280 px: los que Valentina todavía no leyó
    y, desde el 15/12/2026, también los ya leídos (Mi competencia y la presentación de GDU de los lunes).
@@ -161,7 +163,8 @@ def correr(fecha: str, salida: Path, almacen: alm.Almacen, scrapeo=None, intento
         "filas": len(datos.get("promos") or []), "nuevas": len(datos.get("nuevas_hoy") or []),
         "cadenas": len(cadenas), "cadenas_con_filas": sum(1 for x in cadenas.values() if x.get("filas")),
         "no_se_pudo_leer": [f"{c} ({x.get('detalle')})" if x.get("detalle") else c
-                            for c, x in cadenas.items() if x.get("estado") != "ok"],
+                            for c, x in cadenas.items() if x.get("estado") not in ("ok", cd.DESDE_OFICINA)],
+        "desde_la_oficina": [c for c, x in cadenas.items() if x.get("estado") == cd.DESDE_OFICINA],
         "banners_nuevos": nuevos, "borrados_por_viejos": borrados, "historial": datos["historial"],
         "comparado_con": datos.get("comparado_con"), "ocr": datos.get("ocr", ""),
     }

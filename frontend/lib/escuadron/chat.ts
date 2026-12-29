@@ -243,6 +243,30 @@ export function porQueNoSePuedeHablar(
   return null
 }
 
+/**
+ * Quién ve «Ya lo leí» en el cartel rojo (Ivan, 29/12/2026: «una vez lo leo, basta»): quien administra el
+ * Escuadrón, lo mismo que pide POST /escuadron/alerta/{agente}/leida (platform.admin o escuadron.contar; el
+ * superadmin, todo). Pura.
+ */
+export function puedeSacarElCartel(usuario: { is_superuser?: boolean; permissions?: readonly string[] } | null | undefined): boolean {
+  if (!usuario) return false
+  return !!usuario.is_superuser || ['platform.admin', 'escuadron.contar'].some(p => usuario.permissions?.includes(p))
+}
+
+/**
+ * La oficina sin el cartel de `clave`: lo que se ve apenas se toca «Ya lo leí», sin esperar la próxima vuelta
+ * (cada minuto). Con lo que contestó el servidor (`integrante`), ese en su lugar. Pura.
+ */
+export function sinElCartel<I extends { clave: string; alerta?: unknown }, O extends { integrantes: I[] }>(
+  oficina: O | null, clave: string, integrante?: I | null,
+): O | null {
+  if (!oficina) return oficina
+  return {
+    ...oficina,
+    integrantes: oficina.integrantes.map(i => (i.clave !== clave ? i : ({ ...i, ...(integrante ?? {}), alerta: null } as I))),
+  }
+}
+
 export const DICHOS = {
   apagado: 'Ahora no estamos atendiendo el chat. Probá más tarde.',
   noTeEntendi: 'No te entendí bien. ¿Me lo escribís de nuevo?',

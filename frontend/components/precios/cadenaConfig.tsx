@@ -48,6 +48,19 @@ export const CADENA_CATEGORIA: Record<string, string> = {
   "Super en Casa": "Supermercados", "Sodimac": "Hogar",
 };
 
+// Las que no dejan entrar al servidor de la plataforma: no se buscan en vivo y el
+// chequeo diario de las listas no mira sus productos (quedan con el último precio
+// que se vio); se bajan desde la PC de la oficina. Super en Casa desde el
+// 10/12/2026 y Electrohogar desde el 29/12/2026. Debe reflejar DESDE_LA_OFICINA de
+// backend/app/services/scraper/live_search.py (lo controla
+// backend/tests/test_electrohogar_desde_la_oficina.py).
+export const CADENAS_DESDE_LA_OFICINA = ["Super en Casa", "Electrohogar"];
+
+/** Si el chequeo diario no mira los productos de esta cadena (CADENAS_DESDE_LA_OFICINA). */
+export function seBajaDesdeLaOficina(tienda: string): boolean {
+  return CADENAS_DESDE_LA_OFICINA.includes(tienda);
+}
+
 export function CadenaBadge({ tienda }: { tienda: string }) {
   const cfg = CADENA_CONFIG[tienda];
   if (!cfg) return (

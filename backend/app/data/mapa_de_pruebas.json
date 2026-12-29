@@ -9542,6 +9542,37 @@
    "ia_rotacion": null
   },
   {
+   "clave": "escuadron.alerta-leida",
+   "area": "escuadron",
+   "tipo": "api",
+   "pantalla": "«Ya lo leí» del cartel rojo de un escritorio",
+   "ruta": "/escuadron",
+   "api": [
+    "POST /api/v1/escuadron/alerta/{agente}/leida"
+   ],
+   "quien": "Ivan y quien administra el Escuadrón (un admin o la cuenta de agente)",
+   "permiso": "platform.admin o escuadron.contar",
+   "que_hace": "Al tocar el «!» (o abrir la conversación) se ve el cartel con «Ya lo leí»: lo saca sin tocar el estado ni lo que está haciendo, y el mismo texto no vuelve a prenderse ese día.",
+   "camino_feliz": "Valentina con «No se pudo leer: Botiga»: tocar su «!», leer el cartel, «Ya lo leí»; el cartel se va y la corrida que repite lo mismo ese día no lo vuelve a prender.",
+   "casos_borde": [
+    "Un agente sin cartel (404).",
+    "El mismo texto al día siguiente, o uno distinto el mismo día: vuelve a prenderse."
+   ],
+   "como_romperla": [
+    "agente inventado (404); sin cartel (404); sin el permiso, con solo la oficina (403); 31 por minuto (429)."
+   ],
+   "usa_ia": false,
+   "critica": "baja",
+   "datos": {
+    "crea": "Anota el cartel leído en el estado del agente.",
+    "limpieza": "Nada: se pisa con el próximo."
+   },
+   "donde": "solo_copia",
+   "humo": [],
+   "umbral_ms": 15000,
+   "ia_rotacion": null
+  },
+  {
    "clave": "escuadron.correo",
    "area": "escuadron",
    "tipo": "api",

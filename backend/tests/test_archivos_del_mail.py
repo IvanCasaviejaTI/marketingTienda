@@ -128,8 +128,9 @@ def test_el_bloque_dice_que_es_el_adjunto_y_que_son_los_links(tmp_path, capsys):
     assert ("- **Los links** (abajo): el scrapeo total, todas las cadenas que se bajan desde el servidor y todas "
             "sus sucursales: 3 cadenas, 78 sucursales en las 2 que tienen sucursales y 1 con un solo precio para "
             "todo el país; 146.065 filas, una por producto y sucursal (172 MB). No están: Super en Casa (no deja "
-            "entrar a servidores de fuera de Uruguay: se baja desde la PC de la oficina). Esta semana no "
-            "llegaron: Géant.") in texto
+            "entrar a servidores de fuera de Uruguay: se baja desde la PC de la oficina) y Electrohogar (no deja "
+            "entrar al servidor de la plataforma, le contesta con una verificación anti-robots: se baja desde la PC "
+            "de la oficina). Esta semana no llegaron: Géant.") in texto
     # Primero qué es cada cosa, después hasta cuándo andan los links y las partes.
     assert texto.index("Qué es cada cosa") < texto.index("Los links funcionan") < texto.index("[Parte 1 de 2]")
     assert "⚠️" not in texto   # 172 MB: no pasa el tope
