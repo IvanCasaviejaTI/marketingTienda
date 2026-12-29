@@ -30,7 +30,9 @@ su propio proceso (la memoria de uno se devuelve antes de arrancar el siguiente)
    que va en los links del mail.
 5. La subida de esos Excel al Storage con sus links de 7 días (subir_precios.py → links.json), solo
    con la corrida completa y la clave: sube la semana nueva y recién después borra la anterior.
-   Subidos, se borran del disco.
+   Desde el 29/12/2026, si el servidor tiene el permiso del Drive del Escuadrón (DRIVE_ESCUADRON_*),
+   van primero ahí, con el liviano y 12 semanas de historia, y el Storage queda de respaldo o de
+   plan B si el Drive falla (subir_precios.py y drive_escuadron.py). Subidos, se borran del disco.
 6. El veredicto por cadena (veredicto_scrapeo.py --json). Leídos, se borran los JSONL.
 7. El bloque «📥 Los archivos» del mail (archivos_del_mail.py).
 8. Guarda el resumen, el veredicto, los links, el bloque y el Excel liviano en el Storage
@@ -67,6 +69,7 @@ if str(AQUI) not in sys.path:
     sys.path.insert(0, str(AQUI))
 
 import almacen_precios as alm  # noqa: E402
+import drive_escuadron as de  # noqa: E402  (solo biblioteca estándar al importarse)
 from veredicto_scrapeo import DEL_LUNES  # noqa: E402  (solo biblioteca estándar)
 
 UY = dt.timezone(dt.timedelta(hours=-3))  # Montevideo: UTC-3 todo el año
@@ -101,6 +104,18 @@ RESERVA = 0.45
 TOPE_CONTROL_MIN = 20
 SIN_STORAGE = ("Sin Storage: el servidor no tiene la clave (PRECIOS_S3_*). Los Excel por cadena no se "
                "subieron y lo demás quedó en una carpeta temporal del servidor, que se pierde al reiniciar.")
+SIN_STORAGE_CON_DRIVE = ("Sin Storage: el servidor no tiene la clave (PRECIOS_S3_*). Los Excel por cadena están en "
+                         "el Drive del Escuadrón, pero lo demás quedó en una carpeta temporal del servidor, que se "
+                         "pierde al reiniciar.")
+
+
+def como_le_fue_al_drive(links: dict, hay_drive: bool) -> str:
+    """Lo que dice el estado de la corrida del Drive del Escuadrón. Pura."""
+    if links.get("destino") == "drive":
+        return "ok"
+    if links.get("drive_error"):
+        return f"falló ({links['drive_error']}): los links fueron al Storage"
+    return "sin conectar" if not hay_drive else "no se subió"
 
 
 def ahora_uy() -> dt.datetime:
@@ -271,14 +286,18 @@ def entregar(c: Corrida, fecha: str, parcial: bool, almacen: alm.Almacen, cadena
     c.anotar(f"=== Excel por sucursal {_hora()}")
     paso("por_sucursal", ["scripts/scrapeo_por_sucursal.py", "--dir", str(t), "--fecha", fecha], "por_sucursal.log",
          "no se pudo armar el Excel por sucursal")
+    hay_drive = de.hay_drive(c.env)
     if parcial:
         c.anotar("=== Sin subida: corrida parcial (la subida reemplaza los archivos de toda la semana)")
-    elif not almacen.hay_storage:
+    elif not almacen.hay_storage and not hay_drive:
         c.anotar("=== Sin subida: no hay clave del Storage")
     else:
-        c.anotar(f"=== Subida al Storage {_hora()}")
-        paso("subida", ["scripts/subir_precios.py", "--destino", str(t / "excel")], "subir.log",
-             "no se pudieron subir los Excel")
+        # Con el permiso del Drive del Escuadrón, primero ahí (y el liviano también); si falla, al Storage.
+        c.anotar(f"=== Subida al {'Drive del Escuadrón' if hay_drive else 'Storage'} {_hora()}")
+        args = ["scripts/subir_precios.py", "--destino", str(t / "excel")]
+        if liviano.is_file():
+            args += ["--liviano", str(liviano)]
+        paso("subida", args, "subir.log", "no se pudieron subir los Excel")
     # Subidos (o no), los Excel por cadena ya no hacen falta: el disco del servidor es poco.
     for x in (t / "excel").glob("*.xlsx"):
         x.unlink(missing_ok=True)
@@ -344,7 +363,11 @@ def correr(fecha: str, trabajo: Path, almacen: alm.Almacen, cadenas: list[str] |
     resumen = _leer_json(trabajo / "resumen_semana.json") or {}
     links = _leer_json(trabajo / "excel" / "links.json") or {}
     indice = _leer_json(trabajo / "excel" / "indice.json") or {}
-    avisos = [] if almacen.hay_storage else [SIN_STORAGE]
+    avisos = [] if almacen.hay_storage else [SIN_STORAGE_CON_DRIVE if links.get("destino") == "drive" else SIN_STORAGE]
+    hay_drive = de.hay_drive(c.env)
+    drive = como_le_fue_al_drive(links, hay_drive)
+    if links.get("drive_error"):
+        avisos.append(f"El Drive del Escuadrón {drive} (como antes del Drive).")
     if links.get("aviso_tope"):
         avisos.append(links["aviso_tope"])
     estado = {
@@ -361,6 +384,7 @@ def correr(fecha: str, trabajo: Path, almacen: alm.Almacen, cadenas: list[str] |
         "mb_links": links.get("mb_total"),
         "links": len(links.get("archivos") or []), "pasos": hecho["pasos"], "guardados": guardados,
         "storage": "ok" if almacen.hay_storage else "sin storage", "borrados_por_viejos": borrados,
+        "drive": drive, "carpeta_drive": (links.get("drive") or {}).get("carpeta"),
         "parcial": bool(cadenas), "limitada": bool(limite_paginas), "avisos": avisos,
     }
     almacen.guardar_json(clave_estado, estado)

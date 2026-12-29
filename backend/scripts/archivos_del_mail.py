@@ -22,6 +22,10 @@ Solo biblioteca estándar: corre con el python3 de la nube, sin venv.
   por cadena, en el navegador) y debajo, tal cual, su aviso de transferencia
   (links.json: «descargar_todo» y «aviso_descargar_todo»). Las partes van después,
   por si alguien prefiere bajar una sola.
+- Desde el 29/12/2026, si los Excel quedaron en el Drive del Escuadrón (links.json:
+  «drive»), en lugar de lo anterior: hasta cuándo quedan ahí (12 semanas) y primero el
+  link a la carpeta de la semana, abierta a cualquiera con el link; después, cada Excel
+  con su link del Drive. Sin «Descargar todo»: bajaría del Storage.
 - Por cadena, sus sucursales y filas. Las de varias partes, con «Parte k de n: de
   <primera sucursal> a <última>»; las de un archivo, en «Las demás».
 - Cada link entero, una sola vez, tal como viene en links.json.
@@ -120,6 +124,20 @@ def vencimiento(urls: list[str]) -> datetime | None:
     return min(vencen).astimezone(MONTEVIDEO) if vencen else None
 
 
+def en_el_drive(drive: dict) -> str:
+    """El link a la carpeta de la semana en el Drive del Escuadrón y hasta cuándo queda ahí (29/12/2026). Pura."""
+    semanas = drive.get("semanas") or 12
+    try:
+        hasta = datetime.strptime(str(drive.get("hasta")), "%Y-%m-%d")
+    except ValueError:
+        hasta = None
+    texto = (f"**[📁 La carpeta de la semana en Drive]({drive['carpeta']})**: todos los Excel de esta semana"
+             + (" y el liviano" if drive.get("liviano") else "")
+             + ". Se bajan de a uno o la carpeta entera (Drive la entrega en un .zip), sin cuenta de Google.")
+    cuanto = f"Quedan en el Drive del Escuadrón {semanas} semanas" + (f", hasta el {hasta:%d/%m/%Y}." if hasta else ".")
+    return f"{texto}\n\n{cuanto}"
+
+
 def armar(links: dict, resumen: dict | None = None) -> tuple[str, dict]:
     """El bloque en Markdown y los números. `resumen`: el resumen_semana.json del adjunto (si está, el
     bloque dice qué sucursales trae)."""
@@ -144,13 +162,19 @@ def armar(links: dict, resumen: dict | None = None) -> tuple[str, dict]:
                               "solo_pricing": bool(resumen.get("solo_pricing"))}
     vence = vencimiento([a["url"] for a in archivos if a.get("url")])
     numeros["vencen"] = vence.strftime("%Y-%m-%dT%H:%M") if vence else None
+    drive = links.get("drive") if isinstance(links.get("drive"), dict) else {}
+    numeros["drive"] = bool(drive.get("carpeta"))
 
     bloques = ["### 📥 Los archivos"]
     bloques.append("\n".join(que_es_cada_cosa(links, numeros, resumen)))
-    bloques.append(f"Los links funcionan hasta el {vence:%d/%m} a las {vence:%H:%M}." if vence else
-                   "Los links funcionan una semana.")
-    numeros["descargar_todo"] = bool(links.get("descargar_todo"))
-    if links.get("descargar_todo"):
+    numeros["descargar_todo"] = bool(links.get("descargar_todo")) and not numeros["drive"]
+    if numeros["drive"]:
+        bloques.append(en_el_drive(drive))
+        bloques.append("Si preferís bajar uno solo:")
+    else:
+        bloques.append(f"Los links funcionan hasta el {vence:%d/%m} a las {vence:%H:%M}." if vence else
+                       "Los links funcionan una semana.")
+    if numeros["descargar_todo"]:
         bloques.append(f"**[⬇️ Descargar todo]({links['descargar_todo']})**: un Excel por cadena, con todas sus "
                        "partes juntas. Se arma en tu navegador; no hace falta unir nada a mano.")
         if links.get("aviso_descargar_todo"):

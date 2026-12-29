@@ -410,7 +410,10 @@ estén preguntando una cosa a una, esa una le tiene que preguntar a la otra».
      (el bloque lo arma `backend/scripts/archivos_del_mail.py`: primero qué es
      cada cosa, con las cantidades reales, después el link de «Descargar todo»,
      que junta las partes en un Excel por cadena en el navegador, con su aviso
-     de transferencia, y después las partes) y el Excel liviano adjunto
+     de transferencia, y después las partes; desde el 29/12/2026, si los Excel
+     quedaron en el Drive del Escuadrón, en lugar de «Descargar todo» va la
+     carpeta de la semana en el Drive, y los links son de ahí: el bloque se
+     suma tal cual, sea cual sea) y el Excel liviano adjunto
      (`enviar --adjunto`, lo arma `backend/scripts/scrapeo_liviano.py`). Desde
      el 29/12/2026 (Ivan) el adjunto trae solo las sucursales de pricing (GDU
      en Maldonado y sus dos Géant, Ta-Ta y El Dorado) y los links, el scrapeo

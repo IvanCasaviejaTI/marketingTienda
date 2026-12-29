@@ -1,11 +1,21 @@
-"""Sube los Excel de precios por sucursal al Storage de la plataforma y arma los links.
+"""Sube los Excel de precios por sucursal al Drive del Escuadrón (o al Storage de la plataforma) y arma los links.
 
-Ivan (02/12/2026): «se manda, aguanta una semana, se borra y se pone la nueva, y
-así siempre estamos en los 200 MB». Va al Storage del proyecto de Supabase de la
-plataforma (el plan gratis da 1 GB y acepta archivos de hasta 50 MB: por eso
-scrapeo_por_sucursal.py parte las cadenas grandes), en un bucket PRIVADO solo
-para esto, por el protocolo S3 de Supabase, con una clave que sirve solo para el
-Storage (no para la base).
+Desde el 29/12/2026 (Ivan: «tenemos el Drive de las lechuzas: la casilla de Gmail del Escuadrón tiene 15 GB;
+toda la parte de precios podría alojarse ahí, nada de VIP»), si el servidor tiene el permiso del Drive del
+Escuadrón (drive_escuadron.hay_drive), los Excel van primero ahí: a «Precios de la competencia/<fecha>», con el
+liviano (--liviano), la carpeta de la semana abierta a cualquiera con el link y 12 semanas de historia
+(drive_escuadron.subir_semana). Los links del mail son los del Drive y no vencen a los 7 días.
+
+Si el Drive no está conectado o falla, todo sigue como antes con el Storage (abajo): el mail nunca se queda sin
+links (links.json: «destino» dice adónde fueron y, si el Drive falló, «drive_error» dice por qué, sin claves).
+Mientras el Drive no esté probado, el Storage guarda además la última semana como respaldo
+(PRECIOS_RESPALDO_STORAGE, por defecto sí; con «0», con el Drive bien el Storage se vacía y no se sube nada ahí).
+
+El Storage (como hasta el 28/12/2026). Ivan (02/12/2026): «se manda, aguanta una semana, se borra y se pone la
+nueva, y así siempre estamos en los 200 MB». Va al Storage del proyecto de Supabase de la plataforma (el plan
+gratis da 1 GB y acepta archivos de hasta 50 MB: por eso scrapeo_por_sucursal.py parte las cadenas grandes), en
+un bucket PRIVADO solo para esto, por el protocolo S3 de Supabase, con una clave que sirve solo para el Storage
+(no para la base).
 
 1. Sube los .xlsx de la carpeta (los que lista indice.json).
 2. Arma un link de descarga por archivo, que dura 7 días (el máximo de S3:
@@ -25,8 +35,9 @@ Storage (no para la base).
    proyecto de producción, y el plan gratis de Supabase da 5 GB de transferencia
    por mes para la base, Auth y Storage juntos (revisión del 02/12/2026). Y si la
    semana pasa de TOPE_SEMANA_MB, el aviso para Ivan («aviso_tope»).
+   Con los links en el Drive, el mail no lleva «Descargar todo» (bajaría del Storage).
 
-    python scripts/subir_precios.py --destino /tmp/precios/excel
+    python scripts/subir_precios.py --destino /tmp/precios/excel [--liviano "<el Excel liviano>"]
 
 Necesita, en variables de entorno (las pasa la rutina; no van al repo):
     PRECIOS_S3_ENDPOINT   https://<proyecto>.supabase.co/storage/v1/s3
@@ -35,6 +46,8 @@ Necesita, en variables de entorno (las pasa la rutina; no van al repo):
     PRECIOS_S3_BUCKET     por defecto, precios-semana
     PRECIOS_PAGINA_DESCARGA  la página «Descargar todo»; por defecto, la de
                           producción (PAGINA_DESCARGA, abajo)
+    DRIVE_ESCUADRON_*     el permiso del Drive del Escuadrón (drive_escuadron.py); sin él, solo el Storage
+    PRECIOS_RESPALDO_STORAGE  «0»: con el Drive bien, sin respaldo en el Storage
 """
 from __future__ import annotations
 
@@ -48,10 +61,14 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import quote
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import drive_escuadron as de  # noqa: E402  (vive al lado; requests recién al conectarse)
+
 log = logging.getLogger("subir_precios")
 SIETE_DIAS = 7 * 24 * 3600
 TOPE_MB = 50.0
 PAGINA_DESCARGA = "https://core-tienda.vercel.app/descargas/precios"
+VARIABLES_S3 = ("PRECIOS_S3_ENDPOINT", "PRECIOS_S3_REGION", "PRECIOS_S3_KEY_ID", "PRECIOS_S3_SECRET")
 # Lo que da el plan gratis de Supabase de transferencia por mes, para la base, Auth y
 # Storage juntos. Pasado el tope, Supabase puede restringir el proyecto entero, base incluida.
 TOPE_TRANSFERENCIA_GB = 5
@@ -97,12 +114,23 @@ def clave_segura(nombre: str) -> str:
     return unicodedata.normalize("NFKD", nombre).encode("ascii", "ignore").decode("ascii")
 
 
+def hay_storage(env=None) -> bool:
+    env = os.environ if env is None else env
+    return all(env.get(v) for v in VARIABLES_S3)
+
+
+def respaldo_en_storage(env=None) -> bool:
+    """Si, con el Drive bien, el Storage guarda igual la última semana (PRECIOS_RESPALDO_STORAGE; por defecto sí,
+    mientras el Drive no esté probado)."""
+    env = os.environ if env is None else env
+    return (env.get("PRECIOS_RESPALDO_STORAGE") or "1").strip().lower() not in ("0", "no", "false")
+
+
 def _cliente():
     import boto3  # noqa: PLC0415  (solo hace falta acá; precios_de_la_semana.sh lo instala)
     from botocore.config import Config  # noqa: PLC0415
 
-    faltan = [v for v in ("PRECIOS_S3_ENDPOINT", "PRECIOS_S3_REGION", "PRECIOS_S3_KEY_ID", "PRECIOS_S3_SECRET")
-              if not os.environ.get(v)]
+    faltan = [v for v in VARIABLES_S3 if not os.environ.get(v)]
     if faltan:
         raise SystemExit(f"Faltan {', '.join(faltan)} (están en las instrucciones de la rutina).")
     return boto3.client(
@@ -134,26 +162,30 @@ def armar_manifiesto(indice: dict, links: list[dict], vence: str) -> dict:
             "faltan": indice.get("faltan") or []}
 
 
-def subir(destino: Path, s3=None, bucket: str | None = None) -> dict:
-    bucket = bucket or os.environ.get("PRECIOS_S3_BUCKET", "precios-semana")
-    indice = json.loads((destino / "indice.json").read_text(encoding="utf-8"))
-    archivos = indice.get("archivos") or []
-    if not archivos:
-        raise SystemExit("indice.json no trae archivos: no hay nada para subir (y no se borra lo anterior).")
+def _revisar(destino: Path, archivos: list[dict]) -> float:
+    """Que estén todos los Excel y que indice.json diga los productos de cada sucursal. Devuelve los MB."""
     mb_total = 0.0
     for a in archivos:
         ruta = destino / a["archivo"]
         if not ruta.exists():
             raise SystemExit(f"Falta {a['archivo']}: no se sube nada (y no se borra lo anterior).")
-        mb = ruta.stat().st_size / 1_048_576
-        mb_total += mb
-        if mb > TOPE_MB:
-            raise SystemExit(f"{a['archivo']} pesa {mb:.1f} MB: el Storage acepta hasta {TOPE_MB:.0f}.")
+        mb_total += ruta.stat().st_size / 1_048_576
         productos = a.get("productos")
         if not isinstance(productos, dict) or any(s not in productos for s in a.get("sucursales") or []):
             raise SystemExit(f"indice.json no dice cuántos productos trae cada sucursal de {a['archivo']} (es de "
                              "antes de «Descargar todo»): hay que volver a armar los Excel con scrapeo_por_sucursal.py. "
                              "No se sube nada (y no se borra lo anterior).")
+    return mb_total
+
+
+def al_storage(destino: Path, indice: dict, archivos: list[dict], mb_total: float, s3=None,
+               bucket: str = "precios-semana") -> dict:
+    """La semana al Storage, como hasta el 28/12/2026: sube, firma los links de 7 días, sube el manifiesto de
+    «Descargar todo» y recién después borra la semana anterior."""
+    for a in archivos:
+        mb = (destino / a["archivo"]).stat().st_size / 1_048_576
+        if mb > TOPE_MB:
+            raise SystemExit(f"{a['archivo']} pesa {mb:.1f} MB: el Storage acepta hasta {TOPE_MB:.0f}.")
     s3 = s3 or _cliente()
     # El bucket se crea la primera vez (privado: por S3, Supabase los crea privados).
     try:
@@ -163,9 +195,7 @@ def subir(destino: Path, s3=None, bucket: str | None = None) -> dict:
         log.info("Creado el bucket %s (privado)", bucket)
 
     # Lo que hay de antes (la semana anterior): se borra al final, con todo lo nuevo ya subido.
-    viejos = []
-    for pagina in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket):
-        viejos += [o["Key"] for o in pagina.get("Contents") or []]
+    viejos = _listar(s3, bucket)
 
     # 1. Se sube lo nuevo.
     tipo = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -207,22 +237,112 @@ def subir(destino: Path, s3=None, bucket: str | None = None) -> dict:
     tope = aviso_de_tope(mb_total)
     if tope:
         log.warning("%s", tope)
-    salida = {"fecha": indice["fecha"], "vence_en_dias": 7, "vence": vence, "descargar_todo": descargar_todo,
-              "aviso_descargar_todo": aviso_de_transferencia(mb_total),
-              "mb_total": round(mb_total, 1), "tope_semana_mb": TOPE_SEMANA_MB, "aviso_tope": tope,
-              "borrados": len(borrar),
-              "archivos": links, "cadenas": indice.get("cadenas"), "faltan": indice.get("faltan")}
+    return {"links": links, "vence": vence, "descargar_todo": descargar_todo,
+            "aviso_descargar_todo": aviso_de_transferencia(mb_total), "aviso_tope": tope, "borrados": len(borrar)}
+
+
+def _listar(s3, bucket: str) -> list[str]:
+    viejos = []
+    for pagina in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket):
+        viejos += [o["Key"] for o in pagina.get("Contents") or []]
+    return viejos
+
+
+def vaciar_storage(s3, bucket: str) -> int:
+    """Con el Drive bien y sin respaldo: lo que quedaba en el bucket de los Excel se borra (de a uno)."""
+    try:
+        s3.head_bucket(Bucket=bucket)
+    except Exception:  # noqa: BLE001  (no hay bucket: no hay nada que borrar)
+        return 0
+    viejos = _listar(s3, bucket)
+    for k in viejos:
+        s3.delete_object(Bucket=bucket, Key=k)
+    return len(viejos)
+
+
+def subir(destino: Path, s3=None, bucket: str | None = None, liviano: Path | None = None, drive=None) -> dict:
+    """La semana de `destino` (indice.json y los .xlsx): al Drive del Escuadrón si está conectado (o si viene
+    `drive`) y, si no anduvo o como respaldo, al Storage. Deja links.json para el mail y lo devuelve."""
+    bucket = bucket or os.environ.get("PRECIOS_S3_BUCKET", "precios-semana")
+    indice = json.loads((destino / "indice.json").read_text(encoding="utf-8"))
+    archivos = indice.get("archivos") or []
+    if not archivos:
+        raise SystemExit("indice.json no trae archivos: no hay nada para subir (y no se borra lo anterior).")
+    mb_total = _revisar(destino, archivos)
+    liviano = Path(liviano) if liviano and Path(liviano).is_file() else None
+
+    # 1. El Drive del Escuadrón, si está conectado. Si falla, el error (sin claves) va a links.json y se sigue
+    # con el Storage, como antes.
+    en_drive, drive_error = None, None
+    if drive is None and de.hay_drive():
+        drive = de.Drive.conectar()
+    if drive:
+        rutas = [destino / a["archivo"] for a in archivos] + ([liviano] if liviano else [])
+        try:
+            en_drive = de.subir_semana(drive, rutas, indice["fecha"], guardar=de.semanas_a_guardar(), avisar=log.info)
+            log.info("La semana quedó en el Drive del Escuadrón (%d archivos)", len(en_drive["archivos"]))
+        except Exception as e:  # noqa: BLE001
+            drive_error = de.error_sin_secretos(e)
+            log.warning("No se pudo subir al Drive del Escuadrón (%s): los links van al Storage, como antes",
+                        drive_error)
+
+    # 2. El Storage: si el Drive no anduvo (como antes: si falla, falla la subida) o de respaldo (si falla, los
+    # links del Drive andan igual). Con el Drive bien y sin respaldo, se vacía.
+    storage, vaciados = None, 0
+    if en_drive is None:
+        storage = al_storage(destino, indice, archivos, mb_total, s3, bucket)
+    elif s3 is not None or hay_storage():
+        try:
+            if respaldo_en_storage():
+                storage = al_storage(destino, indice, archivos, mb_total, s3, bucket)
+            else:
+                vaciados = vaciar_storage(s3 or _cliente(), bucket)
+                log.info("Sin respaldo en el Storage: borrados %d archivos de antes", vaciados)
+        except (Exception, SystemExit) as e:  # noqa: BLE001
+            log.warning("El Storage no se pudo poner al día (%s); los links del Drive andan igual", type(e).__name__)
+
+    comun = {"fecha": indice["fecha"], "mb_total": round(mb_total, 1), "tope_semana_mb": TOPE_SEMANA_MB,
+             "aviso_tope": storage["aviso_tope"] if storage else None,
+             "borrados": storage["borrados"] if storage else vaciados,
+             "cadenas": indice.get("cadenas"), "faltan": indice.get("faltan")}
+    if en_drive:
+        por_nombre = {x["archivo"]: x["url"] for x in en_drive["archivos"]}
+        links = [{**a, "url": por_nombre[a["archivo"]]} for a in archivos]
+        if storage:
+            for x, s in zip(links, storage["links"]):
+                x["url_storage"] = s["url"]
+        salida = {"destino": "drive", "drive_error": None,
+                  "drive": {k: en_drive.get(k) for k in ("carpeta", "carpeta_id", "semanas", "hasta", "borradas",
+                                                         "reemplazados", "no_borrados", "mb", "espacio")}
+                  | {"liviano": por_nombre.get(liviano.name) if liviano else None},
+                  # Los links del Drive no vencen a los 7 días; «Descargar todo» bajaría del Storage: no va.
+                  "vence_en_dias": None, "vence": None, "descargar_todo": None, "aviso_descargar_todo": None,
+                  "respaldo": ({"vence": storage["vence"], "descargar_todo": storage["descargar_todo"]}
+                               if storage else None),
+                  **comun, "archivos": links}
+    else:
+        salida = {"destino": "storage", "drive_error": drive_error, "drive": None,
+                  "vence_en_dias": 7, "vence": storage["vence"], "descargar_todo": storage["descargar_todo"],
+                  "aviso_descargar_todo": storage["aviso_descargar_todo"], "respaldo": None,
+                  **comun, "archivos": storage["links"]}
     (destino / "links.json").write_text(json.dumps(salida, ensure_ascii=False, indent=1), encoding="utf-8")
     return salida
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Sube los Excel por sucursal al Storage y arma los links")
+    ap = argparse.ArgumentParser(description="Sube los Excel por sucursal al Drive del Escuadrón o al Storage "
+                                             "y arma los links")
     ap.add_argument("--destino", required=True, help="la carpeta con indice.json y los .xlsx")
+    ap.add_argument("--liviano", help="el Excel liviano (el adjunto del mail): también va a la carpeta del Drive")
     args = ap.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
-    salida = subir(Path(args.destino))
-    log.info("Listo: %d links y el de «Descargar todo», vencen el %s (links.json)", len(salida["archivos"]), salida["vence"])
+    salida = subir(Path(args.destino), liviano=Path(args.liviano) if args.liviano else None)
+    if salida["destino"] == "drive":
+        log.info("Listo: %d links en el Drive del Escuadrón, quedan hasta el %s (links.json)", len(salida["archivos"]),
+                 salida["drive"]["hasta"])
+    else:
+        log.info("Listo: %d links y el de «Descargar todo», vencen el %s (links.json)", len(salida["archivos"]),
+                 salida["vence"])
     return 0
 
 
