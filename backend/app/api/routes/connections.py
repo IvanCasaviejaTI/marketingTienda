@@ -13,6 +13,10 @@ from app.models.platform_connection import PlatformConnection, Platform
 
 router = APIRouter(prefix="/connections", tags=["connections"])
 
+# La contraseña equivocada es 400, como en /auth/change-password: con 403, la pantalla no podía distinguirla de
+# la falta de permiso y a quien no lo tenía le decía «Contraseña incorrecta» con la clave bien escrita (H-013).
+CONTRASENA_INCORRECTA = "Tu contraseña no es correcta"
+
 
 # Crear/borrar una conexión maneja un access_token real de una cuenta
 # publicitaria — además del permiso, se exige reconfirmar la contraseña de
@@ -61,7 +65,7 @@ async def create_connection(
     db: AsyncSession = Depends(get_db),
 ):
     if not verify_password(payload.current_password, current_user.hashed_password):
-        raise HTTPException(status_code=403, detail="Contraseña incorrecta")
+        raise HTTPException(status_code=400, detail=CONTRASENA_INCORRECTA)
 
     existing = await db.execute(
         select(PlatformConnection).where(
@@ -72,7 +76,7 @@ async def create_connection(
         )
     )
     if existing.scalar_one_or_none():
-        raise HTTPException(status_code=409, detail="Connection already exists")
+        raise HTTPException(status_code=409, detail="Esa cuenta ya está conectada")
 
     conn = PlatformConnection(
         platform=payload.platform,
@@ -105,14 +109,14 @@ async def delete_connection(
     db: AsyncSession = Depends(get_db),
 ):
     if not verify_password(payload.current_password, current_user.hashed_password):
-        raise HTTPException(status_code=403, detail="Contraseña incorrecta")
+        raise HTTPException(status_code=400, detail=CONTRASENA_INCORRECTA)
 
     result = await db.execute(
         select(PlatformConnection).where(PlatformConnection.id == connection_id)
     )
     conn = result.scalar_one_or_none()
     if not conn:
-        raise HTTPException(status_code=404, detail="Connection not found")
+        raise HTTPException(status_code=404, detail="No se encontró esa conexión")
 
     db.add(AuditLog(
         user_id=current_user.id,

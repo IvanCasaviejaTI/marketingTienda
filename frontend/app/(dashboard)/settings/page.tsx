@@ -5,6 +5,8 @@ import { Connection } from "@/types";
 import { Plus, Trash2, CheckCircle2, XCircle, ChevronDown, Lock } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
+import { useCurrentUser } from "@/hooks/useCurrentUser";
+import { hasPermission } from "@/lib/permissions";
 
 
 const PLATFORM_OPTIONS = [
@@ -48,8 +50,25 @@ const TOKEN_GUIDES: Record<string, { steps: string[]; link: string }> = {
   },
 };
 
+/**
+ * Lo que se le dice a la persona cuando no se pudo guardar o borrar (H-013). Antes todo 403 era «Contraseña
+ * incorrecta»: quien no tenía permiso escribía su clave correcta y creía que se había equivocado. Ahora la
+ * contraseña equivocada es un 400 (como en «Cambiar contraseña») y el 403 es falta de permiso.
+ */
+function motivoDelError(e: any, t: (k: string) => string, porDefecto: string): string {
+  const status = e?.response?.status;
+  if (status === 403) return t("settings.sinPermisoGestionar");
+  if (status === 400) return t("settings.wrongPassword");
+  const detalle = e?.response?.data?.detail;
+  return typeof detalle === "string" && status && status < 500 ? detalle : t(porDefecto);
+}
+
 export default function SettingsPage() {
   const { t } = useTranslation();
+  // Solo quien puede gestionar ve «Nueva conexión» y el tacho (H-013): a quien solo mira, el botón lo llevaba
+  // a un formulario que nunca iba a poder guardar.
+  const { user } = useCurrentUser();
+  const puedeGestionar = hasPermission(user, "connections.manage");
   const [connections, setConnections] = useState<Connection[]>([]);
   const [showForm, setShowForm]       = useState(false);
   const [showGuide, setShowGuide]     = useState<string | null>(null);
@@ -66,13 +85,15 @@ export default function SettingsPage() {
       .then(({ data }) => setConnections(data))
       .catch((err) => {
         if (err?.response?.status === 403) setForbidden(true);
+        // Sin red, la lista quedaba vacía en silencio y parecía que no había ninguna conexión.
+        else toast.error(t("settings.loadError"));
       });
   }
   useEffect(() => { load(); }, []);
 
   if (forbidden) {
     return (
-      <div className="animate-fade-in max-w-3xl">
+      <div className="animate-fade-in max-w-3xl mx-auto">
         <div className="card p-10 flex flex-col items-center text-center">
           <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-4">
             <Lock size={22} className="text-slate-300" />
@@ -97,7 +118,7 @@ export default function SettingsPage() {
       setForm({ platform: "google_ads", account_id: "", account_name: "", access_token: "", refresh_token: "", current_password: "" });
       await load();
     } catch (e: any) {
-      toast.error(e?.response?.status === 403 ? t("settings.wrongPassword") : t("settings.saveError"));
+      toast.error(motivoDelError(e, t, "settings.saveError"));
     }
   }
 
@@ -109,27 +130,30 @@ export default function SettingsPage() {
       setDeletePassword("");
       await load();
     } catch (e: any) {
-      toast.error(e?.response?.status === 403 ? t("settings.wrongPassword") : t("settings.deleteError"));
+      toast.error(motivoDelError(e, t, "settings.deleteError"));
     }
   }
 
   const selectedPlatform = PLATFORM_OPTIONS.find((p) => p.value === form.platform);
 
   return (
-    <div className="animate-fade-in space-y-6 max-w-3xl">
+    // H-179: centrada como las demás pantallas de una columna (Mi perfil, Ayuda), no pegada a la izquierda.
+    <div className="animate-fade-in space-y-6 max-w-3xl mx-auto">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-slate-100">{t("settings.title")}</h1>
           <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">{t("settings.subtitle")}</p>
         </div>
-        <button onClick={() => setShowForm(!showForm)} className="btn-primary self-start">
-          <Plus size={16} />
-          {t("settings.newConnection")}
-        </button>
+        {puedeGestionar && (
+          <button onClick={() => setShowForm(!showForm)} className="btn-primary self-start">
+            <Plus size={16} />
+            {t("settings.newConnection")}
+          </button>
+        )}
       </div>
 
       {/* Form */}
-      {showForm && (
+      {showForm && puedeGestionar && (
         <div className="card p-6 animate-slide-up">
           <h2 className="section-title mb-4">{t("settings.addConnection")}</h2>
           <form method="post" onSubmit={handleCreate} className="space-y-4">
@@ -231,11 +255,15 @@ export default function SettingsPage() {
       <div className="space-y-3">
         {connections.length === 0 && !showForm ? (
           <div className="card p-14 flex flex-col items-center text-center">
-            <div className="w-14 h-14 rounded-2xl bg-slate-100 flex items-center justify-center mb-4">
-              <Plus size={24} className="text-slate-300" />
+            <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-4">
+              <Plus size={24} className="text-slate-400 dark:text-slate-500" aria-hidden />
             </div>
-            <p className="text-sm font-medium text-slate-500 dark:text-slate-400">{t("settings.noConnections")}</p>
-            <p className="text-xs text-slate-400 dark:text-slate-500 mt-1 max-w-xs">{t("settings.noConnectionsSub")}</p>
+            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{t("settings.noConnections")}</p>
+            {/* Letra de 14 px y gris que se lee (era 11 px a 2,6:1, H-179). */}
+            <p className="text-sm text-slate-600 dark:text-slate-300 mt-1 max-w-sm">{t("settings.noConnectionsSub")}</p>
+            {!puedeGestionar && (
+              <p className="text-sm text-slate-600 dark:text-slate-300 mt-2 max-w-sm">{t("settings.noConnectionsSinPermiso")}</p>
+            )}
           </div>
         ) : (
           connections.map((c) => {
@@ -259,12 +287,15 @@ export default function SettingsPage() {
                       {c.account_name ? `${c.account_name} · ` : ""}{c.account_id}
                     </p>
                   </div>
-                  <button onClick={() => { setDeletingId(isDeleting ? null : c.id); setDeletePassword(""); }}
-                    className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-500 hover:bg-red-50 transition-all">
-                    <Trash2 size={15} />
-                  </button>
+                  {puedeGestionar && (
+                    <button onClick={() => { setDeletingId(isDeleting ? null : c.id); setDeletePassword(""); }}
+                      aria-label={t("settings.deleteConfirmBtn")}
+                      className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-400 hover:text-red-500 hover:bg-red-50 transition-all">
+                      <Trash2 size={15} />
+                    </button>
+                  )}
                 </div>
-                {isDeleting && (
+                {isDeleting && puedeGestionar && (
                   <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700 space-y-2 animate-slide-up">
                     <p className="text-xs text-slate-500 dark:text-slate-400">{t("settings.deleteConfirm")}</p>
                     <div className="flex items-center gap-2">
@@ -299,8 +330,8 @@ export default function SettingsPage() {
           <CheckCircle2 size={12} className="text-emerald-600" />
         </div>
         <div>
-          <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">{t("settings.securityTitle")}</p>
-          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">{t("settings.securitySub")}</p>
+          <p className="text-sm font-semibold text-slate-700 dark:text-slate-300">{t("settings.securityTitle")}</p>
+          <p className="text-sm text-slate-600 dark:text-slate-400 mt-0.5 leading-relaxed">{t("settings.securitySub")}</p>
         </div>
       </div>
     </div>
