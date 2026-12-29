@@ -464,6 +464,7 @@ export default function MiPedidoPage() {
                 </label>
                 <input
                   type="text"
+                  maxLength={largoMaximo("otros")}
                   value={getCellValue(miRow, "otros")}
                   disabled={!isEditable}
                   onChange={(e) => handleCellChange(miRow.local_nombre, "otros", e.target.value)}
