@@ -2759,7 +2759,8 @@
         "oportunidades": "Oportunidades",
         "seleccion": "Selección",
         "loyalty": "Loyalty",
-        "que-lo-explica": "Explicación"
+        "que-lo-explica": "Explicación",
+        "el-mes": "El mes"
       },
       "paraQue": {
         "analisis": "Cómo nos fue: la venta contra el año anterior, el peso en la tienda, el margen, las sucursales, las categorías y el canal.",
@@ -2773,7 +2774,8 @@
         "oportunidades": "Qué ofrecerle a cada cliente, lo que compran de menos, cuánto gastan afuera, la primera compra y los productos puente.",
         "seleccion": "Quiénes serían VIP hoy con la regla de Fidelidad, quiénes entran, quiénes salen y cuánto de la caída viene de la selección.",
         "loyalty": "Puntos y canjes de los VIP, si los que canjean siguen comprando y cuántos están en Salesforce con la marca VIP.",
-        "que-lo-explica": "Qué explica la variación de la venta: clientes, compras y gasto, los tipos de cliente y el aporte de cada categoría."
+        "que-lo-explica": "Qué explica la variación de la venta: clientes, compras y gasto, los tipos de cliente y el aporte de cada categoría.",
+        "el-mes": "Lo que pasó en el mes, en una línea de tiempo: las acciones del Calendario, las campañas de la competencia, los cambios de precio y las acciones a clientes VIP."
       },
       "estado": {
         "analisisSube": "{{mes}}: {{venta}}, {{pct}}% más que en {{anterior}}",
@@ -2943,6 +2945,7 @@
         "resumen": "Resumen",
         "analisis": "¿Cómo nos fue?",
         "que-lo-explica": "¿Qué lo explica?",
+        "el-mes": "El mes",
         "que-hacer": "¿Qué podemos hacer?",
         "oportunidades": "Oportunidades",
         "perfil": "Perfil de clientes",
@@ -3982,6 +3985,120 @@
       "error": "No se pudo buscar ahora. Probá de nuevo en un momento.",
       "varios": "Ese documento coincide con {{n}} clientes: elegí cuál ver.",
       "cliente": "Cliente {{n}}"
+    },
+    "elMes": {
+      "titulo": "{{mes}} en una línea de tiempo",
+      "queEs": "Qué muestra y de dónde sale",
+      "ayuda": "Todo lo que pasó en el mes, sin cargar nada a mano: las acciones del Calendario de Tienda Inglesa (con el canal de sus piezas), las campañas de la competencia que baja Valentina cada día hábil (una por campaña aunque se vea muchos días), los cambios de precio de las listas que seguís y las acciones registradas en Clientes VIP. Cada evento con sus fechas, su canal, quién lo hizo y lo que toca. Ves solo las partes a las que tenés acceso.",
+      "ayudaCategorias": "Las categorías son las secciones de Tienda (las mismas de «Mi competencia»): la de los productos de una campaña, la que nombra una acción con palabras claras o la del producto de Tienda de cada precio. Si no se sabe, dice «sin categoría»; si no hay productos, «sin productos»: nada se inventa.",
+      "filtroNoAplica": "El filtro de clientes no cambia lo que pasó en el mes: acá se ve todo el mes.",
+      "cargando": "Juntando lo que pasó en el mes…",
+      "noSeTrajo": "No se pudo traer lo que pasó en el mes.",
+      "reintentar": "Reintentar",
+      "filtrar": "Qué fuentes se ven (tocá una para ocultarla o mostrarla)",
+      "mostrar": "Mostrar {{fuente}}",
+      "ocultar": "Ocultar {{fuente}}",
+      "oculta": "Oculta",
+      "verTodas": "Ver todas las fuentes",
+      "fuente": {
+        "calendario": "Calendario",
+        "competencia": "Competencia",
+        "precios": "Precios",
+        "vip": "Acciones VIP"
+      },
+      "fuenteLarga": {
+        "calendario": "Acciones del Calendario",
+        "competencia": "Campañas de la competencia",
+        "precios": "Cambios de precio de tus listas",
+        "vip": "Acciones a clientes VIP"
+      },
+      "unidad": {
+        "calendario": "acciones",
+        "competencia": "campañas",
+        "precios": "cambios",
+        "vip": "acciones"
+      },
+      "resumen": {
+        "competencia": "En {{cadenas}} cadenas · {{fuertes}} fuertes",
+        "precios": "{{suben}} suben · {{bajan}} bajan · en {{dias}} días",
+        "vip": "{{medidas}} medidas · {{esperando}} esperando · a {{clientes}} clientes"
+      },
+      "vacio": {
+        "calendario": "No hay acciones del Calendario en este mes.",
+        "calendarioLimitado": "Del Calendario ves una parte, y este mes queda fuera de lo que ves.",
+        "competencia": "No hay campañas de la competencia en los días guardados de este mes.",
+        "competenciaSinDias": "No hay campañas guardadas de este mes (se guardan las de cada día hábil, por un año).",
+        "precios": "No hubo cambios de precio en tus listas este mes.",
+        "preciosSinListas": "No seguís ninguna lista de precios: los cambios salen de tus listas de monitoreo.",
+        "vip": "No se registraron acciones a clientes VIP en este mes."
+      },
+      "linea": {
+        "titulo": "La línea de tiempo",
+        "tocar": "Tocá un evento para verlo en la lista.",
+        "aria": "Línea de tiempo de {{mes}}",
+        "mas": "{{n}} (+{{mas}} en la lista)",
+        "masUno": "{{n}} (+1 en la lista)",
+        "nada": "No hay nada que mostrar con las fuentes elegidas.",
+        "leyenda": "Cada barra va del primer al último día del evento en el mes. Los fines de semana van con fondo gris y la raya vertical es hoy.",
+        "leyendaPrecios": "En Precios, la altura de cada columna es la cantidad de cambios de ese día."
+      },
+      "lista": {
+        "titulo": "Los eventos del mes",
+        "porFuerza": "las más fuertes primero",
+        "verLos": "Ver los {{n}}",
+        "verMenos": "Ver menos",
+        "empezo": "empezó el {{fecha}}",
+        "sigue": "sigue hasta el {{fecha}}",
+        "sinCanal": "sin canal cargado",
+        "sinCategoria": "Sin categoría",
+        "porProductos": "según sus productos",
+        "porTexto": "según el texto",
+        "porValentina": "según Valentina",
+        "porNombre": "según el nombre",
+        "porCatalogo": "según el catálogo de Tienda",
+        "porTodaLaTienda": "es de toda la tienda",
+        "porCadena": "según la cadena",
+        "porMarca": "según la marca",
+        "descuento": "El descuento que dice el nombre",
+        "productos": "Productos:",
+        "masCambiaron": "Los que más cambiaron:",
+        "yMas": "y {{n}} más",
+        "soloCuantos": "{{n}} productos",
+        "sinProductos": "Sin productos",
+        "vistoDias": "se vio {{n}} días",
+        "verEnLaWeb": "Ver en la web",
+        "recibieron": "{{n}} la recibieron · {{control}} de control",
+        "piezas": "{{n}} piezas"
+      },
+      "precios": {
+        "titulo": "{{n}} cambios de precio",
+        "detalle": "{{suben}} suben · {{bajan}} bajan · en {{cadenas}} cadenas",
+        "cadenas": "Más cambios en: {{cadenas}}"
+      },
+      "canal": {
+        "web-home": "Web (home)",
+        "web-landing": "Web (landing)",
+        "fisico": "Local",
+        "email": "Mail",
+        "whatsapp": "WhatsApp",
+        "push": "Push",
+        "retail-media": "Retail Media",
+        "web-cadena": "Web de la cadena",
+        "mail": "Mail",
+        "sms": "SMS",
+        "llamada": "Llamada",
+        "cupon": "Cupón",
+        "otro": "Otro"
+      },
+      "fuerza": {
+        "fuerte": "Fuerte",
+        "media": "Media",
+        "suave": "Suave"
+      },
+      "vipEstado": {
+        "medida": "Medida",
+        "esperando": "Esperando el mes"
+      }
     },
     "tablero": {
       "masDetalle": "Más detalle",

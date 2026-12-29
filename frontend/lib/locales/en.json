@@ -2672,7 +2672,8 @@
         "oportunidades": "Opportunities",
         "seleccion": "Selection",
         "loyalty": "Loyalty",
-        "que-lo-explica": "Explanation"
+        "que-lo-explica": "Explanation",
+        "el-mes": "The month"
       },
       "paraQue": {
         "analisis": "How we did: sales against last year, share of the store, margin, stores, categories and channel.",
@@ -2686,7 +2687,8 @@
         "oportunidades": "What to offer each customer, what they buy too little of, what they spend elsewhere, first purchase and bridge products.",
         "seleccion": "Who would be VIP today under Loyalty team's rule, who comes in, who drops out and how much of the drop comes from the selection.",
         "loyalty": "VIP points and redemptions, whether those who redeem keep buying and how many are in Salesforce with the VIP flag.",
-        "que-lo-explica": "What explains the change in sales: customers, purchases and spend, customer types and each category's contribution."
+        "que-lo-explica": "What explains the change in sales: customers, purchases and spend, customer types and each category's contribution.",
+        "el-mes": "What happened in the month, on a timeline: Calendar actions, competitor campaigns, price changes and actions to VIP customers."
       },
       "estado": {
         "analisisSube": "{{mes}}: {{venta}}, {{pct}}% more than in {{anterior}}",
@@ -2856,6 +2858,7 @@
         "resumen": "Summary",
         "analisis": "How did we do?",
         "que-lo-explica": "What explains it?",
+        "el-mes": "The month",
         "que-hacer": "What can we do?",
         "oportunidades": "Opportunities",
         "perfil": "Customer profile",
@@ -3895,6 +3898,120 @@
       "error": "Could not search right now. Try again in a moment.",
       "varios": "That ID number matches {{n}} customers: choose which one to view.",
       "cliente": "Customer {{n}}"
+    },
+    "elMes": {
+      "titulo": "{{mes}} on a timeline",
+      "queEs": "What it shows and where it comes from",
+      "ayuda": "Everything that happened in the month, with nothing loaded by hand: Tienda Inglesa's Calendar actions (with the channel of their pieces), the competitor campaigns Valentina downloads every business day (one per campaign even if it shows up on many days), the price changes in the lists you follow and the actions recorded in VIP Customers. Each event with its dates, its channel, who ran it and what it touches. You only see the parts you have access to.",
+      "ayudaCategorias": "Categories are Tienda's sections (the same as in «My competition»): the one of a campaign's products, the one an action names in plain words, or the one of the Tienda product behind each price. If it is not known, it says «no category»; if there are no products, «no products»: nothing is made up.",
+      "filtroNoAplica": "The customer filter does not change what happened in the month: the whole month is shown here.",
+      "cargando": "Gathering what happened in the month…",
+      "noSeTrajo": "Could not fetch what happened in the month.",
+      "reintentar": "Try again",
+      "filtrar": "Which sources are shown (tap one to hide or show it)",
+      "mostrar": "Show {{fuente}}",
+      "ocultar": "Hide {{fuente}}",
+      "oculta": "Hidden",
+      "verTodas": "Show all sources",
+      "fuente": {
+        "calendario": "Calendar",
+        "competencia": "Competition",
+        "precios": "Prices",
+        "vip": "VIP actions"
+      },
+      "fuenteLarga": {
+        "calendario": "Calendar actions",
+        "competencia": "Competitor campaigns",
+        "precios": "Price changes in your lists",
+        "vip": "Actions to VIP customers"
+      },
+      "unidad": {
+        "calendario": "actions",
+        "competencia": "campaigns",
+        "precios": "changes",
+        "vip": "actions"
+      },
+      "resumen": {
+        "competencia": "In {{cadenas}} chains · {{fuertes}} strong",
+        "precios": "{{suben}} up · {{bajan}} down · on {{dias}} days",
+        "vip": "{{medidas}} measured · {{esperando}} waiting · to {{clientes}} customers"
+      },
+      "vacio": {
+        "calendario": "There are no Calendar actions this month.",
+        "calendarioLimitado": "You see part of the Calendar, and this month is outside what you see.",
+        "competencia": "There are no competitor campaigns on the saved days of this month.",
+        "competenciaSinDias": "There are no saved campaigns for this month (each business day's are kept for a year).",
+        "precios": "There were no price changes in your lists this month.",
+        "preciosSinListas": "You do not follow any price list: changes come from your monitoring lists.",
+        "vip": "No actions to VIP customers were recorded this month."
+      },
+      "linea": {
+        "titulo": "The timeline",
+        "tocar": "Tap an event to see it in the list.",
+        "aria": "Timeline of {{mes}}",
+        "mas": "{{n}} (+{{mas}} in the list)",
+        "masUno": "{{n}} (+1 in the list)",
+        "nada": "There is nothing to show with the chosen sources.",
+        "leyenda": "Each bar runs from the event's first to last day in the month. Weekends have a gray background and the vertical line is today.",
+        "leyendaPrecios": "In Prices, each column's height is the number of changes that day."
+      },
+      "lista": {
+        "titulo": "The month's events",
+        "porFuerza": "strongest first",
+        "verLos": "See all {{n}}",
+        "verMenos": "See less",
+        "empezo": "started on {{fecha}}",
+        "sigue": "runs until {{fecha}}",
+        "sinCanal": "no channel loaded",
+        "sinCategoria": "No category",
+        "porProductos": "based on its products",
+        "porTexto": "based on the text",
+        "porValentina": "according to Valentina",
+        "porNombre": "based on the name",
+        "porCatalogo": "based on Tienda's catalog",
+        "porTodaLaTienda": "covers the whole store",
+        "porCadena": "based on the chain",
+        "porMarca": "based on the brand",
+        "descuento": "The discount the name states",
+        "productos": "Products:",
+        "masCambiaron": "Biggest changes:",
+        "yMas": "and {{n}} more",
+        "soloCuantos": "{{n}} products",
+        "sinProductos": "No products",
+        "vistoDias": "seen on {{n}} days",
+        "verEnLaWeb": "See on the web",
+        "recibieron": "{{n}} received it · {{control}} in control",
+        "piezas": "{{n}} pieces"
+      },
+      "precios": {
+        "titulo": "{{n}} price changes",
+        "detalle": "{{suben}} up · {{bajan}} down · in {{cadenas}} chains",
+        "cadenas": "Most changes in: {{cadenas}}"
+      },
+      "canal": {
+        "web-home": "Web (home)",
+        "web-landing": "Web (landing)",
+        "fisico": "In store",
+        "email": "Email",
+        "whatsapp": "WhatsApp",
+        "push": "Push",
+        "retail-media": "Retail Media",
+        "web-cadena": "Chain's website",
+        "mail": "Email",
+        "sms": "SMS",
+        "llamada": "Call",
+        "cupon": "Coupon",
+        "otro": "Other"
+      },
+      "fuerza": {
+        "fuerte": "Strong",
+        "media": "Medium",
+        "suave": "Mild"
+      },
+      "vipEstado": {
+        "medida": "Measured",
+        "esperando": "Waiting for the month"
+      }
     },
     "tablero": {
       "masDetalle": "More detail",

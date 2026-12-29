@@ -29,6 +29,7 @@ import type {
   OfertasVip, OportunidadCategoriaVip, OportunidadesVip,
 } from "@/lib/clientes-vip/etapa5";
 import type { ParteDetalle } from "@/lib/clientes-vip/detalle";
+import type { ElMesVip } from "@/lib/clientes-vip/el-mes";
 import type { Gestion as GestionVip } from "@/lib/clientes-vip/gestion";
 import {
   aParametros as parametrosDelFiltroVip, type ComparacionDeGrupos as ComparacionVip, type Filtro as FiltroVip,
@@ -3710,6 +3711,13 @@ export const clientesVipEtapa6Api = {
   /** «Volver a calcular» un cálculo que falló (Selección o Loyalty): 202 enseguida; 409 con el «Acá va» sin la carga. */
   recalcular: (que: "seleccion" | "loyalty") =>
     api.post<{ estado: "lanzada"; calculando: true }>("/clientes-vip/etapa6/recalcular", {}, { params: { que }, timeout: 30_000 }),
+};
+
+/** El ecosistema conectado (Ivan, 28/12/2026): lo que junta todas las partes de la plataforma. */
+export const ecosistemaApi = {
+  /** Etapa 1, «El mes»: las acciones del Calendario, las campañas de la competencia, los cambios de precio y las acciones
+   *  de Clientes VIP del mes, cada fuente solo si la persona la puede ver (403 si no ve ninguna). */
+  mes: (mes: string) => api.get<ElMesVip>("/ecosistema/mes", { params: { mes }, timeout: 60_000 }),
 };
 
 export const packagingApi = {
