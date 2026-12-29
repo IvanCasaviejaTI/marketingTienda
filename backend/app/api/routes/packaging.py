@@ -1,15 +1,47 @@
-from typing import Literal
+"""packaging.py — los pedidos de Packaging (0103) y, desde la 0132 (29/12/2026), sus archivos y las entregas de
+cada área.
 
-from fastapi import APIRouter, Depends, HTTPException
+  GET    /packaging/solicitudes                    — el tablero (packaging.tablero.view)
+  GET    /packaging/usuarios                       — a quién se puede asignar (packaging.tablero.manage)
+  POST   /packaging/solicitudes                    — pedir (packaging.pedido.create)
+  PATCH  /packaging/solicitudes/{id}               — mover, asignar y editar (packaging.tablero.manage)
+  GET    /packaging/solicitudes/{id}/ficha         — los archivos del pedido y las entregas que ve quien mira
+  POST   /packaging/solicitudes/{id}/archivos      — adjuntar al troquel o a los legales (multipart)
+  DELETE /packaging/archivos/{id}                  — sacar un archivo del pedido
+  GET    /packaging/archivos/{id}/enlace           — el link firmado para bajarlo (dura 10 minutos)
+  POST   /packaging/solicitudes/{id}/entregas      — un área entrega: comentario y/o archivos (multipart)
+  POST   /packaging/entregas/{id}/revision         — quien coordina la aprueba o la rechaza con un motivo
+
+Pedido de quien coordina Packaging (29/12/2026, reenviado por Ivan):
+
+- La marca va aparte del producto, en texto libre («TI», «VDS»…), y el manual premium es solo de Tienda Inglesa.
+- «Ajustar legales» arranca en Legales, no en Diseño (ETAPA_INICIAL en app/services/packaging_archivos.py). Los
+  pedidos que ya estaban no se mueven solos.
+- Se pueden adjuntar archivos al troquel y a la información legal, sin que sean obligatorios. Los ve todo el que
+  entra al tablero.
+- Cada área sube sus entregas (archivos y comentarios) en la ficha del pedido. Hasta que quien coordina
+  (packaging.tablero.manage) la aprueba, la ven solo quien la subió y quien coordina; aprobada, todos los que
+  entran al tablero. Lo que sube quien coordina queda aprobado de una.
+
+Los archivos van al Storage de Supabase, no a la base: ver app/services/packaging_archivos.py.
+"""
+import asyncio
+from datetime import datetime, timezone
+from typing import Literal, get_args
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.core.database import get_db
-from app.core.deps import require_permission
-from app.models.packaging import PackagingSolicitud
+from app.core.deps import require_any_permission, require_permission
+from app.core.externos import puede_tener
+from app.core.rate_limit import limiter
+from app.models.packaging import PackagingArchivo, PackagingEntrega, PackagingSolicitud
 from app.models.user import User
+from app.services import packaging_archivos as archivos_svc
 
 router = APIRouter(prefix="/packaging", tags=["packaging"])
 
@@ -23,11 +55,15 @@ PackagingEstado = Literal[
 ]
 TipoTrabajo = Literal["ajustar_legales", "ajustar_diseno", "hacer_de_cero", "otros"]
 TipoManual = Literal["basico", "premium"]
+ESTADOS = set(get_args(PackagingEstado))
+
+_PREMIUM_SOLO_TI = "El manual premium es solo de Tienda Inglesa (TI). Elegí el manual básico."
 
 
 class SolicitudNueva(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    marca: str = Field(min_length=1, max_length=80)
     producto: str = Field(min_length=1, max_length=180)
     tipo_trabajo: TipoTrabajo
     detalle_trabajo: str | None = Field(default=None, max_length=3000)
@@ -39,12 +75,21 @@ class SolicitudNueva(BaseModel):
     referencias: str | None = Field(default=None, max_length=5000)
     manual: TipoManual
 
+    @field_validator("marca", mode="before")
+    @classmethod
+    def marca_no_vacia(cls, value):
+        # Los pedidos de antes de la 0132 no tienen marca: al editarlos se pide.
+        limpio = value.strip() if isinstance(value, str) else ""
+        if not limpio:
+            raise ValueError("Escribí la marca (por ejemplo, TI o VDS).")
+        return limpio
+
     @field_validator("producto")
     @classmethod
     def producto_no_vacio(cls, value: str) -> str:
         limpio = value.strip()
         if not limpio:
-            raise ValueError("Indicá el producto o la marca.")
+            raise ValueError("Escribí el producto.")
         return limpio
 
     @model_validator(mode="after")
@@ -55,12 +100,15 @@ class SolicitudNueva(BaseModel):
             raise ValueError("No indiques octógonos si el producto no tiene.")
         if self.tipo_trabajo == "otros" and not (self.detalle_trabajo or "").strip():
             raise ValueError("Describí el otro tipo de trabajo.")
+        if self.manual == "premium" and not archivos_svc.es_tienda_inglesa(self.marca):
+            raise ValueError(_PREMIUM_SOLO_TI)
         return self
 
 
 class ActualizarSolicitud(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    marca: str | None = Field(default=None, max_length=80)
     producto: str | None = Field(default=None, max_length=180)
     tipo_trabajo: TipoTrabajo | None = None
     detalle_trabajo: str | None = Field(default=None, max_length=3000)
@@ -83,9 +131,30 @@ class ActualizarSolicitud(BaseModel):
         return self
 
 
-def _fila(solicitud: PackagingSolicitud, creador: str | None, asignado: str | None) -> dict:
+class RevisionDeEntrega(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    estado: Literal["aprobada", "rechazada"]
+    motivo: str | None = Field(default=None, max_length=3000)
+
+    @model_validator(mode="after")
+    def rechazo_con_motivo(self):
+        self.motivo = (self.motivo or "").strip() or None
+        if self.estado == "rechazada" and not self.motivo:
+            raise ValueError("Contá por qué la rechazás: se lo vamos a mostrar a quien la subió.")
+        if self.estado == "aprobada":
+            self.motivo = None
+        return self
+
+
+def _iso(fecha: datetime | None) -> str | None:
+    return fecha.isoformat() if fecha else None
+
+
+def _fila(solicitud: PackagingSolicitud, creador: str | None, asignado: str | None, pendientes: int = 0) -> dict:
     return {
         "id": solicitud.id,
+        "marca": solicitud.marca,
         "producto": solicitud.producto,
         "tipo_trabajo": solicitud.tipo_trabajo,
         "detalle_trabajo": solicitud.detalle_trabajo,
@@ -101,25 +170,48 @@ def _fila(solicitud: PackagingSolicitud, creador: str | None, asignado: str | No
         "asignado_a": asignado,
         "creado_por_id": solicitud.creado_por_id,
         "creado_por": creador,
-        "created_at": solicitud.created_at.isoformat() if solicitud.created_at else None,
-        "updated_at": solicitud.updated_at.isoformat() if solicitud.updated_at else None,
+        # Las entregas que esperan que quien coordina las apruebe (solo se cuentan para quien coordina).
+        "entregas_pendientes": pendientes,
+        "created_at": _iso(solicitud.created_at),
+        "updated_at": _iso(solicitud.updated_at),
     }
 
 
-async def _con_nombres(db: AsyncSession, solicitud: PackagingSolicitud) -> dict:
+async def _pendientes(db: AsyncSession, solicitud_id: int | None = None) -> dict[int, int]:
+    """Cuántas entregas esperan aprobación, por pedido."""
+    consulta = (
+        select(PackagingEntrega.solicitud_id, func.count())
+        .where(PackagingEntrega.estado == "pendiente")
+        .group_by(PackagingEntrega.solicitud_id)
+    )
+    if solicitud_id is not None:
+        consulta = consulta.where(PackagingEntrega.solicitud_id == solicitud_id)
+    return {sid: n for sid, n in (await db.execute(consulta)).all()}
+
+
+async def _con_nombres(db: AsyncSession, solicitud: PackagingSolicitud, *, coordina: bool = False) -> dict:
     creador = await db.get(User, solicitud.creado_por_id) if solicitud.creado_por_id else None
     asignado = await db.get(User, solicitud.asignado_a_id) if solicitud.asignado_a_id else None
+    pendientes = (await _pendientes(db, solicitud.id)).get(solicitud.id, 0) if coordina else 0
     return _fila(
         solicitud,
         creador.full_name if creador else None,
         asignado.full_name if asignado else None,
+        pendientes,
     )
+
+
+async def _solicitud_o_404(db: AsyncSession, solicitud_id: int) -> PackagingSolicitud:
+    solicitud = await db.get(PackagingSolicitud, solicitud_id)
+    if solicitud is None:
+        raise HTTPException(status_code=404, detail="No encontramos ese pedido de Packaging.")
+    return solicitud
 
 
 @router.get("/solicitudes")
 async def solicitudes(
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_permission(PERMISO_VER_TABLERO)),
+    user: User = Depends(require_permission(PERMISO_VER_TABLERO)),
 ):
     Creador = aliased(User)
     Asignado = aliased(User)
@@ -129,7 +221,11 @@ async def solicitudes(
         .outerjoin(Asignado, PackagingSolicitud.asignado_a_id == Asignado.id)
         .order_by(PackagingSolicitud.created_at.desc(), PackagingSolicitud.id.desc())
     )
-    return [_fila(solicitud, creador, asignado) for solicitud, creador, asignado in filas]
+    pendientes = await _pendientes(db) if puede_tener(user, PERMISO_GESTIONAR) else {}
+    return [
+        _fila(solicitud, creador, asignado, pendientes.get(solicitud.id, 0))
+        for solicitud, creador, asignado in filas
+    ]
 
 
 @router.get("/usuarios")
@@ -153,7 +249,8 @@ async def crear_solicitud(
 ):
     solicitud = PackagingSolicitud(
         **payload.model_dump(),
-        estado="diseno",
+        # «Ajustar legales» arranca en Legales; lo demás, en Diseño.
+        estado=archivos_svc.etapa_inicial(payload.tipo_trabajo),
         creado_por_id=user.id,
     )
     db.add(solicitud)
@@ -167,11 +264,9 @@ async def actualizar_solicitud(
     solicitud_id: int,
     payload: ActualizarSolicitud,
     db: AsyncSession = Depends(get_db),
-    _: User = Depends(require_permission(PERMISO_GESTIONAR)),
+    user: User = Depends(require_permission(PERMISO_GESTIONAR)),
 ):
-    solicitud = await db.get(PackagingSolicitud, solicitud_id)
-    if solicitud is None:
-        raise HTTPException(status_code=404, detail="No encontramos ese pedido de Packaging.")
+    solicitud = await _solicitud_o_404(db, solicitud_id)
 
     cambios = payload.model_dump(exclude_unset=True)
     campos_del_pedido = set(SolicitudNueva.model_fields)
@@ -196,4 +291,272 @@ async def actualizar_solicitud(
 
     await db.commit()
     await db.refresh(solicitud)
-    return await _con_nombres(db, solicitud)
+    return await _con_nombres(db, solicitud, coordina=True)
+
+
+# --------------------------------------------------------------------------- los archivos y las entregas
+
+def _archivo(fila: PackagingArchivo, subio: str | None, *, puedo_sacar: bool = False) -> dict:
+    return {
+        "id": fila.id,
+        "campo": fila.campo,
+        "nombre": fila.nombre,
+        "tipo": fila.tipo_mime,
+        "tamano": fila.tamano,
+        "subido_por": subio,
+        "fecha": _iso(fila.created_at),
+        "puedo_sacar": puedo_sacar,
+    }
+
+
+def _puede_adjuntar(user: User, solicitud: PackagingSolicitud) -> bool:
+    return archivos_svc.puede_adjuntar_al_pedido(
+        user.id, solicitud.creado_por_id,
+        coordina=puede_tener(user, PERMISO_GESTIONAR), crea=puede_tener(user, PERMISO_CREAR),
+    )
+
+
+async def _archivos_del_pedido(db: AsyncSession, solicitud: PackagingSolicitud, user: User) -> list[dict]:
+    puedo_sacar = _puede_adjuntar(user, solicitud)
+    filas = await db.execute(
+        select(PackagingArchivo, User.full_name)
+        .outerjoin(User, PackagingArchivo.subido_por_id == User.id)
+        .where(PackagingArchivo.solicitud_id == solicitud.id, PackagingArchivo.entrega_id.is_(None))
+        .order_by(PackagingArchivo.created_at, PackagingArchivo.id)
+    )
+    return [_archivo(a, nombre, puedo_sacar=puedo_sacar) for a, nombre in filas]
+
+
+async def _entregas_que_ve(db: AsyncSession, solicitud_id: int, user: User, *, solo: int | None = None) -> list[dict]:
+    """Las entregas del pedido que ve `user` (ver archivos_svc.ve_la_entrega), de la más nueva a la más vieja, con
+    sus archivos. La regla va en la consulta: lo que no ve ni sale de la base."""
+    coordina = puede_tener(user, PERMISO_GESTIONAR)
+    Subio = aliased(User)
+    Reviso = aliased(User)
+    consulta = (
+        select(PackagingEntrega, Subio.full_name, Reviso.full_name)
+        .outerjoin(Subio, PackagingEntrega.subido_por_id == Subio.id)
+        .outerjoin(Reviso, PackagingEntrega.revisado_por_id == Reviso.id)
+        .where(PackagingEntrega.solicitud_id == solicitud_id)
+        .order_by(PackagingEntrega.created_at.desc(), PackagingEntrega.id.desc())
+    )
+    if solo is not None:
+        consulta = consulta.where(PackagingEntrega.id == solo)
+    if not coordina:
+        consulta = consulta.where(or_(PackagingEntrega.estado == "aprobada", PackagingEntrega.subido_por_id == user.id))
+    filas = (await db.execute(consulta)).all()
+    ids = [e.id for e, _, _ in filas]
+    por_entrega: dict[int, list[dict]] = {}
+    if ids:
+        for a in (await db.execute(
+            select(PackagingArchivo).where(PackagingArchivo.entrega_id.in_(ids))
+            .order_by(PackagingArchivo.created_at, PackagingArchivo.id)
+        )).scalars():
+            por_entrega.setdefault(a.entrega_id, []).append(_archivo(a, None))
+    return [
+        {
+            "id": e.id,
+            "etapa": e.etapa,
+            "comentario": e.comentario,
+            "estado": e.estado,
+            "motivo": e.motivo,
+            "subido_por_id": e.subido_por_id,
+            "subido_por": subio,
+            "fecha": _iso(e.created_at),
+            "revisado_por": reviso,
+            "revisado_at": _iso(e.revisado_at),
+            "archivos": por_entrega.get(e.id, []),
+        }
+        for e, subio, reviso in filas
+    ]
+
+
+@router.get("/solicitudes/{solicitud_id}/ficha")
+async def ficha(
+    solicitud_id: int,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_permission(PERMISO_VER_TABLERO)),
+):
+    """Lo de la ficha que no viaja con el tablero: los archivos del pedido (los ve todo el que entra al tablero) y
+    las entregas que ve quien mira."""
+    solicitud = await _solicitud_o_404(db, solicitud_id)
+    return {
+        "archivos": await _archivos_del_pedido(db, solicitud, user),
+        "entregas": await _entregas_que_ve(db, solicitud.id, user),
+        "puedo_adjuntar": _puede_adjuntar(user, solicitud),
+        "puedo_revisar": puede_tener(user, PERMISO_GESTIONAR),
+    }
+
+
+async def _validar_y_subir(
+    db: AsyncSession, solicitud_id: int, archivos: list[UploadFile],
+) -> tuple[archivos_svc.Almacen, list[tuple[str, str, str, int, str]]]:
+    """Controla y sube al Storage: [(id, nombre, tipo, tamaño, clave)]. Si uno no se puede (tipo, peso, cuántos,
+    el tope), no se sube ninguno y se dice cuál y por qué."""
+    if len(archivos) > archivos_svc.MAX_POR_SUBIDA:
+        raise HTTPException(status_code=422, detail=f"Hasta {archivos_svc.MAX_POR_SUBIDA} archivos por vez.")
+    alm = archivos_svc.exigir_almacen()
+    listos: list[tuple[str, str, str, int, str]] = []
+    for archivo in archivos:
+        try:
+            nombre, tipo, tamano = archivos_svc.validar(archivo.filename, archivo.file)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+        archivo_id = archivos_svc.nuevo_id()
+        listos.append((archivo_id, nombre, tipo, tamano, archivos_svc.clave_de(solicitud_id, archivo_id, nombre)))
+    await archivos_svc.exigir_lugar(db, sum(t for _, _, _, t, _ in listos))
+    try:
+        await archivos_svc.subir_todos(alm, [(clave, a.file, tipo) for (_, _, tipo, _, clave), a in zip(listos, archivos)])
+    except Exception as exc:  # noqa: BLE001  (el error del Storage puede traer su dirección: no se muestra)
+        raise HTTPException(
+            status_code=502, detail="No se pudieron guardar los archivos en el Storage. Probá de nuevo en un rato.",
+        ) from exc
+    return alm, listos
+
+
+@router.post("/solicitudes/{solicitud_id}/archivos", status_code=201)
+@limiter.limit("20/minute")
+async def adjuntar_al_pedido(
+    request: Request,
+    solicitud_id: int,
+    campo: Literal["troquel", "legales"] = Form(...),
+    archivos: list[UploadFile] = File(...),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_any_permission(PERMISO_CREAR, PERMISO_GESTIONAR)),
+):
+    """Adjuntar uno o varios archivos al troquel o a la información legal del pedido. Nada de esto es obligatorio:
+    se puede escribir el enlace, adjuntar, o las dos cosas."""
+    solicitud = await _solicitud_o_404(db, solicitud_id)
+    if not _puede_adjuntar(user, solicitud):
+        raise HTTPException(status_code=403, detail="Los archivos del pedido los suben quien lo pidió y quien coordina Packaging.")
+    alm, listos = await _validar_y_subir(db, solicitud.id, archivos)
+    try:
+        for archivo_id, nombre, tipo, tamano, clave in listos:
+            db.add(PackagingArchivo(
+                id=archivo_id, solicitud_id=solicitud.id, campo=campo, nombre=nombre, tipo_mime=tipo,
+                tamano=tamano, clave=clave, subido_por_id=user.id,
+            ))
+        await db.commit()
+    except Exception:
+        await archivos_svc.borrar_del_storage(alm, [c for *_, c in listos])
+        raise
+    return {"archivos": await _archivos_del_pedido(db, solicitud, user)}
+
+
+@router.delete("/archivos/{archivo_id}")
+async def sacar_del_pedido(
+    archivo_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_any_permission(PERMISO_CREAR, PERMISO_GESTIONAR)),
+):
+    archivo = await db.get(PackagingArchivo, archivo_id)
+    if archivo is None:
+        raise HTTPException(status_code=404, detail="Ese archivo ya no está.")
+    if archivo.entrega_id is not None:
+        raise HTTPException(status_code=400, detail="Los archivos de una entrega no se sacan: quedan en el historial del pedido.")
+    solicitud = await _solicitud_o_404(db, archivo.solicitud_id)
+    if not _puede_adjuntar(user, solicitud):
+        raise HTTPException(status_code=403, detail="Los archivos del pedido los sacan quien lo pidió y quien coordina Packaging.")
+    clave = archivo.clave
+    await db.delete(archivo)
+    await db.commit()
+    alm = archivos_svc.almacen()
+    if alm is not None:
+        await archivos_svc.borrar_del_storage(alm, [clave])
+    return {"id": archivo_id, "sacado": True}
+
+
+@router.get("/archivos/{archivo_id}/enlace")
+@limiter.limit("60/minute")
+async def enlace_para_bajar(
+    request: Request,
+    archivo_id: str,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_permission(PERMISO_VER_TABLERO)),
+):
+    """El link firmado para bajar un archivo (dura archivos_svc.ENLACE_SEGUNDOS). Lo pide la pantalla con la
+    sesión: el bucket no es público. El archivo de una entrega que quien mira no ve, para él no existe."""
+    archivo = await db.get(PackagingArchivo, archivo_id)
+    if archivo is not None and archivo.entrega_id is not None:
+        entrega = await db.get(PackagingEntrega, archivo.entrega_id)
+        if entrega is None or not archivos_svc.ve_la_entrega(
+            entrega.estado, entrega.subido_por_id, user.id, coordina=puede_tener(user, PERMISO_GESTIONAR),
+        ):
+            archivo = None
+    if archivo is None:
+        raise HTTPException(status_code=404, detail="Ese archivo ya no está.")
+    alm = archivos_svc.exigir_almacen()
+    try:
+        url = await asyncio.to_thread(alm.enlace, archivo.clave)
+    except Exception as exc:  # noqa: BLE001  (el error del Storage puede traer su dirección: no se muestra)
+        raise HTTPException(status_code=502, detail="No se pudo preparar la descarga. Probá de nuevo en un rato.") from exc
+    return {"url": url, "nombre": archivo.nombre, "vence_en": archivos_svc.ENLACE_SEGUNDOS}
+
+
+@router.post("/solicitudes/{solicitud_id}/entregas", status_code=201)
+@limiter.limit("20/minute")
+async def entregar(
+    request: Request,
+    solicitud_id: int,
+    etapa: str | None = Form(default=None),
+    comentario: str | None = Form(default=None),
+    archivos: list[UploadFile] | None = File(default=None),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_permission(PERMISO_VER_TABLERO)),
+):
+    """Un área entrega lo suyo en una etapa del pedido (por defecto, la etapa en la que está): un comentario y/o
+    archivos. Queda pendiente hasta que quien coordina la aprueba; si la sube quien coordina, queda aprobada."""
+    solicitud = await _solicitud_o_404(db, solicitud_id)
+    etapa = (etapa or "").strip() or solicitud.estado
+    if etapa not in ESTADOS:
+        raise HTTPException(status_code=422, detail="Esa etapa no existe.")
+    texto = (comentario or "").strip() or None
+    if texto and len(texto) > 5000:
+        raise HTTPException(status_code=422, detail="El comentario es muy largo: hasta 5.000 letras.")
+    archivos = [a for a in (archivos or []) if a.filename]
+    if not texto and not archivos:
+        raise HTTPException(status_code=422, detail="Escribí un comentario o subí al menos un archivo.")
+
+    alm, listos = (await _validar_y_subir(db, solicitud.id, archivos)) if archivos else (None, [])
+    coordina = puede_tener(user, PERMISO_GESTIONAR)
+    try:
+        entrega = PackagingEntrega(
+            solicitud_id=solicitud.id, etapa=etapa, comentario=texto,
+            estado="aprobada" if coordina else "pendiente", subido_por_id=user.id,
+            revisado_por_id=user.id if coordina else None,
+            revisado_at=datetime.now(timezone.utc) if coordina else None,
+        )
+        db.add(entrega)
+        await db.flush()
+        for archivo_id, nombre, tipo, tamano, clave in listos:
+            db.add(PackagingArchivo(
+                id=archivo_id, solicitud_id=solicitud.id, entrega_id=entrega.id, nombre=nombre, tipo_mime=tipo,
+                tamano=tamano, clave=clave, subido_por_id=user.id,
+            ))
+        await db.commit()
+    except Exception:
+        if alm is not None:
+            await archivos_svc.borrar_del_storage(alm, [c for *_, c in listos])
+        raise
+    return (await _entregas_que_ve(db, solicitud.id, user, solo=entrega.id))[0]
+
+
+@router.post("/entregas/{entrega_id}/revision")
+async def revisar_entrega(
+    entrega_id: int,
+    payload: RevisionDeEntrega,
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_permission(PERMISO_GESTIONAR)),
+):
+    """Quien coordina aprueba una entrega (desde ahí la ven todos los que entran al tablero) o la rechaza con un
+    motivo (la siguen viendo solo quien la subió, con el motivo, y quien coordina)."""
+    entrega = await db.get(PackagingEntrega, entrega_id)
+    if entrega is None:
+        raise HTTPException(status_code=404, detail="No encontramos esa entrega.")
+    entrega.estado = payload.estado
+    entrega.motivo = payload.motivo
+    entrega.revisado_por_id = user.id
+    entrega.revisado_at = datetime.now(timezone.utc)
+    solicitud_id = entrega.solicitud_id
+    await db.commit()
+    return (await _entregas_que_ve(db, solicitud_id, user, solo=entrega_id))[0]

@@ -138,6 +138,14 @@ class Settings(BaseSettings):
     # productos pesa unos 140 KB. Si no entra, no se adjunta y se dice qué
     # hacer; no se borra nada. 0 = sin tope propio (queda el de la base).
     ADJUNTOS_TOPE_MB: int = 50
+    # Lo que pueden ocupar entre todos los archivos de Packaging (0132, 29/12/2026:
+    # el troquel, los legales y las entregas de cada área). No van a la base sino
+    # al Storage de Supabase (bucket privado «packaging-archivos»), que en el plan
+    # gratis tiene 1 GB para todo lo que guarda la plataforma ahí (los precios de
+    # los lunes, las campañas, las capturas de la salud). Un .ai o un .psd de un
+    # envase pesan entre 5 y 20 MB (hasta 25 por archivo). Si no entra, no se
+    # guarda y se dice qué hacer; no se borra nada. 0 = sin tope propio.
+    PACKAGING_ARCHIVOS_TOPE_MB: int = 300
 
     # Cuánto del calendario ve cada persona ya no es un número de días fijo
     # para las cuentas externas: desde la 0070 cada usuario tiene su alcance

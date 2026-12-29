@@ -4236,6 +4236,7 @@ def test_packaging_separa_permisos_del_pedido_y_del_tablero():
         )
 
         payload = {
+            "marca": "TI",
             "producto": "Galletitas de prueba",
             "tipo_trabajo": "otros",
             "detalle_trabajo": "Nuevo diseño de envase",

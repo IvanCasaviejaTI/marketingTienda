@@ -1,3 +1,5 @@
+import { pesoLegible } from "./calendario/zip";
+
 export type PackagingEstado =
   | "diseno"
   | "legales"
@@ -17,6 +19,8 @@ export type TipoManualPackaging = "basico" | "premium";
 
 export type SolicitudPackaging = {
   id: number;
+  /** La marca, como la escribe quien pide (TI, VDS…). Los pedidos de antes del 29/12/2026 no la tienen. */
+  marca: string | null;
   producto: string;
   tipo_trabajo: TipoTrabajoPackaging;
   detalle_trabajo: string | null;
@@ -32,6 +36,8 @@ export type SolicitudPackaging = {
   asignado_a: string | null;
   creado_por_id: number | null;
   creado_por: string | null;
+  /** Las entregas de las áreas que esperan aprobación (solo se cuentan para quien coordina). */
+  entregas_pendientes: number;
   created_at: string | null;
   updated_at: string | null;
 };
@@ -49,7 +55,7 @@ export type SolicitudPackagingInput = Pick<SolicitudPackaging,
   | "codigo_ean"
   | "referencias"
   | "manual"
->;
+> & { marca: string };
 
 /**
  * Las etapas del tablero de Packaging, en orden. Las tarjetas son las del
@@ -191,6 +197,7 @@ export const TIPO_TRABAJO_LABEL: Record<TipoTrabajoPackaging, string> = {
 // ---------------------------------------------------------------------------
 
 export type DatosDelPedido = {
+  marca: string;
   producto: string;
   tipo_trabajo: TipoTrabajoPackaging | "";
   detalle_trabajo: string;
@@ -206,13 +213,14 @@ export type DatosDelPedido = {
 
 export function datosVacios(): DatosDelPedido {
   return {
-    producto: "", tipo_trabajo: "", detalle_trabajo: "", troquel: "", legales: "",
+    marca: "", producto: "", tipo_trabajo: "", detalle_trabajo: "", troquel: "", legales: "",
     tiene_octogonos: false, cantidad_octogonos: "", codigo_ean: "", referencias: "", manual: "",
   };
 }
 
 export function datosDe(s: SolicitudPackaging): DatosDelPedido {
   return {
+    marca: s.marca ?? "",
     producto: s.producto,
     tipo_trabajo: s.tipo_trabajo,
     detalle_trabajo: s.detalle_trabajo ?? "",
@@ -228,10 +236,12 @@ export function datosDe(s: SolicitudPackaging): DatosDelPedido {
 
 /** Lo que falta para poder mandar el pedido, dicho para la persona; null si está todo. */
 export function faltaEnElPedido(d: DatosDelPedido): string | null {
-  if (!d.producto.trim()) return "Escribí el producto o la marca.";
+  if (!d.marca.trim()) return "Escribí la marca (por ejemplo, TI o VDS).";
+  if (!d.producto.trim()) return "Escribí el producto.";
   if (!d.tipo_trabajo) return "Elegí el tipo de trabajo.";
   if (d.tipo_trabajo === "otros" && !d.detalle_trabajo.trim()) return "Contá qué trabajo necesitás.";
-  if (!d.manual) return "Elegí si va con el manual básico o el premium.";
+  if (!d.manual) return "Elegí el manual de marca.";
+  if (d.manual === "premium" && !esTiendaInglesa(d.marca)) return "El manual premium es solo de Tienda Inglesa (TI). Elegí el manual básico.";
   if (d.tiene_octogonos) {
     const n = Number(d.cantidad_octogonos);
     if (!Number.isInteger(n) || n < 1) return "Indicá cuántos octógonos tiene el producto.";
@@ -243,6 +253,7 @@ export function faltaEnElPedido(d: DatosDelPedido): string | null {
 export function pedidoParaMandar(d: DatosDelPedido): SolicitudPackagingInput {
   const texto = (v: string) => v.trim() || null;
   return {
+    marca: d.marca.trim(),
     producto: d.producto.trim(),
     tipo_trabajo: d.tipo_trabajo as TipoTrabajoPackaging,
     // El detalle es del tipo «Otros»: con otro tipo no se manda.
@@ -255,4 +266,190 @@ export function pedidoParaMandar(d: DatosDelPedido): SolicitudPackagingInput {
     referencias: texto(d.referencias),
     manual: d.manual as TipoManualPackaging,
   };
+}
+
+// ---------------------------------------------------------------------------
+// La marca y el manual (29/12/2026). Quien coordina Packaging: «que diga Marca
+// ahí (TI, VDS, etc.) (lo escribo yo, no me des opciones)» y «solo TI tiene
+// manual premium (…) que solo aparezca cuando sea TI». Lo mismo controla el
+// servidor (packaging_archivos.es_tienda_inglesa).
+// ---------------------------------------------------------------------------
+
+/** Si la marca escrita es Tienda Inglesa: «TI», «ti», «T.I.», «Tienda Inglesa», con o sin espacios ni tildes. */
+export function esTiendaInglesa(marca: string | null | undefined): boolean {
+  const letras = (marca ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
+  return letras === "ti" || letras === "tiendainglesa";
+}
+
+/**
+ * Los manuales que se ofrecen: el premium solo con la marca TI. Si el pedido
+ * ya estaba en premium (uno de antes, sin marca), se sigue viendo hasta que se
+ * escribe la marca: no se cambia nada sin que la persona toque algo.
+ */
+export function manualesDisponibles(marca: string, actual: TipoManualPackaging | ""): TipoManualPackaging[] {
+  return esTiendaInglesa(marca) || actual === "premium" ? ["basico", "premium"] : ["basico"];
+}
+
+/**
+ * Los datos con la marca nueva. Con una marca que no es TI, el manual vuelve
+ * al básico (el único que hay); con TI queda el que estaba, o el básico si no
+ * había ninguno elegido (el premium se elige a propósito).
+ */
+export function conMarca(d: DatosDelPedido, marca: string): DatosDelPedido {
+  return { ...d, marca, manual: esTiendaInglesa(marca) ? d.manual || "basico" : "basico" };
+}
+
+/** «TI · Ajustar legales»: lo que va arriba del producto en la tarjeta y en la ficha. */
+export function marcaYTrabajo(s: Pick<SolicitudPackaging, "marca" | "tipo_trabajo">): string {
+  const trabajo = TIPO_TRABAJO_LABEL[s.tipo_trabajo];
+  const marca = s.marca?.trim();
+  return marca ? `${marca} · ${trabajo}` : trabajo;
+}
+
+// ---------------------------------------------------------------------------
+// La etapa en la que arranca (29/12/2026): «Marqué "Ajustar legales" y fue a
+// Diseño; debería ir directamente a Legales». Lo decide el servidor
+// (packaging_archivos.ETAPA_INICIAL); acá, para decirlo en el formulario.
+// Los pedidos que ya estaban no se mueven solos.
+// ---------------------------------------------------------------------------
+
+export const ETAPA_INICIAL: Record<TipoTrabajoPackaging, PackagingEstado> = {
+  ajustar_legales: "legales",
+  ajustar_diseno: "diseno",
+  hacer_de_cero: "diseno",
+  otros: "diseno",
+};
+
+export function etapaInicial(tipo: TipoTrabajoPackaging | ""): PackagingEstado | null {
+  return tipo ? ETAPA_INICIAL[tipo] : null;
+}
+
+/** «Arranca en Legales (Piso 13).»; sin tipo elegido, null. */
+export function textoEtapaInicial(tipo: TipoTrabajoPackaging | ""): string | null {
+  const etapa = etapaInicial(tipo);
+  if (!etapa) return null;
+  const c = columnaPackaging(etapa);
+  return `Arranca en ${c.titulo} (${c.grupo}).`;
+}
+
+// ---------------------------------------------------------------------------
+// Los archivos (29/12/2026): los del pedido (troquel y legales, «tengo que
+// poder adjuntar archivo, NO LO PONGAS OBLIGATORIO») y las entregas de cada
+// área, que hasta que quien coordina las aprueba ven solo quien las subió y
+// quien coordina. Lo mismo que controla el servidor
+// (backend/app/services/packaging_archivos.py), para decirlo antes de mandar.
+// ---------------------------------------------------------------------------
+
+export type CampoConArchivos = "troquel" | "legales";
+
+export type ArchivoPackaging = {
+  id: string;
+  campo: CampoConArchivos | null;
+  nombre: string;
+  tipo: string;
+  tamano: number;
+  subido_por: string | null;
+  fecha: string | null;
+  puedo_sacar: boolean;
+};
+
+export type EstadoEntregaPackaging = "pendiente" | "aprobada" | "rechazada";
+
+export type EntregaPackaging = {
+  id: number;
+  etapa: PackagingEstado;
+  comentario: string | null;
+  estado: EstadoEntregaPackaging;
+  motivo: string | null;
+  subido_por_id: number | null;
+  subido_por: string | null;
+  fecha: string | null;
+  revisado_por: string | null;
+  revisado_at: string | null;
+  archivos: ArchivoPackaging[];
+};
+
+export type FichaPackaging = {
+  archivos: ArchivoPackaging[];
+  entregas: EntregaPackaging[];
+  puedo_adjuntar: boolean;
+  puedo_revisar: boolean;
+};
+
+export const MAX_BYTES_ARCHIVO_PACKAGING = 25 * 1024 * 1024;
+export const MAX_ARCHIVOS_POR_SUBIDA = 10;
+const EXTENSIONES_PACKAGING = [
+  "pdf", "ai", "eps", "psd", "psb", "indd", "jpg", "jpeg", "png", "tif", "tiff", "webp", "gif",
+  "docx", "doc", "xlsx", "xls", "zip", "rar", "7z",
+];
+/** Para el `accept` del selector de archivos. */
+export const ACEPTA_ARCHIVOS_PACKAGING = EXTENSIONES_PACKAGING.map((e) => `.${e}`).join(",");
+export const QUE_SE_PUEDE_PACKAGING =
+  "PDF, Illustrator (AI), EPS, Photoshop (PSD), InDesign (INDD), imágenes (JPG, PNG, TIFF, WEBP o GIF), Word, Excel y comprimidos (ZIP, RAR o 7Z)";
+export const AYUDA_ARCHIVOS_PACKAGING = `PDF, AI, PSD, imágenes, ZIP y más · hasta ${pesoLegible(MAX_BYTES_ARCHIVO_PACKAGING)} cada uno`;
+
+function extensionDe(nombre: string): string {
+  const i = nombre.lastIndexOf(".");
+  return i >= 0 ? nombre.slice(i + 1).toLowerCase() : "";
+}
+
+/** Por qué no se puede subir, o null si se puede. */
+export function problemaConArchivoPackaging(nombre: string, tamano: number): string | null {
+  if (!EXTENSIONES_PACKAGING.includes(extensionDe(nombre))) {
+    return `«${nombre}»: ese tipo de archivo no se puede subir. Se puede: ${QUE_SE_PUEDE_PACKAGING}.`;
+  }
+  if (tamano <= 0) return `«${nombre}» está vacío.`;
+  if (tamano > MAX_BYTES_ARCHIVO_PACKAGING) {
+    return `«${nombre}» pesa ${pesoLegible(tamano)}: hasta ${pesoLegible(MAX_BYTES_ARCHIVO_PACKAGING)} por archivo. Si es más grande, dejá el enlace al archivo en el texto.`;
+  }
+  return null;
+}
+
+/**
+ * Los archivos elegidos después de sumar `nuevos`: sin los que no se pueden
+ * subir, sin repetir uno que ya estaba (mismo nombre y peso) y hasta
+ * MAX_ARCHIVOS_POR_SUBIDA. Lo que quedó afuera va en `avisos`.
+ */
+export function sumarArchivosPackaging<T extends { name: string; size: number }>(
+  actuales: T[], nuevos: T[],
+): { lista: T[]; avisos: string[] } {
+  const lista = [...actuales];
+  const avisos: string[] = [];
+  let sinLugar = 0;
+  for (const a of nuevos) {
+    const problema = problemaConArchivoPackaging(a.name, a.size);
+    if (problema) { avisos.push(problema); continue; }
+    if (lista.some((x) => x.name === a.name && x.size === a.size)) continue;
+    if (lista.length >= MAX_ARCHIVOS_POR_SUBIDA) { sinLugar++; continue; }
+    lista.push(a);
+  }
+  if (sinLugar > 0) {
+    avisos.push(`Hasta ${MAX_ARCHIVOS_POR_SUBIDA} archivos por vez: ${sinLugar === 1 ? "uno quedó afuera" : `${sinLugar} quedaron afuera`}.`);
+  }
+  return { lista, avisos };
+}
+
+/** Cómo se dice el estado de una entrega en la ficha. */
+export const ESTADO_ENTREGA_LABEL: Record<EstadoEntregaPackaging, string> = {
+  pendiente: "Esperando aprobación",
+  aprobada: "Aprobada",
+  rechazada: "Rechazada",
+};
+
+/** «1 entrega para aprobar», «3 entregas para aprobar»; sin ninguna, null. */
+export function textoEntregasPendientes(n: number | null | undefined): string | null {
+  if (!n || n <= 0) return null;
+  return n === 1 ? "1 entrega para aprobar" : `${n} entregas para aprobar`;
+}
+
+/** «29/12, 14:30»: cuándo se subió una entrega, en hora de Uruguay. */
+export function fechaYHoraPackaging(iso: string | null): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  const partes = new Intl.DateTimeFormat("es-UY", {
+    day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "America/Montevideo",
+  }).formatToParts(d);
+  const dos = (tipo: "day" | "month" | "hour" | "minute") => (partes.find((p) => p.type === tipo)?.value ?? "").padStart(2, "0");
+  return `${dos("day")}/${dos("month")}, ${dos("hour")}:${dos("minute")}`;
 }

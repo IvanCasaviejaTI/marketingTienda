@@ -42,7 +42,10 @@ import type {
   AccionDelCliente as AccionDelClienteVip, AccionNueva as AccionNuevaVip, AccionesVip, CanalDeAccion as CanalDeAccionVip,
   PreviaDeAccion as PreviaDeAccionVip,
 } from "@/lib/clientes-vip/acciones";
-import type { SolicitudPackaging, SolicitudPackagingInput, UsuarioAsignablePackaging } from "@/lib/packaging";
+import type {
+  ArchivoPackaging, CampoConArchivos, EntregaPackaging, FichaPackaging, SolicitudPackaging, SolicitudPackagingInput,
+  UsuarioAsignablePackaging,
+} from "@/lib/packaging";
 import type { SurtidoEnLaZona, Zona } from "@/lib/precios/canasta";
 import type { PaginaDeRelaciones, PedidoDePagina } from "@/lib/precios/paginas";
 import { pedidoDeGemelos } from "@/lib/precios/relacionados";
@@ -3717,6 +3720,37 @@ export const packagingApi = {
     estado?: SolicitudPackaging["estado"];
     asignado_a_id?: number | null;
   }) => api.patch<SolicitudPackaging>(`/packaging/solicitudes/${id}`, body),
+  /** Los archivos del pedido y las entregas de las áreas que ve quien mira (29/12/2026). */
+  ficha: (id: number) => api.get<FichaPackaging>(`/packaging/solicitudes/${id}/ficha`, ESPERA),
+  /** Adjuntar al troquel o a los legales: hasta 25 MB cada uno, se espera según lo que se sube. */
+  adjuntar: (id: number, campo: CampoConArchivos, archivos: File[]) => {
+    const form = new FormData();
+    form.append("campo", campo);
+    for (const a of archivos) form.append("archivos", a, a.name);
+    return api.post<{ archivos: ArchivoPackaging[] }>(`/packaging/solicitudes/${id}/archivos`, form, {
+      timeout: esperaDeEntrega(pesoDelFormulario(form)),
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  },
+  sacarArchivo: (archivoId: string) =>
+    api.delete<{ id: string; sacado: boolean }>(`/packaging/archivos/${encodeURIComponent(archivoId)}`, ESPERA),
+  /** El link firmado para bajarlo (dura 10 minutos): el Storage no es público. */
+  enlace: (archivoId: string) =>
+    api.get<{ url: string; nombre: string; vence_en: number }>(`/packaging/archivos/${encodeURIComponent(archivoId)}/enlace`, ESPERA),
+  /** Un área entrega lo suyo: comentario y/o archivos, en una etapa. */
+  entregar: (id: number, datos: { etapa: SolicitudPackaging["estado"]; comentario: string; archivos: File[] }) => {
+    const form = new FormData();
+    form.append("etapa", datos.etapa);
+    if (datos.comentario.trim()) form.append("comentario", datos.comentario.trim());
+    for (const a of datos.archivos) form.append("archivos", a, a.name);
+    return api.post<EntregaPackaging>(`/packaging/solicitudes/${id}/entregas`, form, {
+      timeout: esperaDeEntrega(pesoDelFormulario(form)),
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  },
+  /** Quien coordina aprueba una entrega o la rechaza con un motivo. */
+  revisar: (entregaId: number, body: { estado: "aprobada" | "rechazada"; motivo?: string }) =>
+    api.post<EntregaPackaging>(`/packaging/entregas/${entregaId}/revision`, body, ESPERA),
 };
 
 // ---------------------------------------------------------------------------

@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **290 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 109 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **291 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 109 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -18,7 +18,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Calendario: acciones, piezas, avisos, headers y Retail Media](#calendario) | lunes | 28 | 7 | El equipo de promo y marca de Tienda Inglesa y de Redexpres, todos los días |
 | [Mis tareas](#tareas) | lunes | 3 | 2 | Cada persona del equipo, para ver lo que le toca |
 | [Tablero de entregas (con la agencia)](#tablero) | lunes | 18 | 8 | El equipo de Tienda y las agencias externas (Publicis, Another Monday, Diseñadores) |
-| [Packaging: pedido y tablero](#packaging) | lunes | 4 | 0 | El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12) |
+| [Packaging: pedido y tablero](#packaging) | lunes | 5 | 0 | El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12) |
 | [Redexpres: la planilla de pedidos y Mi pedido](#redexpres) | miércoles | 8 | 5 | Marketing de Redexpres (la planilla) y los 60 locales (Mi pedido, desde el celular) |
 | [Finanzas: presupuesto, canjes y facturas](#finanzas) | miércoles | 6 | 0 | Quien lleva el presupuesto de marketing |
 | [Medios: dashboard, GA4, campañas, La Triada y conexiones](#medios) | miércoles | 11 | 0 | El equipo de medios y marketing digital |
@@ -1623,7 +1623,7 @@ Noche: lunes.
 - **Dónde:** `/packaging/pedido`
 - **Quién:** El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12)
 - **Permiso:** Ver: packaging.pedido.view; crear: packaging.pedido.create
-- **Qué hace:** Formulario con producto o marca, tipo de trabajo, troquel, legales, octógonos, EAN, referencias y manual. Sin packaging.pedido.create se ve bloqueado con un aviso.
+- **Qué hace:** Formulario con marca y producto (por separado), tipo de trabajo, manual (el premium, solo si la marca es TI), troquel y legales (texto y/o archivos adjuntos, nada obligatorio), octógonos, EAN y referencias. Sin packaging.pedido.create se ve bloqueado con un aviso.
 - **Camino feliz:** Abrir la pantalla: el formulario carga (con la cuenta de pruebas, bloqueado y con el aviso, porque no crea).
 - **Casos borde:**
   - Sin packaging.pedido.create: se ve bloqueado con el motivo, no roto.
@@ -1638,12 +1638,14 @@ Noche: lunes.
 - **API:** `POST /api/v1/packaging/solicitudes`
 - **Quién:** El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12)
 - **Permiso:** packaging.pedido.create
-- **Qué hace:** Crea el pedido en la etapa «Diseño». NO se puede borrar.
+- **Qué hace:** Crea el pedido con su marca (texto libre: TI, VDS…) y su producto, en la etapa «Diseño», o en «Legales» si el tipo de trabajo es «Ajustar legales» (29/12/2026). El manual premium aparece solo si la marca es TI. NO se puede borrar.
 - **Camino feliz:** En la copia: completar lo obligatorio, «Crear pedido», y verlo en Diseño en menos de 2 s. Llamarlo «[PRUEBA Escuadrón] …» y dejarlo en Finalizados.
 - **Casos borde:**
   - «Otros» sin detalle; octógonos tildado sin cantidad.
+  - «Ajustar legales»: arranca en Legales, no en Diseño.
+  - Marca «Tienda Inglesa», «ti» o «T.I.»: aparece «Manual premium»; marca VDS: solo el básico, y si estaba en premium vuelve a básico.
 - **Cómo intentar romperla:**
-  - Producto solo con espacios; octógonos 0, −1 o 3000000000 (¿500 por desbordar el entero?); EAN con letras; legales de 5001; doble clic en Crear; salir con datos escritos (se pierden sin aviso).
+  - Producto o marca solo con espacios; premium con una marca que no es TI por la API (422); octógonos 0, −1 o 3000000000 (¿500 por desbordar el entero?); EAN con letras; legales de 5001; doble clic en Crear; salir con datos escritos (se pierden sin aviso).
 - **Datos:** crea Una fila en packaging_solicitudes. · se limpia: No se puede borrar: dejarlo en Finalizados.
 
 ### Packaging · tablero (/packaging/tablero)
@@ -1654,7 +1656,7 @@ Noche: lunes.
 - **API:** `GET /api/v1/packaging/solicitudes`
 - **Quién:** El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12)
 - **Permiso:** packaging.tablero.view
-- **Qué hace:** Los pedidos por etapa (Diseño, Legales, MIA, Pendiente de validación, A proveedor, INGS, Finalizados), con quién tiene cada uno. Pregunta cada 6 s.
+- **Qué hace:** Los pedidos por etapa (Diseño, Legales, MIA, Pendiente de validación, A proveedor, INGS, Finalizados), con quién tiene cada uno y, para quien coordina, cuántas entregas esperan su aprobación. Pregunta cada 6 s.
 - **Camino feliz:** Abrir el tablero: las columnas en menos de 2 s; abrir una ficha y cerrarla con Esc.
 - **Casos borde:**
   - Un pedido sin nadie asignado.
@@ -1677,6 +1679,23 @@ Noche: lunes.
 - **Cómo intentar romperla:**
   - Soltar en la misma columna; moverlo dos veces rápido; dos personas a la vez; estado inventado o null (422); asignar a un inactivo, externo o inexistente (400); id 0 (422); producto vacío (¿el error se ve o sale «[object Object]»?).
 - **Datos:** crea La etapa, la asignación o los datos. · se limpia: Volverlo atrás.
+
+### Packaging · archivos del pedido y entregas de cada área
+
+`packaging.archivos-y-entregas` · crítica media · funcion · sin IA · solo en la copia
+
+- **API:** `GET /api/v1/packaging/solicitudes/{id}/ficha` · `POST /api/v1/packaging/solicitudes/{id}/archivos` · `DELETE /api/v1/packaging/archivos/{id}` · `GET /api/v1/packaging/archivos/{id}/enlace` · `POST /api/v1/packaging/solicitudes/{id}/entregas` · `POST /api/v1/packaging/entregas/{id}/revision`
+- **Quién:** El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12)
+- **Permiso:** Ver la ficha, bajar y entregar: packaging.tablero.view; adjuntar al pedido: quien lo pidió (packaging.pedido.create) o packaging.tablero.manage; aprobar o rechazar: packaging.tablero.manage
+- **Qué hace:** Adjuntar archivos al troquel y a la información legal del pedido (no obligatorio; los ve todo el tablero) y, en la ficha, que cada área suba su entrega (archivos y comentario). Hasta que quien coordina la aprueba, la ven solo quien la subió y quien coordina; aprobada, todo el tablero. Los archivos van al Storage (bucket privado packaging-archivos) y se bajan con un link firmado de 10 minutos.
+- **Camino feliz:** En la copia: en el pedido de prueba, adjuntar un PDF al troquel; con otra cuenta del tablero, entregar un comentario con un PNG; con la que coordina, ver «1 entrega para aprobar», rechazarla con motivo y después aprobarla; bajar el archivo.
+- **Casos borde:**
+  - Una entrega pendiente o rechazada: la otra área no la ve ni baja su archivo (404); quien la subió ve el motivo.
+  - Lo que sube quien coordina queda aprobado de una.
+  - Sin la clave del Storage en el servidor: 503 con qué hacer, no un 500.
+- **Cómo intentar romperla:**
+  - Un archivo de 26 MB (422); un .exe renombrado a .pdf (422); un .svg (no va); 11 archivos juntos; rechazar sin motivo (422); una etapa inventada (422); sacar un archivo de una entrega (400); el link firmado después de 10 minutos; el celular y Safari al bajar.
+- **Datos:** crea Filas en packaging_archivos y packaging_entregas, y los archivos en el bucket packaging-archivos del Storage. · se limpia: Los archivos del pedido se sacan con la papelera; las entregas quedan en el historial del pedido de prueba.
 
 
 <a id="redexpres"></a>

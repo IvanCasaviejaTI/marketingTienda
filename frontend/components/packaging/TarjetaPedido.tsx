@@ -1,10 +1,10 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRightLeft, CalendarClock, Package, UserRound } from 'lucide-react'
+import { ArrowRightLeft, CalendarClock, Inbox, Package, UserRound } from 'lucide-react'
 import {
-  COLUMNAS_PACKAGING, TIPO_TRABAJO_LABEL, aQuienLeToca, columnaPackaging, fechaCortaPackaging, textoDeOctogonos,
-  type PackagingEstado, type SolicitudPackaging,
+  COLUMNAS_PACKAGING, aQuienLeToca, columnaPackaging, fechaCortaPackaging, marcaYTrabajo, textoDeOctogonos,
+  textoEntregasPendientes, type PackagingEstado, type SolicitudPackaging,
 } from '@/lib/packaging'
 
 /**
@@ -17,6 +17,9 @@ import {
  * manual; cuándo entró; a quién le toca, en una línea con una raya (azul si
  * te toca a vos); y abajo quién lo tiene y «Mover a…». Tocarla abre la
  * ficha; se arrastra de una etapa a otra.
+ *
+ * 29/12/2026: arriba va la marca con el trabajo («TI · Ajustar legales») y,
+ * a quien coordina, cuántas entregas de las áreas esperan su aprobación.
  */
 export function TarjetaPedido({
   solicitud, usuarioId, orden = 0, arrastrandose = false, puedeMover, ocupado = false,
@@ -37,6 +40,7 @@ export function TarjetaPedido({
   const turno = aQuienLeToca(solicitud, usuarioId)
   const octogonos = textoDeOctogonos(solicitud)
   const entro = fechaCortaPackaging(solicitud.created_at)
+  const paraAprobar = textoEntregasPendientes(solicitud.entregas_pendientes)
   return (
     <li style={{ animationDelay: `${Math.min(orden, 8) * 25}ms` }} className="animate-rise">
       <div
@@ -61,7 +65,7 @@ export function TarjetaPedido({
         >
           <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-300">
             <span className={`h-2.5 w-2.5 shrink-0 rounded-[1px] ${etapa.color}`} aria-hidden />
-            <span className="truncate">{TIPO_TRABAJO_LABEL[solicitud.tipo_trabajo]}</span>
+            <span className="truncate">{marcaYTrabajo(solicitud)}</span>
           </span>
 
           <span className="flex items-start gap-2.5">
@@ -89,6 +93,13 @@ export function TarjetaPedido({
                   {octogonos}
                 </span>
               )}
+            </span>
+          )}
+
+          {paraAprobar && (
+            <span className="flex items-center gap-1.5 border-l-2 border-amber-500 pl-2 text-xs font-semibold leading-snug text-amber-800 dark:border-amber-400 dark:text-amber-300">
+              <Inbox className="h-3.5 w-3.5 shrink-0" aria-hidden />
+              {paraAprobar}
             </span>
           )}
 

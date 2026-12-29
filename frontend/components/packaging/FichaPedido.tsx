@@ -1,15 +1,21 @@
 'use client'
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlignLeft, ArrowRight, Check, ListChecks, Package, Pencil, X } from 'lucide-react'
+import { AlignLeft, ArrowRight, Check, Inbox, ListChecks, Package, Pencil, X } from 'lucide-react'
 import { Aviso, Bloque, Boton, LINEA, PANEL, TEXTO, TEXTO_SUAVE } from '@/components/calendario/entregas/ui'
+import { packagingApi } from '@/lib/api'
+import { extractErrorDetail } from '@/lib/errors'
 import { CamposDelPedido } from './CamposDelPedido'
+import { ArchivosDelCampo, EntregasDelPedido } from './ArchivosYEntregas'
 import {
   COLUMNAS_PACKAGING, TIPO_TRABAJO_LABEL, aQuienLeToca, columnaPackaging, datosDe, etapaSiguiente, faltaEnElPedido,
-  fechaCortaPackaging, pedidoParaMandar, type DatosDelPedido, type PackagingEstado, type SolicitudPackaging,
-  type SolicitudPackagingInput, type UsuarioAsignablePackaging,
+  fechaCortaPackaging, marcaYTrabajo, pedidoParaMandar, type ArchivoPackaging, type DatosDelPedido, type FichaPackaging,
+  type PackagingEstado, type SolicitudPackaging, type SolicitudPackagingInput, type UsuarioAsignablePackaging,
 } from '@/lib/packaging'
+
+/** Cada cuántos segundos la ficha abierta vuelve a pedir los archivos y las entregas. */
+const SEGUNDOS_ENTRE_VUELTAS = 20
 
 /**
  * La ficha de un pedido de Packaging, como la de las tarjetas de las agencias
@@ -20,9 +26,16 @@ import {
  * recuadros con la cabecera de color, lo que se pidió y la información del
  * producto (con «Editar»); a la derecha, en su panel gris, las etapas y quién
  * lo tiene. En el teléfono, lo mismo apilado.
+ *
+ * 29/12/2026 (quien coordina Packaging): la marca aparte del producto, los
+ * archivos del troquel y de los legales (los ven todos los del tablero) y,
+ * abajo, «Entregas de las áreas»: cada área sube sus archivos y comentarios, y
+ * hasta que quien coordina los aprueba los ven solo quien los subió y quien
+ * coordina. Eso no viaja con el tablero: la ficha lo pide al abrirse
+ * (packagingApi.ficha) y de nuevo después de cada cambio.
  */
 export function FichaPedido({
-  solicitud, usuarioId, puedeGestionar, usuarios, ocupado, onCerrar, onMover, onAsignar, onGuardar,
+  solicitud, usuarioId, puedeGestionar, usuarios, ocupado, onCerrar, onMover, onAsignar, onGuardar, onCambioEntregas,
 }: {
   solicitud: SolicitudPackaging
   usuarioId: number | null
@@ -34,9 +47,43 @@ export function FichaPedido({
   onAsignar: (id: number | null) => void
   /** Guarda los datos editados; true si quedaron guardados. */
   onGuardar: (datos: SolicitudPackagingInput) => Promise<boolean>
+  /** Después de entregar o revisar una entrega: el tablero vuelve a contar las que esperan aprobación. */
+  onCambioEntregas?: () => void
 }) {
   const [editando, setEditando] = useState<DatosDelPedido | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [ficha, setFicha] = useState<FichaPackaging | null>(null)
+  const [errorFicha, setErrorFicha] = useState<string | null>(null)
+  const [vuelta, setVuelta] = useState(0)
+  const recargar = useCallback(() => setVuelta(v => v + 1), [])
+
+  // Los archivos y las entregas: al abrir, cuando cambian las que esperan
+  // aprobación (las cuenta el tablero cada 6 s) y después de cada cambio.
+  useEffect(() => {
+    let vivo = true
+    packagingApi.ficha(solicitud.id)
+      .then(({ data }) => { if (vivo) { setFicha(data); setErrorFicha(null) } })
+      .catch(e => { if (vivo) setErrorFicha(extractErrorDetail(e, 'No se pudieron cargar los archivos y las entregas.')) })
+    return () => { vivo = false }
+  }, [solicitud.id, solicitud.entregas_pendientes, vuelta])
+
+  // Con la ficha abierta, cada tanto: lo que aprueba quien coordina les
+  // aparece a los demás sin cerrarla (el tablero no cuenta las entregas para
+  // quien no coordina).
+  useEffect(() => {
+    const cada = window.setInterval(() => {
+      if (document.visibilityState === 'visible') setVuelta(v => v + 1)
+    }, SEGUNDOS_ENTRE_VUELTAS * 1000)
+    return () => window.clearInterval(cada)
+  }, [])
+
+  const cambiaronLosArchivos = useCallback((archivos: ArchivoPackaging[]) => {
+    setFicha(f => (f ? { ...f, archivos } : f))
+  }, [])
+  const cambiaronLasEntregas = useCallback(() => {
+    recargar()
+    onCambioEntregas?.()
+  }, [recargar, onCambioEntregas])
   const caja = useRef<HTMLDivElement>(null)
   // Lo último de cada uno, para Esc: el escuchador se pone una sola vez (si se
   // volviera a poner con cada letra, el foco saltaría del campo a la ficha).
@@ -103,6 +150,8 @@ export function FichaPedido({
               <>
                 <Bloque titulo="Lo que se pidió" tono="pedido" icono={<AlignLeft />} accion={editar}>
                   <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                    <Campo rotulo="Marca">{solicitud.marca}</Campo>
+                    <Campo rotulo="Producto">{solicitud.producto}</Campo>
                     <Campo rotulo="Tipo de trabajo">{TIPO_TRABAJO_LABEL[solicitud.tipo_trabajo]}</Campo>
                     <Campo rotulo="Manual de marca">{solicitud.manual === 'premium' ? 'Premium' : 'Básico'}</Campo>
                     {solicitud.tipo_trabajo === 'otros' && (
@@ -114,8 +163,20 @@ export function FichaPedido({
 
                 <Bloque titulo="Información del producto" tono="archivos" icono={<Package />} accion={editar}>
                   <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
-                    <Campo rotulo="Troquel (molde)">{solicitud.troquel ? <TextoConEnlaces texto={solicitud.troquel} /> : null}</Campo>
-                    <Campo rotulo="Información legal">{solicitud.legales}</Campo>
+                    <CampoConArchivos rotulo="Troquel (molde)" texto={solicitud.troquel ? <TextoConEnlaces texto={solicitud.troquel} /> : null}
+                      hayArchivos={!!ficha?.archivos.some(a => a.campo === 'troquel')}>
+                      {ficha && (
+                        <ArchivosDelCampo solicitudId={solicitud.id} campo="troquel" archivos={ficha.archivos}
+                          puedoAdjuntar={ficha.puedo_adjuntar} onCambio={cambiaronLosArchivos} />
+                      )}
+                    </CampoConArchivos>
+                    <CampoConArchivos rotulo="Información legal" texto={solicitud.legales}
+                      hayArchivos={!!ficha?.archivos.some(a => a.campo === 'legales')}>
+                      {ficha && (
+                        <ArchivosDelCampo solicitudId={solicitud.id} campo="legales" archivos={ficha.archivos}
+                          puedoAdjuntar={ficha.puedo_adjuntar} onCambio={cambiaronLosArchivos} />
+                      )}
+                    </CampoConArchivos>
                     <Campo rotulo="Octógonos">
                       {solicitud.tiene_octogonos
                         ? `Tiene ${solicitud.cantidad_octogonos === 1 ? '1 octógono' : `${solicitud.cantidad_octogonos} octógonos`}`
@@ -123,6 +184,23 @@ export function FichaPedido({
                     </Campo>
                     <Campo rotulo="Código EAN">{solicitud.codigo_ean}</Campo>
                   </dl>
+                </Bloque>
+
+                <Bloque titulo="Entregas de las áreas" cuenta={ficha && ficha.entregas.length > 0 ? ficha.entregas.length : undefined}
+                  tono="historial" icono={<Inbox />}>
+                  {ficha ? (
+                    <EntregasDelPedido solicitudId={solicitud.id} estado={solicitud.estado} entregas={ficha.entregas}
+                      puedoRevisar={ficha.puedo_revisar} usuarioId={usuarioId} onCambio={cambiaronLasEntregas} />
+                  ) : errorFicha ? (
+                    <Aviso tono="peligro" role="alert">
+                      {errorFicha}{' '}
+                      <button type="button" onClick={recargar} className="font-semibold text-brand-700 underline underline-offset-2 dark:text-brand-300">
+                        Probar de nuevo
+                      </button>
+                    </Aviso>
+                  ) : (
+                    <p role="status" className={`text-sm ${TEXTO_SUAVE}`}>Cargando las entregas…</p>
+                  )}
                 </Bloque>
               </>
             )}
@@ -162,7 +240,7 @@ function Encabezado({ solicitud, usuarioId, puedeGestionar, ocupado, onMover, on
           <span aria-hidden>·</span>
           <span className="flex items-center gap-1.5">
             <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-[1px] ${etapa.color}`} />
-            {TIPO_TRABAJO_LABEL[solicitud.tipo_trabajo]}
+            {marcaYTrabajo(solicitud)}
           </span>
         </p>
         <h2 id="pedido-titulo" className="mt-1 break-words text-2xl font-semibold leading-tight text-slate-900 dark:text-slate-100">{solicitud.producto}</h2>
@@ -296,6 +374,26 @@ function Campo({ rotulo, ancho = false, children }: { rotulo: string; ancho?: bo
       <dt className="text-xs font-semibold text-slate-600 dark:text-slate-400">{rotulo}</dt>
       <dd className={`mt-1 whitespace-pre-wrap break-words text-sm ${vacio ? 'italic text-slate-500 dark:text-slate-400' : 'text-slate-900 dark:text-slate-100'}`}>
         {vacio ? 'Sin cargar todavía' : children}
+      </dd>
+    </div>
+  )
+}
+
+/** El troquel y los legales: el texto y, debajo, sus archivos. Dice «Sin cargar todavía» solo si no hay ninguno de los dos. */
+function CampoConArchivos({ rotulo, texto, hayArchivos, children }: {
+  rotulo: string
+  texto: ReactNode
+  hayArchivos: boolean
+  children?: ReactNode
+}) {
+  const sinTexto = texto == null || texto === ''
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs font-semibold text-slate-600 dark:text-slate-400">{rotulo}</dt>
+      <dd className="mt-1 text-sm">
+        {!sinTexto && <div className="whitespace-pre-wrap break-words text-slate-900 dark:text-slate-100">{texto}</div>}
+        {sinTexto && !hayArchivos && <div className="italic text-slate-500 dark:text-slate-400">Sin cargar todavía</div>}
+        {children}
       </dd>
     </div>
   )

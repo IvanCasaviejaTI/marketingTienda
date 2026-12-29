@@ -3232,7 +3232,7 @@
    "api": [],
    "quien": "El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12)",
    "permiso": "Ver: packaging.pedido.view; crear: packaging.pedido.create",
-   "que_hace": "Formulario con producto o marca, tipo de trabajo, troquel, legales, octógonos, EAN, referencias y manual. Sin packaging.pedido.create se ve bloqueado con un aviso.",
+   "que_hace": "Formulario con marca y producto (por separado), tipo de trabajo, manual (el premium, solo si la marca es TI), troquel y legales (texto y/o archivos adjuntos, nada obligatorio), octógonos, EAN y referencias. Sin packaging.pedido.create se ve bloqueado con un aviso.",
    "camino_feliz": "Abrir la pantalla: el formulario carga (con la cuenta de pruebas, bloqueado y con el aviso, porque no crea).",
    "casos_borde": [
     "Sin packaging.pedido.create: se ve bloqueado con el motivo, no roto.",
@@ -3268,13 +3268,15 @@
    ],
    "quien": "El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12)",
    "permiso": "packaging.pedido.create",
-   "que_hace": "Crea el pedido en la etapa «Diseño». NO se puede borrar.",
+   "que_hace": "Crea el pedido con su marca (texto libre: TI, VDS…) y su producto, en la etapa «Diseño», o en «Legales» si el tipo de trabajo es «Ajustar legales» (29/12/2026). El manual premium aparece solo si la marca es TI. NO se puede borrar.",
    "camino_feliz": "En la copia: completar lo obligatorio, «Crear pedido», y verlo en Diseño en menos de 2 s. Llamarlo «[PRUEBA Escuadrón] …» y dejarlo en Finalizados.",
    "casos_borde": [
-    "«Otros» sin detalle; octógonos tildado sin cantidad."
+    "«Otros» sin detalle; octógonos tildado sin cantidad.",
+    "«Ajustar legales»: arranca en Legales, no en Diseño.",
+    "Marca «Tienda Inglesa», «ti» o «T.I.»: aparece «Manual premium»; marca VDS: solo el básico, y si estaba en premium vuelve a básico."
    ],
    "como_romperla": [
-    "Producto solo con espacios; octógonos 0, −1 o 3000000000 (¿500 por desbordar el entero?); EAN con letras; legales de 5001; doble clic en Crear; salir con datos escritos (se pierden sin aviso)."
+    "Producto o marca solo con espacios; premium con una marca que no es TI por la API (422); octógonos 0, −1 o 3000000000 (¿500 por desbordar el entero?); EAN con letras; legales de 5001; doble clic en Crear; salir con datos escritos (se pierden sin aviso)."
    ],
    "usa_ia": false,
    "critica": "media",
@@ -3298,7 +3300,7 @@
    ],
    "quien": "El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12)",
    "permiso": "packaging.tablero.view",
-   "que_hace": "Los pedidos por etapa (Diseño, Legales, MIA, Pendiente de validación, A proveedor, INGS, Finalizados), con quién tiene cada uno. Pregunta cada 6 s.",
+   "que_hace": "Los pedidos por etapa (Diseño, Legales, MIA, Pendiente de validación, A proveedor, INGS, Finalizados), con quién tiene cada uno y, para quien coordina, cuántas entregas esperan su aprobación. Pregunta cada 6 s.",
    "camino_feliz": "Abrir el tablero: las columnas en menos de 2 s; abrir una ficha y cerrarla con Esc.",
    "casos_borde": [
     "Un pedido sin nadie asignado.",
@@ -3349,6 +3351,43 @@
    "datos": {
     "crea": "La etapa, la asignación o los datos.",
     "limpieza": "Volverlo atrás."
+   },
+   "donde": "solo_copia",
+   "humo": [],
+   "umbral_ms": 15000,
+   "ia_rotacion": null
+  },
+  {
+   "clave": "packaging.archivos-y-entregas",
+   "area": "packaging",
+   "tipo": "funcion",
+   "pantalla": "Packaging · archivos del pedido y entregas de cada área",
+   "ruta": null,
+   "api": [
+    "GET /api/v1/packaging/solicitudes/{id}/ficha",
+    "POST /api/v1/packaging/solicitudes/{id}/archivos",
+    "DELETE /api/v1/packaging/archivos/{id}",
+    "GET /api/v1/packaging/archivos/{id}/enlace",
+    "POST /api/v1/packaging/solicitudes/{id}/entregas",
+    "POST /api/v1/packaging/entregas/{id}/revision"
+   ],
+   "quien": "El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12)",
+   "permiso": "Ver la ficha, bajar y entregar: packaging.tablero.view; adjuntar al pedido: quien lo pidió (packaging.pedido.create) o packaging.tablero.manage; aprobar o rechazar: packaging.tablero.manage",
+   "que_hace": "Adjuntar archivos al troquel y a la información legal del pedido (no obligatorio; los ve todo el tablero) y, en la ficha, que cada área suba su entrega (archivos y comentario). Hasta que quien coordina la aprueba, la ven solo quien la subió y quien coordina; aprobada, todo el tablero. Los archivos van al Storage (bucket privado packaging-archivos) y se bajan con un link firmado de 10 minutos.",
+   "camino_feliz": "En la copia: en el pedido de prueba, adjuntar un PDF al troquel; con otra cuenta del tablero, entregar un comentario con un PNG; con la que coordina, ver «1 entrega para aprobar», rechazarla con motivo y después aprobarla; bajar el archivo.",
+   "casos_borde": [
+    "Una entrega pendiente o rechazada: la otra área no la ve ni baja su archivo (404); quien la subió ve el motivo.",
+    "Lo que sube quien coordina queda aprobado de una.",
+    "Sin la clave del Storage en el servidor: 503 con qué hacer, no un 500."
+   ],
+   "como_romperla": [
+    "Un archivo de 26 MB (422); un .exe renombrado a .pdf (422); un .svg (no va); 11 archivos juntos; rechazar sin motivo (422); una etapa inventada (422); sacar un archivo de una entrega (400); el link firmado después de 10 minutos; el celular y Safari al bajar."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Filas en packaging_archivos y packaging_entregas, y los archivos en el bucket packaging-archivos del Storage.",
+    "limpieza": "Los archivos del pedido se sacan con la papelera; las entregas quedan en el historial del pedido de prueba."
    },
    "donde": "solo_copia",
    "humo": [],

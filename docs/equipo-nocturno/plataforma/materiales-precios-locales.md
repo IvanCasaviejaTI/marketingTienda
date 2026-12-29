@@ -158,16 +158,31 @@ listas de precios y las validaciones de RRSS son comunes (no filtran por mundo).
   `packaging.tablero.view`). Crear pedidos (`packaging.pedido.create`) y
   gestionar etapas, asignaciones y datos (`packaging.tablero.manage`) se
   controlan aparte en Administración.
-- **Pedido:** producto o marca, tipo de trabajo, troquel, información legal,
-  octógonos, código EAN, referencias y manual de marca. Los pedidos empiezan
-  en Diseño.
+- **Pedido:** marca (texto libre: TI, VDS…) y producto por separado, tipo de
+  trabajo, manual de marca (el premium aparece solo si la marca es TI),
+  troquel e información legal (texto y/o archivos adjuntos, nada obligatorio),
+  octógonos, código EAN y referencias. Los pedidos empiezan en Diseño, salvo
+  «Ajustar legales», que arranca en Legales (29/12/2026). Los pedidos de antes
+  no tienen marca: su «producto o marca» quedó en el producto.
 - **Tablero:** Diseño, Legales, Mia, Pendiente de validación, A proveedor,
   Ings y Finalizados. Se puede abrir la ficha de un pedido; con permiso de
   gestión se puede editar, asignar y mover entre etapas. En teléfono se elige
-  una etapa por vez; en notebook se ven todas las columnas.
-- **Persistencia:** `packaging_solicitudes` (migración 0103); API en
-  `backend/app/api/routes/packaging.py`.
-- **Código:** `frontend/app/(dashboard)/packaging/` y `frontend/lib/packaging.ts`.
+  una etapa por vez; en notebook se ven todas las columnas. A quien coordina,
+  la tarjeta le dice cuántas entregas esperan su aprobación.
+- **Entregas de las áreas (ficha):** quien entra al tablero sube su entrega
+  (comentario y/o archivos, en una etapa). Hasta que quien coordina
+  (`packaging.tablero.manage`) la aprueba, la ven solo quien la subió y quien
+  coordina; rechazada, quien la subió ve el motivo; aprobada, todo el tablero.
+  Lo que sube quien coordina queda aprobado de una.
+- **Archivos:** en el Storage de Supabase (bucket privado
+  `packaging-archivos`, clave `PRECIOS_S3_*`), no en la base; hasta 25 MB cada
+  uno y `PACKAGING_ARCHIVOS_TOPE_MB` (300) entre todos. Se bajan con un link
+  firmado de 10 minutos.
+- **Persistencia:** `packaging_solicitudes` (migración 0103; `marca`, 0132),
+  `packaging_entregas` y `packaging_archivos` (0132); API en
+  `backend/app/api/routes/packaging.py` y `backend/app/services/packaging_archivos.py`.
+- **Código:** `frontend/app/(dashboard)/packaging/`, `frontend/components/packaging/`
+  y `frontend/lib/packaging.ts`.
 
 ### Materiales (portada) — `/materiales`
 
