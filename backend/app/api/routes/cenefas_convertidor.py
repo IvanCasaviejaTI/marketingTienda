@@ -6,6 +6,7 @@ patrón de jobs del generador de Cenefas."""
 import asyncio
 import json
 import logging
+import math
 import re
 import uuid
 
@@ -112,6 +113,15 @@ async def preview(
             banco_multiplicador = float(banco_calculado.get("multiplicador"))
         except (TypeError, ValueError):
             raise HTTPException(status_code=400, detail="El multiplicador del banco calculado no es un número válido")
+        # float("nan") y float("inf") son números para Python: "nan" llegaba
+        # hasta la respuesta y el JSON reventaba en un 500; 0 o -1 daban
+        # precios de banco en cero o negativos (H-205). Mismo criterio que los
+        # bancos guardados (BancoPresetUpsert): mayor que cero.
+        if not math.isfinite(banco_multiplicador) or banco_multiplicador <= 0:
+            raise HTTPException(
+                status_code=400,
+                detail="El multiplicador del banco tiene que ser un número mayor que cero (por ejemplo 0,80)",
+            )
         banco_nombre = str(banco_calculado.get("nombre") or "").strip() or None
     # Un campo que no existe no tendría efecto y podría pisar una columna buena
     # con basura -- se descarta acá para que el resultado no dependa de qué mandó
@@ -1577,11 +1587,25 @@ async def confirmar_alias_columnas(
 # Plantillas de mapeo
 # ---------------------------------------------------------------------------
 
+def _nombre_no_vacio(v: str) -> str:
+    """Un nombre con solo espacios pasaba el min_length=1 y se guardaba vacío
+    después del strip: quedaba un mapeo sin nombre en el menú (H-205)."""
+    v = v.strip()
+    if not v:
+        raise ValueError("El nombre no puede quedar vacío")
+    return v
+
+
 class MapeoUpsert(BaseModel):
     nombre: str = Field(min_length=1, max_length=120)
     destino: str | None = Field(default=None, max_length=50)
     mapeo: dict[str, str] = Field(default_factory=dict)
     valores: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("nombre")
+    @classmethod
+    def _nombre(cls, v: str) -> str:
+        return _nombre_no_vacio(v)
 
     @field_validator("mapeo", "valores")
     @classmethod
@@ -1694,7 +1718,12 @@ async def borrar_mapeo(
 
 class BancoPresetUpsert(BaseModel):
     nombre: str = Field(min_length=1, max_length=120)
-    multiplicador: float = Field(gt=0)
+    multiplicador: float = Field(gt=0, allow_inf_nan=False)
+
+    @field_validator("nombre")
+    @classmethod
+    def _nombre(cls, v: str) -> str:
+        return _nombre_no_vacio(v)
 
 
 @router.get("/bancos")
