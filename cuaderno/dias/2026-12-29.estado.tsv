@@ -17,3 +17,4 @@ utc	n	estado	quien	detalle
 2026-12-29T18:08Z	4	pendiente	valentina	18:07 UTC: la búsqueda de Productos de TI dio 503 en 10,2 s (cuenta de pruebas, «dulce de leche», sin IA): Comparar sigue sin correr. Repetir en la próxima vuelta
 2026-12-29T18:08Z	8	tomado	bruno	la vuelta de las 15; la 4 sigue esperando el catálogo (503 a las 18:07 UTC)
 2026-12-29T18:33Z	8	hecho	bruno	VERDE de Ramiro en la vuelta 2 (65 de mi-competencia, 2008 de externos, 30 casos de pantalla); VISTO de Lucía (aviso en gris, con el día si la corrida es vieja). En equipo/2026-12-29 (6938504b), sale con lo del día
+2026-12-29T21:11Z	4	para_manana	valentina	18 h: el catálogo dio 503 todo el día (último 19:07 UTC); se corre solo si la búsqueda da 200
