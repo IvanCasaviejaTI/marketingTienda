@@ -32,5 +32,6 @@
 - 28/12 · W52 no cumplido; un PR mergeado no cierra solo sus H-: cerrarlos el día que se publica.
 - 23/12 · cruzar «Abiertos» con los PR mergeados antes de proponer.
 - 23/12 · antes de poner una tarea en el plan, ver que su dueño tenga acceso para hacerla.
+- 29/12: el día que se publica un PR, pasar sus H- a Hechos; «publicado desde la pizarra» también cuenta (#230 y #244 quedaron «En curso» una semana). Ante una caída de algo externo, primero avisar a quien puede mirarlo; no llamar arreglo a un reintento sin causa confirmada.
 
 ## Lo que me contó la gente
