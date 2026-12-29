@@ -2,10 +2,14 @@
 import { useState } from "react";
 import { toast } from "sonner";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
-import { Loader2, KeyRound, Mail, ShieldCheck } from "lucide-react";
+import { Loader2, KeyRound, Mail, Pencil, ShieldCheck } from "lucide-react";
 import ChangePasswordForm from "@/components/ChangePasswordForm";
 import { authApi } from "@/lib/api";
+import { extractErrorDetail } from "@/lib/errors";
 import { useTranslation } from "react-i18next";
+
+// El largo de users.full_name (backend/app/schemas/auth.py, NOMBRE_MAXIMO).
+const NOMBRE_MAXIMO = 255;
 
 const ROLE_COLORS: Record<string, string> = {
   Superadmin: "bg-rose-100 text-rose-700",
@@ -27,6 +31,9 @@ export default function PerfilPage() {
   }
 
   const initial = me?.full_name?.charAt(0).toUpperCase() ?? "?";
+  // El usuario de un local lo comparte el personal: su nombre es el del local
+  // y no se cambia desde acá (lo mismo exige el servidor, como con la contraseña).
+  const esSucursal = (me?.assigned_locales?.length ?? 0) > 0;
 
   return (
     <div className="max-w-lg mx-auto space-y-6 animate-fade-in">
@@ -41,17 +48,18 @@ export default function PerfilPage() {
           {initial}
         </div>
         <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap">
-            <p className="text-base font-semibold text-slate-800 dark:text-slate-200 truncate">{me?.full_name}</p>
+          <NombreDeLaCuenta nombre={me?.full_name ?? ""} editable={!esSucursal}>
             {me?.is_superuser ? (
-              <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">SUPER ADMIN</span>
+              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">SUPER ADMIN</span>
             ) : me?.role_name ? (
-              <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${ROLE_COLORS[me.role_name] ?? "bg-violet-100 text-violet-700"}`}>
+              <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full ${ROLE_COLORS[me.role_name] ?? "bg-violet-100 text-violet-700"}`}>
                 {me.role_name.toUpperCase()}
               </span>
             ) : null}
-          </div>
-          <p className="text-sm text-slate-400 dark:text-slate-500 truncate">{me?.email}</p>
+          </NombreDeLaCuenta>
+          {/* El mail entero, en dos renglones si hace falta y con el gris de
+              la letra de ayuda (H-165: cortado y casi blanco en el celular). */}
+          <p className="text-sm text-slate-600 dark:text-slate-400 [overflow-wrap:anywhere]">{me?.email}</p>
         </div>
         <ShieldCheck size={18} className="text-slate-300 dark:text-slate-600 shrink-0" />
       </div>
@@ -82,6 +90,90 @@ export default function PerfilPage() {
           </div>
           <ChangePasswordForm />
         </div>
+      )}
+    </div>
+  );
+}
+
+/** El nombre de la cuenta, con un lápiz para corregirlo (H-104, 26/11/2026:
+ *  quien quedaba mal escrito al darlo de alta dependía de un admin). */
+function NombreDeLaCuenta({ nombre, editable, children }: {
+  nombre: string;
+  editable: boolean;
+  /** La marca del rol, al lado del nombre. */
+  children?: React.ReactNode;
+}) {
+  const { refetch } = useCurrentUser();
+  const [editando, setEditando] = useState(false);
+  const [valor, setValor] = useState(nombre);
+  const [guardando, setGuardando] = useState(false);
+  const limpio = valor.trim();
+
+  function abrir() {
+    setValor(nombre);
+    setEditando(true);
+  }
+
+  async function guardar(e: React.FormEvent) {
+    e.preventDefault();
+    if (!limpio) {
+      toast.error("Escribí tu nombre.");
+      return;
+    }
+    if (limpio === nombre) {
+      setEditando(false);
+      return;
+    }
+    setGuardando(true);
+    try {
+      await authApi.cambiarNombre(limpio);
+      await refetch?.();
+      toast.success("Listo: tu nombre quedó cambiado.");
+      setEditando(false);
+    } catch (err) {
+      toast.error(extractErrorDetail(err, "No se pudo guardar. Probá de nuevo en un momento."));
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  if (editando) {
+    return (
+      <form onSubmit={guardar} className="flex flex-col gap-2 sm:flex-row sm:items-center">
+        <label htmlFor="mi-nombre" className="sr-only">Tu nombre</label>
+        <input
+          id="mi-nombre"
+          autoFocus
+          value={valor}
+          maxLength={NOMBRE_MAXIMO}
+          onChange={(e) => setValor(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Escape") setEditando(false); }}
+          className="input min-w-0 flex-1"
+          autoComplete="name"
+        />
+        <div className="flex gap-2">
+          <button type="submit" disabled={guardando || !limpio} className="btn-primary">
+            {guardando ? <Loader2 size={15} className="animate-spin" aria-hidden /> : null}
+            Guardar
+          </button>
+          <button type="button" onClick={() => setEditando(false)} disabled={guardando}
+            className="rounded-xl px-3 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800">
+            Cancelar
+          </button>
+        </div>
+      </form>
+    );
+  }
+
+  return (
+    <div className="flex items-center gap-2 flex-wrap">
+      <p className="text-base font-semibold text-slate-800 dark:text-slate-200 [overflow-wrap:anywhere]">{nombre}</p>
+      {children}
+      {editable && (
+        <button type="button" onClick={abrir} aria-label="Cambiar mi nombre" title="Cambiar mi nombre"
+          className="inline-flex min-h-[32px] items-center gap-1 rounded-lg px-2 text-xs font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/15">
+          <Pencil size={13} aria-hidden /> Cambiar
+        </button>
       )}
     </div>
   );
