@@ -15,7 +15,7 @@ import zipfile
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -845,20 +845,33 @@ async def confirm_job(
     confirm_generation_job) -- lo manda LotePreviewStep/PreviewStep cuando
     se agrega o borra una regla revisando el job."""
     job = await _get_job(job_id, current_user, db)
-    if job.status != "preview":
-        raise HTTPException(
-            status_code=409,
-            detail=f"El job no está en estado 'preview' (estado actual: {job.status})",
-        )
+    estado_leido = job.status
 
     position_overrides = payload.get("components") or []
     rules_override = payload.get("rules")
 
-    # Marcarlo "running" ya mismo (no al empezar el background task) para
-    # que un segundo POST /confirm mientras el primero corre choque con el
-    # 409 de arriba en vez de disparar dos renders en paralelo.
-    job.status = "running"
+    # Marcarlo "running" ya mismo (no al empezar el background task) y EN LA
+    # BASE, de una: UPDATE ... WHERE status='preview'. Leer el estado y después
+    # escribirlo dejaba pasar dos POST /confirm casi juntos (doble clic con la
+    # red lenta): los dos veían "preview", los dos encolaban el render y el
+    # segundo, sin preview que tomar, dejaba la corrida en error y sin archivo
+    # (H-204, 29/12/2026). Con el UPDATE, Postgres bloquea la fila: el segundo
+    # espera al primero y ya no la encuentra en "preview".
+    tomada = (await db.execute(
+        update(CenefaJob)
+        .where(CenefaJob.id == job_id, CenefaJob.status == "preview")
+        .values(status="running")
+        .returning(CenefaJob.id)
+    )).scalar_one_or_none()
     await db.commit()
+    if tomada is None:
+        # Si se leyó en "preview" y no se pudo tomar, otro pedido la acaba de
+        # tomar: ya está generándose.
+        actual = "running" if estado_leido == "preview" else estado_leido
+        raise HTTPException(
+            status_code=409,
+            detail=f"El job no está en estado 'preview' (estado actual: {actual})",
+        )
 
     background_tasks.add_task(
         confirm_generation_job,
@@ -1777,15 +1790,26 @@ async def confirm_lote(
     (arrastre/resize en el canvas), los mismos cambios que ya viajan en
     POST /jobs/{id}/confirm -- acá simplemente se reparten, cada uno a SU
     job, antes de confirmar todo el lote junto."""
-    result = await db.execute(
-        select(CenefaJob).where(
+    # Las cenefas se toman de una sola vez y en la base: UPDATE ... WHERE
+    # status='preview' RETURNING id. Antes era leerlas con un SELECT y después
+    # marcarlas "running": dos confirmaciones al mismo tiempo (doble clic con la
+    # red lenta) leían las mismas cenefas en "preview", las dos respondían
+    # «confirmadas: 1» y encolaban la generación, y la segunda, sin preview que
+    # tomar, dejaba la corrida en error y sin archivo (H-204, Ramiro
+    # 29/12/2026). Con el UPDATE, Postgres bloquea las filas: la segunda
+    # confirmación espera a la primera y ya no encuentra ninguna en "preview".
+    ids = list((await db.execute(
+        update(CenefaJob)
+        .where(
             CenefaJob.lote_id == lote_id,
             CenefaJob.created_by == current_user.id,
             CenefaJob.status == "preview",
         )
-    )
-    jobs = result.scalars().all()
-    if not jobs:
+        .values(status="running")
+        .returning(CenefaJob.id)
+    )).scalars().all())
+    await db.commit()
+    if not ids:
         # No es un error: pasa si se toca el boton dos veces, o si el lote ya
         # se confirmo desde otra pestana. Se responde que no habia nada nuevo
         # que disparar en vez de un 409 que el frontend tendria que
@@ -1797,11 +1821,6 @@ async def confirm_lote(
         if not existe:
             raise HTTPException(status_code=404, detail="Lote no encontrado")
         return {"lote_id": str(lote_id), "confirmadas": 0}
-
-    ids = [j.id for j in jobs]
-    for job in jobs:
-        job.status = "running"
-    await db.commit()
 
     overrides_por_job = (body.overrides if body else {}) or {}
     rules_por_job = (body.rules if body else {}) or {}
