@@ -452,6 +452,7 @@ import type {
   CenefaDestino,
   CenefaLote,
   CenefaLoteItem,
+  CenefaMia,
 } from "@/types/cenefas";
 
 export const cenefasV2Api = {
@@ -602,6 +603,8 @@ export const cenefasV2Api = {
     ),
   downloadLote: (loteId: string) =>
     api.get(`/tools/cenefas/v2/lotes/${loteId}/download`, { responseType: "blob" }),
+  // Mis cenefas listas de las últimas 24 horas, para volver a bajarlas (H-201).
+  listMias: () => api.get<CenefaMia[]>("/tools/cenefas/v2/mias"),
 
   // Jobs
   listJobs: () => api.get<CenefaJob[]>("/tools/cenefas/v2/jobs"),

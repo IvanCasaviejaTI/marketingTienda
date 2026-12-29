@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 from app.api.routes import escuadron_proyectos
-from app.api.routes import auth, connections, metrics, analytics, sfmc, tools, chat, cenefas_v2, cenefas_convertidor, admin, precios, redexpres, watchlist, facturacion, rrss, calendario, mi_agenda, colocacion, ia_brief, entregas, revision_ia, adjuntos, guia, clientes_vip, clientes_vip_etapa5, clientes_vip_etapa6, escuadron, productos_ti, relacionados, soporte, packaging, fichas, campanas, precios_semana, mi_competencia, agentes, salud_plataforma
+from app.api.routes import auth, connections, metrics, analytics, sfmc, tools, chat, cenefas_v2, cenefas_mias, cenefas_convertidor, admin, precios, redexpres, watchlist, facturacion, rrss, calendario, mi_agenda, colocacion, ia_brief, entregas, revision_ia, adjuntos, guia, clientes_vip, clientes_vip_etapa5, clientes_vip_etapa6, escuadron, productos_ti, relacionados, soporte, packaging, fichas, campanas, precios_semana, mi_competencia, agentes, salud_plataforma
 
 router = APIRouter()
 router.include_router(auth.router)
@@ -11,6 +11,9 @@ router.include_router(sfmc.router)
 router.include_router(tools.router)
 router.include_router(chat.router)
 router.include_router(cenefas_v2.router)
+# «Mis cenefas de las últimas 24 horas» (/tools/cenefas/v2/mias): ruta fija, sin parámetro, no choca con
+# ninguna de cenefas_v2 (todas las que llevan {id} van detrás de /jobs, /lotes, /templates…).
+router.include_router(cenefas_mias.router)
 router.include_router(cenefas_convertidor.router)
 router.include_router(admin.router)
 router.include_router(precios.router)

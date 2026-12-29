@@ -7,6 +7,7 @@ import { cenefasV2Api, type CenefaInforme } from "@/lib/api";
 import { useSuperuserGuard } from "@/hooks/useSuperuserGuard";
 import { preguntar } from "@/store/preguntas";
 import LuciaEnCenefas from "@/components/cenefas/LuciaEnCenefas";
+import { useTranslation } from "react-i18next";
 import { hasPermission } from "@/lib/permissions";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 
@@ -42,6 +43,8 @@ export default function InformePage() {
   const allowed = useSuperuserGuard();
   // Lucía (16/12/2026: «el asistente de cada uno debe ser el que tiene la tarea»), con ai.cenefas.
   const { user } = useCurrentUser();
+  // `t` ya es el total del informe, más abajo.
+  const { t: tr } = useTranslation();
   const [data, setData] = useState<CenefaInforme | null>(null);
   const [cargando, setCargando] = useState(true);
   const [bajando, setBajando] = useState(false);
@@ -164,6 +167,14 @@ export default function InformePage() {
   return (
     <div className="p-6 space-y-5 max-w-6xl mx-auto">
       <a ref={dlRef} className="hidden" />
+
+      {/* Lo que generé yo en las últimas 24 horas, para volver a bajarlo (H-201). */}
+      <Link
+        href="/materiales/cenefas/mias"
+        className="inline-flex items-center gap-1.5 min-h-[44px] text-sm font-semibold text-brand-600 dark:text-brand-400 hover:underline"
+      >
+        <Download size={14} aria-hidden="true" /> {tr("cenefasMias.link")}
+      </Link>
 
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3">
