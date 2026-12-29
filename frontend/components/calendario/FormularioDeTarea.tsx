@@ -11,7 +11,7 @@ import { delEquipo, type Persona } from '@/lib/calendario/tipos'
 import { useCatalogoDeTipos, useTableros } from '@/store/tiposDeTarea'
 import { useNoPerderLoEscrito } from '@/hooks/useNoPerderLoEscrito'
 import { hayAlgoEscrito } from '@/lib/calendario/borrador'
-import { camposVisibles, linkValido, nombreDeTarjeta, tiposDelMundo, tiposParaElegir, valorParaLeer, type TipoDeTarea } from '@/lib/calendario/tipos-de-tarea'
+import { camposVisibles, linkValido, nombreDeTarjeta, nombresRepetidos, tiposDelMundo, tiposParaElegir, valorParaLeer, type TipoDeTarea } from '@/lib/calendario/tipos-de-tarea'
 
 /**
  * El formulario de una tarea nueva: un pedido (Ivan, 24/11/2026: "sería
@@ -114,7 +114,7 @@ export type PedidoDeTarea = {
 
 export function FormularioDeTarea({
   mundo, accion, personas, personasEstado, usuarioId, encabezado, idDetalle, quienInicial = '', enviando = false,
-  enMarco = true, onEnviar, onCancelar, cerrarRef, activo = true,
+  enMarco = true, onEnviar, onCancelar, cerrarRef, activo = true, nombresDeLaAccion = [],
 }: {
   mundo: string | undefined
   /** El nombre de la acción. null: una tarjeta sin acción (desde Tableros). */
@@ -137,6 +137,8 @@ export function FormularioDeTarea({
   cerrarRef?: MutableRefObject<(() => void) | null>
   /** Si está a la vista: la ficha del calendario se esconde sin desmontarse. */
   activo?: boolean
+  /** Los nombres de las tareas que ya tiene la acción: para avisar si se repite uno (H-172). */
+  nombresDeLaAccion?: readonly string[]
 }) {
   const sinAccion = accion === null
   const nombreDeLaAccion = accion ?? ''
@@ -164,6 +166,12 @@ export function FormularioDeTarea({
   const falta = elegidas.length === 0 && !titulo.trim() ? (sinAccion ? 'Escribí el nombre, o elegí qué se pide.' : 'Escribí qué hay que hacer, o elegí qué se pide.')
     : (elegidas.length > 0 || sinAccion) && !quien ? 'Elegí quién la hace.'
       : linkMalo
+  // Los nombres con los que se van a crear (lo mismo que arma `enviar`): si
+  // la acción ya tiene una tarea así, se avisa al lado del nombre (H-172).
+  const nombresQueSeCrean = elegidas.length > 1
+    ? elegidas.map(p => nombreDeTarjeta(nombreDeLaAccion, tipos?.find(t => t.clave === p.clave), p.opciones))
+    : [titulo.trim() || nombreAuto]
+  const repetidos = nombresRepetidos(nombresQueSeCrean, nombresDeLaAccion)
   const cuantas = Math.max(1, elegidas.length)
   const cosa = sinAccion ? ['tarjeta', 'tarjetas'] : ['tarea', 'tareas']
 
@@ -249,6 +257,7 @@ export function FormularioDeTarea({
             placeholder={nombreAuto || (sinAccion ? 'Ej: Video institucional de fin de año' : 'Ej: Arte del header desktop')}
             aria-label={elegidas.length === 1 || sinAccion ? `Nombre de la ${cosa[0]}` : 'Qué hay que hacer'}
             maxLength={500}
+            aria-describedby={repetidos.length > 0 ? `${idDetalle}-repetido` : undefined}
             className="campo"
           />
         </label>
@@ -258,6 +267,16 @@ export function FormularioDeTarea({
           <strong className="font-semibold text-slate-900 dark:text-slate-50">
             {elegidas.map(p => nombreDeTarjeta(nombreDeLaAccion, tipos?.find(t => t.clave === p.clave), p.opciones)).join(' · ')}
           </strong>
+        </p>
+      )}
+      {repetidos.length > 0 && (
+        // No frena: en una campaña larga se piden las mismas piezas cada
+        // semana. Pero sin algo que las distinga, la agencia ve dos tarjetas
+        // iguales y puede entregar en la equivocada.
+        <p id={`${idDetalle}-repetido`} role="status" className="rounded-lg bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-900 ring-1 ring-amber-300 dark:bg-amber-500/10 dark:text-amber-100 dark:ring-amber-500/40">
+          {repetidos.length === 1 && elegidas.length <= 1
+            ? 'Ya hay una tarea con este nombre en la acción: sumale algo que la distinga, por ejemplo «semana 2».'
+            : `Ya hay tareas con ${repetidos.length === 1 ? 'el nombre' : 'los nombres'} ${repetidos.map(n => `«${n}»`).join(', ')} en la acción. Para distinguirlas, creala${repetidos.length === 1 ? '' : 's'} de a una y sumale${repetidos.length === 1 ? '' : 's'} algo al nombre, por ejemplo «semana 2».`}
         </p>
       )}
 

@@ -62,6 +62,50 @@ export function problemaConArchivo(nombre: string, tamano: number): string | nul
   return null
 }
 
+/** Cuántos bytes del principio se leen para saber qué es (lo mismo que mira el servidor en un CSV). */
+export const BYTES_PARA_RECONOCER = 65536
+
+const empiezaCon = (b: Uint8Array, firma: number[], desde = 0) => firma.every((x, i) => b[desde + i] === x)
+const ZIP = [0x50, 0x4b, 0x03, 0x04]
+const OLE = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1]
+const conTexto = (b: Uint8Array, texto: string, hasta: number) => {
+  const firma = [...texto].map(c => c.charCodeAt(0))
+  for (let i = 0; i + firma.length <= Math.min(b.length, hasta); i++) if (empiezaCon(b, firma, i)) return true
+  return false
+}
+
+/** Qué tiene que tener adentro cada extensión, y cómo se dice: lo mismo que
+ *  TIPOS en backend/app/services/adjuntos.py (un Excel o un Word nuevos son
+ *  un ZIP: acá se mira solo eso, el servidor además mira las carpetas). */
+const CONTENIDO: Record<string, { como: string; es: (b: Uint8Array) => boolean }> = {
+  xlsx: { como: 'un Excel', es: b => empiezaCon(b, ZIP) },
+  xls: { como: 'un Excel', es: b => empiezaCon(b, OLE) },
+  csv: { como: 'un CSV', es: b => !b.includes(0) },
+  pdf: { como: 'un PDF', es: b => conTexto(b, '%PDF-', 1024) },
+  docx: { como: 'un Word', es: b => empiezaCon(b, ZIP) },
+  doc: { como: 'un Word', es: b => empiezaCon(b, OLE) },
+  jpg: { como: 'una imagen JPG', es: b => empiezaCon(b, [0xff, 0xd8, 0xff]) },
+  jpeg: { como: 'una imagen JPG', es: b => empiezaCon(b, [0xff, 0xd8, 0xff]) },
+  png: { como: 'una imagen PNG', es: b => empiezaCon(b, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]) },
+  webp: { como: 'una imagen WEBP', es: b => conTexto(b, 'RIFF', 4) && empiezaCon(b, [0x57, 0x45, 0x42, 0x50], 8) },
+  gif: { como: 'una imagen GIF', es: b => conTexto(b, 'GIF87a', 6) || conTexto(b, 'GIF89a', 6) },
+  zip: { como: 'un ZIP', es: b => empiezaCon(b, ZIP) || empiezaCon(b, [0x50, 0x4b, 0x05, 0x06]) },
+}
+
+/**
+ * Si lo de adentro no es lo que dice la extensión (un .svg renombrado a
+ * .png), por qué: con las mismas palabras que el servidor. Null si coincide
+ * o si no se sabe. Se mira al elegirlo (H-096, 26/11/2026): antes lo
+ * rechazaba el servidor recién después de crear la tarea, y el pedido le
+ * llegaba a la agencia sin el archivo. `inicio`: los primeros
+ * BYTES_PARA_RECONOCER bytes. Pura.
+ */
+export function contenidoQueNoCoincide(nombre: string, inicio: Uint8Array): string | null {
+  const tipo = CONTENIDO[extension(nombre)]
+  if (!tipo || inicio.length === 0 || tipo.es(inicio)) return null
+  return `«${nombre}» dice ser ${tipo.como} pero adentro es otra cosa (¿le cambiaron la extensión?). Guardalo de nuevo desde el programa con el que se hizo.`
+}
+
 type ArchivoElegido = { name: string; size: number }
 
 /**

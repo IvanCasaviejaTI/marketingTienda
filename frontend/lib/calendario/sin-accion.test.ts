@@ -4,7 +4,7 @@
  *     npm run test:calendario
  */
 import { destinoDeAvisoSinAccion, esSinAccion } from './sin-accion'
-import { tiposParaElegir } from './tipos-de-tarea'
+import { nombresRepetidos, tiposParaElegir } from './tipos-de-tarea'
 
 let fallos = 0
 function ok(nombre: string, cond: boolean) {
@@ -26,6 +26,15 @@ const claves = (l: { clave: string }[] | null) => (l ?? []).map(t => t.clave).jo
 ok('sin acción no va «Otro»', claves(tiposParaElegir(tipos, true)) === 'banners,redes')
 ok('en una acción sí', claves(tiposParaElegir(tipos, false)) === 'banners,redes,otro')
 ok('sin la lista todavía, nada', tiposParaElegir(null, true) === null)
+
+console.log('Un nombre que ya tiene otra tarea de la acción (H-172)')
+const yaHay = ['Verano en casa - Banners: Header y Carrito', 'Retirar carteles']
+ok('el mismo nombre se avisa', nombresRepetidos(['Verano en casa - Banners: Header y Carrito'], yaHay).length === 1)
+ok('sin importar mayúsculas, tildes ni espacios de más',
+  nombresRepetidos(['  retirar   CARTELES '], yaHay).join() === 'retirar   CARTELES'.trim() && nombresRepetidos(['Retirár carteles'], yaHay).length === 1)
+ok('uno distinto no', nombresRepetidos(['Verano en casa - Banners: Header y Carrito (semana 2)'], yaHay).length === 0)
+ok('vacío no cuenta', nombresRepetidos([''], ['']).length === 0)
+ok('cada repetido una vez', nombresRepetidos(['Retirar carteles', 'retirar carteles'], yaHay).length === 1)
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

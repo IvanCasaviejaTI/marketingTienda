@@ -754,7 +754,9 @@ function MasDeLaTarea({ tarea, personas, usuarioId, gestiona, onRenombrar, onCer
 
       {gestiona ? (
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="block">
+          {/* La de una agencia, a todo el ancho (H-022): en media columna se
+              leía «La agencia (Agencia de pruel». */}
+          <label className={`block ${deLaAgencia ? 'sm:col-span-2' : ''}`}>
             <span className={ROTULO}>Quién la hace</span>
             <span className="relative flex items-center">
               <UserRound className="pointer-events-none absolute left-3 h-4 w-4 text-slate-500 dark:text-slate-400" aria-hidden />
@@ -948,6 +950,7 @@ function NuevaTarea({ accionId, personas, usuarioId, alLado }: {
       encabezado="Nueva tarea"
       idDetalle={`detalle-nueva-${accionId}`}
       activo={fichaVisible}
+      nombresDeLaAccion={(accion?.tareas ?? []).map(t => t.titulo)}
       onEnviar={enviar}
       onCancelar={() => setAbierto(false)}
     />
