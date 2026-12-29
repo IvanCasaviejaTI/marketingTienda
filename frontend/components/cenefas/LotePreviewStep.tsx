@@ -812,8 +812,10 @@ export default function LotePreviewStep({ loteId, onBack }: LotePreviewStepProps
         </div>
       </div>
 
-      {/* Acciones */}
-      <div className="flex flex-wrap gap-3 items-center">
+      {/* Acciones, pegadas al pie de la pantalla: debajo de la hoja de 820 px
+          «Generar la cenefa» quedaba fuera de la vista y quien acababa de
+          tocar «Revisar y generar» no veía cómo seguir (H-207, 29/12/2026). */}
+      <div className="sticky bottom-0 z-20 flex flex-wrap gap-3 items-center py-3 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur-sm empty:hidden">
         {enPreview > 0 && !yaConfirmado && (
           <button
             onClick={handleConfirmarClick}

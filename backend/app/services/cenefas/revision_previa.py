@@ -296,6 +296,24 @@ def revisar(
             "sugerencia": "Si querés la del Excel, volvé y dejá la vigencia vacía.",
         })
 
+    # ── 6. Los centavos se redondean ─────────────────────────────────────
+    # Las cenefas van sin centavos (Ivan, 02/12/2026; ver process_row): un
+    # 74,50 se imprime «$ 75». Es a propósito, pero quien lo ve por primera vez
+    # cree que es un error, y ningún aviso lo decía: el propio Excel de ejemplo
+    # trae una copa de 74,50 (H-207, Martina 29/12/2026). Es «info»: no hay
+    # nada que corregir, solo saberlo.
+    redondeados = [str(p["precioRedondeado"]) for p in productos if p.get("precioRedondeado")]
+    if redondeados:
+        hallazgos.append({
+            "nivel":      "info",
+            "tipo":       "precios_sin_centavos",
+            "titulo":     "Los precios se redondean sin centavos",
+            "detalle":    (f"{len(redondeados)} de {n} filas traen centavos, por ejemplo "
+                           f"{redondeados[0]}."),
+            "sugerencia": "No hace falta cambiar nada: las cenefas van sin centavos "
+                          "(de ,50 para arriba sube; de ,49 para abajo, baja).",
+        })
+
     # Primero lo grave.
     orden = {"alto": 0, "medio": 1, "info": 2}
     hallazgos.sort(key=lambda h: orden.get(h["nivel"], 9))
