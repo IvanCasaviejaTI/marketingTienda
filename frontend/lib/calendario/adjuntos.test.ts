@@ -5,7 +5,7 @@
  */
 import {
   ACEPTA_ADJUNTOS, MAX_ADJUNTOS, MAX_ADJUNTOS_POR_COMENTARIO, MAX_BYTES_ADJUNTO, claseDeArchivo, cuantosArchivos, esImagen,
-  nombreComoJpg, problemaConArchivo, seComprime, sumarArchivos,
+  contenidoQueNoCoincide, nombreComoJpg, problemaConArchivo, seComprime, sumarArchivos,
 } from './adjuntos'
 
 let fallos = 0
@@ -61,6 +61,25 @@ igual('solo extensión', nombreComoJpg('.png'), '.png.jpg')
 igual('es imagen por el tipo', esImagen('image/jpeg', 'x'), true)
 igual('o por la extensión', esImagen(null, 'foto.webp'), true)
 igual('un PDF no', esImagen('application/pdf', 'ref.pdf'), false)
+
+// H-096: lo de adentro se mira al elegirlo, antes de crear la tarea.
+console.log('Lo de adentro coincide con la extensión')
+const bytes = (...x: number[]) => new Uint8Array(x)
+const texto = (t: string) => new Uint8Array([...t].map(c => c.charCodeAt(0)))
+const PNG = bytes(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0)
+igual('un PNG de verdad', contenidoQueNoCoincide('logo.png', PNG), null)
+igual('un SVG renombrado a .png, con las palabras del servidor', contenidoQueNoCoincide('logo.png', texto('<svg xmlns="http://www.w3.org/2000/svg">')),
+  '«logo.png» dice ser una imagen PNG pero adentro es otra cosa (¿le cambiaron la extensión?). Guardalo de nuevo desde el programa con el que se hizo.')
+igual('un JPG', contenidoQueNoCoincide('foto.JPG', bytes(0xff, 0xd8, 0xff, 0xe0)), null)
+igual('un Excel nuevo es un ZIP', contenidoQueNoCoincide('lista.xlsx', bytes(0x50, 0x4b, 0x03, 0x04, 1)), null)
+igual('un CSV renombrado a .xlsx no', contenidoQueNoCoincide('lista.xlsx', texto('sku;precio')) !== null, true)
+igual('un CSV es texto', contenidoQueNoCoincide('lista.csv', texto('sku;precio\n1;2')), null)
+igual('un Excel renombrado a .csv no', contenidoQueNoCoincide('lista.csv', bytes(0x50, 0x4b, 0x03, 0x04, 0, 0)) !== null, true)
+igual('un PDF', contenidoQueNoCoincide('brief.pdf', texto('%PDF-1.7')), null)
+igual('un WEBP', contenidoQueNoCoincide('a.webp', bytes(0x52, 0x49, 0x46, 0x46, 0, 0, 0, 0, 0x57, 0x45, 0x42, 0x50)), null)
+igual('un GIF', contenidoQueNoCoincide('a.gif', texto('GIF89a')), null)
+igual('una extensión que no va la dice problemaConArchivo, no esto', contenidoQueNoCoincide('x.exe', texto('MZ')), null)
+igual('sin bytes no se afirma nada', contenidoQueNoCoincide('logo.png', new Uint8Array()), null)
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

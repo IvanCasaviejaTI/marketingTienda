@@ -105,6 +105,31 @@ export function nombreDeTarjeta(
   return piezas ? `${base}: ${piezas}` : base
 }
 
+/** Para comparar nombres: sin mayúsculas, sin tildes y con los espacios de a uno. */
+function claveDeNombre(nombre: string): string {
+  return nombre.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().split(/\s+/).filter(Boolean).join(' ')
+}
+
+/**
+ * De los nombres que se van a crear, los que ya tiene otra tarea de la misma
+ * acción (H-172, 18/12/2026): pedir otra vez las mismas piezas armaba el
+ * mismo nombre («Verano en casa - Banners: Header y Carrito»), se creaba sin
+ * aviso y la agencia veía dos tarjetas iguales. Cada uno una vez, como se
+ * escribió. Pura.
+ */
+export function nombresRepetidos(nuevos: readonly string[], existentes: readonly string[]): string[] {
+  const usados = new Set(existentes.map(claveDeNombre).filter(Boolean))
+  const vistos = new Set<string>()
+  const repetidos: string[] = []
+  for (const n of nuevos) {
+    const clave = claveDeNombre(n)
+    if (!clave || vistos.has(clave)) continue
+    vistos.add(clave)
+    if (usados.has(clave)) repetidos.push(n.trim())
+  }
+  return repetidos
+}
+
 /** Los campos de más que corresponden a lo tildado (los bloques, solo "En bloques"). */
 export function camposVisibles(tipo: TipoDeTarea, opciones: string[]): CampoDeTipo[] {
   return tipo.campos.filter(c => !c.para || opciones.includes(c.para))

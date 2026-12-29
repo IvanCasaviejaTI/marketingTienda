@@ -544,10 +544,10 @@ function EstadoCompacto({ detalle, usuarioId, onSumar }: {
 
   return (
     <div className="flex max-w-full flex-wrap items-center justify-end gap-1.5">
-      <span className={`flex min-h-9 items-center gap-2 rounded border px-2.5 text-xs font-semibold ${
-        paso.aQuien === 'vos'
-          ? 'border-brand-300 bg-brand-50 text-brand-800 dark:border-brand-700 dark:bg-brand-950/40 dark:text-brand-200'
-          : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
+      {/* Un estado, no un botón (H-185): con caja y borde parecía uno más al
+          lado de «Volver a mandar» o «Revisar», y tocarlo no hacía nada. */}
+      <span className={`flex min-h-9 items-center gap-2 px-1 text-xs font-semibold ${
+        paso.aQuien === 'vos' ? 'text-brand-700 dark:text-brand-300' : 'text-slate-600 dark:text-slate-300'
       }`}>
         <span aria-hidden className={`h-2 w-2 rounded-full ${paso.aQuien === 'vos' ? 'bg-brand-600' : 'bg-slate-400'}`} />
         {estado}
