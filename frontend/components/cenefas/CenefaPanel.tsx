@@ -11,6 +11,7 @@ import { useTranslation } from "react-i18next";
 import LotePreviewStep from "@/components/cenefas/LotePreviewStep";
 import TemplatePickerModal, { typeLabel } from "@/components/cenefas/rompeprecios/TemplatePickerModal";
 import { ComboField } from "@/components/cenefas/fields";
+import { BYTES_A_MIRAR, pareceExcel } from "@/lib/cenefas/archivoExcel";
 
 // Panel único de generación, para TODOS los destinos.
 //
@@ -60,15 +61,29 @@ export default function CenefaPanel({ category, categoryLabel, excelInicial }: C
   const [enviando, setEnviando] = useState(false);
   const [loteId, setLoteId] = useState<string | null>(null);
 
-  function agregarExcels(files: FileList | null) {
+  async function agregarExcels(files: FileList | null) {
     if (!files?.length) return;
     // El nombre del archivo es la clave con la que el backend empareja cada
     // Excel con sus plantillas, así que no puede haber dos iguales.
-    const nuevos = Array.from(files).filter(
+    const sinRepetir = Array.from(files).filter(
       (f) => !entradas.some((e) => e.archivo.name === f.name),
     );
-    if (nuevos.length < files.length) toast.warning(t("cenefas.lote.excelRepetido"));
-    setEntradas((prev) => [...prev, ...nuevos.map((archivo) => ({ archivo, plantillas: [] }))]);
+    if (sinRepetir.length < files.length) toast.warning(t("cenefas.lote.excelRepetido"));
+    // Un Excel vacío o que no es Excel se avisa ACÁ, al cargarlo, y no recién
+    // al generar como «File is not a zip file» (H-203).
+    const nuevos: File[] = [];
+    for (const f of sinRepetir) {
+      const inicio = new Uint8Array(await f.slice(0, BYTES_A_MIRAR).arrayBuffer());
+      if (pareceExcel(inicio)) nuevos.push(f);
+      else toast.error(t("cenefas.lote.noEsExcel", { nombre: f.name }));
+    }
+    if (!nuevos.length) return;
+    setEntradas((prev) => [
+      ...prev,
+      ...nuevos
+        .filter((archivo) => !prev.some((e) => e.archivo.name === archivo.name))
+        .map((archivo) => ({ archivo, plantillas: [] })),
+    ]);
   }
 
   function quitarExcel(i: number) {
@@ -185,7 +200,7 @@ export default function CenefaPanel({ category, categoryLabel, excelInicial }: C
               accept=".xlsx,.xlsm"
               multiple
               className="hidden"
-              onChange={(e) => { agregarExcels(e.target.files); e.target.value = ""; }}
+              onChange={(e) => { void agregarExcels(e.target.files); e.target.value = ""; }}
             />
           </label>
 

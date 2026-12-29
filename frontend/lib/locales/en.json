@@ -536,6 +536,7 @@
       "agregarExcel": "Add Excel",
       "sinExcel": "No Excel files loaded yet.",
       "excelRepetido": "That Excel was already loaded",
+      "noEsExcel": "“{{nombre}}” is not an Excel file (.xlsx) or it is empty. Open it in Excel, save it as “Excel Workbook (.xlsx)” and load it again.",
       "quitarExcel": "Remove this Excel",
       "elegirPlantillas": "Choose templates",
       "otraPlantilla": "Another template",

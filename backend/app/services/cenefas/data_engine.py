@@ -18,6 +18,7 @@ import re
 
 import openpyxl
 
+from app.services.cenefas.excel_valido import abrir_libro
 from app.services.cenefas.formatters import (
     fmt_price,
     parse_price_raw,
@@ -306,7 +307,9 @@ def load_products_con_headers(
 def _leer(
     excel_bytes: bytes, vigencia: str, legales: str, usar_legales: bool,
 ) -> tuple[list[dict], list[str]]:
-    wb = openpyxl.load_workbook(io.BytesIO(excel_bytes), data_only=True)
+    # Vacío o que no es un Excel: NoEsExcel con el motivo en castellano, no
+    # «File is not a zip file» (H-203).
+    wb = abrir_libro(excel_bytes, data_only=True)
     ws = wb["Cenefas"] if "Cenefas" in wb.sheetnames else wb.active
 
     # -- Detectar fila de encabezados -------------------------------------

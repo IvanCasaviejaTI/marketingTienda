@@ -536,6 +536,7 @@
       "agregarExcel": "Adicionar Excel",
       "sinExcel": "Nenhum Excel carregado ainda.",
       "excelRepetido": "Esse Excel já estava carregado",
+      "noEsExcel": "«{{nombre}}» não é um Excel (.xlsx) ou está vazio. Abra no Excel, salve como «Pasta de Trabalho do Excel (.xlsx)» e carregue de novo.",
       "quitarExcel": "Remover este Excel",
       "elegirPlantillas": "Escolher modelos",
       "otraPlantilla": "Outro modelo",

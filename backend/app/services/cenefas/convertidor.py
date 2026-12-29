@@ -38,6 +38,7 @@ from app.services.cenefas.variables import (
     PRICE_VARS,
     resolve as resolve_variable,
 )
+from app.services.cenefas.excel_valido import NoEsExcel, abrir_libro
 from app.services.cenefas.formatters import parse_price_raw
 from app.services.cenefas.validation_engine import DESCRIPTION_MAX_CHARS, DESCRIPTION_WARN_CHARS
 
@@ -884,8 +885,18 @@ def listar_hojas(file_bytes: bytes, filename: str = "") -> list[str]:
     """
     if filename.lower().endswith(".csv"):
         return ["CSV"]
-    wb = openpyxl.load_workbook(io.BytesIO(file_bytes), read_only=True, data_only=True)
+    wb = _abrir_excel(file_bytes)
     return list(wb.sheetnames)
+
+
+def _abrir_excel(file_bytes: bytes):
+    """El libro en solo lectura, o un ConvertidorParseError que la persona entiende.
+
+    Un archivo vacío o que no es un Excel decía «File is not a zip file» (H-203)."""
+    try:
+        return abrir_libro(file_bytes, read_only=True, data_only=True)
+    except NoEsExcel as exc:
+        raise ConvertidorParseError(str(exc)) from exc
 
 
 def leer_filas(file_bytes: bytes, filename: str = "", hoja: str | int | None = None) -> list[tuple]:
@@ -899,7 +910,7 @@ def leer_filas(file_bytes: bytes, filename: str = "", hoja: str | int | None = N
     if filename.lower().endswith(".csv"):
         return _read_csv_rows(file_bytes)
 
-    wb = openpyxl.load_workbook(io.BytesIO(file_bytes), read_only=True, data_only=True)
+    wb = _abrir_excel(file_bytes)
     if hoja is None:
         nombre = wb.sheetnames[0]
     elif isinstance(hoja, int):
