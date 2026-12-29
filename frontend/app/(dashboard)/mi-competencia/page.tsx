@@ -267,7 +267,8 @@ function VistaDeMiCompetencia() {
               ) : !vista.sin_corrida && (
                 <>
                   <Cifras resumen={resumen} delDia={cadena ? 0 : delDia} cadena={cadena} filtro={filtro} onFiltro={setFiltro}
-                    onRebaja={(clave) => abrir(clave, deLaCadena.map((c) => c.clave))} />
+                    onRebaja={(clave) => abrir(clave, deLaCadena.map((c) => c.clave))}
+                    dia={fecha === hoyUy() ? null : diaCorto(fecha)} />
                   <div className="grid gap-3 md:grid-cols-2">
                     <Ranking titulo={t("miCompetencia.porCadenaTitulo", "Campañas por cadena")} filas={resumenDeTodas.porCadena}
                       elegido={cadena} onElegir={elegirCadena} />
