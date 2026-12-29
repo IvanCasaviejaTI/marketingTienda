@@ -127,6 +127,12 @@ igual('sin campañas tampoco (para eso está «nadaParaVos»)', sinTusSecciones(
 igual('«general» más «más de esto» sigue siendo general',
   sinTusSecciones(perfumeria, [campana('gm', 'Disco', { por_que: [{ tipo: 'general', valor: 'Para toda la tienda' }, { tipo: 'mas', valor: 'Marcaste más de esto' }] })]),
   { falta: true, todasGenerales: true })
+igual('si ocultó una («No me interesa»), no se dice que no hubo nada: puede ser la suya',
+  sinTusSecciones(perfumeria, [general('g1')], 1), { falta: false, todasGenerales: false })
+igual('…sin ocultas, sí', sinTusSecciones(perfumeria, [general('g1')], 0).falta, true)
+igual('una con solo «más de esto» (sin «general») no es general',
+  sinTusSecciones(perfumeria, [general('g1'), campana('m2', 'Disco', { secciones: ['Almacén'], por_que: [{ tipo: 'mas', valor: 'Marcaste más de esto' }] })]),
+  { falta: true, todasGenerales: false })
 
 if (fallas) {
   console.log(`\n${fallas} prueba(s) fallaron`)

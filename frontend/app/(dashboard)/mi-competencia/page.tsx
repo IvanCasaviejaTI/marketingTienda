@@ -127,8 +127,12 @@ function VistaDeMiCompetencia() {
     [vista, reacciones],
   );
   // H-160: si de sus secciones hoy no hubo nada, se le dice arriba de los carruseles.
-  const sinLoSuyo = useMemo(() => sinTusSecciones(perfil, campanas), [perfil, campanas]);
   const ocultasAhora = Object.values(reacciones).filter((r) => r === "no").length;
+  // Con alguna oculta no se dice «no hay»: puede ser justo la de su sección.
+  const sinLoSuyo = useMemo(
+    () => sinTusSecciones(perfil, campanas, (vista?.ocultas ?? 0) + ocultasAhora),
+    [perfil, campanas, vista, ocultasAhora],
+  );
   const porClave = useMemo(() => new Map(campanas.map((c) => [c.clave, c])), [campanas]);
   // Las cifras de arriba son de la cadena elegida; el ranking por cadena, de todas (para poder cambiar).
   const deLaCadena = useMemo(() => (cadena ? campanas.filter((c) => c.cadena === cadena) : campanas), [campanas, cadena]);

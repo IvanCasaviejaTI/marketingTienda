@@ -174,16 +174,22 @@ export function perfilVacio(p: PerfilComercial | null | undefined): boolean {
  * suyo no había). `falta`: siguió secciones, hay campañas y ninguna es de sus
  * secciones ni de un foco suyo. `todasGenerales`: las que ve son solo
  * generales (para toda la tienda). Va con todas las campañas, no las de una
- * cadena elegida: el aviso habla del día, no del filtro.
+ * cadena elegida: el aviso habla del día, no del filtro. `ocultas`: las que
+ * marcó «No me interesa» (el servidor no las manda y no dice de qué son): si
+ * hay alguna, no se dice que no hubo nada, porque puede ser justo la suya.
+ * Una «general» tiene que decir `general`: una que solo trae `mas` (marcó «Más
+ * de esto» y después cambió el perfil) no es para toda la tienda.
  */
 export function sinTusSecciones(
   perfil: Pick<PerfilComercial, 'secciones'> | null | undefined,
   campanas: Pick<CampanaDelComercial, 'por_que'>[],
+  ocultas = 0,
 ): { falta: boolean; todasGenerales: boolean } {
-  if (!perfil || !perfil.secciones.length || !campanas.length) return { falta: false, todasGenerales: false }
+  if (!perfil || !perfil.secciones.length || !campanas.length || ocultas > 0) return { falta: false, todasGenerales: false }
   const deLoSuyo = campanas.some((c) => c.por_que.some((r) => r.tipo === 'seccion' || r.tipo === 'foco'))
   if (deLoSuyo) return { falta: false, todasGenerales: false }
-  const todasGenerales = campanas.every((c) => c.por_que.every((r) => r.tipo === 'general' || r.tipo === 'mas'))
+  const todasGenerales = campanas.every((c) =>
+    c.por_que.some((r) => r.tipo === 'general') && c.por_que.every((r) => r.tipo === 'general' || r.tipo === 'mas'))
   return { falta: true, todasGenerales }
 }
 
