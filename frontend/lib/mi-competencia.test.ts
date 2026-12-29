@@ -2,7 +2,7 @@
 // npm run test:mi-competencia
 import {
   buscarSecciones, cifraDe, descuentoDicho, diaCorto, diasQueFaltan, dondeDicho, filtrar, focoDeAccion, focoValido, perfilVacio,
-  ordenar, porCadena, precioDicho, resumenDelDia, seccionDe, seccionDicha, sumar, tituloDe, tonoDe,
+  ordenar, porCadena, precioDicho, resumenDelDia, seccionDe, seccionDicha, sinTusSecciones, sumar, tituloDe, tonoDe,
   type CampanaDelComercial, type PerfilComercial,
 } from './mi-competencia'
 
@@ -109,6 +109,24 @@ igual('una acción del calendario, como acción propia: la sección la elige el 
 igual('una acción larga dura lo que dura un foco (120 días)',
   focoDeAccion({ id: 'br-2', nombre: 'Todo el verano', tipo: '', desde: '2026-12-01', hasta: '2027-06-30' }).hasta, '2027-03-31')
 igual('sin sección no se guarda (hay que elegirla)', focoValido(focoDeAccion({ id: 'br-1', nombre: 'x', tipo: '', desde: '2026-12-18', hasta: '2026-12-31' })), false)
+
+console.log('Lo que no es de tus secciones (H-160)')
+const perfumeria: PerfilComercial = { ...vacio, secciones: ['Perfumería'] }
+const general = (clave: string) => campana(clave, 'Disco', { por_que: [{ tipo: 'general', valor: 'Para toda la tienda' }] })
+igual('Perfumería con dos generales: falta, y son todas generales',
+  sinTusSecciones(perfumeria, [general('g1'), general('g2')]), { falta: true, todasGenerales: true })
+igual('con una de su sección no falta',
+  sinTusSecciones(perfumeria, [general('g1'), campana('s', 'Disco', { por_que: [{ tipo: 'seccion', valor: 'Perfumería' }] })]).falta, false)
+igual('con una de un foco suyo tampoco',
+  sinTusSecciones(perfumeria, [general('g1'), campana('f', 'Disco', { por_que: [{ tipo: 'foco', valor: 'Fiestas', seccion: 'Perfumería' }] })]).falta, false)
+igual('una de su marca y una general: falta, pero no son todas generales',
+  sinTusSecciones(perfumeria, [general('g1'), campana('m', 'Disco', { por_que: [{ tipo: 'marca', valor: 'Nivea' }] })]),
+  { falta: true, todasGenerales: false })
+igual('sin secciones en el perfil no hay aviso', sinTusSecciones(vacio, [general('g1')]).falta, false)
+igual('sin campañas tampoco (para eso está «nadaParaVos»)', sinTusSecciones(perfumeria, []).falta, false)
+igual('«general» más «más de esto» sigue siendo general',
+  sinTusSecciones(perfumeria, [campana('gm', 'Disco', { por_que: [{ tipo: 'general', valor: 'Para toda la tienda' }, { tipo: 'mas', valor: 'Marcaste más de esto' }] })]),
+  { falta: true, todasGenerales: true })
 
 if (fallas) {
   console.log(`\n${fallas} prueba(s) fallaron`)

@@ -30,7 +30,7 @@ import { miCompetenciaApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import { hasPermission } from "@/lib/permissions";
 import {
-  diaCorto, filtrar, ordenar, perfilVacio, porCadena, resumenDelDia, seccionDicha, tituloDe,
+  diaCorto, filtrar, ordenar, perfilVacio, porCadena, resumenDelDia, seccionDicha, sinTusSecciones, tituloDe,
   type CampanaDelComercial, type Filtro, type MiCompetencia, type OpcionesDeMiCompetencia, type Orden, type PerfilComercial,
 } from "@/lib/mi-competencia";
 
@@ -114,6 +114,7 @@ function VistaDeMiCompetencia() {
 
   const perfil = vista?.perfil ?? null;
   const fecha = vista?.fecha ?? hoyUy();
+  const esDeHoy = fecha === hoyUy();
   const vacio = !ejemplo && perfilVacio(perfil);
   const fuera = vista?.fuera_de_tu_filtro;
   const focosVigentes = (perfil?.foco ?? []).filter((f) => f.hasta >= fecha);
@@ -125,6 +126,8 @@ function VistaDeMiCompetencia() {
       .map((c) => (c.clave in reacciones ? { ...c, reaccion: reacciones[c.clave] ?? null } : c)),
     [vista, reacciones],
   );
+  // H-160: si de sus secciones hoy no hubo nada, se le dice arriba de los carruseles.
+  const sinLoSuyo = useMemo(() => sinTusSecciones(perfil, campanas), [perfil, campanas]);
   const ocultasAhora = Object.values(reacciones).filter((r) => r === "no").length;
   const porClave = useMemo(() => new Map(campanas.map((c) => [c.clave, c])), [campanas]);
   // Las cifras de arriba son de la cadena elegida; el ranking por cadena, de todas (para poder cambiar).
@@ -210,22 +213,25 @@ function VistaDeMiCompetencia() {
         <div className="min-w-0">
           <h1 className="page-header">{t("miCompetencia.titulo", "Mi competencia")}</h1>
           <p className="page-sub">
+            {/* H-160: «hoy» solo si la corrida es de hoy; si no, se dice de qué día es. */}
             {vista && !vista.sin_corrida
-              ? t("miCompetencia.bajadaDelDia", "Lo que hace la competencia hoy ({{dia}}) en lo tuyo, lo más importante primero.", { dia: diaCorto(fecha) })
+              ? (esDeHoy
+                ? t("miCompetencia.bajadaDelDia", "Lo que hace la competencia hoy ({{dia}}) en lo tuyo, lo más importante primero.", { dia: diaCorto(fecha) })
+                : t("miCompetencia.bajadaDeOtroDia", "Lo último que hizo la competencia (el {{dia}}) en lo tuyo, lo más importante primero.", { dia: diaCorto(fecha) }))
               : t("miCompetencia.bajada", "Las campañas de la competencia de hoy que tienen que ver con lo tuyo, la más importante primero.")}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <button type="button" onClick={traer} disabled={cargando} aria-label={t("miCompetencia.actualizar", "Actualizar")}
             title={t("miCompetencia.actualizar", "Actualizar")}
             className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
             <RefreshCw size={15} className={cargando ? "animate-spin" : ""} aria-hidden />
           </button>
           <div className="segmentado" role="group" aria-label={t("miCompetencia.queVer", "Qué ver")}>
-            <button type="button" aria-pressed={!ejemplo} onClick={() => elegir(false)} className="segmento !min-h-[32px] !px-3 text-sm">
+            <button type="button" aria-pressed={!ejemplo} onClick={() => elegir(false)} className="segmento whitespace-nowrap !min-h-[32px] !px-3 text-sm">
               <UserRound size={14} aria-hidden /> {t("miCompetencia.loMio", "Lo mío")}
             </button>
-            <button type="button" aria-pressed={ejemplo} onClick={() => elegir(true)} className="segmento !min-h-[32px] !px-3 text-sm">
+            <button type="button" aria-pressed={ejemplo} onClick={() => elegir(true)} className="segmento whitespace-nowrap !min-h-[32px] !px-3 text-sm">
               <Eye size={14} aria-hidden /> {t("miCompetencia.elEjemplo", "El ejemplo")}
             </button>
           </div>
@@ -386,6 +392,18 @@ function VistaDeMiCompetencia() {
                   )}
                 </span>
               </div>
+              {perfil && !vacio && campanas.length > 0 && sinLoSuyo.falta && (
+                <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+                  {perfil.cadenas.length
+                    ? t("miCompetencia.sinTusSeccionesEn", "Hoy no hay campañas de {{secciones}} en {{cadenas}}.", {
+                      secciones: perfil.secciones.map(seccionDicha).join(", "), cadenas: perfil.cadenas.join(", "),
+                    })
+                    : t("miCompetencia.sinTusSecciones", "Hoy no hay campañas de {{secciones}}.", {
+                      secciones: perfil.secciones.map(seccionDicha).join(", "),
+                    })}
+                  {sinLoSuyo.todasGenerales && ` ${t("miCompetencia.lasQueVesSonGenerales", "Las que ves son generales, para toda la tienda.")}`}
+                </p>
+              )}
               {campanas.length === 0 ? (
                 <p className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300">
                   {t("miCompetencia.nadaParaVos", "Hoy no hay campañas de lo que seguís. Abajo están las demás.")}
