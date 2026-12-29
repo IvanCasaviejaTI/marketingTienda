@@ -18,6 +18,8 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 
 ## En curso
 
+**El día del 29/12, plan 8 (Bruno con Lucía, VERDE de Ramiro en la vuelta 2):** H-160 y H-156 en curso en `equipo/2026-12-29` (6938504b), salen con «Lo del día».
+
 **Puesta al día (29/12, 14 h, Sofía, con `main` en 7b1cb871):** no queda nada en curso en ramas viejas. Los PR de las noches del 21, 22, 23 y 29/12 y el del día del 23/12 están en `main` y su diff entero sigue ahí (#230 5391a4f4, #244 4a6648fa, #263 7585e33a, #269 d5a10002, #287 9b181f5c). Pasan a Hechos: **H-200 y H-027** (#287, vistos en la copia), **H-019, H-046 y H-066** (#263), **H-186** (#269), **H-183, H-182, H-047 y H-181** (#244) y **H-178, H-177, H-091 y H-053** (#230). Los que no se vieron en pantalla sobre `main` lo dicen en su Estado: si el recorrido de su área los ve fallar, vuelven a Abiertos. Lo único en curso es **H-201** (rama `equipo/2026-12-29`, todavía sin PR; sigue anotado en Abiertos). #269 también toca **H-187** (moneda UYU/USD y cuenta activa), pero el monto negativo sigue: queda abierto.
 
 **Noche del 29/12 (Lucía, Bruno, Ramiro y Martina, en la copia; área del martes: rrss, cenefas y convertidor):** vistos en pantalla los de #223: **H-138, H-167, H-115 y H-112 a Hechos**; H-027 sigue (el cuerpo, no la barra) y va en la rama. Ramiro rompió ~115 casos (salud: 25 claves, 22 anda, 2 no anda, 1 no se pudo): nuevos H-200 (en curso), H-202 a H-205. **H-122 visto en pantalla:** «Reintentar las que fallaron (2)» aparece con el lote cerrado y anda con doble clic. Martina a ciegas: cenefas del 30/12 al 5/1 en notebook, con dificultad (3/7, la fecha salió bien); volver a bajarlas en el celular, no lograda (1/7): H-201. Lucía: H-206. Martina: H-207.
@@ -460,7 +462,7 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Idea de arreglo:** cuando no hay nada de las secciones elegidas, decirlo primero («Hoy Ta-Ta y El Dorado no tienen nada de Perfumería») y mostrar las generales aparte; «de hoy» solo si la corrida es de hoy (si no, «de la última corrida, 14/12»).
 - **Ojo:** que haya pocas campañas de Perfumería es un dato real del día, no una falla; lo que falta es que la pantalla lo diga.
 - **Visto:** 15/12 (Martina a ciegas) · 28/12 (Sofía, copia, comercial de Perfumería con perfil Perfumería + Mosca, notebook): **sigue.** «Para vos hoy 2 de 259 campañas del día» y las dos son de Mosca «General» (un sorteo y envío gratis); nada dice que de Perfumería no hubo nada. Mejoró a medias: la tarjeta dice «General» y «Campañas por sección: General 2», y la fecha ya dice «hoy (28/12)». El aviso que traía #198 («Ta-Ta y El Dorado no tienen nada de Perfumería») no llegó a main: se sacó al rehacer la página con carruseles ![H-160](recorridos/2026-12-28/H-160-sigue.jpg)
-- **Estado:** Abierto (reabierto 28/12: lo de #198 para esto no quedó en main). Toca `app/(dashboard)/mi-competencia/page.tsx` (la cifra «Para vos hoy» y la lista).
+- **Estado:** En curso (29/12, el día, plan 8, en `equipo/2026-12-29`, 6938504b): si de tus secciones no hubo nada, un aviso gris lo dice («Hoy no hay campañas de Perfumería en …», o «El 26/12 no hubo…» con una corrida vieja) y, si todas son generales, «Las que ves son generales, para toda la tienda»; si ocultaste alguna, no lo afirma. La bajada dice «hoy» solo si la corrida es de hoy. Queda: las cifras «Para vos hoy» y «Nuevas hoy» (`Tablero.tsx`) con una corrida vieja; las generales en su propio carrusel.
 
 ### H-156 · Mi competencia en el celular: letra de 11 px en las etiquetas y «El ejemplo» partido en dos renglones
 - **Gravedad:** 🟡 Desprolijo · **Quién:** comercial · **Dónde:** `/mi-competencia`, celular claro
@@ -470,7 +472,7 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Evidencia:** ![H-156](recorridos/2026-12-15/H-156.jpg)
 - **Idea de arreglo:** etiquetas de 12 px como mínimo y con más contraste; «Ejemplo» en vez de «El ejemplo» (o un selector que no parta la palabra); «Suave» con una palabra que se explique sola («Promo chica» / «Promo fuerte»).
 - **Visto:** 15/12 (Lucía) · 28/12 (Sofía, copia, comercial en el celular 390 px): **la letra ya no pasa** (en la página no queda texto de menos de 12 px; solo la barra de abajo, que es H-146). **Sigue** «El / ejemplo» en dos renglones, más alto que «Lo mío» ![H-156](recorridos/2026-12-28/H-156-sigue.jpg)
-- **Estado:** Abierto, solo por «El ejemplo» partido (28/12). Chico: `whitespace-nowrap` en el botón (`app/(dashboard)/mi-competencia/page.tsx:228`) o decir «Ejemplo».
+- **Estado:** En curso (29/12, el día, plan 8, en `equipo/2026-12-29`, 6938504b): «Lo mío / El ejemplo» en un renglón a 320 y 390 px (Ramiro). Queda (de antes): los dos botones miden 26 px de alto, lejos de 44.
 
 ### H-157 · La oficina del Escuadrón en el celular: los nombres de los escritorios quedan ilegibles
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** `/escuadron`, celular claro

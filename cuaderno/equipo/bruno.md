@@ -34,3 +34,4 @@
 - 29/12: H-186 y #267 ya están en main (actualizar «Lo que estoy siguiendo» y el compromiso). Un rojo «no se pudo traer el catálogo» es de mi área aunque la prueba figure a nombre de otro.
 - 29/12 · la fase precios del humo quedó en 480/480 s: un paso más ahí obliga a bajar `listas` (70 → 60). El JSON del mapa de pruebas se edita como texto, no con json.dumps (si no, cambian otras entradas).
 - 29/12 · registro de RRSS (5a22988a): queda decidir si cerrar la carrera de dos cierres/borrados simultáneos (dos filas; Ramiro dejó la receta con FOR NO KEY UPDATE en su informe del día). No frena; solo cuenta un uso de más.
+- 29/12 · Mi competencia H-160/H-156 en `equipo/2026-12-29` (6938504b). Queda: los «hoy» de `Tablero.tsx` y los vacíos con una corrida vieja; las generales en su propio carrusel; con ocultas no se avisa (el servidor no dice de qué sección eran); los botones «Lo mío / El ejemplo» de 26 px (nota de Lucía en el buzón).
