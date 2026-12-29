@@ -12,7 +12,7 @@ import {
   type DetalleEntregas, type Marca, type TipoDecision, type Version,
 } from '@/lib/calendario/entregas'
 import {
-  faltanEnLaFase, fueraDeMedida, listaParaElRevisor, piezasDelEnvio, type Hallazgo,
+  faltanEnLaFase, fueraDeMedida, listaParaElRevisor, piezasDelEnvio, rotuloDeMiniatura, type Hallazgo,
 } from '@/lib/calendario/para-revisar'
 import { rotuloDeArchivo } from '@/lib/calendario/nombres'
 import {
@@ -556,12 +556,17 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
     <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label={t('calendario.revisar.imagenesDe', { envio: esteEnvio })}>
       {version.imagenes.map((im, i) => {
         const cuantas = nuevas.filter(n => n.imagenId === im.id).length
+        // Qué pieza es (H-114): al pasar el mouse y para el lector de
+        // pantalla; la que se mira, además, arriba con su nombre.
+        const que = rotuloDeMiniatura(im, version.archivos)
         return (
           <button
             key={im.id}
             type="button"
             role="tab"
             aria-selected={im.id === activa}
+            aria-label={`Imagen ${i + 1}${que ? `: ${que}` : ''}`}
+            title={que ?? undefined}
             onClick={() => setActiva(im.id)}
             className={`relative shrink-0 rounded-sm p-0.5 transition ${im.id === activa ? 'ring-2 ring-brand-600 dark:ring-brand-400' : 'opacity-70 hover:opacity-100'}`}
           >

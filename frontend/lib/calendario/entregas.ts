@@ -489,6 +489,37 @@ export function avanzarSinDecirQueFalta(grande: 'avanzar' | 'terminar', comentar
   return grande === 'terminar' && !comentario.trim()
 }
 
+/**
+ * Quiénes decidieron un envío para que quedara como está (H-113, 26/11/2026:
+ * la línea decía «Aprobada · Agencia de prueba» y no se sabía quién de
+ * Tienda la había aprobado; Martina: «yo no aprobé nada, ¿quién la
+ * aprobó?»). Las decisiones del mismo tipo que su estado (aprobada: todos
+ * los de la cadena que la aprobaron, en orden; con cambios u OK para
+ * avanzar: quien lo hizo), cada persona una vez: quien decidió como
+ * respaldo, si fue otra. `fecha`: la de la última. Null si el envío no
+ * está decidido (en revisión, reemplazado) o no tiene decisiones (datos
+ * viejos). Pura.
+ */
+export function quienesDecidieron(
+  version: Pick<Version, 'estado' | 'decisiones'>,
+): { personas: number[]; fecha: string | null } | null {
+  const tipo: TipoDecision | null = version.estado === 'aprobada' || version.estado === 'cambios' || version.estado === 'avanzar'
+    ? version.estado : null
+  if (!tipo) return null
+  const deEsas = [...version.decisiones]
+    .map((d, i) => ({ d, i }))
+    .filter(({ d }) => (d.decision === 'aprobada-con-cambios' ? 'aprobada' : d.decision) === tipo)
+    .sort((a, b) => (a.d.orden - b.d.orden) || (a.i - b.i))
+    .map(({ d }) => d)
+  if (deEsas.length === 0) return null
+  const personas: number[] = []
+  for (const d of deEsas) {
+    const quien = d.decididoPor ?? d.aprobador
+    if (quien != null && !personas.includes(quien)) personas.push(quien)
+  }
+  return { personas, fecha: deEsas[deEsas.length - 1].fecha }
+}
+
 /** «Aprobar y terminar» solo si aprobar termina de verdad: es la última fase
  *  y no queda nadie después en la cadena. Si no, «Aprobar». Pura. */
 export function textoDeAprobar(esUltimaFase: boolean, quedanDespuesEnLaCadena: number): string {

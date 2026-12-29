@@ -15,7 +15,7 @@
  * Solo tipos de entregas.ts: así se prueba sola (actividad.test.ts).
  */
 
-import type { AdjuntoDeComentario, ComentarioDeTarjeta, DetalleEntregas, FaseDetalle, TipoDecision } from './entregas'
+import type { AdjuntoDeComentario, ComentarioDeTarjeta, DetalleEntregas, FaseDetalle, Marca, TipoDecision } from './entregas'
 
 export type Actividad =
   | {
@@ -46,6 +46,10 @@ export type Actividad =
     comentario: string | null
     /** Las marcas que puso sobre la imagen al pedir cambios. */
     marcas: number
+    /** Esas marcas, por su número, con lo que dicen y en qué imagen están
+     *  (H-184, 22/12/2026: la actividad decía solo «1 marca en la imagen» y
+     *  el texto no aparecía en ningún lado). */
+    marcasPedidas: MarcaDeLaDecision[]
   }
   | { tipo: 'reapertura'; clave: string; fecha: string | null; quien: number | null; motivo: string }
 
@@ -80,11 +84,15 @@ export function actividadDeLaTarjeta(
         const quien = d.decididoPor ?? d.aprobador
         // Las marcas de quien pidió los cambios; si las marcas no dicen de
         // quién son (datos viejos), todas las del envío.
-        const suyas = v.marcas.filter(m => m.autor != null && m.autor === quien).length
-        const marcas = decision !== 'cambios' ? 0 : suyas || (v.marcas.every(m => m.autor == null) ? v.marcas.length : 0)
+        const suyas = v.marcas.filter(m => m.autor != null && m.autor === quien)
+        const deEsta = decision !== 'cambios' ? []
+          : suyas.length > 0 ? suyas : v.marcas.every(m => m.autor == null) ? v.marcas : []
+        const imagenes = ordenDeLasImagenes(v.imagenes)
         sumar({
           tipo: 'decision', clave: `decision-${v.id}-${i}`, fecha: d.fecha, quien, versionId: v.id, decision,
-          comentario: (d.comentario ?? '').trim() || null, marcas,
+          comentario: (d.comentario ?? '').trim() || null, marcas: deEsta.length,
+          marcasPedidas: [...deEsta].sort((a, b) => a.numero - b.numero)
+            .map(m => ({ ...marcaPedida(m, imagenes), imagenId: m.imagenId })),
         })
       })
     }
@@ -109,6 +117,24 @@ export function actividadDeLaTarjeta(
  *  dice y en qué imagen está (1, 2…), solo si el envío trajo más de una. */
 export type MarcaPedida = { id: string; numero: number; texto: string; imagen: number | null }
 
+/** Una marca de un pedido de cambios en la actividad: además, el id de su
+ *  imagen, para abrir el envío justo en esa (H-184: abría la imagen 1). */
+export type MarcaDeLaDecision = MarcaPedida & { imagenId: string }
+
+/** Los ids de las imágenes de un envío, en su orden (el de la tira). */
+function ordenDeLasImagenes(imagenes: readonly { id: string; orden: number }[]): string[] {
+  return [...imagenes].sort((a, b) => a.orden - b.orden).map(i => i.id)
+}
+
+/** Una marca para mostrar: en qué imagen está, por el orden del envío; con
+ *  una sola imagen, no se dice. */
+function marcaPedida(m: Pick<Marca, 'id' | 'numero' | 'texto' | 'imagenId'>, imagenes: readonly string[]): MarcaPedida {
+  return {
+    id: m.id, numero: m.numero, texto: m.texto,
+    imagen: imagenes.length > 1 && imagenes.includes(m.imagenId) ? imagenes.indexOf(m.imagenId) + 1 : null,
+  }
+}
+
 /**
  * «Lo que te pidieron cambiar» (H-037 y H-123): lo escrito al pedir cambios y
  * las marcas del último envío de la fase en curso, para quien tiene que
@@ -129,11 +155,8 @@ export function loQueTePidieronCambiar(
     .map(d => (d.comentario ?? '').trim())
     .filter(c => c !== '')
   // En qué imagen está cada marca, por el orden del envío; con una sola, no se dice.
-  const imagenes = [...volvio.imagenes].sort((a, b) => a.orden - b.orden).map(i => i.id)
-  const marcas = volvio.marcas.map(m => ({
-    id: m.id, numero: m.numero, texto: m.texto,
-    imagen: imagenes.length > 1 && imagenes.includes(m.imagenId) ? imagenes.indexOf(m.imagenId) + 1 : null,
-  }))
+  const imagenes = ordenDeLasImagenes(volvio.imagenes)
+  const marcas = volvio.marcas.map(m => marcaPedida(m, imagenes))
   return comentarios.length > 0 || marcas.length > 0 ? { comentarios, marcas } : null
 }
 

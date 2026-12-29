@@ -12,9 +12,11 @@ import { calendarioApi, entregasApi } from '@/lib/api'
 import { LO_QUE_HIZO, actividadDeLaTarjeta, loQueTePidieronCambiar, type Actividad } from '@/lib/calendario/actividad'
 import {
   camposDe, enviosPorFecha, etiquetaDecision, fechaDelEnvio, fechaYHora, nombreDeFase, pasoEnLaVista, proximoPaso,
-  reaperturas, seNombranLasFases, tipoDePieza, versionAnterior,
+  quienesDecidieron, reaperturas, seNombranLasFases, tipoDePieza, versionAnterior,
   type ComentarioDeTarjeta, type DetalleEntregas, type EnvioDeLaTarjeta, type Marca, type Version,
 } from '@/lib/calendario/entregas'
+import { enLista } from '@/lib/calendario/copiar'
+import { rotuloDeMiniatura } from '@/lib/calendario/para-revisar'
 import { cuandoVence, fechaCorta, hoyIso } from '@/lib/calendario/fechas'
 import { avisoZipSinGuardar, pesoLegible } from '@/lib/calendario/zip'
 import { nombreDeVistaPrevia } from '@/lib/calendario/nombres'
@@ -67,6 +69,9 @@ export default function VistaEntregas() {
   return <Contenido key={tareaId} tareaId={tareaId} />
 }
 
+/** Una imagen de un envío que se pidió ver desde la actividad (H-184). */
+type ImagenPedida = { versionId: string; imagenId: string; vez: number }
+
 /** Cada cuánto pregunta la tarjeta abierta si cambió algo. Era 10 s; Ivan
  *  (24/11/2026): "entregué la entrega 2 y no se me actualizó en mi tarjeta
  *  de Tienda Inglesa instantáneamente, hubo una demora hasta que apareció".
@@ -94,8 +99,13 @@ function Contenido({ tareaId }: { tareaId: string }) {
   // Los envíos del historial que abrió o cerró quien mira. Acá arriba porque
   // también los abre el costado: tocar una imagen en la actividad lo trae.
   const [enviosTocados, setEnviosTocados] = useState<Record<string, boolean>>({})
-  const verEnvio = useCallback((versionId: string) => {
+  // La imagen que se pidió ver desde la actividad (H-184, 22/12/2026: tocar
+  // una marca abría el envío en la imagen 1, aunque la marca estaba en la
+  // 2). `vez`: tocar la misma otra vez la vuelve a mostrar.
+  const [imagenPedida, setImagenPedida] = useState<ImagenPedida | null>(null)
+  const verEnvio = useCallback((versionId: string, imagenId?: string) => {
     setEnviosTocados(t => ({ ...t, [versionId]: true }))
+    if (imagenId) setImagenPedida(p => ({ versionId, imagenId, vez: (p?.vez ?? 0) + 1 }))
     window.setTimeout(() => {
       llevarALaVista(document.getElementById(`envio-${versionId}`), { bloque: 'start' })
     }, 60)
@@ -284,6 +294,7 @@ function Contenido({ tareaId }: { tareaId: string }) {
               puedeConfigurar={detalle.puedo.configurar && veCalendario(user)}
               onRecargar={() => setRecarga(n => n + 1)}
               enviosTocados={enviosTocados}
+              imagenPedida={imagenPedida}
               sumandoArchivos={sumandoArchivos}
               onCancelarSumar={() => setSumandoArchivos(false)}
               onListoSumar={() => { setSumandoArchivos(false); setRecarga(n => n + 1); huboCambios() }}
@@ -451,17 +462,19 @@ function Dato({ rotulo, children }: { rotulo: string; children: ReactNode }) {
  * corrección y no me abre la tarjeta en sí"): mandar y revisar salen del
  * botón de la línea del estado.
  */
-function Resumen({ detalle, puedeConfigurar, onRecargar, enviosTocados, sumandoArchivos, onCancelarSumar, onListoSumar, onAbrirEnvio, onVerEnvio }: {
+function Resumen({ detalle, puedeConfigurar, onRecargar, enviosTocados, imagenPedida, sumandoArchivos, onCancelarSumar, onListoSumar, onAbrirEnvio, onVerEnvio }: {
   detalle: DetalleEntregas
   puedeConfigurar: boolean
   onRecargar: () => void
   /** Los envíos que abrió o cerró quien mira; los demás empiezan cerrados. */
   enviosTocados: Record<string, boolean>
+  /** La imagen que se pidió ver desde la actividad (H-184). */
+  imagenPedida: ImagenPedida | null
   sumandoArchivos: boolean
   onCancelarSumar: () => void
   onListoSumar: () => void
   onAbrirEnvio: (versionId: string, abierto: boolean) => void
-  onVerEnvio: (versionId: string) => void
+  onVerEnvio: (versionId: string, imagenId?: string) => void
 }) {
   const { t } = useTranslation()
   const setModo = useVistaEntregas(s => s.setModo)
@@ -506,7 +519,9 @@ function Resumen({ detalle, puedeConfigurar, onRecargar, enviosTocados, sumandoA
             </Bloque>
           </div>
         )}
-        {envios.length > 0 && <Historial detalle={detalle} envios={envios} tocados={enviosTocados} onAbrir={onAbrirEnvio} onRecargar={onRecargar} />}
+        {envios.length > 0 && (
+          <Historial detalle={detalle} envios={envios} tocados={enviosTocados} imagenPedida={imagenPedida} onAbrir={onAbrirEnvio} onRecargar={onRecargar} />
+        )}
 
         {/* Una tarjeta sin acción (24/11/2026) no tiene ficha en el calendario:
             su nombre, su fecha y su responsable se cambian acá. */}
@@ -599,7 +614,7 @@ function EstadoCompacto({ detalle, usuarioId, onSumar }: {
 function ComentariosYActividad({ detalle, onRecargar, onVerEnvio, donde, className = '' }: {
   detalle: DetalleEntregas
   onRecargar: () => void
-  onVerEnvio: (versionId: string) => void
+  onVerEnvio: (versionId: string, imagenId?: string) => void
   /** Al costado (notebook: su columna, que se desplaza sola) o abajo, al
    *  final de todo (teléfono: el gris de punta a punta). */
   donde: 'costado' | 'abajo'
@@ -665,7 +680,7 @@ function ComentariosYActividad({ detalle, onRecargar, onVerEnvio, donde, classNa
 function Suceso({ a, nombreDe, onVerEnvio, lugar, original, onIrAlOriginal, nombresMencionados = [], onResponder }: {
   a: Actividad
   nombreDe: (quien: number | null) => string
-  onVerEnvio: (versionId: string) => void
+  onVerEnvio: (versionId: string, imagenId?: string) => void
   /** El id del renglón (para traer un comentario a la vista). */
   lugar?: string
   /** El comentario al que responde: null si ya no está; undefined si no responde a ninguno. */
@@ -694,17 +709,21 @@ function Suceso({ a, nombreDe, onVerEnvio, lugar, original, onIrAlOriginal, nomb
       <div className="space-y-2">
         {a.nota && <p className="whitespace-pre-line break-words">{a.nota}</p>}
         {a.imagenes.length > 0 && (
-          <button
-            type="button"
-            onClick={() => onVerEnvio(a.versionId)}
-            title="Ver este envío en el historial"
-            aria-label={`Ver este envío en el historial (${a.imagenes.length === 1 ? '1 imagen' : `${a.imagenes.length} imágenes`})`}
-            className="flex max-w-full flex-wrap items-start gap-2 rounded-sm text-left"
-          >
+          // Cada imagen abre el envío en esa imagen (H-184: abría siempre la primera).
+          <div className="flex max-w-full flex-wrap items-start gap-2">
             {a.imagenes.map((im, i) => (
-              <Miniatura key={im} imagenId={im} etiqueta={`Imagen ${i + 1}`} entera perezosa className="max-h-24 max-w-full" />
+              <button
+                key={im}
+                type="button"
+                onClick={() => onVerEnvio(a.versionId, im)}
+                title="Ver esta imagen en el historial"
+                aria-label={`Ver la imagen ${i + 1} de este envío en el historial`}
+                className="max-w-full rounded-sm text-left"
+              >
+                <Miniatura imagenId={im} etiqueta={`Imagen ${i + 1}`} entera perezosa className="max-h-24 max-w-full" />
+              </button>
             ))}
-          </button>
+          </div>
         )}
         {a.cuantas > 0 && a.imagenes.length === 0 && <p className={TEXTO_SUAVE}>Las imágenes ya se borraron.</p>}
         {(a.link || a.zip) && (
@@ -720,17 +739,31 @@ function Suceso({ a, nombreDe, onVerEnvio, lugar, original, onIrAlOriginal, nomb
       </div>
     )
   } else if (a.comentario || a.marcas > 0) {
+    // Lo que se pidió con cada marca, con su número y su imagen (H-184,
+    // 22/12/2026: decía solo «1 marca en la imagen» y el texto no aparecía
+    // en ningún lado). Tocar una abre el envío justo en esa imagen.
     cuerpo = (
-      <div className="space-y-1">
+      <div className="space-y-1.5">
         {a.comentario && <p className="whitespace-pre-line break-words">{a.comentario}</p>}
-        {a.marcas > 0 && (
-          <button
-            type="button"
-            onClick={() => onVerEnvio(a.versionId)}
-            className="-my-1 inline-flex min-h-[32px] items-center font-semibold text-brand-700 underline-offset-2 hover:underline dark:text-brand-300"
-          >
-            {a.marcas === 1 ? '1 marca en la imagen' : `${a.marcas} marcas en la imagen`}
-          </button>
+        {a.marcasPedidas.length > 0 && (
+          <ol className="space-y-0.5" aria-label={a.marcas === 1 ? '1 marca en la imagen' : `${a.marcas} marcas en la imagen`}>
+            {a.marcasPedidas.map(m => (
+              <li key={m.id}>
+                <button
+                  type="button"
+                  onClick={() => onVerEnvio(a.versionId, m.imagenId)}
+                  title="Ver la marca en la imagen"
+                  className="-mx-1 flex min-h-[32px] w-[calc(100%+0.5rem)] items-start gap-2 rounded-sm px-1 py-1 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <NumeroDeMarca numero={m.numero} className="mt-px !h-5 !min-w-[1.25rem]" />
+                  <span className="min-w-0 break-words">
+                    {m.imagen != null && <span className={TEXTO_SUAVE}>Imagen {m.imagen}: </span>}
+                    {m.texto}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ol>
         )}
       </div>
     )
@@ -847,6 +880,10 @@ const ESTADO_VERSION: Record<Version['estado'], ComoSeVe> = {
   // La agencia mandó otro antes de que lo revisaran (25/11/2026, ir y venir).
   reemplazada: { texto: 'Lo reemplazó otro envío', tono: 'gris' },
 }
+/** Cómo sigue la palabra del estado con quién lo decidió (H-113): «Aprobado
+ *  por Lucía y Juan», «Volvió con cambios que pidió Lucía», «OK para avanzar
+ *  de Lucía». */
+const POR_QUIEN: Partial<Record<Version['estado'], string>> = { aprobada: 'por', cambios: 'que pidió', avanzar: 'de' }
 
 /** «Envío del 26/11, 14:32»: cómo se nombra un envío (26/11/2026; antes,
  *  «Versión 3»). Con fases armadas a mano, adelante la fase («Arte final ·
@@ -864,13 +901,18 @@ function nombreDelEnvio(detalle: DetalleEntregas, version: Version): string {
  * el ZIP que mandó la agencia, si vino (19/11/2026: se guarda tal cual), o
  * el link.
  */
-function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
+function VersionGrande({ detalle, version, activa, onElegir, grandeRef, claseImagen = 'max-h-[64vh]' }: {
   detalle: DetalleEntregas
   version: Version
+  /** La imagen que se mira (la elige el envío: también las marcas de abajo
+   *  y la actividad del costado). */
+  activa: string | null
+  onElegir: (imagenId: string) => void
+  /** Lo que se trae a la vista al elegir otra imagen (H-127). */
+  grandeRef: React.Ref<HTMLDivElement>
   /** El alto máximo de la imagen. */
   claseImagen?: string
 }) {
-  const [activa, setActiva] = useState(version.imagenes[0]?.id ?? null)
   const pines: Pin[] = version.marcas.filter(m => m.imagenId === activa).map(m => ({
     clave: m.id, numero: m.numero, x: m.x, y: m.y, texto: m.texto, tono: m.corregida ? 'corregida' : 'cambio',
   }))
@@ -957,17 +999,33 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
           Las imágenes de este envío ya se borraron (se guardan hasta un tiempo después de terminada la acción). Quedan las marcas y las decisiones.
         </Aviso>
       ) : activa ? (
-        <ImagenConMarcas imagenId={activa} pines={pines} claseImagen={claseImagen} etiqueta={nombreDelEnvio(detalle, version)} ronda={vivas.map(i => i.id)} />
+        <div ref={grandeRef} className="scroll-mt-4">
+          <ImagenConMarcas imagenId={activa} pines={pines} claseImagen={claseImagen} etiqueta={nombreDelEnvio(detalle, version)} ronda={vivas.map(i => i.id)} />
+        </div>
       ) : null}
 
       {!todasPurgadas && version.imagenes.length > 1 && (
-        <div className="flex justify-center gap-2 overflow-x-auto">
-          {version.imagenes.map((im, i) => (
-            <button key={im.id} type="button" onClick={() => setActiva(im.id)} aria-pressed={im.id === activa} aria-label={`Ver la imagen ${i + 1}`}
-              className={`shrink-0 rounded-sm p-0.5 ${im.id === activa ? 'ring-2 ring-brand-600' : 'opacity-70 hover:opacity-100'}`}>
-              <Miniatura imagenId={im.id} etiqueta={`Imagen ${i + 1}`} className="h-14 w-14" />
-            </button>
-          ))}
+        // Cada miniatura dice qué pieza es (H-114, 26/11/2026: decían solo la
+        // medida, y porque las de prueba la traen escrita adentro).
+        <div className="flex justify-center gap-2 overflow-x-auto pb-1">
+          {version.imagenes.map((im, i) => {
+            const que = rotuloDeMiniatura(im, archivos)
+            const elegida = im.id === activa
+            return (
+              <button key={im.id} type="button" onClick={() => onElegir(im.id)} aria-pressed={elegida}
+                aria-label={`Ver la imagen ${i + 1}${que ? `: ${que}` : ''}`} title={que ?? undefined}
+                className={`flex w-20 shrink-0 flex-col items-center gap-1 rounded-sm text-center ${elegida ? '' : 'opacity-70 hover:opacity-100'}`}>
+                <span className={`rounded-sm p-0.5 ${elegida ? 'ring-2 ring-brand-600' : ''}`}>
+                  <Miniatura imagenId={im.id} etiqueta={`Imagen ${i + 1}`} className="h-14 w-14" />
+                </span>
+                {que && (
+                  <span className={`line-clamp-2 w-full break-words text-xs leading-tight ${elegida ? 'font-semibold text-brand-700 dark:text-brand-300' : TEXTO_SUAVE}`}>
+                    {que}
+                  </span>
+                )}
+              </button>
+            )
+          })}
         </div>
       )}
 
@@ -1060,7 +1118,7 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
                 {imagen ? (
                   <button
                     type="button"
-                    onClick={() => setActiva(imagen.id)}
+                    onClick={() => onElegir(imagen.id)}
                     aria-pressed={imagen.id === activa}
                     className={`break-words text-left font-semibold underline-offset-2 hover:underline ${imagen.id === activa ? 'text-brand-700 dark:text-brand-300' : TEXTO}`}
                   >
@@ -1090,20 +1148,48 @@ function VersionGrande({ detalle, version, claseImagen = 'max-h-[64vh]' }: {
  * tilda) lleva el tilde y queda tachada. Si el envío tiene varias imágenes
  * se dice en cuál está.
  */
-function ListaDeMarcas({ marcas, version }: { marcas: Marca[]; version: Version }) {
+function ListaDeMarcas({ marcas, version, activa, onVer }: {
+  marcas: Marca[]
+  version: Version
+  /** La imagen que se mira arriba. */
+  activa: string | null
+  /** Con varias imágenes, tocar una marca muestra la suya arriba (H-127:
+   *  la marca decía «imagen 1» y la grande mostraba la 2). */
+  onVer: (imagenId: string) => void
+}) {
   if (marcas.length === 0) return null
   const variasImagenes = version.imagenes.length > 1
   return (
     <ol className="space-y-1.5">
       {marcas.map(m => {
         const nImagen = variasImagenes ? version.imagenes.findIndex(i => i.id === m.imagenId) + 1 : 0
-        return (
-          <li key={m.id} className="flex items-start gap-2.5 text-sm">
+        const contenido = (
+          <>
             <NumeroDeMarca numero={m.numero} corregida={m.corregida} className="mt-px" />
             <span className={`min-w-0 leading-relaxed ${m.corregida ? 'text-slate-500 line-through decoration-slate-400 dark:text-slate-400' : 'text-slate-800 dark:text-slate-200'}`}>
               {m.texto}
-              {nImagen > 0 && <span className="ml-1.5 text-xs text-slate-500 no-underline dark:text-slate-400">imagen {nImagen}</span>}
+              {nImagen > 0 && (
+                <span className={`ml-1.5 text-xs no-underline ${m.imagenId === activa ? 'font-semibold text-brand-700 dark:text-brand-300' : 'text-slate-500 dark:text-slate-400'}`}>
+                  imagen {nImagen}
+                </span>
+              )}
             </span>
+          </>
+        )
+        return (
+          <li key={m.id} className="text-sm">
+            {nImagen > 0 ? (
+              <button
+                type="button"
+                onClick={() => onVer(m.imagenId)}
+                title={`Ver la imagen ${nImagen}`}
+                className="-mx-1 flex w-[calc(100%+0.5rem)] items-start gap-2.5 rounded-sm px-1 py-0.5 text-left hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                {contenido}
+              </button>
+            ) : (
+              <div className="flex items-start gap-2.5">{contenido}</div>
+            )}
           </li>
         )
       })}
@@ -1382,11 +1468,13 @@ function Archivos({ detalle, onRecargar }: { detalle: DetalleEntregas; onRecarga
  * decisiones viejas) se ven igual, por fecha. Con fases armadas a mano, cada
  * envío dice de cuál es («Arte final · Envío del…»).
  */
-function Historial({ detalle, envios, tocados, onAbrir, onRecargar }: {
+function Historial({ detalle, envios, tocados, imagenPedida, onAbrir, onRecargar }: {
   detalle: DetalleEntregas
   envios: EnvioDeLaTarjeta[]
   /** Lo que abrió quien mira acá o desde la actividad del costado. */
   tocados: Record<string, boolean>
+  /** La imagen que se pidió ver desde la actividad (H-184). */
+  imagenPedida: ImagenPedida | null
   onAbrir: (versionId: string, abierto: boolean) => void
   onRecargar: () => void
 }) {
@@ -1409,6 +1497,7 @@ function Historial({ detalle, envios, tocados, onAbrir, onRecargar }: {
             detalle={detalle}
             version={version}
             abierto={tocados[version.id] ?? false}
+            pedida={imagenPedida?.versionId === version.id ? imagenPedida : null}
             onAbrir={v => onAbrir(version.id, v)}
           />
         ))}
@@ -1417,10 +1506,12 @@ function Historial({ detalle, envios, tocados, onAbrir, onRecargar }: {
   )
 }
 
-function Envio({ detalle, version, abierto, onAbrir }: {
+function Envio({ detalle, version, abierto, pedida, onAbrir }: {
   detalle: DetalleEntregas
   version: Version
   abierto: boolean
+  /** La imagen que se pidió ver desde la actividad (H-184), si es de este envío. */
+  pedida: ImagenPedida | null
   onAbrir: (abierto: boolean) => void
 }) {
   const nombreDe = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'Alguien'
@@ -1431,6 +1522,38 @@ function Envio({ detalle, version, abierto, onAbrir }: {
   // "Publicis · 19/11"); si la hace alguien de Tienda, esa persona.
   const hace = detalle.tarea.quienLaHace
   const quien = hace && hace.tipo !== 'tienda' && hace.nombre ? hace.nombre : nombreDe(version.subidaPor)
+  // Quién de Tienda lo decidió (H-113, 26/11/2026: «Aprobado · Agencia de
+  // prueba» se leía como si lo hubiera aprobado la agencia).
+  const decidieron = quienesDecidieron(version)
+  const quienDecidio = decidieron && decidieron.personas.length > 0
+    ? enLista(decidieron.personas.map(nombreDe)) : null
+  const estadoConQuien = quienDecidio ? `${estado.texto} ${POR_QUIEN[version.estado] ?? 'por'} ${quienDecidio}` : estado.texto
+
+  // La imagen que se mira: la primera, o la que se eligió acá (una
+  // miniatura, una marca) o se pidió desde la actividad (H-184). Gana lo
+  // último: un pedido nuevo de la actividad trae su `vez`.
+  const existe = (id: string) => version.imagenes.some(i => i.id === id)
+  const [elegida, setElegida] = useState<{ imagenId: string | null; vez: number }>(() => ({
+    imagenId: pedida && existe(pedida.imagenId) ? pedida.imagenId : version.imagenes[0]?.id ?? null,
+    vez: pedida?.vez ?? 0,
+  }))
+  const activa = pedida && pedida.vez > elegida.vez && existe(pedida.imagenId) ? pedida.imagenId : elegida.imagenId
+  const grandeRef = useRef<HTMLDivElement>(null)
+  /** Elegir otra imagen y, si la grande quedó fuera de la vista (se bajó
+   *  hasta las miniaturas o las marcas), traerla (H-127, 27/11/2026: en el
+   *  teléfono se tocaba la otra miniatura y no se veía que cambiara nada). */
+  function verImagen(imagenId: string) {
+    setElegida({ imagenId, vez: pedida?.vez ?? 0 })
+    window.requestAnimationFrame(() => {
+      const el = grandeRef.current
+      if (!el) return
+      const r = el.getBoundingClientRect()
+      const caja = el.closest('.overflow-y-auto')?.getBoundingClientRect()
+      const arriba = caja?.top ?? 0
+      const abajo = caja?.bottom ?? window.innerHeight
+      if (r.top < arriba || r.top > abajo - Math.min(r.height, 160)) llevarALaVista(el, { bloque: 'start' })
+    })
+  }
   return (
     // El id: la actividad del costado lo trae a la vista (ver verEnvio).
     <li id={`envio-${version.id}`} className="scroll-mt-4">
@@ -1445,8 +1568,8 @@ function Envio({ detalle, version, abierto, onAbrir }: {
       >
         <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-0.5">
           <span className={`font-semibold ${TEXTO}`}>{nombreDelEnvio(detalle, version)}</span>
-          <Indicador tono={estado.tono} hueco={estado.hueco}>{estado.texto}</Indicador>
-          <span className="text-slate-600 dark:text-slate-400">{quien}</span>
+          <Indicador tono={estado.tono} hueco={estado.hueco}>{estadoConQuien}</Indicador>
+          <span className="text-slate-600 dark:text-slate-400">Lo mandó {quien}</span>
         </span>
         <ChevronDown className={`h-4 w-4 shrink-0 text-slate-500 transition-transform duration-200 dark:text-slate-400 ${abierto ? 'rotate-180' : ''}`} aria-hidden />
       </button>
@@ -1459,9 +1582,17 @@ function Envio({ detalle, version, abierto, onAbrir }: {
             </p>
           )}
           {/* key: si llega otro envío mientras se mira, la imagen elegida no queda la del anterior. */}
-          <VersionGrande key={version.id} detalle={detalle} version={version} claseImagen="max-h-[56vh]" />
+          <VersionGrande
+            key={version.id}
+            detalle={detalle}
+            version={version}
+            activa={activa}
+            onElegir={verImagen}
+            grandeRef={grandeRef}
+            claseImagen="max-h-[56vh]"
+          />
           <Decisiones detalle={detalle} version={version} />
-          <ListaDeMarcas marcas={version.marcas} version={version} />
+          <ListaDeMarcas marcas={version.marcas} version={version} activa={activa} onVer={verImagen} />
         </div>
       )}
     </li>

@@ -107,6 +107,34 @@ console.log('Comentarios y actividad')
   igual('una reapertura sin fecha (servidor de antes) va al final', sinFecha.map(x => x.clave), ['envio-v2', 'envio-v1', 'reabierta-f2'])
 }
 igual('sin nada: una lista vacía', actividadDeLaTarjeta([]), [])
+{
+  // H-184 (22/12/2026): la actividad decía solo «1 marca en la imagen» y al
+  // tocarlo abría la imagen 1, aunque la marca estaba en la 2.
+  const marca = (id: string, numero: number, imagenId: string, texto: string, autor: number | null): Marca => ({
+    id, numero, imagenId, x: 0.5, y: 0.5, texto, autor, corregida: false, corregidaEn: null,
+  })
+  const v = version('v1', 1, '2026-12-22T05:00:00Z', {
+    imagenes: [{ id: 'v1-b', orden: 1, purgada: false }, { id: 'v1-a', orden: 0, purgada: false }],
+    decisiones: [{ aprobador: 3, decididoPor: 3, orden: 0, decision: 'cambios', comentario: null, fecha: '2026-12-22T05:10:00Z' }],
+    marcas: [
+      marca('m2', 2, 'v1-a', 'El logo más grande', 3),
+      marca('m1', 1, 'v1-b', 'La cuenta regresiva vino 1200×390', 3),
+      marca('m9', 3, 'v1-a', 'Esta la puso otro aprobador', 8),
+    ],
+  })
+  const d = actividadDeLaTarjeta([fase('f1', 0, [v])])[0]
+  igual('pedir cambios trae cada marca suya, por número, con su texto, su imagen (por el orden del envío) y el id para abrirla',
+    d.tipo === 'decision' ? d.marcasPedidas : null, [
+      { id: 'm1', numero: 1, texto: 'La cuenta regresiva vino 1200×390', imagen: 2, imagenId: 'v1-b' },
+      { id: 'm2', numero: 2, texto: 'El logo más grande', imagen: 1, imagenId: 'v1-a' },
+    ])
+  igual('…y la cuenta sigue siendo la de sus marcas', d.tipo === 'decision' ? d.marcas : null, 2)
+  const unaImagen = actividadDeLaTarjeta([fase('f1', 0, [{ ...v, imagenes: [{ id: 'v1-a', orden: 0, purgada: false }] }])])[0]
+  igual('con una sola imagen no se dice en cuál está', unaImagen.tipo === 'decision' ? unaImagen.marcasPedidas.map(m => m.imagen) : null,
+    [null, null])
+  const aprobo = actividadDeLaTarjeta([fase('f1', 0, [{ ...v, estado: 'aprobada', decisiones: [{ ...v.decisiones[0], decision: 'aprobada' }] }])])[0]
+  igual('aprobar no trae marcas', aprobo.tipo === 'decision' ? [aprobo.marcas, aprobo.marcasPedidas] : null, [0, []])
+}
 
 console.log('Las iniciales')
 igual('nombre y apellido', inicialesDe('Pedro Publicis'), 'PP')
