@@ -299,7 +299,10 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
     if (current.monto.trim() === "" || isNaN(parseFloat(current.monto))) faltan.push(t("facturacion.upload.fieldMonto"));
     if (current.concepto.trim() === "") faltan.push(t("facturacion.upload.fieldConcepto"));
   }
-  const canConfirm = !!current && faltan.length === 0;
+  // Un monto negativo o en cero se guardaba y el tablero lo sumaba al revés (H-187): el signo lo da «Tipo».
+  // El servidor también lo frena; acá se dice antes, en la misma línea que «Falta: …».
+  const montoNoPositivo = !!current && current.monto.trim() !== "" && parseFloat(current.monto) <= 0;
+  const canConfirm = !!current && faltan.length === 0 && !montoNoPositivo;
   const ex = current?.documento.extraccion;
   const todoResuelto = docs.length > 0 && docs.every((d) => d.resultado !== "pendiente");
 
@@ -567,7 +570,12 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
                 </Field>
 
                 <Field label={t("facturacion.upload.fieldMonto")} required>
-                  <input type="number" aria-required="true" step="0.01" min="0" value={current.monto} onChange={(e) => updateDoc(pagina, { monto: e.target.value })} className="input text-sm" />
+                  <input
+                    type="number" aria-required="true" step="0.01" min="0.01" value={current.monto}
+                    aria-invalid={montoNoPositivo ? true : undefined}
+                    onChange={(e) => updateDoc(pagina, { monto: e.target.value })}
+                    className={`input text-sm ${montoNoPositivo ? "border-red-500 focus:border-red-500 focus:ring-red-500/30 dark:border-red-500 dark:focus:border-red-500" : ""}`}
+                  />
                 </Field>
                 <Field label={t("facturacion.upload.fieldMoneda")}>
                   <select
@@ -639,6 +647,11 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
             {faltan.length > 0 && !current.confirming && (
               <p role="status" className="text-xs text-slate-600 dark:text-slate-300 text-right">
                 {t("facturacion.upload.faltan", { campos: faltan.join(", ") })}
+              </p>
+            )}
+            {montoNoPositivo && !current.confirming && (
+              <p role="status" className="text-xs font-medium text-amber-800 dark:text-amber-300 text-right">
+                {t(current.tipo === "canje" ? "facturacion.upload.montoPositivoCanje" : "facturacion.upload.montoPositivo")}
               </p>
             )}
             <div className="flex gap-2">

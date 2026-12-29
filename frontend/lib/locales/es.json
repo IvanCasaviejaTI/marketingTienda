@@ -1436,6 +1436,8 @@
       "fieldVigenciaHasta": "Vigencia hasta",
       "confirm": "Confirmar",
       "faltan": "Falta: {{campos}}",
+      "montoPositivo": "Revisá el monto: tiene que ser mayor a 0. Va sin signo: si entra o sale plata se elige en «Tipo».",
+      "montoPositivoCanje": "Revisá el monto: el valor del canje tiene que ser mayor a 0.",
       "confirming": "Guardando…",
       "discard": "Descartar",
       "discarding": "Descartando…",

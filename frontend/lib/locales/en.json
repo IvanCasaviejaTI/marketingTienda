@@ -1349,6 +1349,8 @@
       "fieldVigenciaHasta": "Valid until",
       "confirm": "Confirm",
       "faltan": "Missing: {{campos}}",
+      "montoPositivo": "Check the amount: it has to be more than 0. No sign: whether money comes in or goes out is chosen in «Type».",
+      "montoPositivoCanje": "Check the amount: the value of the exchange has to be more than 0.",
       "confirming": "Saving…",
       "discard": "Discard",
       "discarding": "Discarding…",

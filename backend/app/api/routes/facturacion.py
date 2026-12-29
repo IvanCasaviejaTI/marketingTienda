@@ -28,15 +28,23 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/facturacion", tags=["facturacion"])
 
 
+# Los ids son integer de Postgres: uno más grande ni se puede buscar (la base contestaba 500, H-190).
+_ID_MAXIMO = 2_147_483_647
+
+
+def _id_valido(valor: int) -> bool:
+    return 1 <= valor <= _ID_MAXIMO
+
+
 async def _get_documento_or_404(db: AsyncSession, documento_id: int) -> FacturacionDocumento:
-    documento = await db.get(FacturacionDocumento, documento_id)
+    documento = await db.get(FacturacionDocumento, documento_id) if _id_valido(documento_id) else None
     if documento is None:
         raise HTTPException(status_code=404, detail="No se encontró ese documento")
     return documento
 
 
 async def _get_cuenta_or_404(db: AsyncSession, cuenta_id: int) -> FacturacionCuenta:
-    cuenta = await db.get(FacturacionCuenta, cuenta_id)
+    cuenta = await db.get(FacturacionCuenta, cuenta_id) if _id_valido(cuenta_id) else None
     if cuenta is None:
         raise HTTPException(status_code=404, detail="No se encontró esa cuenta")
     return cuenta
@@ -56,14 +64,28 @@ class CrearCuentaRequest(BaseModel):
     nombre: str = Field(min_length=1, max_length=100)
 
 
+async def _nombre_de_cuenta(db: AsyncSession, nombre: str, excepto_id: int | None = None) -> str:
+    """El nombre limpio, o la frase de por qué no sirve: en blanco o con un carácter que la base no guarda (422),
+    o igual a otra cuenta salvo mayúsculas y tildes (400, como el de la base). H-188 y H-190."""
+    try:
+        limpio = cuentas_service.limpiar_nombre(nombre)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    igual = await cuentas_service.cuenta_con_el_mismo_nombre(db, limpio, excepto_id)
+    if igual is not None:
+        raise HTTPException(status_code=400, detail=cuentas_service.ya_existe(igual))
+    return limpio
+
+
 @router.post("/cuentas")
 async def crear_cuenta(
     payload: CrearCuentaRequest,
     _: User = Depends(require_permission("facturacion.manage")),
     db: AsyncSession = Depends(get_db),
 ):
+    nombre = await _nombre_de_cuenta(db, payload.nombre)
     try:
-        cuenta = await cuentas_service.crear_cuenta(db, payload.nombre)
+        cuenta = await cuentas_service.crear_cuenta(db, nombre)
         await db.commit()
     except IntegrityError:
         await db.rollback()
@@ -86,8 +108,9 @@ async def editar_cuenta(
     db: AsyncSession = Depends(get_db),
 ):
     cuenta = await _get_cuenta_or_404(db, cuenta_id)
+    nombre = None if payload.nombre is None else await _nombre_de_cuenta(db, payload.nombre, excepto_id=cuenta.id)
     try:
-        cuentas_service.editar_cuenta(cuenta, payload.nombre, payload.activa)
+        cuentas_service.editar_cuenta(cuenta, nombre, payload.activa)
         await db.commit()
     except IntegrityError:
         await db.rollback()
@@ -205,6 +228,10 @@ async def confirmar_documento(
         datos["moneda"] = documentos_service.moneda_valida(payload.moneda)
     except ValueError:
         raise HTTPException(status_code=422, detail="La moneda tiene que ser UYU (pesos) o USD (dólares)")
+    # Un monto negativo o en cero, un texto más largo que su columna, un estado inventado: H-187 y H-190.
+    problema = documentos_service.problema_para_confirmar(payload.tipo, datos)
+    if problema:
+        raise HTTPException(status_code=422, detail=problema)
     try:
         registro = documentos_service.confirmar_documento(
             db, documento, payload.tipo, datos, current_user.id,
@@ -240,9 +267,9 @@ async def descartar_documento(
 @router.get("/dashboard")
 async def dashboard(
     limit: int = Query(50, ge=1, le=200),
-    offset: int = Query(0, ge=0),
-    presupuesto_cuenta_id: int | None = Query(None),
-    canjes_cuenta_id: int | None = Query(None),
+    offset: int = Query(0, ge=0, le=_ID_MAXIMO),
+    presupuesto_cuenta_id: int | None = Query(None, ge=1, le=_ID_MAXIMO),
+    canjes_cuenta_id: int | None = Query(None, ge=1, le=_ID_MAXIMO),
     _: User = Depends(require_permission("facturacion.view")),
     db: AsyncSession = Depends(get_db),
 ):
