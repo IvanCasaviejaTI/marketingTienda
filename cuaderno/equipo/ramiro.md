@@ -33,3 +33,4 @@
 - 29/12 · probar siempre los lotes mixtos (uno que falla y otro que anda), no solo cada error suelto. Cuando algo escondido en el celular pasa a verse, abrir todos los menús que caen encima (sticky, z-index). Antes de pytest con base, `alembic upgrade head`. H-122 quedó visto en pantalla.
 
 ## Lo que me contó la gente
+- 29/12 · abierto (menor) del humo de Productos de TI: un feed que falla rápido por otra causa (4xx/5xx o DNS en < 2 s) también se rotula «espera tras un fallo»; sin items de Buscar precios, Comparar dice esa causa y no la del catálogo; la entrada del mapa tiene 1 espacio menos de sangría. Verlo en la primera corrida real.
