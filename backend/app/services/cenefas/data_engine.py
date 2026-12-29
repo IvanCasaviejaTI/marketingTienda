@@ -22,6 +22,7 @@ from app.services.cenefas.excel_valido import abrir_libro
 from app.services.cenefas.formatters import (
     fmt_price,
     parse_price_raw,
+    primer_redondeo_en_texto,
     redondear_entero_y_decimal,
     redondear_precios_en_texto,
 )
@@ -179,6 +180,12 @@ def process_row(
             return None
         return row[idx]
 
+    # El primer precio de la fila que se redondea, como «74,50 → 75». No es una
+    # variable de la plantilla y no se imprime: la revisión previa lo usa para
+    # avisar que la cenefa va sin centavos. Sin el aviso, quien veía el «$ 75»
+    # de una copa de 74,50 creía que era un error (H-207, 29/12/2026).
+    redondeo = ""
+
     # -- Precios: entero + decimal ---------------------------------------
     for var in PRICE_VARS:
         decimal_var = DECIMAL_OF[var]
@@ -191,9 +198,13 @@ def process_row(
         # partiendo bien, sin obligar a llenar las siete columnas de
         # decimales a mano.
         decimal_explicito = normalize_decimal(celda(decimal_var)) if decimal_var in h else ""
+        decimal = decimal_explicito or decimal_auto
         # Sin centavos (Ivan, 02/12/2026): el entero y su decimal se juntan en un
         # solo precio redondeado (,50 o más sube; ,49 o menos baja).
-        result[var], result[decimal_var] = redondear_entero_y_decimal(entero, decimal_explicito or decimal_auto)
+        result[var], result[decimal_var] = redondear_entero_y_decimal(entero, decimal)
+        digitos = decimal.lstrip(",").strip()
+        if not redondeo and digitos.isdigit() and int(digitos) and not result[decimal_var]:
+            redondeo = f"{entero}{decimal} → {result[var]}"
 
     # -- Texto: passthrough ----------------------------------------------
     # Los precios dentro de un texto («Comprando 2, $69,50 la unidad.»), también
@@ -202,7 +213,13 @@ def process_row(
         if var in result:
             continue
         valor = celda(var)
-        result[var] = "" if valor is None else redondear_precios_en_texto(str(valor).strip())
+        texto = "" if valor is None else str(valor).strip()
+        result[var] = redondear_precios_en_texto(texto)
+        if not redondeo and result[var] != texto:
+            redondeo = primer_redondeo_en_texto(texto) or ""
+
+    if redondeo:
+        result["precioRedondeado"] = redondeo
 
     # -- El símbolo de moneda nunca puede faltar --------------------------
     # Un cartel con el precio pelado, sin "$" ni "U$S", es un cartel roto. El

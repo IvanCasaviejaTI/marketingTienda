@@ -102,6 +102,19 @@ def redondear_precios_en_texto(texto: str) -> str:
     return _PRECIO_CON_CENTAVOS.sub(cambio, texto)
 
 
+def primer_redondeo_en_texto(texto: str) -> str | None:
+    """El primer precio con centavos de un texto, como se va a redondear: «74,50 → 75».
+
+    Lo usa la revisión previa para avisar que la cenefa va sin centavos (H-207).
+    None si el texto no trae ninguno.
+    """
+    m = _PRECIO_CON_CENTAVOS.search(texto or "")
+    if not m or not int(m.group(4)):
+        return None
+    valor = Decimal(m.group(3).replace(".", "")) + Decimal("0." + m.group(4).ljust(2, "0"))
+    return f"{m.group(3)},{m.group(4).ljust(2, '0')} → {fmt_precio_redondo(valor)}"
+
+
 def parse_price_raw(value: Any) -> float:
     """Convierte valor crudo a float. Soporta formatos europeos y strings con texto."""
     if value is None or value == "":
