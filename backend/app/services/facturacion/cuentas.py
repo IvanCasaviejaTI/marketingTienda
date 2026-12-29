@@ -2,6 +2,8 @@
 (activa=False) -- nunca se borra una fila, para no perder el nombre de
 cuenta de movimientos/canjes históricos que la referencian (ver
 FacturacionCuenta)."""
+import unicodedata
+
 from sqlalchemy import func, select
 
 from app.models.facturacion_canje import FacturacionCanje
@@ -14,6 +16,43 @@ def cuenta_to_dict(c: FacturacionCuenta) -> dict:
     return {"id": c.id, "nombre": c.nombre, "activa": c.activa}
 
 
+def limpiar_nombre(nombre: str) -> str:
+    """El nombre de una cuenta como se guarda: sin espacios de más. ValueError, con la frase para la persona, si
+    queda vacío o trae un carácter de control (H-188: por la API se creaba una cuenta en blanco, que quedaba primera
+    y elegida en el tablero; H-190: un carácter nulo daba 500). Pura."""
+    limpio = " ".join(nombre.split())
+    if not limpio:
+        raise ValueError("La cuenta necesita un nombre")
+    if any(unicodedata.category(c) == "Cc" for c in limpio):
+        raise ValueError("El nombre tiene un carácter que no se puede guardar: escribilo de nuevo")
+    return limpio
+
+
+def clave_de_nombre(nombre: str) -> str:
+    """Con qué se compara un nombre para saber si ya existe: sin mayúsculas, tildes ni espacios de más
+    («Cuenta ñandú» y «CUENTA ÑANDU» son la misma, H-188). La eñe sigue siendo eñe: «Peña» no es «Pena». Pura."""
+    descompuesto = unicodedata.normalize("NFD", " ".join(nombre.split()).casefold())
+    sin_tildes = "".join(c for c in descompuesto if not unicodedata.combining(c) or c == "̃")
+    return unicodedata.normalize("NFC", sin_tildes)
+
+
+async def cuenta_con_el_mismo_nombre(db, nombre: str, excepto_id: int | None = None) -> FacturacionCuenta | None:
+    """La cuenta (activa o no) que ya se llama así, salvo la que se está renombrando. Las cuentas son pocas: se
+    comparan todas acá y no con un índice (la base solo frena el nombre idéntico)."""
+    clave = clave_de_nombre(nombre)
+    for cuenta in await listar_cuentas(db, incluir_inactivas=True):
+        if cuenta.id != excepto_id and clave_de_nombre(cuenta.nombre) == clave:
+            return cuenta
+    return None
+
+
+def ya_existe(cuenta: FacturacionCuenta) -> str:
+    """Lo que se le dice a quien quiere crear (o renombrar) una cuenta con un nombre que ya está. Pura."""
+    if cuenta.activa:
+        return f"Ya existe una cuenta con ese nombre: «{cuenta.nombre}»"
+    return f"Ya existe una cuenta con ese nombre: «{cuenta.nombre}», desactivada (podés reactivarla)"
+
+
 async def listar_cuentas(db, incluir_inactivas: bool = False) -> list[FacturacionCuenta]:
     stmt = select(FacturacionCuenta).order_by(FacturacionCuenta.nombre)
     if not incluir_inactivas:
@@ -22,7 +61,8 @@ async def listar_cuentas(db, incluir_inactivas: bool = False) -> list[Facturacio
 
 
 async def crear_cuenta(db, nombre: str) -> FacturacionCuenta:
-    cuenta = FacturacionCuenta(nombre=nombre.strip(), activa=True)
+    """El nombre ya viene limpio y sin repetir (lo revisa la ruta con limpiar_nombre y cuenta_con_el_mismo_nombre)."""
+    cuenta = FacturacionCuenta(nombre=limpiar_nombre(nombre), activa=True)
     db.add(cuenta)
     await db.flush()
     return cuenta
@@ -31,7 +71,7 @@ async def crear_cuenta(db, nombre: str) -> FacturacionCuenta:
 def editar_cuenta(cuenta: FacturacionCuenta, nombre: str | None, activa: bool | None) -> FacturacionCuenta:
     """activa=False es el "eliminar" de la UI -- ver docstring del módulo."""
     if nombre is not None:
-        cuenta.nombre = nombre.strip()
+        cuenta.nombre = limpiar_nombre(nombre)
     if activa is not None:
         cuenta.activa = activa
     return cuenta

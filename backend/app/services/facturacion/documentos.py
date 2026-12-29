@@ -2,6 +2,7 @@
 de extraccion.py (que solo sabe hablar con Claude) para que la lógica de
 negocio de Facturación no dependa del detalle de cómo se arma el prompt."""
 import asyncio
+import math
 
 from sqlalchemy import func, select
 
@@ -91,7 +92,9 @@ def confirmar_documento(db, documento: FacturacionDocumento, tipo: str, payload:
         )
     elif tipo == "canje":
         registro = FacturacionCanje(
-            marca_proveedor=payload.get("proveedor_marca") or payload["concepto"],
+            # Sin proveedor, la marca es el concepto (hasta 300) cortado a lo que entra (200); entero queda en la
+            # descripción. Antes un concepto largo sin proveedor daba 500.
+            marca_proveedor=payload.get("proveedor_marca") or payload["concepto"][:200],
             valor=payload["monto"],
             moneda=moneda_valida(payload.get("moneda")),
             estado=payload.get("estado") or "pendiente",
@@ -148,6 +151,47 @@ def moneda_valida(valor) -> str:
     if codigo not in ("UYU", "USD"):
         raise ValueError(f"Moneda inválida: {valor}")
     return codigo
+
+
+# Numeric(14, 2): hasta 999.999.999.999,99. Uno más grande la base no lo guarda (daba 500).
+_MONTO_MAXIMO = 10**12
+_ESTADOS_CANJE = ("pendiente", "activo", "cerrado")
+# Los textos de la revisión con el largo de su columna (y cómo se llaman en la pantalla).
+_TEXTOS = (("concepto", "Concepto", 300), ("proveedor_marca", "Proveedor / marca", 200),
+           ("numero_factura", "N° de factura", 100))
+
+
+def problema_para_confirmar(tipo: str, datos: dict) -> str | None:
+    """Por qué no se puede guardar lo que se confirma, en una frase para la persona, o None si se puede.
+
+    El monto va siempre en positivo: si entra o sale plata lo dice el tipo (FacturacionMovimiento). Uno negativo
+    se guardaba y el tablero lo sumaba al revés, como «$500» (H-187). Lo que la base no aguanta (un texto más largo
+    que su columna, un carácter nulo, un monto de más de 12 cifras, un estado de canje que no existe) se dice acá en
+    vez de un 500 (H-190). La moneda y la cuenta las revisa la ruta antes. Pura."""
+    monto = datos.get("monto")
+    if not isinstance(monto, (int, float)) or not math.isfinite(monto) or round(monto, 2) <= 0:
+        if tipo == "movimiento":
+            return "El monto tiene que ser mayor a 0. Va sin signo: si entra o sale plata se elige en «Tipo»."
+        return "El valor del canje tiene que ser mayor a 0."
+    if monto >= _MONTO_MAXIMO:
+        return "Ese monto es demasiado grande: revisá los ceros."
+    if not (datos.get("concepto") or "").strip():
+        return "Falta el concepto."
+    for campo, nombre, largo in _TEXTOS:
+        valor = datos.get(campo)
+        if not valor:
+            continue
+        if "\x00" in valor:
+            return f"«{nombre}» tiene un carácter que no se puede guardar: escribilo de nuevo."
+        if len(valor) > largo:
+            return f"«{nombre}» admite hasta {largo} caracteres."
+    if tipo == "canje":
+        if datos.get("estado") not in (None, *_ESTADOS_CANJE):
+            return "El estado del canje tiene que ser pendiente, activo o cerrado."
+        desde, hasta = datos.get("vigencia_desde"), datos.get("vigencia_hasta")
+        if desde and hasta and hasta < desde:
+            return "La vigencia termina antes de empezar: revisá las fechas."
+    return None
 
 
 def _como_dato(valor):
