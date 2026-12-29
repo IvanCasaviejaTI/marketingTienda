@@ -740,16 +740,20 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
           {/* Las imágenes se achican antes de subir (la base es chica): sirven
               para revisar, no para publicar. El original es el ZIP, que se
               guarda tal cual (19/11/2026), o el link. En la última fase se
-              destaca si no hay ninguno de los dos: es lo que el equipo va a bajar. */}
+              destaca si no hay ninguno de los dos: es lo que el equipo va a
+              bajar. Sin amarillo y diciendo que no es obligatorio (H-128,
+              27/11/2026: el cartel de advertencia no decía si sin el
+              original se podía mandar, y sí se puede). */}
           {esLaUltima && !link.trim() && !zip ? (
-            <Aviso tono="atencion" className="mt-2">
-              Se achican para revisar (1600 px, JPEG). Para que el equipo baje el archivo final, subí el ZIP o pegá el link al original.
+            <Aviso className="mt-2">
+              Las imágenes se achican para revisar (1600 px, JPEG). Podés mandar igual; si ya tenés el archivo final,
+              subí el ZIP o pegá el link al original, así el equipo lo baja de acá.
             </Aviso>
           ) : (
             <p className={`mt-2 text-xs ${TEXTO_SUAVE}`}>
               {zip
                 ? 'Se achican para revisar (1600 px, JPEG). El ZIP se guarda tal cual: es el original que baja el equipo.'
-                : 'Se achican para revisar (1600 px, JPEG). Para que el equipo baje el archivo final, subí el ZIP o pegá el link al original.'}
+                : 'Se achican para revisar (1600 px, JPEG). El original no es obligatorio: si lo tenés, subí el ZIP o pegá el link, así el equipo baja el archivo final.'}
             </p>
           )}
 
@@ -811,6 +815,13 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
         {/* Por qué no se puede mandar todavía (el SKU, la pieza de una imagen). */}
         {motivo && hayMateriales && preparando === 0 && !leyendoZip && (
           <p role="status" className="mb-2 text-sm font-medium text-amber-800 dark:text-amber-300">{motivo}</p>
+        )}
+        {/* Por qué el botón está apagado sin nada cargado (H-128, 01/12/2026:
+            la agencia traía solo un link y el campo quedaba abajo de todo). */}
+        {!hayMateriales && !linkMalo && preparando === 0 && !leyendoZip && (
+          <p className={`mb-2 text-sm ${TEXTO_SUAVE}`}>
+            Para mandar alcanza con una imagen (suelta o en un ZIP) o con el link al original, en «Link al original».
+          </p>
         )}
         <div className="flex items-center gap-2">
           <Boton onClick={cancelar} disabled={ocupado}>Cancelar</Boton>
