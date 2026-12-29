@@ -1,7 +1,6 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
-import { useTranslation } from 'react-i18next'
 import { AlignLeft, Columns3, MessageSquare, Package, Pencil, X } from 'lucide-react'
 import { Aviso, Bloque, Boton, LINEA, PANEL, TEXTO, TEXTO_SUAVE } from '@/components/calendario/entregas/ui'
 import { packagingApi } from '@/lib/api'
@@ -218,13 +217,7 @@ function Encabezado({ solicitud, usuarioId, onCerrar }: {
   onCerrar: () => void
 }) {
   const etapa = columnaPackaging(solicitud.estado)
-  const { t } = useTranslation()
   const turno = aQuienLeToca(solicitud, usuarioId)
-  // Las mismas palabras que la tarjeta del calendario (H-158); «Finalizado»
-  // en masculino porque es un pedido.
-  const estado = t(`calendario.turno.${turno?.aMi ? 'teToca'
-    : solicitud.estado === 'finalizados' ? 'finalizado'
-      : solicitud.asignado_a ? 'enEspera' : 'sinAsignar'}`)
   const entro = fechaCortaPackaging(solicitud.created_at)
   return (
     <header className="flex shrink-0 flex-wrap items-start gap-3 border-b border-slate-300 px-4 pb-4 pt-4 dark:border-slate-700 sm:flex-nowrap sm:px-6 sm:pt-5">
@@ -238,27 +231,19 @@ function Encabezado({ solicitud, usuarioId, onCerrar }: {
           </span>
         </p>
         <h2 id="pedido-titulo" className="mt-1 break-words text-2xl font-semibold leading-tight text-slate-900 dark:text-slate-100">{solicitud.producto}</h2>
-        <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2 text-sm">
-          <Dato rotulo="Columna">
-            <span className="flex items-center gap-1.5 font-semibold">
-              <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-[1px] ${etapa.color}`} />
-              {etapa.titulo}
+        {/* Ivan (29/12/2026): «repetís 3 veces la persona a la que está asignada, con una vez basta». La columna y
+            quién lo tiene están una sola vez, en los desplegables de la derecha; acá solo cuándo entró y, si te toca
+            a vos, que te toca. */}
+        <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-600 dark:text-slate-400">
+          {entro && <span>Entró el {entro}{solicitud.creado_por ? `, de ${solicitud.creado_por}` : ''}</span>}
+          {turno?.aMi && (
+            <span className="flex items-center gap-1.5 font-semibold text-brand-700 dark:text-brand-300">
+              <span aria-hidden className="h-2 w-2 rounded-full bg-brand-600" /> Te toca
             </span>
-          </Dato>
-          <Dato rotulo="Lo trabaja">{etapa.grupo}</Dato>
-          <Dato rotulo="Asignado a">{solicitud.asignado_a ?? 'Nadie todavía'}</Dato>
-          {entro && <Dato rotulo="Entró">{entro}{solicitud.creado_por ? `, de ${solicitud.creado_por}` : ''}</Dato>}
-        </dl>
+          )}
+        </p>
       </div>
       <div className="flex w-full min-w-0 flex-wrap items-center justify-end gap-2 sm:w-auto sm:flex-nowrap">
-        <span className={`flex min-h-9 items-center gap-2 rounded border px-2.5 text-xs font-semibold ${
-          turno?.aMi
-            ? 'border-brand-300 bg-brand-50 text-brand-800 dark:border-brand-700 dark:bg-brand-950/40 dark:text-brand-200'
-            : 'border-slate-200 bg-slate-50 text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200'
-        }`}>
-          <span aria-hidden className={`h-2 w-2 rounded-full ${turno?.aMi ? 'bg-brand-600' : 'bg-slate-400'}`} />
-          {estado}
-        </span>
         <button type="button" onClick={onCerrar} className="boton-icono -mr-2 -mt-1 rounded" aria-label="Cerrar el pedido" title="Cerrar (Esc)">
           <X className="h-5 w-5" />
         </button>
@@ -332,15 +317,6 @@ function Costado({ solicitud, puedeGestionar, usuarios, ocupado, onMover, onAsig
 
 const DESPLEGABLE = 'mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100'
 
-/** Un dato del encabezado con su rótulo arriba, en gris. */
-function Dato({ rotulo, children }: { rotulo: string; children: ReactNode }) {
-  return (
-    <div className="min-w-0">
-      <dt className="text-xs font-semibold text-slate-600 dark:text-slate-400">{rotulo}</dt>
-      <dd className="mt-0.5 break-words text-slate-900 dark:text-slate-100">{children}</dd>
-    </div>
-  )
-}
 
 /** Un dato del pedido. Si todavía no se cargó, lo dice (así se ve qué falta). */
 function Campo({ rotulo, ancho = false, children }: { rotulo: string; ancho?: boolean; children: ReactNode }) {
