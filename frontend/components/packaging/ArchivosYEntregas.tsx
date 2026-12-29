@@ -9,7 +9,7 @@ import { pesoLegible } from '@/lib/calendario/zip'
 import { BotonAdjuntar, IconoDe } from '@/components/calendario/Adjuntos'
 import { Aviso, Boton, Iniciales, Indicador, LINEA, TEXTO, TEXTO_SUAVE, claseDeBoton, type TonoDeIndicador } from '@/components/calendario/entregas/ui'
 import {
-  ACEPTA_ARCHIVOS_PACKAGING, AYUDA_ARCHIVOS_PACKAGING, COLUMNAS_PACKAGING, ESTADO_ENTREGA_LABEL, columnaPackaging,
+  ACEPTA_ARCHIVOS_PACKAGING, AYUDA_ARCHIVOS_PACKAGING, ESTADO_ENTREGA_LABEL, columnaPackaging,
   fechaYHoraPackaging, sumarArchivosPackaging, type ArchivoPackaging, type CampoConArchivos, type EntregaPackaging,
   type EstadoEntregaPackaging, type PackagingEstado,
 } from '@/lib/packaging'
@@ -257,7 +257,8 @@ const CAJA_DE_TEXTO = 'mt-1.5 block w-full rounded-lg border border-slate-300 bg
  */
 export function EntregasDelPedido({ solicitudId, estado, entregas, puedoRevisar, usuarioId, onCambio }: {
   solicitudId: number
-  /** La etapa en la que está el pedido: la que se propone al entregar. */
+  /** La columna en la que está el pedido: la del comentario (Ivan, 29/12/2026: un solo desplegable de columna, el
+   *  de arriba de la ficha, como en Trello). */
   estado: PackagingEstado
   entregas: EntregaPackaging[]
   puedoRevisar: boolean
@@ -265,7 +266,7 @@ export function EntregasDelPedido({ solicitudId, estado, entregas, puedoRevisar,
   /** Después de entregar o revisar: volver a pedir la ficha (y el tablero). */
   onCambio: () => void
 }) {
-  const [etapa, setEtapa] = useState<PackagingEstado>(estado)
+  const etapa = estado
   const [comentario, setComentario] = useState('')
   const [archivos, setArchivos] = useState<File[]>([])
   const [enviando, setEnviando] = useState(false)
@@ -298,16 +299,8 @@ export function EntregasDelPedido({ solicitudId, estado, entregas, puedoRevisar,
     <div className="space-y-5">
       <form onSubmit={entregar} noValidate>
         <fieldset disabled={enviando} className="min-w-0 space-y-3">
-          <div className="grid gap-x-4 gap-y-3 sm:grid-cols-[minmax(0,14rem)_minmax(0,1fr)]">
-            <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
-              Etapa
-              <select className={CAJA_DE_TEXTO} value={etapa}
-                onChange={e => setEtapa(e.target.value as PackagingEstado)}>
-                {COLUMNAS_PACKAGING.map(c => (
-                  <option key={c.estado} value={c.estado}>{c.titulo} ({c.grupo})</option>
-                ))}
-              </select>
-            </label>
+          {/* Va en la columna de la derecha (como los comentarios de Trello): uno abajo del otro. */}
+          <div className="grid gap-y-3">
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
               Comentario
               <textarea className={CAJA_DE_TEXTO} rows={2} maxLength={5000} value={comentario}

@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlignLeft, ArrowRight, Check, Inbox, ListChecks, Package, Pencil, X } from 'lucide-react'
+import { AlignLeft, Columns3, MessageSquare, Package, Pencil, X } from 'lucide-react'
 import { Aviso, Bloque, Boton, LINEA, PANEL, TEXTO, TEXTO_SUAVE } from '@/components/calendario/entregas/ui'
 import { packagingApi } from '@/lib/api'
 import { extractErrorDetail } from '@/lib/errors'
 import { CamposDelPedido } from './CamposDelPedido'
 import { ArchivosDelCampo, EntregasDelPedido } from './ArchivosYEntregas'
 import {
-  COLUMNAS_PACKAGING, TIPO_TRABAJO_LABEL, aQuienLeToca, columnaPackaging, datosDe, etapaSiguiente, faltaEnElPedido,
+  COLUMNAS_PACKAGING, TIPO_TRABAJO_LABEL, aQuienLeToca, columnaPackaging, datosDe, faltaEnElPedido,
   fechaCortaPackaging, marcaYTrabajo, pedidoParaMandar, type ArchivoPackaging, type DatosDelPedido, type FichaPackaging,
   type PackagingEstado, type SolicitudPackaging, type SolicitudPackagingInput, type UsuarioAsignablePackaging,
 } from '@/lib/packaging'
@@ -21,11 +21,12 @@ const SEGUNDOS_ENTRE_VUELTAS = 20
  * La ficha de un pedido de Packaging, como la de las tarjetas de las agencias
  * (VistaEntregas; Ivan, 06/12/2026: «guiate con esa nueva tarjeta
  * resultante»): arriba, qué es, el producto en grande y una fila de datos con
- * su rótulo; a la derecha, a quién le toca y el paso que sigue («Pasar a
- * Legales»). Abajo, dos columnas que no se mezclan: a la izquierda, en sus
- * recuadros con la cabecera de color, lo que se pidió y la información del
- * producto (con «Editar»); a la derecha, en su panel gris, las etapas y quién
- * lo tiene. En el teléfono, lo mismo apilado.
+ * su rótulo; a la derecha, a quién le toca. Abajo, dos columnas que no se
+ * mezclan: a la izquierda, en sus recuadros con la cabecera de color, lo que
+ * se pidió y la información del producto (con «Editar»); a la derecha, en su
+ * panel gris y como en Trello (Ivan, 29/12/2026: «no son etapas, es cambiar de
+ * una columna a otra»), la columna en un desplegable, quién lo tiene y los
+ * comentarios y archivos de las áreas. En el teléfono, lo mismo apilado.
  *
  * 29/12/2026 (quien coordina Packaging): la marca aparte del producto, los
  * archivos del troquel y de los legales (los ven todos los del tablero) y,
@@ -130,8 +131,7 @@ export function FichaPedido({
         tabIndex={-1}
         className="relative flex h-[100dvh] w-full animate-sheet-up flex-col overflow-hidden bg-white outline-none dark:bg-slate-900 dark:ring-1 dark:ring-slate-700 sm:h-[94dvh] sm:max-w-[96vw] sm:animate-scale-in sm:rounded xl:max-w-6xl"
       >
-        <Encabezado solicitud={solicitud} usuarioId={usuarioId} puedeGestionar={puedeGestionar} ocupado={ocupado}
-          onMover={onMover} onCerrar={onCerrar} />
+        <Encabezado solicitud={solicitud} usuarioId={usuarioId} onCerrar={onCerrar} />
 
         <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
           <div className="min-w-0 flex-1 space-y-5 px-4 py-5 sm:px-6 lg:overflow-y-auto">
@@ -186,44 +186,38 @@ export function FichaPedido({
                   </dl>
                 </Bloque>
 
-                <Bloque titulo="Entregas de las áreas" cuenta={ficha && ficha.entregas.length > 0 ? ficha.entregas.length : undefined}
-                  tono="historial" icono={<Inbox />}>
-                  {ficha ? (
-                    <EntregasDelPedido solicitudId={solicitud.id} estado={solicitud.estado} entregas={ficha.entregas}
-                      puedoRevisar={ficha.puedo_revisar} usuarioId={usuarioId} onCambio={cambiaronLasEntregas} />
-                  ) : errorFicha ? (
-                    <Aviso tono="peligro" role="alert">
-                      {errorFicha}{' '}
-                      <button type="button" onClick={recargar} className="font-semibold text-brand-700 underline underline-offset-2 dark:text-brand-300">
-                        Probar de nuevo
-                      </button>
-                    </Aviso>
-                  ) : (
-                    <p role="status" className={`text-sm ${TEXTO_SUAVE}`}>Cargando las entregas…</p>
-                  )}
-                </Bloque>
               </>
             )}
           </div>
 
           <Costado solicitud={solicitud} puedeGestionar={puedeGestionar} usuarios={usuarios} ocupado={ocupado}
-            onMover={onMover} onAsignar={onAsignar} />
+            onMover={onMover} onAsignar={onAsignar}>
+            {ficha ? (
+              <EntregasDelPedido solicitudId={solicitud.id} estado={solicitud.estado} entregas={ficha.entregas}
+                puedoRevisar={ficha.puedo_revisar} usuarioId={usuarioId} onCambio={cambiaronLasEntregas} />
+            ) : errorFicha ? (
+              <Aviso tono="peligro" role="alert">
+                {errorFicha}{' '}
+                <button type="button" onClick={recargar} className="font-semibold text-brand-700 underline underline-offset-2 dark:text-brand-300">
+                  Probar de nuevo
+                </button>
+              </Aviso>
+            ) : (
+              <p role="status" className={`text-sm ${TEXTO_SUAVE}`}>Cargando los comentarios…</p>
+            )}
+          </Costado>
         </div>
       </div>
     </div>
   )
 }
 
-function Encabezado({ solicitud, usuarioId, puedeGestionar, ocupado, onMover, onCerrar }: {
+function Encabezado({ solicitud, usuarioId, onCerrar }: {
   solicitud: SolicitudPackaging
   usuarioId: number | null
-  puedeGestionar: boolean
-  ocupado: boolean
-  onMover: (estado: PackagingEstado) => void
   onCerrar: () => void
 }) {
   const etapa = columnaPackaging(solicitud.estado)
-  const siguiente = etapaSiguiente(solicitud.estado)
   const { t } = useTranslation()
   const turno = aQuienLeToca(solicitud, usuarioId)
   // Las mismas palabras que la tarjeta del calendario (H-158); «Finalizado»
@@ -245,7 +239,7 @@ function Encabezado({ solicitud, usuarioId, puedeGestionar, ocupado, onMover, on
         </p>
         <h2 id="pedido-titulo" className="mt-1 break-words text-2xl font-semibold leading-tight text-slate-900 dark:text-slate-100">{solicitud.producto}</h2>
         <dl className="mt-3 flex flex-wrap gap-x-8 gap-y-2 text-sm">
-          <Dato rotulo="Estado">
+          <Dato rotulo="Columna">
             <span className="flex items-center gap-1.5 font-semibold">
               <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-[1px] ${etapa.color}`} />
               {etapa.titulo}
@@ -265,11 +259,6 @@ function Encabezado({ solicitud, usuarioId, puedeGestionar, ocupado, onMover, on
           <span aria-hidden className={`h-2 w-2 rounded-full ${turno?.aMi ? 'bg-brand-600' : 'bg-slate-400'}`} />
           {estado}
         </span>
-        {puedeGestionar && siguiente && (
-          <Boton variante="primario" onClick={() => onMover(siguiente)} disabled={ocupado} className="min-h-9 px-2.5 text-xs">
-            Pasar a {columnaPackaging(siguiente).titulo} <ArrowRight className="h-3.5 w-3.5" aria-hidden />
-          </Boton>
-        )}
         <button type="button" onClick={onCerrar} className="boton-icono -mr-2 -mt-1 rounded" aria-label="Cerrar el pedido" title="Cerrar (Esc)">
           <X className="h-5 w-5" />
         </button>
@@ -278,83 +267,70 @@ function Encabezado({ solicitud, usuarioId, puedeGestionar, ocupado, onMover, on
   )
 }
 
-/** El panel gris de la derecha: por qué etapas pasa (y pasarlo a otra) y quién lo tiene. */
-function Costado({ solicitud, puedeGestionar, usuarios, ocupado, onMover, onAsignar }: {
+/** El panel gris de la derecha, como en Trello y en el tablero del calendario: arriba, en qué columna está (un
+ *  desplegable: no son etapas en orden, se pasa a cualquiera; Ivan, 29/12/2026) y quién lo tiene; abajo, los
+ *  comentarios y archivos de las áreas. */
+function Costado({ solicitud, puedeGestionar, usuarios, ocupado, onMover, onAsignar, children }: {
   solicitud: SolicitudPackaging
   puedeGestionar: boolean
   usuarios: UsuarioAsignablePackaging[]
   ocupado: boolean
   onMover: (estado: PackagingEstado) => void
   onAsignar: (id: number | null) => void
+  /** Los comentarios y archivos de las áreas (las entregas). */
+  children: ReactNode
 }) {
-  const actual = COLUMNAS_PACKAGING.findIndex(c => c.estado === solicitud.estado)
+  const columna = columnaPackaging(solicitud.estado)
   return (
-    <section aria-labelledby="pedido-etapas" className={`${PANEL} ${LINEA} shrink-0 border-t px-5 py-5 lg:w-[22rem] lg:overflow-y-auto lg:border-l lg:border-t-0 xl:w-[24rem]`}>
-      <div className="flex min-h-[32px] items-center gap-3">
-        <ListChecks aria-hidden className="h-[18px] w-[18px] shrink-0 text-slate-700 dark:text-slate-300" />
-        <h3 id="pedido-etapas" className={`text-base font-semibold leading-snug ${TEXTO}`}>Etapas</h3>
-      </div>
-      <ol className="mt-3 space-y-1">
-        {COLUMNAS_PACKAGING.map((c, i) => {
-          const esActual = i === actual
-          const pasada = i < actual
-          const contenido = (
-            <>
-              <span aria-hidden className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${
-                pasada ? `${c.color} text-white` : esActual ? `${c.color} ring-4 ring-white dark:ring-slate-900` : 'border-2 border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-900'
-              }`}>
-                {pasada && <Check className="h-3 w-3" strokeWidth={3} />}
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className={`block text-sm ${esActual ? 'font-bold text-slate-900 dark:text-white' : 'font-semibold text-slate-700 dark:text-slate-200'}`}>{c.titulo}</span>
-                <span className={`block text-xs ${TEXTO_SUAVE}`}>{c.grupo}</span>
-              </span>
-              {esActual && <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">Ahora</span>}
-            </>
-          )
-          return (
-            <li key={c.estado}>
-              {puedeGestionar && !esActual ? (
-                <button type="button" onClick={() => onMover(c.estado)} disabled={ocupado}
-                  title={`Pasar a ${c.titulo}`}
-                  className="flex min-h-[44px] w-full items-center gap-3 rounded px-2 text-left transition hover:bg-white disabled:opacity-60 dark:hover:bg-slate-800">
-                  {contenido}
-                </button>
-              ) : (
-                <div aria-current={esActual ? 'step' : undefined}
-                  className={`flex min-h-[44px] items-center gap-3 rounded px-2 ${esActual ? 'bg-white ring-1 ring-slate-300 dark:bg-slate-800 dark:ring-slate-700' : ''}`}>
-                  {contenido}
-                </div>
+    <aside aria-label="Columna, quién lo tiene y comentarios"
+      className={`${PANEL} ${LINEA} shrink-0 border-t px-5 py-5 lg:w-[26rem] lg:overflow-y-auto lg:border-l lg:border-t-0 xl:w-[30rem]`}>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+        <div>
+          <label htmlFor="pedido-columna" className={`flex items-center gap-1.5 text-sm font-semibold ${TEXTO}`}>
+            <Columns3 aria-hidden className="h-4 w-4 text-slate-600 dark:text-slate-300" /> Columna
+          </label>
+          {puedeGestionar ? (
+            <select id="pedido-columna" value={solicitud.estado} disabled={ocupado}
+              onChange={e => onMover(e.target.value as PackagingEstado)} className={DESPLEGABLE}>
+              {COLUMNAS_PACKAGING.map(c => <option key={c.estado} value={c.estado}>{c.titulo} · {c.grupo}</option>)}
+            </select>
+          ) : (
+            <p className={`mt-1.5 flex items-center gap-1.5 text-sm ${TEXTO}`}>
+              <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-[1px] ${columna.color}`} />
+              {columna.titulo} · {columna.grupo}
+            </p>
+          )}
+        </div>
+        <div>
+          <label htmlFor="pedido-asignado" className={`text-sm font-semibold ${TEXTO}`}>Quién lo tiene</label>
+          {puedeGestionar ? (
+            <select id="pedido-asignado" value={solicitud.asignado_a_id ?? ''} disabled={ocupado}
+              onChange={e => onAsignar(e.target.value ? Number(e.target.value) : null)} className={DESPLEGABLE}>
+              <option value="">Sin asignar</option>
+              {/* Si la persona ya no está en la lista, igual se ve quién es. */}
+              {solicitud.asignado_a_id != null && !usuarios.some(u => u.id === solicitud.asignado_a_id) && (
+                <option value={solicitud.asignado_a_id}>{solicitud.asignado_a ?? 'Alguien'}</option>
               )}
-            </li>
-          )
-        })}
-      </ol>
-
-      <div className={`mt-6 border-t pt-5 ${LINEA}`}>
-        <label htmlFor="pedido-asignado" className={`text-sm font-semibold ${TEXTO}`}>Quién lo tiene</label>
-        {puedeGestionar ? (
-          <select
-            id="pedido-asignado"
-            value={solicitud.asignado_a_id ?? ''}
-            disabled={ocupado}
-            onChange={e => onAsignar(e.target.value ? Number(e.target.value) : null)}
-            className="mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100"
-          >
-            <option value="">Sin asignar</option>
-            {/* Si la persona ya no está en la lista, igual se ve quién es. */}
-            {solicitud.asignado_a_id != null && !usuarios.some(u => u.id === solicitud.asignado_a_id) && (
-              <option value={solicitud.asignado_a_id}>{solicitud.asignado_a ?? 'Alguien'}</option>
-            )}
-            {usuarios.map(u => <option key={u.id} value={u.id}>{u.nombre}</option>)}
-          </select>
-        ) : (
-          <p className={`mt-1 text-sm ${TEXTO}`}>{solicitud.asignado_a ?? 'Sin asignar'}</p>
-        )}
+              {usuarios.map(u => <option key={u.id} value={u.id}>{u.nombre}</option>)}
+            </select>
+          ) : (
+            <p className={`mt-1.5 text-sm ${TEXTO}`}>{solicitud.asignado_a ?? 'Sin asignar'}</p>
+          )}
+        </div>
       </div>
-    </section>
+
+      <section aria-labelledby="pedido-comentarios" className={`mt-6 border-t pt-5 ${LINEA}`}>
+        <div className="mb-3 flex items-center gap-2">
+          <MessageSquare aria-hidden className="h-[18px] w-[18px] shrink-0 text-slate-700 dark:text-slate-300" />
+          <h3 id="pedido-comentarios" className={`text-base font-semibold leading-snug ${TEXTO}`}>Comentarios y archivos</h3>
+        </div>
+        {children}
+      </section>
+    </aside>
   )
 }
+
+const DESPLEGABLE = 'mt-1.5 block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100'
 
 /** Un dato del encabezado con su rótulo arriba, en gris. */
 function Dato({ rotulo, children }: { rotulo: string; children: ReactNode }) {
