@@ -2,5 +2,5 @@ quien=lucia
 vuelta=6095a914
 que=Cenefas: volver a bajar las de antes, H-201 (plan del día, 6)
 desde=2026-12-29T14:08Z
-latido=2026-12-29T14:08Z
+latido=2026-12-29T14:28Z
 solto=
