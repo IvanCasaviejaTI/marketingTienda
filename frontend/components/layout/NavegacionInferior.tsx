@@ -24,6 +24,9 @@ import { competenciaArriba, mundoEfectivo, rutaEnMundo, useMundoElegido } from "
  * Un local (login de sucursal) no ve el calendario, pero también usa el
  * teléfono: su barra lleva "Fotos" (lo que le pidieron subir, con cuántas le
  * faltan) y "Mi pedido". Antes no tenía barra y todo estaba en el menú.
+ *
+ * Los nombres van en 12 px, el mínimo del equipo (H-146: eran de 11, lo más
+ * chico de la pantalla, y es lo que dice dónde se está parado).
  */
 export default function NavegacionInferior({ onMenu, onAvisos }: { onMenu: () => void; onAvisos: () => void }) {
   const pathname = usePathname();
@@ -80,7 +83,7 @@ export default function NavegacionInferior({ onMenu, onAvisos }: { onMenu: () =>
               key={href}
               href={href}
               aria-current={activo ? "page" : undefined}
-              className="group flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold"
+              className="group flex min-h-[56px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-center text-xs font-semibold leading-tight"
             >
               <span className={clsx(
                 "relative flex h-8 w-14 items-center justify-center rounded-full transition-all duration-200 ease-suave group-active:scale-90",
@@ -101,7 +104,7 @@ export default function NavegacionInferior({ onMenu, onAvisos }: { onMenu: () =>
           type="button"
           onClick={onAvisos}
           aria-label={noLeidos > 0 ? `${t("sidebar.avisos", "Avisos")}: ${noLeidos} sin leer` : t("sidebar.avisos", "Avisos")}
-          className="group flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400"
+          className="group flex min-h-[56px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-center text-xs font-semibold leading-tight text-slate-500 dark:text-slate-400"
         >
           <span className="relative flex h-8 w-14 items-center justify-center rounded-full transition-all duration-200 group-active:scale-90">
             <Bell size={20} />
@@ -116,7 +119,7 @@ export default function NavegacionInferior({ onMenu, onAvisos }: { onMenu: () =>
         <button
           type="button"
           onClick={onMenu}
-          className="group flex min-h-[56px] flex-1 flex-col items-center justify-center gap-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400"
+          className="group flex min-h-[56px] min-w-0 flex-1 flex-col items-center justify-center gap-0.5 px-0.5 text-center text-xs font-semibold leading-tight text-slate-500 dark:text-slate-400"
         >
           <span className="flex h-8 w-14 items-center justify-center rounded-full transition-all duration-200 group-active:scale-90">
             <Menu size={20} />
