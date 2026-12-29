@@ -27,7 +27,7 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 - **Cómo repetirlo:** Redexpres → Cenefas → cargar un .xlsx vacío y uno bueno → plantilla en los dos → Generar.
 - **Evidencia:** ![H-200](recorridos/2026-12-29/romper-cenefa-en-cola-para-siempre.jpg). `get_lote` (`cenefas_v2.py`) devuelve `parcial` apenas hay un error aunque otras sigan pendientes, y `LotePreviewStep.tsx` deja de consultar si no es `running`.
 - **Visto:** 29/12 (Ramiro, copia, dos corridas)
-- **Estado:** En curso (29/12), rama `nocturno/2026-12-29`.
+- **Estado:** En curso (29/12), rama `nocturno/2026-12-29`. VERDE de Ramiro en la segunda vuelta ![ahora](recorridos/2026-12-29/H-200-antes-ahora.jpg)
 
 ### H-027 · Editor de cenefas en el celular: la barra de arriba se encima y se corta
 - **Gravedad:** 🟠 Traba · **Quién:** equipo · **Dónde:** Editor de plantillas `/materiales/cenefas/v2`, celular
