@@ -389,7 +389,8 @@ def test_la_muestra_es_de_la_sucursal_de_referencia_y_de_a_15():
 def test_el_scrapeo_deja_la_muestra_al_lado_del_jsonl(tmp_path):
     """Así el control no vuelve a leer el JSONL (GDU son ~5 millones de filas)."""
     salida = st.Salida(tmp_path, "GDU")
-    # Los lunes GDU trae solo Maldonado: la referencia es Disco 105 y Devoto 3009 (veredicto_scrapeo.py).
+    # La referencia de GDU es una de las del adjunto (lo de pricing): Disco 105 y Devoto 3009, de Maldonado
+    # (veredicto_scrapeo.REFERENCIA_GDU_DEL_LUNES). Desde el 29/12/2026 el lunes trae todas: las demás no van.
     for i in range(40):
         for cadena, suc in (("Disco", "105"), ("Disco", "108"), ("Devoto", "3009")):
             salida.fila(**_fila(cadena, str(i), 100.0 + i, suc))

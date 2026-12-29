@@ -340,12 +340,17 @@ haga por mi cuenta… todos los lunes se va a hacer solo»): Botiga, separada de
 FarmaShop; DIMM, Stienda, Zona Tecno y AMV; y Fama y Estación Hogar, página por
 página. Y dos más, del pedido de Ivan del mismo día: **Super en Casa** (la tienda
 en línea de muchos supermercados, cada local habilitado como una sucursal: ~218.000
-filas) y **Sodimac**; son 24. **Desde el 14/12/2026, los lunes se baja solo lo que usa pricing**
-(pricing le confirmó a Ivan que es lo único que usa; Ivan: «capaz que podemos evitar hacer el scrapeo de
-todo el resto de los lugares los lunes»): **GDU en sus 16 sucursales de Maldonado y sus dos grandes superficies** (3 de Disco y 13 de Devoto en Maldonado, con Géant Maldonado, que GDU tiene con Devoto, y los dos Géant: Nuevocentro y Parque Roosevelt;
-`veredicto_scrapeo.SUCURSALES_GDU_DEL_LUNES`), **Ta-Ta** y **El Dorado** enteras
-(`veredicto_scrapeo.DEL_LUNES`). Las demás se siguen sabiendo bajar a mano (`--cadenas`,
-`CADENAS=`). Son los mismos scripts de siempre, cadena por cadena; lo que deja
+filas) y **Sodimac**; son 24. **Desde el 29/12/2026, los lunes se baja el scrapeo total**
+(Ivan: los links del mail son el total): las 21 cadenas que la plataforma sabe bajar desde el servidor,
+con todas sus sucursales (GDU entero), `veredicto_scrapeo.DEL_LUNES`; Super en Casa no, porque no deja
+entrar a servidores de fuera de Uruguay (`veredicto_scrapeo.NO_DESDE_EL_SERVIDOR`). Del 14/12 al
+28/12/2026 se bajaba solo lo que usa pricing (y el servidor tenía 512 MB; hoy, 2 GB). **El adjunto
+del mail sigue siendo lo de pricing**: **GDU en sus 16 sucursales de Maldonado y sus dos grandes
+superficies** (3 de Disco y 13 de Devoto en Maldonado, con Géant Maldonado, que GDU tiene con Devoto,
+y los dos Géant: Nuevocentro y Parque Roosevelt; `veredicto_scrapeo.SUCURSALES_GDU_DEL_ADJUNTO`),
+**Ta-Ta** y **El Dorado** enteras (`veredicto_scrapeo.DEL_ADJUNTO`): el liviano elige esas filas al
+armarse. Son los mismos scripts de siempre, cadena por cadena, cada una en su proceso y escribiendo
+a disco a medida que llega; lo que deja
 (el resumen, el veredicto, los links, el bloque de archivos y el Excel
 liviano) lo baja la rutina «Escuadrón Lechuza: precios de la semana» con la
 cuenta de Valentina (`backend/scripts/plataforma_precios.py`, permiso
@@ -354,12 +359,15 @@ desde la nube como antes (`backend/scripts/precios_de_la_semana.sh`, en
 segundo plano: en la nube una tarea larga se corta a los 30 minutos). Arma
 un Excel por cadena, con una fila por producto y sucursal
 (`backend/scripts/scrapeo_por_sucursal.py`), en partes de menos de 50 MB, y
-los sube al Storage de la plataforma con un link de 7 días cada uno.
+los sube al Storage de la plataforma con un link de 7 días cada uno: el total,
+unos 160 a 200 MB por semana. Recién con todo subido borra la semana anterior (queda solo
+la última semana completa), y si los Excel pasan de 300 MB el bloque del mail
+lo avisa (`subir_precios.TOPE_SEMANA_MB`; el Storage gratis tiene 1 GB entre todo).
 `links.json` trae además el link de «Descargar todo»: la página pública
 `/descargas/precios`, que junta las partes en el navegador (ver el mapa,
 `plataforma/entrada-admin-diseno.md`). Debajo de ese link, el mail lleva tal
 cual el aviso de `links.json` (`aviso_descargar_todo`): cada «Descargar todo»
-baja unos 160 MB del Storage del proyecto de producción, que en el plan
+baja unos 160 a 200 MB del Storage del proyecto de producción, que en el plan
 gratis de Supabase tiene un tope de 5 GB de transferencia por mes compartido con la base,
 así que conviene bajarlo una vez y compartir el archivo, no el link. Al
 terminar, Valentina corre el
@@ -374,9 +382,11 @@ web») consulta en vivo 15 productos de cada cadena con el código del chequeo
 diario de las listas: si alguno tiene otro precio que la web, la cadena sale
 HAY QUE ARREGLAR y abre su pedido. A las 7 le manda a
 pricing el mail con los links (el bloque lo arma
-`backend/scripts/archivos_del_mail.py`) y el Excel liviano adjunto
-(`backend/scripts/scrapeo_liviano.py`, una fila por producto y cadena; desde el
-09/12/2026 todas las cadenas tienen además su Excel por sucursal, las de precio
+`backend/scripts/archivos_del_mail.py` y empieza diciendo qué es cada cosa, con
+las cantidades reales: el adjunto, las sucursales de pricing; los links, el
+scrapeo total, todas las cadenas y sucursales) y el Excel liviano adjunto
+(`backend/scripts/scrapeo_liviano.py`, una fila por producto y cadena, solo lo de
+pricing; en los links, todas las cadenas tienen su Excel por sucursal, las de precio
 único con «Web (precio único)» en la sucursal) y, si la subida falla, va solo. Con
 Ivan en copia. A quién va está en las instrucciones de la rutina, no acá. Si
 Ivan tiene que hacer algo (un dominio para la red del entorno, la clave del

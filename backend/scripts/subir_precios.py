@@ -7,19 +7,24 @@ scrapeo_por_sucursal.py parte las cadenas grandes), en un bucket PRIVADO solo
 para esto, por el protocolo S3 de Supabase, con una clave que sirve solo para el
 Storage (no para la base).
 
-1. Borra lo que haya en el bucket (la semana anterior).
-2. Sube los .xlsx de la carpeta (los que lista indice.json).
-3. Arma un link de descarga por archivo, que dura 7 días (el máximo de S3:
+1. Sube los .xlsx de la carpeta (los que lista indice.json).
+2. Arma un link de descarga por archivo, que dura 7 días (el máximo de S3:
    justo hasta el lunes siguiente), y los deja en links.json para el mail.
-4. Sube el manifiesto de la semana (manifiesto.json), con su link de 7 días: por
+3. Sube el manifiesto de la semana (manifiesto.json), con su link de 7 días: por
    cadena, el nombre del Excel unido y sus partes, cada una con su link y sus
    sucursales. Lo lee la página «Descargar todo» (frontend/app/descargas/precios),
    que junta las partes en el navegador (Ivan, 02/12/2026: «un botón que diga
    descargar todo»). El link a esa página queda en links.json («descargar_todo»).
+4. Recién con todo subido, borra lo demás del bucket (la semana anterior): queda
+   solo la última semana completa. Hasta el 28/12/2026 se borraba antes de subir,
+   y una subida que fallaba en el medio dejaba el bucket sin ninguna semana entera.
+   Desde el 29/12/2026 los links son el scrapeo total (160 a 200 MB por semana):
+   un ratito conviven las dos semanas (hasta ~400 MB), lejos del 1 GB del plan gratis.
 5. Deja en links.json, para que el mail lo diga tal cual, cuánto baja cada
    «Descargar todo» y de qué tope («aviso_descargar_todo»): el Storage es el del
    proyecto de producción, y el plan gratis de Supabase da 5 GB de transferencia
-   por mes para la base, Auth y Storage juntos (revisión del 02/12/2026).
+   por mes para la base, Auth y Storage juntos (revisión del 02/12/2026). Y si la
+   semana pasa de TOPE_SEMANA_MB, el aviso para Ivan («aviso_tope»).
 
     python scripts/subir_precios.py --destino /tmp/precios/excel
 
@@ -50,6 +55,31 @@ PAGINA_DESCARGA = "https://core-tienda.vercel.app/descargas/precios"
 # Lo que da el plan gratis de Supabase de transferencia por mes, para la base, Auth y
 # Storage juntos. Pasado el tope, Supabase puede restringir el proyecto entero, base incluida.
 TOPE_TRANSFERENCIA_GB = 5
+# El Storage del plan gratis: 1 GB entre todos los buckets (en vivo el 29/12/2026: ~50 MB fuera de
+# este, entre precios-plataforma, campanas-competencia y salud-plataforma).
+TOPE_STORAGE_MB = 1024
+# Lo que puede pesar una semana de Excel antes de avisar (29/12/2026). El scrapeo total pesaba ~160 MB
+# en diciembre (Disco unido 44,8 MB y Devoto 96,5 MB el 02/12/2026). Mientras se reemplaza conviven dos
+# semanas: con 300 cada una más lo demás, ~650 MB, todavía con aire hasta el 1 GB. Pasado, el mail lo
+# dice para que se decida a tiempo (achicar los Excel o sacarlos de este Storage), sin dejar de subir.
+TOPE_SEMANA_MB = 300
+
+
+def aviso_de_tope(mb: float, tope: float = TOPE_SEMANA_MB) -> str | None:
+    """El aviso para Ivan si los Excel de la semana pasan el tope (None si no). Pura."""
+    if mb <= tope:
+        return None
+    return (f"Aviso para Ivan: los Excel de esta semana pesan {round(mb)} MB, más que el tope de {round(tope)} MB "
+            f"que nos pusimos para el Storage de la plataforma (el plan gratis tiene {TOPE_STORAGE_MB // 1024} GB "
+            "entre todo, y mientras se reemplaza la semana conviven dos). Se subió igual; si sigue creciendo, hay "
+            "que achicarlos o sacarlos de este Storage.")
+
+
+def a_borrar(viejos: list[str], nuevos: list[str]) -> list[str]:
+    """Lo que se borra después de subir: todo lo del bucket que no es de esta subida (la semana
+    anterior y, si se volvió a correr el mismo día, las partes que ya no están). Pura."""
+    quedan = set(nuevos)
+    return [k for k in viejos if k not in quedan]
 
 
 def aviso_de_transferencia(mb: float) -> str:
@@ -132,18 +162,12 @@ def subir(destino: Path, s3=None, bucket: str | None = None) -> dict:
         s3.create_bucket(Bucket=bucket)
         log.info("Creado el bucket %s (privado)", bucket)
 
-    # 1. Lo de la semana anterior se borra (Ivan: «se borra y se pone la nueva»).
+    # Lo que hay de antes (la semana anterior): se borra al final, con todo lo nuevo ya subido.
     viejos = []
     for pagina in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket):
         viejos += [o["Key"] for o in pagina.get("Contents") or []]
-    # De a uno: el borrado en lote (DeleteObjects) con el boto3 de ahora le llega al
-    # Storage de Supabase sin cuerpo («must have required property 'Body'», 02/12/2026).
-    # Son unos 15 archivos por semana.
-    for k in viejos:
-        s3.delete_object(Bucket=bucket, Key=k)
-    log.info("Borrados %d archivos de la semana anterior", len(viejos))
 
-    # 2. Se sube lo nuevo.
+    # 1. Se sube lo nuevo.
     tipo = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     claves = []
     for a in archivos:
@@ -152,7 +176,7 @@ def subir(destino: Path, s3=None, bucket: str | None = None) -> dict:
         claves.append(clave)
         log.info("Subido %s (%.1f MB)", a["archivo"], a.get("mb") or 0)
 
-    # 3. El link de cada uno, todos juntos al final. «vence» se toma antes de
+    # 2. El link de cada uno, todos juntos al final. «vence» se toma antes de
     # firmar el primero: ningún link deja de andar antes de esa hora.
     def firmar(clave: str) -> str:
         return s3.generate_presigned_url("get_object", Params={"Bucket": bucket, "Key": clave}, ExpiresIn=SIETE_DIAS)
@@ -160,19 +184,33 @@ def subir(destino: Path, s3=None, bucket: str | None = None) -> dict:
     vence = (datetime.now(timezone.utc) + timedelta(seconds=SIETE_DIAS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     links = [{**a, "url": firmar(clave)} for a, clave in zip(archivos, claves)]
 
-    # 4. El manifiesto, para la página «Descargar todo», y el link a esa página.
+    # 3. El manifiesto, para la página «Descargar todo», y el link a esa página.
     manifiesto = armar_manifiesto(indice, links, vence)
     (destino / "manifiesto.json").write_text(json.dumps(manifiesto, ensure_ascii=False, indent=1), encoding="utf-8")
     clave = f"{indice['fecha']}/manifiesto.json"
     s3.upload_file(str(destino / "manifiesto.json"), bucket, clave,
                    ExtraArgs={"ContentType": "application/json; charset=utf-8"})
+    claves.append(clave)
     pagina_descarga = os.environ.get("PRECIOS_PAGINA_DESCARGA") or PAGINA_DESCARGA
     descargar_todo = f"{pagina_descarga}?m={quote(firmar(clave), safe='')}"
     log.info("Subido el manifiesto: «Descargar todo» va a %s", pagina_descarga)
 
-    # 5. Lo que el mail dice debajo de ese link: cuánto baja y de qué tope.
+    # 4. Todo subido: lo de antes se borra (Ivan: «se borra y se pone la nueva»). De a uno: el borrado
+    # en lote (DeleteObjects) con el boto3 de ahora le llega al Storage de Supabase sin cuerpo («must
+    # have required property 'Body'», 02/12/2026). Con el total son unos 25 archivos por semana.
+    borrar = a_borrar(viejos, claves)
+    for k in borrar:
+        s3.delete_object(Bucket=bucket, Key=k)
+    log.info("Borrados %d archivos de la semana anterior (después de subir los %d de esta)", len(borrar), len(claves))
+
+    # 5. Lo que el mail dice debajo de ese link: cuánto baja y de qué tope; y si la semana pasa el suyo.
+    tope = aviso_de_tope(mb_total)
+    if tope:
+        log.warning("%s", tope)
     salida = {"fecha": indice["fecha"], "vence_en_dias": 7, "vence": vence, "descargar_todo": descargar_todo,
               "aviso_descargar_todo": aviso_de_transferencia(mb_total),
+              "mb_total": round(mb_total, 1), "tope_semana_mb": TOPE_SEMANA_MB, "aviso_tope": tope,
+              "borrados": len(borrar),
               "archivos": links, "cadenas": indice.get("cadenas"), "faltan": indice.get("faltan")}
     (destino / "links.json").write_text(json.dumps(salida, ensure_ascii=False, indent=1), encoding="utf-8")
     return salida

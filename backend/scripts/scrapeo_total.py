@@ -306,9 +306,10 @@ def _gdu_con_cadena(meta: dict) -> str:
 def bajar_gdu(salida: Salida, cache: Path, limite_paginas: int | None = None,
               sucursales: set[str] | None = None) -> None:
     """GDU entero: todas las páginas del catálogo y, de cada lote de productos, los precios de todas
-    sus sucursales (la API los trae juntos). Con `sucursales`, solo se guardan las filas de esas (los
-    lunes, las de Maldonado: veredicto_scrapeo.SUCURSALES_GDU_DEL_LUNES); lo que se mide (vistos, con
-    precio en alguna sucursal) es lo mismo, así el veredicto juzga igual."""
+    sus sucursales (la API los trae juntos). Con `sucursales`, solo se guardan las filas de esas (una
+    corrida a mano; los lunes, desde el 29/12/2026, se guardan todas: el adjunto del mail elige las de
+    pricing al armarse, scrapeo_liviano.py); lo que se mide (vistos, con precio en alguna sucursal) es
+    lo mismo, así el veredicto juzga igual."""
     jwt = gdu._get_jwt(cache)
     session = con_tls(gdu._build_session(jwt))  # los certificados, una vez (ver AdaptadorTLS)
     try:
@@ -2244,8 +2245,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--sin-excel", action="store_true",
                     help="solo baja: el Excel se arma aparte (precios_de_la_semana.sh, cadena por cadena)")
     ap.add_argument("--sucursales-gdu", nargs="*", default=None,
-                    help="de GDU, solo las filas de estas sucursales (por defecto, las de los lunes: "
-                         "veredicto_scrapeo.SUCURSALES_GDU_DEL_LUNES); «todas» para todas")
+                    help="de GDU, solo las filas de estas sucursales (por defecto, todas: el scrapeo total de "
+                         "los lunes); «adjunto» para las del adjunto del mail "
+                         "(veredicto_scrapeo.SUCURSALES_GDU_DEL_ADJUNTO)")
     args = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
@@ -2254,14 +2256,15 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def sucursales_gdu(pedidas: list[str] | None) -> set[str] | None:
-    """Las sucursales de GDU que se guardan: las de los lunes si no se pide nada (14/12/2026,
-    Santiago: solo las de Maldonado), None (todas) con «todas»."""
-    if pedidas is None:
-        from veredicto_scrapeo import SUCURSALES_GDU_DEL_LUNES  # noqa: PLC0415  (vive al lado)
-
-        return set(SUCURSALES_GDU_DEL_LUNES)
-    if not pedidas or [p.lower() for p in pedidas] == ["todas"]:
+    """Las sucursales de GDU que se guardan: todas (None) si no se pide nada o con «todas» (desde el
+    29/12/2026, el lunes es el scrapeo total; del 14/12 al 28/12 eran solo las de Maldonado y los dos
+    Géant), las del adjunto del mail con «adjunto», o las que se pidan por su número."""
+    if pedidas is None or not pedidas or [p.lower() for p in pedidas] == ["todas"]:
         return None
+    if [p.lower() for p in pedidas] == ["adjunto"]:
+        from veredicto_scrapeo import SUCURSALES_GDU_DEL_ADJUNTO  # noqa: PLC0415  (vive al lado)
+
+        return set(SUCURSALES_GDU_DEL_ADJUNTO)
     return {p.strip() for p in pedidas if p.strip()}
 
 

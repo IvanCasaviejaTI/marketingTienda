@@ -39,9 +39,14 @@ def _fila(cadena, suc, sku, precio):
 _NOMBRE_EN_LAS_FILAS = {"ZonaTecno": "Zona Tecno", "EstacionHogar": "Estación Hogar", "SuperEnCasa": "Super en Casa"}
 
 
+# De GDU, una sucursal del adjunto (lo de pricing: veredicto_scrapeo.SUCURSALES_GDU_DEL_ADJUNTO) y una que
+# no: desde el 29/12/2026 el lunes baja todas (van en los links) y el adjunto lleva solo las de pricing.
+_SUCURSALES_GDU = {"Disco": ("105", "101"), "Devoto": ("3009", "3500")}
+
+
 def _filas_de(cadena: str) -> list[dict]:
     if cadena == "GDU":
-        return [_fila(c, s, str(k), 100 + k) for c in ("Disco", "Devoto") for s in (f"{c} A", f"{c} B")
+        return [_fila(c, s, str(k), 100 + k) for c in ("Disco", "Devoto") for s in _SUCURSALES_GDU[c]
                 for k in range(3)]
     if cadena in ("Ta-Ta", "ElDorado"):
         return [_fila(cadena, f"{cadena} Centro", str(k), 50 + k) for k in range(2)]
@@ -129,8 +134,8 @@ def test_la_corrida_entera_deja_lo_mismo_que_la_nube_y_borra_lo_pesado(falsos, t
     estado = pe.correr(FECHA, trabajo, almacen)
 
     assert estado["estado"] == "terminada" and estado["storage"] == "sin storage"
-    # Desde el 14/12/2026, los lunes solo lo que usa pricing: GDU, Ta-Ta y El Dorado.
-    assert vs.DEL_LUNES == ["GDU", "Ta-Ta", "ElDorado"]
+    # Desde el 29/12/2026, los lunes el scrapeo total: las 21 que se bajan desde el servidor.
+    assert len(vs.DEL_LUNES) == 21 and "SuperEnCasa" not in vs.DEL_LUNES
     assert estado["cadenas"] == {c: "ok" for c in vs.DEL_LUNES}
     assert [x[0] for x in llamadas] == ["scrapeo_total.py"] * len(vs.DEL_LUNES) + [
         "scrapeo_liviano.py", "verificar_precios.py", "scrapeo_por_sucursal.py", "veredicto_scrapeo.py",
@@ -151,14 +156,19 @@ def test_la_corrida_entera_deja_lo_mismo_que_la_nube_y_borra_lo_pesado(falsos, t
     assert [r["cadena"] for r in veredicto["cadenas"]] == vs.DEL_LUNES
     assert veredicto["entrega"]["subida"] == {"estado": "sin clave"}
     assert veredicto["entrega"]["liviano"] == {"estado": "ok"}
-    # Disco y Devoto (Géant no tiene filas acá), Ta-Ta y El Dorado.
-    assert veredicto["entrega"]["excel_por_sucursal"]["archivos"] == 4
+    # Los links son el total: Disco y Devoto (Géant no tiene filas acá) con todas sus sucursales, Ta-Ta,
+    # El Dorado y las otras 18 (acá, una fila sin sucursal cada una).
+    assert veredicto["entrega"]["excel_por_sucursal"]["archivos"] == 22
+    assert veredicto["entrega"]["excel_por_sucursal"]["faltan"] == ["Géant"]
     assert veredicto["entrega"]["control_de_precios"] == {"estado": "ok", "cadenas": len(vs.DEL_LUNES)}
     assert all(r["linea"].endswith("; precios iguales a la web: 1 de 1")
                for r in veredicto["cadenas"] if r["resultado"] == vs.COMPLETA)
-    # El resumen y el liviano, guardados; sin subida no hay links ni bloque del mail.
+    # El resumen y el liviano (el adjunto: solo lo de pricing), guardados; sin subida no hay links ni bloque
+    # del mail. De GDU, solo la sucursal de pricing de Disco y la de Devoto.
     resumen = almacen.leer_json(alm.clave(FECHA, "resumen"))
     assert resumen["total_productos"] == 3 + 3 + 2 + 2 and resumen["fallaron"] == []
+    assert resumen["solo_pricing"] and resumen["sucursales"] == {"Disco": 1, "Devoto": 1, "Ta-Ta": 1, "ElDorado": 1}
+    assert estado["total_productos"] == 10 and estado["filas_links"] == 12 + 2 + 2 + 18
     assert almacen.leer(alm.clave(FECHA, "liviano"))[:2] == b"PK"
     assert almacen.leer(alm.clave(FECHA, "links")) is None and almacen.leer(alm.clave(FECHA, "archivos")) is None
     assert estado["guardados"] == ["resumen", "veredicto", "liviano"] and estado["avisos"] == [pe.SIN_STORAGE]
@@ -203,14 +213,16 @@ def test_si_el_control_de_precios_no_se_puede_hacer_lo_demas_sigue_y_el_veredict
 def test_con_la_clave_sube_los_excel_y_guarda_los_links_y_el_bloque_del_mail(falsos, tmp_path):
     almacen = _ConStorage(tmp_path / "storage")
     estado = pe.correr(FECHA, tmp_path / "trabajo", almacen)
-    assert estado["storage"] == "ok" and estado["links"] == 4 and estado["pasos"]["subida"]["rc"] == 0
+    assert estado["storage"] == "ok" and estado["links"] == 22 and estado["pasos"]["subida"]["rc"] == 0
     assert estado["guardados"] == ["resumen", "veredicto", "links", "archivos", "liviano"]
     bloque = almacen.leer(alm.clave(FECHA, "archivos")).decode("utf-8")
     assert bloque.startswith("### 📥 Los archivos") and "Descargar todo" in bloque
     veredicto = almacen.leer_json(alm.clave(FECHA, "veredicto"))
-    assert veredicto["entrega"]["subida"] == {"estado": "ok", "links": 4}
-    # Las cadenas que ya no se bajan los lunes no «faltan» en el bloque del mail.
-    assert "LOi" not in bloque and "FarmaShop" not in bloque
+    assert veredicto["entrega"]["subida"] == {"estado": "ok", "links": 22}
+    # Desde el 29/12/2026 los links son el total (también LOi y FarmaShop), y el bloque dice qué es cada cosa.
+    assert "**LOi**" in bloque and "**FarmaShop**" in bloque
+    assert "- **El adjunto** (el Excel liviano): solo las sucursales de pricing" in bloque
+    assert "- **Los links** (abajo): el scrapeo total" in bloque and "Super en Casa" in bloque
 
 
 def test_las_que_esperan_al_sitio_van_en_otra_fila_y_los_logs_no_se_mezclan(falsos, tmp_path):

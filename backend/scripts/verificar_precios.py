@@ -71,8 +71,9 @@ UY = timezone(timedelta(hours=-3))  # Montevideo: UTC-3 todo el año
 
 def referencias() -> dict[str, str]:
     """La sucursal de referencia de cada cadena con sucursales (la que sigue el chequeo diario
-    mientras la lista no elija otra). De Disco y Devoto, una de Maldonado: los lunes se bajan solo
-    esas y los dos Géant (veredicto_scrapeo.SUCURSALES_GDU_DEL_LUNES, 14/12/2026)."""
+    mientras la lista no elija otra). De Disco y Devoto, una de Maldonado, y de Géant, Nuevocentro: las
+    del adjunto del mail, lo que usa pricing (veredicto_scrapeo.SUCURSALES_GDU_DEL_ADJUNTO, 14/12/2026;
+    desde el 29/12/2026 el lunes baja todas y estas siguen siendo la referencia)."""
     from app.services.precio_por_sucursal import REFERENCIA_POR_DEFECTO  # noqa: PLC0415
 
     return {**REFERENCIA_POR_DEFECTO, **REFERENCIA_GDU_DEL_LUNES}
