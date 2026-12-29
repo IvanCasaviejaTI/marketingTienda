@@ -1078,7 +1078,7 @@ def entrega(corrida: Corrida) -> dict:
         subida = {"estado": "parcial, no se sube"}
     elif hay("=== Sin subida: no hay clave del Storage"):
         subida = {"estado": "sin clave"}
-    elif hay("=== Subida al Storage"):
+    elif hay("=== Subida al Storage") or hay("=== Subida al Drive"):
         if hay("!!! no se pudo instalar boto3") or hay("!!! no se pudieron subir") or not links.get("archivos"):
             log = carpeta / ("boto3.log" if hay("!!! no se pudo instalar boto3") else "subir.log")
             subida = {"estado": "falló", "error": _ultima_linea(log)}
@@ -1087,6 +1087,11 @@ def entrega(corrida: Corrida) -> dict:
                 subida["dominios"] = red
         else:
             subida = {"estado": "ok", "links": len(links["archivos"])}
+            # Desde el 29/12/2026: adónde fueron (el Drive del Escuadrón) o, si el Drive falló, por qué.
+            if links.get("destino") == "drive":
+                subida["destino"] = "Drive del Escuadrón"
+            elif links.get("drive_error"):
+                subida["drive"] = f"falló ({links['drive_error']}), fueron al Storage"
     else:
         subida = {"estado": "no se sabe (el log no lo dice)"}
     salida["subida"] = subida
@@ -1105,7 +1110,9 @@ def _linea_entrega(e: dict) -> str:
     sub = e.get("subida") or {}
     texto = f"subida: {sub.get('estado')}"
     if sub.get("links"):
-        texto += f" ({sub['links']} links)"
+        texto += f" ({sub['links']} links" + (f", en el {sub['destino']}" if sub.get("destino") else "") + ")"
+    if sub.get("drive"):
+        texto += f" (el Drive {sub['drive']})"
     if sub.get("dominios"):
         texto += f" (la red no deja pasar {', '.join(sub['dominios'])})"
     partes.append(texto)

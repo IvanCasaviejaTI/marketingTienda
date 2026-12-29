@@ -150,3 +150,41 @@ def test_sin_el_resumen_del_adjunto_dice_solo_lo_de_los_links(tmp_path):
     texto, numeros = am.armar(links)
     assert "**El adjunto**" not in texto and "- **Los links** (abajo): el scrapeo total" in texto
     assert "adjunto" not in numeros
+
+
+# ── El Drive del Escuadrón (29/12/2026) ───────────────────────────────────────
+# Con los Excel en el Drive, el mail lleva primero la carpeta de la semana y hasta cuándo queda (12 semanas),
+# cada Excel con su link del Drive y sin «Descargar todo» (bajaría del Storage). Sin el Drive, como antes.
+
+def _con_drive(tmp_path: Path) -> dict:
+    links = json.loads((_carpeta(tmp_path) / "excel" / "links.json").read_text(encoding="utf-8"))
+    for i, a in enumerate(links["archivos"]):
+        a["url"] = f"https://drive.google.com/uc?export=download&id=archivo{i}"
+    return {**links, "destino": "drive", "vence_en_dias": None, "descargar_todo": None,
+            "respaldo": {"descargar_todo": "https://plataforma.example/descargas/precios?m=respaldo"},
+            "drive": {"carpeta": "https://drive.google.com/drive/folders/carpeta123", "semanas": 12,
+                      "hasta": "2027-03-01", "liviano": "https://drive.google.com/uc?export=download&id=liviano"}}
+
+
+def test_con_el_drive_el_mail_lleva_la_carpeta_de_la_semana_y_cada_excel_del_drive(tmp_path):
+    links = _con_drive(tmp_path)
+    texto, numeros = am.armar(links, ADJUNTO)
+    carpeta = "**[📁 La carpeta de la semana en Drive](https://drive.google.com/drive/folders/carpeta123)**"
+    assert f"{carpeta}: todos los Excel de esta semana y el liviano." in texto
+    assert "Quedan en el Drive del Escuadrón 12 semanas, hasta el 01/03/2027." in texto
+    for a in links["archivos"]:
+        assert texto.count(a["url"]) == 1
+    # Primero qué es cada cosa, después la carpeta y recién después cada Excel.
+    assert texto.index("Qué es cada cosa") < texto.index(carpeta) < texto.index("Si preferís bajar uno solo:") \
+        < texto.index("[Parte 1 de 2]")
+    # Ni «Descargar todo» (aunque haya respaldo en el Storage) ni el vencimiento de 7 días del Storage.
+    assert "Descargar todo" not in texto and "respaldo" not in texto and "Los links funcionan" not in texto
+    assert numeros["drive"] is True and numeros["descargar_todo"] is False and numeros["vencen"] is None
+
+
+def test_sin_el_drive_el_mail_es_el_de_siempre(tmp_path):
+    links = json.loads((_carpeta(tmp_path) / "excel" / "links.json").read_text(encoding="utf-8"))
+    texto, numeros = am.armar({**links, "destino": "storage", "drive": None,
+                               "drive_error": "ErrorDeDrive: Drive contestó 403 (storageQuotaExceeded)"})
+    assert "Drive" not in texto and "Los links funcionan hasta el 14/12 a las 11:49." in texto
+    assert numeros["drive"] is False

@@ -104,6 +104,12 @@ def falsos(monkeypatch):
                      "aviso_descargar_todo": "Cada «Descargar todo» baja unos 1 MB.",
                      "archivos": [{**a, "url": url} for a in indice["archivos"]],
                      "cadenas": indice["cadenas"], "faltan": indice["faltan"]}
+            if pe.de.hay_drive(self.env):  # lo que deja subir_precios.py con el Drive del Escuadrón bien
+                links.update({"destino": "drive", "descargar_todo": None, "aviso_descargar_todo": None,
+                              "drive": {"carpeta": "https://drive.google.com/drive/folders/semana", "semanas": 12,
+                                        "hasta": "2027-03-08", "liviano": None},
+                              "archivos": [{**a, "url": f"https://drive.google.com/uc?export=download&id={i}"}
+                                           for i, a in enumerate(indice["archivos"])]})
             (destino / "links.json").write_text(json.dumps(links), encoding="utf-8")
             return 0
         if args[0].endswith("verificar_precios.py"):
@@ -125,6 +131,45 @@ def falsos(monkeypatch):
 
 class _ConStorage(alm.AlmacenLocal):
     hay_storage = True
+
+
+@pytest.fixture(autouse=True)
+def _sin_drive_del_entorno(monkeypatch):
+    """Sin el permiso del Drive del Escuadrón en el entorno (como en el CI), salvo la prueba que lo pone."""
+    monkeypatch.delenv("DRIVE_ESCUADRON_REFRESH_TOKEN", raising=False)
+
+
+def test_con_el_drive_sube_aunque_no_haya_storage_y_el_mail_lleva_la_carpeta(falsos, tmp_path, monkeypatch):
+    # Ivan (29/12/2026): los Excel de los lunes, al Drive del Escuadrón. Con el permiso en Render, la subida
+    # corre aunque falte la clave del Storage, con el liviano, y el bloque del mail lleva la carpeta del Drive.
+    monkeypatch.setenv("DRIVE_ESCUADRON_REFRESH_TOKEN", "permiso")
+    monkeypatch.setenv("DRIVE_ESCUADRON_CLIENT_ID", "cliente")
+    monkeypatch.setenv("DRIVE_ESCUADRON_CLIENT_SECRET", "secreto")
+    llamadas = falsos[0]
+    almacen = alm.AlmacenLocal(tmp_path / "storage")
+    trabajo = tmp_path / "trabajo"
+    estado = pe.correr(FECHA, trabajo, almacen)
+    subida = next(x for x in llamadas if x[0] == "subir_precios.py")
+    assert subida[1][:2] == ["--destino", str(trabajo / "excel")]
+    assert subida[1][2:] == ["--liviano", str(trabajo / f"Precios competencia {FECHA} (resumen).xlsx")]
+    log = (trabajo / "corrida.log").read_text(encoding="utf-8")
+    assert "=== Subida al Drive del Escuadrón" in log and "Sin subida" not in log
+    assert estado["drive"] == "ok" and estado["carpeta_drive"] == "https://drive.google.com/drive/folders/semana"
+    assert estado["avisos"] == [pe.SIN_STORAGE_CON_DRIVE] and estado["links"] == 22
+    bloque = almacen.leer(alm.clave(FECHA, "archivos")).decode("utf-8")
+    assert "**[📁 La carpeta de la semana en Drive](https://drive.google.com/drive/folders/semana)**" in bloque
+    assert "Descargar todo" not in bloque
+    veredicto = almacen.leer_json(alm.clave(FECHA, "veredicto"))
+    assert veredicto["entrega"]["subida"] == {"estado": "ok", "links": 22, "destino": "Drive del Escuadrón"}
+
+
+def test_lo_que_dice_el_estado_del_drive():
+    assert pe.como_le_fue_al_drive({"destino": "drive"}, True) == "ok"
+    assert pe.como_le_fue_al_drive({"destino": "storage", "drive_error": "SinPermiso: Drive contestó 400 "
+                                    "(invalid_grant)"}, True) == \
+        "falló (SinPermiso: Drive contestó 400 (invalid_grant)): los links fueron al Storage"
+    assert pe.como_le_fue_al_drive({"destino": "storage"}, False) == "sin conectar"
+    assert pe.como_le_fue_al_drive({}, True) == "no se subió"
 
 
 def test_la_corrida_entera_deja_lo_mismo_que_la_nube_y_borra_lo_pesado(falsos, tmp_path):

@@ -369,7 +369,19 @@ lo avisa (`subir_precios.TOPE_SEMANA_MB`; el Storage gratis tiene 1 GB entre tod
 cual el aviso de `links.json` (`aviso_descargar_todo`): cada «Descargar todo»
 baja unos 160 a 200 MB del Storage del proyecto de producción, que en el plan
 gratis de Supabase tiene un tope de 5 GB de transferencia por mes compartido con la base,
-así que conviene bajarlo una vez y compartir el archivo, no el link. Al
+así que conviene bajarlo una vez y compartir el archivo, no el link.
+Desde el 29/12/2026 (Ivan: «el Drive de las lechuzas… 15 GB; toda la parte de
+precios podría alojarse ahí, nada de VIP»), si el servidor tiene el permiso del
+Drive de la casilla del Escuadrón (`DRIVE_ESCUADRON_*` en Render; se da una vez
+con `backend/scripts/autorizar_drive.py`), los Excel y el liviano van primero
+ahí, a «Precios de la competencia/<fecha>», con la carpeta de la semana abierta
+a cualquiera con el link y las últimas 12 semanas (`backend/scripts/drive_escuadron.py`).
+Entonces el mail lleva la carpeta de la semana y cada Excel con su link del
+Drive, que no vence a los 7 días, y no lleva «Descargar todo». Si el Drive no
+está conectado o falla, todo sigue como antes con el Storage (el veredicto y
+el estado de la corrida dicen por qué). Mientras el Drive no esté probado, el
+Storage guarda igual la última semana de respaldo (`PRECIOS_RESPALDO_STORAGE`).
+Una carpeta bajada a mano se sube con `backend/scripts/subir_a_drive.py`. Al
 terminar, Valentina corre el
 veredicto (`backend/scripts/veredicto_scrapeo.py`): cada cadena sale
 COMPLETA, YA CONOCIDO, NO ES DEL CÓDIGO o HAY QUE ARREGLAR, con sus números (lo
