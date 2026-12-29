@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { metricsApi } from "@/lib/api";
 import { PlatformSummary, PLATFORM_LABELS } from "@/types";
-import { format, subDays } from "date-fns";
+import { format, parseISO, subDays } from "date-fns";
 import { es, enUS, ptBR } from "date-fns/locale";
 import type { Locale } from "date-fns";
 import {
@@ -270,9 +270,17 @@ export default function DashboardPage() {
     };
   });
 
-  const periodLabel = isCustom && customFrom && customTo
-    ? `${customFrom} → ${customTo}`
-    : `${period}D`;
+  // H-189: el texto se armaba con la etiqueta del botón («últimos 30D días»,
+  // «últimos 2026-11-23 → 2026-12-23 días»). Ahora lleva el número de días o,
+  // en un rango elegido, «del 23/11 al 23/12» (con el año si no es este).
+  const esRango = isCustom && !!customFrom && !!customTo;
+  const fechaCorta = (iso: string) => {
+    const d = parseISO(iso);
+    return format(d, d.getFullYear() === new Date().getFullYear() ? "dd/MM" : "dd/MM/yyyy");
+  };
+  const rango = esRango ? { desde: fechaCorta(customFrom), hasta: fechaCorta(customTo) } : null;
+  const periodLabel = rango ? t("dashboard.delAl", rango) : t("dashboard.lastNDays", { n: period });
+  const gastoDelPeriodo = rango ? t("dashboard.totalSpendRango", rango) : t("dashboard.totalSpendNDays", { n: period });
 
   return (
     <div className="space-y-6 animate-fade-in">
@@ -402,7 +410,7 @@ export default function DashboardPage() {
       ) : (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <KPICard label={t("dashboard.totalInvestment")} value={fMoney(totals.spend)}
-            sub={t("dashboard.lastNDays", { n: periodLabel })}
+            sub={periodLabel}
             curr={totals.spend} prev={prevTotals.spend}
             icon={<DollarSign size={18} className="text-white" />}
             gradient="from-brand-500 to-brand-600" />
@@ -466,7 +474,7 @@ export default function DashboardPage() {
         <div className="card p-6">
           <div className="mb-4">
             <p className="section-title">{t("dashboard.investmentByPlatform")}</p>
-            <p className="section-sub mt-0.5">{t("dashboard.totalSpendNDays", { n: periodLabel })}</p>
+            <p className="section-sub mt-0.5">{gastoDelPeriodo}</p>
             {prevSummary.length > 0 && (
               <div className="flex items-center gap-3 mt-1.5">
                 <span className="flex items-center gap-1 text-[11px] text-slate-500 dark:text-slate-400">

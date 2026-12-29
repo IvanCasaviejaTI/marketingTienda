@@ -321,7 +321,10 @@ export default function MiPedidoPage() {
       {assignedLocal !== undefined && (
         <>
           {isSuperuser ? (
-            <div className="flex items-center gap-2 flex-wrap">
+            // H-166: en el celular el desplegable quedaba más angosto que la
+            // tarjeta y cortaba «…para ver su pedi»: ahora ocupa todo el ancho
+            // (en la notebook, 20 rem) y dice «Elegí una sucursal».
+            <div className="flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:items-center sm:gap-2">
               <label htmlFor="mi-pedido-local-select" className="text-xs font-medium text-slate-500 dark:text-slate-400">
                 {t("redexpres.miPedido.selectLocalLabel")}
               </label>
@@ -329,7 +332,7 @@ export default function MiPedidoPage() {
                 id="mi-pedido-local-select"
                 value={selectedLocal ?? ""}
                 onChange={(e) => setSelectedLocal(e.target.value || null)}
-                className="input text-sm max-w-xs"
+                className="input text-sm w-full sm:w-80"
               >
                 <option value="">{t("redexpres.miPedido.selectLocalPlaceholder")}</option>
                 {locales.map((loc) => (
@@ -409,6 +412,11 @@ export default function MiPedidoPage() {
             </div>
           ) : selectedMes && miRow ? (
             <div className="space-y-3">
+              {/* H-191: la pantalla abre en el último mes abierto, que puede ser
+                  de otro año; se dice cuál es, no solo con la pastilla llena. */}
+              <h2 className="text-base font-semibold text-slate-800 dark:text-slate-100">
+                {t("redexpres.miPedido.pedidoDe", { mes: nombreMes })}
+              </h2>
               {miRow.confirmado && (
                 <div
                   role="status"
@@ -504,10 +512,11 @@ export default function MiPedidoPage() {
               ) : (
               <div className="card p-4 flex items-center justify-between flex-wrap gap-2">
                 {/* Confirmado ya no se guarda nada: el texto de autoguardado confundía. */}
+                {/* H-191: no se sabía si sin «Confirmar pedido» marketing ya veía lo cargado. */}
                 {miRow.confirmado ? <span /> : (
-                  <p className="text-[11px] text-slate-400 flex items-center gap-1.5">
-                    {isSaving && <RefreshCw size={11} className="animate-spin text-brand-400" />}
-                    {t("redexpres.footerAutosave")}
+                  <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 max-w-md">
+                    {isSaving && <RefreshCw size={11} className="animate-spin text-brand-400 shrink-0" />}
+                    {t("redexpres.miPedido.footerAutosave")}
                   </p>
                 )}
                 {miRow.confirmado ? (

@@ -19,7 +19,9 @@ export interface MesSel { year: number; month: number }
  * - un mes abierto se ve como botón (borde y letra oscura); el elegido, lleno;
  * - el mes en curso lleva un punto y «este mes» para el lector de pantalla;
  *   desde el 22/12/2026 (H-181) un anillo y «Este mes» escrito abajo del
- *   nombre: el punto de 5 px no se veía, y menos en el celular;
+ *   nombre: el punto de 5 px no se veía, y menos en el celular; desde el
+ *   29/12/2026 (H-191) la leyenda de abajo no tiene cara de botón y, mirando
+ *   otro año, es un botón de verdad que lleva al mes en curso;
  * - un mes sin abrir se ve apagado, pero se puede tocar: la pantalla dice que
  *   todavía no está abierto (al local) o pregunta si abrirlo (a quien gestiona);
  * - abajo, una línea que explica qué es cada cosa.
@@ -147,10 +149,24 @@ export default function SelectorMes({
         </div>
       </div>
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-        {/* La misma marca que el botón del mes en curso. */}
-        <span className="inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-bold text-brand-700 ring-2 ring-brand-500 ring-offset-2 ring-offset-slate-50 dark:text-brand-200 dark:ring-brand-400 dark:ring-offset-slate-950">
-          {t("redexpres.esteMesEtiqueta")}
-        </span>
+        {anio === anioActual ? (
+          // H-191: el cartelito «Este mes» con borde parecía un botón y tocarlo no
+          // hacía nada. Ahora es una leyenda: la muestra del anillo y qué quiere decir.
+          <span className="inline-flex items-center gap-1.5">
+            <span aria-hidden className="inline-block h-3 w-3 rounded-sm ring-2 ring-brand-500 dark:ring-brand-400" />
+            {t("redexpres.leyendaEsteMes")}
+          </span>
+        ) : (
+          // Mirando otro año, el mes en curso no está en la grilla (el local que
+          // entraba en enero del año que viene no encontraba diciembre): un toque lo trae.
+          <button
+            type="button"
+            onClick={() => onSeleccionar({ year: anioActual, month: mesActual })}
+            className="inline-flex min-h-11 items-center font-semibold text-brand-700 underline underline-offset-2 hover:text-brand-800 sm:min-h-0 dark:text-brand-300 dark:hover:text-brand-200"
+          >
+            {t("redexpres.irAEsteMes", { mes: nombres[mesActual], year: anioActual })}
+          </button>
+        )}
         {hayCerrados && (
           <span>{onCrear ? t("redexpres.leyendaSinAbrirGestor") : t("redexpres.leyendaSinAbrir")}</span>
         )}
