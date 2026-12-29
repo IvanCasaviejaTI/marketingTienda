@@ -30,6 +30,21 @@ _ALL_HANDLERS = {"debate": run_debate}
 router = APIRouter(prefix="/analytics", tags=["analytics"])
 
 
+# Cuál de las tres IA de la Triada falta, por cómo se llama su clave (o su paquete) en el error del servicio.
+_QUIEN_FALTA = (("OPENAI", "ChatGPT"), ("openai", "ChatGPT"), ("ANTHROPIC", "Claude"), ("GROQ", "Llama"), ("groq", "Llama"))
+
+
+def motivo_para_la_persona(exc: Exception) -> str:
+    """El error de la Triada en palabras de la persona (H-102): antes salía «OPENAI_API_KEY no configurado», que no
+    dice qué pasó ni qué hacer. Lo técnico queda en el registro del servidor. Pura."""
+    texto = str(exc)
+    if "no configurado" in texto or "no instalado" in texto:
+        for marca, quien in _QUIEN_FALTA:
+            if marca in texto:
+                return f"{quien} no está disponible acá (falta su conexión), así que la Triada no puede responder ahora."
+    return "La Triada no pudo responder esta vez. Probá de nuevo en un rato."
+
+
 async def _get_meridian_summary(db: AsyncSession) -> List[dict]:
     """Última corrida importada del modelo de Marketing Mix (Meridian), si
     existe — ver scripts/import_meridian_summary.py. debate_service.py
@@ -151,7 +166,7 @@ async def analyze(
         )
     except RuntimeError as e:
         logger.error("Analysis handler failed: %s", e)
-        raise HTTPException(status_code=502, detail="Analysis service temporarily unavailable")
+        raise HTTPException(status_code=502, detail=motivo_para_la_persona(e))
 
     platforms_str = ", ".join(p.value for p in payload.platforms)
     analysis = AIAnalysis(
@@ -276,7 +291,7 @@ async def debate_stream(
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except RuntimeError as exc:
             logger.error("Debate stream failed: %s", exc)
-            yield f"data: {json.dumps({'type': 'error', 'detail': str(exc)})}\n\n"
+            yield f"data: {json.dumps({'type': 'error', 'detail': motivo_para_la_persona(exc)}, ensure_ascii=False)}\n\n"
             return
 
         async with AsyncSessionLocal() as save_db:
@@ -352,7 +367,7 @@ async def debate_turn(
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except RuntimeError as exc:
             logger.error("Debate turn failed: %s", exc)
-            yield f"data: {json.dumps({'type': 'error', 'detail': str(exc)})}\n\n"
+            yield f"data: {json.dumps({'type': 'error', 'detail': motivo_para_la_persona(exc)}, ensure_ascii=False)}\n\n"
             return
 
         # Build full conversation to save
@@ -448,7 +463,7 @@ async def debate_verdict(
                 yield f"data: {json.dumps(event, ensure_ascii=False)}\n\n"
         except RuntimeError as exc:
             logger.error("Debate verdict failed: %s", exc)
-            yield f"data: {json.dumps({'type': 'error', 'detail': str(exc)})}\n\n"
+            yield f"data: {json.dumps({'type': 'error', 'detail': motivo_para_la_persona(exc)}, ensure_ascii=False)}\n\n"
             return
 
         prior = [
