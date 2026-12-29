@@ -11,7 +11,7 @@ import { usePermisosCalendario } from '@/lib/calendario/permisos'
 import { tituloDeCanal, type BarraGuardada, type Persona } from '@/lib/calendario/tipos'
 import { Cocarda } from './Cocarda'
 import { HeaderHome } from './HeaderHome'
-import { NuevaAccion } from './NuevaAccion'
+import { NuevaAccion, SoloMirar } from './NuevaAccion'
 import { CLASE_SEMAFORO, semaforoDe, type ColorSemaforo } from '@/lib/calendario/semaforo'
 
 /**
@@ -145,7 +145,7 @@ function Tarjeta({ barra, personas, hoy, onAbrir, pasada, orden }: {
           </span>
         )}
 
-        <span className="text-[17px] font-bold leading-snug text-slate-900 transition-colors group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-200">
+        <span className="text-[17px] font-bold leading-snug text-slate-900 transition-colors [overflow-wrap:anywhere] group-hover:text-brand-700 dark:text-slate-100 dark:group-hover:text-brand-200">
           {barra.nombre}
         </span>
 
@@ -283,6 +283,8 @@ export function VistaLista() {
           )}
         </div>
       )}
+
+      {!editable && <SoloMirar />}
 
       {grupos.length === 0 && (
         <div className="flex flex-col items-center rounded-2xl border border-dashed border-slate-300 bg-white px-6 py-14 text-center dark:border-slate-700 dark:bg-slate-900">
