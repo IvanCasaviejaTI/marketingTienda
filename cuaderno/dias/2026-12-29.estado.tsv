@@ -7,3 +7,6 @@ utc	n	estado	quien	detalle
 2026-12-29T11:15Z	3	tomado	bruno	la vuelta de las 08
 2026-12-29T11:22Z	3	hecho	bruno	VERDE de Ramiro (75 pruebas; las nuevas rojas en main). En equipo/2026-12-29 (e9990ce8). Falta verlo en la corrida real de la prueba de mañana
 2026-12-29T11:23Z	4	pendiente	valentina	11:23 UTC: la búsqueda de Productos de TI dio 503 en 10,2 s (intento real, no la espera): sin IA, no se corrió Comparar. Repetir la búsqueda pasados 15 min, en la próxima vuelta
+2026-12-29T12:08Z	4	pendiente	valentina	12:07 UTC: la búsqueda de Productos de TI dio 503 en 10,3 s (cuenta de pruebas, «dulce de leche», sin IA): Comparar sigue sin correr. Repetir en la próxima vuelta
+2026-12-29T12:08Z	5	tomado	tomas	la vuelta de las 09
+2026-12-29T12:33Z	5	hecho	tomas	VERDE de Ramiro (5 nuevas, 4 fallan con main; 431 de rrss; 9647 del servidor con base, 0 fallas). En equipo/2026-12-29 (5a22988a), sale con lo del día. duenos.json «registro» (tareas y rrss) va al próximo 🛠️
