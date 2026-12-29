@@ -189,6 +189,7 @@
     "revenueInversion": "revenue / spend",
     "lastNDays": "last {{n}} days",
     "delAl": "from {{desde}} to {{hasta}}",
+    "periodoDias": "{{n}} days",
     "allPlatforms": "all platforms",
     "prevPeriod": "vs. previous period",
     "prevYear": "vs. previous year",
