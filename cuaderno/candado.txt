@@ -1,6 +1,6 @@
-quien=
-vuelta=
-que=
-desde=
-latido=
-solto=bruno 2026-12-29T11:14Z
+quien=bruno
+vuelta=e88b148d
+que=Búsqueda de Productos de TI en el humo (plan del día, 3)
+desde=2026-12-29T11:15Z
+latido=2026-12-29T11:15Z
+solto=
