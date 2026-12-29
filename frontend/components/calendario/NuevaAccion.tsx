@@ -1,8 +1,9 @@
 'use client'
 
-import { Plus } from 'lucide-react'
+import { Eye, Plus } from 'lucide-react'
 import { SIN_CATEGORIA } from '@/lib/calendario/categorias'
 import { useCalendario } from '@/lib/calendario/store'
+import { MARCA } from '@/lib/mundos'
 
 /**
  * Crear una acción: "nueva acción y punto" (pedido de Ivan, 12/11/2026). No se
@@ -22,5 +23,21 @@ export function NuevaAccion({ diaInicial }: { diaInicial: string }) {
     >
       <Plus className="h-4 w-4 transition-transform duration-200 group-hover:rotate-90" /> Nueva acción
     </button>
+  )
+}
+
+/**
+ * En el lugar de «Nueva acción», para quien solo puede mirar el calendario
+ * (sin calendario.edit). Antes no había nada: buscaba un «+», tocaba días
+ * vacíos y arrastraba sin que pasara nada, y nada le decía que no tenía
+ * permiso ni a quién pedirlo (H-193, 28/12/2026: «¿Dónde cargo el
+ * Ciberlunes? Lo mando por mail»).
+ */
+export function SoloMirar() {
+  return (
+    <p className="flex min-h-[40px] w-full items-center gap-2 text-xs leading-snug text-slate-600 dark:text-slate-400 sm:w-auto sm:max-w-xs">
+      <Eye className="h-4 w-4 shrink-0" aria-hidden />
+      <span>Podés mirar el calendario. Para cargar una acción, pedíselo a quien administra {MARCA}.</span>
+    </p>
   )
 }
