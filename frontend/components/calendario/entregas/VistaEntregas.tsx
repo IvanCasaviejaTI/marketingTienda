@@ -27,7 +27,7 @@ import { useVistaEntregas, type ModoEntregas } from '@/store/entregas'
 import { useAvisos } from '@/store/avisos'
 import { useCatalogoDeTipos } from '@/store/tiposDeTarea'
 import { detalleSinPedido, pedidoDesdeTexto, pedidoEnLista } from '@/lib/calendario/tipos-de-tarea'
-import { botonDestacadoAlEsperar, defColumna, etiquetaDelTurno, quienLaHaceTexto } from '@/lib/calendario/tablero'
+import { avisoDeColumnaAMano, botonDestacadoAlEsperar, defColumna, etiquetaDelTurno, quienLaHaceTexto } from '@/lib/calendario/tablero'
 import { llevarALaVista } from '@/lib/scroll'
 import { useDialogo } from '../useDialogo'
 import { AYUDA, BotonAdjuntar, ListaDeAdjuntos, useAdjuntar } from '../Adjuntos'
@@ -333,6 +333,9 @@ function Encabezado({ detalle, usuarioId, modo, onSumar, sePuedeCerrar, onCerrar
   const { tipos } = useCatalogoDeTipos()
   const queEs = (t?.tipo && tipos?.find(x => x.clave === t.tipo)?.nombre) || (detalle ? tipoDePieza(detalle.tipoPieza).nombre : '')
   const columna = detalle?.columna ? defColumna(detalle.columna) : null
+  // Movida a mano a una columna que no es la de su momento (H-093): arriba
+  // «Esperando feedback» y el turno «Le toca a la agencia: mandar a aprobar».
+  const aMano = detalle ? avisoDeColumnaAMano(detalle.columna, detalle.resumen.momento) : null
   // «La hace», como con una agencia: «Entrega Nao» se leía como un sustantivo.
   const laHace = t?.quienLaHace && t.quienLaHace.tipo !== 'tienda'
     ? quienLaHaceTexto(t.quienLaHace)
@@ -362,6 +365,7 @@ function Encabezado({ detalle, usuarioId, modo, onSumar, sePuedeCerrar, onCerrar
                     <span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-[1px] ${columna.punto}`} />
                     {columna.titulo}
                   </span>
+                  {aMano && <span className={`mt-0.5 block text-xs ${TEXTO_SUAVE}`}>{aMano}</span>}
                 </Dato>
               )}
               <Dato rotulo="La hace">{laHace}</Dato>

@@ -9,7 +9,7 @@
  * dónde se puede soltar una tarjeta.
  */
 import {
-  COLUMNAS_DEL_TABLERO, OTRAS, alSoltarEnFinalizado, avisoDeAgenciasSinCuentas, botonDestacadoAlEsperar, cambioDeQuien, etiquetaDelTurno, conservarArchivadas, deQuien, enLaPestana,
+  COLUMNAS_DEL_TABLERO, OTRAS, alSoltarEnFinalizado, avisoDeAgenciasSinCuentas, avisoDeColumnaAMano, botonDestacadoAlEsperar, ladoDelMenu, cambioDeQuien, etiquetaDelTurno, conservarArchivadas, deQuien, enLaPestana,
   filtroVigente, grupoDeQuien, modoAlTocar, opcionesDeQuien, ordenar, pestanasDeTableros, queHaceMover,
   quienDeLaTarjeta, quienLaHaceTexto, rotuloDePieza, seMovioElDedo, sePuedeSoltar, tableroDeTarjeta, temaDelTablero, textoDeFecha,
 } from './tablero'
@@ -534,6 +534,36 @@ igual('sin quien la haga: sin asignar', etiquetaDelTurno('nadie', 'produccion', 
 igual('al envío le faltaron piezas: Sumar archivos destacado', botonDestacadoAlEsperar(['Banner 300x250']), 'sumar')
 igual('no faltó ninguna: ninguno destacado', botonDestacadoAlEsperar([]), null)
 igual('no se midió: ninguno destacado', botonDestacadoAlEsperar(null), null)
+
+console.log('El menú «Mover», de qué lado se abre (H-092)')
+{
+  const tablero = { left: 100, right: 1300 }
+  igual('en la segunda columna entra pegado a la derecha del botón',
+    ladoDelMenu({ left: 480, right: 520 }, 224, tablero), 'derecha')
+  igual('en «Ingresado» se saldría del tablero por la izquierda: se abre hacia la derecha',
+    ladoDelMenu({ left: 260, right: 300 }, 224, tablero), 'izquierda')
+  igual('justo en el borde: entra', ladoDelMenu({ left: 284, right: 324 }, 224, tablero), 'derecha')
+  igual('si no entra de ningún lado, donde se corta menos',
+    ladoDelMenu({ left: 150, right: 190 }, 224, { left: 100, right: 300 }), 'izquierda')
+  igual('…y si a la derecha se corta más, pegado a la derecha del botón',
+    ladoDelMenu({ left: 240, right: 280 }, 224, { left: 100, right: 300 }), 'derecha')
+}
+
+console.log('Una tarjeta movida a mano (H-093)')
+igual('a «Esperando feedback» sin haber mandado nada: lo dice',
+  avisoDeColumnaAMano('esperando', 'produccion'), 'La movieron a mano: todavía no mandaron nada para revisar')
+igual('a «Esperando feedback» después de pedir cambios: todavía no volvieron a mandar',
+  avisoDeColumnaAMano('esperando', 'cambios'), 'La movieron a mano: todavía no volvieron a mandar los cambios')
+igual('a «En proceso» con un envío esperando: lo dice',
+  avisoDeColumnaAMano('en-proceso', 'revision'), 'La movieron a mano: hay un envío esperando revisión')
+igual('a «Ingresado» con un envío esperando: también', avisoDeColumnaAMano('ingresado', 'revision'),
+  'La movieron a mano: hay un envío esperando revisión')
+igual('cada una en la columna de su momento: nada que aclarar', [
+  avisoDeColumnaAMano('esperando', 'revision'), avisoDeColumnaAMano('en-proceso', 'cambios'),
+  avisoDeColumnaAMano('ingresado', 'produccion'), avisoDeColumnaAMano('en-proceso', 'produccion'),
+  avisoDeColumnaAMano('finalizado', 'aprobada'), avisoDeColumnaAMano('archivado', 'produccion'),
+  avisoDeColumnaAMano(undefined, 'revision'),
+], [null, null, null, null, null, null, null])
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

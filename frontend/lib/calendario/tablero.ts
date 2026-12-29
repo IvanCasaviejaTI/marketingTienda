@@ -94,6 +94,45 @@ export function queHaceMover(
 }
 
 /**
+ * De qué lado del botón «Mover» se abre su menú (H-092, 26/11/2026: en
+ * «Ingresado», la primera columna, el menú salía hacia la izquierda y el
+ * tablero lo cortaba: «rrancar», «Moverla a mano»). Va pegado al borde
+ * derecho del botón, como siempre, salvo que así se salga del tablero por
+ * la izquierda: entonces, pegado al borde izquierdo. Si no entra de ningún
+ * lado, del lado donde se corta menos. Todo en píxeles de la pantalla
+ * (getBoundingClientRect). Pura.
+ */
+export function ladoDelMenu(
+  boton: { left: number; right: number }, anchoDelMenu: number, limite: { left: number; right: number },
+): 'derecha' | 'izquierda' {
+  const sobraALaIzquierda = boton.right - anchoDelMenu - limite.left
+  if (sobraALaIzquierda >= 0) return 'derecha'
+  const sobraALaDerecha = limite.right - (boton.left + anchoDelMenu)
+  return sobraALaDerecha >= sobraALaIzquierda ? 'izquierda' : 'derecha'
+}
+
+/**
+ * Lo que aclara una tarjeta que alguien del equipo movió a mano a una
+ * columna que no es la de su momento (H-093, 26/11/2026: arriba «Esperando
+ * feedback» y abajo «Le toca a Agencia de prueba: mandar a aprobar»; no se
+ * sabía a quién le tocaba). Mover a mano no entrega ni decide nada (ver
+ * _mover_a_mano en el servidor): a quién le toca lo sigue diciendo el
+ * próximo paso, y esto explica por qué la columna dice otra cosa. Null si
+ * la columna es la de su momento. Pura.
+ */
+export function avisoDeColumnaAMano(columna: Columna | null | undefined, momento: MomentoEntrega): string | null {
+  if (columna === 'esperando' && momento !== 'revision') {
+    return momento === 'cambios'
+      ? 'La movieron a mano: todavía no volvieron a mandar los cambios'
+      : 'La movieron a mano: todavía no mandaron nada para revisar'
+  }
+  if ((columna === 'ingresado' || columna === 'en-proceso') && momento === 'revision') {
+    return 'La movieron a mano: hay un envío esperando revisión'
+  }
+  return null
+}
+
+/**
  * "Para el 25/11 · 3 días antes del Ciberlunes" (o "· el día que arranca el
  * Ciberlunes"). Vencida si la fecha ya pasó y la tarjeta todavía no se
  * finalizó: se pinta en rojo. Sin fecha, null.

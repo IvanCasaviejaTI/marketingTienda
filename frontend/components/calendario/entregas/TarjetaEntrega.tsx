@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowRightLeft, Building2, CalendarClock, FileImage, UserRound } from 'lucide-react'
 import { proximoPaso, seNombranLasFases, type Columna, type Tarjeta } from '@/lib/calendario/entregas'
-import { defColumna, modoAlTocar, queHaceMover, quienLaHaceTexto, rotuloDePieza, textoDeFecha } from '@/lib/calendario/tablero'
+import {
+  avisoDeColumnaAMano, defColumna, ladoDelMenu, modoAlTocar, queHaceMover, quienLaHaceTexto, rotuloDePieza, textoDeFecha,
+} from '@/lib/calendario/tablero'
 import { mundoDe } from '@/lib/mundos'
 import { useVistaEntregas } from '@/store/entregas'
 import { FasesCompactas } from './LineaDeFases'
@@ -66,6 +68,9 @@ export function TarjetaEntrega({
   // Las barritas de las fases, solo con fases armadas a mano (Boceto, Arte
   // final): las que arma la plataforma («Entrega 2») no se muestran.
   const conFases = seNombranLasFases(r.fases)
+  // Movida a mano a una columna que no es la de su momento (H-093): por qué
+  // la columna dice una cosa y el turno otra.
+  const aMano = avisoDeColumnaAMano(tarjeta.columna, r.momento)
 
   return (
     <li
@@ -149,6 +154,7 @@ export function TarjetaEntrega({
               {paso.texto}
             </span>
           )}
+          {aMano && <span className="text-xs leading-snug text-slate-600 dark:text-slate-300">{aMano}</span>}
         </button>
 
         {(quien || (conMundo && mundo) || (onMoverA && destinos.length > 0)) && (
@@ -175,11 +181,38 @@ export function TarjetaEntrega({
   )
 }
 
+/** Hasta dónde se ve lo que se sale de una tarjeta, de costado: el primer
+ *  contenedor de arriba que corta lo que se sale (el tablero se desliza de
+ *  costado y corta), dentro de la ventana. */
+function limiteVisible(el: HTMLElement): { left: number; right: number } {
+  for (let p = el.parentElement; p; p = p.parentElement) {
+    const overflow = getComputedStyle(p).overflowX
+    if (overflow !== 'visible') {
+      const r = p.getBoundingClientRect()
+      return { left: Math.max(0, r.left), right: Math.min(window.innerWidth, r.right) }
+    }
+  }
+  return { left: 0, right: window.innerWidth }
+}
+
 /** "Mover a…": las columnas a las que la puede llevar quien mira, con lo que
  *  hace cada una ("Pedir cambios", "Aprobar"). Es lo mismo que arrastrar. */
 function MoverA({ tarjeta, destinos, onMoverA }: { tarjeta: Tarjeta; destinos: Columna[]; onMoverA: (a: Columna) => void }) {
   const [abierto, setAbierto] = useState(false)
+  // De qué lado del botón se abre (H-092): en la primera columna, hacia la
+  // derecha, así el tablero no lo corta.
+  const [lado, setLado] = useState<'derecha' | 'izquierda'>('derecha')
   const caja = useRef<HTMLDivElement>(null)
+  const boton = useRef<HTMLButtonElement>(null)
+  function abrirOCerrar() {
+    if (!abierto && boton.current) {
+      // El menú mide w-56 (14rem); lo que lo corta es lo primero de arriba
+      // que no deja ver lo que se sale (el tablero, que se desliza de costado).
+      const ancho = 14 * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16)
+      setLado(ladoDelMenu(boton.current.getBoundingClientRect(), ancho, limiteVisible(boton.current)))
+    }
+    setAbierto(v => !v)
+  }
   useEffect(() => {
     if (!abierto) return
     const fuera = (e: PointerEvent) => { if (!caja.current?.contains(e.target as Node)) setAbierto(false) }
@@ -191,8 +224,9 @@ function MoverA({ tarjeta, destinos, onMoverA }: { tarjeta: Tarjeta; destinos: C
   return (
     <div ref={caja} className="relative ml-auto" onPointerDown={e => e.stopPropagation()}>
       <button
+        ref={boton}
         type="button"
-        onClick={() => setAbierto(v => !v)}
+        onClick={abrirOCerrar}
         aria-expanded={abierto}
         aria-haspopup="menu"
         aria-label={`Mover a… (${tarjeta.titulo})`}
@@ -207,7 +241,7 @@ function MoverA({ tarjeta, destinos, onMoverA }: { tarjeta: Tarjeta; destinos: C
       </button>
       {abierto && (
         <div role="menu" aria-label={`Mover ${tarjeta.titulo}`}
-          className="absolute bottom-full right-0 z-20 mb-1 w-56 animate-scale-in overflow-hidden rounded border border-slate-300 bg-white py-1 shadow-pop dark:border-slate-700 dark:bg-slate-900">
+          className={`absolute bottom-full ${lado === 'derecha' ? 'right-0' : 'left-0'} z-20 mb-1 w-56 animate-scale-in overflow-hidden rounded border border-slate-300 bg-white py-1 shadow-pop dark:border-slate-700 dark:bg-slate-900`}>
           {destinos.map(a => (
             <button
               key={a}
