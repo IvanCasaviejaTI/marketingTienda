@@ -12,6 +12,9 @@ cada área.
   GET    /packaging/archivos/{id}/enlace           — el link firmado para bajarlo (dura 10 minutos)
   POST   /packaging/solicitudes/{id}/entregas      — un área entrega: comentario y/o archivos (multipart)
   POST   /packaging/entregas/{id}/revision         — quien coordina la aprueba o la rechaza con un motivo
+  GET    /packaging/manuales                       — qué manuales de marca hay cargados (todo Packaging)
+  GET    /packaging/manuales/{tipo}/enlace         — el link firmado para abrir uno (todo Packaging, 10 minutos)
+  PUT    /packaging/manuales/{tipo}                — subirlo o reemplazarlo, en PDF (packaging.tablero.manage)
 
 Pedido de quien coordina Packaging (29/12/2026, reenviado por Ivan):
 
@@ -51,6 +54,8 @@ PERMISO_VER_PEDIDO = "packaging.pedido.view"
 PERMISO_VER_TABLERO = "packaging.tablero.view"
 PERMISO_CREAR = "packaging.pedido.create"
 PERMISO_GESTIONAR = "packaging.tablero.manage"
+# Quien entra a cualquier pantalla de Packaging (Pedido o Tablero): ve y abre los manuales de marca.
+PERMISOS_DE_PACKAGING = (PERMISO_VER_PEDIDO, PERMISO_VER_TABLERO, PERMISO_CREAR, PERMISO_GESTIONAR)
 
 PackagingEstado = Literal[
     "diseno", "legales", "mia", "pendiente_validacion", "a_proveedor", "ings", "finalizados"
@@ -640,3 +645,102 @@ async def revisar_entrega(
     solicitud_id = entrega.solicitud_id
     await db.commit()
     return (await _entregas_que_ve(db, solicitud_id, user, solo=entrega_id))[0]
+
+
+# --------------------------------------------------------------------------- los manuales de marca (30/12/2026)
+#
+# Ivan: «en Descargas está el manual de marca premium: sumalo». Uno por tipo (básico y premium; el premium es solo de
+# TI), en el mismo bucket privado que los archivos de los pedidos (archivos_svc.clave_del_manual). No van a la base
+# ni cuentan en el tope de Packaging: son dos archivos fijos que se pisan al reemplazarlos (hasta 50 MB entre los dos).
+
+_NOMBRE_PARA_LA_PERSONA = {"premium": "el manual de marca premium", "basico": "el manual de marca básico"}
+_STORAGE_NO_CONTESTA = "No se pudo mirar el Storage. Probá de nuevo en un rato."
+
+
+def _manual(tipo: str, hay: dict[str, dict]) -> dict:
+    datos = hay.get(tipo)
+    return {
+        "tipo": tipo,
+        "cargado": datos is not None,
+        "nombre": archivos_svc.NOMBRE_DEL_MANUAL[tipo],
+        "tamano": datos["tamano"] if datos else None,
+        "fecha": datos["fecha"] if datos else None,
+    }
+
+
+async def _manuales_o_502(alm: archivos_svc.Almacen, *, fresco: bool = False) -> dict[str, dict]:
+    try:
+        return await archivos_svc.manuales_cargados(alm, fresco=fresco)
+    except Exception as exc:  # noqa: BLE001  (el error del Storage puede traer su dirección: no se muestra)
+        raise HTTPException(status_code=502, detail=_STORAGE_NO_CONTESTA) from exc
+
+
+@router.get("/manuales")
+async def manuales(user: User = Depends(require_any_permission(*PERMISOS_DE_PACKAGING))):
+    """Qué manuales de marca hay cargados, para mostrar el enlace en el pedido. `puedo_subir`: quien coordina."""
+    hay = await _manuales_o_502(archivos_svc.exigir_almacen())
+    return {
+        "manuales": [_manual(tipo, hay) for tipo in archivos_svc.MANUALES],
+        "puedo_subir": puede_tener(user, PERMISO_GESTIONAR),
+    }
+
+
+@router.get("/manuales/{tipo}/enlace")
+@limiter.limit("60/minute")
+async def enlace_del_manual(
+    request: Request,
+    tipo: TipoManual,
+    _: User = Depends(require_any_permission(*PERMISOS_DE_PACKAGING)),
+):
+    """El link firmado para abrir o bajar un manual (dura archivos_svc.ENLACE_SEGUNDOS): el bucket no es público."""
+    alm = archivos_svc.exigir_almacen()
+    hay = await _manuales_o_502(alm)
+    if tipo not in hay:  # recién subido por otro lado: se mira de nuevo antes de decir que no está
+        hay = await _manuales_o_502(alm, fresco=True)
+    if tipo not in hay:
+        raise HTTPException(status_code=404, detail=f"Todavía no se cargó {_NOMBRE_PARA_LA_PERSONA[tipo]}.")
+    try:
+        url = await asyncio.to_thread(alm.enlace, archivos_svc.clave_del_manual(tipo))
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(status_code=502, detail="No se pudo preparar la descarga. Probá de nuevo en un rato.") from exc
+    return {"url": url, "nombre": archivos_svc.NOMBRE_DEL_MANUAL[tipo], "vence_en": archivos_svc.ENLACE_SEGUNDOS}
+
+
+@router.put("/manuales/{tipo}")
+@limiter.limit("10/minute")
+async def subir_manual(
+    request: Request,
+    tipo: TipoManual,
+    archivo: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    user: User = Depends(require_permission(PERMISO_GESTIONAR)),
+):
+    """Sube o reemplaza un manual de marca: solo quien coordina, en PDF y hasta archivos_svc.MAX_BYTES, con el mismo
+    control que los demás archivos (la extensión y lo que hay adentro). Queda en audit_logs quién lo cambió."""
+    alm = archivos_svc.exigir_almacen()
+    try:
+        nombre, mime, tamano = archivos_svc.validar_manual(archivo.filename, archivo.file)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    try:  # si había uno (para la auditoría): si el Storage no contesta acá, la subida igual se intenta
+        reemplazo: bool | None = tipo in await archivos_svc.manuales_cargados(alm, fresco=True)
+    except Exception:  # noqa: BLE001
+        reemplazo = None
+    try:
+        await asyncio.to_thread(alm.subir, archivos_svc.clave_del_manual(tipo), archivo.file, mime)
+    except Exception as exc:  # noqa: BLE001
+        raise HTTPException(
+            status_code=502, detail="No se pudo guardar el manual en el Storage. Probá de nuevo en un rato.",
+        ) from exc
+    finally:
+        archivos_svc.olvidar_manuales(alm)
+    db.add(AuditLog(
+        user_id=user.id, action="packaging.manual", resource="packaging_manual", resource_id=tipo,
+        ip_address=client_ip(request),
+        details={"nombre": nombre, "bytes": tamano, "reemplazo": reemplazo},
+    ))
+    await db.commit()
+    return {
+        "tipo": tipo, "cargado": True, "nombre": archivos_svc.NOMBRE_DEL_MANUAL[tipo], "tamano": tamano,
+        "fecha": datetime.now(timezone.utc).isoformat(), "reemplazo": bool(reemplazo),
+    }

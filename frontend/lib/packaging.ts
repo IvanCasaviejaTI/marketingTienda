@@ -299,6 +299,93 @@ export function conMarca(d: DatosDelPedido, marca: string): DatosDelPedido {
   return { ...d, marca, manual: esTiendaInglesa(marca) ? d.manual || "basico" : "basico" };
 }
 
+// ---------------------------------------------------------------------------
+// Los manuales de marca (30/12/2026). Ivan: «en Descargas está el manual de
+// marca premium: sumalo». Están en el Storage (uno por tipo) y se abren con un
+// link firmado; quien coordina los sube o los reemplaza. Lo dibuja
+// components/packaging/ManualDeMarca.tsx.
+// ---------------------------------------------------------------------------
+
+export type ManualDeMarcaPackaging = {
+  tipo: TipoManualPackaging;
+  cargado: boolean;
+  nombre: string;
+  tamano: number | null;
+  fecha: string | null;
+};
+
+export type ManualesPackaging = {
+  manuales: ManualDeMarcaPackaging[];
+  /** Quien coordina Packaging: sube y reemplaza los manuales. */
+  puedo_subir: boolean;
+};
+
+/** «manual de marca premium», para usar en una frase. */
+export function nombreDelManual(tipo: TipoManualPackaging): string {
+  return `manual de marca ${tipo === "premium" ? "premium" : "básico"}`;
+}
+
+/** «Manual de marca premium (PDF)»: el texto del enlace. */
+export function textoDelManual(tipo: TipoManualPackaging): string {
+  const nombre = nombreDelManual(tipo);
+  return `${nombre.charAt(0).toUpperCase()}${nombre.slice(1)} (PDF)`;
+}
+
+/** «Subir el manual de marca premium (PDF)»: lo que ve quien coordina si todavía no está. */
+export function etiquetaParaSubirManual(tipo: TipoManualPackaging): string {
+  return `Subir el ${nombreDelManual(tipo)} (PDF)`;
+}
+
+/**
+ * El manual que va con el pedido: el premium solo si la marca es TI (uno de
+ * antes sin marca no lo muestra); el básico, si eligió el básico. Sin manual
+ * elegido, ninguno.
+ */
+export function manualDelPedido(s: { marca: string | null | undefined; manual: TipoManualPackaging | "" }): TipoManualPackaging | null {
+  if (s.manual === "premium") return esTiendaInglesa(s.marca) ? "premium" : null;
+  return s.manual === "basico" ? "basico" : null;
+}
+
+export type ManualParaMostrar = {
+  tipo: TipoManualPackaging;
+  /** «bajar»: está cargado y se abre; «subir»: no está y quien mira coordina. */
+  accion: "bajar" | "subir";
+  /** Quien coordina ve también «Reemplazar». */
+  puedoReemplazar: boolean;
+};
+
+/**
+ * Qué se muestra al lado del manual del pedido: el enlace si está cargado;
+ * si no, «Subir el manual» para quien coordina y nada para los demás.
+ * Mientras no se sabe cuáles hay (`manuales` null), nada.
+ */
+export function manualParaMostrar(
+  s: { marca: string | null | undefined; manual: TipoManualPackaging | "" },
+  manuales: ManualesPackaging | null,
+): ManualParaMostrar | null {
+  const tipo = manualDelPedido(s);
+  if (!tipo || !manuales) return null;
+  if (manuales.manuales.some((m) => m.tipo === tipo && m.cargado)) {
+    return { tipo, accion: "bajar", puedoReemplazar: manuales.puedo_subir };
+  }
+  return manuales.puedo_subir ? { tipo, accion: "subir", puedoReemplazar: false } : null;
+}
+
+/** Los manuales con uno recién subido (o reemplazado). */
+export function conManualCargado(manuales: ManualesPackaging, nuevo: ManualDeMarcaPackaging): ManualesPackaging {
+  const otros = manuales.manuales.filter((m) => m.tipo !== nuevo.tipo);
+  const lista = [...otros, { ...nuevo, cargado: true }];
+  const orden: TipoManualPackaging[] = ["premium", "basico"];
+  lista.sort((a, b) => orden.indexOf(a.tipo) - orden.indexOf(b.tipo));
+  return { ...manuales, manuales: lista };
+}
+
+/** Por qué no se puede subir como manual (solo PDF, hasta 25 MB), o null si se puede. */
+export function problemaConManual(nombre: string, tamano: number): string | null {
+  if (extensionDe(nombre) !== "pdf") return `«${nombre}»: el manual de marca va en PDF. Guardalo como PDF y subilo de nuevo.`;
+  return problemaConArchivoPackaging(nombre, tamano);
+}
+
 /** «TI · Ajustar legales»: lo que va arriba del producto en la tarjeta y en la ficha. */
 export function marcaYTrabajo(s: Pick<SolicitudPackaging, "marca" | "tipo_trabajo">): string {
   const trabajo = TIPO_TRABAJO_LABEL[s.tipo_trabajo];

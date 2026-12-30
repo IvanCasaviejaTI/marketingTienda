@@ -193,3 +193,44 @@ def test_la_clave_del_storage_no_lleva_tildes_ni_simbolos_y_termina_en_el_nombre
     assert pa.clave_de(12, "pa-1", "…….pdf") == "pedidos/12/pa-1/archivo.pdf"
     largo = pa.clave_de(1, "pa-1", "x" * 300 + ".psd")
     assert largo.endswith(".psd") and len(largo.rsplit("/", 1)[1]) == 120
+
+
+# ── Los manuales de marca (30/12/2026) ───────────────────────────────────────
+
+def test_cada_manual_tiene_una_clave_fija_sin_tildes_que_termina_en_su_nombre():
+    assert pa.clave_del_manual("premium") == "manuales/premium/Manual de marca premium.pdf"
+    assert pa.clave_del_manual("basico") == "manuales/basico/Manual de marca basico.pdf"
+    assert set(pa.MANUALES) == set(pa.NOMBRE_DEL_MANUAL) == {"premium", "basico"}
+    # Fuera de la carpeta de los pedidos: borrar un pedido nunca se lleva un manual.
+    assert not pa.clave_del_manual("premium").startswith("pedidos/")
+    with pytest.raises(ValueError):
+        pa.clave_del_manual("../pedidos/1")
+
+
+def test_el_manual_va_en_pdf_y_se_mira_lo_que_tiene_adentro():
+    assert pa.validar_manual("Manual TI Premium-1.pdf", io.BytesIO(PDF)) == ("Manual TI Premium-1.pdf", "application/pdf", len(PDF))
+    # Un .ai es un PDF por dentro, pero el manual tiene que ser un .pdf.
+    with pytest.raises(ValueError, match="va en PDF"):
+        pa.validar_manual("Manual.ai", io.BytesIO(PDF))
+    with pytest.raises(ValueError, match="va en PDF"):
+        pa.validar_manual("Manual.png", io.BytesIO(PNG))
+    with pytest.raises(ValueError, match="adentro es otra cosa"):
+        pa.validar_manual("Manual.pdf", io.BytesIO(b"MZ\x90\x00" + b"0" * 100))
+    with pytest.raises(ValueError, match="está vacío"):
+        pa.validar_manual("Manual.pdf", io.BytesIO(b""))
+    pasado = io.BytesIO(PDF + b"0" * (pa.MAX_BYTES - len(PDF) + 1))
+    with pytest.raises(ValueError, match="pesa más de 25 MB"):
+        pa.validar_manual("Manual.pdf", pasado)
+
+
+def test_los_manuales_que_hay_salen_de_lo_que_lista_el_storage():
+    from datetime import datetime, timezone
+
+    cuando = datetime(2026, 12, 30, 12, 0, tzinfo=timezone.utc)
+    objetos = [
+        {"Key": "manuales/premium/Manual de marca premium.pdf", "Size": 3_355_443, "LastModified": cuando},
+        {"Key": "manuales/basico/otro nombre.pdf", "Size": 10},  # no es su clave: no cuenta
+        {"Key": "manuales/basico/Manual de marca basico.pdf", "Size": 0},  # vacío: no cuenta
+    ]
+    assert pa.manuales_de(objetos) == {"premium": {"tamano": 3_355_443, "fecha": cuando.isoformat()}}
+    assert pa.manuales_de([]) == {}

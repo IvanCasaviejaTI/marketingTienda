@@ -50,6 +50,9 @@ class S3Falso:
     def delete_object(self, Bucket, Key):
         self.objetos.pop(Key, None)
 
+    def list_objects_v2(self, Bucket, Prefix=""):
+        return {"Contents": [{"Key": k, "Size": len(v[0])} for k, v in self.objetos.items() if k.startswith(Prefix)]}
+
 
 @pytest.fixture
 def s3(monkeypatch):
@@ -415,4 +418,111 @@ def test_si_el_storage_falla_el_pedido_no_se_borra_y_el_segundo_intento_termina(
         assert del_pedido() == []
         assert await _cuantos(d, PackagingArchivo, pedido["id"]) == 0
         assert len(await _registros_de_borrado(d, pedido["id"])) == 1
+    correr(prueba)
+
+
+# --------------------------------------------------------------------------- los manuales de marca (30/12/2026)
+
+PREMIUM = "manuales/premium/Manual de marca premium.pdf"
+
+
+async def _cambios_de_manual(d) -> list:
+    async with d.Sesion() as s:
+        return list((await s.execute(
+            select(AuditLog).where(AuditLog.action == "packaging.manual").order_by(AuditLog.id)
+        )).scalars())
+
+
+def _manual(nombre, datos):
+    return {"archivo": (nombre, datos, "application/pdf")}
+
+
+def test_los_manuales_de_marca_los_sube_quien_coordina_y_los_abre_todo_packaging(s3, monkeypatch):
+    async def prueba(d):
+        g = await _gente(d)
+        comercial, disenio, coordina = Cliente(d.http, g.comercial), Cliente(d.http, g.disenio), Cliente(d.http, g.coordina)
+        sin_nada = Cliente(d.http, d.lucia)
+
+        # Todavía no hay ninguno. Lo ve todo el que entra a Packaging (también quien solo pide, sin tablero).
+        r = await comercial.get("/packaging/manuales")
+        assert r.status_code == 200, r.text
+        assert [(m["tipo"], m["cargado"]) for m in r.json()["manuales"]] == [("premium", False), ("basico", False)]
+        assert r.json()["puedo_subir"] is False
+        assert (await coordina.get("/packaging/manuales")).json()["puedo_subir"] is True
+        assert (await sin_nada.get("/packaging/manuales")).status_code == 403
+        r = await comercial.get("/packaging/manuales/premium/enlace")
+        assert r.status_code == 404 and r.json()["detail"] == "Todavía no se cargó el manual de marca premium."
+
+        # Solo quien coordina sube; solo PDF y con el mismo control de lo que hay adentro.
+        url = "/packaging/manuales/premium"
+        assert (await comercial.put(url, files=_manual("Manual.pdf", PDF))).status_code == 403
+        assert (await disenio.put(url, files=_manual("Manual.pdf", PDF))).status_code == 403
+        r = await coordina.put(url, files=_manual("Manual.ai", AI))
+        assert r.status_code == 422 and "va en PDF" in r.json()["detail"]
+        r = await coordina.put(url, files=_manual("Manual.pdf", b"MZ\x90\x00" + b"0" * 100))
+        assert r.status_code == 422 and "adentro es otra cosa" in r.json()["detail"]
+        assert (await coordina.put("/packaging/manuales/otro", files=_manual("Manual.pdf", PDF))).status_code == 422
+        monkeypatch.setattr(pa, "MAX_BYTES", 1000)
+        r = await coordina.put(url, files=_manual("Manual.pdf", PDF))
+        assert r.status_code == 422 and "lo máximo por archivo" in r.json()["detail"]
+        monkeypatch.setattr(pa, "MAX_BYTES", 25 * 1024 * 1024)
+        assert s3.objetos == {} and await _cambios_de_manual(d) == []
+
+        # Quien coordina sube el premium: va a su clave fija del bucket privado, no a la base.
+        r = await coordina.put(url, files=_manual("Manual TI Premium-1.pdf", PDF))
+        assert r.status_code == 200, r.text
+        assert r.json()["cargado"] is True and r.json()["reemplazo"] is False and r.json()["tamano"] == len(PDF)
+        assert s3.objetos == {PREMIUM: (PDF, "application/pdf")}
+        async with d.Sesion() as s:
+            assert (await s.execute(select(func.count()).select_from(PackagingArchivo))).scalar_one() == 0
+
+        # Ya se ve cargado (sin esperar a que venza lo recordado) y lo abren todos los de Packaging.
+        r = await comercial.get("/packaging/manuales")
+        assert [(m["tipo"], m["cargado"], m["tamano"]) for m in r.json()["manuales"]] == [
+            ("premium", True, len(PDF)), ("basico", False, None)]
+        for quien in (comercial, disenio, coordina):
+            r = await quien.get("/packaging/manuales/premium/enlace")
+            assert r.status_code == 200, r.text
+            assert "X-Amz-Signature" in r.json()["url"] and PREMIUM in r.json()["url"]
+            assert r.json()["nombre"] == "Manual de marca premium.pdf" and r.json()["vence_en"] == pa.ENLACE_SEGUNDOS
+        assert (await sin_nada.get("/packaging/manuales/premium/enlace")).status_code == 403
+        assert (await comercial.get("/packaging/manuales/basico/enlace")).status_code == 404
+        assert (await comercial.get("/packaging/manuales/otro/enlace")).status_code == 422
+
+        # Reemplazarlo pisa el mismo archivo: no quedan versiones viejas en el Storage.
+        nuevo = PDF + b"version 2"
+        r = await coordina.put(url, files=_manual("Manual premium 2027.pdf", nuevo))
+        assert r.status_code == 200 and r.json()["reemplazo"] is True
+        assert s3.objetos == {PREMIUM: (nuevo, "application/pdf")}
+
+        # Queda en la auditoría quién lo cambió.
+        cambios = await _cambios_de_manual(d)
+        assert [(c.user_id, c.resource_id, c.details["reemplazo"]) for c in cambios] == [
+            (g.coordina.id, "premium", False), (g.coordina.id, "premium", True)]
+        assert cambios[0].details["nombre"] == "Manual TI Premium-1.pdf" and cambios[1].details["bytes"] == len(nuevo)
+
+        # Uno que aparece en el Storage por otro lado se encuentra aunque la lista estuviera recordada.
+        s3.objetos["manuales/basico/Manual de marca basico.pdf"] = (PDF, "application/pdf")
+        assert (await comercial.get("/packaging/manuales/basico/enlace")).status_code == 200
+
+        # Borrar un pedido (con su archivo) no se lleva los manuales.
+        pedido = (await comercial.post("/packaging/solicitudes", json=_pedido(marca="TI", manual="premium"))).json()
+        r = await comercial.post(f"/packaging/solicitudes/{pedido['id']}/archivos", data={"campo": "troquel"},
+                                 files=[_archivo("Troquel.pdf", PDF, "application/pdf")])
+        assert r.status_code == 201, r.text
+        r = await coordina.delete(f"/packaging/solicitudes/{pedido['id']}")
+        assert r.status_code == 200 and r.json()["archivos"] == 1
+        assert set(s3.objetos) == {PREMIUM, "manuales/basico/Manual de marca basico.pdf"}
+
+        # Si el Storage no contesta, se dice sin mostrar su dirección; sin su clave, también.
+        def caido(**_):
+            raise RuntimeError("https://storage.interno/... no responde")
+
+        monkeypatch.setattr(s3, "list_objects_v2", caido)
+        pa.olvidar_manuales(pa.almacen())
+        r = await comercial.get("/packaging/manuales")
+        assert r.status_code == 502 and "storage.interno" not in r.text
+        monkeypatch.setattr(pa, "almacen", lambda: None)
+        assert (await comercial.get("/packaging/manuales")).status_code == 503
+        assert (await coordina.put(url, files=_manual("Manual.pdf", PDF))).status_code == 503
     correr(prueba)

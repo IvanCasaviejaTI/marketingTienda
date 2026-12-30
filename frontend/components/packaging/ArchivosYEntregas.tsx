@@ -33,23 +33,28 @@ import {
 
 const BOTON_ADJUNTAR = claseDeBoton('secundario', 'border-dashed')
 
-/** Bajar un archivo: se pide el link firmado (dura 10 minutos) y se abre. La
- *  pestaña se abre ya, con el toque: si se abriera después de pedir el link,
- *  Safari la bloquearía. Si falla, tira el error. */
-export async function bajarArchivoPackaging(id: string): Promise<void> {
+/** Abrir algo del Storage: se pide el link firmado (dura 10 minutos) y se
+ *  abre. La pestaña se abre ya, con el toque: si se abriera después de pedir
+ *  el link, Safari la bloquearía. Si falla, tira el error. */
+export async function abrirConLinkFirmado(pedirLink: () => Promise<string>): Promise<void> {
   const ventana = typeof window !== 'undefined' ? window.open('', '_blank') : null
   try {
-    const { data } = await packagingApi.enlace(id)
+    const url = await pedirLink()
     if (ventana) {
       ventana.opener = null
-      ventana.location.href = data.url
+      ventana.location.href = url
     } else {
-      window.location.assign(data.url)
+      window.location.assign(url)
     }
   } catch (e) {
     ventana?.close()
     throw e
   }
+}
+
+/** Bajar un archivo del pedido o de una entrega. */
+export function bajarArchivoPackaging(id: string): Promise<void> {
+  return abrirConLinkFirmado(async () => (await packagingApi.enlace(id)).data.url)
 }
 
 /** Los archivos elegidos antes de mandar (al crear el pedido o al entregar). */

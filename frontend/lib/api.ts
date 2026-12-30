@@ -46,8 +46,8 @@ import type {
   PreviaDeAccion as PreviaDeAccionVip,
 } from "@/lib/clientes-vip/acciones";
 import type {
-  ArchivoPackaging, CampoConArchivos, EntregaPackaging, FichaPackaging, SolicitudPackaging, SolicitudPackagingInput,
-  UsuarioAsignablePackaging,
+  ArchivoPackaging, CampoConArchivos, EntregaPackaging, FichaPackaging, ManualDeMarcaPackaging, ManualesPackaging,
+  SolicitudPackaging, SolicitudPackagingInput, TipoManualPackaging, UsuarioAsignablePackaging,
 } from "@/lib/packaging";
 import type { SurtidoEnLaZona, Zona } from "@/lib/precios/canasta";
 import type { PaginaDeRelaciones, PedidoDePagina } from "@/lib/precios/paginas";
@@ -3800,6 +3800,20 @@ export const packagingApi = {
   /** Quien coordina aprueba una entrega o la rechaza con un motivo. */
   revisar: (entregaId: number, body: { estado: "aprobada" | "rechazada"; motivo?: string }) =>
     api.post<EntregaPackaging>(`/packaging/entregas/${entregaId}/revision`, body, ESPERA),
+  /** Qué manuales de marca hay cargados (30/12/2026). */
+  manuales: () => api.get<ManualesPackaging>("/packaging/manuales", ESPERA),
+  /** El link firmado para abrir un manual (dura 10 minutos). */
+  enlaceDelManual: (tipo: TipoManualPackaging) =>
+    api.get<{ url: string; nombre: string; vence_en: number }>(`/packaging/manuales/${tipo}/enlace`, ESPERA),
+  /** Subir o reemplazar un manual (solo quien coordina): un PDF de hasta 25 MB. */
+  subirManual: (tipo: TipoManualPackaging, archivo: File) => {
+    const form = new FormData();
+    form.append("archivo", archivo, archivo.name);
+    return api.put<ManualDeMarcaPackaging & { reemplazo: boolean }>(`/packaging/manuales/${tipo}`, form, {
+      timeout: esperaDeEntrega(pesoDelFormulario(form)),
+      headers: { "Content-Type": "multipart/form-data" },
+    });
+  },
 };
 
 // ---------------------------------------------------------------------------

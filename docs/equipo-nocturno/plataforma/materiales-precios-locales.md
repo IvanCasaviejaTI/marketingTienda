@@ -186,6 +186,14 @@ listas de precios y las validaciones de RRSS son comunes (no filtran por mundo).
   `packaging-archivos`, clave `PRECIOS_S3_*`), no en la base; hasta 25 MB cada
   uno y `PACKAGING_ARCHIVOS_TOPE_MB` (300) entre todos. Se bajan con un link
   firmado de 10 minutos.
+- **Manuales de marca (30/12/2026):** el básico y el premium (solo TI), en PDF,
+  en el mismo bucket (`manuales/<tipo>/…`, uno por tipo: reemplazarlo lo pisa).
+  Si el pedido es de TI con manual premium (o eligió el básico) y ese manual
+  está cargado, la ficha y «Nuevo pedido» muestran «Manual de marca premium
+  (PDF)», que se abre con un link firmado; si no está, no se muestra nada.
+  Lo sube o reemplaza solo quien coordina (`PUT /packaging/manuales/{tipo}`,
+  queda en `audit_logs`, `packaging.manual`); lo ve todo el que entra a
+  Packaging (`GET /packaging/manuales`, `GET /packaging/manuales/{tipo}/enlace`).
 - **Persistencia:** `packaging_solicitudes` (migración 0103; `marca`, 0132),
   `packaging_entregas` y `packaging_archivos` (0132); API en
   `backend/app/api/routes/packaging.py` y `backend/app/services/packaging_archivos.py`.
