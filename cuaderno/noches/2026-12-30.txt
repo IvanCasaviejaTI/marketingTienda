@@ -1,5 +1,5 @@
 empezo=2026-12-30T05:02Z
-latido=2026-12-30T05:11Z
-trabajado_min=30
-quien=ramiro
-haciendo=Bruno terminó H-191; Ramiro rompe redexpres, finanzas, medios y clientes-vip
+latido=2026-12-30T05:28Z
+trabajado_min=25
+quien=bruno
+haciendo=H-191 en VERDE; Bruno arregla el autoguardado de Mi pedido (H-208, H-209) con el plan de Tomás
