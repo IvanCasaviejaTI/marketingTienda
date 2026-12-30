@@ -1,0 +1,141 @@
+"""El Excel de productos de una acción del calendario (30/12/2026): qué lee, qué avisa, qué rechaza, quién lo ve y quién lo
+sube, y que queda listo para cruzar por SKU. Productos INVENTADOS."""
+from __future__ import annotations
+
+import io
+import os
+import uuid
+from datetime import date
+
+import openpyxl
+import pytest
+
+from app.services import calendario_productos as cp
+from app.services.clientes_vip_alertas_reglas import parte_en_acciones
+
+URL = os.environ.get("TEST_DATABASE_URL")
+_con_base = pytest.mark.skipif(not URL, reason="Sin TEST_DATABASE_URL: esta prueba necesita una base Postgres")
+if URL:
+    from sqlalchemy import text
+    from test_tablero_agencia_api import Cliente, _persona, correr
+
+TITULOS = ["SKU", "Descripción", "Precio de oferta", "Precio regular"]
+
+
+def _excel(*hojas: list[list]) -> bytes:
+    libro = openpyxl.Workbook()
+    libro.remove(libro.active)
+    for n, filas in enumerate(hojas):
+        hoja = libro.create_sheet(f"Hoja {n}")
+        for fila in filas:
+            hoja.append(fila)
+    salida = io.BytesIO()
+    libro.save(salida)
+    return salida.getvalue()
+
+
+def test_las_cuatro_columnas_de_ivan():
+    productos, avisos = cp.leer_excel(_excel([TITULOS, [123456, "Pan dulce inventado", 199, 259.5], ["000789", " Sidra  inventada ", "$ 1.299", "1.499,90"]]))
+    assert productos == [["123456", "Pan dulce inventado", 199.0, 259.5], ["789", "Sidra inventada", 1299.0, 1499.9]]
+    assert avisos == []
+
+
+def test_un_excel_de_verdad_trae_titulo_arriba_y_otras_hojas():
+    portada = [["NAVIDAD INVENTADA"], [], ["Vigencia", "del 1 al 24"]]
+    lista = [["Promo de prueba"], [], ["Código de barras", "Código", "SKU", "Artículo", "Descripción", "PVP regular", "PVP oferta"],
+             [779, 1, 555, "x", "Turrón", 100, 80], [None] * 7, [None, None, None, None, "Total", None, 80], [779, 1, 555, "x", "Turrón", 100, 80]]
+    productos, avisos = cp.leer_excel(_excel(portada, lista))
+    assert productos == [["555", "Turrón", 80.0, 100.0]]
+    assert avisos == ["Un SKU estaba repetido: quedó una vez.", "Una fila no tenía SKU y no se cargó."]
+
+
+@pytest.mark.parametrize("fila, donde", [
+    (["Artículo", "Descripción", "Oferta"], {"sku": 0, "descripcion": 1, "oferta": 2}),
+    (["Producto", "Cod.", "Precio", "Precio promo"], {"descripcion": 0, "sku": 1, "regular": 2, "oferta": 3}),
+    (["Precio sin oferta", "SKU"], {"regular": 0, "sku": 1}),
+    (["SKU"], {}), (["Nombre", "Precio"], {}), ([], {}),
+])
+def test_encuentra_las_columnas(fila, donde):
+    assert cp.columnas(fila) == donde
+
+
+@pytest.mark.parametrize("celda, precio", [
+    (199, 199.0), ("$ 1.299,50", 1299.5), ("1.299", 1299.0), ("99,90", 99.9), ("99.90", 99.9), ("1,299.50", 1299.5), ("2x1", None), ("UYU 118 c/u", 118.0),
+    ("", None), (None, None), ("consultar", None), (0, None), (-5, None), (True, None), (float("nan"), None),
+])
+def test_los_precios(celda, precio):
+    assert cp.leer_precio(celda) == precio
+
+
+@pytest.mark.parametrize("celda, sku", [(123, "123"), (123.0, "123"), ("123.0", "123"), ("  00123 ", "123"), ("AB-12", "AB-12"),
+                                        (None, ""), ("Total", ""), (float("inf"), ""), (True, "")])
+def test_los_sku(celda, sku):
+    assert cp.leer_sku(celda) == sku
+
+
+def test_si_falta_una_columna_se_guarda_y_lo_dice():
+    productos, avisos = cp.leer_excel(_excel([["SKU", "Descripción"], [1, "Uno"]]))
+    assert productos == [["1", "Uno", None, None]] and avisos == ["El Excel no trae el precio de oferta ni el precio regular."]
+
+
+def test_lo_que_no_sirve_dice_que_hacer(monkeypatch):
+    for datos, dice in ((b"no soy un excel", "Excel"), (_excel([["Nombre", "Precio"], ["x", 1]]), "columna SKU"),
+                        (_excel([TITULOS]), "ningún producto"), (b"x" * (cp.MAX_BYTES + 1), "pesa más")):
+        with pytest.raises(cp.ExcelInvalido, match=dice):
+            cp.leer_excel(datos)
+    monkeypatch.setattr(cp, "MAX_PRODUCTOS", 2)
+    with pytest.raises(cp.ExcelInvalido, match="más de 2 productos"):
+        cp.leer_excel(_excel([TITULOS, *[[k, "x", 1, 2] for k in range(1, 5)]]))
+    monkeypatch.setattr(cp, "MAX_ABIERTO", 10)
+    with pytest.raises(cp.ExcelInvalido, match="demasiado grande"):
+        cp.leer_excel(_excel([TITULOS, [1, "x", 1, 2]]))
+
+
+@_con_base
+def test_subir_ver_reemplazar_y_sacar():
+    async def prueba(d):
+        edita = Cliente(d.http, await _persona(d, "Edita Productos", permisos=("calendario.view", "calendario.edit")))
+        mira = Cliente(d.http, await _persona(d, "Mira Productos", permisos=("calendario.view",)))
+        nada = Cliente(d.http, await _persona(d, "Sin Calendario", permisos=()))
+        barra, header = f"br-{uuid.uuid4().hex[:12]}", f"br-{uuid.uuid4().hex[:12]}"
+        async with d.Sesion() as s:
+            for i, seccion in ((barra, "comercial"), (header, "header")):
+                await s.execute(text("INSERT INTO calendario_barras (id, mundo, seccion, banda, carril, nombre, desde, hasta) VALUES "
+                                     "(:i, 'tienda_inglesa', :s, 'MEGA EVENTO', 0, 'Navidad inventada', '2026-12-01', '2026-12-24')"),
+                                {"i": i, "s": seccion})
+            await s.commit()
+        ruta = f"/calendario/barras/{barra}/productos"
+        assert (await mira.get(ruta)).json() == {"lista": None}
+        assert (await nada.get(ruta)).status_code == 403
+        archivo = {"archivo": ("Navidad.xlsx", _excel([TITULOS, [10, "Pan dulce", 199, 259], [11, "Sidra", 99, 120]]))}
+        assert (await mira.put(ruta, files=archivo)).status_code == 403
+        r = await edita.put(ruta, files=archivo)
+        assert r.status_code == 200, r.text
+        lista = (await mira.get(ruta)).json()["lista"]
+        assert lista["cantidad"] == 2 and lista["archivo"] == "Navidad.xlsx" and lista["subidoPor"] == "Edita Productos"
+        assert lista["productos"][0] == {"sku": "10", "descripcion": "Pan dulce", "oferta": 199.0, "regular": 259.0}
+        # Uno que no se puede leer no toca la lista que había.
+        r = await edita.put(ruta, files={"archivo": ("malo.xlsx", b"cualquier cosa")})
+        assert r.status_code == 422 and (await mira.get(ruta)).json()["lista"]["cantidad"] == 2
+        # Otro la reemplaza.
+        r = await edita.put(ruta, files={"archivo": ("v2.xlsx", _excel([TITULOS, [10, "Pan dulce", 189, 259]]))})
+        assert r.json()["lista"]["cantidad"] == 1
+        # Lista para el cruce: con los tickets de un cliente (inventados), qué parte era de la acción.
+        async with d.Sesion() as s:
+            acciones = await cp.skus_de_las_acciones(s, date(2026, 12, 1), date(2026, 12, 31))
+            fuera = await cp.skus_de_las_acciones(s, date(2027, 1, 1), date(2027, 1, 31))
+        assert acciones[barra]["skus"] == {"10"} and barra not in fuera
+        x = parte_en_acciones([("10", 700), ("999", 300)], {barra: acciones[barra]["skus"]})
+        assert x["pct"] == 70.0
+        # En un header no va; en una que no existe, 404; y la saca solo quien edita.
+        assert (await edita.put(f"/calendario/barras/{header}/productos", files=archivo)).status_code == 422
+        assert (await edita.get("/calendario/barras/br-no-existe/productos")).status_code == 404
+        assert (await mira.delete(ruta)).status_code == 403
+        assert (await edita.delete(ruta)).json() == {"lista": None}
+        assert (await mira.get(ruta)).json() == {"lista": None}
+        # Si se borra la acción, su lista se va con ella (y nada más).
+        await edita.put(ruta, files=archivo)
+        assert (await edita.delete(f"/calendario/barras/{barra}")).status_code == 200
+        async with d.Sesion() as s:
+            assert await s.scalar(text("SELECT count(*) FROM calendario_productos WHERE barra_id = :b"), {"b": barra}) == 0
+    correr(prueba)

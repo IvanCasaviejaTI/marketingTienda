@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **292 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 110 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **293 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 110 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -15,7 +15,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [General: inicio, Materiales, la Guía, la campanita y el servidor](#general) | viernes | 11 | 4 | Todo el equipo de Tienda Inglesa |
 | [La entrada: entrar, contraseñas, mundos, perfil y sesión](#entrada) | viernes | 14 | 4 | Todas las personas con cuenta |
 | [Administración: usuarios, permisos, roles, auditoría y uso de IA](#admin) | viernes | 21 | 2 | Ivan y los admins de la plataforma |
-| [Calendario: acciones, piezas, avisos, headers y Retail Media](#calendario) | lunes | 28 | 7 | El equipo de promo y marca de Tienda Inglesa y de Redexpres, todos los días |
+| [Calendario: acciones, piezas, avisos, headers y Retail Media](#calendario) | lunes | 29 | 7 | El equipo de promo y marca de Tienda Inglesa y de Redexpres, todos los días |
 | [Mis tareas](#tareas) | lunes | 3 | 2 | Cada persona del equipo, para ver lo que le toca |
 | [Tablero de entregas (con la agencia)](#tablero) | lunes | 18 | 8 | El equipo de Tienda y las agencias externas (Publicis, Another Monday, Diseñadores) |
 | [Packaging: pedido y tablero](#packaging) | lunes | 5 | 0 | El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12) |
@@ -1069,6 +1069,22 @@ Noche: lunes.
 - **Cómo intentar romperla:**
   - El sexto archivo; 10 MB + 1 byte; un .exe renombrado; un ZIP que no es ZIP; una agencia que intenta adjuntar o bajar uno ajeno (404); la base casi llena.
 - **Datos:** crea calendario_adjuntos. · se limpia: DELETE /calendario/adjuntos/{id}.
+
+### Productos de la acción (su Excel)
+
+`calendario.productos-de-la-accion` · crítica media · funcion · sin IA · solo en la copia
+
+- **API:** `GET /api/v1/calendario/barras/{id}/productos` · `PUT /api/v1/calendario/barras/{id}/productos` · `DELETE /api/v1/calendario/barras/{id}/productos`
+- **Quién:** El equipo de promo y marca de Tienda Inglesa
+- **Permiso:** Ve quien ve la acción y es del equipo (una agencia, no); sube y saca calendario.edit
+- **Qué hace:** En la ficha de una acción comercial de Tienda Inglesa: subir el Excel con SKU, descripción, precio de oferta y precio regular (uno por acción; otro lo reemplaza), ver la lista y sacarla. Queda listo para cruzar por SKU con lo que compran los clientes VIP cuando lleguen los tickets.
+- **Camino feliz:** En la copia: subir un Excel chico, ver la lista, reemplazarlo por otro y sacarlo.
+- **Casos borde:**
+  - Sin una de las columnas de precio o de descripción: se guarda y dice cuál falta.
+  - SKU repetidos o filas sin SKU: dice cuántas.
+- **Cómo intentar romperla:**
+  - Un .xls o un .csv; un Excel sin columna SKU; más de 5 MB o de 5.000 productos; un Excel roto cuando ya había una lista (la de antes queda); una agencia que pide la lista (403).
+- **Datos:** crea calendario_productos (una fila por acción) y audit_logs. · se limpia: DELETE /calendario/barras/{id}/productos.
 
 ### Plantillas de tareas
 
