@@ -430,7 +430,10 @@ prueba('los campos nuevos usan .campo (16 px en el teléfono) y los selectores n
 prueba('la ficha: el techo debajo de lo que gasta se dice, la tira se lee en texto y no hay cajas adentro de cajas', () => {
   assert.ok(yaPasaElTecho(46_652, 20_400) && !yaPasaElTecho(10_000, 20_400) && !yaPasaElTecho(10_000, 0))
   const q = leer('components/clientes-vip/QueOfrecerle.tsx')
-  assert.ok(q.includes('clientesVip.ficha.techoDebajo') && q.includes('clientesVip.ficha.estadosLista') && q.includes('clientesVip.ficha.regla'))
+  assert.ok(q.includes('clientesVip.ficha.techoDebajo') && q.includes('clientesVip.ficha.regla'))
+  // La tira de estados de 13 meses pasó al gráfico de lo que compró cada mes (30/12/2026, la ficha limpia): el estado de
+  // la lista de cada mes va en su columna de «Ver los números» (se lee en texto, sin mouse).
+  assert.ok(leer('components/clientes-vip/MesesDelCliente.tsx').includes('t(`${F}.columnas.estado`)') && !q.includes('TiraDeEstados'))
   assert.ok(!q.includes('rounded-xl border') && !q.includes('rounded-lg bg-slate-50') && !/text-\[1[01]px\]/.test(q))
   // Sin lo de Valentina, nada (antes una caja que solo decía que no estaba).
   assert.ok(!q.includes('clientesVip.ficha.sinValentina'))
