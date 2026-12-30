@@ -19,6 +19,7 @@ import json
 import re
 import sys
 import warnings
+from datetime import date, datetime
 from pathlib import Path
 
 import openpyxl
@@ -39,7 +40,16 @@ DESTINO = (Path(__file__).resolve().parents[2]
            / "frontend" / "lib" / "calendario" / "seed.ts")
 
 
+_NOMBRE_DEL_MES = ("ENERO", "FEBRERO", "MARZO", "ABRIL", "MAYO", "JUNIO", "JULIO", "AGOSTO", "SEPTIEMBRE",
+                   "OCTUBRE", "NOVIEMBRE", "DICIEMBRE")
+
+
 def limpiar(v) -> str:
+    # Una celda con una fecha (en el Excel se ve el mes, con formato «mmmm») llegaba como «2025-12-01 00:00:00»:
+    # en la fila de «Galería y/o Estacionamiento» quedaron 9 acciones con ese nombre (corregido el 30/12/2026).
+    # Se lee como en el Excel: el nombre del mes.
+    if isinstance(v, (datetime, date)):
+        return _NOMBRE_DEL_MES[v.month - 1]
     return re.sub(r"\s+", " ", str(v).strip())
 
 
