@@ -2,5 +2,5 @@ quien=bruno
 vuelta=45908c9f
 que=El 503 del catálogo dice la causa (urgente, 1)
 desde=2026-12-30T10:02Z
-latido=2026-12-30T10:02Z
+latido=2026-12-30T10:22Z
 solto=
