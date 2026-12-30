@@ -94,10 +94,12 @@ export function FormularioEntregas({
             <p className="text-xs text-slate-600 dark:text-slate-400">
               Se cargó antes y queda como está. Si hay que cambiar algo, escribilo en el detalle.
             </p>
-            <dl className="mt-2 grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm leading-snug">
+            {/* En el teléfono, el nombre arriba del valor: en dos columnas un
+                link largo se cortaba letra por letra. */}
+            <dl className="mt-2 space-y-1.5 text-sm leading-snug sm:grid sm:grid-cols-[minmax(0,8rem)_minmax(0,1fr)] sm:gap-x-3 sm:gap-y-1 sm:space-y-0">
               {deAntes.map((f, i) => (
-                <div key={`${i}-${f.nombre}`} className="contents">
-                  <dt className="text-slate-600 dark:text-slate-400">{f.nombre}</dt>
+                <div key={`${i}-${f.nombre}`} className="sm:contents">
+                  <dt className="text-xs text-slate-600 dark:text-slate-400 sm:text-sm">{f.nombre}</dt>
                   <dd className="min-w-0 whitespace-pre-line break-words text-slate-900 dark:text-slate-100">{f.valor}</dd>
                 </div>
               ))}
@@ -264,28 +266,41 @@ function QueSePidio({ nombre, otraCosa, tipo, pedidoDelServidor, catalogo, opcio
       <div className="flex items-start gap-2 rounded-xl border border-brand-200 bg-white px-3 py-2 dark:border-brand-500/30 dark:bg-slate-900">
         <div className="min-w-0 flex-1 text-sm">
           <p className="font-semibold text-slate-900 dark:text-slate-100">{nombre}</p>
-          {catalogo.cargando ? (
+          {otraCosa ? (
+            // Antes que el tipo: la «Otra cosa» de una tarjeta sin acción se
+            // guarda como «Otro», que está en el catálogo.
+            <p className="text-xs text-slate-600 dark:text-slate-400">Lo que se pide va en el detalle.</p>
+          ) : catalogo.cargando ? (
             <div className="skeleton mt-1 h-4 w-40 rounded" />
           ) : lista ? (
-            <ul className="mt-0.5 space-y-0.5 text-slate-700 dark:text-slate-300">
-              {lista.items.map(p => (
-                <li key={p.nombre} className="break-words">
-                  {p.nombre}
-                  {p.medida && <span className="text-slate-500 dark:text-slate-400"> · {p.medida}</span>}
-                </li>
-              ))}
-              {lista.datos.map(d => (
-                <li key={d.nombre} className="break-words">
-                  <span className="text-slate-500 dark:text-slate-400">{d.nombre}:</span> {d.valor}
-                </li>
-              ))}
-            </ul>
+            <>
+              {/* Cada pieza con su medida abajo, en gris (como en «Lo que se
+                  pidió» de la tarjeta): al lado no entraba en el teléfono y
+                  la medida se cortaba a la mitad. Desde 640 px, en dos columnas. */}
+              {lista.items.length > 0 && (
+                <ul className="mt-1 grid gap-x-6 gap-y-1.5 text-slate-800 dark:text-slate-200 sm:grid-cols-2">
+                  {lista.items.map(p => (
+                    <li key={p.nombre} className="min-w-0 leading-snug">
+                      <span className="block break-words">{p.nombre}</span>
+                      {p.medida && <span className="block text-xs tabular-nums text-slate-500 dark:text-slate-400">{p.medida}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {lista.datos.length > 0 && (
+                <ul className="mt-1.5 space-y-0.5 text-slate-800 dark:text-slate-200">
+                  {lista.datos.map(d => (
+                    <li key={d.nombre} className="break-words">
+                      <span className="text-slate-500 dark:text-slate-400">{d.nombre}:</span> {d.valor}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </>
           ) : tipo ? (
             <p className="text-xs text-slate-600 dark:text-slate-400">
               {tipo.opciones.length > 0 ? 'Todavía no elegiste nada' : 'Sin datos de más'}
             </p>
-          ) : otraCosa ? (
-            <p className="text-xs text-slate-600 dark:text-slate-400">Lo que se pide va en el detalle.</p>
           ) : pedidoDelServidor ? (
             <p className="mt-0.5 whitespace-pre-line break-words text-slate-700 dark:text-slate-300">{pedidoDelServidor}</p>
           ) : null}
