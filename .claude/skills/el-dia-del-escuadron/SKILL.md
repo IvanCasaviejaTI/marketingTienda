@@ -27,6 +27,12 @@ al dueño.
 - **Los roles son de verdad.** El plan lo escribe Sofía; el acta y los mails, Clara; el VERDE, Ramiro. La sesión no
   redacta por ellos.
 - **Antes de lanzar a alguien,** se lo cuenta en la oficina: `pedidos.py contar <clave> "<qué hace>" --minutos <n>`.
+- **Y le pasa lo que sabe,** junto con su perfil: `python3 .claude/skills/hora-de-estudio/scripts/estudio.py lo-que-sabe <clave>` (su
+  memoria del oficio y lo último que estudió, en un texto corto). Una vez por vuelta y por persona; si la plataforma no
+  contesta, se sigue sin eso (skill `hora-de-estudio`).
+- **Si aparece `INVESTIGAR: <pregunta>`** (alguien no sabe algo y su perfil no tiene cómo buscar), la sesión lo busca
+  con WebSearch y WebFetch, o lanza un agente general con su perfil, y le devuelve la respuesta con el link de dónde
+  salió (skill `hora-de-estudio`, «Cuando no sabés algo»).
 
 ## Las herramientas
 
@@ -358,7 +364,8 @@ acta, la del encargo: nunca crea el acta de hoy (esa la escribe la reunión).
 Las bolsas y los topes están en EQUIPO.md («El presupuesto»).
 
 - **Cada bloque deja una línea** con `equipo.py anotar`:
-  - la rutina: `manana`, `dia`, `noche`, `campanas`, `precios` o `vip`;
+  - la rutina: `manana`, `dia`, `noche`, `campanas`, `precios`, `vip` o `estudio` (la hora de estudio de los fines de
+    semana, siempre en la bolsa `fija`);
   - la bolsa: `rutina`, `afuera`, `nuestro` o `fija`;
   - quién, qué y los minutos de trabajo (no los de espera);
   - cuántos subagentes hubo y cuántos en Opus.
@@ -427,7 +434,8 @@ LA SEMANA QUE VIENE (mi compromiso): …
   - El diario de los meses anteriores pasa a `cuaderno/cerebro/AAAA-MM.md` con `equipo.py archivar-diario`, nunca a
     mano: saca solo un tramo del principio y deja siempre las últimas 60 líneas, así lo que otra vuelta agrega al
     final se junta sin revivir lo archivado (`CEREBRO.md` se junta solo, línea por línea).
-  - Cada uno deja 10 lecciones como mucho en su libreta y pasa al cerebro las que son de todos.
+  - Cada uno deja 10 lecciones como mucho en su libreta y pasa al cerebro las que son de todos. Lo que aprendió y va a
+    usar, además, a su memoria del oficio (skill `hora-de-estudio`, «La memoria de cada uno»).
 - **Tomás junta lo que cambia en cómo trabajamos:**
   - **Si es de un skill, un documento o los pasos de una rutina:** un PR aparte, «🛠️ Cambia cómo trabajamos ·
     DD/MM», con su mail (sección 4). Si toca algo de `LAS_REGLAS` (casi siempre: los pasos de las rutinas, EQUIPO.md,

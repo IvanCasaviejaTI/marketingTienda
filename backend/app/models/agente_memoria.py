@@ -8,8 +8,13 @@ salió. Antes de cada tarea la lee entera; cuando algo deja de valer no se
 borra: se retira (activo=False) y queda la nota nueva.
 
 Vive en la base (y no en el cuaderno del repo, que es público) porque habla
-del negocio y de los clientes. `ambito` separa de qué es: hoy, `clientes_vip`
-(Valentina).
+del negocio y de los clientes. `ambito` separa de qué es: `clientes_vip`
+(Valentina, confidencial), los de las tareas con la API (`precios`, `finanzas`,
+`campanas`, `cenefas`, `rrss`: app/services/agentes.py) y, desde el 30/12/2026
+(«El Escuadrón que aprende»), dos que tienen los ocho: `oficio` (lo que
+aprendió de las correcciones de Ivan, de lo que pasa en la plataforma y de lo
+que estudió) y `para_estudiar` (lo que deja para su próxima hora de estudio).
+Ver app/services/biblioteca.py.
 """
 from datetime import datetime
 

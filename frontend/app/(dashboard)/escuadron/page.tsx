@@ -48,7 +48,7 @@ import { escuadronApi, type IntegranteEnLaOficina, type LaOficina, type ParaPedi
 import {
   DICHOS, nombreDePila, porQueNoSePuedeHablar, puedeSacarElCartel, saludo, saludoParaPedir, sinElCartel,
 } from "@/lib/escuadron/chat";
-import { abreLaSalud, enlaceInterno, horaCorta } from "@/lib/escuadron/archivo";
+import { abreLaBiblioteca, abreLaSalud, enlaceInterno, horaCorta } from "@/lib/escuadron/archivo";
 import { esHoraDeAlmorzar, ubicar } from "@/lib/escuadron/escena";
 import { enElMundo, queHace, type MundoDe } from "@/lib/escuadron/mundo";
 import { puedeVerLosProyectos } from "@/lib/escuadron/proyectos";
@@ -79,6 +79,12 @@ function proyectoDeLaDireccion(): string | null {
 function pedidoDeLaDireccion(): number | null {
   const n = typeof window === "undefined" ? NaN : Number(new URLSearchParams(window.location.search).get("pedido"));
   return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/** La biblioteca de un integrante (/escuadron?biblioteca=ramiro: lo que deja la hora de estudio), o null. Solo en el
+ *  navegador. */
+function bibliotecaDeLaDireccion(): string | null {
+  return typeof window === "undefined" ? null : abreLaBiblioteca(window.location.pathname + window.location.search);
 }
 
 /** Si la dirección pide la salud de la plataforma (/escuadron#salud: el link de la prueba de la mañana). */
@@ -225,8 +231,12 @@ function LaOficinaDelEscuadron() {
   const [error, setError] = useState<string | null>(null);
   const [elegido, setElegido] = useState<string | null>(null);
   const [resaltado, setResaltado] = useState<string | null>(null);
-  // La biblioteca abierta: en «Pedidos terminados» (lo que salió de la pizarra) y con un pedido resaltado, si se dice.
-  const [archivoEn, setArchivoEn] = useState<{ terminados: boolean; resaltar: number | null } | null>(null);
+  // La biblioteca abierta: en «Pedidos terminados» (lo que salió de la pizarra) y con un pedido resaltado, si se dice; o
+  // en las lecciones de un integrante (30/12/2026: «Lo que estudió», o /escuadron?biblioteca=<clave>).
+  const [archivoEn, setArchivoEn] = useState<{ terminados: boolean; resaltar: number | null; agente: string | null } | null>(() => {
+    const deQuien = bibliotecaDeLaDireccion();
+    return deQuien ? { terminados: false, resaltar: null, agente: deQuien } : null;
+  });
   // El cuadro de un precursor abierto (se tocó en la pared): «dona_tina», «tinin», «dogti» o «catti».
   const [precursor, setPrecursor] = useState<string | null>(null);
   // Un aviso de un pedido de cambio lleva a /escuadron?pedido=N: la pizarra se abre en ese pedido. Si ya terminó, la
@@ -316,7 +326,13 @@ function LaOficinaDelEscuadron() {
 
   const abrirArchivo = useCallback(() => {
     setElegido(null);
-    setArchivoEn({ terminados: false, resaltar: null });
+    setArchivoEn({ terminados: false, resaltar: null, agente: null });
+  }, []);
+
+  // Lo que estudió uno (su biblioteca): desde su chat o desde «Estudié: …» en su escritorio.
+  const abrirBiblioteca = useCallback((clave: string) => {
+    setElegido(null);
+    setArchivoEn({ terminados: false, resaltar: null, agente: clave });
   }, []);
 
   // Desde la pizarra: «N terminados en la biblioteca», «Verlo en la biblioteca» o el aviso de un pedido que ya terminó.
@@ -324,7 +340,7 @@ function LaOficinaDelEscuadron() {
     setPizarraAbierta(false);
     // El aviso ya se atendió: si después se abre la pizarra, no vuelve a mandar a la biblioteca.
     setPedidoDelAviso(null);
-    setArchivoEn({ terminados: true, resaltar: resaltar ?? null });
+    setArchivoEn({ terminados: true, resaltar: resaltar ?? null, agente: null });
   }, []);
 
   // Al cerrar, el foco vuelve al botón de arriba sin mover la página: si se abrió tocando el dibujo, la página queda
@@ -604,11 +620,13 @@ function LaOficinaDelEscuadron() {
           onCartelLeido={puedeSacarlo ? () => sacarElCartel(conQuien.clave) : undefined}
           // La salud se abre arriba del chat (que queda abierto: al cerrarla, el foco vuelve a su botón).
           onAbrirSalud={() => setSaludAbierta(true)}
+          onAbrirBiblioteca={() => abrirBiblioteca(conQuien.clave)}
         />
       )}
 
       {archivoEn && (
-        <ArchivoDelEscuadron onCerrar={cerrarArchivo} terminados={archivoEn.terminados} resaltar={archivoEn.resaltar} />
+        <ArchivoDelEscuadron onCerrar={cerrarArchivo} terminados={archivoEn.terminados} resaltar={archivoEn.resaltar}
+          agente={archivoEn.agente} />
       )}
       {pizarraAbierta && (
         <PizarraDelEscuadron onCerrar={cerrarPizarra} pedido={pedidoDelAviso} onAbrirTerminados={abrirTerminados} />

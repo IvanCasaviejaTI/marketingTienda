@@ -46,6 +46,18 @@ Cada uno tiene su **biblioteca** (`.claude/skills/biblioteca-<nombre>/`): los
 métodos y estándares más reconocidos de su oficio. Y todos piensan con el
 mismo criterio: [CRITERIO.md](CRITERIO.md).
 
+**El Escuadrón que aprende** (Ivan, 30/12/2026). Cada fin de semana, cada uno
+tiene su hora de estudio con material público (los centros de ayuda de
+Google, documentación oficial, guías y estudios; nunca un curso con una
+cuenta) y guarda la lección, con su fuente y cómo se aplica en Tienda
+Inglesa, en la biblioteca de la oficina («El archivo», filtro «Lecciones»,
+por integrante) y en el Drive de las lechuzas. Cada uno tiene además su
+memoria en la plataforma (lo que aprendió de las correcciones de Ivan y de
+lo que pasa en la plataforma), que las rutinas le pasan antes de trabajar, y
+cuando no sabe algo lo busca y dice de dónde salió. Skill
+`.claude/skills/hora-de-estudio/`; los pasos de la rutina, en
+[rutinas/la-hora-de-estudio.md](rutinas/la-hora-de-estudio.md).
+
 ## La regla de oro
 
 - **Nada entra a `main` sin que Ivan lo decida.**

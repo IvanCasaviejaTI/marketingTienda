@@ -75,7 +75,7 @@ RESERVA_NUESTRO_MIN = TOPE_MIN // 4
 TOPE_OTRAS_MIN = TOPE_MIN - RESERVA_NUESTRO_MIN
 AJUSTADO = 0.8
 BOLSAS = ("rutina", "afuera", "nuestro", "fija")
-RUTINAS = ("manana", "dia", "noche", "campanas", "precios", "vip")
+RUTINAS = ("manana", "dia", "noche", "campanas", "precios", "vip", "estudio")
 # Lo de Clientes VIP es confidencial y el presupuesto es público: de esa rutina se anota solo esto.
 QUE_DE_VIP = "Clientes VIP"
 # Lo del plan del día: el tipo dice su lugar en el orden y su bolsa (lo nuestro va a la reserva).

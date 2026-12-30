@@ -85,3 +85,7 @@ mirá los PR abiertos que empiezan con `🌙` (o `[Nocturno]`, los de antes), la
 `origin/nocturno/*` y el cuaderno (`origin/equipo-nocturno/cuaderno`,
 `cuaderno/CUADERNO.md`), y contestale corto: qué propusieron, si las pruebas
 están en verde, qué encontró el recorrido y qué tiene que decidir.
+
+Si pregunta qué aprendieron: la biblioteca de la oficina («El archivo»,
+filtro «Lecciones», por integrante; `GET /agentes/{agente}/lecciones`), que
+llena la hora de estudio de los fines de semana (skill `hora-de-estudio`).

@@ -40,7 +40,9 @@ git show origin/equipo-nocturno/cuaderno:cuaderno/dias/$F.md 2>/dev/null | grep 
 No crees ni subas el acta todavía: se guarda una sola vez, terminada (paso 4).
 
 Leé `docs/equipo-nocturno/EQUIPO.md` y las secciones 1 y 2 del skill `el-dia-del-escuadron`. No leas bibliotecas ni el
-cerebro entero: «Lo que sabemos» y las últimas 60 líneas del diario alcanzan.
+cerebro entero: «Lo que sabemos» y las últimas 60 líneas del diario alcanzan. A cada uno que lances, pasale lo que sabe
+(`python3 .claude/skills/hora-de-estudio/scripts/estudio.py lo-que-sabe <clave>`, skill `hora-de-estudio`): es corto y alcanza con una vez por
+vuelta.
 
 ## 1. La prueba de la mañana
 

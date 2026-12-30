@@ -12,8 +12,10 @@
 - POST /escuadron/alerta/{agente}/leida: «Ya lo leí» del cartel (29/12/2026; un admin o la cuenta de
   agente). Lo saca sin tocar el estado, y el mismo texto no vuelve a prenderse ese día.
 - GET /escuadron/archivo y /escuadron/archivo/item: la biblioteca (el
-  archivo del Escuadrón: sus PR, sus cambios y sus mails; los mails, solo el
-  equipo de Tienda Inglesa). Ver app/services/escuadron_archivo.py.
+  archivo del Escuadrón: sus PR, sus cambios, sus mails y, desde el 30/12/2026,
+  lo que estudió cada uno, con su fuente; los mails, solo el equipo de Tienda
+  Inglesa). Con `agente`, lo de uno solo (su biblioteca). Ver
+  app/services/escuadron_archivo.py y app/services/biblioteca.py.
 - GET /escuadron/pizarra (con `vista=abierta`, la de la pantalla: sin lo
   terminado) y /escuadron/pizarra/terminados (lo terminado, en la biblioteca).
   Ver app/services/escuadron_pizarra.py.
@@ -972,15 +974,19 @@ async def correo_recibido(
 
 @router.get("/archivo")
 async def archivo(
-    tipo: Literal["todo", "pr", "correo", "commit"] = "todo",
+    tipo: Literal["todo", "pr", "correo", "commit", "leccion"] = "todo",
     q: str = Query("", max_length=100),
     pagina: int = Query(1, ge=1, le=1_000),
+    agente: str = Query("", max_length=20),
     current_user: User = Depends(PUEDE_ENTRAR),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """La biblioteca: una página del archivo del Escuadrón, de lo más nuevo a
-    lo más viejo (`q` busca en el título y el texto). Si pasó la media hora,
-    se pone al día de fondo; la primera vez (vacía), se espera."""
+    lo más viejo (`q` busca en el título y el texto; `agente`, solo lo de uno:
+    con tipo=leccion, su biblioteca). Si pasó la media hora, se pone al día de
+    fondo; la primera vez (vacía), se espera."""
+    if agente and agente not in escuadron.POR_CLAVE:
+        raise HTTPException(status_code=422, detail=NO_ESTA)
     ve = escuadron_archivo.ve_correos(current_user)
     if escuadron_archivo.toca_ponerse_al_dia():
         if await escuadron_archivo.total(db, True) == 0:
@@ -989,7 +995,7 @@ async def archivo(
             await escuadron_archivo.ponerse_al_dia()
         else:
             escuadron_archivo.ponerse_al_dia_de_fondo()
-    return await escuadron_archivo.listar(db, tipo=tipo, q=q, pagina=pagina, ve=ve)
+    return await escuadron_archivo.listar(db, tipo=tipo, q=q, pagina=pagina, ve=ve, agente=agente)
 
 
 @router.get("/archivo/item")

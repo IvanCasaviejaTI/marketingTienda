@@ -2,11 +2,11 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
-import { AlertTriangle, Check, Copy, ExternalLink, FolderOpen, Send, Square, Trash2, X } from 'lucide-react'
+import { AlertTriangle, BookOpen, Check, Copy, ExternalLink, FolderOpen, Send, Square, Trash2, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import RetratoPixel from '@/components/escuadron/RetratoPixel'
 import type { IntegranteEnLaOficina } from '@/lib/api'
-import { abreLaSalud, enlaceInterno, horaCorta } from '@/lib/escuadron/archivo'
+import { abreLaBiblioteca, abreLaSalud, enlaceInterno, horaCorta } from '@/lib/escuadron/archivo'
 import { MAX_MENSAJE, bloquesDeTexto, sinMarkdown, type Fuente, type Mensaje } from '@/lib/escuadron/chat'
 
 /** Un bloque para copiar (una fórmula, un mail armado): aparte, en letra fija y con «Copiar». */
@@ -82,6 +82,7 @@ export default function ChatDelIntegrante({
   onCerrar,
   onCartelLeido,
   onAbrirSalud,
+  onAbrirBiblioteca,
 }: {
   integrante: IntegranteEnLaOficina
   mensajes: Mensaje[]
@@ -101,6 +102,9 @@ export default function ChatDelIntegrante({
   onCartelLeido?: () => Promise<void>
   /** Si lo que dejó es la salud de la plataforma (/escuadron#salud), la abre en su ventana, arriba del chat. */
   onAbrirSalud?: () => void
+  /** Su biblioteca (30/12/2026, «El Escuadrón que aprende»): lo que estudió, con de dónde salió. También la abre
+   *  «Estudié: …» en su escritorio (/escuadron?biblioteca=<clave>). */
+  onAbrirBiblioteca?: () => void
 }) {
   const { t } = useTranslation()
   const [texto, setTexto] = useState('')
@@ -155,6 +159,18 @@ export default function ChatDelIntegrante({
             {integrante.oficio} · {estadoDicho}
           </p>
         </div>
+        {onAbrirBiblioteca && (
+          <button
+            type="button"
+            onClick={onAbrirBiblioteca}
+            aria-haspopup="dialog"
+            aria-label={t('escuadron.loQueEstudio', 'Lo que estudió {{nombre}}', { nombre })}
+            title={t('escuadron.loQueEstudio', 'Lo que estudió {{nombre}}', { nombre })}
+            className="boton-icono"
+          >
+            <BookOpen size={16} aria-hidden />
+          </button>
+        )}
         <button
           type="button"
           onClick={onBorrar}
@@ -210,6 +226,15 @@ export default function ChatDelIntegrante({
             </span>
           </>
         )
+        // La biblioteca de quien estudió («Estudié: …», 30/12/2026): se abre ahí mismo, en sus lecciones.
+        if (enlace && onAbrirBiblioteca && abreLaBiblioteca(enlace)) {
+          return (
+            <button type="button" onClick={onAbrirBiblioteca} aria-haspopup="dialog"
+              className={`${clases} w-full text-left transition hover:bg-amber-100 dark:hover:bg-amber-900/50`}>
+              {contenido}
+            </button>
+          )
+        }
         // La salud se abre en su ventana (30/12/2026): el link ya no tiene a dónde bajar.
         if (enlace && onAbrirSalud && abreLaSalud(enlace)) {
           return (

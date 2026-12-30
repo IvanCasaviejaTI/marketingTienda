@@ -4,18 +4,28 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import ReactMarkdown, { type Components } from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { ArrowLeft, ExternalLink, GitCommitHorizontal, GitPullRequest, Mail, Search, X } from 'lucide-react'
+import { ArrowLeft, BookOpen, ExternalLink, GitCommitHorizontal, GitPullRequest, Mail, Search, X } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import PedidosTerminados from '@/components/escuadron/PedidosTerminados'
 import RetratoPixel from '@/components/escuadron/RetratoPixel'
-import { escuadronApi, type CosaDelArchivo, type CosaDelArchivoEntera, type PaginaDelArchivo, type TipoDelArchivo } from '@/lib/api'
-import { enlaceSeguro, estadoDelPr, faltan, fechaCorta, haceCuanto, imagenPermitida } from '@/lib/escuadron/archivo'
+import {
+  escuadronApi, type CosaDelArchivo, type CosaDelArchivoEntera, type LeccionesDe, type PaginaDelArchivo, type TipoDelArchivo,
+} from '@/lib/api'
+import { enlaceSeguro, estadoDelPr, faltan, fechaCorta, haceCuanto, imagenPermitida, origenDeLeccion, sitioDe } from '@/lib/escuadron/archivo'
 import { extractErrorDetail } from '@/lib/errors'
 
 /** Lo que se ve: el archivo (todo o un tipo) o «Pedidos terminados», lo que salió de la pizarra (21/12/2026). */
 type Filtro = TipoDelArchivo | 'todo' | 'terminados'
 
-const ICONO: Record<TipoDelArchivo, typeof GitPullRequest> = { pr: GitPullRequest, commit: GitCommitHorizontal, correo: Mail }
+const ICONO: Record<TipoDelArchivo, typeof GitPullRequest> = {
+  pr: GitPullRequest, commit: GitCommitHorizontal, correo: Mail, leccion: BookOpen,
+}
+
+/** Cómo llegó a la lección: la hora de estudio (violeta) o algo que buscó porque no lo sabía (celeste). */
+const CHIP_DE_ORIGEN: Record<string, string> = {
+  estudio: 'bg-violet-100 text-violet-900 dark:bg-violet-900/40 dark:text-violet-200',
+  investigacion: 'bg-sky-100 text-sky-900 dark:bg-sky-900/40 dark:text-sky-200',
+}
 
 const CHIP: Record<string, string> = {
   publicado: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300',
@@ -89,18 +99,29 @@ function Autores({ claves }: { claves: string[] }) {
  * en la pizarra, que ya no se ve ahí (components/escuadron/PedidosTerminados.tsx).
  * La pizarra abre la biblioteca directo en esa sección.
  *
+ * «Lecciones» (30/12/2026, «El Escuadrón que aprende»): lo que estudió cada
+ * uno en su hora de estudio (o buscó porque no lo sabía), con de dónde salió.
+ * Se mira por integrante; «Lo que estudió» en su chat (o «Estudié: …» en su
+ * escritorio) abre directo su biblioteca.
+ *
  * Es un diálogo: se cierra con la X o con Escape y el foco vuelve a donde
  * estaba (lo resuelve la página).
  */
-export default function ArchivoDelEscuadron({ onCerrar, terminados: enTerminados = false, resaltar = null }: {
+export default function ArchivoDelEscuadron({ onCerrar, terminados: enTerminados = false, resaltar = null, agente: deQuien = null }: {
   onCerrar: () => void
   /** Se abre en «Pedidos terminados». */
   terminados?: boolean
   /** El pedido terminado que se abre resaltado (el aviso de la campanita, o el que acaba de salir de la pizarra). */
   resaltar?: number | null
+  /** Se abre en las lecciones de ese integrante (su biblioteca). */
+  agente?: string | null
 }) {
   const { t } = useTranslation()
-  const [filtro, setFiltro] = useState<Filtro>(enTerminados ? 'terminados' : 'todo')
+  const [filtro, setFiltro] = useState<Filtro>(enTerminados ? 'terminados' : deQuien ? 'leccion' : 'todo')
+  // En «Lecciones», de quién (null: de todos).
+  const [agente, setAgente] = useState<string | null>(deQuien)
+  // La biblioteca de cada uno (cuántas lecciones tiene): la última que llegó, para que los botones no salten al cargar.
+  const [deCadaUno, setDeCadaUno] = useState<LeccionesDe[]>([])
   // Cuántos pedidos terminados hay: lo cuenta la sección cuando se abre.
   const [totalTerminados, setTotalTerminados] = useState<number | undefined>(undefined)
   const [buscar, setBuscar] = useState('')
@@ -133,13 +154,15 @@ export default function ArchivoDelEscuadron({ onCerrar, terminados: enTerminados
         if (este !== pedido.current) return null
         setCargando(true)
         setError(null)
-        return escuadronApi.archivo({ tipo: filtro, q: q || undefined, pagina: numero })
+        const deUno = filtro === 'leccion' && agente ? agente : undefined
+        return escuadronApi.archivo({ tipo: filtro, q: q || undefined, pagina: numero, agente: deUno })
       })
       .then(respuesta => {
         if (!respuesta) return
         const { data } = respuesta
         if (este !== pedido.current) return
         setPagina(data)
+        if (data.resumen.lecciones_por_agente?.length) setDeCadaUno(data.resumen.lecciones_por_agente)
         setItems(antes => (numero === 1 ? data.items : [...antes, ...data.items]))
       })
       .catch(e => {
@@ -147,7 +170,7 @@ export default function ArchivoDelEscuadron({ onCerrar, terminados: enTerminados
         setError(extractErrorDetail(e, t('escuadron.archivoNoSePudo', 'No pude abrir el archivo. Probá de nuevo en un rato.')))
       })
       .finally(() => { if (este === pedido.current) setCargando(false) })
-  }, [filtro, q, t])
+  }, [filtro, q, agente, t])
 
   useEffect(() => { traer(1) }, [traer])
 
@@ -188,7 +211,18 @@ export default function ArchivoDelEscuadron({ onCerrar, terminados: enTerminados
     pr: t('escuadron.archivoUnCambio', 'Cambio propuesto'),
     commit: t('escuadron.archivoUnCommit', 'Commit'),
     correo: t('escuadron.archivoUnCorreo', 'Correo'),
+    leccion: t('escuadron.archivoUnaLeccion', 'Lección'),
   }[tipo])
+
+  const origenDicho = (estado: string) => {
+    const como = origenDeLeccion(estado)
+    if (!como) return null
+    const dicho = {
+      estudio: t('escuadron.archivoHoraDeEstudio', 'Hora de estudio'),
+      investigacion: t('escuadron.archivoInvestigacion', 'Investigación'),
+    }[como]
+    return <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${CHIP_DE_ORIGEN[como]}`}>{dicho}</span>
+  }
 
   const alDia = (() => {
     const hace = haceCuanto(pagina?.al_dia, new Date())
@@ -204,9 +238,12 @@ export default function ArchivoDelEscuadron({ onCerrar, terminados: enTerminados
     { cual: 'pr', dicho: t('escuadron.archivoCambios', 'Cambios'), cuantos: pagina?.resumen.prs },
     { cual: 'correo', dicho: t('escuadron.archivoCorreos', 'Correos'), cuantos: pagina?.resumen.correos },
     { cual: 'commit', dicho: t('escuadron.archivoCommits', 'Commits'), cuantos: pagina?.resumen.cambios },
+    { cual: 'leccion', dicho: t('escuadron.archivoLecciones', 'Lecciones'), cuantos: pagina?.resumen.lecciones },
     { cual: 'terminados', dicho: t('escuadron.archivoTerminados', 'Pedidos terminados'), cuantos: totalTerminados },
   ]
   const enLosTerminados = filtro === 'terminados'
+  const enLasLecciones = filtro === 'leccion'
+  const nombreDe = (clave: string | null) => deCadaUno.find(d => d.clave === clave)?.nombre ?? clave ?? ''
 
   // Una función (no un componente adentro de otro): así la lista no se vuelve a armar entera en cada cambio.
   const fila = (cosa: CosaDelArchivo) => {
@@ -227,6 +264,11 @@ export default function ArchivoDelEscuadron({ onCerrar, terminados: enTerminados
               {cosa.fecha && <span>{fechaCorta(cosa.fecha)}</span>}
               {cosa.tipo !== 'pr' && cosa.pr ? <span>PR #{cosa.pr}</span> : null}
               {cosa.tipo === 'pr' && estadoDicho(cosa.estado)}
+              {cosa.tipo === 'leccion' && origenDicho(cosa.estado)}
+              {/* De dónde salió (el link de verdad está adentro: un link dentro del botón no se puede tocar bien). */}
+              {cosa.tipo === 'leccion' && sitioDe(cosa.url) && (
+                <span>{t('escuadron.archivoFuente', 'Fuente: {{sitio}}', { sitio: sitioDe(cosa.url) })}</span>
+              )}
             </span>
           </span>
           <Autores claves={cosa.autores} />
@@ -256,7 +298,7 @@ export default function ArchivoDelEscuadron({ onCerrar, terminados: enTerminados
               {t('escuadron.archivoTitulo', 'El archivo del Escuadrón')}
             </h2>
             <p className="truncate text-xs text-slate-600 dark:text-slate-400">
-              {t('escuadron.archivoBajada', 'Todo lo que hicieron: los cambios que propusieron, lo que se publicó, cada commit y los mails.')}
+              {t('escuadron.archivoBajada', 'Todo lo que hicieron: los cambios que propusieron, lo que se publicó, cada commit, los mails y lo que estudió cada uno.')}
             </p>
           </div>
           <button type="button" onClick={onCerrar} aria-label={t('escuadron.archivoCerrar', 'Cerrar el archivo')} className="boton-icono">
@@ -277,11 +319,14 @@ export default function ArchivoDelEscuadron({ onCerrar, terminados: enTerminados
             <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
               {abierta.fecha && <span>{fechaCorta(abierta.fecha)}</span>}
               {abierta.tipo === 'pr' && estadoDicho(abierta.estado)}
+              {abierta.tipo === 'leccion' && origenDicho(abierta.estado)}
               <Autores claves={abierta.autores} />
               {enlaceSeguro(abierta.url) && (
                 <a href={enlaceSeguro(abierta.url) ?? undefined} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 font-medium text-brand-700 underline underline-offset-2 dark:text-brand-300">
                   <ExternalLink size={12} aria-hidden />
-                  {t('escuadron.archivoEnGithub', 'Ver en GitHub')}
+                  {abierta.tipo === 'leccion'
+                    ? t('escuadron.archivoVerLaFuente', 'Ver la fuente ({{sitio}})', { sitio: sitioDe(abierta.url) })
+                    : t('escuadron.archivoEnGithub', 'Ver en GitHub')}
                 </a>
               )}
             </div>
@@ -318,7 +363,9 @@ export default function ArchivoDelEscuadron({ onCerrar, terminados: enTerminados
             <div className="shrink-0 space-y-3 border-b border-slate-200 px-4 py-3 dark:border-slate-700">
               {pagina && !enLosTerminados && (
                 <p className="text-xs text-slate-600 dark:text-slate-400">
-                  {t('escuadron.archivoResumen', '{{prs}} cambios propuestos · {{publicados}} publicados · {{correos}} mails · {{cambios}} commits', pagina.resumen)}
+                  {enLasLecciones
+                    ? t('escuadron.archivoResumenLecciones', 'Lo que estudió cada uno en su hora de estudio de los fines de semana (o buscó porque no lo sabía), con de dónde salió.')
+                    : t('escuadron.archivoResumen', '{{prs}} cambios propuestos · {{publicados}} publicados · {{correos}} mails · {{cambios}} commits', pagina.resumen)}
                 </p>
               )}
               <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('escuadron.archivoQueVer', 'Qué ver')}>
@@ -336,6 +383,28 @@ export default function ArchivoDelEscuadron({ onCerrar, terminados: enTerminados
                   </button>
                 ))}
               </div>
+              {/* La biblioteca de cada uno (30/12/2026): de quién son las lecciones. */}
+              {enLasLecciones && deCadaUno.length > 0 && (
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('escuadron.archivoDeQuien', 'De quién')}>
+                  {[{ clave: null as string | null, nombre: t('escuadron.archivoDeTodos', 'De todos'), n: pagina?.resumen.lecciones }, ...deCadaUno]
+                    .map(d => (
+                      <button
+                        key={d.clave ?? 'todos'}
+                        type="button"
+                        aria-pressed={agente === d.clave}
+                        onClick={() => setAgente(d.clave)}
+                        className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border py-0.5 pl-1 pr-3 text-sm font-medium transition ${agente === d.clave
+                          ? 'border-brand-600 bg-brand-50 text-brand-800 dark:border-brand-400 dark:bg-brand-900/40 dark:text-brand-100'
+                          : 'border-slate-300 text-slate-700 hover:bg-slate-50 dark:border-slate-600 dark:text-slate-200 dark:hover:bg-slate-800'}`}
+                      >
+                        {d.clave
+                          ? <span className="overflow-hidden rounded-full" aria-hidden><RetratoPixel clave={d.clave} tamano={24} /></span>
+                          : <BookOpen size={16} className="ml-1.5" aria-hidden />}
+                        {d.nombre}{d.n !== undefined ? ` · ${d.n}` : ''}
+                      </button>
+                    ))}
+                </div>
+              )}
               <label className="relative block">
                 <span className="sr-only">{t('escuadron.archivoBuscar', 'Buscar en el archivo')}</span>
                 <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden />
@@ -366,7 +435,11 @@ export default function ArchivoDelEscuadron({ onCerrar, terminados: enTerminados
                   <p className="px-3 py-8 text-center text-sm text-slate-600 dark:text-slate-400">
                     {q
                       ? t('escuadron.archivoNadaConEso', 'No encontré nada con «{{q}}».', { q })
-                      : t('escuadron.archivoVacio', 'Todavía no hay nada guardado acá. Lo que haga el Escuadrón (cada cambio, cada commit, cada mail) va a ir apareciendo solo.')}
+                      : enLasLecciones && agente
+                        ? t('escuadron.archivoSinLeccionesDe', '{{nombre}} todavía no guardó ninguna lección. Su hora de estudio es un fin de semana: lo que aprenda va a aparecer acá, con de dónde salió.', { nombre: nombreDe(agente) })
+                        : enLasLecciones
+                          ? t('escuadron.archivoSinLecciones', 'Todavía no hay lecciones. La hora de estudio es los fines de semana: lo que aprenda cada uno va a aparecer acá, con de dónde salió.')
+                          : t('escuadron.archivoVacio', 'Todavía no hay nada guardado acá. Lo que haga el Escuadrón (cada cambio, cada commit, cada mail) va a ir apareciendo solo.')}
                   </p>
                 )}
                 <ul className="divide-y divide-slate-100 dark:divide-slate-800">

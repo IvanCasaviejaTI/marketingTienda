@@ -8,6 +8,7 @@ claves y una sola orden: seguir su archivo de esta carpeta, tal como está en `m
 | 🦉 Escuadrón Lechuza: la mañana | [`la-manana.md`](la-manana.md) |
 | 🦉 Escuadrón Lechuza: el día | [`el-dia.md`](el-dia.md) |
 | 🦉 Escuadrón Lechuza: la noche | [`la-noche.md`](la-noche.md) |
+| 🦉 Escuadrón Lechuza: la hora de estudio | [`la-hora-de-estudio.md`](la-hora-de-estudio.md) |
 
 Así el equipo cambia su propia forma de trabajar sin pasar por Claude (Ivan: «no quiero seguir siendo nosotros dos los
 que se encargan de todo»):
