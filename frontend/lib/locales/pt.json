@@ -4069,6 +4069,100 @@
       "vipEstado": {
         "medida": "Medida",
         "esperando": "Esperando o mês"
+      },
+      "cruce": {
+        "titulo": "O que mexeu nas compras dos VIP?",
+        "aproximacion": "É uma aproximação: ainda não sabemos o que foi comprado com cada promoção (o cupom não diz), então o cruzamento é por seção ou produto e por mês.",
+        "total": "Venda VIP de {{mes}}: {{crecimiento}} % contra {{anterior}}.",
+        "cargando": "Cruzando as ações com o que os VIP compraram…",
+        "noSeTrajo": "Não foi possível trazer o cruzamento com o que os VIP compraram.",
+        "falta": {
+          "mes": "A venda VIP de {{mes}} ainda não foi carregada: quando for, aqui você vai ver quais ações mexeram nas compras.",
+          "anterior": "A venda VIP de {{mes}} não está carregada: sem o mesmo mês do ano anterior não há com o que comparar."
+        },
+        "lado": {
+          "nuestras": "Nossas ações (Calendário e Clientes VIP)",
+          "competencia": "Campanhas da concorrência, por seção"
+        },
+        "veredicto": {
+          "nuestras": {
+            "arriba": "Mexeu",
+            "abajo": "Ficou abaixo",
+            "parejo": "Não se nota",
+            "sin_datos": "Sem número"
+          },
+          "competencia": {
+            "arriba": "Os VIP compraram mais ali",
+            "abajo": "Os VIP compraram menos ali",
+            "parejo": "Não se nota",
+            "sin_datos": "Sem número"
+          }
+        },
+        "vacio": {
+          "nuestras": "Neste mês nenhuma ação nossa cita uma seção: não há nada para cruzar.",
+          "competencia": "Não há campanhas da concorrência com seção neste mês."
+        },
+        "competenciaEn": "Campanhas em {{seccion}}",
+        "deDondeSale": "De onde vem:",
+        "deDonde": {
+          "control": "os {{recibieron}} clientes que a receberam contra os {{control}} do seu grupo de controle, no que cada um comprou por mês (medida ao fechar {{mes}}).",
+          "mesSiguiente": "o mês seguinte",
+          "secciones": "venda VIP de {{secciones}}, {{con}} % contra {{anterior}}; {{contra}}, {{sin}} %.",
+          "esperandoControl": "ainda não foi medida contra o seu grupo de controle (isso acontece sozinho quando o mês seguinte é carregado) e não cita uma seção.",
+          "sinAnterior": "essas seções não têm venda VIP em {{anterior}}: não há com o que comparar."
+        },
+        "contra": {
+          "nuestras": "as seções sem ações nossas",
+          "competencia": "as seções sem campanhas da concorrência",
+          "resto": "o resto das seções"
+        },
+        "y": "e",
+        "puntos": "{{n}} pontos",
+        "contraLoEsperado": "{{plata}} contra o esperado",
+        "control": {
+          "sinMontos": "Um lado tem menos de 10 clientes: sem valores.",
+          "rango": "entre {{desde}} e {{hasta}}",
+          "porCliente": "{{plata}} por cliente por mês"
+        },
+        "nota": {
+          "comparte": "Divide a seção com mais {{n}} ações do mesmo lado: o número é de todas juntas.",
+          "comparteUna": "Divide a seção com mais 1 ação do mesmo lado: o número é das duas juntas.",
+          "antes": "No mesmo mês do ano anterior também houve {{n}} ações nossas nessa seção.",
+          "antesUna": "No mesmo mês do ano anterior também houve 1 ação nossa nessa seção.",
+          "vara": "Para dizer que mexeu, a diferença tem que passar de {{n}} pontos (o quanto as seções da comparação se afastam sozinhas)."
+        },
+        "campanas": "{{n}} campanhas de {{cadenas}} redes",
+        "accionVip": "Ação para clientes VIP",
+        "dias": "{{n}} dias no mês",
+        "diasUno": "1 dia no mês",
+        "veces": "{{n}} vezes",
+        "productos": {
+          "titulo": "Produtos das suas listas com mudanças de preço da concorrência",
+          "motivo": {
+            "sin_listas": "Você não segue nenhuma lista de preços: os produtos vêm das suas listas de monitoramento.",
+            "sin_cambios": "A concorrência não mudou preços dos produtos das suas listas neste mês.",
+            "sin_articulos": "Falta a venda VIP por produto de um dos dois meses (vem do detalhe de produtos do arquivo do mês).",
+            "error": "Não foi possível cruzar os produtos. Tente de novo daqui a pouco."
+          },
+          "contra": "Dos {{seguidos}} produtos da Tienda das suas listas; comparados com os {{sin}} que não mudaram de preço e que os VIP compraram nos dois meses.",
+          "grupo": {
+            "bajo": "A concorrência baixou o preço ({{n}} produtos)",
+            "subio": "A concorrência subiu o preço ({{n}} produtos)"
+          },
+          "deDonde": "De onde vem: os {{n}} que os VIP compraram nos dois meses, {{con}} % contra {{anterior}}; os que não mudaram, {{sin}} %.",
+          "sinComprados": "Nenhum destes produtos foi comprado nos dois meses: não há com o que comparar."
+        },
+        "sinCategoria": {
+          "titulo": "{{n}} ações que não citam uma seção",
+          "porQue": "Um mailing, um mega evento ou «a loja toda» não podem ser separados do resto da venda.",
+          "total": "A venda VIP inteira: {{crecimiento}} % contra {{anterior}}."
+        },
+        "fuera": "Não entram no cruzamento porque não são produtos ou não têm uma seção clara: {{categorias}} ({{parte}} % da venda VIP).",
+        "reclasificadas": "Nem as que quase desaparecem ou aparecem de um ano para o outro (é uma mudança na forma de classificar, não no que se comprou): {{categorias}} ({{parte}} % da venda VIP).",
+        "conError": "Não foi possível ler {{fuentes}}: as suas ações não entram no cruzamento.",
+        "como": "Como é calculado",
+        "comoCerrar": "Ocultar como é calculado",
+        "regla": "Para cada ação, olhamos quanto cresceu a venda VIP das suas seções contra o mesmo mês do ano anterior (por dia) e comparamos com quanto cresceram as seções que naquele mês não tiveram nenhuma ação do mesmo lado (as nossas: Calendário e Clientes VIP; ou as da concorrência). Se essas pesam muito pouco, comparamos com o resto das seções. A diferença em pontos é o quanto cresceu a mais ou a menos; os pesos, o quanto se vendeu a mais ou a menos contra o que se teria vendido crescendo como as outras. Dizemos que mexeu só se a diferença passar do quanto as seções da comparação se afastam sozinhas (e pelo menos 3 pontos). Se a ação foi medida com o seu grupo de controle, vale esse resultado. Os produtos: os das suas listas cujo preço a concorrência mudou, contra os que não mudaram. As categorias do arquivo VIP são somadas na sua seção da web."
       }
     },
     "tablero": {

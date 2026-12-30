@@ -31,6 +31,7 @@ import type {
 } from "@/lib/clientes-vip/etapa5";
 import type { ParteDetalle } from "@/lib/clientes-vip/detalle";
 import type { ElMesVip } from "@/lib/clientes-vip/el-mes";
+import type { CruceVip } from "@/lib/clientes-vip/cruce";
 import type { AlertasDelCliente as AlertasDelClienteVip, AlertasVip } from "@/lib/clientes-vip/alertas";
 import type { Gestion as GestionVip } from "@/lib/clientes-vip/gestion";
 import {
@@ -3821,6 +3822,10 @@ export const ecosistemaApi = {
   /** Etapa 1, «El mes»: las acciones del Calendario, las campañas de la competencia, los cambios de precio y las acciones
    *  de Clientes VIP del mes, cada fuente solo si la persona la puede ver (403 si no ve ninguna). */
   mes: (mes: string) => api.get<ElMesVip>("/ecosistema/mes", { params: { mes }, timeout: 60_000 }),
+  /** Etapa 2, «¿Qué movió la compra de los VIP?»: esas acciones cruzadas con la venta VIP (por sección y por producto,
+   *  contra el mismo mes del año anterior y contra las que no tuvieron acción, o contra su grupo de control). Solo con
+   *  clientes_vip.view. */
+  cruce: (mes: string) => api.get<CruceVip>("/ecosistema/cruce", { params: { mes }, timeout: 60_000 }),
 };
 
 export const packagingApi = {

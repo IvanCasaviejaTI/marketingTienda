@@ -4069,6 +4069,100 @@
       "vipEstado": {
         "medida": "Measured",
         "esperando": "Waiting for the month"
+      },
+      "cruce": {
+        "titulo": "What moved VIP purchases?",
+        "aproximacion": "This is an approximation: we don't know yet what was bought with each promotion (the receipt doesn't say), so we match by section or product and by month.",
+        "total": "VIP sales in {{mes}}: {{crecimiento}} % vs {{anterior}}.",
+        "cargando": "Matching the actions with what VIP customers bought…",
+        "noSeTrajo": "Couldn't load the match with what VIP customers bought.",
+        "falta": {
+          "mes": "VIP sales for {{mes}} aren't loaded yet: once they are, you'll see here which actions moved purchases.",
+          "anterior": "VIP sales for {{mes}} aren't loaded: without the same month of the previous year there's nothing to compare with."
+        },
+        "lado": {
+          "nuestras": "Our actions (Calendar and VIP Customers)",
+          "competencia": "Competitor campaigns, by section"
+        },
+        "veredicto": {
+          "nuestras": {
+            "arriba": "Moved it",
+            "abajo": "Fell behind",
+            "parejo": "No clear effect",
+            "sin_datos": "No figure"
+          },
+          "competencia": {
+            "arriba": "VIPs bought more there",
+            "abajo": "VIPs bought less there",
+            "parejo": "No clear effect",
+            "sin_datos": "No figure"
+          }
+        },
+        "vacio": {
+          "nuestras": "This month none of our actions names a section: there's nothing to match.",
+          "competencia": "There are no competitor campaigns with a section this month."
+        },
+        "competenciaEn": "Campaigns in {{seccion}}",
+        "deDondeSale": "Where it comes from:",
+        "deDonde": {
+          "control": "the {{recibieron}} customers who received it vs the {{control}} in their control group, in what each one bought per month (measured when {{mes}} closed).",
+          "mesSiguiente": "the following month",
+          "secciones": "VIP sales of {{secciones}}, {{con}} % vs {{anterior}}; {{contra}}, {{sin}} %.",
+          "esperandoControl": "it hasn't been measured against its control group yet (that happens on its own when the following month is loaded) and it doesn't name a section.",
+          "sinAnterior": "those sections have no VIP sales in {{anterior}}: there's nothing to compare with."
+        },
+        "contra": {
+          "nuestras": "the sections without our actions",
+          "competencia": "the sections without competitor campaigns",
+          "resto": "the rest of the sections"
+        },
+        "y": "and",
+        "puntos": "{{n}} points",
+        "contraLoEsperado": "{{plata}} vs expected",
+        "control": {
+          "sinMontos": "One side has fewer than 10 customers: no amounts.",
+          "rango": "between {{desde}} and {{hasta}}",
+          "porCliente": "{{plata}} per customer per month"
+        },
+        "nota": {
+          "comparte": "It shares the section with {{n}} more actions on the same side: the figure is for all of them together.",
+          "comparteUna": "It shares the section with 1 more action on the same side: the figure is for both together.",
+          "antes": "The same month last year there were also {{n}} of our actions in that section.",
+          "antesUna": "The same month last year there was also 1 of our actions in that section.",
+          "vara": "To say it moved purchases, the difference has to exceed {{n}} points (how far apart the comparison sections drift on their own)."
+        },
+        "campanas": "{{n}} campaigns from {{cadenas}} chains",
+        "accionVip": "Action for VIP customers",
+        "dias": "{{n}} days in the month",
+        "diasUno": "1 day in the month",
+        "veces": "{{n}} times",
+        "productos": {
+          "titulo": "Products in your lists with competitor price changes",
+          "motivo": {
+            "sin_listas": "You don't follow any price list: the products come from your monitoring lists.",
+            "sin_cambios": "Competitors didn't change prices of the products in your lists this month.",
+            "sin_articulos": "VIP sales by product are missing for one of the two months (they come from the product detail in the monthly file).",
+            "error": "Couldn't match the products. Try again in a while."
+          },
+          "contra": "Out of the {{seguidos}} Tienda products in your lists; compared with the {{sin}} whose price didn't change and that VIPs bought in both months.",
+          "grupo": {
+            "bajo": "Competitors lowered their price ({{n}} products)",
+            "subio": "Competitors raised their price ({{n}} products)"
+          },
+          "deDonde": "Where it comes from: the {{n}} that VIPs bought in both months, {{con}} % vs {{anterior}}; the ones that didn't change, {{sin}} %.",
+          "sinComprados": "None of these products was bought in both months: there's nothing to compare with."
+        },
+        "sinCategoria": {
+          "titulo": "{{n}} actions that don't name a section",
+          "porQue": "A mailing, a mega event or \"the whole store\" can't be separated from the rest of sales.",
+          "total": "Total VIP sales: {{crecimiento}} % vs {{anterior}}."
+        },
+        "fuera": "Not matched because they aren't products or don't have a clear section: {{categorias}} ({{parte}} % of VIP sales).",
+        "reclasificadas": "Nor the ones that almost disappear or appear from one year to the next (a change in how they're classified, not in what was bought): {{categorias}} ({{parte}} % of VIP sales).",
+        "conError": "Couldn't read {{fuentes}}: its actions aren't part of the match.",
+        "como": "How it's calculated",
+        "comoCerrar": "Hide how it's calculated",
+        "regla": "For each action, we look at how much VIP sales of its sections grew vs the same month last year (per day) and compare it with how much the sections without any action on the same side grew that month (ours: Calendar and VIP Customers; or the competitors'). If those weigh very little, we compare with the rest of the sections. The difference in points is how much more or less it grew; the pesos, how much more or less was sold vs what would have been sold growing like the others. We say it moved purchases only if the difference exceeds how far apart the comparison sections drift on their own (and at least 3 points). If the action was measured with its control group, that result prevails. Products: the ones in your lists whose competitor price changed, vs the ones that didn't change. The categories of the VIP file are added up into their web section."
       }
     },
     "tablero": {

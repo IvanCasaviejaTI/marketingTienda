@@ -8833,17 +8833,20 @@
    "ruta": "/clientes-vip/el-mes",
    "api": [
     "GET /api/v1/clientes-vip/tablero",
-    "GET /api/v1/ecosistema/mes"
+    "GET /api/v1/ecosistema/mes",
+    "GET /api/v1/ecosistema/cruce"
    ],
    "quien": "Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»",
    "permiso": "clientes_vip.view para entrar a la sección; cada fuente del mes con su permiso: calendario.view (con su alcance), mi_competencia.view o campanas_competencia.leer, precios.listas (las listas propias y compartidas) y clientes_vip.view (confidencial)",
-   "que_hace": "El mes (29/12/2026, la etapa 1 del Ecosistema conectado): lo que pasó en el mes elegido en el marco, sin cargar nada a mano. Una tarjeta por fuente que la persona ve (acciones del Calendario de Tienda Inglesa, campañas de la competencia de cada día hábil, cambios de precio de sus listas y acciones registradas en Clientes VIP) que además la oculta o la muestra; la línea de tiempo (los días en el eje, un carril por fuente con su color, los precios como una columna por día) y la lista de los eventos en tarjetas, con fechas, tipo, canales, quién, categorías (las secciones de Tienda, o «sin categoría») y productos (o «sin productos»).",
-   "camino_feliz": "Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia: el último mes cargado muestra las acciones del Calendario de ese mes con su canal, tocar una tarjeta de fuente la oculta del dibujo y de la lista, y tocar una barra lleva a su renglón resaltado.",
+   "que_hace": "El mes (29/12/2026, la etapa 1 del Ecosistema conectado): lo que pasó en el mes elegido en el marco, sin cargar nada a mano. Una tarjeta por fuente que la persona ve (acciones del Calendario de Tienda Inglesa, campañas de la competencia de cada día hábil, cambios de precio de sus listas y acciones registradas en Clientes VIP) que además la oculta o la muestra; la línea de tiempo (los días en el eje, un carril por fuente con su color, los precios como una columna por día) y la lista de los eventos en tarjetas, con fechas, tipo, canales, quién, categorías (las secciones de Tienda, o «sin categoría») y productos (o «sin productos»). Etapa 2 (30/12/2026): «¿Qué movió la compra de los VIP?», entre la línea de tiempo y la lista: cada acción nuestra (Calendario y Clientes VIP) y las campañas de la competencia por sección, con la venta VIP de sus secciones contra el mismo mes del año anterior y contra las secciones sin acción del mismo lado (o contra su grupo de control), el veredicto (la movió, quedó abajo, no se nota), los puntos y los pesos, de dónde sale cada número y, en una línea, que es una aproximación; los productos de las listas con cambios de precio de la competencia; las acciones sin sección y lo que no se cruza.",
+   "camino_feliz": "Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia: el último mes cargado muestra las acciones del Calendario de ese mes con su canal, tocar una tarjeta de fuente la oculta del dibujo, de la lista y del cruce, y tocar una barra lleva a su renglón resaltado. El cruce del último mes cargado dice la venta VIP contra el mismo mes del año anterior y, de cada acción con sección, su veredicto con el número y de dónde sale.",
    "casos_borde": [
     "Una persona sin alguna de las fuentes no la ve (ni su tarjeta ni su carril); sin ninguna, el servidor contesta 403.",
     "Del Calendario con el alcance limitado: la fuente está, pero el mes queda fuera de lo que ve (lo dice).",
     "Sin campañas guardadas del mes, sin listas de precios o sin acciones VIP: cada tarjeta lo dice, sin inventar.",
-    "Si el Storage de las campañas no contesta: esa fuente dice que no se pudo leer y las demás llegan igual."
+    "Si el Storage de las campañas no contesta: esa fuente dice que no se pudo leer y las demás llegan igual.",
+    "El cruce de un mes sin la venta VIP cargada (o sin la del mismo mes del año anterior) dice qué falta, sin números; sin clientes_vip.view, el servidor contesta 403.",
+    "Una acción VIP medida manda su grupo de control (si un lado tiene menos de 10, sin montos); una sin medir y sin sección queda «sin número»."
    ],
    "como_romperla": [
     "Cambiar de mes rápido en el marco (se ve el de antes más tenue hasta que llega el nuevo); ocultar todas las fuentes; celular a 390 px (el nombre del carril va arriba); un mes de más de 300 campañas."
