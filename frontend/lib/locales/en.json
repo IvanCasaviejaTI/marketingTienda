@@ -64,7 +64,7 @@
     "notificacionesError": "Couldn't mark as read",
     "miPedido": "My order",
     "facturacion": "FINANCE",
-    "facturacionDashboard": "Dashboard",
+    "facturacionDashboard": "Invoices and budget",
     "facturacionCuentas": "Accounts",
     "redesSociales": "SOCIAL MEDIA",
     "validacionRrss": "Social media check",
@@ -1263,9 +1263,11 @@
   },
   "facturacion": {
     "title": "Finance",
-    "subtitle": "Budget and trade deals with brands and suppliers.",
+    "subtitle": "Marketing invoices: budget and trade deals with brands and suppliers.",
     "uploadButton": "Upload invoice",
     "noData": "No data loaded yet — upload your first invoice.",
+    "noDataCuenta": "This account has no movements yet.",
+    "noCanjesCuenta": "This account has no trade deals yet.",
     "charts": {
       "general": {
         "title": "General",
@@ -1321,7 +1323,9 @@
       "analyze": "Analyze {{count}} invoice with Valentina",
       "addFile": "Add file",
       "removeFile": "Remove",
-      "filesHint": ".pdf · up to {{max}} files",
+      "filesHint": "PDF only · up to {{max}} files",
+      "analyzeSinArchivo": "First add the invoice as a PDF",
+      "quienEsValentina": "Valentina, the Finance assistant, reads the invoice and fills in the data; you check it before saving.",
       "maxFilesReached": "Maximum {{max}} files per upload",
       "pageOf": "Page {{page}} of {{total}}",
       "prevPage": "Previous invoice",
