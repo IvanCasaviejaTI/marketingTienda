@@ -3391,8 +3391,15 @@ export interface ParaPedir {
   chat: LaOficina["chat"];
 }
 
-/** Lo que guarda el archivo del Escuadrón: un PR, un commit o un mail. */
-export type TipoDelArchivo = "pr" | "commit" | "correo";
+/** Lo que guarda el archivo del Escuadrón: un PR, un commit, un mail o una lección (lo que estudió uno, 30/12/2026). */
+export type TipoDelArchivo = "pr" | "commit" | "correo" | "leccion";
+
+/** La biblioteca de cada integrante: cuántas lecciones tiene (en el orden del equipo, también los que no tienen). */
+export interface LeccionesDe {
+  clave: string;
+  nombre: string;
+  n: number;
+}
 
 /** Una cosa del archivo (la biblioteca de la oficina, 14/12/2026). */
 export interface CosaDelArchivo {
@@ -3403,7 +3410,7 @@ export interface CosaDelArchivo {
   url: string;
   /** Las claves del Escuadrón que la hicieron (sofia, bruno…). */
   autores: string[];
-  /** De un PR: «abierto», «publicado» o «cerrado». */
+  /** De un PR: «abierto», «publicado» o «cerrado». De una lección: «estudio» o «investigacion». */
   estado: string;
   /** El PR al que pertenece (un commit, un mail). */
   pr: number | null;
@@ -3419,7 +3426,14 @@ export interface PaginaDelArchivo {
   por_pagina: number;
   /** Cuándo se puso al día con GitHub y el correo por última vez. */
   al_dia: string | null;
-  resumen: { prs: number; publicados: number; correos: number; cambios: number };
+  resumen: {
+    prs: number;
+    publicados: number;
+    correos: number;
+    cambios: number;
+    lecciones: number;
+    lecciones_por_agente: LeccionesDe[];
+  };
 }
 
 /** Una cosa del archivo entera: el texto y, si es un PR, sus commits y sus mails. */
@@ -3449,7 +3463,7 @@ export const escuadronApi = {
   /** «Tus pedidos»: con quién se habla para pedir un cambio (Clara) y si se le puede hablar ahora. */
   paraPedir: () => api.get<ParaPedir>("/escuadron/para-pedir", ESPERA),
   /** El archivo (la biblioteca): la primera vez del rato se pone al día con GitHub, por eso espera más. */
-  archivo: (params: { tipo?: TipoDelArchivo | "todo"; q?: string; pagina?: number }) =>
+  archivo: (params: { tipo?: TipoDelArchivo | "todo"; q?: string; pagina?: number; agente?: string }) =>
     api.get<PaginaDelArchivo>("/escuadron/archivo", { params, timeout: 45_000 }),
   cosaDelArchivo: (clave: string) =>
     api.get<CosaDelArchivoEntera>("/escuadron/archivo/item", { params: { clave }, ...ESPERA }),

@@ -823,10 +823,13 @@ def test_la_biblioteca_con_sus_filtros_y_quien_ve_los_mails(monkeypatch):
     app, llamadas = _con_biblioteca(monkeypatch)
     r = app.cliente.get("/escuadron/archivo", params={"tipo": "pr", "q": "campanita", "pagina": 2})
     assert r.status_code == 200 and r.json()["pagina"] == 2
-    assert llamadas["listar"] == [{"tipo": "pr", "q": "campanita", "pagina": 2, "ve": True}]
+    assert llamadas["listar"] == [{"tipo": "pr", "q": "campanita", "pagina": 2, "ve": True, "agente": ""}]
+    # La biblioteca de uno (30/12/2026): sus lecciones.
+    app.cliente.get("/escuadron/archivo", params={"tipo": "leccion", "agente": "valentina"})
+    assert llamadas["listar"][-1] == {"tipo": "leccion", "q": "", "pagina": 1, "ve": True, "agente": "valentina"}
     assert app.cliente.get("/escuadron/archivo/item", params={"clave": "pr:190"}).json() == {"clave": "pr:190"}
     assert app.cliente.get("/escuadron/archivo/item", params={"clave": "pr:404"}).status_code == 404
-    for malo in ({"tipo": "vip"}, {"pagina": 0}, {"q": "x" * 101}):
+    for malo in ({"tipo": "vip"}, {"pagina": 0}, {"q": "x" * 101}, {"agente": "dona_tina"}, {"agente": "x" * 21}):
         assert app.cliente.get("/escuadron/archivo", params=malo).status_code == 422, malo
     # Un local de Redexpres con la oficina: entra, pero sin los mails (ni contados).
     local = _usuario("escuadron.oficina", "ai.don_tino", uid=30, nombre="Local", mundos=("redexpres",))

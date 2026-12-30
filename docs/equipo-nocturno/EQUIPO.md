@@ -82,7 +82,9 @@ De lunes a viernes, en hora de Montevideo. De 13 a 14 almorzamos, como Tienda In
 - **Viernes a las 18, «La semana»:** el cierre trae los cuatro números de «Cómo sabemos si funciona», que dejó la
   retro, y cómo va cada proyecto si ya hay cronograma.
 - **El fin de semana** no trabaja nadie. Vigila el monitor de producción, que corre en GitHub cada 30 minutos y no
-  gasta uso de Claude.
+  gasta uso de Claude. La excepción es **la hora de estudio** (Ivan, 30/12/2026): sábado y domingo, una hora por
+  integrante, con material público y sin cuentas, y la lección queda en la biblioteca de la oficina con su fuente
+  ([`rutinas/la-hora-de-estudio.md`](rutinas/la-hora-de-estudio.md), skill `hora-de-estudio`).
 
 ## Cada uno existe por su cuenta
 
@@ -232,7 +234,8 @@ con `equipo.py anotar` y se mira con `equipo.py presupuesto`.
   y lo urgente que no entra va a Ivan. **Con las 18 h** (o las otras en su tope y la reserva terminada), `parado`:
   solo el correo y el cierre hasta el lunes, y Clara lo cuenta.
 - **Lo fijo de Valentina** (precios, campañas, Clientes VIP) se anota en la bolsa «fija» y no cuenta para el tope. De
-  Clientes VIP queda solo «Clientes VIP»: el presupuesto es público.
+  Clientes VIP queda solo «Clientes VIP»: el presupuesto es público. La hora de estudio de los fines de semana
+  (`--rutina estudio`) también va en «fija»: la aprobó Ivan aparte.
 - **Los minutos no alcanzan para medir.** Cada línea anota también cuántos subagentes hubo y cuántos en Opus. En la
   reunión, a las 18 y en el correo, los subagentes van en Sonnet. Opus queda para construir y para lo profundo de la
   noche.
@@ -260,6 +263,14 @@ Todo vive en la rama `equipo-nocturno/cuaderno`. Es pública: nada de claves, di
 Para no pisarnos, se sube con `equipo.py subir`: lo que escriben muchos a la vez (el diario, los `.tsv`) se junta
 solo. El acta y las libretas tienen un solo autor en cada momento del día.
 
+Dos cosas viven en la plataforma y no en el cuaderno (30/12/2026, skill `hora-de-estudio`):
+
+- **La memoria de cada uno:** lo que aprendió y va a usar (las correcciones de Ivan, lo que pasó en la plataforma, lo
+  que estudió) y lo que dejó para estudiar. Cada rutina se la pasa a cada uno antes de trabajar
+  (`estudio.py lo-que-sabe`).
+- **La biblioteca de lo aprendido:** cada lección de la hora de estudio, o lo que alguien buscó porque no lo sabía,
+  con su fuente, en «El archivo» de la oficina («Lecciones», por integrante) y con copia en el Drive de las lechuzas.
+
 ## Las rutinas
 
 Las rutinas programadas son finas: tienen las claves y una sola orden, seguir su archivo de [`rutinas/`](rutinas/) en
@@ -273,6 +284,7 @@ Las rutinas programadas son finas: tienen las claves y una sola orden, seguir su
 | 🏷️ las campañas | De lunes a viernes, 8:00 | La de siempre (Valentina) |
 | 📊 los precios | Lunes, de 4 a 7 | La de siempre (Valentina) |
 | 📈 Clientes VIP | De lunes a viernes, cada hora | La de siempre (Valentina, confidencial) |
+| 🦉 la hora de estudio | Sábados y domingos, una vuelta por integrante (ocho por semana) | [`rutinas/la-hora-de-estudio.md`](rutinas/la-hora-de-estudio.md) |
 
 - «El turno de correo» y «la rutina de los pedidos», donde los nombren los skills, ahora son vueltas de «el día».
 - Las rutinas de Valentina (campañas y Clientes VIP) ya no mueven la pizarra: los pedidos los arma y los construye

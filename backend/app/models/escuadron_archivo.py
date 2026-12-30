@@ -9,7 +9,9 @@ Una fila por cosa, liviana (la base tiene 500 MB para todo):
 - «pr»: un PR del escuadrón (🌙 la noche, 🔧 el soporte del scrapeo), con su
   descripción y si quedó publicado, cerrado o esperando a Ivan;
 - «commit»: cada cambio de ese PR (lo que se resolvió), con su PR;
-- «correo»: un mail que mandó el escuadrón, con su cuerpo si está la copia.
+- «correo»: un mail que mandó el escuadrón, con su cuerpo si está la copia;
+- «leccion» (30/12/2026): lo que estudió o investigó uno del Escuadrón, con su
+  fuente (app/services/biblioteca.py). En `estado`, «estudio» o «investigacion».
 
 Se llena sola desde GitHub (el repo es público), el índice de informes del
 cuaderno y las copias de los mails en el Storage (app/services/escuadron_archivo.py).
@@ -26,9 +28,10 @@ class EscuadronArchivo(Base):
     __tablename__ = "escuadron_archivo"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    # «pr:190», «commit:<sha>» o «correo:<id del mail>» (el de Resend, el uuid de un Message-ID propio o «gm-…»).
+    # «pr:190», «commit:<sha>», «correo:<id del mail>» (el de Resend, el uuid de un Message-ID propio o «gm-…») o
+    # «leccion:<agente>:<AAAA-MM-DD>:<tema>».
     clave: Mapped[str] = mapped_column(String(120), nullable=False, unique=True)
-    # «pr», «commit» o «correo».
+    # «pr», «commit», «correo» o «leccion».
     tipo: Mapped[str] = mapped_column(String(12), nullable=False)
     titulo: Mapped[str] = mapped_column(String(300), nullable=False, default="")
     # La descripción del PR, el resto del mensaje del commit o el cuerpo del mail.
@@ -36,7 +39,8 @@ class EscuadronArchivo(Base):
     url: Mapped[str] = mapped_column(String(500), nullable=False, default="")
     # Las claves del escuadrón («clara,bruno»).
     autores: Mapped[str] = mapped_column(String(200), nullable=False, default="")
-    # Los PR y sus cambios: «abierto», «publicado» o «cerrado». Los mails, vacío.
+    # Los PR y sus cambios: «abierto», «publicado» o «cerrado». Las lecciones: «estudio» o «investigacion». Los
+    # mails, vacío.
     estado: Mapped[str] = mapped_column(String(20), nullable=False, default="")
     # El PR del commit o del mail.
     pr: Mapped[int | None] = mapped_column(Integer, nullable=True)

@@ -36,6 +36,9 @@ python3 .claude/skills/el-dia-del-escuadron/scripts/equipo.py rapido
 - **Si hay,** traé el cuaderno (skill `cuaderno-de-hallazgos`, «Traerlo»). Leé de `docs/equipo-nocturno/EQUIPO.md`
   «Quién es dueño de qué» y «Libertad y límites», y del cerebro «Lo que sabemos» y las últimas 60 líneas del diario.
   Después leé solo lo que pida cada cosa de `hacer`: la sección del skill que corresponde, no el skill entero.
+- **Antes de lanzar a cada uno,** traé lo que sabe (`python3 .claude/skills/hora-de-estudio/scripts/estudio.py lo-que-sabe <clave>`: su memoria y lo último que
+  estudió) y pasáselo con su perfil. Una vez por vuelta y por persona; si la plataforma no contesta, seguí sin eso
+  (skill `hora-de-estudio`, «Antes de trabajar»).
 
 ## 1. Lo de hora fija va primero
 
@@ -61,6 +64,8 @@ Estas vueltas no construyen:
   - Los mails `privado` (Clientes VIP) no se contestan ni se anotan: los contesta Valentina en su rutina.
   - Lo que alguien enseña o decide va al diario del cerebro. Si Ivan pide algo para la noche, va a «Para la noche» del
     acta.
+  - Si Ivan corrige a uno de nosotros, la corrección va además a la memoria de ese (`estudio.py anotar`, skill
+    `hora-de-estudio`, «La memoria de cada uno»). Lo que no supimos contestar y pide estudiarlo, a su «para estudiar».
   - Cada vez que contestes, subí el cuaderno con `procesados.txt`: `equipo.py subir`.
 - **Las palabras clave de Ivan** (A PRUEBAS, A PRODUCCIÓN, NO), en un mail suyo que contesta un mail del Escuadrón:
   skill `correo-del-equipo`, con `pedidos.py decidir-por-mail`, y la hace el publicador en unos minutos.

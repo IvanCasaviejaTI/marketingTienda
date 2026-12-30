@@ -22,7 +22,10 @@ import {
   nombreDePila, porQueNoSePuedeHablar, puedeSacarElCartel, saludo, saludoParaPedir, sinElCartel, sinMarkdown,
   type LectorDeBytes, type Mensaje,
 } from './chat'
-import { abreLaSalud, enlaceInterno, enlaceSeguro, estadoDelPr, faltan, fechaCorta, haceCuanto, horaCorta, imagenPermitida } from './archivo'
+import {
+  abreLaBiblioteca, abreLaSalud, enlaceInterno, enlaceSeguro, estadoDelPr, faltan, fechaCorta, haceCuanto, horaCorta, imagenPermitida,
+  origenDeLeccion, sitioDe,
+} from './archivo'
 import { PRECURSORES, mesDicho, periodoDicho, vecesDicho } from './precursores'
 
 let fallos = 0
@@ -334,6 +337,18 @@ igual('el link a la salud de la oficina abre su ventana; los demás links van a 
   ['/escuadron#salud', '/escuadron/#salud', '/escuadron?x=1#salud', '/escuadron', '/escuadron#otra', '/clientes-vip#salud',
     'https://otro.com/escuadron#salud', '//otro.com/escuadron#salud', null].map(abreLaSalud),
   [true, true, true, false, false, false, false, false, false])
+// El Escuadrón que aprende (30/12/2026): «Estudié: …» lleva a su biblioteca, en la oficina.
+igual('el link de la hora de estudio abre la biblioteca de ese integrante; nada más',
+  ['/escuadron?biblioteca=ramiro', '/escuadron/?biblioteca=valentina#x', '/escuadron?x=1&biblioteca=lucia',
+    '/escuadron?biblioteca=dona_tina', '/escuadron?biblioteca=', '/escuadron', '/precios?biblioteca=ramiro',
+    'https://otro.com/escuadron?biblioteca=ramiro', '//otro.com/escuadron?biblioteca=ramiro', null].map(abreLaBiblioteca),
+  ['ramiro', 'valentina', 'lucia', null, null, null, null, null, null, null])
+igual('de qué sitio salió una lección (solo https, sin www)',
+  ['https://www.w3.org/WAI/WCAG22/quickref/', 'https://support.google.com/google-ads/answer/1', 'http://ejemplo.com/a',
+    'javascript:alert(1)', '', null].map(sitioDe),
+  ['w3.org', 'support.google.com', '', '', '', ''])
+igual('cómo llegó a la lección', ['estudio', 'investigacion', 'publicado', ''].map(origenDeLeccion),
+  ['estudio', 'investigacion', null, null])
 igual('la fecha en Montevideo (las 2 de la mañana UTC todavía es el día anterior)', fechaCorta('2026-12-15T02:00:00Z'), '14/12/2026')
 igual('la hora en Montevideo', [horaCorta('2026-12-14T11:05:00Z'), horaCorta('2026-12-14T03:00:00Z')], ['8:05', '0:00'])
 igual('sin fecha o rota, vacío', [fechaCorta(null), fechaCorta('ayer'), horaCorta(undefined), horaCorta('x')], ['', '', '', ''])

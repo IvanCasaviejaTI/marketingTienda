@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **307 funciones** en **20 áreas**: 81 críticas (las usa gente todos los días), 48 con IA y 114 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **308 funciones** en **20 áreas**: 81 críticas (las usa gente todos los días), 48 con IA y 114 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -30,7 +30,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Productos Tienda Inglesa y la ficha de cadenas](#productos-ti) | jueves | 5 | 1 | Pricing y quien necesita el catálogo del e-commerce |
 | [Mi competencia, las campañas y los precios de la semana](#competencia) | jueves | 13 | 4 | Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta) |
 | [Clientes VIP (confidencial)](#clientes-vip) | miércoles | 24 | 1 | Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso» |
-| [La oficina del Escuadrón, la pizarra, la biblioteca y Tus pedidos](#escuadron) | viernes | 15 | 6 | Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente |
+| [La oficina del Escuadrón, la pizarra, la biblioteca y Tus pedidos](#escuadron) | viernes | 16 | 6 | Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente |
 | [Los chats de los agentes](#chats) | viernes | 5 | 0 | Todas las personas, en el chat de cada herramienta |
 
 Dónde se prueba cada cosa:
@@ -4991,13 +4991,30 @@ Noche: viernes.
 - **API:** `GET /api/v1/escuadron/archivo` · `GET /api/v1/escuadron/archivo/item` · `GET /api/v1/escuadron/pizarra/terminados`
 - **Quién:** Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente
 - **Permiso:** escuadron.oficina (los mails, solo el equipo de Tienda)
-- **Qué hace:** Todo lo que hizo el Escuadrón (PR, commits y mails) con filtros y búsqueda, y lo que salió de la pizarra.
-- **Camino feliz:** Filtrar por PR, buscar «RRSS» y abrir el último PR.
+- **Qué hace:** Todo lo que hizo el Escuadrón (PR, commits, mails y, desde el 30/12/2026, lo que estudió cada uno con su fuente) con filtros y búsqueda, la biblioteca de cada uno (Lecciones, por integrante; también desde «Lo que estudió» en su chat) y lo que salió de la pizarra.
+- **Camino feliz:** Filtrar por PR, buscar «RRSS» y abrir el último PR. En «Lecciones», tocar a Valentina y abrir su última lección: se ve de dónde salió.
 - **Casos borde:**
   - Buscar algo que no existe.
   - Muchos PR: la lista pagina.
 - **Cómo intentar romperla:**
   - Búsqueda de 101 (422); pagina=1001 (422); GitHub caído la primera vez; un PR con <script> (no se ejecuta); clave inexistente (404).
+
+### La hora de estudio: lecciones y memoria de cada uno (las rutinas)
+
+`escuadron.hora-de-estudio` · crítica baja · api · sin IA · solo en la copia
+
+- **API:** `GET /api/v1/agentes/{agente}/lecciones` · `POST /api/v1/agentes/{agente}/lecciones` · `GET /api/v1/agentes/{agente}/lo-que-sabe` · `GET /api/v1/agentes/biblioteca/semana` · `POST /api/v1/agentes/biblioteca/al-drive`
+- **Quién:** Las rutinas del Escuadrón con la cuenta de agente (la hora de estudio del fin de semana; la mañana, el día y la noche leen lo que sabe cada uno)
+- **Permiso:** escuadron.contar o platform.admin
+- **Qué hace:** Cada integrante guarda lo que estudió (o buscó porque no lo sabía) con su fuente, un resumen y cómo se aplica en Tienda Inglesa; queda en el archivo de la oficina y con copia en el Drive de las lechuzas. Las rutinas leen lo que sabe cada uno (su memoria del oficio y lo último que estudió) antes de trabajar, y la hora de estudio sabe a quién le toca.
+- **Camino feliz:** En la copia: guardar una lección de Ramiro con una fuente https, verla en GET lecciones y en la biblioteca de la oficina, y que lo-que-sabe la nombre.
+- **Casos borde:**
+  - La misma lección dos veces el mismo día: se pisa, no se duplica.
+  - Sin el permiso del Drive: la lección queda en la oficina y drive dice «sin_drive».
+  - Una lección que nombra Clientes VIP: no se guarda (422).
+- **Cómo intentar romperla:**
+  - Una fuente http, una IP o «localhost» (422); sin fuentes (422); un agente que no es de los ocho (404); un resumen de 3 letras (422); el Drive caído o lento (la lección queda igual: «fallo» o «sigue»).
+- **Datos:** crea Filas del archivo del Escuadrón (tipo leccion) y notas de la memoria (ámbitos oficio y para_estudiar). · se limpia: En la copia se borra la base entera; en producción no se prueba.
 
 ### Tus pedidos (sin la oficina) y pedirle un cambio a Clara
 
@@ -5098,7 +5115,7 @@ Noche: viernes.
 - **API:** `GET /api/v1/agentes` · `GET /api/v1/agentes/{agente}/memoria` · `POST /api/v1/agentes/{agente}/memoria` · `POST /api/v1/agentes/{agente}/memoria/{id}/retirar` · `GET /api/v1/agentes/{agente}/senales` · `POST /api/v1/agentes/{agente}/senales/revisadas`
 - **Quién:** Todas las personas, en el chat de cada herramienta
 - **Permiso:** escuadron.contar o platform.admin
-- **Qué hace:** Lo que la gente corrige de Valentina, Lucía y Ramiro queda como señal; las rutinas la vuelven lecciones de su memoria.
+- **Qué hace:** Lo que la gente corrige de Valentina, Lucía y Ramiro queda como señal; las rutinas la vuelven lecciones de su memoria. Desde el 30/12/2026 los ocho tienen también su memoria del oficio (ámbito oficio: correcciones de Ivan, lo que pasó en la plataforma, lo que estudiaron) y lo que dejan para estudiar (para_estudiar).
 - **Camino feliz:** GET /agentes devuelve las tareas de cada uno.
 - **Casos borde:**
   - Una señal de una validación ya borrada: sobrevive.

@@ -686,6 +686,9 @@ todo lo que sigue. Si `de_campanas` es true, *Las respuestas a las campañas*
      fecha y sus palabras: decisiones en `cuaderno/DECISIONES.md`; lo que dice
      que no es problema pasa a Descartados; lo que les enseñó, a
      `cuaderno/CEREBRO.md`. Contestá qué entendiste y cuándo lo hace el equipo.
+     Si la corrección es de Ivan a uno de ustedes, va además a la memoria de
+     ese (`estudio.py anotar <clave> … --fuente "mail de Ivan del DD/MM"`,
+     skill `hora-de-estudio`): así la usa la próxima vez, en cualquier rutina.
    - Si Ivan pide retomar un pedido del scrapeo que quedó **trabado**
      (`cuaderno/soporte/`, skill `soporte-scrapeo`), ese pedido pasa a
      «reintentar» con «Vueltas: 0 de 3» y su pedido anotado en «Vueltas»: el

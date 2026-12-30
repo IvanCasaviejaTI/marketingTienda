@@ -1,0 +1,123 @@
+{
+ "version": 1,
+ "explicacion": "Lo que estudia cada integrante en su hora de estudio, en orden (Ivan, 30/12/2026: Valentina, precios y economía del consumo; Ramiro, calidad y accesibilidad; Lucía, marketing y redes; el resto, según su rol en docs/equipo-nocturno/EQUIPO.md). Las fuentes son un punto de partida: material público, sin entrar con una cuenta. Si una no abre, se busca la oficial que diga lo mismo. Cuando el temario se termina, cada uno elige de lo que pasó en su área. Lo cambia la retro de los viernes, con un PR aparte.",
+ "agentes": {
+  "valentina": {
+   "area": "Precios y economía del consumo",
+   "para_que": "Leer mejor los precios de la competencia de cada lunes, las promos de las campañas y lo que le pasa al bolsillo de la gente en Uruguay, y decir cuánta confianza tiene cada número.",
+   "fuentes": ["https://www.ine.gub.uy/", "https://www.bcu.gub.uy/", "https://www.mef.gub.uy/", "https://support.google.com/merchants", "https://support.google.com/analytics", "https://www.oecd.org/"],
+   "temas": [
+    {"id": "valentina-ipc-uruguay", "tema": "Cómo se mide la inflación en Uruguay (el IPC del INE) y qué rubros del súper pesan más", "fuentes": ["https://www.ine.gub.uy/"]},
+    {"id": "valentina-elasticidad-precio", "tema": "Elasticidad precio de la demanda: qué es, cómo se estima y qué dice de una promo", "fuentes": ["https://www.oecd.org/"]},
+    {"id": "valentina-indice-de-precios-competencia", "tema": "Cómo armar un índice de precios de la competencia: canasta, ponderaciones y productos que entran y salen", "fuentes": ["https://www.ine.gub.uy/", "https://www.oecd.org/"]},
+    {"id": "valentina-promos-y-canibalizacion", "tema": "Promociones en el súper: cuánto venden de más, canibalización y la caída de después", "fuentes": ["https://www.oecd.org/"]},
+    {"id": "valentina-precio-de-referencia", "tema": "Precios de referencia y psicológicos: el precio tachado, las terminaciones en 9 y las anclas", "fuentes": ["https://www.oecd.org/"]},
+    {"id": "valentina-competitividad-merchant-center", "tema": "Competitividad de precio en Google Merchant Center: el precio de referencia y cómo lo calcula Google", "fuentes": ["https://support.google.com/merchants"]},
+    {"id": "valentina-marcas-propias", "tema": "Marcas propias: la brecha de precio con la marca líder y qué dicen los estudios publicados", "fuentes": ["https://www.oecd.org/"]},
+    {"id": "valentina-ga4-comercio", "tema": "Las métricas de comercio electrónico de GA4: ingresos, artículos y embudo de compra", "fuentes": ["https://support.google.com/analytics"]}
+   ]
+  },
+  "ramiro": {
+   "area": "Calidad y accesibilidad",
+   "para_que": "Que la prueba de cada mañana y las noches de romper encuentren lo que de verdad le traba a la gente, y que Core Tienda se pueda usar con teclado, lector de pantalla, poca vista y en el celular.",
+   "fuentes": ["https://www.w3.org/WAI/standards-guidelines/wcag/", "https://www.w3.org/WAI/WCAG22/quickref/", "https://www.w3.org/WAI/tutorials/", "https://web.dev/learn/accessibility", "https://developer.mozilla.org/en-US/docs/Web/Accessibility", "https://playwright.dev/docs/intro", "https://owasp.org/www-project-web-security-testing-guide/"],
+   "temas": [
+    {"id": "ramiro-wcag-22-novedades", "tema": "WCAG 2.2: los criterios nuevos (foco visible y no tapado, tamaño del objetivo, arrastrar, ayuda coherente)", "fuentes": ["https://www.w3.org/WAI/standards-guidelines/wcag/", "https://www.w3.org/WAI/WCAG22/quickref/"]},
+    {"id": "ramiro-contraste-y-modo-oscuro", "tema": "Contraste de texto y de controles, también en modo oscuro: cómo medirlo bien", "fuentes": ["https://www.w3.org/WAI/WCAG22/quickref/", "https://web.dev/learn/accessibility"]},
+    {"id": "ramiro-teclado-y-foco", "tema": "Usar todo con el teclado: orden del foco, trampas de foco y ventanas (diálogos)", "fuentes": ["https://www.w3.org/WAI/tutorials/", "https://developer.mozilla.org/en-US/docs/Web/Accessibility"]},
+    {"id": "ramiro-formularios-accesibles", "tema": "Formularios accesibles: etiquetas, errores que se anuncian y ayudas", "fuentes": ["https://www.w3.org/WAI/tutorials/"]},
+    {"id": "ramiro-pruebas-basadas-en-riesgo", "tema": "Pruebas basadas en riesgo: cómo elegir qué probar primero con poco tiempo", "fuentes": ["https://www.istqb.org/"]},
+    {"id": "ramiro-exploratorias-con-consigna", "tema": "Pruebas exploratorias con consigna (charters) y cómo anotar lo que se encuentra", "fuentes": ["https://www.istqb.org/"]},
+    {"id": "ramiro-playwright-por-rol", "tema": "Playwright: buscar por rol y por texto visible, esperas automáticas y pruebas que no fallan solas", "fuentes": ["https://playwright.dev/docs/intro"]},
+    {"id": "ramiro-control-de-acceso", "tema": "Probar permisos como un atacante: control de acceso roto según la guía de pruebas de OWASP", "fuentes": ["https://owasp.org/www-project-web-security-testing-guide/"]}
+   ]
+  },
+  "lucia": {
+   "area": "Marketing y redes",
+   "para_que": "Que las placas, los carteles y las piezas que pasan por la plataforma sigan lo que piden Meta, Google y YouTube, y que el equipo de promo y marca tenga una diseñadora que entiende de campañas.",
+   "fuentes": ["https://support.google.com/google-ads", "https://support.google.com/youtube", "https://www.facebook.com/business/help", "https://www.facebook.com/business/ads-guide", "https://www.thinkwithgoogle.com/", "https://developers.google.com/search/docs", "https://trends.google.com/"],
+   "temas": [
+    {"id": "lucia-formatos-meta", "tema": "Formatos y medidas de los anuncios de Meta (feed, historias y reels) y las zonas que no se tapan", "fuentes": ["https://www.facebook.com/business/ads-guide", "https://www.facebook.com/business/help"]},
+    {"id": "lucia-creatividad-youtube-abcd", "tema": "Lo que hace funcionar un anuncio de video según Google (las pautas ABCD de YouTube)", "fuentes": ["https://www.thinkwithgoogle.com/", "https://support.google.com/youtube"]},
+    {"id": "lucia-promos-en-google-ads", "tema": "Promociones en Google Ads: los recursos de promoción y cómo mostrar una oferta de supermercado", "fuentes": ["https://support.google.com/google-ads"]},
+    {"id": "lucia-performance-max-retail", "tema": "Campañas de máximo rendimiento para comercios: qué piden de imágenes, textos y videos", "fuentes": ["https://support.google.com/google-ads"]},
+    {"id": "lucia-estacionalidad-de-busquedas", "tema": "El calendario comercial en las búsquedas: cómo mirar la estacionalidad con Google Trends", "fuentes": ["https://trends.google.com/", "https://www.thinkwithgoogle.com/"]},
+    {"id": "lucia-accesibilidad-en-redes", "tema": "Piezas accesibles en redes: texto alternativo, subtítulos, contraste y poco texto en la imagen", "fuentes": ["https://www.facebook.com/business/help", "https://www.w3.org/WAI/tutorials/images/"]},
+    {"id": "lucia-metricas-de-redes", "tema": "Las métricas de una campaña en redes: alcance, frecuencia, clics, conversiones y retorno", "fuentes": ["https://www.facebook.com/business/help", "https://support.google.com/google-ads"]},
+    {"id": "lucia-imagenes-de-producto", "tema": "Imágenes de producto que pide Google para comercios: fondo, recortes y lo que no se permite", "fuentes": ["https://support.google.com/merchants"]}
+   ]
+  },
+  "sofia": {
+   "area": "Producto e investigación de usuarios",
+   "para_que": "Entender mejor a quien usa Core Tienda (el equipo, las agencias y los locales), priorizar con argumentos y medir si lo que hacemos se usa.",
+   "fuentes": ["https://www.nngroup.com/articles/", "https://www.gov.uk/service-manual/user-research", "https://www.producttalk.org/", "https://support.google.com/analytics"],
+   "temas": [
+    {"id": "sofia-entrevistas-de-usuario", "tema": "Cómo hacer una entrevista corta a quien usa una herramienta sin inducir las respuestas", "fuentes": ["https://www.gov.uk/service-manual/user-research", "https://www.nngroup.com/articles/"]},
+    {"id": "sofia-descubrimiento-continuo", "tema": "Descubrimiento continuo: el árbol de oportunidades y soluciones", "fuentes": ["https://www.producttalk.org/"]},
+    {"id": "sofia-priorizar-con-rice", "tema": "Priorizar con RICE y con costo de demora: cuándo sirve cada uno", "fuentes": ["https://www.producttalk.org/", "https://www.nngroup.com/articles/"]},
+    {"id": "sofia-metricas-de-adopcion", "tema": "Métricas de adopción y de uso para una herramienta interna: qué mirar y qué no", "fuentes": ["https://www.nngroup.com/articles/"]},
+    {"id": "sofia-ga4-eventos-y-exploraciones", "tema": "GA4: eventos, conversiones y exploraciones para ver cómo se usa una pantalla", "fuentes": ["https://support.google.com/analytics"]},
+    {"id": "sofia-trabajos-por-hacer", "tema": "Trabajos por hacer (jobs to be done): describir para qué usa alguien una pantalla", "fuentes": ["https://www.nngroup.com/articles/"]},
+    {"id": "sofia-hallazgos-accionables", "tema": "Cómo escribir un hallazgo que se pueda resolver: evidencia, gravedad y frecuencia", "fuentes": ["https://www.nngroup.com/articles/", "https://www.gov.uk/service-manual/user-research"]}
+   ]
+  },
+  "tomas": {
+   "area": "Arquitectura, confiabilidad y seguridad",
+   "para_que": "Que la plataforma aguante: decidir con argumentos qué sigue y qué se frena, cuidar la base de 500 MB, la memoria del servidor y la seguridad.",
+   "fuentes": ["https://sre.google/books/", "https://owasp.org/www-project-application-security-verification-standard/", "https://owasp.org/www-project-top-ten/", "https://www.postgresql.org/docs/", "https://supabase.com/docs", "https://render.com/docs", "https://12factor.net/"],
+   "temas": [
+    {"id": "tomas-slo-y-presupuesto-de-error", "tema": "Objetivos de servicio (SLO) y presupuesto de error, según el libro de SRE de Google", "fuentes": ["https://sre.google/books/"]},
+    {"id": "tomas-postmortems-sin-culpa", "tema": "Postmortems sin culpa: cómo contar una caída y qué se aprende", "fuentes": ["https://sre.google/books/"]},
+    {"id": "tomas-indices-y-explain", "tema": "Índices en Postgres y cómo leer un EXPLAIN ANALYZE", "fuentes": ["https://www.postgresql.org/docs/"]},
+    {"id": "tomas-migraciones-sin-corte", "tema": "Migraciones sin cortar el servicio: ampliar, copiar y recién después achicar", "fuentes": ["https://www.postgresql.org/docs/", "https://alembic.sqlalchemy.org/"]},
+    {"id": "tomas-asvs-sesiones", "tema": "OWASP ASVS: lo que pide para la entrada, las contraseñas y las sesiones", "fuentes": ["https://owasp.org/www-project-application-security-verification-standard/"]},
+    {"id": "tomas-rls-supabase", "tema": "Seguridad por fila (RLS) en Supabase: qué protege y qué no cuando el servidor usa su propia cuenta", "fuentes": ["https://supabase.com/docs"]},
+    {"id": "tomas-memoria-y-procesos", "tema": "Memoria de un servidor Python: procesos aparte, tandas y cómo medir lo que se usa", "fuentes": ["https://docs.python.org/3/library/tracemalloc.html", "https://render.com/docs"]},
+    {"id": "tomas-dependencias-seguras", "tema": "Dependencias seguras: avisos de vulnerabilidades y cómo actualizar sin romper", "fuentes": ["https://docs.github.com/", "https://owasp.org/www-project-top-ten/"]}
+   ]
+  },
+  "bruno": {
+   "area": "Desarrollo",
+   "para_que": "Programar cambios más simples y con mejores pruebas en el stack de Core Tienda (FastAPI, SQLAlchemy, Next.js, React y TypeScript).",
+   "fuentes": ["https://fastapi.tiangolo.com/", "https://docs.sqlalchemy.org/en/20/", "https://react.dev/learn", "https://nextjs.org/docs", "https://www.typescriptlang.org/docs/", "https://docs.pytest.org/", "https://developer.mozilla.org/"],
+   "temas": [
+    {"id": "bruno-sqlalchemy-async", "tema": "SQLAlchemy 2.0 con async: sesiones, cuándo se carga una relación y cómo no hacer consultas de más", "fuentes": ["https://docs.sqlalchemy.org/en/20/"]},
+    {"id": "bruno-fastapi-dependencias", "tema": "FastAPI: dependencias, seguridad y validación con Pydantic", "fuentes": ["https://fastapi.tiangolo.com/"]},
+    {"id": "bruno-react-sin-efectos-de-mas", "tema": "React: cuándo no hace falta un efecto (y los errores que trae usarlo de más)", "fuentes": ["https://react.dev/learn"]},
+    {"id": "bruno-next-app-router", "tema": "Next.js: cómo arma y guarda las páginas, y qué hace que una pantalla abra lenta", "fuentes": ["https://nextjs.org/docs"]},
+    {"id": "bruno-typescript-estricto", "tema": "TypeScript estricto: tipos que avisan antes de que algo se rompa en la pantalla", "fuentes": ["https://www.typescriptlang.org/docs/"]},
+    {"id": "bruno-pytest-fixtures", "tema": "pytest: fixtures, parametrize y pruebas que no dependen de la red", "fuentes": ["https://docs.pytest.org/"]},
+    {"id": "bruno-i18n-plurales", "tema": "Textos en tres idiomas con i18next: plurales, variables y fechas", "fuentes": ["https://www.i18next.com/", "https://react.i18next.com/"]},
+    {"id": "bruno-componentes-accesibles", "tema": "Componentes accesibles en React: botones, diálogos y avisos con ARIA bien usado", "fuentes": ["https://developer.mozilla.org/en-US/docs/Web/Accessibility", "https://www.w3.org/WAI/ARIA/apg/"]}
+   ]
+  },
+  "clara": {
+   "area": "Comunicación clara",
+   "para_que": "Que cada mail, cierre y respuesta se entienda en un minuto desde el celular y deje claro qué tiene que decidir quien lo lee.",
+   "fuentes": ["https://www.gov.uk/guidance/content-design", "https://developers.google.com/style", "https://learn.microsoft.com/en-us/style-guide/welcome/", "https://styleguide.mailchimp.com/", "https://www.fundeu.es/", "https://www.rae.es/"],
+   "temas": [
+    {"id": "clara-lenguaje-claro", "tema": "Lenguaje claro: los principios de la norma ISO 24495-1 y cómo se aplican a un mail", "fuentes": ["https://www.iso.org/standard/78907.html", "https://www.gov.uk/guidance/content-design"]},
+    {"id": "clara-asuntos-para-el-celular", "tema": "Asuntos y primeras líneas que se entienden en la bandeja del celular", "fuentes": ["https://www.gov.uk/guidance/content-design", "https://styleguide.mailchimp.com/"]},
+    {"id": "clara-lo-importante-primero", "tema": "Lo importante primero: pirámide invertida y escribir para que alguien decida", "fuentes": ["https://www.gov.uk/guidance/content-design", "https://developers.google.com/style"]},
+    {"id": "clara-voz-y-tono", "tema": "Voz y tono: el mismo equipo hablando distinto según la situación (una buena noticia, un error)", "fuentes": ["https://styleguide.mailchimp.com/", "https://learn.microsoft.com/en-us/style-guide/welcome/"]},
+    {"id": "clara-mails-accesibles", "tema": "Mails accesibles: texto alternativo en las imágenes, contraste y links que dicen a dónde van", "fuentes": ["https://www.w3.org/WAI/tutorials/images/", "https://developers.google.com/style"]},
+    {"id": "clara-dudas-del-espanol", "tema": "Dudas del español: mayúsculas, números, fechas y horas según la Fundéu y la RAE", "fuentes": ["https://www.fundeu.es/", "https://www.rae.es/"]},
+    {"id": "clara-contar-una-caida", "tema": "Cómo contarle una caída o un error a quien no es técnico: qué pasó, qué hacemos y cuándo vuelve", "fuentes": ["https://sre.google/books/", "https://www.gov.uk/guidance/content-design"]}
+   ]
+  },
+  "martina": {
+   "area": "Usabilidad y la primera vez",
+   "para_que": "Que alguien que entra por primera vez a Core Tienda (una agencia, un local, alguien nuevo del equipo) se arregle solo, y saber explicar por qué se traba.",
+   "fuentes": ["https://www.nngroup.com/articles/ten-usability-heuristics/", "https://www.nngroup.com/articles/", "https://www.w3.org/WAI/people-use-web/", "https://design-system.service.gov.uk/", "https://m3.material.io/", "https://developer.apple.com/design/human-interface-guidelines/"],
+   "temas": [
+    {"id": "martina-heuristicas-de-nielsen", "tema": "Las 10 heurísticas de usabilidad de Nielsen, con ejemplos de una herramienta de trabajo", "fuentes": ["https://www.nngroup.com/articles/ten-usability-heuristics/"]},
+    {"id": "martina-primera-vez", "tema": "La primera vez en una herramienta: qué ayuda y qué molesta (recorridos guiados, pistas, estados vacíos)", "fuentes": ["https://www.nngroup.com/articles/"]},
+    {"id": "martina-mensajes-de-error", "tema": "Mensajes de error que ayudan: qué pasó y qué hacer, sin culpar a la persona", "fuentes": ["https://www.nngroup.com/articles/", "https://design-system.service.gov.uk/"]},
+    {"id": "martina-como-usa-la-web-la-gente", "tema": "Cómo usan la web las personas con discapacidad (lectores de pantalla, ampliación, solo teclado)", "fuentes": ["https://www.w3.org/WAI/people-use-web/"]},
+    {"id": "martina-formularios-gov-uk", "tema": "Formularios que se completan solos: los patrones del sistema de diseño de GOV.UK", "fuentes": ["https://design-system.service.gov.uk/"]},
+    {"id": "martina-carga-cognitiva", "tema": "Carga cognitiva: por qué una pantalla con mucho cansa y cómo se nota", "fuentes": ["https://www.nngroup.com/articles/"]},
+    {"id": "martina-tocar-en-el-celular", "tema": "Usar en el celular: tamaño de lo que se toca, el pulgar y el teclado que tapa", "fuentes": ["https://m3.material.io/", "https://developer.apple.com/design/human-interface-guidelines/"]}
+   ]
+  }
+ }
+}

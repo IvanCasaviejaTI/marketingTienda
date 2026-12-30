@@ -55,6 +55,11 @@ Hechos no se construye. Lo que quedó con `- **En main (…, para revisar):**` l
 entero, a Hechos; si no, en esa línea va qué falta, y solo eso se puede proponer (skill `cuaderno-de-hallazgos`,
 «Poner al día»).
 
+**Antes de lanzar a cada uno,** traé lo que sabe (`python3 .claude/skills/hora-de-estudio/scripts/estudio.py lo-que-sabe <clave>`: su memoria y lo último que
+estudió) y pasáselo con su perfil. Una vez por noche y por persona; si la plataforma no contesta, seguí sin eso (skill
+`hora-de-estudio`, «Antes de trabajar»). Si alguien no sabe algo, lo busca y dice de dónde salió («Cuando no sabés
+algo», del mismo skill).
+
 **El encargo es «Para la noche»** del acta del último día hábil: `cuaderno/dias/<fecha>.md`, con la fecha de
 `equipo.py ayer` (el lunes a las 2, la del viernes). La escribieron Sofía y Tomás a las 18 con lo que pasó en el día.
 El orden:
@@ -128,6 +133,8 @@ hace solo si el acta lo pidió, y solo para esa área.
   anterior.
 - **En el cerebro,** qué hizo cada uno y por qué.
 - **En las libretas,** lo que cada uno pidió anotar.
+- **En la memoria de cada uno,** lo que la noche le enseñó y va a usar (una corrección de Ivan, una forma nueva de
+  romperse algo), y lo que no supo, a su «para estudiar» (skill `hora-de-estudio`).
 - **En el presupuesto,** `equipo.py anotar --rutina noche …`, con los subagentes y cuántos en Opus.
 - **Subí el cuaderno** con `termino` en el marcador, cerrá el navegador y terminá.
 

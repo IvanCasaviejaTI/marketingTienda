@@ -7,8 +7,27 @@ que enseña algo lo anotan en su memoria, que usan la próxima vez acá. Estas
 rutas son las de las rutinas (las cuentas de agente, con `escuadron.contar`)
 y las de un admin que quiera mirar. Clientes VIP tiene las suyas (es
 confidencial): routes/clientes_vip.py.
+
+«El Escuadrón que aprende» (Ivan, 30/12/2026): los ocho tienen además su
+memoria del oficio (ámbito `oficio`) y lo que dejan para estudiar
+(`para_estudiar`), y guardan lo que estudian en la biblioteca de la oficina:
+
+- POST /agentes/{agente}/lecciones y GET /agentes/{agente}/lecciones: una
+  lección de la hora de estudio (o algo que buscó porque no lo sabía), con su
+  fuente, un resumen y cómo se aplica en Tienda Inglesa; se copia al Drive de
+  las lechuzas.
+- GET /agentes/{agente}/lo-que-sabe: lo que lee antes de trabajar (su memoria
+  y lo último que estudió), en un texto corto.
+- GET /agentes/biblioteca/semana: quién ya estudió esta semana y a quién le
+  toca.
+- POST /agentes/biblioteca/al-drive: sube al Drive las lecciones que falten.
+
+Ver app/services/biblioteca.py y .claude/skills/hora-de-estudio/SKILL.md.
 """
 from __future__ import annotations
+
+from datetime import date
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
@@ -20,7 +39,7 @@ from app.core.deps import require_any_permission
 from app.models.agente_memoria import AgenteMemoria
 from app.models.agente_senal import AgenteSenal
 from app.models.user import User
-from app.services import agentes
+from app.services import agentes, biblioteca, escuadron
 
 router = APIRouter(prefix="/agentes", tags=["agentes"])
 
@@ -29,7 +48,10 @@ MAX_SENALES = 500
 
 
 def _ambito_de(agente: str, ambito: str) -> str:
-    """El ámbito, si es de ese agente (Clientes VIP no: tiene sus rutas). Si no, 404."""
+    """El ámbito, si es de ese agente (Clientes VIP no: tiene sus rutas). Si no, 404. `oficio` y `para_estudiar`
+    los tienen los ocho (biblioteca.AMBITOS_DE_TODOS)."""
+    if agente in escuadron.POR_CLAVE and ambito in biblioteca.AMBITOS_DE_TODOS:
+        return ambito
     propio = ambito in agentes.POR_AMBITO and agentes.POR_AMBITO[ambito].agente == agente
     if not (propio or (agente == "valentina" and ambito == "campanas")):
         raise HTTPException(status_code=404, detail="Ese agente no tiene ese ámbito.")
@@ -123,3 +145,80 @@ async def marcar_revisadas(agente: str, body: Revisadas, _: User = Depends(DEL_E
     marcadas = set(r.scalars().all())
     await db.commit()
     return {"revisadas": len(marcadas), "ya_no_estan": sorted(set(body.ids) - marcadas)}
+
+
+# ---------------------------------------------------------------------------
+# El Escuadrón que aprende (30/12/2026): la biblioteca de lo aprendido
+# ---------------------------------------------------------------------------
+
+def _del_escuadron(agente: str) -> str:
+    if agente not in escuadron.POR_CLAVE:
+        raise HTTPException(status_code=404, detail=biblioteca.NO_ES_DEL_ESCUADRON)
+    return agente
+
+
+class Fuente(BaseModel):
+    titulo: str = Field("", max_length=biblioteca.MAX_TITULO)
+    url: str = Field(min_length=10, max_length=biblioteca.MAX_URL)
+
+
+class LeccionNueva(BaseModel):
+    tema: str = Field(min_length=3, max_length=biblioteca.MAX_TITULO)
+    resumen: str = Field(min_length=40, max_length=4000)
+    como_se_aplica: str = Field(min_length=20, max_length=2500)
+    fuentes: list[Fuente] = Field(min_length=1, max_length=biblioteca.MAX_FUENTES)
+    origen: Literal["estudio", "investigacion"] = "estudio"
+    # Por qué lo estudió: «hora de estudio: el temario», «Ivan corrigió…», «no sabía… en el pedido #12».
+    motivo: str = Field("", max_length=600)
+    # El del temario del skill (.claude/skills/hora-de-estudio/temario.json), si es de ahí.
+    tema_id: str | None = Field(None, pattern=r"^[a-z0-9][a-z0-9-]{1,59}$")
+
+
+@router.get("/biblioteca/semana")
+async def semana_de_estudio(desde: date | None = None, _: User = Depends(DEL_ESCUADRON),
+                            db: AsyncSession = Depends(get_db)) -> dict:
+    """De cada uno de los ocho: sus lecciones, si ya estudió esta semana (desde el lunes de Montevideo, o `desde`),
+    qué temas ya estudió y qué dejó para estudiar; y a quién le toca la próxima hora de estudio (`le_toca`)."""
+    desde = desde or biblioteca.lunes_de(biblioteca.hoy_en_montevideo())
+    agentes_ = await biblioteca.semana(db, desde)
+    return {"desde": desde.isoformat(), "agentes": agentes_,
+            "le_toca": [a["agente"] for a in biblioteca.turnos(agentes_)]}
+
+
+@router.post("/biblioteca/al-drive")
+async def biblioteca_al_drive(_: User = Depends(DEL_ESCUADRON), db: AsyncSession = Depends(get_db)) -> dict:
+    """Sube al Drive de las lechuzas las lecciones que todavía no están (como mucho biblioteca.TOPE_DRIVE por vez:
+    si dice «faltan», se vuelve a llamar)."""
+    filas = [biblioteca.como_para_el_drive(f) for f in await biblioteca.lecciones(db, limite=200)]
+    await db.commit()   # se suelta la conexión mientras espera al Drive
+    return await biblioteca.copiar_al_drive(filas)
+
+
+@router.get("/{agente}/lecciones")
+async def sus_lecciones(agente: str, limite: int = Query(50, ge=1, le=200), _: User = Depends(DEL_ESCUADRON),
+                        db: AsyncSession = Depends(get_db)) -> list[dict]:
+    """Lo que estudió (de lo más nuevo a lo más viejo), con la fuente, el resumen y cómo se aplica."""
+    return [biblioteca.como_leccion(f) for f in await biblioteca.lecciones(db, _del_escuadron(agente), limite)]
+
+
+@router.post("/{agente}/lecciones", status_code=201)
+async def guardar_leccion(agente: str, body: LeccionNueva, _: User = Depends(DEL_ESCUADRON),
+                          db: AsyncSession = Depends(get_db)) -> dict:
+    """Guarda una lección en la biblioteca de la oficina (la misma del mismo día y el mismo tema se pisa: se puede
+    reintentar) y la copia al Drive de las lechuzas, con las que le hayan quedado sin copiar. `drive` dice cómo le
+    fue: «al_dia», «faltan», «sigue», «sin_drive» o «fallo» (la lección queda en la oficina igual)."""
+    agente = _del_escuadron(agente)
+    try:
+        fila = await biblioteca.guardar_leccion(db, agente, body.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    para_el_drive = [biblioteca.como_para_el_drive(f) for f in await biblioteca.lecciones(db, agente, 20)]
+    await db.commit()
+    return {**biblioteca.como_leccion(fila), "drive": await biblioteca.copiar_al_drive(para_el_drive)}
+
+
+@router.get("/{agente}/lo-que-sabe")
+async def lo_que_sabe(agente: str, _: User = Depends(DEL_ESCUADRON), db: AsyncSession = Depends(get_db)) -> dict:
+    """Lo que lee antes de trabajar: su memoria del oficio, lo que aprendió en sus tareas con la API (sin Clientes
+    VIP) y lo último que estudió. `texto` es eso mismo, corto, para pasárselo tal cual."""
+    return await biblioteca.lo_que_sabe(db, _del_escuadron(agente))

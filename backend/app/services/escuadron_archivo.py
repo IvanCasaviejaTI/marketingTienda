@@ -18,6 +18,10 @@ para todo, así que cada texto tiene tope):
   privada que deja correo.py en el Storage (bucket precios-plataforma,
   escuadron/correos/). Los de Clientes VIP nunca se guardan (correo.py no los
   sube y acá tampoco se importan).
+- «leccion» (30/12/2026, «El Escuadrón que aprende»): lo que estudió cada uno
+  en su hora de estudio o buscó porque no lo sabía, con su fuente. No viene de
+  GitHub: lo guardan las rutinas con la cuenta de agente
+  (POST /agentes/{agente}/lecciones, app/services/biblioteca.py).
 
 Los mails los ve solo el equipo de Tienda Inglesa: ni las agencias ni los
 locales (ve_correos).
@@ -53,7 +57,7 @@ API_GITHUB = "https://api.github.com"
 INFORMES = f"{escuadron.CUADERNO_CRUDO}/correo/informes.tsv"
 PREFIJO_COPIAS = "escuadron/correos/"
 
-TIPOS = ("pr", "commit", "correo")
+TIPOS = ("pr", "commit", "correo", "leccion")
 POR_PAGINA = 20
 LARGO_RESUMEN = 280
 MAX_TITULO = 300
@@ -307,9 +311,10 @@ async def total(db, ve: bool) -> int:
     return int(await db.scalar(select(func.count(A.id)).where(*_visibles(A, ve))) or 0)
 
 
-async def listar(db, *, tipo: str = "todo", q: str = "", pagina: int = 1, ve: bool = True) -> dict:
+async def listar(db, *, tipo: str = "todo", q: str = "", pagina: int = 1, ve: bool = True, agente: str = "") -> dict:
     """Una página del archivo, de lo más nuevo a lo más viejo, con el resumen
-    de cuántos hay de cada cosa."""
+    de cuántos hay de cada cosa. Con `agente`, solo lo suyo (la biblioteca de
+    cada uno: sus lecciones)."""
     from sqlalchemy import func, or_, select
 
     from app.models.escuadron_archivo import EscuadronArchivo as A
@@ -317,6 +322,9 @@ async def listar(db, *, tipo: str = "todo", q: str = "", pagina: int = 1, ve: bo
     filtros = _visibles(A, ve)
     if tipo in TIPOS:
         filtros.append(A.tipo == tipo)
+    if agente in escuadron.POR_CLAVE:
+        # «clara,bruno»: entre comas, para que «sofia» no encuentre otra cosa.
+        filtros.append(func.concat(",", A.autores, ",").like(f"%,{agente},%"))
     q = " ".join((q or "").split())
     if q:
         patron = f"%{_escapar(q)}%"
@@ -334,6 +342,9 @@ async def listar(db, *, tipo: str = "todo", q: str = "", pagina: int = 1, ve: bo
         select(A.tipo, A.estado, func.count(A.id)).where(*_visibles(A, ve)).group_by(A.tipo, A.estado)
     )).all()
     conteo = {(t, e): n for t, e, n in por_tipo}
+    de_cada_uno = dict((await db.execute(
+        select(A.autores, func.count(A.id)).where(A.tipo == "leccion").group_by(A.autores)
+    )).all())
     return {
         "items": [como_json(_Fila(f, f.principio)) for f in filas],
         "total": cuantos, "pagina": pagina, "por_pagina": POR_PAGINA, "al_dia": al_dia(),
@@ -342,6 +353,10 @@ async def listar(db, *, tipo: str = "todo", q: str = "", pagina: int = 1, ve: bo
             "publicados": conteo.get(("pr", "publicado"), 0),
             "correos": sum(n for (t, _e), n in conteo.items() if t == "correo"),
             "cambios": sum(n for (t, _e), n in conteo.items() if t == "commit"),
+            "lecciones": sum(n for (t, _e), n in conteo.items() if t == "leccion"),
+            # La biblioteca de cada uno, en el orden del equipo (también los que todavía no estudiaron).
+            "lecciones_por_agente": [{"clave": i.clave, "nombre": i.nombre, "n": int(de_cada_uno.get(i.clave, 0))}
+                                     for i in escuadron.INTEGRANTES],
         },
     }
 
