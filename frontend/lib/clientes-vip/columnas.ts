@@ -25,8 +25,17 @@ export const COLUMNAS = [
  *  de la línea (etapa 5): si el archivo no trae el margen pero trae el costo,
  *  margen = venta − costo (solo con nombres exactos: «Costo», «Costo neto sin
  *  IVA», «Costo de venta», «CMV»; uno con IVA o por unidad no se toma solo). La
- *  cédula (etapa 6): solo para cruzar con Salesforce (ver ALIAS). */
-export const OPCIONALES = ['sku', 'producto', 'subcategoria', 'marca', 'marca_propia', 'costo', 'cedula'] as const
+ *  cédula (etapa 6): solo para cruzar con Salesforce (ver ALIAS). La promoción
+ *  de la línea (Ecosistema, etapa 4, 30/12/2026): cuál es («Promoción»), su
+ *  descuento en pesos («Descuento», «Monto descuento») o en % («% descuento»):
+ *  con cualquiera de las tres se sabe qué líneas fueron con promoción (ver
+ *  esConPromocion en resumen.ts). */
+export const OPCIONALES = [
+  'sku', 'producto', 'subcategoria', 'marca', 'marca_propia', 'costo', 'cedula', 'promocion', 'descuento', 'descuento_pct',
+] as const
+
+/** Las columnas de la promoción de la línea: con alguna, el archivo trae la promoción. */
+export const DE_LA_PROMOCION = ['promocion', 'descuento', 'descuento_pct'] as const
 
 export type Columna = (typeof COLUMNAS)[number]
 export type Opcional = (typeof OPCIONALES)[number]
@@ -172,6 +181,18 @@ const NOMBRES: Record<Campo, string[]> = {
   cedula: ['cedula', 'nro cedula', 'cedula identidad', 'ci', 'documento identidad', 'nro documento identidad'],
   // El costo de la línea, solo con estos nombres (sin IVA o sin decirlo): «Costo unitario» o «Costo de envío» no.
   costo: ['costo neto', 'costo', 'costo de venta', 'costo venta', 'cmv', 'costo mercaderia vendida'],
+  // Ecosistema, etapa 4: la promoción de la línea. «Precio promoción» o «Venta promoción» no (son otra cosa).
+  promocion: [
+    'promocion', 'nombre promocion', 'cod promocion', 'id promocion', 'tipo promocion', 'descripcion promocion',
+    'promocion aplicada', 'con promocion', 'en promocion', 'es promocion', 'promotion',
+  ],
+  // El descuento de la línea, en pesos (con IVA o sin decirlo, como el costo: se prefiere el sin IVA).
+  descuento: [
+    'descuento', 'monto descuento', 'importe descuento', 'valor descuento', 'descuento neto', 'descuento promocion',
+    'discount',
+  ],
+  // El descuento en % («% descuento», «Descuento %», «Descuento (%)»): dice qué líneas fueron con promoción, no los pesos.
+  descuento_pct: ['porcentaje descuento', 'descuento porcentaje', 'tasa descuento', 'descuento promocion porcentaje'],
 }
 
 // Las palabras que se escriben de varias formas, a una sola.
@@ -194,6 +215,8 @@ const IGUALES: Record<string, string> = {
   trans: 'transaccion', transac: 'transaccion', trx: 'transaccion',
   mgn: 'margen', pto: 'punto', secc: 'seccion', depto: 'departamento', dpto: 'departamento', fam: 'familia',
   oper: 'operacion', doc: 'documento', tarj: 'tarjeta',
+  promo: 'promocion', promos: 'promocion', promociones: 'promocion', descuentos: 'descuento', dto: 'descuento',
+  dcto: 'descuento', pct: 'porcentaje', porc: 'porcentaje',
 }
 // Las que no dicen nada del dato («Fecha de la venta», «Venta en pesos»). «es» no: «Es socio» es un sí o no.
 const RELLENO = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'en', 'por', 'al', 'u', 'uyu', 'uy', 'pesos', 'peso',
@@ -326,6 +349,11 @@ export function reconocer(nombre: string, ctx?: Contexto): { campo: Campo; orden
   if (porcentaje && (plata || c.campo === 'unidades' || c.campo === 'costo')) return null
   // El costo con IVA no se toma solo (el margen saldría mal): se elige a mano si hace falta.
   if (c.campo === 'costo') return iva === 'con' ? null : { campo: c.campo, orden: (iva === 'sin' ? 0 : 1) * 100 + c.rango, dudosa: false, conIva: false }
+  // El descuento de la línea (Ecosistema, etapa 4): con «%» es el porcentaje; el monto, mejor sin IVA (si hay dos).
+  if (c.campo === 'descuento' && porcentaje) return { campo: 'descuento_pct', orden: 100 + c.rango, dudosa: false, conIva: false }
+  if (c.campo === 'descuento') {
+    return { campo: c.campo, orden: (iva === 'sin' ? 0 : iva === 'nada' ? 1 : 2) * 100 + c.rango, dudosa: false, conIva: false }
+  }
   if (!plata) return { campo: c.campo, orden: c.rango, dudosa: c.dudosa, conIva: false }
   if (c.campo === 'margen_neto_sin_iva') {
     return { campo: c.campo, orden: (iva === 'sin' ? 0 : iva === 'nada' ? 1 : 2) * 100 + c.rango, dudosa: false, conIva: iva === 'con' }

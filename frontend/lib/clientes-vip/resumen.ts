@@ -47,11 +47,16 @@
 // en ese mes va con «margen_sabe» = 0: queda sin margen por artículo), y si la
 // columna parece el costo por unidad y no el de la línea, no se usa (se lee de
 // nuevo sin ella: HayQueReleer con `costo: 'no'`).
+//
+// La promoción de cada línea (Ecosistema, etapa 4, 30/12/2026): si el archivo trae cuál es la promoción, el descuento
+// en pesos o el % de descuento (columnas.ts), se suma por cliente y mes la venta de las líneas con promoción y su
+// descuento (`promo`, en el orden de `filas`), y va a la tanda como 14.º y 15.º dato (filasParaSubir). Sin ninguna de
+// esas columnas, `promo` va vacía y el servidor deja ese mes en «Acá va».
 // ---------------------------------------------------------------------------
 import {
-  adivinarColumnas, clavePorPosicion, clavesDeColumnas, COLUMNAS, esPorPosicion, hayQuePreguntar, IMPRESCINDIBLES,
-  ivaDeLaVenta, OPCIONALES, type Campo, type Columna, type ColumnaDelArchivo, type Lectura, type Mapa, type Opcional,
-  type PedidoDeColumnas,
+  adivinarColumnas, clavePorPosicion, clavesDeColumnas, COLUMNAS, DE_LA_PROMOCION, esPorPosicion, hayQuePreguntar,
+  IMPRESCINDIBLES, ivaDeLaVenta, OPCIONALES, type Campo, type Columna, type ColumnaDelArchivo, type Lectura, type Mapa,
+  type Opcional, type PedidoDeColumnas,
 } from './columnas'
 import {
   ColumnaDeNumeros, detectarSeparador, HayQueReleer, leerFecha, mesDeNumero, ordenDeLaFecha, pareceDeDatos, partirLinea,
@@ -78,6 +83,40 @@ export function filasConCedula(filas: FilaResumen[], cedulas: [number, string][]
     puesta.add(f[0])
     return [...f, c] as FilaResumenConCedula
   })
+}
+
+/** [venta de las líneas con promoción, su descuento en pesos (null: el archivo no trae el monto)] de un cliente y mes. */
+export type PromoDelMes = [number, number | null]
+/** Una fila con la promoción (Ecosistema, etapa 4): la cédula o null, la venta con promoción y el descuento. */
+export type FilaResumenConPromo = [...FilaResumen, string | null, number, number | null]
+
+/** Las filas para las tandas: con la cédula (filasConCedula) y, si el archivo trae la promoción (`promo`, en el orden
+ *  de `filas`), la venta con promoción y el descuento como 14.º y 15.º dato (el 13.º, la cédula o null). Sin la
+ *  promoción, como siempre (12 o 13 datos). Pura. */
+export function filasParaSubir(filas: FilaResumen[], cedulas: [number, string][],
+                               promo: PromoDelMes[]): (FilaResumen | FilaResumenConCedula | FilaResumenConPromo)[] {
+  const con = filasConCedula(filas, cedulas)
+  if (!promo.length) return con
+  if (promo.length !== filas.length) throw new Error('La promoción no tiene una fila por cliente y mes.')
+  return con.map((f, i): FilaResumenConPromo => [
+    ...(f.slice(0, 12) as FilaResumen), f.length > 12 ? (f[12] as string) : null, promo[i][0], promo[i][1],
+  ])
+}
+
+/** Lo que dice una celda de la columna de la promoción que NO es una promoción: «No», «0», «-», «Sin promo»… */
+const SIN_PROMOCION = /^(no|n|false|falso|ningun[ao]?|nada|null|none|n\/?a|-+|0+([.,]0+)? ?%?|sin( (promo|promocion|descuento|dato))?)$/
+
+/** Si la celda de la columna de la promoción dice que la línea tiene una («2x1», «Sí», un código; vacía o «No», no).
+ *  Pura. */
+export function esConPromocion(texto: string | undefined): boolean {
+  const t = (texto ?? '').trim()
+  if (!t) return false
+  return !SIN_PROMOCION.test(t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' '))
+}
+
+/** Si la celda del % de descuento dice un descuento («15%», «0,5»; «0» o «0,00 %» no). Pura. */
+export function hayPorcentaje(texto: string | undefined): boolean {
+  return /[1-9]/.test(texto ?? '')
 }
 
 /** [fecha "AAAA-MM-DD", venta, margen, compras, clientes distintos]: los totales de un día (sin clientes). */
@@ -189,6 +228,16 @@ export type Resumen = {
   lineasSinCosto: number
   /** Si la columna del costo no se usó (parece el costo de una unidad): por qué, para decirlo antes de cargar. */
   costoNoUsado: 'por_unidad' | null
+  /** La promoción de cada cliente y mes (Ecosistema, etapa 4), en el orden de `filas`; vacía si el archivo no la trae. */
+  promo: PromoDelMes[]
+  /** Lo que trajo el archivo de la promoción, para decirlo antes de cargar (null: no trae ninguna de sus columnas). */
+  promocion: PromocionLeida | null
+}
+
+/** De qué columnas salió la promoción y cuánto suma: las líneas con promoción, su venta y su descuento (null: el
+ *  archivo no trae el monto del descuento). */
+export type PromocionLeida = {
+  columnas: (typeof DE_LA_PROMOCION)[number][]; lineas: number; venta: number; descuento: number | null
 }
 
 /** Las tablas de detalle que van comprimidas a Valentina. */
@@ -213,6 +262,9 @@ type Acum = {
   catTickets: Uint16Array // en cuántos tickets del mes compró algo de cada categoría
   /** Las compras ya contadas (para saber si una vuelve a aparecer más abajo). */
   vistas: (number | string)[] | Set<number | string>
+  /** La venta de sus líneas con promoción y el descuento de esas líneas (Ecosistema, etapa 4). */
+  ventaPromo: number
+  descuento: number
 }
 
 type AcumDim = { venta: number; margen: number; unidades: number; tickets: number; ultimoTicket: number }
@@ -443,6 +495,15 @@ export class Resumidor {
   /** Las líneas de 2 unidades o más cuyo costo × unidades pasa la venta (costo de la línea) o no (de una unidad). */
   private costoDeLinea = 0
   private costoDeUnidad = 0
+  // La promoción de la línea (Ecosistema, etapa 4): si el archivo la trae (alguna de sus columnas) y el monto del
+  // descuento; cuántas líneas fueron con promoción, su venta y su descuento (para decirlo antes de cargar).
+  private readonly nDescuento: ColumnaDeNumeros
+  private conPromo = false
+  private conMonto = false
+  private columnasPromo = new Set<(typeof DE_LA_PROMOCION)[number]>()
+  private lineasPromo = 0
+  private ventaPromo = 0
+  private descuentoTotal = 0
   // Las fechas: si el día o el mes va primero en «03/11/2026» (ver ordenDeLaFecha).
   private readonly fechasElegidas: OrdenDeFecha | null
   private mesPrimero: boolean
@@ -481,6 +542,7 @@ export class Resumidor {
     this.nMargen = new ColumnaDeNumeros('margen_neto_sin_iva', d.margen_neto_sin_iva ?? null, this.decimalDelArchivo)
     this.nUnidades = new ColumnaDeNumeros('unidades', d.unidades ?? null, this.decimalDelArchivo)
     this.nCosto = new ColumnaDeNumeros('costo', d.costo ?? null, this.decimalDelArchivo)
+    this.nDescuento = new ColumnaDeNumeros('descuento', d.descuento ?? null, this.decimalDelArchivo)
     this.sinUsarCosto = opciones.costo === 'no'
     this.fechasElegidas = opciones.fechas ?? null
     this.mesPrimero = opciones.fechas === 'mes'
@@ -775,6 +837,10 @@ export class Resumidor {
     for (const o of OPCIONALES) if (donde(o) >= 0) this.opc[o] = donde(o)
     this.usaCosto = this.idx.margen_neto_sin_iva < 0 && this.opc.costo !== undefined && !this.sinUsarCosto
     this.conMargen = this.idx.margen_neto_sin_iva >= 0 || this.usaCosto
+    // Otra hoja u otro CSV con sus propios nombres: la promoción vale desde el primero que la trae.
+    for (const o of DE_LA_PROMOCION) if (this.opc[o] !== undefined) this.columnasPromo.add(o)
+    this.conPromo = this.columnasPromo.size > 0
+    this.conMonto = this.columnasPromo.has('descuento')
     this.sinTicket = this.idx.id_ticket < 0
     this.sep = sep
     this.firma = claves.join('|')
@@ -1164,10 +1230,12 @@ export class Resumidor {
         canal: new Float64Array(CANALES.length), mp: new Float64Array(3),
         sucursal: new Map(), categoria: new Float32Array(MAX_CATEGORIAS),
         catUnidades: new Float32Array(MAX_CATEGORIAS), catTickets: new Uint16Array(MAX_CATEGORIAS), vistas: [],
+        ventaPromo: 0, descuento: 0,
       }
       this.porClienteMes.set(clave, a)
     }
     this.filasMes[this.iMes]++
+    if (this.conPromo) this.sumarPromo(c, a, venta)
     a.venta += venta
     a.margen += margen
     a.unidades += unidades
@@ -1263,6 +1331,26 @@ export class Resumidor {
     this.sumarDim(mes, 'marca_propia', NOMBRE_MP[mp], venta, margen, unidades)
   }
 
+  /** La promoción de la línea (Ecosistema, etapa 4): si fue con promoción (dice cuál, tiene descuento o un % de
+   *  descuento), su venta y su descuento van al cliente en el mes. El descuento va sin signo (hay archivos que lo anotan
+   *  negativo); en una devolución (venta negativa), resta. */
+  private sumarPromo(c: string[], a: Acum, venta: number): void {
+    const o = this.opc
+    let descuento = 0
+    if (o.descuento !== undefined) {
+      descuento = Math.abs(this.nDescuento.leer(c[o.descuento]))
+      if (venta < 0) descuento = -descuento
+    }
+    const con = descuento !== 0 || (o.promocion !== undefined && esConPromocion(c[o.promocion]))
+      || (o.descuento_pct !== undefined && hayPorcentaje(c[o.descuento_pct]))
+    if (!con) return
+    a.ventaPromo += venta
+    a.descuento += descuento
+    this.lineasPromo++
+    this.ventaPromo += venta
+    this.descuentoTotal += descuento
+  }
+
   /** Si «Costo» es el de la línea o el de una unidad: en las líneas de 2 unidades o más, el de la línea × las unidades
    *  pasa la venta (con un margen normal) y el de una unidad no. Con 3 de cada 4 como «de una unidad», se lee de nuevo
    *  sin el costo (el margen del mes saldría mal sin ningún aviso). `alFinal`: con menos líneas, al terminar. */
@@ -1293,6 +1381,7 @@ export class Resumidor {
         : 'El archivo no tiene filas de compras.')
     }
     const filas: FilaResumen[] = []
+    const promo: PromoDelMes[] = []
     const clientesPorDim = new Map<string, number>()
     const sumarCliente = (clave: string) => clientesPorDim.set(clave, (clientesPorDim.get(clave) ?? 0) + 1)
     const clientes = new Set<number>()
@@ -1321,6 +1410,7 @@ export class Resumidor {
         contarBits(a.dias), Math.round(a.canal[1]), Math.round(a.canal[2]), Math.round(a.mp[0]),
         sucursal ? sucursal.slice(0, 80) : null, top || null,
       ])
+      if (this.conPromo) promo.push([Math.round(a.ventaPromo), this.conMonto ? Math.round(a.descuento) : null])
     }
 
     const dimensiones: TotalDelMes[] = []
@@ -1357,6 +1447,11 @@ export class Resumidor {
       // Un código (el texto, en clientesVip.carga.costoNoUsado: es, en y pt).
       costoNoUsado: this.sinUsarCosto && this.opc.costo !== undefined ? 'por_unidad' : null,
       cedulas: [...this.cedulas],
+      promo,
+      promocion: this.conPromo ? {
+        columnas: DE_LA_PROMOCION.filter(o => this.columnasPromo.has(o)), lineas: this.lineasPromo,
+        venta: Math.round(this.ventaPromo), descuento: this.conMonto ? Math.round(this.descuentoTotal) : null,
+      } : null,
     }
   }
 

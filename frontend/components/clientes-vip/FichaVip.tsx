@@ -8,7 +8,8 @@
 //   entre los VIP.
 //   pestañas: «Resumen» (las alertas, una por renglón con su plata, que se abren para ver el motivo; el gráfico de lo que
 //   compró cada mes con el estado de cada mes en color y su ritmo en datos chicos; Loyalty y Salesforce), «Compras» (qué
-//   categorías subieron, bajaron o dejó; los años superpuestos; los que gastan parecido; productos) y «Qué ofrecerle»
+//   categorías subieron, bajaron o dejó; los años superpuestos; los que gastan parecido; si compró con promoción, del
+//   Ecosistema etapa 4, con su «Acá va» mientras no llega el dato; productos) y «Qué ofrecerle»
 //   (todo junto: lo de cada alerta, las ofertas del mes, lo de Valentina y las acciones en las que estuvo).
 // A 1440×900 lo importante se ve sin bajar; lo demás, a un toque. En el celular es una hoja a pantalla completa.
 // Las alertas y sus números salen del servidor (backend/app/services/clientes_vip_alertas.py); lo que se arma acá, en
@@ -20,7 +21,8 @@ import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import Ventana from "@/components/ui/Ventana";
 import type {
-  ClienteVip, LoQueVeValentina, LoyaltyDeLaFichaVip, MesDeCliente, PerfilDelCliente, PersonaDeLaFichaVip, SalesforceDeLaFichaVip,
+  ClienteVip, LoQueVeValentina, LoyaltyDeLaFichaVip, MesDeCliente, PerfilDelCliente, PersonaDeLaFichaVip, PromoDelClienteVip,
+  SalesforceDeLaFichaVip,
 } from "@/lib/clientes-vip/tipos";
 import { ejeDePlata, mesLargo, numero, plata } from "@/lib/clientes-vip/tipos";
 import { mesEn, type Traducir } from "@/lib/clientes-vip/filtro";
@@ -34,6 +36,7 @@ import {
   PESTANAS_DE_LA_FICHA, contraLosParecidos, indicadoresDeLaFicha, mesesDelGrafico, ofrecerPorLasAlertas, pestanaConLaTecla,
   quienEsDeLaFicha, renglonesDeAlertas, ritmoEnDatos, tramoDelPromedio, type ConAlertas, type PestanaDeLaFicha,
 } from "@/lib/clientes-vip/ficha";
+import { promoEnLaFicha } from "@/lib/clientes-vip/promo";
 import type { Matiz } from "@/lib/clientes-vip/tablero";
 import QueOfrecerle, { usePedidoDelCliente, useValentinaEnOfrecer } from "./QueOfrecerle";
 import { Estimacion } from "./Gestion";
@@ -51,6 +54,8 @@ type DatosDeLaFicha = {
   cliente: ClienteVip | null; perfil?: PerfilDelCliente | null; valentina: LoQueVeValentina | null; meses: MesDeCliente[]
   acciones?: AccionDelCliente[]; alertas?: AlertasDelCliente
   persona?: PersonaDeLaFichaVip | null; loyalty?: LoyaltyDeLaFichaVip | null; salesforce?: SalesforceDeLaFichaVip | null
+  /** Ecosistema, etapa 4: si compró con promoción (o el «Acá va»). */
+  promo?: PromoDelClienteVip
 };
 
 function useT(): { t: Traducir; idioma: string } {
@@ -318,8 +323,38 @@ function Compras({ datos, a, r, ultimoMes, id }: { datos: DatosDeLaFicha; a: Con
         </Parte>
       )}
       {a?.parecidos && <LosParecidos p={a.parecidos} r={r} />}
-      <Productos />
+      <ConPromocion p={datos.promo} />
+      <AcaVaPlegado titulo={t(`${F}.productos`)} texto={t(`${F}.productosTexto`)} />
     </>
+  );
+}
+
+/** Ecosistema, etapa 4: si compró con promoción, el descuento que usó y qué parte de su compra fue con promoción, de
+ *  los meses que vinieron con el dato. Sin el dato, un renglón con «Acá va» (como Productos). Un servidor de antes no
+ *  la manda: no va. */
+function ConPromocion({ p }: { p: DatosDeLaFicha["promo"] }) {
+  const { t, idioma } = useT();
+  const [regla, setRegla] = useState(false);
+  const id = useId();
+  const x = promoEnLaFicha(t, idioma, p);
+  if (!x) return null;
+  if (x.tipo === "acaVa") return <AcaVaPlegado titulo={t("clientesVip.promo.titulo")} texto={x.texto} />;
+  return (
+    <Parte id={`${id}-promo`} titulo={t("clientesVip.promo.titulo")} derecha={<span className={`text-xs ${NOTA}`}>{x.periodo}</span>}>
+      <dl className="divide-y divide-slate-200 text-sm dark:divide-slate-700/80">
+        {x.filas.map((f) => (
+          <div key={f.clave} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5 py-2">
+            <dt className={TEXTO_2}>{f.etiqueta}</dt>
+            <dd className="text-right">
+              <span className={`font-semibold tabular-nums ${TINTA}`}>{f.valor}</span>
+              {f.nota && <span className={`block text-xs ${NOTA}`}>{f.nota}</span>}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <VerMas className="mt-1" abierto={regla} onCambio={setRegla} controla={`${id}-regla`} abrir={t("clientesVip.promo.comoSeCalcula")} cerrar={t("clientesVip.tablero.verMenos")} />
+      <Animado abierto={regla} id={`${id}-regla`}><p className={`pt-1 text-xs leading-relaxed ${NOTA}`}>{x.regla}</p></Animado>
+    </Parte>
   );
 }
 
@@ -409,8 +444,9 @@ function LosParecidos({ p, r }: { p: NonNullable<ConAlertas["parecidos"]>; r: Ri
   );
 }
 
-/** Productos y promociones: todavía «Acá va» (llega con los tickets de Marketing Cloud). Cerrado, un renglón. */
-function Productos() {
+/** Lo que todavía es «Acá va» (Productos y promociones, que llega con los tickets de Marketing Cloud; y, sin el dato, la
+ *  compra con promoción): cerrado, un renglón con la marca; al tocarlo, qué falta. */
+function AcaVaPlegado({ titulo, texto }: { titulo: string; texto: string }) {
   const { t } = useT();
   const [ver, setVer] = useState(false);
   const id = useId();
@@ -420,14 +456,14 @@ function Productos() {
         <button type="button" aria-expanded={ver} aria-controls={id} onClick={() => setVer(!ver)}
                 className={`flex min-h-[44px] w-full items-center justify-between gap-3 rounded-md text-left md:min-h-[36px] ${FOCO}`}>
           <span className="inline-flex flex-wrap items-center gap-2">
-            <span className={`text-sm font-semibold ${TINTA}`}>{t(`${F}.productos`)}</span>
+            <span className={`text-sm font-semibold ${TINTA}`}>{titulo}</span>
             <Chip m="gris" punto={false}>{t("clientesVip.etapa5.acaVa")}</Chip>
           </span>
           <ChevronDown size={16} aria-hidden className={`shrink-0 text-slate-400 transition-transform duration-200 motion-reduce:transition-none ${ver ? "rotate-180" : ""}`} />
         </button>
       </h3>
       <Animado abierto={ver} id={id}>
-        <p className={`pb-1 pt-1 text-sm leading-relaxed ${TEXTO_2}`}>{t(`${F}.productosTexto`)}</p>
+        <p className={`pb-1 pt-1 text-sm leading-relaxed ${TEXTO_2}`}>{texto}</p>
       </Animado>
     </section>
   );

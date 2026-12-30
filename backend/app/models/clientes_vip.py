@@ -47,6 +47,11 @@ class VipClienteMes(Base):
     # Las 3 categorías donde más compró: "Almacén=4523;Bebidas=1200;Lácteos=800"
     categorias: Mapped[str | None] = mapped_column(String(240), nullable=True)
     carga_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    # Ecosistema, etapa 4 (0140): la venta de las líneas con promoción y su descuento. NULL: el archivo de ese mes no
+    # los trae («Acá va»). Diferidas: `select(VipClienteMes)` no las pide (así lo de antes anda mientras la 0140 corre al
+    # publicar); se leen solo con su consulta, en app/services/clientes_vip_promo.py.
+    venta_promo: Mapped[int | None] = mapped_column(Integer, nullable=True, deferred=True)
+    descuento: Mapped[int | None] = mapped_column(Integer, nullable=True, deferred=True)
 
 
 class VipMesDimension(Base):

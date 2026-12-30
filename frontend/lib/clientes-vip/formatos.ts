@@ -24,8 +24,9 @@
 export type Separador = '.' | ','
 /** Las columnas de números del resumen que se muestran antes de cargar. */
 export type CampoNumerico = 'venta_neta_sin_iva' | 'margen_neto_sin_iva' | 'unidades'
-/** Y el costo de la línea (etapa 5: sin margen, margen = venta − costo), que no se muestra aparte. */
-export type CampoDeNumeros = CampoNumerico | 'costo'
+/** Y el costo de la línea (etapa 5: sin margen, margen = venta − costo) y el descuento de la línea (Ecosistema, etapa
+ *  4), que no se muestran aparte. */
+export type CampoDeNumeros = CampoNumerico | 'costo' | 'descuento'
 /** Qué va primero en una fecha «11/02/2026»: el día (como se escribe acá) o el mes (en inglés). */
 export type OrdenDeFecha = 'dia' | 'mes'
 
