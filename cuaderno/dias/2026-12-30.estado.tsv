@@ -2,3 +2,4 @@ utc	n	estado	quien	detalle
 2026-12-30T10:02Z	1	tomado	bruno	la mañana
 2026-12-30T10:24Z	1	hecho	bruno	PR #302, mail 🔧
 2026-12-30T11:08Z	2	tomado	valentina	
+2026-12-30T11:31Z	2	hecho	valentina	mail en el hilo del catálogo; relacionados corrió 08:24 (~15 s), probable falla, falta el log
