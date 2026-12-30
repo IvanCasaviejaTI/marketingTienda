@@ -1,27 +1,73 @@
 """Orquestación del flujo subir -> revisar -> confirmar/descartar. Separado
 de extraccion.py (que solo sabe hablar con Claude) para que la lógica de
-negocio de Facturación no dependa del detalle de cómo se arma el prompt."""
+negocio de Facturación no dependa del detalle de cómo se arma el prompt.
+
+Desde el 30/12/2026 (Ivan): la factura puede ser una foto (archivo_de_factura),
+un gasto se carga a mano sin archivo (crear_gasto_sin_factura, queda «sin
+comprobante») y quien administra Finanzas anula un movimiento con un motivo
+(anular_movimiento / deshacer_anulacion): no se borra, deja de sumar."""
 import asyncio
 import math
+from datetime import datetime, timezone
 
 from sqlalchemy import func, select
 
+from app.core.uploads import MAX_UPLOAD_BYTES
 from app.models.facturacion_canje import FacturacionCanje
 from app.models.facturacion_cuenta import FacturacionCuenta
 from app.models.facturacion_documento import FacturacionDocumento
 from app.models.facturacion_movimiento import FacturacionMovimiento
+from app.models.user import User
+from app.services import adjuntos
 from app.services.facturacion.cuentas import listar_cuentas
-from app.services.facturacion.extraccion import extraer_factura_raw, registrar_uso_extraccion
+from app.services.facturacion.extraccion import TIPOS_DE_FOTO, extraer_factura_raw, registrar_uso_extraccion
 from app.services.facturacion.recomendacion import cuenta_recomendada
 
 _ESTADO_PENDIENTE = "pendiente_revision"
+
+# Lo que se sube como factura: un PDF o una foto (30/12/2026). HEIC no: Pillow no lo abre sin otra librería.
+EXTENSIONES_DE_FACTURA = {"pdf": "application/pdf", "jpg": "image/jpeg", "jpeg": "image/jpeg",
+                          "png": "image/png", "webp": "image/webp"}
+# Una foto, hasta 15 MB (Ivan, 30/12/2026); un PDF, el tope de siempre de toda subida (50 MB).
+MAX_BYTES_FOTO = 15 * 1024 * 1024
+QUE_SE_PUEDE_SUBIR = "un PDF o una foto (JPG, PNG o WEBP)"
+
+
+def archivo_de_factura(nombre: str | None, datos: bytes) -> tuple[str, str]:
+    """(nombre limpio, tipo) de una factura que se puede subir; si no, ValueError con qué hacer, para la persona.
+
+    Mira la extensión y además lo que hay adentro: un PDF empieza con «%PDF» (revisión de seguridad,
+    03/12/2026: un «PDF» que era una página web se abría como tal desde la API) y una foto pasa el mismo
+    control que los adjuntos de las tareas (adjuntos.validar: un .exe renombrado a .jpg no pasa). El tipo
+    con que se guarda y se sirve es el que dice esto, nunca el que manda el navegador. Pura."""
+    limpio = adjuntos.nombre_limpio(nombre or "factura.pdf")
+    ext = adjuntos.extension(limpio)
+    if ext in ("heic", "heif"):
+        raise ValueError(
+            f"«{limpio}» es una foto HEIC (la del iPhone) y todavía no se puede leer. Elegila desde la "
+            "plataforma en el teléfono (se convierte sola a JPG) o mandala como JPG o PNG.")
+    tipo = EXTENSIONES_DE_FACTURA.get(ext)
+    if tipo is None:
+        raise ValueError(f"«{limpio}» no es {QUE_SE_PUEDE_SUBIR}.")
+    if not datos:
+        raise ValueError(f"«{limpio}» está vacío.")
+    if tipo == "application/pdf":
+        if len(datos) > MAX_UPLOAD_BYTES:
+            raise ValueError(f"«{limpio}» pesa más de 50 MB, que es lo máximo por PDF.")
+        if not datos.startswith(b"%PDF"):
+            raise ValueError(f"«{limpio}» no es un PDF: adentro es otra cosa (¿le cambiaron la extensión?).")
+        return limpio, tipo
+    if len(datos) > MAX_BYTES_FOTO:
+        raise ValueError(f"«{limpio}» pesa más de 15 MB, que es lo máximo por foto: mandala más liviana.")
+    return adjuntos.validar(limpio, datos, MAX_BYTES_FOTO)
 
 
 async def crear_documentos_y_extraer(
     db, archivos: list[tuple[str, str, bytes]], user_id: int
 ) -> list[FacturacionDocumento]:
     """archivos: [(filename, content_type, file_bytes), ...] -- procesa un
-    lote de PDFs de una sola carga (uno o varios). Las llamadas a Claude
+    lote de facturas de una sola carga (uno o varios PDFs o fotos; el tipo ya
+    revisado con archivo_de_factura). Las llamadas a Claude
     corren en paralelo (asyncio.gather) porque son independientes entre sí
     y son la parte lenta; los inserts a la base y el logueo de uso de IA
     quedan secuenciales después, sobre la misma sesión -- AsyncSession no
@@ -35,7 +81,8 @@ async def crear_documentos_y_extraer(
     cuentas_activas = [c.nombre for c in await listar_cuentas(db)]
 
     resultados = await asyncio.gather(
-        *[extraer_factura_raw(file_bytes, cuentas_activas) for _, _, file_bytes in archivos],
+        *[extraer_factura_raw(file_bytes, cuentas_activas, content_type or "application/pdf")
+          for _, content_type, file_bytes in archivos],
         return_exceptions=True,
     )
 
@@ -222,6 +269,68 @@ def campos_corregidos(extraccion: dict | None, confirmado: dict) -> dict:
     return cambios
 
 
+# El motivo de una anulación: el largo de su columna.
+MAX_MOTIVO = 300
+
+
+def motivo_valido(motivo: str | None) -> str:
+    """El motivo de una anulación, sin espacios de más; ValueError con la frase para la persona si falta, si es
+    más largo que la columna o tiene un carácter que la base no guarda. Pura."""
+    limpio = " ".join((motivo or "").split())
+    if not limpio:
+        raise ValueError("Escribí el motivo: queda en el historial junto a quién lo anuló.")
+    if "\x00" in limpio:
+        raise ValueError("El motivo tiene un carácter que no se puede guardar: escribilo de nuevo.")
+    if len(limpio) > MAX_MOTIVO:
+        raise ValueError(f"El motivo admite hasta {MAX_MOTIVO} caracteres.")
+    return limpio
+
+
+def anular_movimiento(movimiento: FacturacionMovimiento, motivo: str, user_id: int,
+                      ahora: datetime | None = None) -> None:
+    """Lo anula: deja de sumar, pero no se borra (sigue en la lista, tachado). El motivo ya validado
+    (motivo_valido). ValueError si ya estaba anulado. No commitea ni anota la auditoría: eso lo hace la ruta."""
+    if movimiento.anulado_en is not None:
+        raise ValueError("Ese movimiento ya está anulado.")
+    movimiento.anulado_en = ahora or datetime.now(timezone.utc)
+    movimiento.anulado_por_id = user_id
+    movimiento.anulado_motivo = motivo
+
+
+def deshacer_anulacion(movimiento: FacturacionMovimiento) -> dict:
+    """Vuelve a sumar. Devuelve cómo estaba anulado (para la auditoría: ahí queda lo de antes). ValueError si no
+    estaba anulado. No commitea."""
+    if movimiento.anulado_en is None:
+        raise ValueError("Ese movimiento no está anulado.")
+    antes = {"anulado_en": movimiento.anulado_en.isoformat(), "anulado_por_id": movimiento.anulado_por_id,
+             "motivo": movimiento.anulado_motivo}
+    movimiento.anulado_en = None
+    movimiento.anulado_por_id = None
+    movimiento.anulado_motivo = None
+    return antes
+
+
+def crear_gasto_sin_factura(db, datos: dict, user_id: int) -> FacturacionMovimiento:
+    """«Cargar un gasto sin factura» (30/12/2026): una salida sin documento, marcada sin_comprobante. Los datos
+    ya validados como al confirmar una factura (la ruta usa problema_para_confirmar, moneda_valida y que la
+    cuenta esté activa). No commitea."""
+    gasto = FacturacionMovimiento(
+        tipo="salida",
+        monto=datos["monto"],
+        moneda=moneda_valida(datos.get("moneda")),
+        concepto=" ".join(datos["concepto"].split()),
+        proveedor_marca=" ".join((datos.get("proveedor_marca") or "").split()) or None,
+        numero_factura=None,
+        fecha=datos["fecha"],
+        cuenta_id=datos["cuenta_id"],
+        documento_id=None,
+        sin_comprobante=True,
+        created_by_id=user_id,
+    )
+    db.add(gasto)
+    return gasto
+
+
 def descartar_documento(documento: FacturacionDocumento) -> None:
     if documento.status != _ESTADO_PENDIENTE:
         raise ValueError("Este documento ya fue procesado")
@@ -235,11 +344,20 @@ def documento_to_dict(documento: FacturacionDocumento) -> dict:
         "status": documento.status,
         "extraccion": documento.extraction_raw,
         "extraction_error": documento.extraction_error,
+        "content_type": documento.content_type or "application/pdf",
         "created_at": documento.created_at.isoformat() if documento.created_at else None,
     }
 
 
-def _movimiento_to_dict(m: FacturacionMovimiento) -> dict:
+def tipo_para_servir(documento: FacturacionDocumento) -> str:
+    """Con qué tipo se devuelve el archivo de una factura: el que se guardó al subirla, si es uno de los que se
+    aceptan (PDF o foto); cualquier otro, como bytes sueltos (el navegador no lo abre como página). Pura."""
+    tipo = documento.content_type or "application/pdf"
+    return tipo if tipo == "application/pdf" or tipo in TIPOS_DE_FOTO else "application/octet-stream"
+
+
+def _movimiento_to_dict(m: FacturacionMovimiento, nombres: dict | None = None) -> dict:
+    """`nombres`: id de usuario -> nombre, para decir quién lo anuló (ver nombres_de_quienes_anularon)."""
     return {
         "id": m.id,
         "tipo": m.tipo,
@@ -252,10 +370,31 @@ def _movimiento_to_dict(m: FacturacionMovimiento) -> dict:
         "cuenta_id": m.cuenta_id,
         "documento_id": m.documento_id,
         "created_at": m.created_at.isoformat() if m.created_at else None,
+        "sin_comprobante": bool(m.sin_comprobante),
+        "anulado": m.anulado_en is not None,
+        "anulado_en": m.anulado_en.isoformat() if m.anulado_en else None,
+        "anulado_por": (nombres or {}).get(m.anulado_por_id) if m.anulado_en else None,
+        "anulado_motivo": m.anulado_motivo if m.anulado_en else None,
     }
 
 
+def movimiento_a_dict(m: FacturacionMovimiento, nombres: dict | None = None) -> dict:
+    return _movimiento_to_dict(m, nombres)
+
+
+async def nombres_de_quienes_anularon(db, movimientos) -> dict:
+    """id -> nombre de quienes anularon alguno de estos movimientos, en una sola consulta (ninguna si no hay
+    anulados). Sin nombre, el mail."""
+    ids = {m.anulado_por_id for m in movimientos if m.anulado_en is not None and m.anulado_por_id}
+    if not ids:
+        return {}
+    filas = (await db.execute(select(User.id, User.full_name, User.email).where(User.id.in_(ids)))).all()
+    return {uid: (nombre or email) for uid, nombre, email in filas}
+
+
 _SIN_CUENTA_LABEL = "Sin cuenta"
+# Lo que suma: los anulados siguen en la lista, pero no cuentan en ninguna torta ni total (0136).
+_VIGENTE = FacturacionMovimiento.anulado_en.is_(None)
 
 
 async def obtener_dashboard(
@@ -269,7 +408,8 @@ async def obtener_dashboard(
     filtra: siempre muestra el total de TODAS las cuentas, desglosado una
     por una (incluye cuentas ya desactivadas si tienen historial, para no
     hacer desaparecer plata vieja del total solo porque la cuenta se
-    desactivó -- ver FacturacionCuenta).
+    desactivó -- ver FacturacionCuenta). Los movimientos anulados (0136) no
+    suman en ningún total, pero siguen en la lista de movimientos, tachados.
 
     Simplificación conocida: los totales suman `monto`/`valor` de todas las
     filas sin distinguir moneda (UYU/USD mezclados como si fueran el mismo
@@ -289,11 +429,13 @@ async def obtener_dashboard(
     if presupuesto_cuenta_id is not None:
         entradas_total = (await db.execute(
             select(func.coalesce(func.sum(FacturacionMovimiento.monto), 0))
-            .where(FacturacionMovimiento.tipo == "entrada", FacturacionMovimiento.cuenta_id == presupuesto_cuenta_id)
+            .where(FacturacionMovimiento.tipo == "entrada", FacturacionMovimiento.cuenta_id == presupuesto_cuenta_id,
+                   _VIGENTE)
         )).scalar_one()
         salidas_total = (await db.execute(
             select(func.coalesce(func.sum(FacturacionMovimiento.monto), 0))
-            .where(FacturacionMovimiento.tipo == "salida", FacturacionMovimiento.cuenta_id == presupuesto_cuenta_id)
+            .where(FacturacionMovimiento.tipo == "salida", FacturacionMovimiento.cuenta_id == presupuesto_cuenta_id,
+                   _VIGENTE)
         )).scalar_one()
         movimientos_total = (await db.execute(
             select(func.count()).select_from(FacturacionMovimiento)
@@ -312,6 +454,7 @@ async def obtener_dashboard(
 
     entradas_total = float(entradas_total)
     salidas_total = float(salidas_total)
+    nombres = await nombres_de_quienes_anularon(db, movimientos_rows)
 
     # ── Canjes (una cuenta a la vez, por estado) ────────────────────────
     if canjes_cuenta_id is not None:
@@ -330,12 +473,12 @@ async def obtener_dashboard(
 
     entradas_por_cuenta_rows = (await db.execute(
         select(FacturacionMovimiento.cuenta_id, func.sum(FacturacionMovimiento.monto))
-        .where(FacturacionMovimiento.tipo == "entrada")
+        .where(FacturacionMovimiento.tipo == "entrada", _VIGENTE)
         .group_by(FacturacionMovimiento.cuenta_id)
     )).all()
     salidas_por_cuenta_rows = (await db.execute(
         select(FacturacionMovimiento.cuenta_id, func.sum(FacturacionMovimiento.monto))
-        .where(FacturacionMovimiento.tipo == "salida")
+        .where(FacturacionMovimiento.tipo == "salida", _VIGENTE)
         .group_by(FacturacionMovimiento.cuenta_id)
     )).all()
     canjes_valor_por_cuenta_rows = (await db.execute(
@@ -370,7 +513,8 @@ async def obtener_dashboard(
             "entradas_total": entradas_total,
             "salidas_total": salidas_total,
             "saldo": entradas_total - salidas_total,
-            "movimientos": [_movimiento_to_dict(m) for m in movimientos_rows],
+            # Con los anulados (tachados en la lista); los totales de arriba, sin ellos.
+            "movimientos": [_movimiento_to_dict(m, nombres) for m in movimientos_rows],
             "movimientos_total": movimientos_total,
         },
         "canjes": {
@@ -396,8 +540,9 @@ async def buscar_movimientos_filtrados(
 ) -> dict:
     """Consulta de solo lectura para el chat de Finanzas (ver chat_finanzas.py) --
     nunca escribe nada. proveedor: substring, sin distinguir mayúsculas.
-    desde/hasta: fechas YYYY-MM-DD, inclusive. tipo: "entrada" | "salida"."""
-    filtros = []
+    desde/hasta: fechas YYYY-MM-DD, inclusive. tipo: "entrada" | "salida".
+    Los anulados no cuentan ni se listan: no suman al presupuesto (0136)."""
+    filtros = [_VIGENTE]
     if proveedor:
         filtros.append(FacturacionMovimiento.proveedor_marca.ilike(f"%{proveedor}%"))
     if desde:

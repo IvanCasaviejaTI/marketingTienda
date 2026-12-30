@@ -29,6 +29,8 @@ interface FacturacionDashboardProps {
   /** Incrementarlo fuerza un refetch -- lo sube page.tsx cuando se confirma
    * una factura desde el modal de subida. */
   refreshToken: number;
+  /** Quien administra Finanzas (facturacion.manage) puede anular un movimiento (30/12/2026). */
+  puedeAnular?: boolean;
 }
 
 function CuentaSelect({
@@ -59,7 +61,7 @@ function CuentaSelect({
   );
 }
 
-export default function FacturacionDashboard({ refreshToken }: FacturacionDashboardProps) {
+export default function FacturacionDashboard({ refreshToken, puedeAnular = false }: FacturacionDashboardProps) {
   const { t } = useTranslation();
   const [data, setData] = useState<FacturacionDashboardResponse | null>(null);
   const [movimientos, setMovimientos] = useState<FacturacionMovimiento[]>([]);
@@ -100,6 +102,24 @@ export default function FacturacionDashboard({ refreshToken }: FacturacionDashbo
     refetch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [refreshToken]);
+
+  // Anulado o vuelto a sumar: la fila cambia en el lugar (sin perder las páginas ya cargadas) y los totales se
+  // vuelven a pedir (los calcula el servidor, sin los anulados).
+  async function trasAnular(cambiado: FacturacionMovimiento) {
+    setMovimientos((prev) => prev.map((m) => (m.id === cambiado.id ? { ...m, ...cambiado } : m)));
+    if (!data) return;
+    try {
+      const { data: res } = await facturacionApi.dashboard({
+        limit: 1,
+        offset: 0,
+        presupuesto_cuenta_id: data.presupuesto.cuenta_id ?? undefined,
+        canjes_cuenta_id: data.canjes.cuenta_id ?? undefined,
+      });
+      setData(res);
+    } catch {
+      // Los totales quedan como estaban hasta la próxima carga; la fila ya dice que está anulada.
+    }
+  }
 
   async function loadMore() {
     if (!data) return;
@@ -197,6 +217,8 @@ export default function FacturacionDashboard({ refreshToken }: FacturacionDashbo
               total={data.presupuesto.movimientos_total}
               onLoadMore={loadMore}
               loadingMore={loadingMore}
+              puedeAnular={puedeAnular}
+              onCambio={trasAnular}
             />
           )}
         </DonutCard>

@@ -1268,6 +1268,7 @@
     "title": "Finanças",
     "subtitle": "As faturas de marketing: orçamento e permutas com marcas e fornecedores.",
     "uploadButton": "Enviar fatura",
+    "gastoButton": "Lançar uma despesa sem fatura",
     "noData": "Ainda não há dados carregados — envie sua primeira fatura.",
     "noDataCuenta": "Esta conta ainda não tem movimentos.",
     "noCanjesCuenta": "Esta conta ainda não tem permutas.",
@@ -1297,7 +1298,23 @@
     "ledger": {
       "title": "Movimentações",
       "empty": "Ainda não há movimentações cadastradas.",
-      "loadMore": "Carregar mais"
+      "loadMore": "Carregar mais",
+      "sinComprobante": "sem comprovante",
+      "anulado": "Anulado",
+      "anuladoPor": "Anulado por {{quien}} em {{dia}}: {{motivo}}",
+      "alguien": "alguém",
+      "anular": "Anular",
+      "explicaAnular": "Não é apagado: fica riscado, com seu nome, a data e o motivo, e deixa de somar ao orçamento. Pode ser desfeito.",
+      "motivo": "Motivo da anulação",
+      "motivoPlaceholder": "Por que é anulado (ex.: fatura duplicada)",
+      "motivoFalta": "Escreva o motivo: fica no histórico junto a quem anulou.",
+      "confirmarAnular": "Anular a movimentação",
+      "anulando": "Anulando…",
+      "anuladoOk": "Movimentação anulada: já não soma ao orçamento",
+      "deshacer": "Desfazer anulação",
+      "deshaciendo": "Desfazendo…",
+      "deshechoOk": "Anulação desfeita: volta a somar",
+      "cancelar": "Cancelar"
     },
     "cuentas": {
       "title": "Contas",
@@ -1326,8 +1343,8 @@
       "analyze": "Analisar {{count}} fatura com a Valentina",
       "addFile": "Adicionar arquivo",
       "removeFile": "Remover",
-      "filesHint": "Só PDF · até {{max}} arquivos",
-      "analyzeSinArchivo": "Primeiro adicione a fatura em PDF",
+      "filesHint": "PDF ou foto (JPG, PNG ou WEBP) · até {{max}} arquivos",
+      "analyzeSinArchivo": "Primeiro adicione a fatura (PDF ou foto)",
       "quienEsValentina": "A Valentina, a assistente de Finanças, lê a fatura e preenche os dados; você revisa antes de salvar.",
       "maxFilesReached": "Máximo {{max}} arquivos por envio",
       "pageOf": "Página {{page}} de {{total}}",
@@ -1339,7 +1356,7 @@
       "allResolvedTitle": "Concluído",
       "allResolvedSub": "Você revisou as {{count}} faturas deste envio.",
       "processing": "A Valentina está lendo {{count}} fatura…",
-      "extractError": "A Valentina não conseguiu ler este PDF — preencha os dados manualmente.",
+      "extractError": "A Valentina não conseguiu ler esta fatura — preencha os dados manualmente.",
       "reviewTitle": "Revisar antes de confirmar",
       "analysisTitle": "Análise da Valentina",
       "analysisSummary": "Fornecedor: {{proveedor}} · Conceito: {{concepto}} · Valor: {{monto}} · Sugerido como: {{tipo}}",
@@ -1376,7 +1393,20 @@
       "pdfPreview": "Pré-visualização do PDF",
       "close": "Fechar",
       "analyze_other": "Analisar {{count}} faturas com a Valentina",
-      "processing_other": "A Valentina está lendo {{count}} faturas…"
+      "processing_other": "A Valentina está lendo {{count}} faturas…",
+      "fotoPreview": "Pré-visualização da foto",
+      "heicNo": "«{{nombre}}» é uma foto HEIC (a do iPhone) e ainda não pode ser lida. Escolha-a pela plataforma no celular (vira JPG sozinha) ou envie como JPG ou PNG.",
+      "noEsFactura": "«{{nombre}}» não é um PDF nem uma foto (JPG, PNG ou WEBP).",
+      "fotoPesada": "«{{nombre}}» tem mais de 15 MB, o máximo por foto: envie uma mais leve."
+    },
+    "gasto": {
+      "title": "Lançar uma despesa sem fatura",
+      "intro": "Para uma despesa sem fatura nem foto. Fica como uma saída da conta, marcada «sem comprovante» na lista de movimentações.",
+      "guardar": "Salvar a despesa",
+      "guardando": "Salvando…",
+      "guardado": "Despesa salva",
+      "cancelar": "Cancelar",
+      "montoPositivo": "Revise o valor: tem que ser maior que 0."
     }
   },
   "diccionario": {

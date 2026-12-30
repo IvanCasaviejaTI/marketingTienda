@@ -3,14 +3,15 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
-import { AlertTriangle, Check, ChevronLeft, ChevronRight, FileText, Loader2, Trash2, Upload, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronLeft, ChevronRight, FileText, Image as ImageIcon, Loader2, Trash2, Upload, X } from "lucide-react";
 import { facturacionApi, facturacionCuentasApi, type ConfirmarDocumentoPayload, type FacturacionCuenta, type FacturacionDocumento } from "@/lib/api";
 import RetratoPixel from "@/components/escuadron/RetratoPixel";
 import ValentinaTrabajando from "@/components/ValentinaTrabajando";
 import { fMoneyExact } from "@/lib/format";
+import { ACEPTA_FACTURA, esFoto, problemaDelArchivo, tipoDeFactura } from "@/lib/finanzas";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 
-// Flujo: subir uno o varios PDFs -> Valentina los lee todos en paralelo
+// Flujo: subir uno o varios PDFs o fotos (JPG, PNG o WEBP, 30/12/2026) -> Valentina los lee todos en paralelo
 // (extracting) -> revisión paginada, una factura por página, cada una
 // precompletada con lo que Valentina propuso y editable -> confirmar (crea el
 // movimiento/canje) o descartar, página por página. Mismo criterio que el
@@ -167,8 +168,15 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
   const busy = docs.some((d) => d.confirming || d.discarding);
   useEscapeKey(handleClose, step !== "extracting" && !busy);
 
-  function handleAddFiles(newFiles: File[]) {
+  function handleAddFiles(elegidos: File[]) {
     setUploadError(null);
+    // Lo que no es un PDF ni una foto (o es HEIC, o una foto de más de 15 MB) se avisa acá y no se agrega:
+    // el servidor igual lo frena, pero frenaría la carga entera.
+    const newFiles = elegidos.filter((f) => {
+      const problema = problemaDelArchivo(f.name, f.size);
+      if (problema) toast.error(t(problema, { nombre: f.name }));
+      return !problema;
+    });
     setFiles((prev) => {
       const merged = [...prev];
       let dropped = false;
@@ -218,7 +226,7 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
     const idx = pagina;
     updateDoc(idx, { pdfLoading: true });
     facturacionApi
-      .getDocumentoPdfBlob(docId)
+      .getDocumentoArchivoBlob(docId)
       .then(({ data: blob }) => {
         updateDoc(idx, { pdfUrl: URL.createObjectURL(blob as Blob), pdfLoading: false });
       })
@@ -387,7 +395,9 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
                       key={`${f.name}-${f.size}-${i}`}
                       className="flex items-center gap-2 px-3 py-2.5 rounded-xl border-2 border-brand-400 bg-brand-50 dark:bg-brand-500/10 dark:border-brand-500/40"
                     >
-                      <FileText size={16} className="shrink-0 text-brand-500" />
+                      {tipoDeFactura(f.name) === "foto"
+                        ? <ImageIcon size={16} className="shrink-0 text-brand-500" />
+                        : <FileText size={16} className="shrink-0 text-brand-500" />}
                       <span className="text-sm flex-1 truncate text-brand-700 dark:text-brand-300 font-medium">{f.name}</span>
                       <button
                         type="button"
@@ -405,7 +415,7 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
                       {t("facturacion.upload.addFile")}
                       <input
                         type="file"
-                        accept=".pdf"
+                        accept={ACEPTA_FACTURA}
                         multiple
                         className="hidden"
                         onChange={(e) => {
@@ -506,7 +516,18 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
                   <Loader2 size={20} className="animate-spin text-slate-300" />
                 </div>
               )}
-              {current.pdfUrl && (
+              {current.pdfUrl && esFoto(current.documento.content_type) && (
+                <div>
+                  <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">{t("facturacion.upload.fotoPreview")}</p>
+                  {/* eslint-disable-next-line @next/next/no-img-element -- URL local del navegador (blob:) */}
+                  <img
+                    src={current.pdfUrl}
+                    alt={current.documento.filename}
+                    className="w-full max-h-72 object-contain rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800"
+                  />
+                </div>
+              )}
+              {current.pdfUrl && !esFoto(current.documento.content_type) && (
                 <div>
                   <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">{t("facturacion.upload.pdfPreview")}</p>
                   <iframe src={current.pdfUrl} className="w-full h-56 rounded-lg border border-slate-200 dark:border-slate-700" />

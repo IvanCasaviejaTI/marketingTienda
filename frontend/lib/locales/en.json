@@ -1268,6 +1268,7 @@
     "title": "Finance",
     "subtitle": "Marketing invoices: budget and trade deals with brands and suppliers.",
     "uploadButton": "Upload invoice",
+    "gastoButton": "Add an expense without an invoice",
     "noData": "No data loaded yet — upload your first invoice.",
     "noDataCuenta": "This account has no movements yet.",
     "noCanjesCuenta": "This account has no trade deals yet.",
@@ -1297,7 +1298,23 @@
     "ledger": {
       "title": "Transactions",
       "empty": "No transactions loaded yet.",
-      "loadMore": "Load more"
+      "loadMore": "Load more",
+      "sinComprobante": "no receipt",
+      "anulado": "Voided",
+      "anuladoPor": "Voided by {{quien}} on {{dia}}: {{motivo}}",
+      "alguien": "someone",
+      "anular": "Void",
+      "explicaAnular": "It is not deleted: it stays crossed out with your name, the date and the reason, and no longer counts toward the budget. It can be undone.",
+      "motivo": "Reason for voiding",
+      "motivoPlaceholder": "Why it is voided (e.g. duplicate invoice)",
+      "motivoFalta": "Write the reason: it stays in the history next to who voided it.",
+      "confirmarAnular": "Void transaction",
+      "anulando": "Voiding…",
+      "anuladoOk": "Transaction voided: it no longer counts toward the budget",
+      "deshacer": "Undo void",
+      "deshaciendo": "Undoing…",
+      "deshechoOk": "Void undone: it counts again",
+      "cancelar": "Cancel"
     },
     "cuentas": {
       "title": "Accounts",
@@ -1326,8 +1343,8 @@
       "analyze": "Analyze {{count}} invoice with Valentina",
       "addFile": "Add file",
       "removeFile": "Remove",
-      "filesHint": "PDF only · up to {{max}} files",
-      "analyzeSinArchivo": "First add the invoice as a PDF",
+      "filesHint": "PDF or photo (JPG, PNG or WEBP) · up to {{max}} files",
+      "analyzeSinArchivo": "First add the invoice (PDF or photo)",
       "quienEsValentina": "Valentina, the Finance assistant, reads the invoice and fills in the data; you check it before saving.",
       "maxFilesReached": "Maximum {{max}} files per upload",
       "pageOf": "Page {{page}} of {{total}}",
@@ -1339,7 +1356,7 @@
       "allResolvedTitle": "Done",
       "allResolvedSub": "You reviewed all {{count}} invoices in this upload.",
       "processing": "Valentina is reading {{count}} invoice…",
-      "extractError": "Valentina couldn't read this PDF — fill in the data by hand.",
+      "extractError": "Valentina couldn't read this invoice — fill in the data by hand.",
       "reviewTitle": "Review before confirming",
       "analysisTitle": "Valentina's analysis",
       "analysisSummary": "Supplier: {{proveedor}} · Concept: {{concepto}} · Amount: {{monto}} · Suggested as: {{tipo}}",
@@ -1376,7 +1393,20 @@
       "pdfPreview": "PDF preview",
       "close": "Close",
       "analyze_other": "Analyze {{count}} invoices with Valentina",
-      "processing_other": "Valentina is reading {{count}} invoices…"
+      "processing_other": "Valentina is reading {{count}} invoices…",
+      "fotoPreview": "Photo preview",
+      "heicNo": "“{{nombre}}” is a HEIC photo (the iPhone format) and can't be read yet. Pick it from the platform on your phone (it turns into a JPG on its own) or send it as JPG or PNG.",
+      "noEsFactura": "“{{nombre}}” is not a PDF or a photo (JPG, PNG or WEBP).",
+      "fotoPesada": "“{{nombre}}” is larger than 15 MB, the maximum per photo: send a lighter one."
+    },
+    "gasto": {
+      "title": "Add an expense without an invoice",
+      "intro": "For an expense with no invoice or photo. It is saved as an outflow of the account, marked “no receipt” in the transactions list.",
+      "guardar": "Save expense",
+      "guardando": "Saving…",
+      "guardado": "Expense saved",
+      "cancelar": "Cancel",
+      "montoPositivo": "Check the amount: it must be greater than 0."
     }
   },
   "diccionario": {

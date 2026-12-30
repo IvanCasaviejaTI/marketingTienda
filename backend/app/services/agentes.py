@@ -59,7 +59,7 @@ TAREAS: tuple[Tarea, ...] = (
           "decidís qué productos son el mismo (los gemelos) y escribís el reporte de precios",
           "Doña Tina"),
     Tarea("valentina", "finanzas", "Finanzas",
-          "leés las facturas en PDF y contestás sobre el presupuesto, los movimientos y los canjes",
+          "leés las facturas (en PDF o en foto) y contestás sobre el presupuesto, los movimientos y los canjes",
           "DogTi"),
     Tarea("lucia", "cenefas", "Cenefas y el Convertidor",
           "escribís las descripciones de los carteles de precio, agrupás categorías, reconocés las columnas "

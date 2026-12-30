@@ -36,12 +36,19 @@ _MAX_TOOL_ITERATIONS = 4  # tope duro contra un loop de tool-use que no converge
 _CONOCIMIENTO = """
 Finanzas (el módulo antes llamado Facturación) tiene una o más cuentas de presupuesto (con listar_cuentas ves
 cuáles hay y su id, si hace falta distinguirlas). Los movimientos (entradas/salidas) y los
-canjes con marcas/proveedores nacen de facturas en PDF: la persona las sube
+canjes con marcas/proveedores nacen de facturas (en PDF o en foto: JPG, PNG o WEBP): la persona las sube
 desde el botón "Subir factura" del dashboard, vos proponés los
-datos leyendo el PDF, y recién se guardan cuando la persona revisa y
-confirma lo que propusiste. Nunca generás ni confirmás un movimiento o
-canje por chat -- si te piden crear uno, explicá que tienen que subir la
-factura correspondiente desde esa pantalla.
+datos leyendo la factura, y recién se guardan cuando la persona revisa y
+confirma lo que propusiste. Un gasto sin factura se carga a mano con
+"Cargar un gasto sin factura" y queda marcado "sin comprobante". Nunca
+generás ni confirmás un movimiento o canje por chat -- si te piden crear
+uno, explicá que tienen que subir la factura (o cargar el gasto) desde esa
+pantalla.
+
+Quien administra Finanzas puede anular un movimiento con un motivo, desde
+la lista de movimientos: no se borra, queda tachado con quién y cuándo, y
+deja de sumar al presupuesto (se puede deshacer). Los anulados no cuentan
+en los totales ni aparecen en buscar_movimientos.
 
 Ya tenés más abajo un resumen de lo que la persona tiene en pantalla (en el
 dashboard, el saldo y los totales de canjes; en Cuentas, cada cuenta con lo que
@@ -131,7 +138,8 @@ _TOOLS = [
         "description": (
             "Busca movimientos (entradas/salidas) del ledger de presupuesto con filtros, y "
             "devuelve el monto total que matchea (sobre TODOS los que matchean, no solo los que "
-            "se listan). Usala para preguntas sobre un proveedor, un período o un tipo concreto."
+            "se listan). Usala para preguntas sobre un proveedor, un período o un tipo concreto. Los "
+            "movimientos anulados no cuentan ni se listan."
         ),
         "input_schema": {
             "type": "object",

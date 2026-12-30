@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **298 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 112 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **300 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 112 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -20,7 +20,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Tablero de entregas (con la agencia)](#tablero) | lunes | 18 | 8 | El equipo de Tienda y las agencias externas (Publicis, Another Monday, Diseñadores) |
 | [Packaging: pedido y tablero](#packaging) | lunes | 6 | 0 | El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12) |
 | [Redexpres: la planilla de pedidos y Mi pedido](#redexpres) | miércoles | 8 | 5 | Marketing de Redexpres (la planilla) y los 60 locales (Mi pedido, desde el celular) |
-| [Finanzas: presupuesto, canjes y facturas](#finanzas) | miércoles | 6 | 0 | Quien lleva el presupuesto de marketing |
+| [Finanzas: presupuesto, canjes y facturas](#finanzas) | miércoles | 8 | 0 | Quien lleva el presupuesto de marketing |
 | [Medios: dashboard, GA4, campañas, La Triada y conexiones](#medios) | miércoles | 11 | 0 | El equipo de medios y marketing digital |
 | [Validación de RRSS](#rrss) | martes | 21 | 10 | El equipo de redes y marketing de Tienda Inglesa, antes de publicar las placas |
 | [Cenefas: el generador, el editor v2, el informe y lo aprendido](#cenefas) | martes | 28 | 7 | El equipo de Redexpres (las cenefas que se usan) y marketing de Tienda |
@@ -1908,38 +1908,40 @@ Noche: miércoles.
 - **Cómo intentar romperla:**
   - Solo facturacion.manage: entra pero el tablero da 403 (¿se entiende?); limit=500 (422); celular y modo oscuro.
 
-### Subir facturas PDF
+### Subir facturas (PDF o foto)
 
 `finanzas.subir-facturas` · crítica media · funcion · usa IA · solo en la copia
 
 - **API:** `POST /api/v1/facturacion/documentos/upload`
 - **Quién:** Quien lleva el presupuesto de marketing
 - **Permiso:** facturacion.upload
-- **Qué hace:** Sube de 1 a 10 PDF; Valentina los lee y propone tipo, proveedor, monto, moneda, fecha, número y cuenta. Nada es movimiento hasta confirmar.
+- **Qué hace:** Sube de 1 a 10 facturas en PDF o en foto (JPG, PNG o WEBP, hasta 15 MB; HEIC no); Valentina las lee (la foto, enderezada y achicada) y propone tipo, proveedor, monto, moneda, fecha, número y cuenta. Una lectura por factura. Nada es movimiento hasta confirmar.
 - **Camino feliz:** En la copia: una factura de ejemplo chica; los campos en menos de 60 s; descartarla.
 - **Casos borde:**
   - Un PDF escaneado torcido o sin texto: Valentina dice lo que no pudo leer.
   - Once PDF: lo rechaza; un PDF de 0 bytes o que no es PDF.
+  - Una foto del teléfono, girada o de 12 MB: se endereza y se achica antes de leerla; la original queda guardada.
+  - Una foto HEIC (la del iPhone): la frena con un mensaje que dice cómo mandarla.
 - **Cómo intentar romperla:**
-  - 11 PDF (400); un .txt renombrado (400); 51 MB (400); escaneado borroso o con clave (extraction_error); 6 en un minuto (429); sin tope diario (gasto sin freno); cerrar el modal mientras lee.
-- **Datos:** crea Un documento pendiente por PDF, con el PDF en la base. · se limpia: «Descartar» (el PDF queda).
+  - 11 archivos (400); un .txt renombrado a .pdf o un .exe renombrado a .jpg (400); un .heic (400); una foto de 16 MB (400); un PDF de 51 MB (400); escaneado o foto borrosa (extraction_error, se completa a mano); 6 en un minuto (429); sin tope diario (gasto sin freno); cerrar el modal mientras lee.
+- **Datos:** crea Un documento pendiente por archivo (PDF o foto), con el archivo en la base. · se limpia: «Descartar» (el archivo queda).
 
 ### Revisar y confirmar una factura
 
 `finanzas.confirmar-factura` · crítica media · funcion · sin IA · solo en la copia
 
-- **API:** `POST /api/v1/facturacion/documentos/{id}/confirmar` · `GET /api/v1/facturacion/documentos/{id}` · `GET /api/v1/facturacion/documentos/{id}/pdf`
+- **API:** `POST /api/v1/facturacion/documentos/{id}/confirmar` · `GET /api/v1/facturacion/documentos/{id}` · `GET /api/v1/facturacion/documentos/{id}/archivo` · `GET /api/v1/facturacion/documentos/{id}/pdf`
 - **Quién:** Quien lleva el presupuesto de marketing
 - **Permiso:** facturacion.upload
-- **Qué hace:** Lo leído precompletado y editable, con el PDF al lado; confirma como movimiento o canje en una cuenta. Si se corrigió algo, Valentina aprende.
+- **Qué hace:** Lo leído precompletado y editable, con el PDF o la foto al lado; confirma como movimiento o canje en una cuenta. Si se corrigió algo, Valentina aprende.
 - **Camino feliz:** En la copia: corregir el monto, confirmar como salida y verlo en el tablero.
 - **Casos borde:**
   - Corregir el monto y confirmar: queda lo corregido (y Valentina aprende).
   - Confirmar dos veces la misma factura.
 - **Cómo intentar romperla:**
-  - Confirmar dos veces (400 «ya fue procesado»); tipo otro (422); cuenta inexistente (404); monto 0 o negativo, moneda «XXX», cuenta desactivada (hoy los acepta: revisar).
-  - No hay forma de borrar un movimiento: nunca en producción.
-- **Datos:** crea Un movimiento o canje real. · se limpia: No se puede borrar.
+  - Confirmar dos veces (400 «ya fue procesado»); tipo otro (422); cuenta inexistente (404); monto 0 o negativo, moneda «XXX» o cuenta desactivada (422, en una frase).
+  - Un movimiento no se borra: se anula (finanzas.anular-movimiento). Nunca en producción.
+- **Datos:** crea Un movimiento o canje real. · se limpia: No se borra: el movimiento se anula (deja de sumar).
 
 ### Descartar una factura
 
@@ -1956,6 +1958,38 @@ Noche: miércoles.
 - **Cómo intentar romperla:**
   - Uno ya procesado (400); id inexistente (404); cada prueba deja un PDF en la base.
 - **Datos:** crea El estado. · se limpia: Nada.
+
+### Cargar un gasto sin factura
+
+`finanzas.gasto-sin-factura` · crítica media · funcion · sin IA · solo en la copia
+
+- **API:** `POST /api/v1/facturacion/movimientos`
+- **Quién:** Quien lleva el presupuesto de marketing
+- **Permiso:** facturacion.upload
+- **Qué hace:** Un gasto sin factura ni foto: cuenta, monto, moneda, fecha, proveedor y concepto, con las mismas validaciones que al confirmar una factura. Es una salida, queda «sin comprobante» en la lista y en la auditoría. Sin Valentina.
+- **Camino feliz:** En la copia: cargar un gasto de $ 100 en una cuenta, verlo «sin comprobante» en la lista y anularlo.
+- **Casos borde:**
+  - Con una sola cuenta activa, ya viene elegida.
+  - En dólares («U$S» se guarda como USD).
+- **Cómo intentar romperla:**
+  - Monto 0 o negativo, moneda «EUR», cuenta desactivada, concepto en blanco (422 en una frase); cuenta inexistente (404); solo facturacion.view (403); 31 en un minuto (429).
+- **Datos:** crea Un movimiento real (salida) y su registro en la auditoría. · se limpia: No se borra: se anula (deja de sumar).
+
+### Anular un movimiento (y deshacerlo)
+
+`finanzas.anular-movimiento` · crítica media · funcion · sin IA · solo en la copia
+
+- **API:** `POST /api/v1/facturacion/movimientos/{id}/anular` · `POST /api/v1/facturacion/movimientos/{id}/deshacer-anulacion`
+- **Quién:** Quien administra Finanzas
+- **Permiso:** facturacion.manage
+- **Qué hace:** Desde la lista de movimientos, con un motivo obligatorio: no se borra, queda tachado con «Anulado por X el día Y: motivo», deja de sumar al presupuesto y queda en la auditoría. «Deshacer anulación» lo vuelve a sumar (también queda en la auditoría).
+- **Camino feliz:** En la copia: anular un movimiento de prueba, ver que el saldo cambia y deshacerlo.
+- **Casos borde:**
+  - Anular uno de una cuenta desactivada: se puede.
+  - Dos personas anulan el mismo a la vez: la segunda ve que ya está anulado.
+- **Cómo intentar romperla:**
+  - Sin motivo o de más de 300 caracteres (422); anular dos veces o deshacer uno vigente (409); id inexistente (404); solo facturacion.upload (403).
+- **Datos:** crea La anulación del movimiento y su registro en la auditoría. · se limpia: «Deshacer anulación».
 
 ### Finanzas: cuentas (/facturacion/cuentas)
 
