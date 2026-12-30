@@ -401,3 +401,13 @@ def test_sin_pintar_con_otro_nombre_o_lejos_de_su_barra_no_se_saca():
 
 def test_dos_pintadas_con_el_mismo_nombre_son_dos_acciones():
     assert len(_imp.sin_rotulos([_x("20% OFF SUSHI", 7, 7), _x("20% OFF SUSHI", 8, 8)])) == 2
+
+
+def test_una_celda_con_fecha_se_lee_como_el_mes():
+    # En la fila de «Galería y/o Estacionamiento» el Excel muestra el mes con una celda de fecha: el nombre de la
+    # acción es el mes, no «2025-12-01 00:00:00» (30/12/2026).
+    from datetime import date, datetime
+
+    assert _imp.limpiar(datetime(2025, 12, 1)) == "DICIEMBRE"
+    assert _imp.limpiar(date(2024, 5, 1)) == "MAYO"
+    assert _imp.limpiar("  20% OFF   SUSHI ") == "20% OFF SUSHI"
