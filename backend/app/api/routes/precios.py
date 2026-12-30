@@ -727,8 +727,8 @@ async def equivalente_ti(
 
     try:
         cat = await productos_ti.catalogo()
-    except productos_ti.ErrorDeCatalogo:
-        raise HTTPException(status_code=503, detail="No se pudo traer el catálogo de Tienda Inglesa. Probá de nuevo en unos minutos.")
+    except productos_ti.ErrorDeCatalogo as exc:
+        raise HTTPException(status_code=503, detail=productos_ti.aviso_sin_catalogo(exc))
     try:
         resultado = await buscar_equivalente(
             cat, payload.nombre, payload.marca, payload.codigos,
