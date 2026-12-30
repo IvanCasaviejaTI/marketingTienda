@@ -10,6 +10,7 @@ import {
 } from "recharts";
 import { Activity, Users, Percent, DollarSign, UserPlus, ShoppingCart, Receipt, Calendar, ChevronDown } from "lucide-react";
 import { SkeletonCard } from "@/components/ui/SkeletonCard";
+import PantallaVacia from "@/components/ui/PantallaVacia";
 import KPICard from "@/components/ui/KPICard";
 import DeltaBadge from "@/components/ui/DeltaBadge";
 import { toast } from "sonner";
@@ -259,8 +260,11 @@ export default function CanalesPage() {
           {[1,2,3,4].map((i) => <SkeletonCard key={i} className="h-36" />)}
         </div>
       ) : !totals || totals.sessions === 0 ? (
-        <div className="card p-6 flex flex-col items-center gap-3 text-center border-dashed">
-          <p className="text-sm text-slate-500 dark:text-slate-400">{t("canales.noData")}</p>
+        // El mismo vacío que Campañas y Conexiones (H-031).
+        <div className="card">
+          <PantallaVacia icono={Activity} titulo={t("canales.noData")}>
+            {t("canales.noDataSub")}
+          </PantallaVacia>
         </div>
       ) : (
         <>

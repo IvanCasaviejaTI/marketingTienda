@@ -2,11 +2,12 @@
 import { useEffect, useState } from "react";
 import { connectionsApi } from "@/lib/api";
 import { Connection } from "@/types";
-import { Plus, Trash2, CheckCircle2, XCircle, ChevronDown, Lock } from "lucide-react";
+import { Plus, Trash2, CheckCircle2, XCircle, ChevronDown, Lock, Plug } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
+import PantallaVacia from "@/components/ui/PantallaVacia";
 
 
 const PLATFORM_OPTIONS = [
@@ -255,16 +256,12 @@ export default function SettingsPage() {
       {/* Connections list */}
       <div className="space-y-3">
         {connections.length === 0 && !showForm ? (
-          <div className="card p-14 flex flex-col items-center text-center">
-            <div className="w-14 h-14 rounded-2xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mb-4">
-              <Plus size={24} className="text-slate-400 dark:text-slate-500" aria-hidden />
-            </div>
-            <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">{t("settings.noConnections")}</p>
-            {/* Letra de 14 px y gris que se lee (era 11 px a 2,6:1, H-179). */}
-            <p className="text-sm text-slate-600 dark:text-slate-300 mt-1 max-w-sm">{t("settings.noConnectionsSub")}</p>
-            {!puedeGestionar && (
-              <p className="text-sm text-slate-600 dark:text-slate-300 mt-2 max-w-sm">{t("settings.noConnectionsSinPermiso")}</p>
-            )}
+          // El mismo vacío que Campañas y Analytics (H-031; la letra ya se leía desde H-179).
+          <div className="card">
+            <PantallaVacia icono={Plug} titulo={t("settings.noConnections")}>
+              {t("settings.noConnectionsSub")}
+              {!puedeGestionar && <span className="mt-2 block">{t("settings.noConnectionsSinPermiso")}</span>}
+            </PantallaVacia>
           </div>
         ) : (
           connections.map((c) => {

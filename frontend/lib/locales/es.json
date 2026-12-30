@@ -227,6 +227,7 @@
     "subtitle": "Sesiones, embudo de conversión y canales de adquisición medidos por Google Analytics",
     "loadError": "No se pudo cargar la data de Analytics",
     "noData": "Sin datos de Analytics para este período",
+    "noDataSub": "Probá con otras fechas, o traé los datos de Google Analytics con «Sync datos» en el Dashboard.",
     "kpiSessions": "Sesiones",
     "kpiUsersOf": "{{n}} usuarios",
     "kpiUsers": "Usuarios",
