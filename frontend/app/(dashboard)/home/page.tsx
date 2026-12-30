@@ -6,6 +6,9 @@ import { RobotMascot, RobotMini } from "@/components/RobotMascot";
 import { ConversacionDonTino } from "@/components/chat/ConversacionDonTino";
 import { saludoDeDonTino, useDonTino } from "@/store/donTino";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
+import Link from "next/link";
+import RetratoMiniFer from "@/components/miniFer/RetratoMiniFer";
+import { RUTA_DE_MINI_FER, tieneMiniFer } from "@/lib/miniFer";
 
 // ---------------------------------------------------------------------------
 // Main page
@@ -25,6 +28,22 @@ export default function HomePage() {
   }, [user, t, saludar]);
 
   const firstName = user?.full_name?.split(" ")[0] ?? "";
+
+  // Quien tiene Mini Fer (30/12/2026) la tiene acá en lugar de Don Tino: su chat vive en su propia página.
+  if (tieneMiniFer(user)) {
+    return (
+      <div className="min-h-[calc(100vh-4rem)] flex flex-col items-center justify-center px-4 py-12">
+        <div className="card w-full max-w-md p-6 text-center">
+          <div className="mx-auto w-fit rounded-2xl bg-amber-50 px-3 pt-2 dark:bg-slate-800"><RetratoMiniFer cuerpo tamano={64} /></div>
+          <h1 className="mt-3 text-2xl font-bold text-slate-900 dark:text-slate-100">
+            {firstName ? t("home.greeting", { name: firstName }) : t("home.greetingNoName")}
+          </h1>
+          <p className="mt-1 text-slate-600 dark:text-slate-300">Mini Fer, tu asistente personal, te espera en su página: la plataforma, tu día y tu correo.</p>
+          <Link href={RUTA_DE_MINI_FER} className="btn-primary mx-auto mt-4 w-fit">Abrir Mini Fer</Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-[calc(100vh-4rem)] flex flex-col items-center justify-center px-4 py-12">

@@ -168,10 +168,10 @@ for (const p of ['/calendario', '/mis-tareas', '/entregas', '/ayuda', '/perfil',
   igual(`en ${p} (el día a día) sí va Don Tino`, muestraBurbuja(p, equipo), true)
 }
 {
-  // Todas las herramientas del menú están en la lista (menos la guía: Don Tino e Inicio).
+  // Todas las herramientas del menú están en la lista (menos la guía: Don Tino, o Mini Fer para quien la tiene, e Inicio).
   const menu = fs.readFileSync('components/layout/Sidebar.tsx', 'utf8')
   const bloque = menu.slice(menu.indexOf('const herramientasAll = ['), menu.indexOf('];', menu.indexOf('const herramientasAll = [')))
-  const rutas = [...bloque.matchAll(/href: "([^"]+)"/g)].map(m => m[1]).filter(r => r !== '/home' && r !== '/ayuda')
+  const rutas = [...bloque.matchAll(/href: "([^"]+)"/g)].map(m => m[1]).filter(r => r !== '/home' && r !== '/ayuda' && r !== '/mini-fer')
   ok('el menú tiene herramientas', rutas.length > 10)
   const sueltas = rutas.filter(r => !esHerramienta(r))
   igual('cada herramienta del menú está en HERRAMIENTAS (si no, ahí saldría Don Tino)', sueltas, [])

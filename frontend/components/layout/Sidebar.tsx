@@ -20,6 +20,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
 import { veTusPedidos } from "@/lib/acceso";
+import { tieneMiniFer } from "@/lib/miniFer";
 import { esExterno } from "@/lib/externos";
 import { veCalendario } from "@/lib/alcance";
 import { MARCA, MARCA_BAJADA, competenciaArriba, inicioDe, mundoEfectivo, mundosDe, rutaEnMundo, useMundoElegido } from "@/lib/mundos";
@@ -299,7 +300,10 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
     ...(veTusPedidos(currentUser)
       ? [{ href: "/escuadron", label: t("sidebar.tusPedidos", "Tus pedidos"), icon: Inbox, section: t("sidebar.escuadron", "ESCUADRÓN LECHUZA") }]
       : []),
-    { href: "/home",                    label: t("sidebar.asistente", "Don Tino, el asistente"), icon: MessageCircle, section: t("sidebar.guia"), perm: "ai.don_tino" },
+    // Quien tiene Mini Fer (30/12/2026) la tiene donde los demás tienen a Don Tino: su página, solo el chat.
+    ...(tieneMiniFer(currentUser)
+      ? [{ href: "/mini-fer", label: "Mini Fer, tu asistente", icon: MessageCircle, section: t("sidebar.guia") }]
+      : [{ href: "/home", label: t("sidebar.asistente", "Don Tino, el asistente"), icon: MessageCircle, section: t("sidebar.guia"), perm: "ai.don_tino" }]),
     { href: "/ayuda",                   label: t("sidebar.guiaUso"),   icon: HelpCircle,      section: t("sidebar.guia") },
   ];
 

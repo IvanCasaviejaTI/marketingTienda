@@ -115,6 +115,8 @@ class UserResponse(BaseModel):
     ventana: dict | None = None
     # Si los avisos de la campanita le llegan también por mail (0079).
     avisos_por_mail: bool = True
+    # Si tiene Mini Fer, su asistente personal, en lugar de Don Tino (0138). Solo lo trae /auth/me.
+    mini_fer: bool = False
 
     class Config:
         from_attributes = True

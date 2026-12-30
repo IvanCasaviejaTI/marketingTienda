@@ -23,5 +23,11 @@ async def ver_guia(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    from app.services import mini_fer
+
     local = await guia.tiene_local(db, current_user)
-    return {"secciones": guia.como_json(guia.secciones_para(current_user, local))}
+    secciones = guia.secciones_para(current_user, local)
+    # Quien tiene Mini Fer lee de Mini Fer donde los demás leen de Don Tino (Ivan, 30/12/2026).
+    if await mini_fer.es_duena(db, current_user):
+        secciones = guia.con_mini_fer(secciones)
+    return {"secciones": guia.como_json(secciones)}

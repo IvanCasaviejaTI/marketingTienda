@@ -55,6 +55,7 @@ import { pedidoDeGemelos } from "@/lib/precios/relacionados";
 import type {
   CambioDeSugerencia, EstadoSugerencia, MisSugerencias, NuevaSugerencia, Sugerencia, TodasLasSugerencias,
 } from "@/lib/sugerencias";
+import type { BandejaDeMiniFer, ItemDeMiniFer, RecuerdoDeMiniFer } from "@/lib/miniFer";
 
 /** Lo que viaja al comentar en una tarjeta (01/12/2026: responder y mencionar). */
 type DatosDeComentario = { id: string; texto: string; respuestaA?: string | null; menciones?: number[] };
@@ -405,6 +406,33 @@ export interface ChatMessageResponse {
 export const chatApi = {
   sendMessage: (message: string, history: { role: string; content: string }[]) =>
     api.post<ChatMessageResponse>("/chat/message", { message, history }),
+};
+
+// ---------------------------------------------------------------------------
+// Mini Fer, el asistente personal (30/12/2026): la página /mini-fer. Sin clave
+// API: se guarda lo que escribe y contesta la rutina de la nube. Ver
+// backend/app/api/routes/mini_fer.py y lib/miniFer.ts.
+// ---------------------------------------------------------------------------
+
+export const miniFerApi = {
+  bandeja: () => api.get<BandejaDeMiniFer>("/mini-fer/bandeja"),
+  escribir: (texto: string) => api.post<ItemDeMiniFer>("/mini-fer/mensajes", { texto }),
+  cambiar: (id: number, cambio: { para?: string[]; cc?: string[]; asunto?: string; texto?: string }) =>
+    api.patch<ItemDeMiniFer>(`/mini-fer/bandeja/${id}`, cambio),
+  decidir: (id: number, decision: "mandar" | "borrador" | "descartar", confirmo = false) =>
+    api.post<ItemDeMiniFer>(`/mini-fer/bandeja/${id}/decidir`, { decision, confirmo }),
+  visto: (id: number) => api.post<ItemDeMiniFer>(`/mini-fer/bandeja/${id}/visto`),
+  borrarConversacion: () => api.delete<{ borrados: number }>("/mini-fer/conversacion"),
+  memoria: () => api.get<{ tipos: string[]; recuerdos: RecuerdoDeMiniFer[] }>("/mini-fer/memoria"),
+  contarle: (tipo: string, texto: string) => api.post<RecuerdoDeMiniFer>("/mini-fer/memoria", { tipo, texto }),
+  corregir: (id: number, cambio: { tipo?: string; texto?: string }) =>
+    api.patch<RecuerdoDeMiniFer>(`/mini-fer/memoria/${id}`, cambio),
+  olvidar: (id: number) => api.delete(`/mini-fer/memoria/${id}`),
+  olvidarTodo: () => api.delete<{ borrados: number }>("/mini-fer/memoria"),
+  // El superadmin: quién tiene Mini Fer.
+  duenas: () => api.get<{ id: number; nombre: string; email: string; asignada: string | null }[]>("/mini-fer/duenas"),
+  asignar: (userId: number) => api.put(`/mini-fer/duenas/${userId}`),
+  sacar: (userId: number) => api.delete(`/mini-fer/duenas/${userId}`),
 };
 
 // ---------------------------------------------------------------------------

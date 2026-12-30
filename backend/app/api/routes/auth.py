@@ -318,7 +318,11 @@ async def me(current_user: User = Depends(get_current_user), db: AsyncSession = 
     # La agencia: los mundos donde tiene trabajo (para el calendario, si se lo
     # habilitan); su tablero los junta todos.
     mundos = await agencias.mundos_con_trabajo(db, usuario) if usuario.es_externo else None
-    return _user_response(usuario, assigned_locales, must_change, mundos)
+    respuesta = _user_response(usuario, assigned_locales, must_change, mundos)
+    # Mini Fer (0138): el menú, la burbuja, Inicio y su perfil la llevan a /mini-fer en vez de Don Tino.
+    from app.services import mini_fer
+    respuesta.mini_fer = await mini_fer.es_duena(db, usuario)
+    return respuesta
 
 
 class Preferencias(BaseModel):

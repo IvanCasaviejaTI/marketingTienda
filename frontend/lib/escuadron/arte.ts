@@ -526,6 +526,14 @@ export const PERSONAJES: readonly Personaje[] = [
 
 export const PERSONAJE_DE: Readonly<Record<string, Personaje>> = Object.fromEntries(PERSONAJES.map(p => [p.clave, p]))
 
+/** Mini Fer, el asistente personal (Ivan, 30/12/2026): dibujada como los de la oficina, pero no es del Escuadrón (no
+ *  va en PERSONAJES). El pelo con ondas, la ropa azul de la margarita (#0047BA) y el cuello blanco. Diseño propio. */
+export const MINI_FER: Personaje = {
+  clave: 'mini-fer', piel: '#f1c6a3', pielSombra: '#d9a27f', pelo: '#4a2c1a', peloSombra: '#2e1a0f', peloLuz: '#7d5236',
+  ropa: '#0047ba', ropaSombra: '#00348a', cuello: '#f8f4ec', pantalon: '#2f3a52', zapatos: '#2a1f33', peinado: 'ondas',
+  libro: '#f6323e', objeto: 'notitas',
+}
+
 /** Los colores de cada letra de las grillas, para ese personaje. */
 export function paletaDe(p: Personaje): Paleta {
   return {

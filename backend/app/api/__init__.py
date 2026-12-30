@@ -2,6 +2,7 @@ from fastapi import APIRouter
 from app.api.routes import escuadron_proyectos
 from app.api.routes import ecosistema
 from app.api.routes import sugerencias
+from app.api.routes import mini_fer
 from app.api.routes import auth, connections, metrics, analytics, sfmc, tools, chat, cenefas_v2, cenefas_mias, cenefas_convertidor, admin, precios, redexpres, watchlist, facturacion, rrss, calendario, calendario_productos, mi_agenda, colocacion, ia_brief, entregas, revision_ia, adjuntos, guia, clientes_vip, clientes_vip_etapa5, clientes_vip_etapa6, escuadron, productos_ti, relacionados, soporte, packaging, fichas, campanas, precios_semana, mi_competencia, agentes, salud_plataforma
 
 router = APIRouter()
@@ -53,3 +54,4 @@ router.include_router(mi_competencia.router)
 router.include_router(agentes.router)
 # Las sugerencias (0137, H-082): las agencias y el equipo proponen y ven en qué quedó.
 router.include_router(sugerencias.router)
+router.include_router(mini_fer.router)
