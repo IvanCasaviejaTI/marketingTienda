@@ -271,3 +271,4 @@
   - Clara: dejó la sección «Espera tu decisión» en `dias/2026-12-30.espera-ivan.md` (4 cosas, de la más vieja a la nueva). La vuelta de las 18 la vuelve a mirar antes de mandar (el catálogo, y si se archiva el 4/1 lo del 23/12). Aprendido: si Ivan contesta NO sin motivo, en el cierre se le pide el motivo con palabras y no se abre otro cambio a esa pantalla hasta saberlo.
 - 30/12/2026 · el día, vuelta de las 13 (16:07 UTC): pizarra sin nada para mover (#45 es para cerca del 6/1; #17, de Claude con Ivan); el publicador sin decisiones pendientes.
 - 30/12/2026 · el día, vuelta de las 14 (17:07 UTC): pizarra sin nada para mover (#45 es para cerca del 6/1; #17, de Claude con Ivan); el publicador sin decisiones pendientes.
+- 30/12/2026 · el día, vuelta de las 15 (18:07 UTC): pizarra sin nada para mover (#45 es para cerca del 6/1; #17, de Claude con Ivan); el publicador sin decisiones pendientes.
