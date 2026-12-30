@@ -34,7 +34,7 @@ export type TotalesDeAlertas = {
   mes: string; clientes: number; alerta: SumaDeAlerta; tipos: Record<TipoDeAlerta, SumaDeAlerta>
   principal: Record<TipoDeAlerta, SumaDeAlerta>; estados: Record<EstadoDelCliente, number>; movimiento?: MovimientoDeAlertas
 }
-export type FilaQuePierde = { nombre: string; clientes: number; plata: number; de?: number }
+export type FilaQuePierde = { nombre: string; clientes: number; plata: number | null; de?: number }
 /** Lo que devuelve /clientes-vip/alertas. */
 export type AlertasVip = {
   calculo: { estado: string; error?: string | null; terminado?: string | null }

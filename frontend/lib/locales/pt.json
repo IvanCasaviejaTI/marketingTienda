@@ -4284,7 +4284,9 @@
         "sinMesesDespues": "Ainda não há um mês carregado depois.",
         "productos": "Produtos e promoções",
         "productosTexto": "Aqui vai: quais produtos compra, o dia de cada compra e que parte era de cada promoção do calendário. Chega com os tickets do Marketing Cloud: hoje a plataforma guarda de cada cliente o mês e a categoria, não o produto. Quando estiver, vai dizer que comprou produtos que estavam na promoção, não que comprou por causa dela."
-      }
+      },
+      "fallo": "Não foi possível calcular os alertas. São calculados de novo com a próxima carga.",
+      "falloConLoAnterior": "O último cálculo não terminou: vê-se o anterior, com dados até {{mes}}"
     }
   },
   "escuadron": {

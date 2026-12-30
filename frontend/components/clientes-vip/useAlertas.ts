@@ -3,7 +3,8 @@
 // anterior, sin números de cliente. Vive en el proveedor: lo usan el Resumen, ¿Qué podemos hacer? y Clientes, con un solo
 // pedido. El servidor las vuelve a calcular con cada carga, en un trabajo aparte: mientras corre, se vuelve a mirar cada
 // 15 segundos y, cuando termina, `vuelta` cambia y la lista de clientes se pide de nuevo (lo de la pantalla nunca queda
-// de antes de la carga).
+// de antes de la carga). Si el pedido falla (el servidor se está reiniciando), se vuelve a probar igual. Después de diez
+// minutos se mira cada dos: algo que no termina no se pregunta sin parar.
 import { useEffect, useState } from "react";
 import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
@@ -11,6 +12,8 @@ import type { AlertasVip } from "@/lib/clientes-vip/alertas";
 import type { Filtro } from "@/lib/clientes-vip/filtro";
 
 const CADA = 15_000;
+const MUCHAS = 40;
+const CADA_TANTO = 120_000;
 const CALCULANDO = ["pendiente", "corriendo", "desactualizado", "falta"];
 
 export type VistaDeAlertas = {
@@ -35,10 +38,11 @@ export function useAlertas(x: { activo: boolean; mes: string | null; version: nu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activo, clave, mirar]);
   const calculando = !!r?.datos && CALCULANDO.includes(r.datos.calculo.estado);
+  const otraVez = calculando || !!r?.error;
   useEffect(() => {
-    if (!calculando || !activo) return;
-    const t = setTimeout(() => setMirar((n) => n + 1), CADA);
+    if (!otraVez || !activo) return;
+    const t = setTimeout(() => setMirar((n) => n + 1), mirar < MUCHAS ? CADA : CADA_TANTO);
     return () => clearTimeout(t);
-  }, [calculando, activo, r]);
+  }, [otraVez, activo, r, mirar]);
   return { datos: r?.datos ?? null, alDia: r?.clave === clave, error: r?.clave === clave ? r.error : null, calculando, vuelta: r?.datos?.calculo.terminado ?? "" };
 }

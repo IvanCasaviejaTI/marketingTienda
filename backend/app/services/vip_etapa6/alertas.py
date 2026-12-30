@@ -261,7 +261,7 @@ def _suma(m: np.ndarray, plata: np.ndarray) -> dict:
 def _macro(e: Entrada, x: dict, antes: dict | None) -> dict:
     """Los totales de un mes: salen de sumar las fichas."""
     en, plata = x["tipos"] > 0, x["plata"]
-    salida = {"mes": _mes(e, x["t"]), "clientes": int(x["existe"].sum()), "alerta": _suma(en, plata),
+    salida = {"mes": _mes(e, x["t"]), "clientes": int((x["existe"] & (x["estado"] != r.ESTADO["sin_compras"])).sum()), "alerta": _suma(en, plata),
               "tipos": {t: _suma((x["tipos"] & b) > 0, plata) for t, b in BIT.items()},
               "principal": {t: _suma(np.isin(x["tipos"], [v for v in range(1, 16) if r.tipos_de(v)[0] == t]), plata)
                             for t in r.TIPOS},

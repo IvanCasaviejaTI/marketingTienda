@@ -27,7 +27,7 @@ from app.services.productos_ti import normalizar_sku
 
 MB = 1024 * 1024
 MAX_BYTES = 5 * MB
-MAX_ABIERTO = 80 * MB          # lo que ocupa el Excel descomprimido
+MAX_ABIERTO = 25 * MB          # lo que ocupa el Excel descomprimido
 MAX_PRODUCTOS = 5_000
 MAX_FILAS = 20_000
 FILAS_DE_TITULOS = 15          # hasta dónde se busca la fila de títulos
@@ -194,6 +194,7 @@ def leer_excel(datos: bytes) -> tuple[list[list], list[str]]:
         raise ExcelInvalido("No se pudo abrir. Tiene que ser un Excel (.xlsx) sin contraseña.") from exc
     try:
         for hoja in libro.worksheets:
+            hoja.reset_dimensions()      # algunos programas anotan mal el tamaño de la hoja y se leía solo la columna A
             r = _productos_de(hoja.iter_rows(values_only=True))
             if r is None:
                 continue
