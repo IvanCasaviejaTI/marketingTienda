@@ -25,6 +25,7 @@
 
 ## Lo que aprendí
 
+- 30/12 · cuando un PR tiene migración, mirar el `down_revision` contra main además del número: un merge sin choques puede dejar dos cabezas (#297: 0133 y 0134, las dos con down 0132). Un merge nuestro en un PR del dueño que toca reglas se lo saca al publicador, porque cuenta lo que trae cada push.
 - 30/12 · antes de decir «espera a Ivan», mirar mergeable y check-runs de cada PR (REST). #53 publicado en #272; falta ver el primer CI por dispatch. #297 toca LAS_REGLAS: lo publica Ivan en GitHub.
 - 28/12 · el publicador suelta por paciencia contada desde la decisión; el arreglo (reintento en la misma corrida y CI en main) va en el «🛠️» (plan 3).
 - 23/12 · «otras» = menos de 3 personas, no es falla.
@@ -37,3 +38,4 @@
 - 28/12 · PR #272 (publicador reintenta + CI en main): cuando Ivan lo publique, mirar la primera corrida de CI en main. Pendiente aparte: `workflow_run` atrás de «Pedidos de la plataforma».
 - 28/12 · Tareas ya anota (equipo/2026-12-28). Falta: RRSS/mailing y la línea de duenos.json en el próximo «🛠️».
 - 29/12 · RRSS ya anota (equipo/2026-12-29, 5a22988a): compromiso W53 completo en código. Falta: «tareas» y «rrss» en «registro» de duenos.json, en el próximo 🛠️ (de LAS_REGLAS).
+- 30/12 · abierto: #298 en verde en `equipo/2026-12-30-pr298-al-dia` (falta que Ivan lo traiga a su rama; main ya avanzó con #302 y #299). #297 a mañana: lo hace Ivan con Claude desde la cuenta dueña (renumerar a 0135, dos pruebas).
