@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **296 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 112 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **298 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 112 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -18,7 +18,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Calendario: acciones, piezas, avisos, headers y Retail Media](#calendario) | lunes | 29 | 7 | El equipo de promo y marca de Tienda Inglesa y de Redexpres, todos los días |
 | [Mis tareas](#tareas) | lunes | 3 | 2 | Cada persona del equipo, para ver lo que le toca |
 | [Tablero de entregas (con la agencia)](#tablero) | lunes | 18 | 8 | El equipo de Tienda y las agencias externas (Publicis, Another Monday, Diseñadores) |
-| [Packaging: pedido y tablero](#packaging) | lunes | 5 | 0 | El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12) |
+| [Packaging: pedido y tablero](#packaging) | lunes | 6 | 0 | El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12) |
 | [Redexpres: la planilla de pedidos y Mi pedido](#redexpres) | miércoles | 8 | 5 | Marketing de Redexpres (la planilla) y los 60 locales (Mi pedido, desde el celular) |
 | [Finanzas: presupuesto, canjes y facturas](#finanzas) | miércoles | 6 | 0 | Quien lleva el presupuesto de marketing |
 | [Medios: dashboard, GA4, campañas, La Triada y conexiones](#medios) | miércoles | 11 | 0 | El equipo de medios y marketing digital |
@@ -1733,6 +1733,23 @@ Noche: lunes.
 - **Cómo intentar romperla:**
   - Un archivo de 26 MB (422); un .exe renombrado a .pdf (422); un .svg (no va); 11 archivos juntos; rechazar sin motivo (422); una etapa inventada (422); sacar un archivo de una entrega (400); el link firmado después de 10 minutos; el celular y Safari al bajar.
 - **Datos:** crea Filas en packaging_archivos y packaging_entregas, y los archivos en el bucket packaging-archivos del Storage. · se limpia: Los archivos del pedido se sacan con la papelera; las entregas quedan en el historial del pedido de prueba.
+
+### Packaging · manual de marca del pedido (básico y premium)
+
+`packaging.manuales-de-marca` · crítica baja · funcion · sin IA · solo en la copia
+
+- **API:** `GET /api/v1/packaging/manuales` · `GET /api/v1/packaging/manuales/{tipo}/enlace` · `PUT /api/v1/packaging/manuales/{tipo}`
+- **Quién:** El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12)
+- **Permiso:** Ver y abrir: cualquiera de Packaging (packaging.pedido.view, packaging.tablero.view, packaging.pedido.create o packaging.tablero.manage); subir o reemplazar: packaging.tablero.manage
+- **Qué hace:** En la ficha del pedido y en «Nuevo pedido», debajo del manual elegido: si el pedido es de TI con manual premium (o eligió el básico) y ese manual está cargado, el enlace «Manual de marca premium (PDF)», que lo abre con un link firmado de 10 minutos. Si no está, no se muestra nada; quien coordina ve «Subir el manual…» y, si ya está, «Reemplazar». Un PDF por tipo en el bucket privado packaging-archivos (manuales/<tipo>/…): reemplazarlo lo pisa. Subirlo queda en audit_logs (packaging.manual).
+- **Camino feliz:** En la copia: con la cuenta que coordina, abrir un pedido de TI con manual premium, subir un PDF con «Subir el manual de marca premium (PDF)»; con una cuenta que solo pide, ver el enlace en «Nuevo pedido» (marca TI, manual premium) y abrirlo.
+- **Casos borde:**
+  - Sin el manual cargado: no se muestra nada (ni un enlace roto); el link da 404 con qué pasa.
+  - Un pedido premium de otra marca (o de antes, sin marca): no muestra el premium.
+  - Sin la clave del Storage: 503; con el Storage caído: 502 sin mostrar su dirección.
+- **Cómo intentar romperla:**
+  - Subir un .ai, un .png o un .exe renombrado a .pdf (422); uno de 26 MB (422); dos PDF juntos; un tipo inventado (422); subir sin el permiso de coordinar (403); reemplazarlo y abrirlo enseguida desde otra cuenta; el link después de 10 minutos; Safari y el celular al abrirlo.
+- **Datos:** crea El PDF en el bucket packaging-archivos (manuales/<tipo>/…) y una fila en audit_logs. Nada en las tablas de Packaging. · se limpia: Nada: en la copia se puede volver a subir encima; en producción el manual es el de verdad (no se borra).
 
 
 <a id="redexpres"></a>

@@ -3464,6 +3464,40 @@
    "ia_rotacion": null
   },
   {
+  "clave": "packaging.manuales-de-marca",
+  "area": "packaging",
+  "tipo": "funcion",
+  "pantalla": "Packaging · manual de marca del pedido (básico y premium)",
+  "ruta": null,
+  "api": [
+   "GET /api/v1/packaging/manuales",
+   "GET /api/v1/packaging/manuales/{tipo}/enlace",
+   "PUT /api/v1/packaging/manuales/{tipo}"
+  ],
+  "quien": "El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12)",
+  "permiso": "Ver y abrir: cualquiera de Packaging (packaging.pedido.view, packaging.tablero.view, packaging.pedido.create o packaging.tablero.manage); subir o reemplazar: packaging.tablero.manage",
+  "que_hace": "En la ficha del pedido y en «Nuevo pedido», debajo del manual elegido: si el pedido es de TI con manual premium (o eligió el básico) y ese manual está cargado, el enlace «Manual de marca premium (PDF)», que lo abre con un link firmado de 10 minutos. Si no está, no se muestra nada; quien coordina ve «Subir el manual…» y, si ya está, «Reemplazar». Un PDF por tipo en el bucket privado packaging-archivos (manuales/<tipo>/…): reemplazarlo lo pisa. Subirlo queda en audit_logs (packaging.manual).",
+  "camino_feliz": "En la copia: con la cuenta que coordina, abrir un pedido de TI con manual premium, subir un PDF con «Subir el manual de marca premium (PDF)»; con una cuenta que solo pide, ver el enlace en «Nuevo pedido» (marca TI, manual premium) y abrirlo.",
+  "casos_borde": [
+   "Sin el manual cargado: no se muestra nada (ni un enlace roto); el link da 404 con qué pasa.",
+   "Un pedido premium de otra marca (o de antes, sin marca): no muestra el premium.",
+   "Sin la clave del Storage: 503; con el Storage caído: 502 sin mostrar su dirección."
+  ],
+  "como_romperla": [
+   "Subir un .ai, un .png o un .exe renombrado a .pdf (422); uno de 26 MB (422); dos PDF juntos; un tipo inventado (422); subir sin el permiso de coordinar (403); reemplazarlo y abrirlo enseguida desde otra cuenta; el link después de 10 minutos; Safari y el celular al abrirlo."
+  ],
+  "usa_ia": false,
+  "critica": "baja",
+  "datos": {
+   "crea": "El PDF en el bucket packaging-archivos (manuales/<tipo>/…) y una fila en audit_logs. Nada en las tablas de Packaging.",
+   "limpieza": "Nada: en la copia se puede volver a subir encima; en producción el manual es el de verdad (no se borra)."
+  },
+  "donde": "solo_copia",
+  "humo": [],
+  "umbral_ms": 15000,
+  "ia_rotacion": null
+ },
+ {
    "clave": "redexpres.planilla",
    "area": "redexpres",
    "tipo": "pantalla",
