@@ -38,6 +38,7 @@ from app.models.calendario_mes import CalendarioMes
 from app.models.calendario import (
     CalendarioAviso, CalendarioBarra, CalendarioPieza, CalendarioPosicionesRM, CalendarioRevision, CalendarioRevisionMundo,
 )
+from app.models.calendario_productos import CalendarioProductos
 from app.models.colocacion import ColocacionFoto, ColocacionLocal, ColocacionPedido
 from app.models.entregas import (
     CalendarioComentario, CalendarioDecision, CalendarioEntrega, CalendarioFase, CalendarioMarca, CalendarioVersion,

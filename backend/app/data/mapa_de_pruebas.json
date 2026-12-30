@@ -2160,6 +2160,39 @@
    "ia_rotacion": null
   },
   {
+   "clave": "calendario.productos-de-la-accion",
+   "area": "calendario",
+   "tipo": "funcion",
+   "pantalla": "Productos de la acción (su Excel)",
+   "ruta": null,
+   "api": [
+    "GET /api/v1/calendario/barras/{id}/productos",
+    "PUT /api/v1/calendario/barras/{id}/productos",
+    "DELETE /api/v1/calendario/barras/{id}/productos"
+   ],
+   "quien": "El equipo de promo y marca de Tienda Inglesa",
+   "permiso": "Ve quien ve la acción y es del equipo (una agencia, no); sube y saca calendario.edit",
+   "que_hace": "En la ficha de una acción comercial de Tienda Inglesa: subir el Excel con SKU, descripción, precio de oferta y precio regular (uno por acción; otro lo reemplaza), ver la lista y sacarla. Queda listo para cruzar por SKU con lo que compran los clientes VIP cuando lleguen los tickets.",
+   "camino_feliz": "En la copia: subir un Excel chico, ver la lista, reemplazarlo por otro y sacarlo.",
+   "casos_borde": [
+    "Sin una de las columnas de precio o de descripción: se guarda y dice cuál falta.",
+    "SKU repetidos o filas sin SKU: dice cuántas."
+   ],
+   "como_romperla": [
+    "Un .xls o un .csv; un Excel sin columna SKU; más de 5 MB o de 5.000 productos; un Excel roto cuando ya había una lista (la de antes queda); una agencia que pide la lista (403)."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "calendario_productos (una fila por acción) y audit_logs.",
+    "limpieza": "DELETE /calendario/barras/{id}/productos."
+   },
+   "donde": "solo_copia",
+   "humo": [],
+   "umbral_ms": 15000,
+   "ia_rotacion": null
+  },
+  {
    "clave": "calendario.plantillas",
    "area": "calendario",
    "tipo": "funcion",

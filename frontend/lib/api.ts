@@ -13,6 +13,7 @@ import { esperaDeEntrega, pesoDelFormulario } from "@/lib/calendario/zip";
 // Al vencer la sesión, el login vuelve a donde se estaba (H-040, 25/11/2026).
 import { loginVolviendoA } from "@/lib/volver";
 import type { Adjunto } from "@/lib/calendario/adjuntos";
+import type { ListaDeProductos } from "@/lib/calendario/productos";
 import type { Mencionable } from "@/lib/calendario/menciones";
 import type {
   ClienteVip, LoQueVeValentina, MesDeCliente as MesDeClienteVip, NotaDeMemoria, PerfilDelCliente as PerfilDelClienteVip,
@@ -3238,6 +3239,22 @@ export const adjuntosApi = {
     }),
   sacar: (adjuntoId: string) =>
     api.delete<{ id: string; sacado: boolean }>(`/calendario/adjuntos/${encodeURIComponent(adjuntoId)}`, ESPERA),
+};
+
+/** La lista de productos de una acción (0134, 30/12/2026): su Excel con SKU, descripción y los dos precios. */
+export const productosDeLaAccionApi = {
+  ver: (accionId: string) =>
+    api.get<{ lista: ListaDeProductos | null }>(`/calendario/barras/${encodeURIComponent(accionId)}/productos`, ESPERA),
+  subir: (accionId: string, archivo: File) => {
+    const form = new FormData();
+    form.append("archivo", archivo, archivo.name);
+    return api.put<{ lista: ListaDeProductos; avisos: string[] }>(
+      `/calendario/barras/${encodeURIComponent(accionId)}/productos`, form, {
+        timeout: 120_000, headers: { "Content-Type": "multipart/form-data" },
+      });
+  },
+  sacar: (accionId: string) =>
+    api.delete<{ lista: null }>(`/calendario/barras/${encodeURIComponent(accionId)}/productos`, ESPERA),
 };
 
 /** La guía de uso (/ayuda): las secciones que la persona puede usar (25/11/2026). */

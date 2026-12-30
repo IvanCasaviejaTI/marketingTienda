@@ -12,6 +12,7 @@ import { Cocarda, SelectorDeCategoria } from './Cocarda'
 import { CopiarAccion } from './CopiarAccion'
 import { useDialogo } from './useDialogo'
 import { CampoFecha } from './CampoFecha'
+import { ProductosDeLaAccion } from './ProductosDeLaAccion'
 import { CLASE_MANIJA, useDeslizarParaCerrar } from './useDeslizarParaCerrar'
 import { categoriasParaElegir } from '@/lib/calendario/categorias'
 import { textoSobre } from '@/lib/calendario/colores'
@@ -338,6 +339,11 @@ export function PanelAccion() {
                   </div>
                 ) : undefined}
               />
+
+              {/* El Excel de productos de la acción (30/12/2026): solo Tienda Inglesa, y no lo ve la agencia (son precios). */}
+              {visible && !externo && mundo === 'tienda_inglesa' && accion.seccion === 'comercial' && (
+                <ProductosDeLaAccion key={accion.id} accionId={accion.id} editable={editable} />
+              )}
 
               {/* Las piezas del cronograma (las del Excel: Web, Email, Header…):
                   abajo, y solo si la acción tiene. Quien edita las sigue
