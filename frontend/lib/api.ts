@@ -7,7 +7,8 @@ import type { ObservacionIA, RevisionIA } from "@/lib/calendario/revision-ia";
 import type { MiAgenda } from "@/lib/calendario/mi-agenda";
 import type { ControlPrevio } from "@/lib/calendario/control-previo";
 import type {
-  AccionDelCalendario, Filtro, FocoComercial, MiCompetencia, OpcionesDeMiCompetencia, Orden, PerfilComercial,
+  AccionDelCalendario, Filtro, FocoComercial, MiCompetencia, OpcionesDeMiCompetencia, Orden, OrdenDeProductos, PerfilComercial,
+  PreciosDeLaSeccion, ProductosDeLaSeccion, PuestaEnCurso, UltimaPuestaAlDia,
 } from "@/lib/mi-competencia";
 import { esperaDeEntrega, pesoDelFormulario } from "@/lib/calendario/zip";
 // Al vencer la sesión, el login vuelve a donde se estaba (H-040, 25/11/2026).
@@ -3567,7 +3568,7 @@ export interface PedidosTerminados {
 // Los tipos están en lib/mi-competencia.ts (con lo puro, para probarlo sin la API).
 export type {
   AccionDelCalendario, CampanaDelComercial, CampanaFuera, FocoComercial, MiCompetencia, NivelDeFuerza, OpcionesDeMiCompetencia,
-  PerfilComercial, ProductoDeCampana, RazonDeCampana,
+  PerfilComercial, ProductoDeCampana, RazonDeCampana, PreciosDeLaSeccion, ProductosDeLaSeccion, ProductoDeLaSeccion,
 } from "@/lib/mi-competencia";
 
 export const miCompetenciaApi = {
@@ -3604,6 +3605,17 @@ export const miCompetenciaApi = {
   ) =>
     api.post<{ respuesta: string; usage: AiTaskUsage }>(
       "/mi-competencia/valentina/hablar", { mensaje, historial, ejemplo, pantalla }, { timeout: 90_000 }),
+  /** Los precios de una sección, por cadena, semana a semana (sin sección: la primera suya). */
+  precios: (params: { seccion?: string; ejemplo?: boolean } = {}) =>
+    api.get<PreciosDeLaSeccion>("/mi-competencia/precios", { params, timeout: 45_000 }),
+  /** Los productos de una sección en una cadena, con el precio de cada semana. */
+  productosDeLaSeccion: (params: { seccion: string; cadena: string; q?: string; orden?: OrdenDeProductos; pagina?: number }) =>
+    api.get<ProductosDeLaSeccion>("/mi-competencia/precios/productos", { params, timeout: 45_000 }),
+  /** Poner al día una sección de una cadena (en segundo plano). */
+  ponerAlDia: (seccion: string, cadena: string) =>
+    api.post<{ en_curso: PuestaEnCurso }>("/mi-competencia/precios/al-dia", { seccion, cadena }, ESPERA),
+  comoVaLaPuestaAlDia: () =>
+    api.get<{ en_curso: PuestaEnCurso | null; ultimo: UltimaPuestaAlDia | null }>("/mi-competencia/precios/al-dia", ESPERA),
 };
 
 /** Clientes VIP (25/11/2026): el tablero y la carga del resumen mensual. */

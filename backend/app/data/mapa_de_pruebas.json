@@ -8523,6 +8523,74 @@
    "ia_rotacion": null
   },
   {
+   "clave": "competencia.precios",
+   "area": "competencia",
+   "tipo": "funcion",
+   "pantalla": "Los precios de tu sección, por cadena, cada semana (Mi competencia → Precios)",
+   "ruta": null,
+   "api": [
+    "GET /api/v1/mi-competencia/precios",
+    "GET /api/v1/mi-competencia/precios/productos"
+   ],
+   "quien": "Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta)",
+   "permiso": "mi_competencia.view",
+   "que_hace": "Del catálogo de la competencia que arma el scrapeo de los lunes: cada cadena con productos de la sección elegida (las suyas primero) y cuánto cambiaron sus precios semana a semana; tocando una, sus productos con el precio de los últimos 4 lunes, el cambio, si se puede comprar y el link.",
+   "camino_feliz": "Después de un lunes: Precios → Almacén → Disco: la tabla con los lunes y, abajo, los productos de Disco con su precio y su link (abre la web de Disco).",
+   "casos_borde": [
+    "Antes del primer lunes con catálogo (sin_catalogo: mensaje claro).",
+    "Una subsección de su perfil («Almacén > Galletas»).",
+    "Una sección que ninguna cadena tiene (mensaje claro).",
+    "LOi dice «Solo los lunes»."
+   ],
+   "como_romperla": [
+    "?seccion=Carnes (422); cadena inventada (404); q de 81 letras (422); pagina=0 (422); orden «caro» (422); buscar con tildes y sin ellas; pasar páginas rápido; celular (la tabla se corre de costado, la página no)."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Nada.",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": 15000,
+   "ia_rotacion": null
+  },
+  {
+   "clave": "competencia.precios-al-dia",
+   "area": "competencia",
+   "tipo": "funcion",
+   "pantalla": "Poner al día una sección de una cadena a mitad de semana",
+   "ruta": null,
+   "api": [
+    "POST /api/v1/mi-competencia/precios/al-dia",
+    "GET /api/v1/mi-competencia/precios/al-dia"
+   ],
+   "quien": "Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta)",
+   "permiso": "mi_competencia.view. Tope: 10 por hora",
+   "que_hace": "Pregunta en segundo plano solo por los productos de esa sección en esa cadena, con el código o el link que guardó el lunes (por código de a muchos; por link de a uno, hasta 300), y deja su precio de hoy al lado de los de los lunes. Uno por vez en todo el servidor.",
+   "camino_feliz": "En la copia: «Poner al día» en Almacén de Disco → el aviso de que empezó → a los minutos, «al día: N con precio de M» y la columna «Al día» en los productos.",
+   "casos_borde": [
+    "La misma sección de la misma cadena antes de 2 horas (429, dice desde qué hora).",
+    "Mientras corre la de los lunes, la de las campañas o el chequeo diario (409, dice con qué está).",
+    "Una cadena que se pone al día solo los lunes, LOi (422).",
+    "Un producto que ya no está en la web (queda «Ya no aparece»)."
+   ],
+   "como_romperla": [
+    "Dos pedidos seguidos (el segundo, 409); cadena inventada (404); sección inventada (422); 11 en una hora (429); reiniciar el servidor en el medio (no queda trabado: se vuelve a pedir); en «El ejemplo» no hay botón."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "catalogo/AAAA-MM-DD/al_dia/ en el Storage de los precios.",
+    "limpieza": "Se va con el catálogo de esa semana (4 semanas)."
+   },
+   "donde": "solo_copia",
+   "humo": [],
+   "umbral_ms": 15000,
+   "ia_rotacion": null
+  },
+  {
    "clave": "competencia.campanas-estado",
    "area": "competencia",
    "tipo": "api",

@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **305 funciones** en **20 áreas**: 81 críticas (las usa gente todos los días), 48 con IA y 114 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **307 funciones** en **20 áreas**: 81 críticas (las usa gente todos los días), 48 con IA y 114 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -28,7 +28,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Buscar precios y Buscar gemelos](#precios) | jueves | 21 | 7 | Pricing, Santiago y los comerciales de Tienda Inglesa |
 | [Listas de monitoreo, Relacionadas, Buscar pares y Mi surtido](#listas) | jueves | 22 | 5 | Pricing y comerciales que siguen precios de la competencia |
 | [Productos Tienda Inglesa y la ficha de cadenas](#productos-ti) | jueves | 5 | 1 | Pricing y quien necesita el catálogo del e-commerce |
-| [Mi competencia, las campañas y los precios de la semana](#competencia) | jueves | 11 | 4 | Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta) |
+| [Mi competencia, las campañas y los precios de la semana](#competencia) | jueves | 13 | 4 | Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta) |
 | [Clientes VIP (confidencial)](#clientes-vip) | miércoles | 24 | 1 | Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso» |
 | [La oficina del Escuadrón, la pizarra, la biblioteca y Tus pedidos](#escuadron) | viernes | 15 | 6 | Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente |
 | [Los chats de los agentes](#chats) | viernes | 5 | 0 | Todas las personas, en el chat de cada herramienta |
@@ -4253,6 +4253,41 @@ Noche: jueves.
   - Un comercial desactivado: no aparece.
 - **Cómo intentar romperla:**
   - Con mi_competencia.view solo (403); que no traiga las reacciones.
+
+### Los precios de tu sección, por cadena, cada semana (Mi competencia → Precios)
+
+`competencia.precios` · crítica media · funcion · sin IA · en producción solo se mira; lo que escribe, en la copia
+
+- **API:** `GET /api/v1/mi-competencia/precios` · `GET /api/v1/mi-competencia/precios/productos`
+- **Quién:** Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta)
+- **Permiso:** mi_competencia.view
+- **Qué hace:** Del catálogo de la competencia que arma el scrapeo de los lunes: cada cadena con productos de la sección elegida (las suyas primero) y cuánto cambiaron sus precios semana a semana; tocando una, sus productos con el precio de los últimos 4 lunes, el cambio, si se puede comprar y el link.
+- **Camino feliz:** Después de un lunes: Precios → Almacén → Disco: la tabla con los lunes y, abajo, los productos de Disco con su precio y su link (abre la web de Disco).
+- **Casos borde:**
+  - Antes del primer lunes con catálogo (sin_catalogo: mensaje claro).
+  - Una subsección de su perfil («Almacén > Galletas»).
+  - Una sección que ninguna cadena tiene (mensaje claro).
+  - LOi dice «Solo los lunes».
+- **Cómo intentar romperla:**
+  - ?seccion=Carnes (422); cadena inventada (404); q de 81 letras (422); pagina=0 (422); orden «caro» (422); buscar con tildes y sin ellas; pasar páginas rápido; celular (la tabla se corre de costado, la página no).
+
+### Poner al día una sección de una cadena a mitad de semana
+
+`competencia.precios-al-dia` · crítica media · funcion · sin IA · solo en la copia
+
+- **API:** `POST /api/v1/mi-competencia/precios/al-dia` · `GET /api/v1/mi-competencia/precios/al-dia`
+- **Quién:** Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta)
+- **Permiso:** mi_competencia.view. Tope: 10 por hora
+- **Qué hace:** Pregunta en segundo plano solo por los productos de esa sección en esa cadena, con el código o el link que guardó el lunes (por código de a muchos; por link de a uno, hasta 300), y deja su precio de hoy al lado de los de los lunes. Uno por vez en todo el servidor.
+- **Camino feliz:** En la copia: «Poner al día» en Almacén de Disco → el aviso de que empezó → a los minutos, «al día: N con precio de M» y la columna «Al día» en los productos.
+- **Casos borde:**
+  - La misma sección de la misma cadena antes de 2 horas (429, dice desde qué hora).
+  - Mientras corre la de los lunes, la de las campañas o el chequeo diario (409, dice con qué está).
+  - Una cadena que se pone al día solo los lunes, LOi (422).
+  - Un producto que ya no está en la web (queda «Ya no aparece»).
+- **Cómo intentar romperla:**
+  - Dos pedidos seguidos (el segundo, 409); cadena inventada (404); sección inventada (422); 11 en una hora (429); reiniciar el servidor en el medio (no queda trabado: se vuelve a pedir); en «El ejemplo» no hay botón.
+- **Datos:** crea catalogo/AAAA-MM-DD/al_dia/ en el Storage de los precios. · se limpia: Se va con el catálogo de esa semana (4 semanas).
 
 ### Campañas de la competencia: el estado de la corrida
 

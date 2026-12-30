@@ -13,6 +13,12 @@ app/services/mi_competencia.py.
   GET  /mi-competencia/banner/{huella}     — el banner de una campaña del día
   GET  /mi-competencia/perfiles            — los perfiles de los comerciales, para el Escuadrón
   POST /mi-competencia/valentina/hablar    — Valentina contesta sobre las campañas que ve cada uno
+  GET  /mi-competencia/precios             — los precios de una sección, por cadena, semana a semana
+                                             (?seccion=…; sin ella, la primera suya; ?ejemplo=true)
+  GET  /mi-competencia/precios/productos   — los productos de una sección en una cadena, con sus precios
+  POST /mi-competencia/precios/al-dia      — poner al día una sección de una cadena (en segundo plano)
+  GET  /mi-competencia/precios/al-dia      — cómo va la puesta al día
+  (el catálogo de la competencia y los precios: app/services/catalogo_competencia.py)
 """
 import csv
 import io
@@ -34,6 +40,7 @@ from app.models.calendario import CalendarioBarra
 from app.models.perfil_comercial import PerfilComercial
 from app.models.user import User
 from app.services import campanas_competencia as cc
+from app.services import catalogo_competencia as cat
 from app.services import mi_competencia as mc
 from app.services import secciones_ti as st
 
@@ -387,3 +394,77 @@ async def hablar_con_valentina(
         raise HTTPException(status_code=502, detail="Valentina no pudo contestar ahora. Probá de nuevo en un rato.") from exc
     await db.commit()
     return {"respuesta": r["respuesta"], "usage": resumir_usage(r["usage_items"])}
+
+
+# ---------------------------------------------------------------------------
+# Los precios de tu sección, por cadena, cada semana (pizarra del Escuadrón, tarjetas 3 y 4): del catálogo
+# de la competencia que arma la corrida de los lunes. Ver app/services/catalogo_competencia.py.
+# ---------------------------------------------------------------------------
+
+class PedidoAlDia(BaseModel):
+    seccion: str = Field(..., min_length=2, max_length=120)
+    cadena: str = Field(..., min_length=2, max_length=60)
+
+
+def _seccion_por_defecto(perfil: dict) -> str:
+    """La primera sección (o subsección) que sigue la persona; si no sigue ninguna, Almacén."""
+    return next((s for s in perfil.get("secciones") or [] if cat.es_seccion(s)), st.SECCIONES[0])
+
+
+def _seccion_valida(seccion: str) -> str:
+    seccion = " ".join((seccion or "").split())
+    if not cat.es_seccion(seccion):
+        raise HTTPException(status_code=422, detail="No conozco esa sección.")
+    return seccion
+
+
+@router.get("/precios")
+async def precios_de_tu_seccion(
+    seccion: str | None = Query(None, max_length=120),
+    ejemplo: bool = False,
+    current_user: User = Depends(puede_entrar),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    perfil = mc.ejemplo(_hoy()) if ejemplo else mc.perfil_de(await _fila(db, current_user.id))
+    # Se suelta la conexión mientras se lee el Storage.
+    await db.commit()
+    elegida = _seccion_valida(seccion or _seccion_por_defecto(perfil))
+    vista = await cat.vista(elegida, perfil.get("cadenas") or [])
+    return {**vista, "tuyas": [s for s in perfil.get("secciones") or [] if cat.es_seccion(s)],
+            "puede_poner_al_dia": not ejemplo}
+
+
+@router.get("/precios/productos")
+async def productos_de_tu_seccion(
+    seccion: str = Query(..., max_length=120),
+    cadena: str = Query(..., min_length=2, max_length=60),
+    q: str = Query("", max_length=cat.MAX_BUSQUEDA),
+    orden: Literal["cambio", "nombre", "precio"] = "cambio",
+    pagina: int = Query(1, ge=1, le=10_000),
+    _: User = Depends(puede_entrar),
+) -> dict:
+    r = await cat.productos(_seccion_valida(seccion), cadena, q, orden, pagina)
+    if r is None:
+        raise HTTPException(status_code=404, detail=f"{cadena} no tiene productos de esa sección esta semana.")
+    return r
+
+
+@router.post("/precios/al-dia", status_code=202)
+@limiter.limit("10/hour")
+async def poner_al_dia(
+    request: Request,
+    body: PedidoAlDia,
+    current_user: User = Depends(puede_entrar),
+) -> dict:
+    """Pone al día una sección de una cadena con lo que guardó el lunes (en segundo plano, liviano)."""
+    try:
+        en_curso = await cat.pedir_al_dia(_seccion_valida(body.seccion), body.cadena.strip(),
+                                          f"a pedido de la cuenta {current_user.id}")
+    except cat.NoSePuede as e:
+        raise HTTPException(status_code=e.codigo, detail=e.motivo) from None
+    return {"en_curso": en_curso}
+
+
+@router.get("/precios/al-dia")
+async def como_va_la_puesta_al_dia(_: User = Depends(puede_entrar)) -> dict:
+    return {"en_curso": cat.corriendo(), "ultimo": cat.ultimo()}

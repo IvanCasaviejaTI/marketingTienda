@@ -3,6 +3,7 @@
 import {
   buscarSecciones, cifraDe, descuentoDicho, diaCorto, diasQueFaltan, dondeDicho, filtrar, focoDeAccion, focoValido, perfilVacio,
   ordenar, porCadena, precioDicho, resumenDelDia, seccionDe, seccionDicha, sinTusSecciones, sumar, tituloDe, tonoDe,
+  cuandoDicho, haciaDonde, seccionesParaElegir, signoDeMoneda, variacionDicha,
   type CampanaDelComercial, type PerfilComercial,
 } from './mi-competencia'
 
@@ -133,6 +134,21 @@ igual('…sin ocultas, sí', sinTusSecciones(perfumeria, [general('g1')], 0).fal
 igual('una con solo «más de esto» (sin «general») no es general',
   sinTusSecciones(perfumeria, [general('g1'), campana('m2', 'Disco', { secciones: ['Almacén'], por_que: [{ tipo: 'mas', valor: 'Marcaste más de esto' }] })]),
   { falta: true, todasGenerales: false })
+
+console.log('Los precios de tu sección')
+igual('pesos', signoDeMoneda('UYU'), '$')
+igual('dólares', signoDeMoneda('USD'), 'US$')
+igual('sin moneda, pesos', signoDeMoneda(null), '$')
+igual('subió', variacionDicha(0.012), '+1,2 %')
+igual('bajó', variacionDicha(-0.005), '-0,5 %')
+igual('casi nada es 0', variacionDicha(0.0001), '0 %')
+igual('sin dato', variacionDicha(null), '—')
+igual('para qué lado', [haciaDonde(0.02), haciaDonde(-0.02), haciaDonde(0), haciaDonde(null)], ['sube', 'baja', 'igual', 'sin'])
+igual('cuándo se puso al día', cuandoDicho('2026-12-30T10:20:00-03:00'), '30/12 10:20')
+igual('…o el día si no trae hora', cuandoDicho('2026-12-30'), '30/12')
+igual('las suyas primero y las demás sin repetir',
+  seccionesParaElegir(['Bebidas', 'Almacén > Galletas'], ['Almacén', 'Bebidas', 'Frescos']),
+  { tuyas: ['Bebidas', 'Almacén > Galletas'], otras: ['Almacén', 'Frescos'] })
 
 if (fallas) {
   console.log(`\n${fallas} prueba(s) fallaron`)
