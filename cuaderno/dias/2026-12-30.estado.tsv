@@ -5,3 +5,4 @@ utc	n	estado	quien	detalle
 2026-12-30T11:31Z	2	hecho	valentina	mail en el hilo del catálogo; relacionados corrió 08:24 (~15 s), probable falla, falta el log
 2026-12-30T12:08Z	3	tomado	tomas	la vuelta de las 09
 2026-12-30T12:39Z	3	hecho	tomas	#299 al día (f68ccd64, VERDE, CI verde) y publicado 9:31; #298: merge+arreglo en equipo/2026-12-30-pr298-al-dia (VERDE 9943/0), rama del dueño sin tocar; #297 frenado a mañana (reglas + migración 0133 vs 0134)
+2026-12-30T13:07Z	4	tomado	sofia	la vuelta de las 10
