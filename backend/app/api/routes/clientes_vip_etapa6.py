@@ -27,7 +27,7 @@ Parte 3 (#16), Loyalty, marca propia y Salesforce (solo lectura)
   GET  /clientes-vip/salesforce/estado        — si está configurada (sin mostrar ningún valor), la última
                                                 sincronización, los conteos del cruce y si fue parcial
   POST /clientes-vip/salesforce/sincronizar   — 202; 409 con el «Acá va» si falta configurar
-  POST /clientes-vip/etapa6/recalcular?que=seleccion|loyalty — 202: vuelve a lanzar un cálculo que falló (quien carga)
+  POST /clientes-vip/etapa6/recalcular?que=seleccion|loyalty|alertas — 202: vuelve a lanzar un cálculo que falló (quien carga)
   GET  /clientes-vip/etapa6/resumen           — todo lo de arriba, solo agregados (lo baja vip_api.py: etapa6.json)
   La ficha (/clientes/{id}) suma Loyalty de 12 meses y Salesforce (socio y marca VIP). Nunca el documento.
 
@@ -192,14 +192,14 @@ async def guardar_regla(request: Request, tareas: BackgroundTasks, db: AsyncSess
 
 
 @router.post("/etapa6/recalcular", status_code=202)
-async def recalcular(que: str = Query(..., pattern="^(seleccion|loyalty)$"), db: AsyncSession = Depends(get_db),
+async def recalcular(que: str = Query(..., pattern="^(seleccion|loyalty|alertas)$"), db: AsyncSession = Depends(get_db),
                      _: User = Depends(puede_cargar)):
-    """Vuelve a lanzar el cálculo de Selección o de Loyalty (el botón «Volver a calcular» de un cálculo que falló: la
+    """Vuelve a lanzar el cálculo de Selección, de Loyalty o de las alertas (el botón «Volver a calcular» de un cálculo que falló: la
     revisión de cada hora no relanza uno que falló con los mismos datos). Contesta enseguida; si ya está corriendo, al
     terminar se lanza otra vez. 409 con el «Acá va» si falta la carga."""
     if not await otras.hay_tablas(db):
         raise HTTPException(503, otras.PREPARANDO)
-    if etapa6.TIPO_DE[que] not in await otras.ultimas_listas(db):
+    if que in etapa6.TIPO_DE and etapa6.TIPO_DE[que] not in await otras.ultimas_listas(db):
         raise HTTPException(409, otras.aca_va(etapa6.TIPO_DE[que]))
     await etapa6.despues_de_una_carga(que, "a mano (volver a calcular)")
     return {"estado": "lanzada", "calculando": True}
@@ -317,13 +317,15 @@ async def sincronizar_salesforce(request: Request, db: AsyncSession = Depends(ge
 @router.get("/etapa6/resumen")
 async def resumen_etapa6(db: AsyncSession = Depends(get_db), _: User = Depends(require_permission(vip.PERMISO_VER))):
     """Todo lo de la etapa 6, solo agregados (nunca un id): el «qué falta», el peso en la tienda, quiénes serían VIP hoy,
-    Loyalty, marca propia y Salesforce. Lo baja Valentina (vip_api.py, etapa6.json)."""
+    Loyalty, marca propia, Salesforce y las alertas de los clientes, mes a mes (30/12/2026: Valentina hace el mes cerrado
+    con el mismo método). Lo baja Valentina (vip_api.py, etapa6.json)."""
+    from app.services import clientes_vip_alertas as alertas_vip  # noqa: PLC0415
     from app.services import valentina_vip  # noqa: PLC0415
 
     if not await otras.hay_tablas(db):
         raise HTTPException(503, otras.PREPARANDO)
     return {"estado": await otras.estado(db), **(await valentina_vip.tienda_y_seleccion(db)),
-            **(await valentina_vip.loyalty_y_salesforce(db))}
+            **(await valentina_vip.loyalty_y_salesforce(db)), "alertas": await alertas_vip.resumen(db)}
 
 
 # ---------------------------------------------------------------------------

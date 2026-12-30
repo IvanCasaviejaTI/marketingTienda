@@ -173,7 +173,7 @@ prueba('los textos están en es, en y pt con las mismas claves, sin promociones,
   assert.match(String(bloque('es').regla), /^Estimación\. Se compara a los que recibieron contra su grupo de control/)
   // Las claves fijas que usan los componentes, en los tres idiomas.
   const archivos = ['components/clientes-vip/Acciones.tsx', 'components/clientes-vip/RegistrarAccion.tsx',
-    'components/clientes-vip/Gestion.tsx', 'components/clientes-vip/ListaClientes.tsx', 'app/(dashboard)/clientes-vip/page.tsx',
+    'components/clientes-vip/Gestion.tsx', 'components/clientes-vip/FichaVip.tsx', 'app/(dashboard)/clientes-vip/page.tsx',
     'lib/clientes-vip/acciones.ts']
   const usadas = new Set<string>()
   for (const a of archivos) {
@@ -330,7 +330,7 @@ prueba('las ventanas (registrar una acción y la ficha) van arriba del botón de
   // Desde las herramientas (22/12/2026) van en el marco común de las ventanas, que lleva la capa.
   const ventana = readFileSync(join(process.cwd(), 'components/ui/Ventana.tsx'), 'utf8')
   assert.ok(ventana.includes('fixed inset-0 ${CAPA_DE_UNA_VENTANA}') && !ventana.includes('fixed inset-0 z-50'))
-  for (const a of ['components/clientes-vip/RegistrarAccion.tsx', 'components/clientes-vip/ListaClientes.tsx']) {
+  for (const a of ['components/clientes-vip/RegistrarAccion.tsx', 'components/clientes-vip/FichaVip.tsx']) {
     const texto = readFileSync(join(process.cwd(), a), 'utf8')
     assert.ok(texto.includes('<Ventana') && !texto.includes('fixed inset-0 z-50'), a)
   }

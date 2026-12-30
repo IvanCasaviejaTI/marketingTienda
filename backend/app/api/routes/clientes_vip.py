@@ -17,6 +17,8 @@
   GET  /clientes-vip/gestion/articulos?mes=&contra=&categoria=&subcategoria= — bajar a artículo
   GET  /clientes-vip/gestion/donde?mes=&categoria=&subcategoria= — «Dónde compraron» por producto
   GET  /clientes-vip/clientes              — la lista (segmento, búsqueda, orden, página)
+  GET  /clientes-vip/alertas?mes=&filtro   — cuántos en cada alerta (cada cliente contra su propia historia), cuánta
+                                             plata, quién entró, salió y se recuperó: totales, sin números de cliente
   GET  /clientes-vip/clientes/{id}         — un cliente, mes a mes (etapa 6: «persona», el sexo y la edad aproximada)
   GET  /clientes-vip/informes              — los informes de Valentina
   POST /clientes-vip/informes              — Valentina publica su informe (con su predicción)
@@ -80,8 +82,10 @@ from app.models.audit_log import AuditLog
 from app.models.user import User
 from app.services import clientes_vip as vip
 from app.services import clientes_vip_acciones as acciones_vip
+from app.services import clientes_vip_alertas as alertas_vip
 from app.services import clientes_vip_filtro as filtro_vip
 from app.services import clientes_vip_gestion as gestion_vip
+from app.services.vip_etapa6 import servicio as etapa6_vip
 from app.services.vip_resumenes import lectura as lectura_vip
 from app.services.vip_resumenes import servicio as resumenes_vip
 from app.services.espacio import compactar_en_segundo_plano, hay_lugar, transaccion_actual
@@ -273,6 +277,7 @@ async def clientes(
     q: str | None = Query(None, max_length=40),
     orden: str = "riesgo",
     mes: str | None = Query(None, max_length=7),
+    alerta: str | None = Query(None, max_length=140),
     pagina: int = Query(1, ge=1, le=10_000),
     por_pagina: int = Query(50, ge=10, le=200),
     db: AsyncSession = Depends(get_db),
@@ -283,7 +288,11 @@ async def clientes(
 
     Etapa 3: cada fila trae su perfil del mes (o del último): quintil de gasto,
     canal principal, tipo y sucursal principal (Carolina). Con el filtro general,
-    solo los del grupo (como estaban en ese mes), y `filtro` dice sobre cuántos."""
+    solo los del grupo (como estaban en ese mes), y `filtro` dice sobre cuántos.
+
+    Con `alerta` (30/12/2026), solo los de ese número de la pantalla: «todas», una alerta (pausa, mes, dias, categoria),
+    un movimiento (entraron, siguen, salieron, recuperados), un estado («est:su_pausa»), «cat:<categoría>» o «suc:<sucursal>».
+    Ahí `mes` es el mes de las alertas y no deja afuera a quien no compró. Cada fila trae su `alerta` con el motivo."""
     if segmento and segmento not in vip.SEGMENTOS:
         raise HTTPException(400, "Ese segmento no existe")
     filtro = _filtro(request)
@@ -304,11 +313,49 @@ async def clientes(
         info = filtro_vip.describir(filtro, perfil, len(ids), mes_g, ultimo)
     else:
         perfil = None
+    de_alertas, en_orden = None, None
+    if alerta or orden == "alerta":
+        try:
+            de_alertas, en_orden = await alertas_vip.ids_de(db, alerta or "todas", mes)
+        except alertas_vip.NoHay as exc:
+            if alerta:
+                raise HTTPException(404, str(exc)) from exc
+    if alerta:
+        del_filtro = set(ids) if ids is not None else None
+        ids = [i for i in en_orden if del_filtro is None or i in del_filtro]
+        elegido = None
     datos = await vip.lista_de_clientes(db, segmento=segmento, texto=q, orden=orden, mes=elegido,
                                         pagina=pagina, por_pagina=por_pagina, ids=ids, perfil=perfil,
-                                        traer_perfil=True)
+                                        traer_perfil=True, en_orden=en_orden)
     datos["filtro"] = info
+    if de_alertas is None:
+        de_alertas = await alertas_vip.del_mes_o_el_ultimo(db, mes)
+    for fila in datos["filas"]:
+        i = de_alertas.posicion(fila["id_cliente"]) if de_alertas is not None else None
+        fila["alerta"] = de_alertas.corta(i) if i is not None else None
+    datos["alertas_mes"] = de_alertas.mes if de_alertas is not None else None
     return datos
+
+
+@router.get("/alertas")
+async def alertas(request: Request, mes: str | None = Query(None, max_length=7), db: AsyncSession = Depends(get_db),
+                  usuario: User = Depends(require_permission(vip.PERMISO_VER))):
+    """Cuántos clientes hay en cada alerta y cuánta plata es, quiénes entraron, salieron y se recuperaron, y qué
+    categorías y sucursales pierden más: totales, sin ningún número de cliente. Con el filtro general, lo del grupo."""
+    filtro = _filtro(request)
+    elegido = _mes_pedido(mes)
+    ids = None
+    if not filtro.vacio():
+        try:
+            _m, _u, perfil, pos = await filtro_vip.grupo(db, elegido, filtro, puede_tener(usuario, vip.PERMISO_CARGAR))
+        except filtro_vip.FiltroInvalido as exc:
+            raise HTTPException(400, str(exc)) from exc
+        except filtro_vip.SinPerfil as exc:
+            raise _sin_perfil(exc) from exc
+        except ValueError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        ids = [perfil.ids[i] for i in pos]
+    return con_claves(await alertas_vip.resumen(db, mes, ids))
 
 
 @router.get("/periodo")
@@ -412,6 +459,8 @@ async def cliente(id_cliente: int, request: Request, db: AsyncSession = Depends(
         "loyalty": await otras.loyalty_de(db, id_cliente),
         "salesforce": await _salesforce_del_cliente(db, id_cliente),
         "valentina": _fila_valentina(suya) if suya else None,
+        # Su estado contra su propia historia (30/12/2026): las alertas con su motivo, sus categorías y su puesto.
+        "alertas": await alertas_vip.de_un_cliente(db, id_cliente),
         # Etapa 4: las acciones (no anuladas) en las que estuvo y de qué lado (recibió o control).
         "acciones": await acciones_vip.acciones_del_cliente(db, id_cliente),
         "meses": [
@@ -869,6 +918,8 @@ async def terminar_carga(carga_id: int, body: Cierre, tareas: BackgroundTasks, d
     # La etapa 2 (productos y subcategorías): se agenda el trabajo aparte y se vuelve enseguida. Va después de
     # compactar, así no se pisan.
     tareas.add_task(resumenes_vip.despues_de_una_carga, f"carga {carga.id}")
+    # Las alertas de cada cliente (30/12/2026): con cada carga se vuelve a mirar a todos, también en un trabajo aparte.
+    tareas.add_task(etapa6_vip.despues_de_una_carga, "alertas", f"carga {carga.id}")
     # El informe lo escribe Valentina desde la nube: en su próxima vuelta ve la carga nueva.
     return {"id": carga.id, "clientes": clientes, "filas": carga.filas, "segmentos": segmentos}
 
@@ -889,6 +940,7 @@ async def recalcular_clientes(request: Request, tareas: BackgroundTasks, db: Asy
     await db.commit()
     tareas.add_task(compactar_en_segundo_plano, ["vip_clientes"], xid)
     tareas.add_task(resumenes_vip.despues_de_una_carga, "recalcular clientes")
+    tareas.add_task(etapa6_vip.despues_de_una_carga, "alertas", "recalcular clientes")
     return {"clientes": clientes, "segmentos": segmentos}
 
 

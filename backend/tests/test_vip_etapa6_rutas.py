@@ -479,7 +479,7 @@ def test_la_regla_y_quienes_serian_vip_hoy_en_la_api(entorno):
         totales = [{"venta": 10 ** 7, "compradores": 1000, "p50": 100, "p90": 900, "p99": 5000}] * 8
         r = await emi.post(f"/clientes-vip/otras-cargas/{carga}/terminar", json={"totales": totales, "clientes_total": 1000})
         assert r.status_code == 200 and r.json()["clientes_en_el_resumen"] == len(filas), r.text
-        assert lanzados == ["seleccion", "seleccion"]       # la regla y la carga
+        assert [q for q in lanzados if q != "alertas"] == ["seleccion", "seleccion"]   # la regla y la carga
         async with d.Sesion() as s:
             partes = (await s.execute(text("SELECT count(*), sum(filas) FROM vip_carga_partes WHERE carga_id = :c"),
                                       {"c": carga})).one()
@@ -629,7 +629,7 @@ def test_volver_a_calcular_lo_pide_quien_carga(entorno):
         for que in ("seleccion", "loyalty"):
             r = await emi.post("/clientes-vip/etapa6/recalcular", params={"que": que})
             assert r.status_code == 202 and r.json()["calculando"] is True, r.text
-        assert [q for q, _m in pedidos] == ["seleccion", "loyalty"]
+        assert [q for q, _m in pedidos if q != "alertas"] == ["seleccion", "loyalty"]
     correr(prueba)
 
 
@@ -665,6 +665,10 @@ def test_valentina_no_recibe_el_sexo_ni_la_edad_de_un_cliente(monkeypatch):
         return {"total": 1, "filas": [{"id_cliente": 9_300_001, "perfil": {"quintil": 5, "tipo": "Almacén",
                                                                             "sexo": "Femenino", "edad": "35 a 44"}}]}
     monkeypatch.setattr(vip_svc, "lista_de_clientes", lista_falsa)
+
+    async def sin_alertas(*a):
+        return None
+    monkeypatch.setattr(valentina_vip, "_en_orden", sin_alertas)
 
     async def anotar(*a):
         return None
@@ -848,7 +852,7 @@ def test_loyalty_marca_propia_y_salesforce_en_la_api(entorno):
         r = await emi.post(f"/clientes-vip/otras-cargas/{carga}/filas", json={"filas": filas})
         assert r.status_code == 200 and r.json()["contadores"]["no_son_vip"] == 1, r.text
         r = await emi.post(f"/clientes-vip/otras-cargas/{carga}/terminar", json={})
-        assert r.status_code == 200 and r.json()["filas_vip"] == len(filas) - 1 and lanzados == ["loyalty"]
+        assert r.status_code == 200 and r.json()["filas_vip"] == len(filas) - 1 and lanzados[-1:] == ["loyalty"]
         assert r.json()["meses"] == MESES and r.json()["cobertura"]["meses_en_total"] == 3
         assert (await emi.get("/clientes-vip/loyalty/resumen")).json()["calculando"]
         # Lo que deja el trabajo (acá, a mano).

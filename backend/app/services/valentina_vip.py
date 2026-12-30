@@ -29,6 +29,9 @@ el cruce de solo lectura con Salesforce: solo conteos.
 Etapa 6, parte 2 (#15): `tienda_y_seleccion` contesta el peso de los VIP en la venta de la tienda, quiénes serían VIP
 hoy y el control de la caída: solo totales, nunca la lista.
 
+Alertas (30/12/2026): `alertas` contesta los totales y ficha_cliente suma el motivo de las de un cliente (lo mismo que ve
+la persona en la pantalla). Su probabilidad de abandono sigue siendo suya, en su análisis, y no en la pantalla.
+
 Etapa 4 (22/12/2026): contesta «¿cómo rindió la acción X?» con `acciones_y_resultados` (las acciones de
 Fidelidad con su grupo de control y su resultado): solo totales, y sin montos si un lado tiene menos de 10.
 
@@ -52,6 +55,7 @@ from app.core.config import settings
 from app.models.clientes_vip import VipCliente, VipClienteMes, VipClienteValentina
 from app.services import agentes, escuadron, ia_cliente
 from app.services import clientes_vip as vip
+from app.services import clientes_vip_alertas as alertas_vip
 from app.services import clientes_vip_filtro as filtro_vip
 from app.services.ai_usage_service import log_ai_usage
 from app.services.tino_personas import REGLA_DE_SOPORTE
@@ -119,7 +123,7 @@ def filtro_valido(entrada: dict, meses: list[str] | None = None) -> dict:
     sigue poniendo). Pura."""
     estado = _de_la_lista(entrada.get("estado") or entrada.get("segmento"), filtro_vip.ESTADOS)
     buscar = " ".join(str(entrada.get("buscar") or "").split())[:40]
-    orden = entrada.get("orden") if entrada.get("orden") in ORDENES else "riesgo"
+    orden = entrada.get("orden") if entrada.get("orden") in ORDENES else "alerta"
     sucursal = " ".join(str(entrada.get("sucursal") or "").split())[:filtro_vip.MAX_SUCURSAL] or None
     return {"segmento": filtro_vip.ESTADOS[estado] if estado else None, "buscar": buscar, "orden": orden,
             "mes": mes_valido(entrada.get("mes"), meses), "sucursal": sucursal,
@@ -198,7 +202,8 @@ HERRAMIENTAS = [
                 **_DIMENSIONES,
                 "buscar": {"type": "string", "description": "Sucursal, categoría o número de cliente"},
                 "orden": {"type": "string", "enum": list(ORDENES),
-                          "description": "riesgo (por defecto), venta (12 meses; con mes, lo de ese mes), esperada, "
+                          "description": "alerta (por defecto: los que están en alerta, el que más plata deja de gastar "
+                                         "primero), venta (12 meses; con mes, lo de ese mes), esperada, "
                                          "caida (lo que más cayó), cliente"},
                 "mes": _MES,
             },
@@ -259,6 +264,17 @@ HERRAMIENTAS = [
         "input_schema": {"type": "object", "properties": {"mes": _MES}},
     },
     {
+        "name": "alertas",
+        "description": (
+            "Las alertas de los clientes VIP, cada uno contra su propia historia: cuántos hay en cada una (pausa rara, mucho "
+            "menos que el mismo mes del año anterior, viene menos días, se le cayó una categoría) y cuánta plata por mes "
+            "dejan de gastar (estimación), quiénes entraron, salieron y volvieron contra el mes anterior, las categorías y "
+            "sucursales que más pierden, y qué tan bien anduvo cada alerta con los meses que ya pasaron (`prueba`). Solo "
+            "totales."
+        ),
+        "input_schema": {"type": "object", "properties": {"mes": _MES}},
+    },
+    {
         "name": "loyalty_y_salesforce",
         "description": (
             "Loyalty de los clientes VIP: puntos ganados y canjeados y canjes por mes, qué parte de los VIP activos "
@@ -282,7 +298,11 @@ def sistema(tablero: dict, notas: list[dict]) -> str:
         "(el análisis, las predicciones, el informe) lo hacés en tu rutina; acá respondés al instante. Es "
         "confidencial: quien te escribe tiene acceso, pero no saques nada de esta pantalla (ni mails ni nombres "
         "de otros lados). Para datos puntuales usá las herramientas: nunca inventes un número. Decí cuánta "
-        "confianza tiene lo que afirmás. Si te piden ver o filtrar clientes, usá mostrar_en_la_lista y contá "
+        "confianza tiene lo que afirmás. Si te preguntan quién está en alerta (o «en riesgo»), por qué o "
+        "cuántos, usá alertas (los totales) o ficha_cliente (uno): cada cliente se compara con su propia historia y hay "
+        "cuatro motivos (una pausa más larga que las suyas, mucho menos que el mismo mes del año anterior, viene menos "
+        "días, se le cayó una categoría). Estar en alerta no lo saca de VIP: VIP son los que más gastaron en el último año. "
+        "Tu probabilidad de abandono es otra cosa, tuya: si la nombrás, decí que es tu estimación. Si te piden ver o filtrar clientes, usá mostrar_en_la_lista y contá "
         "qué dejaste a la vista. Si te preguntan cómo viene un grupo (por canal, quintil de gasto, estado, "
         "sucursal principal o tipo), usá como_viene_un_grupo: de un grupo contestás con totales y porcentajes, sin "
         "nombrar ni dar el número de ningún cliente ni datos de uno solo; si el grupo es chico (menos de 10), solo "
@@ -329,6 +349,26 @@ def sistema(tablero: dict, notas: list[dict]) -> str:
     return "\n\n".join(partes)
 
 
+async def _en_orden(db, orden: str) -> list[int] | None:
+    """Los clientes en alerta, el de más plata primero, si la lista va en ese orden (y ya está calculado)."""
+    if orden != "alerta":
+        return None
+    try:
+        return (await alertas_vip.ids_de(db, "todas"))[1]
+    except alertas_vip.NoHay:
+        return None
+
+
+def _alertas_para_el_chat(x: dict) -> dict:
+    """Lo de las alertas de un cliente que sirve para contestar. Pura."""
+    if x.get("aca_va"):
+        return {"aca_va": x["aca_va"]}
+    return {"mes": x["mes"], "estado": x["nombre_estado"], "motivos": [a["motivo"] for a in x["alertas"]],
+            "que_hacer": [a["que_hacer"] for a in x["alertas"]], "deja_de_gastar_por_mes": x["plata"], "desde": x["desde"],
+            "categorias_que_bajaron": [c for c in x["categorias"] if c["que"] in ("dejo", "bajo")][:8],
+            "dejo_de_comprar": x["dejo_de_comprar"][:8], "puesto_por_gasto": x["puesto"]}
+
+
 async def _herramienta(db, nombre: str, entrada: dict, anotar: Callable[[str, str], Awaitable[None]],
                        filtro: dict, usuario=None, meses: list[str] | None = None) -> str:
     if nombre == agentes.HERRAMIENTA_PEDIR_CAMBIO["name"]:
@@ -350,7 +390,8 @@ async def _herramienta(db, nombre: str, entrada: dict, anotar: Callable[[str, st
             ids = [perfil.ids[i] for i in pos]
             sobre = filtro_vip.sobre_cuantos(len(ids), len(perfil), mes_g)
         lista = await vip.lista_de_clientes(db, texto=pedido["buscar"], orden=pedido["orden"], mes=mes,
-                                            por_pagina=limite, ids=ids, perfil=perfil, traer_perfil=True)
+                                            por_pagina=limite, ids=ids, perfil=perfil, traer_perfil=True,
+                                            en_orden=await _en_orden(db, pedido["orden"]))
         if ids is not None:
             # Un grupo: cuántos son, nunca las filas de cada uno (la regla no depende solo de la consigna).
             return json.dumps({"total": lista["total"], "mes": pedido["mes"], "sobre": sobre, "clientes": [],
@@ -374,6 +415,8 @@ async def _herramienta(db, nombre: str, entrada: dict, anotar: Callable[[str, st
         )).scalars().all()
         return json.dumps({
             "cliente": fila_cliente(c),
+            # Lo mismo que ve la persona en la ficha: su estado, el motivo de cada alerta y lo que dejó de llevar.
+            "alertas": _alertas_para_el_chat(await alertas_vip.de_un_cliente(db, id_cliente)),
             "tu_analisis": ({"riesgo_abandono": suya.riesgo_abandono, "proxima_categoria": suya.proxima_categoria,
                              "potencial_mensual": suya.potencial_mensual, "accion": suya.accion}
                             if suya else None),
@@ -419,6 +462,10 @@ async def _herramienta(db, nombre: str, entrada: dict, anotar: Callable[[str, st
         datos = await e5.resumen_para_valentina(db, vip.mes_de(pedido["mes"]) if pedido["mes"] else None, general, (que,))
         await anotar("clientes_vip.valentina.etapa5", f"{que}:{general.clave() or 'todos'}"[:60])
         return json.dumps(datos["secciones"][que], ensure_ascii=False, default=str)[:12000]
+    if nombre == "alertas":
+        datos = await alertas_vip.resumen(db, mes_valido(entrada.get("mes"), meses))
+        await anotar("clientes_vip.valentina.alertas", str(entrada.get("mes") or "ultimo")[:20])
+        return json.dumps({k: v for k, v in datos.items() if k != "calculo"}, ensure_ascii=False, default=str)[:12000]
     if nombre == "loyalty_y_salesforce":
         datos = await loyalty_y_salesforce(db)
         await anotar("clientes_vip.valentina.loyalty", "totales")

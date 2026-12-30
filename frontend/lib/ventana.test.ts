@@ -76,7 +76,7 @@ prueba('el marco usa useDialogo, va arriba de Valentina, ocupa la pantalla en el
   const capa = (nombre: string) => Number(new RegExp(`export const ${nombre} = 'z-\\[(\\d+)\\]'`).exec(conversacion)?.[1])
   assert.ok(capa('CAPA_DE_UNA_VENTANA') > capa('CAPA_DEL_AYUDANTE'))
   // Las ventanas de Clientes VIP van todas en el marco común (ninguna armada a mano).
-  for (const a of ['components/clientes-vip/RegistrarAccion.tsx', 'components/clientes-vip/ListaClientes.tsx',
+  for (const a of ['components/clientes-vip/RegistrarAccion.tsx', 'components/clientes-vip/FichaVip.tsx',
     'components/clientes-vip/MarcoVip.tsx']) {
     const texto = leer(a)
     assert.ok(texto.includes('<Ventana'), a)

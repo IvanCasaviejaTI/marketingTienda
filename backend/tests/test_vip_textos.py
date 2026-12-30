@@ -186,6 +186,7 @@ EN_LINEA_A_PROPOSITO = {
     'clientes_vip_otras_cargas.py:aviso:f"El archivo era la lista entera de {\' y': 'lleva nombres de datos: va a la noche',
     'clientes_vip_otras_cargas.py:regla:f"{desde_hasta(str(meta.get(\'desde\')), s': 'lleva meses: va a la noche',
     "clientes_vip_tienda.py:regla:REGLA_PESO + (' ' + REGLA_IVA if alguno_": 'ya tiene código: reglaPeso / reglaPesoConIva',
+    "vip_etapa6/alertas.py:aca_va:f'Acá va: para comparar a cada cliente c": 'lleva cuántos meses hay: va a la noche',
     "vip_etapa6/loyalty.py:aca_va:f'Acá va: faltan meses de la venta VIP p": 'lleva meses: va con su código y sus params (CON_PARAMETROS)',
     "vip_etapa6/loyalty.py:aca_va:f'Acá va: faltan meses de Loyalty en los": 'lleva meses: va con su código y sus params (CON_PARAMETROS)',
     'vip_etapa6/seleccion.py:aca_va:f"{ACA_VA_REGLA} Ninguna ventana de 4 tr': 'lleva un porcentaje: va a la noche',

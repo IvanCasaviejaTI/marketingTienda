@@ -24,7 +24,7 @@ import { BotonAHerramienta, Resumen } from "@/components/clientes-vip/Gestion";
 import { IndicadorDelPeso } from "@/components/clientes-vip/PesoEnLaTienda";
 
 export default function ResumenVip() {
-  const { t, g, viendo, tablero, errorGestion } = useVip();
+  const { t, g, viendo, tablero, errorGestion, alertas } = useVip();
   useAncla(!!g || !!tablero);
 
   return (
@@ -33,7 +33,7 @@ export default function ResumenVip() {
 
       {g && (
         <div className={`transition-opacity ${viendo ? "" : "opacity-60"}`} aria-busy={!viendo}>
-          <Resumen g={g} peso={<IndicadorDelPeso g={g} />} />
+          <Resumen g={g} alertas={alertas.datos} peso={<IndicadorDelPeso g={g} />} />
         </div>
       )}
 

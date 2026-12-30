@@ -66,9 +66,12 @@ una predicción del mes que viene. Es el punto de partida que hay que superar:
 - **Segmento:** reglas fijas sobre los últimos 6 meses (Perdido: 3 meses o
   más sin comprar; En riesgo: no compró el último mes o cayó más de 40%;
   Bajando, Estable o Creciendo según ±10%). Razonables, no calibradas.
+  Desde el 30/12/2026 la pantalla muestra «Caída fuerte» (En riesgo) y
+  «3 meses sin comprar» (Perdido), y lo que manda son las **alertas** de cada
+  cliente contra su propia historia (skill `clientes-vip-analisis`).
 - **Riesgo (0 a 100):** 45% recencia + 35% caída de venta + 20% caída de
   frecuencia. Es un **puntaje, no una probabilidad**: sin calibrarlo, nunca
-  "70% de probabilidad de irse".
+  "70% de probabilidad de irse". Ya no se muestra en la pantalla.
 - **Venta esperada:** 0,5 / 0,3 / 0,2 de los últimos 3 meses, por un factor
   estacional de un solo año (con tope entre 0,7 y 1,4).
 - **Predicción del grupo:** promedia "mismo mes del año anterior × (últimos 3

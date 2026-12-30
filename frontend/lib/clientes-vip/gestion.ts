@@ -9,6 +9,7 @@
 // y las frases que abren cada parte, escritas con esos números. Puro: se
 // prueba con npm run test:clientes-vip (gestion.test.ts).
 // ---------------------------------------------------------------------------
+import { TIPOS_DE_ALERTA, type AlertasVip, type TipoDeAlerta } from './alertas'
 import { mesLargo, numero, plata } from './tipos'
 import type { InfoDelFiltro } from './filtro'
 
@@ -396,33 +397,22 @@ export function queLoExplica(g: Gestion): string {
   return frase
 }
 
-/** 3. ¿Qué podemos hacer? Los grupos de Valentina son los de hoy (su último análisis); el de la frecuencia, del mes
- *  elegido: si no es el último, la frase dice de cuándo es cada uno. */
-export function queHacemos(g: Gestion): string {
-  const riesgo = g.grupos.find((x) => x.clave === 'riesgo')
-  const frecuencia = g.grupos.find((x) => x.clave === 'frecuencia')
-  // Clientes distintos: el que dejó dos categorías cuenta una vez (no la suma de los grupos).
-  const dejaron = g.valentina.dejaron?.clientes ?? 0
-  const deHoy: string[] = []
-  if (riesgo?.clientes) deHoy.push(`${numero(riesgo.clientes)} clientes con alto riesgo de abandono (${plata(riesgo.venta_en_juego)} por trimestre en juego)`)
-  const frec = frecuencia?.clientes ? numero(frecuencia.clientes) : null
-  const n = Math.min(10, g.expuestos.length)
-  const empezar = n > 1 ? ` Empezar por los ${n} con más venta expuesta.` : n === 1 ? ' Empezar por el cliente con más venta expuesta.' : ''
-  if (g.mes === g.ultimo_mes) {
-    const partes = [...deHoy]
-    if (frec) partes.push(`${frec} que vienen menos que hace un año`)
-    if (dejaron) partes.push(`${numero(dejaron)} que dejaron alguna categoría`)
-    if (!partes.length) return 'Cuando Valentina publique su análisis de cada cliente, acá van los grupos para accionar.'
-    return `Hay ${enumerar(partes)}.${empezar}`
-  }
-  if (dejaron) deHoy.push(`${numero(dejaron)} que dejaron alguna categoría`)
-  const frases: string[] = []
-  if (deHoy.length) {
-    frases.push(`Hoy${g.valentina.mes ? ` (análisis de Valentina de ${mesLargo(g.valentina.mes)})` : ''} hay ${enumerar(deHoy)}.`)
-  }
-  if (frec) frases.push(`En ${mesLargo(g.mes)}, ${frec} venían menos que un año antes.`)
-  if (!frases.length) return 'Cuando Valentina publique su análisis de cada cliente, acá van los grupos para accionar.'
-  return `${frases.join(' ')}${deHoy.length ? empezar : ''}`
+/** 3. ¿Qué podemos hacer? Cuántos clientes están en alerta contra su propia historia y cuánta plata dejan de gastar
+ *  (30/12/2026; antes, los de alto riesgo según el modelo de Valentina y los que venían menos). `alertas` son los
+ *  totales del mes que se mira; sin eso (se están calculando), lo dice. Pura. */
+export function queHacemos(g: Gestion, alertas?: AlertasVip | null): string {
+  const x = alertas?.totales
+  if (!x) return alertas?.aca_va ?? 'Cuando termine el cálculo de las alertas, acá va a quiénes conviene llamar.'
+  if (!x.alerta.clientes) return `En ${mesLargo(x.mes)} no hay clientes en alerta.`
+  const partes = TIPOS_DE_ALERTA.filter((t) => x.tipos[t].clientes > 0).map((t) => `${numero(x.tipos[t].clientes)} ${DE_LA_ALERTA[t]}`)
+  const deja = x.alerta.plata === null ? '' : ` Dejan de gastar unos ${plata(x.alerta.plata)} por mes.`
+  const empezar = g.mes === g.ultimo_mes ? ' Conviene empezar por los que más plata dejan de gastar.' : ''
+  return `En ${mesLargo(x.mes)} hay ${numero(x.alerta.clientes)} clientes en alerta: ${enumerar(partes)}.${deja}${empezar}`
+}
+
+const DE_LA_ALERTA: Record<TipoDeAlerta, string> = {
+  pausa: 'con una pausa rara para ellos', mes: 'que compraron mucho menos que un año antes', dias: 'que vienen menos días',
+  categoria: 'a los que se les cayó una categoría',
 }
 
 /** La frase que abre «¿Cómo nos fue?». */
@@ -468,11 +458,8 @@ export function fraseQueLoExplica(g: Gestion): string {
 }
 
 /** La frase que abre «¿Qué podemos hacer?». */
-export function fraseQueHacemos(g: Gestion): string {
-  const v = g.valentina
-  const base = queHacemos(g)
-  if (!v.mes) return base
-  return `${base} Los montos son estimaciones, del análisis de Valentina de ${mesLargo(v.mes)} y de las compras de cada cliente.`
+export function fraseQueHacemos(g: Gestion, alertas?: AlertasVip | null): string {
+  return `${queHacemos(g, alertas)}${alertas?.totales ? ' La plata es una estimación.' : ''}`
 }
 
 // ---------------------------------------------------------------------------
@@ -542,44 +529,6 @@ export function seccionDelInforme(md: string | null | undefined, titulo: string)
   if (!nivel) return null
   const texto = salida.join('\n').trim()
   return texto || null
-}
-
-// ---------------------------------------------------------------------------
-// La ficha: qué mide cada riesgo y cómo leerlos juntos (Carolina)
-// ---------------------------------------------------------------------------
-
-export const QUE_MIDE_EL_ESTADO = 'El estado sale de una regla sobre sus últimos 6 meses (ver Definiciones): mira lo que ya pasó.'
-export const QUE_MIDE_LA_PROBABILIDAD =
-  'La estima el modelo de Valentina: qué tan probable es que deje de comprar en los próximos meses.'
-
-/** Una sola lectura del estado, el puntaje y la probabilidad, con la razón principal. Pura. */
-export function lecturaDelRiesgo(segmento: string | null | undefined, riesgo: number | null | undefined,
-                                 probabilidad: number | null | undefined, umbral = 0.3): string {
-  const alto = probabilidad !== null && probabilidad !== undefined && probabilidad >= umbral
-  const pct = probabilidad === null || probabilidad === undefined ? null : `${Math.round(probabilidad * 100)}%`
-  const malo = segmento === 'En riesgo' || segmento === 'Perdido' || segmento === 'Bajando'
-  if (pct === null) {
-    if (!segmento) return 'Sin datos para leer el riesgo.'
-    return malo
-      ? `Por sus últimos meses está «${segmento}» (puntaje ${riesgo ?? '—'} de 100). Valentina todavía no le calculó la probabilidad de abandono.`
-      : `Por sus últimos meses está «${segmento}». Valentina todavía no le calculó la probabilidad de abandono.`
-  }
-  // Un «Perdido» ya no compra hace 3 meses o más: no se puede decir que «siga comprando» (revisión del 21/12/2026).
-  if (segmento === 'Perdido') {
-    return alto
-      ? `No compra hace 3 meses o más (está «Perdido», puntaje ${riesgo ?? '—'} de 100) y el modelo de Valentina le da ${pct} de probabilidad de abandono: lo más probable es que no vuelva sin una acción.`
-      : `No compra hace 3 meses o más (está «Perdido», puntaje ${riesgo ?? '—'} de 100), pero el modelo de Valentina le da ${pct} de probabilidad de abandono: puede que vuelva, conviene contactarlo.`
-  }
-  if (malo && !alto) {
-    return `Compró menos (está «${segmento}», puntaje ${riesgo ?? '—'} de 100), pero el modelo de Valentina le da ${pct} de probabilidad de dejar: lo más probable es que siga comprando.`
-  }
-  if (malo && alto) {
-    return `Compró menos (está «${segmento}», puntaje ${riesgo ?? '—'} de 100) y el modelo de Valentina le da ${pct} de probabilidad de dejar: es de los que hay que cuidar.`
-  }
-  if (!malo && alto) {
-    return `Por ahora compra normal (está «${segmento ?? '—'}»), pero el modelo de Valentina le da ${pct} de probabilidad de dejar: conviene mirarlo antes de que baje.`
-  }
-  return `Compra normal (está «${segmento ?? '—'}») y el modelo de Valentina le da ${pct} de probabilidad de dejar: sin señales de abandono.`
 }
 
 // ---------------------------------------------------------------------------

@@ -57,7 +57,7 @@ import CargarArchivo from "./CargarArchivo";
 import CompararGrupos from "./CompararGrupos";
 import DescargarExcel from "./DescargarExcel";
 import FiltroGeneral from "./FiltroGeneral";
-import { FichaCliente } from "./ListaClientes";
+import { FichaCliente } from "./FichaVip";
 import RegistrarAccion from "./RegistrarAccion";
 import ValentinaEnClientesVip from "./ValentinaEnClientesVip";
 import { BandaDeCalidad } from "./Gestion";
@@ -437,7 +437,7 @@ export default function MarcoVip({ children }: { children: ReactNode }) {
         <VentanaDeLaRegla onCerrar={() => v.setEditandoRegla(false)} onOcupado={v.setReglaOcupada} intentoDeCerrar={v.intentos.regla ?? 0} />
       )}
       {v.ficha !== null && ultimoMes && (
-        <FichaCliente id={v.ficha} ultimoMes={ultimoMes} queMideElRiesgo={g?.definiciones.riesgo} onCerrar={() => v.setFicha(null)} />
+        <FichaCliente id={v.ficha} ultimoMes={ultimoMes} onCerrar={() => v.setFicha(null)} />
       )}
       {/* Valentina: contesta sobre su informe y filtra. El filtro que deja va a la URL (todas las herramientas) y lleva a
           Clientes con la búsqueda y el orden que pidió. */}

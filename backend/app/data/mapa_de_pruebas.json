@@ -8401,7 +8401,8 @@
     "GET /api/v1/clientes-vip/tablero",
     "GET /api/v1/clientes-vip/periodo",
     "GET /api/v1/clientes-vip/tienda/peso",
-    "GET /api/v1/clientes-vip/gestion/explicacion"
+    "GET /api/v1/clientes-vip/gestion/explicacion",
+    "GET /api/v1/clientes-vip/alertas"
    ],
    "quien": "Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»",
    "permiso": "clientes_vip.view (solo lo da el superadmin; confidencial)",
@@ -8559,14 +8560,16 @@
    "api": [
     "GET /api/v1/clientes-vip/gestion",
     "GET /api/v1/clientes-vip/gestion/grupo",
-    "GET /api/v1/clientes-vip/gestion/grupo/composicion"
+    "GET /api/v1/clientes-vip/gestion/grupo/composicion",
+    "GET /api/v1/clientes-vip/alertas"
    ],
    "quien": "Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»",
    "permiso": "clientes_vip.view (solo lo da el superadmin; confidencial)",
-   "que_hace": "¿Qué podemos hacer?: a la vista, los grupos para accionar (bajar la lista y registrar una acción, que queda en Acciones). Cerrados, con su renglón: «Qué haría» (lo de Valentina y los clientes con más venta expuesta), la predicción (la del grupo, con filtro) y las oportunidades de crecimiento y recuperación, que llevan a Oportunidades. Fuera de la pantalla: el cierre del año por escenarios (/escenarios) y «Cómo se compone».",
+   "que_hace": "¿Qué podemos hacer?: arriba, las alertas de los clientes contra su propia historia (cuántos hay de cada una, cuánta plata dejan de gastar por mes, quiénes entraron, salieron y volvieron, dónde se pierde más y cómo vienen mes a mes; cada número lleva a sus clientes). Después, los grupos para accionar (bajar la lista y registrar una acción, que queda en Acciones). Cerradas, con su renglón: la predicción (la del grupo, con filtro) y las oportunidades de crecimiento y recuperación, que llevan a Oportunidades. Fuera de la pantalla: el cierre del año por escenarios (/escenarios) y «Cómo se compone».",
    "camino_feliz": "Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: ¿Qué podemos hacer? con el mismo mes y el mismo filtro que la herramienta de antes.",
    "casos_borde": [
-    "Sin la probabilidad de Valentina: lo dice.",
+    "Las alertas todavía sin calcular: lo dice y se pone al día sola cuando están.",
+    "Con el filtro general: los números son de ese grupo; si son menos de 10 clientes, sin plata.",
     "Sin el permiso: «No tenés permiso»."
    ],
    "como_romperla": [
@@ -8672,14 +8675,16 @@
     "GET /api/v1/clientes-vip/clientes",
     "GET /api/v1/clientes-vip/clientes/{id}",
     "GET /api/v1/clientes-vip/clientes/{id}/etapa5",
-    "POST /api/v1/clientes-vip/clientes/por-documento"
+    "POST /api/v1/clientes-vip/clientes/por-documento",
+    "GET /api/v1/clientes-vip/alertas"
    ],
    "quien": "Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»",
    "permiso": "clientes_vip.view (solo lo da el superadmin; confidencial)",
-   "que_hace": "Los clientes con más venta expuesta y la lista completa, uno por uno (búsqueda, orden, mes y páginas), con la ficha de cada cliente (que suma «Qué ofrecerle» y la tira de 13 meses de estados). Arriba, buscar a un cliente por su documento (abre su ficha, con lo que dejó de comprar); también está en el filtro general, al abrirlo. Valentina, cuando filtra, lleva acá.",
+   "que_hace": "A quién llamar primero (los clientes en alerta, el de más plata arriba) y la lista completa, uno por uno (búsqueda, alerta, orden, mes y páginas), con un solo estado y su motivo. La ficha de cada cliente: por qué está en alerta, quién es, cuánto vale, su ritmo, la venta mes a mes con los años superpuestos (hasta tres, con filtro de años), qué categorías subieron, bajaron o dejó, cómo compran los parecidos, «Qué ofrecerle» y las acciones en las que estuvo. Arriba, buscar a un cliente por su documento (abre su ficha, con lo que dejó de comprar); también está en el filtro general, al abrirlo. Valentina, cuando filtra, lleva acá.",
    "camino_feliz": "Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: Clientes con el mismo mes y el mismo filtro que la herramienta de antes.",
    "casos_borde": [
     "Un filtro sin nadie: lo dice.",
+    "Cada alerta del selector y cada número de ¿Qué podemos hacer? traen la misma cantidad de clientes.",
     "La ficha se abre con el teclado desde el número de cliente.",
     "Sin el permiso: «No tenés permiso».",
     "Buscar por documento: con puntos y guion también; uno que ningún VIP tiene o sin las cédulas cargadas, lo dice sin repetir el número; sin la clave del servidor, 409."
@@ -8983,7 +8988,8 @@
     "GET /api/v1/clientes-vip/clientes",
     "GET /api/v1/clientes-vip/clientes/{id}",
     "GET /api/v1/clientes-vip/gestion/grupo",
-    "GET /api/v1/clientes-vip/gestion/grupo/composicion"
+    "GET /api/v1/clientes-vip/gestion/grupo/composicion",
+    "GET /api/v1/clientes-vip/alertas"
    ],
    "quien": "Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»",
    "permiso": "clientes_vip.view",
@@ -9460,39 +9466,39 @@
    "umbral_ms": 15000,
    "ia_rotacion": null
   },
- {
-  "clave": "escuadron.correo-entrada",
-  "area": "escuadron",
-  "tipo": "api",
-  "pantalla": "Buzón de entrada del correo (las rutinas)",
-  "ruta": null,
-  "api": [
-   "GET /api/v1/escuadron/correo/recibidos",
-   "POST /api/v1/escuadron/correo/recibidos/leer",
-   "GET /api/v1/escuadron/correo/recibidos/{correo_id}"
-  ],
-  "quien": "Las rutinas con la cuenta de agente",
-  "permiso": "Solo la cuenta de agente de las rutinas",
-  "que_hace": "Desde el 22/12/2026 (todo por Gmail) la plataforma lee por IMAP la casilla de Gmail del Escuadrón, en solo lectura, y se la pasa a las rutinas: la lista desde una fecha, sin texto, y los mails enteros por su id (gm-…). El texto va solo si el mail es de confianza (el sello de Google y el dominio); de lo propio, solo lo que salió por /correo/enviar.",
-  "camino_feliz": "Con la cuenta de agente, GET /escuadron/correo/recibidos con desde = hace 3 días y limite = 50 devuelve 200 con la casilla y los mails (solo lee: en Gmail no cambia nada).",
-  "casos_borde": [
-   "Un mail con un adjunto de varios MB: se baja hasta 1 MB y vuelve con recortado: true.",
-   "Un id de Resend de antes: 422 «contestá el mail nuevo»."
-  ],
-  "como_romperla": [
-   "Una persona admin o el superadmin (403); un id raro o de Resend (422); desde del futuro o de hace más de 400 días (422); pedir un «Recuperá tu contraseña» por su id (404, nunca su texto); un Authentication-Results falso agregado por el remitente o un remitente de sobre armado con comillas y paréntesis (no verificado); un «Fuera de la oficina» (automatico: true); con propios y cientos de avisos de la campanita, lo recibido sigue entrando (lo propio se filtra antes del tope); Gmail lento o caído (502); la contraseña de aplicación cambiada (503 con lo que contestó Gmail)."
-  ],
-  "usa_ia": false,
-  "critica": "alta",
-  "datos": {
-   "crea": "Nada (lee la casilla en solo lectura).",
-   "limpieza": "Nada."
+  {
+   "clave": "escuadron.correo-entrada",
+   "area": "escuadron",
+   "tipo": "api",
+   "pantalla": "Buzón de entrada del correo (las rutinas)",
+   "ruta": null,
+   "api": [
+    "GET /api/v1/escuadron/correo/recibidos",
+    "POST /api/v1/escuadron/correo/recibidos/leer",
+    "GET /api/v1/escuadron/correo/recibidos/{correo_id}"
+   ],
+   "quien": "Las rutinas con la cuenta de agente",
+   "permiso": "Solo la cuenta de agente de las rutinas",
+   "que_hace": "Desde el 22/12/2026 (todo por Gmail) la plataforma lee por IMAP la casilla de Gmail del Escuadrón, en solo lectura, y se la pasa a las rutinas: la lista desde una fecha, sin texto, y los mails enteros por su id (gm-…). El texto va solo si el mail es de confianza (el sello de Google y el dominio); de lo propio, solo lo que salió por /correo/enviar.",
+   "camino_feliz": "Con la cuenta de agente, GET /escuadron/correo/recibidos con desde = hace 3 días y limite = 50 devuelve 200 con la casilla y los mails (solo lee: en Gmail no cambia nada).",
+   "casos_borde": [
+    "Un mail con un adjunto de varios MB: se baja hasta 1 MB y vuelve con recortado: true.",
+    "Un id de Resend de antes: 422 «contestá el mail nuevo»."
+   ],
+   "como_romperla": [
+    "Una persona admin o el superadmin (403); un id raro o de Resend (422); desde del futuro o de hace más de 400 días (422); pedir un «Recuperá tu contraseña» por su id (404, nunca su texto); un Authentication-Results falso agregado por el remitente o un remitente de sobre armado con comillas y paréntesis (no verificado); un «Fuera de la oficina» (automatico: true); con propios y cientos de avisos de la campanita, lo recibido sigue entrando (lo propio se filtra antes del tope); Gmail lento o caído (502); la contraseña de aplicación cambiada (503 con lo que contestó Gmail)."
+   ],
+   "usa_ia": false,
+   "critica": "alta",
+   "datos": {
+    "crea": "Nada (lee la casilla en solo lectura).",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": 30000,
+   "ia_rotacion": null
   },
-  "donde": "solo_lectura_en_produccion",
-  "humo": [],
-  "umbral_ms": 30000,
-  "ia_rotacion": null
- },
   {
    "clave": "escuadron.pizarra",
    "area": "escuadron",

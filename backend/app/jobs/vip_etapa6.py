@@ -2,12 +2,14 @@
 
     python -m app.jobs.vip_etapa6   (por la entrada estándar, un JSON)
 
-    {"que": "seleccion" | "loyalty", "tope_mb": 250, "base_tope_mb": 400}
+    {"que": "seleccion" | "loyalty" | "alertas", "tope_mb": 250, "base_tope_mb": 400}
 
 - seleccion (#15): la regla (cargada o deducida), quiénes serían VIP hoy y el control de la caída, con la última carga
   «lista» de la venta de todos los clientes (app/services/vip_etapa6/seleccion.py).
 - loyalty (#16): los totales de Loyalty por mes, canje y permanencia y los blobs de cada mes y de cada cliente
   (app/services/vip_etapa6/loyalty.py).
+- alertas (30/12/2026): qué clientes están en alerta y por qué, cada uno contra su propia historia, en cada mes cerrado,
+  y las categorías de cada uno para la ficha (app/services/vip_etapa6/alertas.py).
 
 La base, por el entorno (DATABASE_URL). Lee con asyncpg, calcula con numpy y guarda TODO en una transacción: en
 vip_calculo lo agregado (sin ids) y en vip_por_cliente lo que tiene ids (en el formato de la etapa 3). Termina con:
@@ -71,17 +73,21 @@ async def _ultima(conn, tipo: str):
                                "ORDER BY id DESC LIMIT 1", tipo)
 
 
-async def _guardar(conn, base_tope_mb: int, calculos: list[tuple], por_cliente: list[tuple], borrar_prefijo: str,
+async def _guardar(conn, base_tope_mb: int, calculos: list[tuple], por_cliente: list[tuple], borrar_prefijo: str | None,
                    med: dict) -> None:
     """En una transacción: lo agregado (vip_calculo) y lo que tiene ids (vip_por_cliente), borrando lo anterior de ese
-    cálculo. `calculos`: [(clave, datos gzip, huella)]; `por_cliente`: [(clave, datos gzip, huella, clientes)]."""
+    cálculo (sin `borrar_prefijo`, solo lo que se vuelve a guardar). `calculos`: [(clave, datos gzip, huella)];
+    `por_cliente`: [(clave, datos gzip, huella, clientes)]."""
     nuevos = sum(len(x[1]) for x in calculos) + sum(len(x[1]) for x in por_cliente)
     if base_tope_mb > 0:
         tamano = await conn.fetchval("SELECT pg_database_size(current_database())")
         if tamano + 2 * nuevos > base_tope_mb * 1024 * 1024:
             raise SinLugar(f"la base ocupa {tamano / 2**20:.0f} MB y el tope es {base_tope_mb} MB")
     async with conn.transaction():
-        await conn.execute("DELETE FROM vip_por_cliente WHERE clave LIKE $1", borrar_prefijo + "%")
+        if borrar_prefijo is not None:
+            await conn.execute("DELETE FROM vip_por_cliente WHERE clave LIKE $1", borrar_prefijo + "%")
+        else:
+            await conn.execute("DELETE FROM vip_por_cliente WHERE clave = ANY($1)", [x[0] for x in por_cliente])
         for clave, datos, huella, n in por_cliente:
             await conn.execute("INSERT INTO vip_por_cliente (clave, datos, huella, clientes, bytes, created_at) "
                                "VALUES ($1, $2, $3, $4, $5, now())", clave, datos, huella, n, len(datos))
@@ -140,6 +146,13 @@ async def _seleccion(conn, entrada: dict, med: dict) -> dict:
                         clientes_total=cierre.get("clientes_total"))
     resumen, entran, salen = seleccion.calcular(t, vip, regla)
     resumen["carga"] = carga["id"]
+    # Los meses ya guardados de antes de lo que hay cargado hoy se quedan como estaban (30/12/2026: «lo guardado no se
+    # pierde»): si un día se carga solo lo nuevo, la historia sigue.
+    antes = await conn.fetchval("SELECT datos FROM vip_calculo WHERE clave = 'alertas'")
+    if antes is not None:
+        guardados = json.loads(gzip.decompress(antes)).get("meses") or []
+        desde = resumen["meses"][0]["mes"] if resumen.get("meses") else "9999-99"
+        resumen["meses"] = [m for m in guardados if m["mes"] < desde] + (resumen.get("meses") or [])
     resumen["calculado"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     log.info("vip_etapa6: selección con %d clientes del resumen y %d trimestres: %d entrarían, %d saldrían",
              len(t.ids), Q, len(entran), len(salen))
@@ -195,6 +208,13 @@ async def _loyalty(conn, entrada: dict, med: dict) -> dict:
     del trozos
     resumen = loyalty.calcular(d)
     resumen["carga"] = carga["id"]
+    # Los meses ya guardados de antes de lo que hay cargado hoy se quedan como estaban (30/12/2026: «lo guardado no se
+    # pierde»): si un día se carga solo lo nuevo, la historia sigue.
+    antes = await conn.fetchval("SELECT datos FROM vip_calculo WHERE clave = 'alertas'")
+    if antes is not None:
+        guardados = json.loads(gzip.decompress(antes)).get("meses") or []
+        desde = resumen["meses"][0]["mes"] if resumen.get("meses") else "9999-99"
+        resumen["meses"] = [m for m in guardados if m["mes"] < desde] + (resumen.get("meses") or [])
     resumen["calculado"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     por_cliente = []
     if not resumen.get("aca_va"):
@@ -212,6 +232,184 @@ async def _loyalty(conn, entrada: dict, med: dict) -> dict:
     return {"resultado": "lista", "filas": int(len(d.l_id)), "blobs": len(por_cliente)}
 
 
+async def _detalle(conn, dn: dict, indice: dict, tabla: str, columnas: dict[str, str], base: int, dics: dict):
+    """Las filas del detalle (vip_detalle) de cada carga que manda en algún mes, de a una parte: (carga, columnas)."""
+    from app.services.vip_resumenes import lector  # noqa: PLC0415
+
+    cache: dict = {}
+    for carga in sorted(set(dn[tabla].values())):
+        nombres: list[str] = []
+        for f in await conn.fetch("SELECT id FROM vip_detalle WHERE carga_id = $1 AND nombre = $2 ORDER BY parte",
+                                  carga, tabla):
+            datos = await conn.fetchval("SELECT datos FROM vip_detalle WHERE id = $1", f[0])
+            if datos is None:
+                raise CambiaronLosDatos("una parte del detalle ya no está")
+            crudo = lector.descomprimir(datos)
+            primera = not nombres
+            nombres = nombres or lector.cabecera(crudo)
+            yield carga, lector.leer_parte(crudo, primera, nombres, columnas, dics, base, cache)
+            del datos, crudo
+
+
+def _tabla_de_nombres(dic: dict[bytes, int], unicos: dict[str, int], nombres: list[str]):
+    """El código de cada texto leído → el de su nombre, juntando los que son el mismo escrito distinto (reglas.clave)."""
+    import numpy as np  # noqa: PLC0415
+
+    from app.services.clientes_vip_reglas import clave  # noqa: PLC0415
+
+    salida = np.zeros(max(len(dic), 1), np.int32)
+    for texto, i in dic.items():
+        t = " ".join(texto.decode("utf-8", "replace").split())
+        k = clave(t)
+        if k not in unicos:
+            unicos[k] = len(nombres)
+            nombres.append(t or "Sin categoría")
+        salida[i] = unicos[k]
+    return salida
+
+
+async def _entrada_de_alertas(conn):
+    """Lo que hace falta para las alertas (alertas.Entrada), o None si no hay nada cargado."""
+    import numpy as np  # noqa: PLC0415
+
+    from app.services.vip_etapa6 import alertas  # noqa: PLC0415
+    from app.services.vip_resumenes import plan as pl  # noqa: PLC0415
+
+    meses = [f[0] for f in await conn.fetch("SELECT DISTINCT mes FROM vip_cliente_mes ORDER BY mes")]
+    if not meses:
+        return None
+    absolutos = [m.year * 12 + m.month - 1 for m in meses]
+    base, M = absolutos[0], absolutos[-1] - absolutos[0] + 1
+    if M > 64:                                  # más de 5 años: los últimos 64 meses (los bits de cada subcategoría)
+        base, M = absolutos[-1] - 63, 64
+    ids = np.array([f[0] for f in await conn.fetch("SELECT DISTINCT id_cliente FROM vip_cliente_mes ORDER BY 1")], np.int64)
+    hay = np.zeros(M, bool)
+    V, D = np.zeros((len(ids), M), np.int64), np.zeros((len(ids), M), np.int16)
+    for m, a in zip(meses, absolutos):
+        if a < base:
+            continue
+        filas = await conn.fetch("SELECT id_cliente, venta, dias FROM vip_cliente_mes WHERE mes = $1", m)
+        i = np.searchsorted(ids, np.fromiter((f[0] for f in filas), np.int64, len(filas)))
+        # Un mes en negativo (devolvió más de lo que compró) es un mes sin compras.
+        V[i, a - base] = np.maximum(np.fromiter((f[1] for f in filas), np.int64, len(filas)), 0)
+        D[i, a - base] = np.fromiter((f[2] or 0 for f in filas), np.int64, len(filas))
+        hay[a - base] = True
+        del filas
+    de_hoy = await conn.fetchval("SELECT extract(year FROM h)::int * 12 + extract(month FROM h)::int - 1 "
+                                 "FROM (SELECT now() AT TIME ZONE 'America/Montevideo' AS h) x")
+    cerrados = max(0, min(M, de_hoy - base))
+
+    cargas = pl.cargas_de(await conn.fetch("SELECT id, meses, estado FROM vip_cargas"))
+    indice = {(c, n): (int(p), int(x)) for c, n, p, x in await conn.fetch(
+        "SELECT carga_id, nombre, count(*), max(id) FROM vip_detalle GROUP BY carga_id, nombre")}
+    dn = pl.duenos(cargas, indice)
+    unicos: dict[str, int] = {}
+    nombres: list[str] = []
+
+    def de_los_ids(dic):
+        """El código de cada id leído → su posición (−1: no está)."""
+        x = np.fromiter((int(t) if t.strip().isdigit() else -1 for t in dic), np.int64, len(dic))
+        i = np.minimum(np.searchsorted(ids, x), len(ids) - 1)
+        return np.where(ids[i] == x, i, -1) if len(x) else np.zeros(1, np.int64)
+
+    dics: dict[str, dict] = {"id_cliente": {}, "mes": {}, "categoria": {}}
+    C = np.zeros((len(ids), 0, M), np.int32)
+    async for carga, x in _detalle(conn, dn, indice, pl.CMC, {"id_cliente": "texto", "mes": "texto", "categoria": "texto",
+                                                              "venta": "entero"}, base, dics):
+        cli = de_los_ids(dics["id_cliente"])[x["id_cliente"]]
+        cat = _tabla_de_nombres(dics["categoria"], unicos, nombres)[x["categoria"]]
+        t_mes = np.full(max(len(dics["mes"]), 1), -1, np.int64)
+        for texto, i in dics["mes"].items():
+            # De cada mes, solo la carga que manda en ese mes.
+            if len(texto) == 7 and dn[pl.CMC].get(pl.mes_abs(texto.decode())) == carga:
+                t_mes[i] = pl.mes_abs(texto.decode()) - base
+        mes = t_mes[x["mes"]]
+        if len(nombres) > C.shape[1]:
+            C = np.concatenate([C, np.zeros((len(ids), len(nombres) - C.shape[1], M), np.int32)], axis=1)
+        bien = (cli >= 0) & (mes >= 0) & (mes < M)
+        np.add.at(C, (cli[bien], cat[bien], mes[bien]), np.clip(x["venta"][bien], -2**30, 2**30))
+        del x, cli, cat, mes, bien
+    np.maximum(C, 0, out=C)
+
+    dics = {"id_cliente": {}, "categoria": {}, "subcategoria": {}}
+    subs: dict[tuple[int, str], int] = {}
+    lista_subs: list[tuple[str, int]] = []
+    trozos = []
+    async for carga, x in _detalle(conn, dn, indice, pl.CS, {"id_cliente": "texto", "categoria": "texto",
+                                                             "subcategoria": "texto", "meses": "meses", "venta": "entero"},
+                                   base, dics):
+        from app.services.clientes_vip_reglas import clave  # noqa: PLC0415
+
+        mascara = sum(1 << (m - base) for m, c in dn[pl.CS].items() if c == carga and 0 <= m - base < 64)
+        cli = de_los_ids(dics["id_cliente"])[x["id_cliente"]]
+        cat = _tabla_de_nombres(dics["categoria"], unicos, nombres)[x["categoria"]]
+        par = cat.astype(np.int64) * max(len(dics["subcategoria"]), 1) + x["subcategoria"]
+        textos = list(dics["subcategoria"])
+        u, inv = np.unique(par, return_inverse=True)
+        tabla = np.empty(len(u), np.int32)
+        for j, p in enumerate(u.tolist()):
+            k, s = divmod(p, max(len(textos), 1))
+            nombre = " ".join(textos[s].decode("utf-8", "replace").split())
+            llave = (k, clave(nombre))
+            if llave not in subs:
+                subs[llave] = len(lista_subs)
+                lista_subs.append((nombre, k))
+            tabla[j] = subs[llave]
+        bits = x["meses"] & np.uint64(mascara)
+        todos = np.bitwise_count(x["meses"]).astype(np.int64)
+        bien = (cli >= 0) & (bits > 0)
+        # La venta de la carga, solo por los meses que manda.
+        parte = x["venta"] * np.bitwise_count(bits) / np.maximum(todos, 1)
+        trozos.append((cli[bien].astype(np.int32), tabla[inv.ravel()][bien], bits[bien], parte[bien]))
+        del x, cli, cat, par, inv, bits, bien, parte
+    sub = {}
+    if trozos:
+        cli, sid, bits, venta = (np.concatenate([t[j] for t in trozos]) for j in range(4))
+        del trozos
+        llave = cli.astype(np.int64) * max(len(lista_subs), 1) + sid
+        o = np.argsort(llave, kind="stable")
+        corte = np.flatnonzero(np.concatenate([[True], np.diff(llave[o]) != 0])) if len(o) else np.zeros(0, np.int64)
+        if len(o):
+            b = np.bitwise_or.reduceat(bits[o], corte)
+            v = np.add.reduceat(venta[o], corte)
+            sub = {"sub_cli": cli[o][corte], "sub_id": sid[o][corte], "sub_bits": b,
+                   "sub_venta": v / np.maximum(np.bitwise_count(b), 1), "subcategorias": lista_subs}
+    if len(nombres) > C.shape[1]:
+        C = np.concatenate([C, np.zeros((len(ids), len(nombres) - C.shape[1], M), np.int32)], axis=1)
+    suc = dict(await conn.fetch("SELECT id_cliente, sucursal FROM vip_clientes WHERE sucursal IS NOT NULL"))
+    sucursales = sorted(set(suc.values()))
+    donde = {s: i for i, s in enumerate(sucursales)}
+    return alertas.Entrada(
+        ids=ids, base=base, hay=hay, V=V, D=D, C=C, categorias=nombres, cerrados=cerrados,
+        sucursal=np.fromiter((donde.get(suc.get(int(i)), -1) for i in ids), np.int32, len(ids)), sucursales=sucursales, **sub)
+
+
+async def _alertas(conn, entrada: dict, med: dict) -> dict:
+    from app.services.vip_etapa6 import alertas  # noqa: PLC0415
+    from app.services.vip_etapa6.servicio import SQL_HUELLA  # noqa: PLC0415
+
+    huella = (await conn.fetchval(SQL_HUELLA["alertas"]))[:32]
+    e = await _entrada_de_alertas(conn)
+    if e is None:
+        return {"resultado": "sin_datos"}
+    resumen, blobs = alertas.calcular(e)
+    # Los meses ya guardados de antes de lo que hay cargado hoy se quedan como estaban (30/12/2026: «lo guardado no se
+    # pierde»): si un día se carga solo lo nuevo, la historia sigue.
+    antes = await conn.fetchval("SELECT datos FROM vip_calculo WHERE clave = 'alertas'")
+    if antes is not None:
+        guardados = json.loads(gzip.decompress(antes)).get("meses") or []
+        desde = resumen["meses"][0]["mes"] if resumen.get("meses") else "9999-99"
+        resumen["meses"] = [m for m in guardados if m["mes"] < desde] + (resumen.get("meses") or [])
+    resumen["calculado"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    # Otra carga terminó mientras se leía: lo leído mezcla las dos.
+    if (await conn.fetchval(SQL_HUELLA["alertas"]))[:32] != huella:
+        raise CambiaronLosDatos("cambiaron los datos de los clientes mientras se calculaban las alertas")
+    log.info("vip_etapa6: alertas de %d clientes en %d meses", len(e.ids), len(resumen.get("meses") or []))
+    await _guardar(conn, int(entrada.get("base_tope_mb") or 0), [("alertas", _gz(resumen), huella)],
+                   [(k, b, huella, n) for k, b, n in blobs], None, med)
+    return {"resultado": "lista", "clientes": int(len(e.ids)), "blobs": len(blobs)}
+
+
 async def _hacer(entrada: dict) -> dict:
     import asyncpg  # noqa: PLC0415
 
@@ -224,8 +422,10 @@ async def _hacer(entrada: dict) -> dict:
             r = await _seleccion(conn, entrada, med)
         elif que == "loyalty":
             r = await _loyalty(conn, entrada, med)
+        elif que == "alertas":
+            r = await _alertas(conn, entrada, med)
         else:
-            raise ValueError("«que» va seleccion o loyalty")
+            raise ValueError("«que» va seleccion, loyalty o alertas")
         return {**r, "segundos": med["segundos"](), "cpu_s": round(time.process_time(), 2)}
     finally:
         await conn.close()

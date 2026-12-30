@@ -77,7 +77,8 @@ pip install -q pandas numpy scipy statsmodels scikit-learn matplotlib 2>/dev/nul
 |---|---|
 | `clientes_mes.csv` | una fila por cliente y mes: venta, margen, unidades, tickets, días con compra, venta e-commerce/Smart/marca propia, sucursal principal, top 3 categorías |
 | `dimensiones.csv` | totales del mes por categoría, sucursal, canal y marca propia |
-| `clientes.csv` | la foto que calcula la plataforma: segmento, riesgo simple, venta esperada |
+| `clientes.csv` | la foto que calcula la plataforma: segmento, riesgo simple, venta esperada (el riesgo simple ya no se muestra: ver **Las alertas de cada cliente**) |
+| `etapa6.json` → `alertas` | las alertas de cada mes cerrado, solo totales: cuántos clientes y cuánta plata en cada una, quiénes entraron, salieron y volvieron, qué categorías y sucursales pierden más, y la prueba hacia atrás (qué parte siguió comprando poco) |
 | `detalle/cliente_mes_categoria_cargaN.csv.gz` | cliente × mes × categoría: venta, unidades, tickets con esa categoría |
 | `detalle/cliente_subcategoria_cargaN.csv.gz` | cliente × subcategoría: los meses en que la compró (`2026-01\|2026-03…`), venta, unidades |
 | `detalle/producto_mes_cargaN.csv.gz` | producto × mes: venta, unidades, tickets de los VIP y, desde la etapa 5, el margen en la última columna (solo si el archivo traía el margen o el costo de cada línea): leé las columnas por su nombre |
@@ -112,6 +113,46 @@ Antes de analizar, chequeá:
 - que no falten meses;
 - que no haya clientes raros (ventas negativas, saltos imposibles).
 
+### Las alertas de cada cliente (desde el 30/12/2026)
+
+Ivan (30/12/2026): «hay que basarse en el comportamiento de cada uno de esos
+clientes». Cada cliente se compara contra **su propia historia**, y la pantalla
+muestra **un solo estado con su motivo**. Las reglas, con sus números, están en
+`backend/app/services/clientes_vip_alertas_reglas.py`; el cálculo, en
+`backend/app/services/vip_etapa6/alertas.py`. Usá estas mismas en tu análisis del
+mes, con estos nombres:
+
+| Alerta | Cuándo salta |
+|---|---|
+| **Pausa rara** | lleva más meses seguidos sin comprar que en cualquiera de sus pausas de antes |
+| **Mucho menos que hace un año** | compró menos de la mitad que en el mismo mes del año anterior y que su promedio de 12 meses (y ese mes del año anterior había comprado por lo menos su promedio) |
+| **Viene menos días** | en los últimos 3 meses vino la mitad de los días o menos, y por lo menos 2 días menos por mes |
+| **Se le cayó una categoría** | una que compraba 3 de cada 4 meses y pesaba 10% o más cayó a la mitad o menos en los últimos 3 meses, también contra los mismos meses del año anterior |
+
+- **Se actualiza sola** con cada carga: quien vuelve a comprar sale de la alerta.
+  Tu informe es la foto del mes cerrado; si alguien mira la pantalla después, los
+  números pueden haber cambiado, y está bien.
+- **Estar en alerta no saca a nadie de VIP.** VIP son los 10.000 que más gastaron
+  en el último año.
+- **La plata es una estimación:** lo que compraba por mes y hoy no compra. Un
+  cliente con dos alertas cuenta una vez, con la más grande.
+- **Una pausa de las suyas no es una alerta**, pero contala aparte: hacia atrás,
+  también esos siguieron comprando poco muchas veces (6 a 8 de cada 10).
+- **Cuánto acertó hacia atrás** (con los meses cargados a diciembre 2026: de los que
+  tenían la alerta, cuántos compraron menos de la mitad de lo suyo en los 3 meses
+  siguientes; entre todos los VIP pasa en 1 de cada 10): pausa, 7 a 9 de cada 10;
+  mucho menos que hace un año y menos días, 4 a 5 de cada 10; categoría, 5 de cada
+  10. La plataforma lo vuelve a medir en cada cálculo: usá el número de
+  `alertas.prueba`, no estos.
+- **Tu probabilidad es tuya y va aparte.** La pantalla ya no muestra «30% de
+  probabilidad» ni «Alto riesgo»: nadie entendía de dónde salía. Si la usás en el
+  informe, decí con qué se calculó y nunca la mezcles con las alertas.
+- **Los nombres de los estados en la pantalla:** lo que en los archivos se llama
+  «En riesgo» se muestra «Caída fuerte», y «Perdido», «3 meses sin comprar».
+- **No inventes cuánto gastan en la competencia:** no hay ningún dato de eso.
+- **El cupón es una sugerencia** en la pantalla. No se le manda nada a ningún
+  cliente.
+
 ### 2. Analizar (con el método de tu biblioteca)
 
 Mínimo, todos los meses:
@@ -129,6 +170,7 @@ Mínimo, todos los meses:
   - cambio de mix (participación por categoría, canal y marca propia), en los últimos 3 meses contra los 3 de antes y contra el año anterior.
   Resumilo también para el grupo: cuántos clientes descubrieron o abandonaron cada categoría, y cuánta plata representa.
 - **Predicciones (lo de Emilia), validadas contra los meses que ya pasaron:**
+  - **Las alertas del mes** (arriba): cuántos y cuánta plata en cada una, contra el mes anterior; quiénes entraron, salieron y volvieron; y qué hacer primero, por plata.
   - **Riesgo de abandono** de cada cliente (0 a 1): un modelo para compras no contractuales (tu biblioteca: BG/NBD o equivalente, o un modelo de clasificación con validación temporal), comparado contra una línea base.
   - **Próxima categoría** de cada cliente (la que todavía no compra o compra poco y es más probable que compre), con probabilidad. Por ejemplo, con secuencias de compra de clientes parecidos y reglas de asociación entre categorías.
   - **Potencial de venta adicional** por mes de cada cliente: la brecha contra clientes parecidos (por ejemplo, el percentil 75 de su grupo), sin prometer imposibles.

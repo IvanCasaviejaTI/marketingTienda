@@ -10,11 +10,12 @@ import { Users } from "lucide-react";
 import Ventana from "@/components/ui/Ventana";
 import { useAncla, useVip } from "@/components/clientes-vip/ProveedorVip";
 import Acciones from "@/components/clientes-vip/Acciones";
+import { nombreDeLoElegido } from "@/lib/clientes-vip/alertas";
 import { filtroDelInforme } from "@/lib/clientes-vip/filtro";
 import { numero } from "@/lib/clientes-vip/tipos";
 
 export default function AccionesVip() {
-  const { t, g, hay, acciones, recargarAcciones, setRegistrando, textoDelFiltroActual } = useVip();
+  const { t, g, hay, alertas, acciones, recargarAcciones, setRegistrando, textoDelFiltroActual } = useVip();
   const [eligiendo, setEligiendo] = useState(false);
   useAncla(!!acciones.datos);
 
@@ -22,7 +23,12 @@ export default function AccionesVip() {
   const filtro = g ? filtroDelInforme(g.filtro) : null;
   const opciones = g ? [
     ...(hay && g.filtro ? [{ clave: "segmento", nombre: textoDelFiltroActual, clientes: g.filtro.clientes ?? null, filtro }] : []),
-    ...g.grupos.filter((gr) => gr.clientes).map((gr) => ({
+    // Las alertas de cada cliente (30/12/2026) en lugar de «Alto riesgo» y «Bajaron la frecuencia».
+    ...(alertas.datos?.grupos ?? []).filter((gr) => gr.clientes).map((gr) => {
+      const nombre = nombreDeLoElegido(t, gr.clave.slice("alerta:".length));
+      return { clave: gr.clave, nombre: g.filtro ? `${nombre} (${g.filtro.texto})` : nombre, clientes: gr.clientes, filtro };
+    }),
+    ...g.grupos.filter((gr) => gr.clientes && gr.clave !== "riesgo" && gr.clave !== "frecuencia").map((gr) => ({
       clave: gr.clave, nombre: g.filtro ? `${gr.nombre} (${g.filtro.texto})` : gr.nombre, clientes: gr.clientes, filtro,
     })),
   ] : [];

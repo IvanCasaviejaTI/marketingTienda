@@ -24,6 +24,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.core import aparte, memoria
+from app.services.clientes_vip_alertas_reglas import VERSION as VERSION_ALERTAS
 
 logger = logging.getLogger(__name__)
 
@@ -40,8 +41,20 @@ SQL_HUELLA = {
     "loyalty": f"""SELECT md5(concat_ws('|', {VERSION},
         (SELECT max(id) FROM vip_cargas_extra WHERE tipo = 'loyalty' AND estado = 'lista'),
         (SELECT concat_ws(',', count(*), max(id), sum(filas), max(terminada_at)) FROM vip_cargas)))""",
+    # Las alertas (30/12/2026) dependen de lo cargado, de sus reglas y del mes de hoy: el 1° cierra un mes más.
+    "alertas": f"""SELECT md5(concat_ws('|', {VERSION}, {VERSION_ALERTAS},
+        to_char(now() AT TIME ZONE 'America/Montevideo', 'YYYY-MM'),
+        (SELECT concat_ws(',', count(*), max(id), sum(filas), max(terminada_at)) FROM vip_cargas),
+        (SELECT concat_ws(',', count(*), max(mes)) FROM vip_clientes, (SELECT max(mes) AS mes FROM vip_cliente_mes) x)))""",
 }
 TIPO_DE = {"seleccion": "todos", "loyalty": "loyalty"}
+# Los que no salen de una carga de la etapa 6 sino de las compras de los clientes: hay que calcularlos si hay clientes.
+DE_LAS_COMPRAS = ("alertas",)
+SQL_HAY = {**{q: ("SELECT 1 FROM vip_cargas_extra WHERE tipo = :t AND estado = 'lista' LIMIT 1", {"t": t})
+              for q, t in TIPO_DE.items()},
+           # Mientras se sube un archivo, no: se calcula cuando termina (su /terminar lo pide).
+           **{q: ("SELECT 1 WHERE EXISTS (SELECT 1 FROM vip_cliente_mes) AND NOT EXISTS (SELECT 1 FROM vip_cargas "
+                  "WHERE estado = 'cargando' AND created_at > now() - interval '2 hours')", {}) for q in DE_LAS_COMPRAS}}
 
 _tareas: set[asyncio.Task] = set()
 _corriendo: set[str] = set()
@@ -94,7 +107,7 @@ def _env() -> dict[str, str]:
 
 
 async def lanzar(que: str, motivo: str) -> str:
-    """Corre el trabajo para `que` (seleccion o loyalty): espera su turno y anota cómo terminó. Devuelve el estado."""
+    """Corre el trabajo para `que` (seleccion, loyalty o alertas): espera su turno y anota cómo terminó. Devuelve el estado."""
     if que in _corriendo:
         _de_nuevo.add(que)
         return "ya_corre"
@@ -165,11 +178,10 @@ async def pendientes(db) -> list[str]:
     """Los cálculos cuya huella cambió (y tienen su carga): los que hay que lanzar. Uno que falló con la misma huella
     no (hasta que cambien los datos)."""
     salida = []
-    for que, tipo in TIPO_DE.items():
+    for que, (sql, params) in SQL_HAY.items():
         try:
             async with db.begin_nested():
-                hay = (await db.execute(text("SELECT 1 FROM vip_cargas_extra WHERE tipo = :t AND estado = 'lista' "
-                                             "LIMIT 1"), {"t": tipo})).first()
+                hay = (await db.execute(text(sql), params)).first()
                 if not hay:
                     continue
                 h = await huella_actual(db, que)

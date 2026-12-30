@@ -4168,7 +4168,7 @@ Noche: miércoles.
 `clientes-vip.pantalla` · crítica alta · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
 
 - **Dónde:** `/clientes-vip`
-- **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/tablero` · `GET /api/v1/clientes-vip/periodo` · `GET /api/v1/clientes-vip/tienda/peso` · `GET /api/v1/clientes-vip/gestion/explicacion`
+- **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/tablero` · `GET /api/v1/clientes-vip/periodo` · `GET /api/v1/clientes-vip/tienda/peso` · `GET /api/v1/clientes-vip/gestion/explicacion` · `GET /api/v1/clientes-vip/alertas`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
 - **Qué hace:** La entrada de Clientes VIP: el Resumen del mes (el titular, los cuatro indicadores y las tres respuestas) y nada más apilado. Cada respuesta termina en el botón a su herramienta («Ver ¿Cómo nos fue?», «Ver ¿Qué lo explica?», «Ver ¿Qué podemos hacer?») y, abajo, una fila de botones a las demás (Oportunidades, Perfil de clientes, Clientes, Acciones y Datos). La lista de herramientas es el submenú de «Clientes VIP» en el menú lateral (se despliega al entrar y la flechita lo abre o lo cierra); cuando ese submenú no se ve (en el celular, con el menú oculto, con el submenú cerrado o con «Herramientas» plegado), el marco pone las mismas herramientas en una fila que se corre de costado: nunca las dos a la vez. El filtro general (plegado en «Filtrar», con cada corte elegido en un chip que se saca), el mes, las ventanas (comparar, cargar, Excel, registrar, la ficha) y Valentina están en el marco y son los mismos en todas. Las alertas de calidad y el aviso de la etapa 2 van solo acá (por eso el Resumen pide la etapa 2 al entrar), y «Ocultar» saca las alertas del todo. Cada mirada queda en la auditoría. El cuarto indicador es el peso de los VIP en la venta de la tienda (o su «Acá va»).
@@ -4244,13 +4244,14 @@ Noche: miércoles.
 `clientes-vip.pantalla-que-hacer` · crítica media · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
 
 - **Dónde:** `/clientes-vip/que-hacer`
-- **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/gestion/grupo` · `GET /api/v1/clientes-vip/gestion/grupo/composicion`
+- **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/gestion/grupo` · `GET /api/v1/clientes-vip/gestion/grupo/composicion` · `GET /api/v1/clientes-vip/alertas`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
-- **Qué hace:** ¿Qué podemos hacer?: a la vista, los grupos para accionar (bajar la lista y registrar una acción, que queda en Acciones). Cerrados, con su renglón: «Qué haría» (lo de Valentina y los clientes con más venta expuesta), la predicción (la del grupo, con filtro) y las oportunidades de crecimiento y recuperación, que llevan a Oportunidades. Fuera de la pantalla: el cierre del año por escenarios (/escenarios) y «Cómo se compone».
+- **Qué hace:** ¿Qué podemos hacer?: arriba, las alertas de los clientes contra su propia historia (cuántos hay de cada una, cuánta plata dejan de gastar por mes, quiénes entraron, salieron y volvieron, dónde se pierde más y cómo vienen mes a mes; cada número lleva a sus clientes). Después, los grupos para accionar (bajar la lista y registrar una acción, que queda en Acciones). Cerradas, con su renglón: la predicción (la del grupo, con filtro) y las oportunidades de crecimiento y recuperación, que llevan a Oportunidades. Fuera de la pantalla: el cierre del año por escenarios (/escenarios) y «Cómo se compone».
 - **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: ¿Qué podemos hacer? con el mismo mes y el mismo filtro que la herramienta de antes.
 - **Casos borde:**
-  - Sin la probabilidad de Valentina: lo dice.
+  - Las alertas todavía sin calcular: lo dice y se pone al día sola cuando están.
+  - Con el filtro general: los números son de ese grupo; si son menos de 10 clientes, sin plata.
   - Sin el permiso: «No tenés permiso».
 - **Cómo intentar romperla:**
   - Entrar por el link con un filtro que no existe (?quintil=9) o con ?comparar=1; «atrás» con una ventana abierta; celular a 390 px.
@@ -4297,13 +4298,14 @@ Noche: miércoles.
 `clientes-vip.pantalla-clientes` · crítica media · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
 
 - **Dónde:** `/clientes-vip/clientes`
-- **API:** `GET /api/v1/clientes-vip/clientes` · `GET /api/v1/clientes-vip/clientes/{id}` · `GET /api/v1/clientes-vip/clientes/{id}/etapa5` · `POST /api/v1/clientes-vip/clientes/por-documento`
+- **API:** `GET /api/v1/clientes-vip/clientes` · `GET /api/v1/clientes-vip/clientes/{id}` · `GET /api/v1/clientes-vip/clientes/{id}/etapa5` · `POST /api/v1/clientes-vip/clientes/por-documento` · `GET /api/v1/clientes-vip/alertas`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
-- **Qué hace:** Los clientes con más venta expuesta y la lista completa, uno por uno (búsqueda, orden, mes y páginas), con la ficha de cada cliente (que suma «Qué ofrecerle» y la tira de 13 meses de estados). Arriba, buscar a un cliente por su documento (abre su ficha, con lo que dejó de comprar); también está en el filtro general, al abrirlo. Valentina, cuando filtra, lleva acá.
+- **Qué hace:** A quién llamar primero (los clientes en alerta, el de más plata arriba) y la lista completa, uno por uno (búsqueda, alerta, orden, mes y páginas), con un solo estado y su motivo. La ficha de cada cliente: por qué está en alerta, quién es, cuánto vale, su ritmo, la venta mes a mes con los años superpuestos (hasta tres, con filtro de años), qué categorías subieron, bajaron o dejó, cómo compran los parecidos, «Qué ofrecerle» y las acciones en las que estuvo. Arriba, buscar a un cliente por su documento (abre su ficha, con lo que dejó de comprar); también está en el filtro general, al abrirlo. Valentina, cuando filtra, lleva acá.
 - **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: Clientes con el mismo mes y el mismo filtro que la herramienta de antes.
 - **Casos borde:**
   - Un filtro sin nadie: lo dice.
+  - Cada alerta del selector y cada número de ¿Qué podemos hacer? traen la misma cantidad de clientes.
   - La ficha se abre con el teclado desde el número de cliente.
   - Sin el permiso: «No tenés permiso».
   - Buscar por documento: con puntos y guion también; uno que ningún VIP tiene o sin las cédulas cargadas, lo dice sin repetir el número; sin la clave del servidor, 409.
@@ -4441,7 +4443,7 @@ Noche: miércoles.
 
 `clientes-vip.listas-y-fichas` · crítica media · funcion · sin IA · solo en la copia
 
-- **API:** `GET /api/v1/clientes-vip/clientes` · `GET /api/v1/clientes-vip/clientes/{id}` · `GET /api/v1/clientes-vip/gestion/grupo` · `GET /api/v1/clientes-vip/gestion/grupo/composicion`
+- **API:** `GET /api/v1/clientes-vip/clientes` · `GET /api/v1/clientes-vip/clientes/{id}` · `GET /api/v1/clientes-vip/gestion/grupo` · `GET /api/v1/clientes-vip/gestion/grupo/composicion` · `GET /api/v1/clientes-vip/alertas`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view
 - **Qué hace:** Lista paginada con búsqueda y orden; la ficha de un cliente (queda en la auditoría); el CSV de un grupo para Salesforce (datos personales).

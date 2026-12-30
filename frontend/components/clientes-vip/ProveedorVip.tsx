@@ -84,6 +84,7 @@ import {
 } from "@/lib/ventana";
 import type { GrupoParaRegistrar } from "./RegistrarAccion";
 import { useExplicacion, type VistaDeLaExplicacion } from "./Explicacion";
+import { useAlertas, type VistaDeAlertas } from "./useAlertas";
 import { useEtapa6, type Etapa6, type GrupoParaComponer } from "./useEtapa6";
 import type { TipoDeArchivo } from "@/lib/clientes-vip/etapa6";
 import {
@@ -105,7 +106,7 @@ export type PaginaDeClientes = { total: number; por_pagina: number; filas: Clien
 export type RespuestaDeLista = { datos: PaginaDeClientes | null; error: string | null };
 export type RespuestaDeComparar = { datos: ComparacionDeGrupos | null; error: string | null; espera: boolean };
 /** La búsqueda, el orden y la página de la lista (la página vale para unos filtros: si cambian, vuelve a la 1). */
-export type EstadoDeLaLista = { buscar: string; orden: string; pag: { filtros: string; n: number } };
+export type EstadoDeLaLista = { buscar: string; orden: string; /** Un número de las alertas («pausa», «entraron», «cat:POLLO»…), o null: todos. */ alerta: string | null; pag: { filtros: string; n: number } };
 
 type Perfil = {
   pedido: string; datos: PerfilVip | null; sucursales: string[] | null; hayCanal: boolean; error: string | null
@@ -162,6 +163,10 @@ export type Vip = {
   perfilAlDia: Perfil | null
   acciones: { datos: AccionesVip | null; error: string | null }
   exp: VistaDeLaExplicacion
+  /** Las alertas de cada cliente contra su propia historia (30/12/2026): los totales. */
+  alertas: VistaDeAlertas
+  /** Los clientes de un número de las alertas: pone la lista en eso y lleva a Clientes. */
+  verAlerta: (que: string | null) => void
   delMes: { mes: string; dimensiones: Tablero["dimensiones"] } | null
   version: number
   reintentar: () => void
@@ -344,7 +349,7 @@ export function useVip(): Vip {
   return v;
 }
 
-const LISTA_INICIAL: EstadoDeLaLista = { buscar: "", orden: "riesgo", pag: { filtros: "", n: 1 } };
+const LISTA_INICIAL: EstadoDeLaLista = { buscar: "", orden: "alerta", alerta: null, pag: { filtros: "", n: 1 } };
 
 type NombreDeVentana = "ficha" | "registrar" | "cargar" | "excel" | "filtro" | "herramientas" | "margen" | "cierre" | "categoria"
   | "anular" | "composicion" | "peso" | "regla";
@@ -828,9 +833,16 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
   const vueltaE5 = `${version}.${versionExterno}.${versionTrabajo}`;
 
   const deValentina = useCallback((f: FiltroDeValentina) => {
-    setListaEstado((antes) => ({ ...antes, buscar: f.buscar, orden: f.orden }));
+    setListaEstado((antes) => ({ ...antes, buscar: f.buscar, orden: f.orden, alerta: null }));
     setIgnorados([]);
     irAHerramienta("clientes", { cambios: { mes: f.mes ?? null, a: filtroDeValentina(f) }, ancla: "lista" });
+  }, [irAHerramienta]);
+
+  // Las alertas (30/12/2026): donde se muestran sus totales y donde la lista las usa.
+  const alertas = useAlertas({ activo: ve && (herramienta === "resumen" || herramienta === "que-hacer" || herramienta === "clientes" || herramienta === "acciones"), mes, version, filtro, claveA, hay });
+  const verAlerta = useCallback((que: string | null) => {
+    setListaEstado((antes) => ({ ...antes, buscar: "", orden: "alerta", alerta: que }));
+    irAHerramienta("clientes", { ancla: "lista" });
   }, [irAHerramienta]);
 
   // ── Lo derivado: el mismo código que la página de antes ────────────────────────────────────────────────────
@@ -885,7 +897,7 @@ export default function ProveedorVip({ children }: { children: ReactNode }) {
     compararCanales, volverAlFiltroEnComparar, ignorados,
     setMes, setFiltro, sacarFiltro, cambiarB, volverB, irAHerramienta, abrirComparar, cerrarComparar,
     tablero, errorTablero, g, viendo, errorGestion, errorDelFiltroGestion, valorQueNoExiste, falta, reintentaSolo, gDelFiltro,
-    perfil, perfilAlDia, acciones, exp, delMes, version, reintentar, despuesDeCargar, recargarAcciones,
+    perfil, perfilAlDia, acciones, exp, alertas, verAlerta, delMes, version, reintentar, despuesDeCargar, recargarAcciones,
     ultimoMes, informe, prediccion, infoDelGrupo, sobre, aviso, sucursalesDelMes, textoDelFiltroActual, soloEstado,
     elegirEstado, abiertos, cambiarAbierto, abrir,
     comparaciones, guardarComparacion, lista, setLista, paginas, guardarPagina,

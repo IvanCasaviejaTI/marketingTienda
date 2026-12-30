@@ -478,8 +478,11 @@ export function guardarRespuesta<T>(mapa: ReadonlyMap<string, T>, clave: string,
 
 /** La clave de un pedido de la lista de clientes: el filtro, la búsqueda, el orden, el mes, la página y la vuelta
  *  (`version` sube con cada carga). Pura. */
-export function claveDeLaLista(x: { filtro: string; buscar: string; orden: string; mes: string | null; pagina: number; version: number }): string {
-  return `${x.filtro}|${x.buscar}|${x.orden}|${x.mes ?? ''}|${x.pagina}|${x.version}`
+export function claveDeLaLista(x: { filtro: string; buscar: string; orden: string; mes: string | null; pagina: number; version: number
+  /** Lo que se eligió de las alertas y la vuelta de su cálculo (30/12/2026). */
+  alerta?: string | null; vuelta?: string }): string {
+  const alertas = x.alerta || x.vuelta ? `|${x.alerta ?? ''}|${x.vuelta ?? ''}` : ''
+  return `${x.filtro}|${x.buscar}|${x.orden}|${x.mes ?? ''}|${x.pagina}|${x.version}${alertas}`
 }
 
 /** La clave de una comparación: el mes, los dos grupos y la vuelta. Pura. */
