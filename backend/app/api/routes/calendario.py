@@ -1705,7 +1705,11 @@ async def _corregir_avisos_viejos(
     condiciones = [
         Notificacion.origen_tipo.in_((TIPO_TAREA, reglas_entregas.ORIGEN)),
         de_la_tarea,
-        ~Notificacion.mensaje.endswith(nota, autoescape=True),
+        # Un aviso que ya cuenta que dejó de ser cierto no se toca otra vez:
+        # si se la pasaron a otro y después la borraron, el de quien la tenía
+        # antes sigue diciendo solo «Ya no está a tu nombre.».
+        ~Notificacion.mensaje.endswith(NOTA_YA_NO_ES_TUYA, autoescape=True),
+        ~Notificacion.mensaje.endswith(NOTA_TAREA_BORRADA, autoescape=True),
     ]
     if solo_de is not None:
         condiciones += [
