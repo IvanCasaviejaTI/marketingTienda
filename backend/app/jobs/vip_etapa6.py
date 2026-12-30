@@ -146,13 +146,6 @@ async def _seleccion(conn, entrada: dict, med: dict) -> dict:
                         clientes_total=cierre.get("clientes_total"))
     resumen, entran, salen = seleccion.calcular(t, vip, regla)
     resumen["carga"] = carga["id"]
-    # Los meses ya guardados de antes de lo que hay cargado hoy se quedan como estaban (30/12/2026: «lo guardado no se
-    # pierde»): si un día se carga solo lo nuevo, la historia sigue.
-    antes = await conn.fetchval("SELECT datos FROM vip_calculo WHERE clave = 'alertas'")
-    if antes is not None:
-        guardados = json.loads(gzip.decompress(antes)).get("meses") or []
-        desde = resumen["meses"][0]["mes"] if resumen.get("meses") else "9999-99"
-        resumen["meses"] = [m for m in guardados if m["mes"] < desde] + (resumen.get("meses") or [])
     resumen["calculado"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     log.info("vip_etapa6: selección con %d clientes del resumen y %d trimestres: %d entrarían, %d saldrían",
              len(t.ids), Q, len(entran), len(salen))
@@ -208,13 +201,6 @@ async def _loyalty(conn, entrada: dict, med: dict) -> dict:
     del trozos
     resumen = loyalty.calcular(d)
     resumen["carga"] = carga["id"]
-    # Los meses ya guardados de antes de lo que hay cargado hoy se quedan como estaban (30/12/2026: «lo guardado no se
-    # pierde»): si un día se carga solo lo nuevo, la historia sigue.
-    antes = await conn.fetchval("SELECT datos FROM vip_calculo WHERE clave = 'alertas'")
-    if antes is not None:
-        guardados = json.loads(gzip.decompress(antes)).get("meses") or []
-        desde = resumen["meses"][0]["mes"] if resumen.get("meses") else "9999-99"
-        resumen["meses"] = [m for m in guardados if m["mes"] < desde] + (resumen.get("meses") or [])
     resumen["calculado"] = time.strftime("%Y-%m-%dT%H:%M:%S")
     por_cliente = []
     if not resumen.get("aca_va"):
