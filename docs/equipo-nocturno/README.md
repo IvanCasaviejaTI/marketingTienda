@@ -157,8 +157,10 @@ minutos como mucho): mientras el latido tenga menos de 70 minutos y no haya
    `TZ=America/Montevideo date +"%F %A"`. Instalá las dependencias (*Cómo
    probar*), levantá la plataforma con sus tres cuentas (*La plataforma
    andando*) y el navegador (skill `recorrido-humano`, *Preparar*). Traé el
-   cuaderno (skill `cuaderno-de-hallazgos`, *Traerlo al empezar la noche*) y
-   leé el cerebro común (`cuaderno/CEREBRO.md`).
+   cuaderno (skill `cuaderno-de-hallazgos`, *Traerlo al empezar la noche*),
+   ponelo al día con lo publicado (`al_dia.py aplicar`, del mismo skill: lo
+   que ya está en `main` pasa a Hechos y no se vuelve a construir) y leé el
+   cerebro común (`cuaderno/CEREBRO.md`).
 1. **Recorrido — Sofía** (45 min). Le pasás la dirección, el archivo de
    cuentas (`$S/cuentas.env`), el día de la semana, `$S` y dónde está el
    cuaderno. Hace las tareas reales (el ciclo completo con la agencia y la

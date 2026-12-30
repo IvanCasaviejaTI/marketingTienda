@@ -37,6 +37,7 @@ la carpeta del cuaderno (skill `cuaderno-de-hallazgos`):
 |---|---|
 | ¿Hay algo para esta vuelta? | `equipo.py rapido` (sale 0 si hay algo y 10 si no; dice qué, en orden) |
 | Subir el cuaderno sin pisar a nadie | `equipo.py subir --mensaje "…"` (sale 2 si choca un archivo y 6 si lo nuevo trae una dirección de mail o un nombre de `contactos`: no sube nada y dice en qué línea) |
+| El cuaderno al día con lo publicado (antes de la mesa y antes de elegir qué construir) | `python3 .claude/skills/cuaderno-de-hallazgos/scripts/al_dia.py revisar\|aplicar --cuaderno $S/cuaderno` (lo arreglado en `main` pasa a Hechos; lo de a medias queda con su línea «En main»; skill `cuaderno-de-hallazgos`, «Poner al día») |
 | La reunión, de una sola vuelta | `equipo.py reunion tomar --rutina manana\|dia` · `reunion sostener` (en segundo plano) · `reunion soltar` |
 | El candado de construir | `equipo.py candado ver` · `tomar --quien X --que "…"` · `candado sostener` (en segundo plano) · `candado soltar` |
 | El plan y cómo va | `equipo.py plan [--fecha ayer\|AAAA-MM-DD]` · `equipo.py estado <n> <estado> --quien X --detalle "…"` · `equipo.py ayer` (la fecha del último día hábil) |
