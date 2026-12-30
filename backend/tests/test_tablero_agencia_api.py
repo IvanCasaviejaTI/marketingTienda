@@ -2818,10 +2818,11 @@ def test_en_la_primera_entrega_la_ia_controla_el_pedido_inicial(monkeypatch):
         assert len(pedidos) == 2
 
         # Con el pedido vacío no hay puntos que controlar, pero la IA mira
-        # igual la pieza (24/11/2026): vuelve lo que encontró.
+        # igual la pieza (24/11/2026): vuelve lo que encontró. El brief vacío
+        # va a propósito: sin mandarlo, queda como está (H-054, 30/12/2026).
         otra, _ = await _pedir_banners(d, d.lider)
         r = await lider.put(f"/calendario/tareas/{otra}/entregas", json={
-            "tipoPieza": "banner", "aprobadores": [d.lider.id], "fases": [{"nombre": "Entrega"}]})
+            "tipoPieza": "banner", "brief": {}, "aprobadores": [d.lider.id], "fases": [{"nombre": "Entrega"}]})
         assert r.status_code == 200, r.text
         r = await a1.post(f"/calendario/tareas/{otra}/control-previo", files=solo)
         assert r.status_code == 200, r.text
@@ -3008,8 +3009,10 @@ def test_la_ia_controla_solo_la_ronda_anterior_de_la_misma_fase(monkeypatch):
     async def prueba(d):
         lider, a1 = Cliente(d.http, d.lider), Cliente(d.http, d.a1)
         tarea_id, _ = await _pedir_banners(d, d.lider)
+        # El pedido se vacía a propósito (`brief: {}`): sin mandarlo, queda
+        # como está (H-054, 30/12/2026).
         r = await lider.put(f"/calendario/tareas/{tarea_id}/entregas", json={
-            "tipoPieza": "banner", "aprobadores": [d.lider.id],
+            "tipoPieza": "banner", "brief": {}, "aprobadores": [d.lider.id],
             "fases": [{"nombre": "Boceto"}, {"nombre": "Arte final"}]})
         assert r.status_code == 200, r.text
         b1, b2, f1, f2 = (f"ve-{n}-{d.sufijo}" for n in ("bo1", "bo2", "af1", "af2"))
@@ -3025,7 +3028,7 @@ def test_la_ia_controla_solo_la_ronda_anterior_de_la_misma_fase(monkeypatch):
         assert (await _decidir(lider, b2, "aprobada")).status_code == 200
 
         # Arte final, ronda 1: lo de antes es del Boceto, otra fase. Nada que
-        # controlar: el pedido quedó vacío al configurar las fases (con un
+        # controlar: el pedido se vació al configurar las fases (con un
         # pedido cargado, sería el pedido inicial, 21/11/2026).
         assert (await _entregar(a1, tarea_id, f1, imagenes=1, color="black")).status_code == 201
         async with d.Sesion() as s:
