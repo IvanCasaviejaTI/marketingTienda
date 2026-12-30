@@ -1694,7 +1694,9 @@ async def _corregir_avisos_viejos(
     """Les agrega `nota` a los avisos de las tareas (y de sus tarjetas) de
     `accion_id`, o de una sola (`tarea_id`). `solo_de`: solo los de esas
     personas, y solo los de asignar (no el «terminó la tarea» de quien la
-    creó). No hace commit: va en la transacción de quien llama."""
+    creó). Un aviso que ya dice que no es suyo no se toca otra vez: si
+    después la borran, «Ya no está a tu nombre. Ya no está: la borraron.» es
+    ruido. No hace commit: va en la transacción de quien llama."""
     if solo_de is not None and not solo_de:
         return
     if tarea_id is None:
@@ -1705,7 +1707,7 @@ async def _corregir_avisos_viejos(
     condiciones = [
         Notificacion.origen_tipo.in_((TIPO_TAREA, reglas_entregas.ORIGEN)),
         de_la_tarea,
-        ~Notificacion.mensaje.endswith(nota, autoescape=True),
+        *(~Notificacion.mensaje.endswith(n, autoescape=True) for n in (NOTA_TAREA_BORRADA, NOTA_YA_NO_ES_TUYA)),
     ]
     if solo_de is not None:
         condiciones += [
