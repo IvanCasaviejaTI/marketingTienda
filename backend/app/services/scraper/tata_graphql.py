@@ -16,6 +16,7 @@ from pathlib import Path
 import requests
 
 from . import cotizaciones
+from .adapters import disponible_schema
 
 
 # ── Sucursales ────────────────────────────────────────────────────────────────
@@ -112,7 +113,12 @@ def _parse_node(node: dict, sucursal: dict | None = None) -> dict:
 
     Lo que Ta-Ta vende en dólares (hasMulticurrencyPrice: heladeras,
     televisores…) viene en pesos y la página lo pasa a dólares con su
-    cotización: acá igual (cotizaciones.tasa). Sin cotización queda en pesos."""
+    cotización: acá igual (cotizaciones.tasa). Sin cotización queda en pesos.
+
+    Si se puede comprar en esa sucursal: el `availability` de la oferta, de
+    schema.org (InStock / OutOfStock). Su `quantity` no sirve: es 10.000 en
+    todo lo que tiene stock (el tope de VTEX). Medido el 30/12/2026: el
+    buscador ya esconde lo agotado (1.159 de 1.159 en Artigas, InStock)."""
     offers      = node.get("offers", {}) or {}
     oferta_list = offers.get("offers", [])
     o = oferta_list[0] if oferta_list else {}
@@ -121,6 +127,7 @@ def _parse_node(node: dict, sucursal: dict | None = None) -> dict:
         tasa = cotizaciones.tasa("Ta-Ta")
         if tasa:
             precio, lista, moneda = cotizaciones.a_dolares(precio, tasa), cotizaciones.a_dolares(lista, tasa), "USD"
+    disponible, detalle = disponible_schema(o.get("availability"))
     return {
         "tienda":          "Ta-Ta",
         "nombre":          node.get("name"),
@@ -133,6 +140,8 @@ def _parse_node(node: dict, sucursal: dict | None = None) -> dict:
         "url":             f"https://www.tata.com.uy/{node.get('slug')}/p",
         "sucursal_id":     sucursal["seller_id"] if sucursal else None,
         "sucursal_nombre": sucursal["nombre"]    if sucursal else None,
+        "disponible":      disponible,
+        "disponible_detalle": detalle,
     }
 
 

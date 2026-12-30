@@ -1,0 +1,74 @@
+[
+ {
+  "productId": "3362",
+  "productName": "Adhesivo Eccole 9Gr",
+  "brand": "ECCOLE",
+  "linkText": "adhesivo-eccole-9gr",
+  "categories": [
+   "/Ferreteria/Mantenimiento Hogar/Pegamentos/",
+   "/Ferreteria/Mantenimiento Hogar/",
+   "/Ferreteria/"
+  ],
+  "items": [
+   {
+    "itemId": "3362",
+    "ean": "7730716400865",
+    "referenceId": [
+     {
+      "Key": "RefId",
+      "Value": "1630533"
+     }
+    ],
+    "nameComplete": "Adhesivo Eccole 9Gr",
+    "sellers": [
+     {
+      "sellerId": "1",
+      "commertialOffer": {
+       "Price": 278,
+       "ListPrice": 278,
+       "PriceWithoutDiscount": 278,
+       "spotPrice": 278,
+       "AvailableQuantity": 10000
+      }
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "productId": "27361",
+  "productName": "Adaptador Conatel 711000 Blanco 3 Fichas Modulares",
+  "brand": "CONATEL",
+  "linkText": "adaptador-conatel-711000-blanco-3-fichas-modulares",
+  "categories": [
+   "/Ferreteria/Electricidad/Adaptadores/",
+   "/Ferreteria/Electricidad/",
+   "/Ferreteria/"
+  ],
+  "items": [
+   {
+    "itemId": "27336",
+    "ean": "7730568142845",
+    "referenceId": [
+     {
+      "Key": "RefId",
+      "Value": "1640059"
+     }
+    ],
+    "nameComplete": "Adaptador Conatel 711000 Blanco 3 Fichas Modulares",
+    "sellers": [
+     {
+      "sellerId": "1",
+      "commertialOffer": {
+       "Price": 156,
+       "ListPrice": 156,
+       "PriceWithoutDiscount": 156,
+       "spotPrice": 156,
+       "AvailableQuantity": 0
+      }
+     }
+    ]
+   }
+  ]
+ }
+]

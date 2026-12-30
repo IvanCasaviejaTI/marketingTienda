@@ -77,8 +77,14 @@ SOLO_PRICING = ("Este adjunto trae solo las sucursales de pricing: GDU en Maldon
 COLUMNAS = [
     ("Cadena", 12), ("SKU", 14), ("Código de barras", 17), ("Producto", 60), ("Marca", 18),
     ("Categoría", 24), ("Moneda", 8), ("Precio más común", 13), ("Precio mínimo", 12),
-    ("Precio máximo", 12), ("Precio promedio", 12), ("Sucursales", 10), ("Link", 46),
+    ("Precio máximo", 12), ("Precio promedio", 12), ("Sucursales", 10), ("Disponible en", 11),
+    ("Sin stock en", 11), ("Link", 46),
 ]
+# «Disponible en» y «Sin stock en» (30/12/2026): en cuántas de sus sucursales se puede comprar hoy y en
+# cuántas no (el «disponible» de scrapeo_total). Vacías si la cadena no lo dice (GDU).
+NOTA_DISPONIBLE = ("«Disponible en» y «Sin stock en»: en cuántas de esas sucursales se puede comprar hoy y en "
+                   "cuántas no (su precio puede ser uno viejo). Vacías si la cadena no lo publica: GDU no dice el "
+                   "stock de cada sucursal.")
 
 
 def _numero(v):
@@ -95,7 +101,10 @@ def agrupar(registros) -> dict:
     lo tienen así: el promedio y el más común se pesan por sucursales. La
     moneda va en la clave: si unas sucursales lo dan en pesos y otras en
     dólares (una cotización que no se pudo leer deja el precio en pesos), son
-    dos filas, nunca un promedio de pesos con dólares."""
+    dos filas, nunca un promedio de pesos con dólares.
+
+    También cuenta en cuántas de esas sucursales se puede comprar («disponible»
+    si) y en cuántas no («no»); las «sin dato» no cuentan en ninguna."""
     productos: dict = {}
     for reg in registros:
         precio = _numero(reg.get("precio"))
@@ -109,9 +118,15 @@ def agrupar(registros) -> dict:
                 "cadena": reg.get("cadena"), "sku": reg.get("sku"), "barcode": reg.get("barcode"),
                 "nombre": reg.get("nombre"), "marca": reg.get("marca"), "categoria": reg.get("categoria"),
                 "moneda": moneda, "url": (reg.get("url") or "").split("?sc=")[0] or None,
-                "precios": Counter(),
+                "precios": Counter(), "disponible": 0, "sin_stock": 0,
             }
-        p["precios"][precio] += max(1, int(reg.get("sucursales") or 1))
+        cuantas = max(1, int(reg.get("sucursales") or 1))
+        p["precios"][precio] += cuantas
+        disponible = reg.get("disponible")
+        if disponible == "si":
+            p["disponible"] += cuantas
+        elif disponible == "no":
+            p["sin_stock"] += cuantas
     return productos
 
 
@@ -121,8 +136,11 @@ def fila(p: dict) -> list:
     # El más común; si empatan, el más bajo (el que ve más gente al mejor precio).
     comun = min(precios, key=lambda x: (-precios[x], x))
     promedio = round(sum(pr * n for pr, n in precios.items()) / sucursales, 2)
+    # Sin el dato en ninguna sucursal (GDU), las dos vacías: un 0 diría que no está en ninguna.
+    con_dato = p.get("disponible", 0) + p.get("sin_stock", 0)
+    disponible, sin_stock = (p.get("disponible", 0), p.get("sin_stock", 0)) if con_dato else (None, None)
     return [p["cadena"], p["sku"], p["barcode"], p["nombre"], p["marca"], p["categoria"], p["moneda"],
-            comun, min(precios), max(precios), promedio, sucursales, p["url"]]
+            comun, min(precios), max(precios), promedio, sucursales, disponible, sin_stock, p["url"]]
 
 
 def resumen_de(productos: dict, resumen_corrida: dict, presentes: set) -> dict:
@@ -382,6 +400,7 @@ def _hoja_resumen(wb, resumen: dict) -> None:
         ws.append([SOLO_PRICING])
     else:
         ws.append(["El detalle por sucursal está en el Excel completo del scrapeo; este es el liviano, para el mail."])
+    ws.append([NOTA_DISPONIBLE])
     ws.append([NOTA_ACTIVOS])
     ws.append([MIRA_LA_COBERTURA])
 

@@ -56,12 +56,12 @@ def test_listado_de_divino_cada_producto_en_su_moneda():
         {"tienda": "Divino", "sku": "281900-a2p004", "nombre": "COLCHÓN - 2 PLAZAS ESPUMA BLANCO PLATINUM",
          "marca": "Divino", "categoria": "Colchones",
          "url": "https://www.divino.com.uy/catalogo/colchon-2-plazas-espuma-blanco-platinum_281900_-a2p004",
-         "precio": 18891.0, "precio_lista": 20990.0, "moneda": "UYU"},
+         "precio": 18891.0, "precio_lista": 20990.0, "moneda": "UYU", "disponible": "si", "disponible_detalle": None},
         {"tienda": "Divino", "sku": "279763001",
          "nombre": "SOFA - 4 CUERPOS CUERO-100-NATURAL NATURAL-BEIGE IRON MARFIL",
          "marca": "Divino", "categoria": "Sillones y Sofás > Sillones",
          "url": "https://www.divino.com.uy/catalogo/sofa-4-cuerpos-cuero-100-natural-natural-beige-iron-marfil_279763_001",
-         "precio": 2601.0, "precio_lista": 2890.0, "moneda": "USD"},
+         "precio": 2601.0, "precio_lista": 2890.0, "moneda": "USD", "disponible": "si", "disponible_detalle": None},
     ]
 
 

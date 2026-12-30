@@ -160,9 +160,14 @@ TODAS_ESTAN = ("El adjunto del mail trae lo que usa pricing: Disco y Devoto en s
                "bajar: el veredicto dice por qué.")
 
 # Solo productos activos: los inactivos son los que el sitio no muestra (sin
-# stock, discontinuados). Confirmado con Ivan el 21/09/2026.
-NOTA_ACTIVOS = ("Solo productos ACTIVOS: los que el sitio muestra a la venta. GDU además publica "
-                "17.420 inactivos (sin stock o discontinuados) que quedan afuera a propósito.")
+# stock, discontinuados). Confirmado con Ivan el 21/09/2026. Hasta el 30/12/2026
+# decía «los que el sitio muestra a la venta», y no era así en todas: El Dorado,
+# Farmacity, Botiga, Electrohogar, Cover Company y Estación Hogar publican también
+# lo que no tienen en stock, con su último precio. Desde ese día cada fila dice si
+# se puede comprar (el «disponible» de scrapeo_total).
+NOTA_ACTIVOS = ("Lo que cada sitio publica. GDU tiene además unos 20.500 productos inactivos (sin stock o "
+                "discontinuados) que quedan afuera a propósito. Algunas cadenas publican también lo que no "
+                "tienen en stock, con su último precio: se marca como sin stock, no se saca.")
 
 
 def _limpiar(valor):

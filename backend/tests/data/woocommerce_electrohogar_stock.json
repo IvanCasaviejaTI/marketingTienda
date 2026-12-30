@@ -1,0 +1,82 @@
+[
+ {
+  "id": 395955,
+  "name": "SANDWICHERA 3 EN 1 UFESA",
+  "permalink": "https://electrohogar.uy/tienda/pequenos-electrodomesticos/sandwichera-3-en-1-ufesa/",
+  "sku": "",
+  "is_in_stock": true,
+  "is_purchasable": true,
+  "is_on_backorder": false,
+  "low_stock_remaining": null,
+  "stock_availability": {
+   "text": "",
+   "class": "in-stock"
+  },
+  "prices": {
+   "price": "6900",
+   "regular_price": "7800",
+   "currency_code": "USD",
+   "currency_minor_unit": 2
+  }
+ },
+ {
+  "id": 396067,
+  "name": "SECARROPAS CON IA CARGA FRONTAL &#8211; SAMSUNG",
+  "permalink": "https://electrohogar.uy/tienda/lavado/secarropas-con-ia-carga-frontal-samsung/",
+  "sku": "",
+  "is_in_stock": true,
+  "is_purchasable": true,
+  "is_on_backorder": true,
+  "low_stock_remaining": null,
+  "stock_availability": {
+   "text": "Disponible para reserva",
+   "class": "available-on-backorder"
+  },
+  "prices": {
+   "price": "74900",
+   "regular_price": "74900",
+   "currency_code": "USD",
+   "currency_minor_unit": 2
+  }
+ },
+ {
+  "id": 395667,
+  "name": "PURIFICADOR Y ENFRIADOR DE AGUA  ELECTROLUX",
+  "permalink": "https://electrohogar.uy/tienda/pequenos-electrodomesticos/purificador-y-enfriador-de-agua-electrolux/",
+  "sku": "",
+  "is_in_stock": false,
+  "is_purchasable": true,
+  "is_on_backorder": false,
+  "low_stock_remaining": null,
+  "stock_availability": {
+   "text": "Sin existencias",
+   "class": "out-of-stock"
+  },
+  "prices": {
+   "price": "19900",
+   "regular_price": "19900",
+   "currency_code": "USD",
+   "currency_minor_unit": 2
+  }
+ },
+ {
+  "id": 395619,
+  "name": "MINIBAR DE ABSORSION PARA HOTEL 40L  OMNITEC",
+  "permalink": "https://electrohogar.uy/tienda/sin-categorizar/minibar-de-absorsion-para-hotel-40l-pure-n-omnitec/",
+  "sku": "",
+  "is_in_stock": true,
+  "is_purchasable": false,
+  "is_on_backorder": false,
+  "low_stock_remaining": null,
+  "stock_availability": {
+   "text": "",
+   "class": "in-stock"
+  },
+  "prices": {
+   "price": "0",
+   "regular_price": "0",
+   "currency_code": "USD",
+   "currency_minor_unit": 2
+  }
+ }
+]

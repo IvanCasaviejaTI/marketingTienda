@@ -11,6 +11,8 @@ filtro de Excel, y eso solo anda si cada fila es una sola sucursal.
   sucursales van con «Web (precio único)» en la columna Sucursal.
 - Una hoja «Precios» con filtro en todas las columnas y la primera fila fija, y
   una hoja «Sucursales» con las que trae ese archivo.
+- La columna «Disponible» (30/12/2026): si se puede comprar hoy (Sí, No o Sin
+  dato). Lo que no tiene stock queda, marcado «No»: su precio puede ser viejo.
 - Excel aguanta 1.048.576 filas por hoja y el Storage de la plataforma, 50 MB
   por archivo: la cadena que no entra se parte en «partes», cada sucursal entera
   en una (nunca partida), y el índice dice qué sucursal está en qué parte.
@@ -93,7 +95,22 @@ SIN_SUCURSAL = "Web (precio único)"
 FILAS_POR_PARTE = 1_048_575
 TOPE_MB = 48.0             # el Storage de la plataforma acepta hasta 50 MB por archivo
 COLUMNAS = [("Sucursal", 28), ("SKU", 12), ("Código de barras", 16), ("Producto", 52), ("Marca", 18),
-            ("Categoría", 32), ("Moneda", 8), ("Precio", 11), ("Precio sin descuento", 12), ("Link", 48)]
+            ("Categoría", 32), ("Moneda", 8), ("Precio", 11), ("Precio sin descuento", 12), ("Disponible", 11),
+            ("Link", 48)]
+# La columna Disponible (el «disponible» de scrapeo_total: si se puede comprar hoy). Santiago, de
+# pricing (30/12/2026): no guiarse por el precio congelado de algo que ya no se vende. Las filas sin
+# stock no se sacan: dicen «No». Un JSONL de antes, sin el dato, dice «Sin dato».
+DISPONIBLE = {"si": "Sí", "no": "No"}
+SIN_DATO = "Sin dato"
+NOTA_DISPONIBLE = ("Disponible: «Sí», se puede comprar hoy; «No», sin stock o sin botón de compra (el precio "
+                   "puede ser uno viejo); «Sin dato», la cadena no lo publica.")
+# Las cadenas que no lo publican: por qué dicen «Sin dato» todas sus filas.
+SIN_DATO_POR_CADENA = {
+    **{c: "GDU no publica el stock de cada sucursal: solo se bajan los productos activos de su catálogo."
+       for c in ("Disco", "Devoto", "Géant")},
+    "Super en Casa": "Los locales no cargan su stock en la tienda en línea: está lo que cada local muestra en la app.",
+    "Sodimac": "El producto no dice si tiene stock (su filtro de entrega da que casi todo se puede retirar en tienda).",
+}
 
 
 def _slug(texto: str) -> str:
@@ -114,7 +131,8 @@ def _fila(reg: dict) -> list:
     """Lo que va al Excel de una fila del JSONL (el link, con link_sin_consulta)."""
     return [reg.get("sucursal") or SIN_SUCURSAL, reg.get("sku"), reg.get("barcode"), reg.get("nombre"),
             reg.get("marca"), reg.get("categoria"), reg.get("moneda") or "UYU",
-            reg.get("precio"), reg.get("precio_lista"), link_sin_consulta(reg.get("url"))]
+            reg.get("precio"), reg.get("precio_lista"), DISPONIBLE.get(reg.get("disponible"), SIN_DATO),
+            link_sin_consulta(reg.get("url"))]
 
 
 def _clave(fila: list) -> tuple:
@@ -229,9 +247,10 @@ def escribir(ruta: Path, cadena: str, sucursales: list[str], rutas: dict[tuple, 
         ws.set_column(c, c, ancho)
     ws.write_row(0, 0, [c for c, _ in COLUMNAS], cab)
     n = 0
-    for i, (suc, sku, ean, nom, marca, cat, moneda, precio, lista, url) in enumerate(filas, start=1):
+    for i, (suc, sku, ean, nom, marca, cat, moneda, precio, lista, disponible, url) in enumerate(filas, start=1):
         ws.write_string(i, 0, suc)
-        for col, valor in ((1, sku), (2, ean), (3, nom), (4, marca), (5, cat), (6, moneda), (9, url)):
+        for col, valor in ((1, sku), (2, ean), (3, nom), (4, marca), (5, cat), (6, moneda), (9, disponible),
+                           (10, url)):
             if valor not in (None, ""):
                 ws.write_string(i, col, str(valor))
         if precio not in (None, ""):
@@ -252,6 +271,9 @@ def escribir(ruta: Path, cadena: str, sucursales: list[str], rutas: dict[tuple, 
     hoja.write_string(len(sucursales) + 2, 0,
                       f"{cadena} · precios del {fecha} · una fila por producto y sucursal, sin agrupar. "
                       "Para ver una sucursal: hoja Precios, filtro de la columna Sucursal.")
+    hoja.write_string(len(sucursales) + 3, 0, NOTA_DISPONIBLE)
+    if cadena in SIN_DATO_POR_CADENA:
+        hoja.write_string(len(sucursales) + 4, 0, f"{cadena}: {SIN_DATO_POR_CADENA[cadena]}")
     # El Excel abre en «Sucursales», no en «Precios». La página de descarga junta
     # las «Precios» de todas las partes en un libro, y si cada una viniera
     # seleccionada (tabSelected), Excel las abriría agrupadas: lo que se escribe
