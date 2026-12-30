@@ -127,14 +127,15 @@ def test_un_cartel_vencido_no_se_lee():
     assert viejo.alerta == CARTEL
 
 
-# ── La migración 0133 ────────────────────────────────────────────────────────
+# ── La migración 0135 ────────────────────────────────────────────────────────
 
-def test_la_migracion_0133_suma_las_dos_columnas_y_las_saca():
-    ruta = RAIZ / "backend" / "migrations" / "versions" / "0133_alerta_leida_del_escuadron.py"
-    spec = importlib.util.spec_from_file_location("migracion_0133", ruta)
+def test_la_migracion_0135_suma_las_dos_columnas_y_las_saca():
+    ruta = RAIZ / "backend" / "migrations" / "versions" / "0135_alerta_leida_del_escuadron.py"
+    spec = importlib.util.spec_from_file_location("migracion_0135", ruta)
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
-    assert (m.revision, m.down_revision) == ("0133", "0132")
+    # Colgada de la 0134 (la de main): una sola cabeza (test_cabezas_de_migraciones.py).
+    assert (m.revision, m.down_revision) == ("0135", "0134")
     fuente = ruta.read_text(encoding="utf-8")
     for c in ("alerta_leida", "alerta_leida_en"):
         assert f'"escuadron_estados", sa.Column("{c}"' in fuente, c
