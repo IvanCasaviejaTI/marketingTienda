@@ -3,6 +3,7 @@ import { initReactI18next } from "react-i18next";
 import es from "./locales/es.json";
 import en from "./locales/en.json";
 import pt from "./locales/pt.json";
+import { textosMias } from "./cenefas/textosMias";
 
 const STORAGE_KEY = "mktg_lang";
 
@@ -28,6 +29,12 @@ i18n.use(initReactI18next).init({
     useSuspense: false,   // prevents suspending while server already rendered translated content
   },
 });
+
+// Textos que viven fuera de los JSON (ver lib/cenefas/textosMias.ts): se suman
+// a la traducción ya cargada, sin pisar nada de lo que haya.
+for (const lang of ["es", "en", "pt"] as const) {
+  i18n.addResourceBundle(lang, "translation", { cenefasMias: textosMias[lang] }, true, false);
+}
 
 export function setLanguage(code: LangCode) {
   i18n.changeLanguage(code);

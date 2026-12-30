@@ -1,7 +1,8 @@
 "use client";
 import { useState } from "react";
+import Link from "next/link";
 import {
-  FileSpreadsheet, Image as ImageIcon, Loader2, Plus, Send, Trash2, X,
+  Download, FileSpreadsheet, Image as ImageIcon, Loader2, Plus, Send, Trash2, X,
 } from "lucide-react";
 import { cenefasV2Api, toolsApi } from "@/lib/api";
 import type { CenefaTemplateRecord } from "@/types/cenefas";
@@ -189,9 +190,18 @@ export default function CenefaPanel({ category, categoryLabel, excelInicial }: C
           </label>
 
           {entradas.length === 0 && (
-            <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-2">
-              {t("cenefas.lote.sinExcel")}
-            </p>
+            <>
+              <p className="text-xs text-slate-400 dark:text-slate-500 text-center py-2">
+                {t("cenefas.lote.sinExcel")}
+              </p>
+              {/* Si cerraron la pestaña de la revisión, las de hoy siguen acá (H-201). */}
+              <Link
+                href="/materiales/cenefas/mias"
+                className="flex items-center justify-center gap-1.5 min-h-[44px] rounded-xl text-sm font-semibold text-brand-600 dark:text-brand-400 hover:bg-brand-50 dark:hover:bg-brand-950/30"
+              >
+                <Download size={14} aria-hidden="true" /> {t("cenefasMias.link")}
+              </Link>
+            </>
           )}
 
           {entradas.map((e, i) => (
@@ -250,6 +260,15 @@ export default function CenefaPanel({ category, categoryLabel, excelInicial }: C
               )}
             </div>
           ))}
+
+          {entradas.length > 0 && (
+            <Link
+              href="/materiales/cenefas/mias"
+              className="inline-flex items-center gap-1.5 min-h-[44px] text-xs font-semibold text-slate-500 dark:text-slate-400 hover:text-brand-600 dark:hover:text-brand-400"
+            >
+              <Download size={12} aria-hidden="true" /> {t("cenefasMias.link")}
+            </Link>
+          )}
         </div>
       </div>
 
