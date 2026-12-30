@@ -227,6 +227,7 @@
     "subtitle": "Sessions, conversion funnel and acquisition channels measured by Google Analytics",
     "loadError": "Couldn't load Analytics data",
     "noData": "No Analytics data for this period",
+    "noDataSub": "Try other dates, or bring in the Google Analytics data with «Sync data» on the Dashboard.",
     "kpiSessions": "Sessions",
     "kpiUsersOf": "{{n}} users",
     "kpiUsers": "Users",

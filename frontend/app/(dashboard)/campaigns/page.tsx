@@ -3,8 +3,9 @@ import { useEffect, useState, useMemo, useRef } from "react";
 import { metricsApi } from "@/lib/api";
 import { CampaignMetric, PLATFORM_LABELS } from "@/types";
 import { format, subDays, subYears } from "date-fns";
-import { RefreshCw, Search, TrendingUp, TrendingDown, Minus, Download } from "lucide-react";
+import { BarChart3, RefreshCw, Search, TrendingUp, TrendingDown, Minus, Download } from "lucide-react";
 import { toast } from "sonner";
+import PantallaVacia from "@/components/ui/PantallaVacia";
 import PlatformBadge from "@/components/ui/PlatformBadge";
 import { SkeletonRow } from "@/components/ui/SkeletonCard";
 import DeltaBadge from "@/components/ui/DeltaBadge";
@@ -396,9 +397,11 @@ export default function CampaignsPage() {
               : displayed.length === 0
               ? (
                 <tr>
-                  <td colSpan={10} className="px-6 py-14 text-center">
-                    <p className="text-sm text-slate-400">{t("campaigns.noData")}</p>
-                    <p className="text-xs text-slate-300 mt-1">{t("campaigns.noDataSub")}</p>
+                  <td colSpan={10} className="px-6">
+                    {/* El mismo vacío que Analytics y Conexiones (H-031: la explicación estaba a 1,5:1). */}
+                    <PantallaVacia icono={BarChart3} titulo={t("campaigns.noData")}>
+                      {t("campaigns.noDataSub")}
+                    </PantallaVacia>
                   </td>
                 </tr>
               )

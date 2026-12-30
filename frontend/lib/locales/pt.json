@@ -227,6 +227,7 @@
     "subtitle": "Sessões, funil de conversão e canais de aquisição medidos pelo Google Analytics",
     "loadError": "Não foi possível carregar os dados do Analytics",
     "noData": "Sem dados do Analytics para este período",
+    "noDataSub": "Tente outras datas, ou traga os dados do Google Analytics com «Sincronizar» no Dashboard.",
     "kpiSessions": "Sessões",
     "kpiUsersOf": "{{n}} usuários",
     "kpiUsers": "Usuários",
