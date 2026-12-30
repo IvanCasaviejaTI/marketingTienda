@@ -89,7 +89,8 @@ export default function SettingsPage() {
         else toast.error(t("settings.loadError"));
       });
   }
-  useEffect(() => { load(); }, []);
+  // Una vez al entrar (después, al guardar o borrar): `load` cambia en cada render y no tiene que volver a pedir.
+  useEffect(() => { load(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (forbidden) {
     return (
