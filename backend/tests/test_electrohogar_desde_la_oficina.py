@@ -218,7 +218,9 @@ def _dia_con_electrohogar_desde_la_oficina(**kw):
                                 "sitio": "electrohogar.uy", "camino": "plataforma"}}
     promos = [{"cadena": "Disco", "clave": "d1", "promo": "promo", "dias": "", "medio_condicion": "",
                "vigencia": "No indicada", "desde": None, "hasta": None, "posicion": "Carrusel principal 1/2",
-               "orden": 1, "fuente": "", "otras_fuentes": [], "imagen": "", "imagen_local": "", "imagen_hash": "",
+               # Con su imagen: un carrusel de GDU sin imágenes no da «listo» (chequeo_antes_de_mandar).
+               "orden": 1, "fuente": "", "otras_fuentes": [], "imagen": "https://www.disco.com.uy/b1.jpg",
+               "imagen_local": "", "imagen_hash": "",
                "tipo": "", "origen": "Banner de portada", "nota": "", "ocr": ""}]
     return {"fecha": FECHA, "promos": promos, "cadenas": cadenas, "nuevas_hoy": [], "avisos": [], "info": ["Cómo"],
             **kw}
