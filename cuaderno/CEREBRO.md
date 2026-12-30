@@ -273,3 +273,4 @@
 - 30/12/2026 · el día, vuelta de las 14 (17:07 UTC): pizarra sin nada para mover (#45 es para cerca del 6/1; #17, de Claude con Ivan); el publicador sin decisiones pendientes.
 - 30/12/2026 · el día, vuelta de las 15 (18:07 UTC): pizarra sin nada para mover (#45 es para cerca del 6/1; #17, de Claude con Ivan); el publicador sin decisiones pendientes.
 - 30/12/2026 · el día, vuelta de las 16 (19:07 UTC): pizarra sin nada para mover (#45 es para cerca del 6/1; #17, de Claude con Ivan); el publicador sin decisiones pendientes.
+- 30/12/2026 · el día, vuelta de las 17 (20:07 UTC): lo del día sin nada para llevar: no hay `equipo/2026-12-30` (lo de hoy fue sin código o ya lo publicó Ivan; `equipo/2026-12-30-pr298-al-dia` sobra, el arreglo entró a main con H-194). Sin PR ni mail; lo que espera a Ivan va en el cierre de las 18.
