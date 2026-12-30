@@ -314,7 +314,7 @@
    ],
    "quien": "Todo el equipo de Tienda Inglesa",
    "permiso": "Cualquier sesión",
-   "que_hace": "Los avisos recientes con el número de no leídos (los cambios de precio, todos juntos en un aviso; cadena arreglada, calendario, colocación, Redexpres, pedidos del Escuadrón). Cada aviso lleva a su lugar.",
+   "que_hace": "Los avisos recientes con el número de no leídos (los cambios de precio, todos juntos en un aviso; cadena arreglada, calendario, colocación, Redexpres, pedidos del Escuadrón, sugerencias). Cada aviso lleva a su lugar.",
    "camino_feliz": "Con un aviso sin leer, tocar la campanita: aparece arriba; al tocarlo lleva a su pantalla y queda leído; «Marcar todas» deja el contador en 0.",
    "casos_borde": [
     "500 avisos (la lista y el contador).",
@@ -335,6 +335,81 @@
     "fondo"
    ],
    "umbral_ms": 15000,
+   "ia_rotacion": null
+  },
+  {
+   "clave": "general.sugerencias",
+   "area": "general",
+   "tipo": "pantalla",
+   "pantalla": "Sugerencias (/sugerencias)",
+   "ruta": "/sugerencias",
+   "api": [
+    "GET /api/v1/sugerencias",
+    "POST /api/v1/sugerencias"
+   ],
+   "quien": "Las agencias, el equipo de Tienda Inglesa y los locales: cualquiera con sesión",
+   "permiso": "Cualquier sesión (también la agencia); ver todas y cambiarles el estado, sugerencias.gestionar",
+   "que_hace": "Dejar una sugerencia (título corto, detalle y, si se quiere, de qué pantalla) desde «Sugerencias», al pie del menú (a la agencia, también arriba de su tablero), y ver las suyas con su estado: Recibida, En evaluación, Implementada o No por ahora (con el motivo), y la respuesta del equipo. Una cuenta de agencia ve también las de su agencia. Con /sugerencias?id=N (el aviso de la campanita) la marca.",
+   "camino_feliz": "Abrir /sugerencias: carga en menos de 3 s, con el formulario y la lista (vacía, con su explicación, si no dejó ninguna).",
+   "casos_borde": [
+    "Sin título o sin detalle: lo dice en castellano, sin guardar.",
+    "Un título de más de 120 letras o un detalle de más de 4000.",
+    "Una cuenta de agencia con un compañero que ya dejó una: la ve con su nombre; la de otra agencia, no.",
+    "Más de 30 en un día: frena con «probá mañana»."
+   ],
+   "como_romperla": [
+    "HTML o emojis en el título; una pantalla que no está en la lista (POST a mano); celular a 375 px y modo oscuro; /sugerencias?id=999999 y ?id=abc."
+   ],
+   "usa_ia": false,
+   "critica": "baja",
+   "datos": {
+    "crea": "Una sugerencia por envío (la prueba de la mañana solo abre la pantalla).",
+    "limpieza": "En la copia: borrar las sugerencias de prueba."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [
+    "pantallas"
+   ],
+   "umbral_ms": 8000,
+   "ia_rotacion": null,
+   "acceso": [
+    "*"
+   ]
+  },
+  {
+   "clave": "general.sugerencias-gestionar",
+   "area": "general",
+   "tipo": "funcion",
+   "pantalla": "Sugerencias: verlas todas, cambiarles el estado y responderlas",
+   "ruta": "/sugerencias (pestaña «Todas»)",
+   "api": [
+    "GET /api/v1/sugerencias/todas",
+    "PATCH /api/v1/sugerencias/{id}"
+   ],
+   "quien": "Quien administra la plataforma",
+   "permiso": "sugerencias.gestionar (viene con Admin; el superadmin siempre; una cuenta externa nunca)",
+   "que_hace": "Todas las sugerencias, las más nuevas primero, con cuántas hay en cada estado y filtros por estado y por agencia (o las del equipo). Cuando entra una nueva, a quienes tienen el permiso (y al superadmin) les llega a la campanita, y el aviso lleva a «Todas» con esa marcada (/sugerencias?vista=todas&id=N). Cambiar el estado y dejar una respuesta: a quien la dejó le llega a la campanita (y por mail si lo tiene prendido), y lo ve en su lista.",
+   "camino_feliz": "Con una sugerencia nueva de otra cuenta, tocar su aviso en la campanita: abre «Todas» con esa marcada. Filtrar por «Recibida», pasarla a «En evaluación» con una respuesta y guardar: queda con su estado nuevo y a quien la dejó le llega el aviso, que lo lleva a su sugerencia.",
+   "casos_borde": [
+    "«No por ahora» sin motivo: no deja guardar y dice por qué.",
+    "Dejar una propia: no se avisa a sí mismo de que entró (al superadmin sí).",
+    "A una cuenta sin el permiso, a una agencia o a una cuenta de agente no les llega el aviso de una nueva.",
+    "Cambiar una propia: no se avisa a sí mismo.",
+    "Guardar sin cambiar nada: no manda aviso.",
+    "Volver de «Implementada» a «En evaluación» (se equivocó)."
+   ],
+   "como_romperla": [
+    "PATCH sin el permiso o desde una cuenta de agencia (403); un estado inventado (422); una sugerencia que no existe (404)."
+   ],
+   "usa_ia": false,
+   "critica": "baja",
+   "datos": {
+    "crea": "Cambia el estado y la respuesta de una sugerencia y crea un aviso para quien la dejó.",
+    "limpieza": "En la copia: borrar las sugerencias de prueba y sus avisos."
+   },
+   "donde": "solo_copia",
+   "humo": [],
+   "umbral_ms": 8000,
    "ia_rotacion": null
   },
   {

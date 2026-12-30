@@ -52,6 +52,9 @@ import type {
 import type { SurtidoEnLaZona, Zona } from "@/lib/precios/canasta";
 import type { PaginaDeRelaciones, PedidoDePagina } from "@/lib/precios/paginas";
 import { pedidoDeGemelos } from "@/lib/precios/relacionados";
+import type {
+  CambioDeSugerencia, EstadoSugerencia, MisSugerencias, NuevaSugerencia, Sugerencia, TodasLasSugerencias,
+} from "@/lib/sugerencias";
 
 /** Lo que viaja al comentar en una tarjeta (01/12/2026: responder y mencionar). */
 type DatosDeComentario = { id: string; texto: string; respuestaA?: string | null; menciones?: number[] };
@@ -3979,4 +3982,21 @@ export const proyectosApi = {
   etapa: (id: number) => api.get<EtapaConSuHistorial>(`/escuadron/proyectos/etapas/${id}`, ESPERA),
   cambiarEtapa: (id: number, cambio: CambioDeEtapa) =>
     api.patch<EtapaConSuHistorial>(`/escuadron/proyectos/etapas/${id}`, cambio, ESPERA),
+};
+
+/** Las sugerencias (0137, H-082): las deja cualquiera y ve en qué quedaron; verlas todas y cambiarles el estado
+ *  pide sugerencias.gestionar (lib/sugerencias.ts). */
+export const sugerenciasApi = {
+  mias: () => api.get<MisSugerencias>("/sugerencias", ESPERA),
+  dejar: (nueva: NuevaSugerencia) => api.post<Sugerencia>("/sugerencias", nueva, ESPERA),
+  todas: (filtro: { estado?: EstadoSugerencia | ""; agencia?: string; equipo?: boolean }) =>
+    api.get<TodasLasSugerencias>("/sugerencias/todas", {
+      ...ESPERA,
+      params: {
+        ...(filtro.estado ? { estado: filtro.estado } : {}),
+        ...(filtro.agencia ? { agencia: filtro.agencia } : {}),
+        ...(filtro.equipo ? { equipo: true } : {}),
+      },
+    }),
+  cambiar: (id: number, cambio: CambioDeSugerencia) => api.patch<Sugerencia>(`/sugerencias/${id}`, cambio, ESPERA),
 };

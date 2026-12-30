@@ -83,7 +83,9 @@
     "oficina": "The office",
     "tusPedidos": "Your requests",
     "escuadron": "ESCUADRÓN LECHUZA",
-    "miCompetencia": "My competition"
+    "miCompetencia": "My competition",
+    "sugerencias": "Suggestions",
+    "sugerenciasBajada": "Propose an improvement"
   },
   "login": {
     "welcome": "Welcome",
@@ -4953,5 +4955,107 @@
   },
   "ventana": {
     "esperar": "Wait for it to finish."
+  },
+  "sugerencias": {
+    "titulo": "Suggestions",
+    "bajada": "Tell us what you would improve in the platform. Each suggestion shows where it stands, so you can see your input counts.",
+    "botonTablero": "Suggestions",
+    "botonTableroAyuda": "Propose an improvement to the platform and see where yours stand",
+    "vistas": {
+      "etiqueta": "Which suggestions to show",
+      "mias": "Mine",
+      "todas": "All"
+    },
+    "nueva": {
+      "titulo": "Leave a suggestion",
+      "bajada": "It goes to the Tienda team. When its status changes, we let you know in the bell.",
+      "campoTitulo": "Title",
+      "campoTituloEjemplo": "E.g.: Filter the board by date",
+      "campoDetalle": "What would you propose?",
+      "campoDetalleEjemplo": "What you would change and how it would help you.",
+      "campoPantalla": "Which screen? (optional)",
+      "general": "In general / other",
+      "letras": "{{usadas}} of {{max}}",
+      "enviar": "Send suggestion",
+      "enviando": "Sending…",
+      "enviada": "Done: we got your suggestion. You will see where it stands here.",
+      "error": "It could not be sent. Try again in a moment."
+    },
+    "errores": {
+      "faltaTitulo": "Add a short title: what it is about, in a few words.",
+      "tituloLargo": "Keep the title short: up to {{max}} characters. The rest goes in the details.",
+      "faltaDetalle": "Describe your suggestion in the details: what you would change and how it would help.",
+      "detalleLargo": "The details can have up to {{max}} characters.",
+      "faltaMotivo": "To set it to «Not for now», write the reason: it is what the person who left it will read.",
+      "respuestaLarga": "The reply can have up to {{max}} characters."
+    },
+    "estados": {
+      "recibida": "Received",
+      "en_evaluacion": "Under review",
+      "implementada": "Implemented",
+      "no_por_ahora": "Not for now"
+    },
+    "estadosAyuda": {
+      "no_por_ahora": "The team decided not to do it for now."
+    },
+    "lista": {
+      "tituloMias": "Your suggestions",
+      "tituloAgencia": "Your agency's",
+      "agenciaAyuda": "Yours and those of your colleagues at {{empresa}}.",
+      "cargando": "Loading suggestions…",
+      "errorCarga": "The suggestions could not be loaded.",
+      "reintentar": "Try again",
+      "vaciaTitulo": "You have not left any suggestions yet",
+      "vaciaTexto": "What you propose goes to the Tienda team, and here you will see where it stands.",
+      "deVos": "Left by you",
+      "deOtro": "Left by {{nombre}}",
+      "deAlguien": "Left by someone at your agency",
+      "cuentaQueNoEsta": "An account that no longer exists",
+      "pantalla": "About: {{nombre}}",
+      "camino": "Where it stands",
+      "respuestaDelEquipo": "Reply from the team",
+      "motivo": "Why not for now",
+      "verTodo": "Show all",
+      "verMenos": "Show less"
+    },
+    "gestion": {
+      "titulo": "All suggestions",
+      "bajada": "The ones left by agencies and the team. Change the status and reply: the person who left it gets notified.",
+      "filtroEstado": "Status",
+      "todosLosEstados": "All",
+      "filtroQuien": "Left by",
+      "todas": "All",
+      "delEquipo": "Tienda team",
+      "estado": "Status",
+      "respuesta": "Reply for the person who left it",
+      "respuestaEjemplo": "Tell them what you will do (or why not for now).",
+      "respuestaAyuda": "They see it in their list. With «Not for now», the reason is required.",
+      "guardar": "Save",
+      "guardando": "Saving…",
+      "guardado": "Done: saved, and the person who left it was notified.",
+      "guardadoSinAviso": "Done: saved.",
+      "error": "It could not be saved. Try again in a moment.",
+      "vacia": "No suggestions with this filter.",
+      "vaciaTodas": "Nobody has left a suggestion yet.",
+      "cambiadaPor": "Last change: {{nombre}}"
+    },
+    "pantallas": {
+      "tablero": "Board",
+      "calendario": "Calendar",
+      "mis-tareas": "My tasks",
+      "colocacion": "Placement",
+      "fotos": "Photos to upload",
+      "cenefas": "Shelf labels and materials",
+      "rrss": "Social media check",
+      "medios": "Media",
+      "clientes-vip": "VIP customers",
+      "redexpres": "Redexpres",
+      "finanzas": "Finance",
+      "precios": "Prices",
+      "mi-competencia": "My competition",
+      "packaging": "Packaging",
+      "escuadron": "Owl Squad",
+      "guia": "User guide"
+    }
   }
 }

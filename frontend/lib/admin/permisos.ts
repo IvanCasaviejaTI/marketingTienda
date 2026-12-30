@@ -117,6 +117,9 @@ export const SECCIONES: Seccion[] = [
     titulo: 'Administración',
     pantallas: [
       { nombre: 'Usuarios y permisos', permisos: ['platform.admin', 'platform.users.view', 'platform.users.manage', 'platform.super'] },
+      // Las sugerencias (0137, H-082): dejar una no pide nada; verlas todas,
+      // cambiarles el estado y responderlas, sí. Viene con Admin.
+      { nombre: 'Sugerencias', permisos: ['sugerencias.gestionar'] },
     ],
   },
 ]

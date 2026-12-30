@@ -55,6 +55,8 @@ from app.services import entregas as entregas_reglas
 from app.services.avisos_por_mail import TIPOS_PRECIOS
 from app.services.colocacion import ORIGEN_COMPLETA, ORIGENES_DEL_LOCAL
 from app.services.redexpres_avisos import ORIGENES as ORIGENES_DE_MI_PEDIDO
+from app.services.sugerencias import ORIGEN as ORIGEN_SUGERENCIA
+from app.services.sugerencias import ORIGEN_NUEVA as ORIGEN_SUGERENCIA_NUEVA, PERMISO as PERMISO_SUGERENCIAS
 from app.models.watchlist import Watchlist
 from app.models.watchlist_item import WatchlistItem
 from app.models.watchlist_share import WatchlistShare
@@ -889,6 +891,14 @@ def _notif_visible(user: User, n: Notificacion, es_sucursal: bool = False) -> bo
     # en la de las Listas, que es otra casilla).
     if n.origen_tipo == "cadena_arreglada":
         return "precios.search" in perms
+    # «Tu sugerencia pasó a En evaluación» (0137): es de su propia sugerencia, que
+    # deja cualquiera sin permiso. Sin esta regla caía en la de las Listas.
+    if n.origen_tipo == ORIGEN_SUGERENCIA:
+        return True
+    # «Entró una sugerencia nueva» (0137): a quien las administra. Si le sacan el
+    # permiso, deja de verlos.
+    if n.origen_tipo == ORIGEN_SUGERENCIA_NUEVA:
+        return PERMISO_SUGERENCIAS in perms
     return "precios.listas" in perms
 
 
@@ -897,6 +907,9 @@ def _notif_visible(user: User, n: Notificacion, es_sucursal: bool = False) -> bo
 # header, las fotos de colocación, las alertas de medios y de precios son del
 # equipo.
 ORIGENES_PARA_EXTERNOS = ("calendario_tarea", "calendario_entrega")
+# Lo que le llega a cualquiera, también a una agencia sin tablero: lo de sus
+# sugerencias (0137), que deja sin permiso.
+ORIGENES_DE_CUALQUIERA = (ORIGEN_SUGERENCIA,)
 # Los avisos que hablan de una acción del calendario: se recortan al alcance
 # de cada uno (0070). La referencia empieza por la acción (los automáticos de
 # antes del 28/09/2026, "2026-09:br-xxx:...", la llevan segunda).
@@ -931,11 +944,11 @@ async def _recortar_al_alcance(db: AsyncSession, user: User, notifs, *, externo:
     tarea que le asignan en una acción fuera de lo que ve le genera el aviso
     igual, pero no lo ve hasta que la acción entra en su alcance: el aviso dice
     el nombre de la acción. Con una excepción: "te pidieron una tarjeta" sí,
-    que es su trabajo."""
+    que es su trabajo. Y lo de sus sugerencias (ORIGENES_DE_CUALQUIERA), siempre."""
     if externo:
-        if not externos.puede_alguno(user, PERMISOS_DEL_NUCLEO):
-            return []
-        notifs = [n for n in notifs if n.origen_tipo in ORIGENES_PARA_EXTERNOS]
+        con_tablero = externos.puede_alguno(user, PERMISOS_DEL_NUCLEO)
+        notifs = [n for n in notifs if n.origen_tipo in ORIGENES_DE_CUALQUIERA
+                  or (con_tablero and n.origen_tipo in ORIGENES_PARA_EXTERNOS)]
     v = alcance.ventana_de(user)
     if v is None and not externo:
         return list(notifs)

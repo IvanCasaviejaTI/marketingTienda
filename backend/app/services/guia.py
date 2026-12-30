@@ -115,6 +115,14 @@ SECCIONES: tuple[Seccion, ...] = (
                 "Los avisos de tareas y del calendario también llegan por mail; lo del tablero (entregas, cambios, "
                 "aprobaciones) llega solo a la campanita.",
             )),
+            # Las sugerencias (0137, H-082): las deja cualquiera, también la agencia y el local.
+            Parte("Sugerencias", (
+                "¿Se te ocurre cómo mejorar la plataforma? Tocá **Sugerencias**, abajo del menú (si sos de una "
+                "agencia, también arriba de tu tablero): un título corto, qué propondrías y, si querés, de qué "
+                "pantalla.",
+                "Cada sugerencia muestra en qué quedó: **Recibida**, **En evaluación**, **Implementada** o **No por "
+                "ahora** (con el motivo). Cuando cambia, te llega a la campanita.",
+            )),
             Parte("Tu perfil", (
                 "Tocando tu nombre, abajo del menú: cambiar la contraseña y prender o apagar los avisos por mail.",
                 "Al lado están el modo oscuro y el idioma.",

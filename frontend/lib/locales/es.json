@@ -83,7 +83,9 @@
     "oficina": "La oficina",
     "tusPedidos": "Tus pedidos",
     "escuadron": "ESCUADRÓN LECHUZA",
-    "miCompetencia": "Mi competencia"
+    "miCompetencia": "Mi competencia",
+    "sugerencias": "Sugerencias",
+    "sugerenciasBajada": "Proponé una mejora"
   },
   "login": {
     "welcome": "Bienvenido",
@@ -5040,5 +5042,107 @@
   },
   "ventana": {
     "esperar": "Esperá a que termine."
+  },
+  "sugerencias": {
+    "titulo": "Sugerencias",
+    "bajada": "Contanos qué mejorarías de la plataforma. Cada sugerencia muestra en qué quedó: así ves que tu aporte se tiene en cuenta.",
+    "botonTablero": "Sugerencias",
+    "botonTableroAyuda": "Proponé una mejora de la plataforma y mirá en qué quedaron las tuyas",
+    "vistas": {
+      "etiqueta": "Qué sugerencias ver",
+      "mias": "Las mías",
+      "todas": "Todas"
+    },
+    "nueva": {
+      "titulo": "Dejar una sugerencia",
+      "bajada": "Le llega al equipo de Tienda. Cuando cambie de estado, te avisamos en la campanita.",
+      "campoTitulo": "Título",
+      "campoTituloEjemplo": "Ej.: Poder filtrar el tablero por fecha",
+      "campoDetalle": "¿Qué propondrías?",
+      "campoDetalleEjemplo": "Qué cambiarías y para qué te serviría.",
+      "campoPantalla": "¿De qué pantalla? (opcional)",
+      "general": "En general / otra",
+      "letras": "{{usadas}} de {{max}}",
+      "enviar": "Enviar sugerencia",
+      "enviando": "Enviando…",
+      "enviada": "Listo: recibimos tu sugerencia. Acá vas a ver en qué queda.",
+      "error": "No se pudo enviar. Probá de nuevo en un momento."
+    },
+    "errores": {
+      "faltaTitulo": "Poné un título corto: de qué se trata, en pocas palabras.",
+      "tituloLargo": "El título va corto: hasta {{max}} letras. Lo demás va en el detalle.",
+      "faltaDetalle": "Contá tu sugerencia en el detalle: qué cambiarías y para qué te serviría.",
+      "detalleLargo": "El detalle puede tener hasta {{max}} letras.",
+      "faltaMotivo": "Para dejarla en «No por ahora», escribí el motivo: es lo que va a leer quien la dejó.",
+      "respuestaLarga": "La respuesta puede tener hasta {{max}} letras."
+    },
+    "estados": {
+      "recibida": "Recibida",
+      "en_evaluacion": "En evaluación",
+      "implementada": "Implementada",
+      "no_por_ahora": "No por ahora"
+    },
+    "estadosAyuda": {
+      "no_por_ahora": "El equipo decidió no hacerla por ahora."
+    },
+    "lista": {
+      "tituloMias": "Tus sugerencias",
+      "tituloAgencia": "Las de tu agencia",
+      "agenciaAyuda": "Las tuyas y las de tus compañeros de {{empresa}}.",
+      "cargando": "Cargando las sugerencias…",
+      "errorCarga": "No se pudieron traer las sugerencias.",
+      "reintentar": "Reintentar",
+      "vaciaTitulo": "Todavía no dejaste ninguna sugerencia",
+      "vaciaTexto": "Lo que propongas le llega al equipo de Tienda, y acá vas a ver en qué quedó.",
+      "deVos": "La dejaste vos",
+      "deOtro": "La dejó {{nombre}}",
+      "deAlguien": "La dejó alguien de tu agencia",
+      "cuentaQueNoEsta": "Una cuenta que ya no está",
+      "pantalla": "Sobre: {{nombre}}",
+      "camino": "En qué quedó",
+      "respuestaDelEquipo": "Respuesta del equipo",
+      "motivo": "Por qué no por ahora",
+      "verTodo": "Ver todo",
+      "verMenos": "Ver menos"
+    },
+    "gestion": {
+      "titulo": "Todas las sugerencias",
+      "bajada": "Las que dejan las agencias y el equipo. Cambiá el estado y respondé: a quien la dejó le llega el aviso.",
+      "filtroEstado": "Estado",
+      "todosLosEstados": "Todas",
+      "filtroQuien": "Quién la dejó",
+      "todas": "Todas",
+      "delEquipo": "Equipo de Tienda",
+      "estado": "Estado",
+      "respuesta": "Respuesta para quien la dejó",
+      "respuestaEjemplo": "Contale qué van a hacer (o por qué no por ahora).",
+      "respuestaAyuda": "La ve en su lista. Con «No por ahora», el motivo es obligatorio.",
+      "guardar": "Guardar",
+      "guardando": "Guardando…",
+      "guardado": "Listo: quedó guardado y le avisamos a quien la dejó.",
+      "guardadoSinAviso": "Listo: quedó guardado.",
+      "error": "No se pudo guardar. Probá de nuevo en un momento.",
+      "vacia": "No hay sugerencias con este filtro.",
+      "vaciaTodas": "Todavía nadie dejó una sugerencia.",
+      "cambiadaPor": "Último cambio: {{nombre}}"
+    },
+    "pantallas": {
+      "tablero": "Tablero",
+      "calendario": "Calendario",
+      "mis-tareas": "Mis tareas",
+      "colocacion": "Colocación",
+      "fotos": "Fotos para subir",
+      "cenefas": "Cenefas y materiales",
+      "rrss": "Validación de RRSS",
+      "medios": "Medios",
+      "clientes-vip": "Clientes VIP",
+      "redexpres": "Redexpres",
+      "finanzas": "Finanzas",
+      "precios": "Precios",
+      "mi-competencia": "Mi competencia",
+      "packaging": "Packaging",
+      "escuadron": "Escuadrón Lechuza",
+      "guia": "Guía de uso"
+    }
   }
 }

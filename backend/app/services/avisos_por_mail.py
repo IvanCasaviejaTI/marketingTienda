@@ -49,7 +49,7 @@ from app.models.watchlist import Watchlist
 from app.models.watchlist_item import WatchlistItem
 from app.services import email_service
 from app.services.entregas import ORIGEN as ENTREGAS, es_aviso_de_mencion
-from app.services import redexpres_avisos, soporte_cadenas
+from app.services import redexpres_avisos, soporte_cadenas, sugerencias
 from app.services.sin_accion import PREFIJO as SIN_ACCION
 
 logger = logging.getLogger(__name__)
@@ -129,6 +129,10 @@ def destino(n) -> str:
         return f"/precios/listas?tab=relacionadas&lista={lista}" if lista else "/precios/listas?tab=relacionadas"
     if tipo == "pedido_escuadron":  # escuadron_pizarra.AVISO: un pedido de cambio, en la pizarra de la oficina
         return f"/escuadron?pedido={partes[0]}" if partes[0].isdigit() else "/escuadron"
+    if tipo == sugerencias.ORIGEN:  # «Tu sugerencia pasó a…» (0137): la lista, con esa marcada
+        return sugerencias.destino_del_aviso(n.origen_ref)
+    if tipo == sugerencias.ORIGEN_NUEVA:  # «Entró una sugerencia nueva»: «Todas», con esa marcada
+        return sugerencias.destino_del_aviso_de_nueva(n.origen_ref)
     return "/home"
 
 
