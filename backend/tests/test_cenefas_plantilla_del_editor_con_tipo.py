@@ -17,8 +17,9 @@ def _codigo(ruta: pathlib.Path) -> str:
 
 def test_el_editor_manda_el_tipo_al_crear_y_al_actualizar():
     editor = _codigo(EDITOR)
-    assert editor.count("{ ...template, category: tipo }") == 2, "Guardar y «Guardar y Generar» mandan el tipo"
-    assert "faltaElTipo(categoria)" in editor and "toast.error(FALTA_EL_TIPO)" in editor, "sin tipo no se guarda"
+    assert editor.count("{ ...template, category: elegido }") == 2, "Guardar y «Guardar y Generar» mandan el tipo"
+    assert "faltaElTipo(tipo)" in editor and "toast.error(FALTA_EL_TIPO)" in editor, "sin tipo no se guarda"
+    assert 'useState<string | null>(() => searchParams.get("destino"))' in editor, "con ?destino= ya viene elegido"
     assert "setCategoria(data.category ?? null)" in editor, "al abrir una plantilla se ve su tipo"
     assert "cenefasV2Api.listDestinos(mundo)" in editor, "los tipos son los del mundo"
 

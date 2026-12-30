@@ -89,7 +89,8 @@ export default function EditorPage() {
   // ninguno: «Template creado» y en Cenefas «Todavía no hay plantillas
   // guardadas» (H-043). Ahora se elige acá y sin tipo no se guarda.
   const [destinos,        setDestinos]        = useState<CenefaDestino[]>([]);
-  const [categoria,       setCategoria]       = useState<string | null>(null);
+  // Llegando desde un tipo de cenefa (?destino=), la plantilla nueva es de ese tipo.
+  const [categoria,       setCategoria]       = useState<string | null>(() => searchParams.get("destino"));
   const [categoriaCambio, setCategoriaCambio] = useState(false);
   const elegido = useMundoElegido((st) => st.elegido);
   const mundo = mundoEfectivo(user, elegido)?.clave;
@@ -103,8 +104,6 @@ export default function EditorPage() {
       handleLoadTemplate(initialTemplateId);
     } else {
       initNew();
-      // Llegando desde un tipo de cenefa (?destino=), la plantilla nueva es de ese tipo.
-      setCategoria(searchParams.get("destino"));
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -114,10 +113,8 @@ export default function EditorPage() {
       .catch(() => toast.error("No se pudieron cargar los tipos de cenefa"));
   }, [mundo]);
 
-  // Con un solo tipo de cenefa no hay nada que elegir.
-  useEffect(() => {
-    if (!templateId && categoria === null && destinos.length === 1) setCategoria(destinos[0].slug);
-  }, [templateId, categoria, destinos]);
+  // Con un solo tipo de cenefa no hay nada que elegir: una plantilla nueva es de ese.
+  const tipo = categoria ?? (!templateId && destinos.length === 1 ? destinos[0].slug : null);
 
   // Bandas de la plantilla activa, para que Canvas.tsx vincule edición entre
   // cenefas de una misma hoja (3xA4/6xA4/A5/pinchos) — mover/achicar/agrandar
@@ -204,21 +201,21 @@ export default function EditorPage() {
 
   // Sin tipo de cenefa la plantilla no aparece al hacer cenefas (H-043): se frena con el porqué.
   function tipoElegido(): string | null {
-    if (faltaElTipo(categoria)) {
+    if (faltaElTipo(tipo)) {
       toast.error(FALTA_EL_TIPO);
       return null;
     }
-    return categoria;
+    return tipo;
   }
 
   async function handleGenerate() {
     if (template.components.length === 0) return;
-    const tipo = tipoElegido();
-    if (!tipo) return;
+    const elegido = tipoElegido();
+    if (!elegido) return;
     setGenerating(true);
     try {
       let id = templateId;
-      const payload = { ...template, category: tipo };
+      const payload = { ...template, category: elegido };
 
       if (!id) {
         const { data } = await cenefasV2Api.createTemplate(payload);
@@ -240,11 +237,11 @@ export default function EditorPage() {
   }
 
   async function handleSave() {
-    const tipo = tipoElegido();
-    if (!tipo) return;
+    const elegido = tipoElegido();
+    if (!elegido) return;
     setSaving(true);
     try {
-      const payload = { ...template, category: tipo };
+      const payload = { ...template, category: elegido };
       if (templateId) {
         await cenefasV2Api.updateTemplate(templateId, payload);
         toast.success("Template guardado");
@@ -356,16 +353,16 @@ export default function EditorPage() {
         <label className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
           <span className="shrink-0">Tipo de cenefa</span>
           <select
-            value={categoria ?? ""}
+            value={tipo ?? ""}
             onChange={(e) => { setCategoria(e.target.value || null); setCategoriaCambio(true); }}
             className={`min-h-[44px] sm:min-h-0 max-w-[180px] rounded-lg border px-2 py-1.5 text-xs bg-white dark:bg-slate-900 ${
-              categoria ? "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200" : "border-amber-400 text-amber-700 dark:text-amber-400"
+              tipo ? "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200" : "border-amber-400 text-amber-700 dark:text-amber-400"
             }`}
           >
             <option value="">Elegí el tipo…</option>
             {destinos.map((d) => <option key={d.slug} value={d.slug}>{d.nombre}</option>)}
-            {categoria && !destinos.some((d) => d.slug === categoria) && (
-              <option value={categoria}>{categoria}</option>
+            {tipo && !destinos.some((d) => d.slug === tipo) && (
+              <option value={tipo}>{tipo}</option>
             )}
           </select>
         </label>
@@ -453,7 +450,7 @@ export default function EditorPage() {
               )}
               <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800">
                 <button
-                  onClick={() => { initNew(); setCategoria(destinos.length === 1 ? destinos[0].slug : null); setCategoriaCambio(false); setShowTmplMenu(false); setShowImport(true); }}
+                  onClick={() => { initNew(); setCategoria(null); setCategoriaCambio(false); setShowTmplMenu(false); setShowImport(true); }}
                   className="text-xs text-brand-600 hover:text-brand-700 font-medium"
                 >
                   + Nuevo template

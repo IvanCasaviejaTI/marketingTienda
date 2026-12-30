@@ -69,7 +69,7 @@ def test_las_pantallas_usan_el_motivo_el_retomar_y_el_lote_en_la_direccion():
     panel = (front / "components" / "cenefas" / "CenefaPanel.tsx").read_text(encoding="utf-8")
     assert "useState<string | null>(loteInicial ?? null)" in panel and "onCambiarLote?.(id)" in panel
     generar = (front / "app" / "(dashboard)" / "materiales" / "cenefas" / "v2" / "generar" / "page.tsx").read_text(encoding="utf-8")
-    assert 'params.get("job")' in generar
+    assert '.get("job")' in generar and "useState<string | null>(jobInicial)" in generar
 
 
 @pytest.mark.skipif(not URL, reason="Sin TEST_DATABASE_URL: esta prueba necesita una base Postgres")
