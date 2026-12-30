@@ -11,7 +11,7 @@ import { toast } from "sonner";
 import { cenefasV2Api } from "@/lib/api";
 import { usePermissionGuard } from "@/hooks/usePermissionGuard";
 import { useEditorStore } from "@/store/editor";
-import type { CenefaFormat, CenefaTemplateRecord } from "@/types/cenefas";
+import type { CenefaDestino, CenefaFormat, CenefaTemplateRecord } from "@/types/cenefas";
 import ComponentPanel  from "@/components/cenefas/editor/ComponentPanel";
 import PropertiesPanel from "@/components/cenefas/editor/PropertiesPanel";
 import RulesPanel      from "@/components/cenefas/editor/RulesPanel";
@@ -21,6 +21,8 @@ import ImportPanel     from "@/components/cenefas/editor/ImportPanel";
 import { CENEFA_VARIABLES } from "@/lib/cenefaVariables";
 import LuciaEnCenefas from "@/components/cenefas/LuciaEnCenefas";
 import { hasPermission } from "@/lib/permissions";
+import { mundoEfectivo, useMundoElegido } from "@/lib/mundos";
+import { FALTA_EL_TIPO, faltaElTipo } from "@/lib/cenefas/tipoDePlantilla";
 
 const Canvas = dynamic(
   () => import("@/components/cenefas/editor/Canvas"),
@@ -82,6 +84,15 @@ export default function EditorPage() {
   const [editingTmplName, setEditingTmplName] = useState("");
   const [deletingTmplId,  setDeletingTmplId]  = useState<string | null>(null);
   const [vistaMovil,      setVistaMovil]      = useState<VistaMovil>("cenefa");
+  // Para qué tipo de cenefa es la plantilla (su categoría). Al hacer cenefas
+  // se eligen las plantillas de UN tipo; una guardada sin tipo no aparecía en
+  // ninguno: «Template creado» y en Cenefas «Todavía no hay plantillas
+  // guardadas» (H-043). Ahora se elige acá y sin tipo no se guarda.
+  const [destinos,        setDestinos]        = useState<CenefaDestino[]>([]);
+  const [categoria,       setCategoria]       = useState<string | null>(null);
+  const [categoriaCambio, setCategoriaCambio] = useState(false);
+  const elegido = useMundoElegido((st) => st.elegido);
+  const mundo = mundoEfectivo(user, elegido)?.clave;
   const tmplMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -92,8 +103,21 @@ export default function EditorPage() {
       handleLoadTemplate(initialTemplateId);
     } else {
       initNew();
+      // Llegando desde un tipo de cenefa (?destino=), la plantilla nueva es de ese tipo.
+      setCategoria(searchParams.get("destino"));
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    cenefasV2Api.listDestinos(mundo)
+      .then(({ data }) => setDestinos(data))
+      .catch(() => toast.error("No se pudieron cargar los tipos de cenefa"));
+  }, [mundo]);
+
+  // Con un solo tipo de cenefa no hay nada que elegir.
+  useEffect(() => {
+    if (!templateId && categoria === null && destinos.length === 1) setCategoria(destinos[0].slug);
+  }, [templateId, categoria, destinos]);
 
   // Bandas de la plantilla activa, para que Canvas.tsx vincule edición entre
   // cenefas de una misma hoja (3xA4/6xA4/A5/pinchos) — mover/achicar/agrandar
@@ -139,6 +163,8 @@ export default function EditorPage() {
       const { data } = await cenefasV2Api.getTemplate(id);
       if (data.definition) {
         loadTemplate(data.id, data.definition);
+        setCategoria(data.category ?? null);
+        setCategoriaCambio(false);
         setShowImport(false);
       } else {
         toast.error("Este template no tiene definición de componentes");
@@ -176,12 +202,23 @@ export default function EditorPage() {
     }
   }
 
+  // Sin tipo de cenefa la plantilla no aparece al hacer cenefas (H-043): se frena con el porqué.
+  function tipoElegido(): string | null {
+    if (faltaElTipo(categoria)) {
+      toast.error(FALTA_EL_TIPO);
+      return null;
+    }
+    return categoria;
+  }
+
   async function handleGenerate() {
     if (template.components.length === 0) return;
+    const tipo = tipoElegido();
+    if (!tipo) return;
     setGenerating(true);
     try {
       let id = templateId;
-      const payload = { ...template };
+      const payload = { ...template, category: tipo };
 
       if (!id) {
         const { data } = await cenefasV2Api.createTemplate(payload);
@@ -189,9 +226,10 @@ export default function EditorPage() {
         loadTemplate(data.id, payload);
         cenefasV2Api.listTemplates().then(({ data: list }) => setSavedTmpls(list)).catch(() => {});
         markSaved();
-      } else if (isDirty) {
+      } else if (isDirty || categoriaCambio) {
         await cenefasV2Api.updateTemplate(id, payload);
         markSaved();
+        setCategoriaCambio(false);
       }
 
       window.location.href = `/materiales/cenefas/v2/generar?template_id=${id}`;
@@ -202,9 +240,11 @@ export default function EditorPage() {
   }
 
   async function handleSave() {
+    const tipo = tipoElegido();
+    if (!tipo) return;
     setSaving(true);
     try {
-      const payload = { ...template };
+      const payload = { ...template, category: tipo };
       if (templateId) {
         await cenefasV2Api.updateTemplate(templateId, payload);
         toast.success("Template guardado");
@@ -216,6 +256,7 @@ export default function EditorPage() {
         toast.success("Template creado");
       }
       markSaved();
+      setCategoriaCambio(false);
     } catch {
       toast.error("Error al guardar el template");
     } finally {
@@ -310,6 +351,25 @@ export default function EditorPage() {
           <span>{template.variables.length} vars</span>
         </div>
 
+        {/* Para qué tipo de cenefa es (H-043): sin esto la plantilla no
+            aparece en Cenefas → Elegir plantillas. */}
+        <label className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+          <span className="shrink-0">Tipo de cenefa</span>
+          <select
+            value={categoria ?? ""}
+            onChange={(e) => { setCategoria(e.target.value || null); setCategoriaCambio(true); }}
+            className={`min-h-[44px] sm:min-h-0 max-w-[180px] rounded-lg border px-2 py-1.5 text-xs bg-white dark:bg-slate-900 ${
+              categoria ? "border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200" : "border-amber-400 text-amber-700 dark:text-amber-400"
+            }`}
+          >
+            <option value="">Elegí el tipo…</option>
+            {destinos.map((d) => <option key={d.slug} value={d.slug}>{d.nombre}</option>)}
+            {categoria && !destinos.some((d) => d.slug === categoria) && (
+              <option value={categoria}>{categoria}</option>
+            )}
+          </select>
+        </label>
+
         {/* Referencia de variables */}
         <button
           onClick={() => setVarModalOpen(true)}
@@ -393,7 +453,7 @@ export default function EditorPage() {
               )}
               <div className="px-3 py-2 border-t border-slate-100 dark:border-slate-800">
                 <button
-                  onClick={() => { initNew(); setShowTmplMenu(false); setShowImport(true); }}
+                  onClick={() => { initNew(); setCategoria(destinos.length === 1 ? destinos[0].slug : null); setCategoriaCambio(false); setShowTmplMenu(false); setShowImport(true); }}
                   className="text-xs text-brand-600 hover:text-brand-700 font-medium"
                 >
                   + Nuevo template
@@ -423,21 +483,21 @@ export default function EditorPage() {
         {/* Guardar */}
         <button
           onClick={handleSave}
-          disabled={saving || !isDirty}
+          disabled={saving || !(isDirty || categoriaCambio)}
           className={`min-h-[44px] sm:min-h-0 flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${
-            isDirty
+            isDirty || categoriaCambio
               ? "bg-brand-600 hover:bg-brand-700 text-white"
               : "bg-slate-100 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-default"
           }`}
         >
           {saving ? (
             <Loader2 size={13} className="animate-spin" />
-          ) : isDirty ? (
+          ) : isDirty || categoriaCambio ? (
             <Save size={13} />
           ) : (
             <CheckCircle2 size={13} />
           )}
-          {saving ? "Guardando…" : isDirty ? "Guardar" : "Guardado"}
+          {saving ? "Guardando…" : isDirty || categoriaCambio ? "Guardar" : "Guardado"}
         </button>
       </header>
 
