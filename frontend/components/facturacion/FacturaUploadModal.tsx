@@ -7,7 +7,7 @@ import { AlertTriangle, Check, ChevronLeft, ChevronRight, FileText, Image as Ima
 import { facturacionApi, facturacionCuentasApi, type ConfirmarDocumentoPayload, type FacturacionCuenta, type FacturacionDocumento } from "@/lib/api";
 import RetratoPixel from "@/components/escuadron/RetratoPixel";
 import ValentinaTrabajando from "@/components/ValentinaTrabajando";
-import { fMoneyExact } from "@/lib/format";
+import { fMoneyByCurrency, fMoneyExact } from "@/lib/format";
 import { ACEPTA_FACTURA, esFoto, problemaDelArchivo, tipoDeFactura } from "@/lib/finanzas";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
 
@@ -477,7 +477,11 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
                     {t("facturacion.upload.analysisSummary", {
                       proveedor: ex.proveedor_marca || "—",
                       concepto: ex.concepto || "—",
-                      monto: `${ex.moneda || "UYU"} ${fMoneyExact(ex.monto)}`,
+                      // Decía «$ $4.500,00» (la moneda leída y el $ del formato): con la moneda que se reconoce,
+                      // una sola vez; si no se reconoce, la que leyó, para que se vea por qué hay que elegirla.
+                      monto: monedaDeLoLeido(ex.moneda)
+                        ? fMoneyByCurrency(ex.monto, monedaDeLoLeido(ex.moneda))
+                        : `${ex.moneda} ${fMoneyExact(ex.monto).slice(1)}`,
                       tipo: ex.tipo_sugerido === "canje" ? t("facturacion.upload.typeCanje") : t("facturacion.upload.typeMovimiento"),
                     })}
                   </p>

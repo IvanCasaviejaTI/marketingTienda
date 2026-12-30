@@ -72,8 +72,10 @@ export default function DonutCard({
                   data={visible}
                   dataKey="value"
                   nameKey="label"
-                  innerRadius={55}
-                  outerRadius={85}
+                  // En proporción a la caja y no en px fijos: con la pantalla al 80% (la letra de la raíz, ver
+                  // globals.css) la caja mide 144 px y una torta de radio 85 salía cortada a los costados.
+                  innerRadius="62%"
+                  outerRadius="95%"
                   paddingAngle={2}
                   strokeWidth={0}
                 >
@@ -90,13 +92,17 @@ export default function DonutCard({
               </PieChart>
             </ResponsiveContainer>
             {centerValue && (
-              <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none px-3">
-                <span className="text-base font-bold text-slate-800 dark:text-slate-100 text-center leading-tight">
-                  {centerValue}
-                </span>
-                {centerSubLabel && (
-                  <span className="text-[10px] text-slate-400 dark:text-slate-500 text-center mt-0.5">{centerSubLabel}</span>
-                )}
+              // Adentro del agujero de la torta (un cuadrado de la mitad del alto): el texto de abajo se pasaba por
+              // encima del anillo.
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <div className="h-[50%] aspect-square flex flex-col items-center justify-center text-center">
+                  <span className="text-base font-bold text-slate-800 dark:text-slate-100 leading-tight">
+                    {centerValue}
+                  </span>
+                  {centerSubLabel && (
+                    <span className="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5 leading-tight">{centerSubLabel}</span>
+                  )}
+                </div>
               </div>
             )}
           </div>
