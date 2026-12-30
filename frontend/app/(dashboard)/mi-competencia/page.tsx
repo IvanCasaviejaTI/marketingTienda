@@ -228,14 +228,15 @@ function VistaDeMiCompetencia() {
         <div className="flex shrink-0 items-center gap-2">
           <button type="button" onClick={traer} disabled={cargando} aria-label={t("miCompetencia.actualizar", "Actualizar")}
             title={t("miCompetencia.actualizar", "Actualizar")}
-            className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800">
+            className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-9 sm:w-9">
             <RefreshCw size={15} className={cargando ? "animate-spin" : ""} aria-hidden />
           </button>
+          {/* En el celular, de 44 px de alto para el dedo (H-156: medían 26). */}
           <div className="segmentado" role="group" aria-label={t("miCompetencia.queVer", "Qué ver")}>
-            <button type="button" aria-pressed={!ejemplo} onClick={() => elegir(false)} className="segmento whitespace-nowrap !min-h-[32px] !px-3 text-sm">
+            <button type="button" aria-pressed={!ejemplo} onClick={() => elegir(false)} className="segmento whitespace-nowrap !min-h-[44px] !px-3 text-sm sm:!min-h-[32px]">
               <UserRound size={14} aria-hidden /> {t("miCompetencia.loMio", "Lo mío")}
             </button>
-            <button type="button" aria-pressed={ejemplo} onClick={() => elegir(true)} className="segmento whitespace-nowrap !min-h-[32px] !px-3 text-sm">
+            <button type="button" aria-pressed={ejemplo} onClick={() => elegir(true)} className="segmento whitespace-nowrap !min-h-[44px] !px-3 text-sm sm:!min-h-[32px]">
               <Eye size={14} aria-hidden /> {t("miCompetencia.elEjemplo", "El ejemplo")}
             </button>
           </div>
@@ -268,7 +269,7 @@ function VistaDeMiCompetencia() {
                 <>
                   <Cifras resumen={resumen} delDia={cadena ? 0 : delDia} cadena={cadena} filtro={filtro} onFiltro={setFiltro}
                     onRebaja={(clave) => abrir(clave, deLaCadena.map((c) => c.clave))}
-                    dia={fecha === hoyUy() ? null : diaCorto(fecha)} />
+                    dia={esDeHoy ? null : diaCorto(fecha)} />
                   <div className="grid gap-3 md:grid-cols-2">
                     <Ranking titulo={t("miCompetencia.porCadenaTitulo", "Campañas por cadena")} filas={resumenDeTodas.porCadena}
                       elegido={cadena} onElegir={elegirCadena} />
