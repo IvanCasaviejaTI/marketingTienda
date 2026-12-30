@@ -6,18 +6,13 @@
 export const ANCHO_ETIQUETA = 232
 
 /**
- * La misma columna en el teléfono. Con 232px no quedaba lugar para los días
- * (en una pantalla de 390 se veían tres). La pantalla la toma de la variable
- * CSS --ancho-etiqueta, que cambia con el ancho (ver globals.css).
+ * La misma columna en el celular (menos de 768 px). Con 232px no quedaba lugar
+ * para los días; con 136 ocupaba la mitad de la pantalla (H-051). Con 84 el
+ * nombre de la categoría va en dos o tres renglones, y entero al tocarla. La
+ * pantalla la toma de la variable CSS --ancho-etiqueta (ver globals.css).
+ * Cuánto mide un día en el celular está en celular.ts (zoomDelCelular).
  */
-export const ANCHO_ETIQUETA_TELEFONO = 136
-
-/**
- * En el teléfono el mes no entra entero a un tamaño que se pueda leer. En vez
- * de achicarlo al mínimo (los días quedaban de 20px, sin número), se muestra
- * una semana a un tamaño cómodo y se corre con el dedo.
- */
-export const ZOOM_TELEFONO = 32
+export const ANCHO_ETIQUETA_TELEFONO = 84
 
 /** Anchos de columna disponibles, en px por día. El 38 es el natural. */
 // 96 y 120: para leer el nombre entero de las acciones de un día (pedido
@@ -118,6 +113,7 @@ export function zoomParaNombres(
   base: number,
   tope = ANCHO_DIA_MAXIMO,
   elegido = false,
+  techo = Infinity,
 ): number {
   // La persona eligió su zoom: es el mismo en los tres calendarios.
   if (elegido) return base
@@ -128,7 +124,9 @@ export function zoomParaNombres(
     const sinPartirPalabras = Math.ceil(b.palabra / dias)
     pedido = Math.max(pedido, Math.min(enUnRenglon, Math.max(tope, sinPartirPalabras)))
   }
-  return Math.max(base, pedido)
+  // `techo` (el celular, H-051): ni la palabra más larga ensancha más que
+  // eso; la palabra se parte. Un nombre largo de un día dejaba dos días a la vista.
+  return Math.max(base, Math.min(pedido, techo))
 }
 
 /** El porcentaje que muestra el control, relativo al tamaño natural. */

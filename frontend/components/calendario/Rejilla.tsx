@@ -7,16 +7,18 @@ import {
   ANCHO_ETIQUETA, MINIMO_CON_DOW, MINIMO_CON_NUMERO, RELLENO_DE_LA_BARRA,
   abarcaDia, anchoDias, columnasDe, diaMarcadoEn, zoomParaNombres,
 } from '@/lib/calendario/rejilla'
+import { topesDelCelular } from '@/lib/calendario/celular'
 import { useCalendario } from '@/lib/calendario/store'
 import type { Barra, Mes } from '@/lib/calendario/tipos'
 import { CLASE_SEMAFORO, type Semaforo } from '@/lib/calendario/semaforo'
 import { textoSobre } from '@/lib/calendario/colores'
+import { useEsCelular } from './useCelular'
 
 export { ANCHO_ETIQUETA }
 
 /**
  * El ancho de la columna de etiquetas, como lo usa la pantalla: la variable
- * CSS --ancho-etiqueta (232px en la notebook, 136px en el teléfono; ver
+ * CSS --ancho-etiqueta (232px en la notebook, 84px en el celular; ver
  * globals.css). El número de rejilla.ts queda de respaldo.
  */
 export const ESTILO_ETIQUETA = `var(--ancho-etiqueta, ${ANCHO_ETIQUETA}px)`
@@ -123,6 +125,9 @@ export function useZoomParaNombres(barras: Barra[], { conPunto = false }: { conP
   const deLaPersona = useCalendario(s => s.zoom)
   // Si la persona eligió su zoom, manda ese en los tres calendarios (H-177).
   const elegido = useCalendario(s => s.zoomElegido)
+  // En el celular el día no se ensancha más que para ver cinco días (y tres
+  // por una palabra larga): con un nombre largo se veían dos (H-051).
+  const celular = useEsCelular()
   const [, setLetraLista] = useState(false)
   useEffect(() => {
     let vivo = true
@@ -134,6 +139,7 @@ export function useZoomParaNombres(barras: Barra[], { conPunto = false }: { conP
     return () => { vivo = false }
   }, [])
   const escala = escalaDeLaLetra()
+  const topes = celular ? topesDelCelular(deLaPersona) : null
   return zoomParaNombres(
     barras.map(b => ({
       ancho: anchoParaLeerla(b, conPunto) * escala,
@@ -141,8 +147,9 @@ export function useZoomParaNombres(barras: Barra[], { conPunto = false }: { conP
       dias: b.hasta - b.desde + 1,
     })),
     deLaPersona,
-    undefined,
+    topes?.tope,
     elegido,
+    topes?.techo,
   )
 }
 
@@ -187,7 +194,9 @@ export function CabeceraDias({ mes, hoy, titulo }: { mes: Mes; hoy: number | nul
         hueco se veían pasar las filas (17/11/2026). */}
     <div className="sticky -top-3 z-30 flex border-b border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-900 sm:-top-5 lg:-top-6">
       <div
-        className="sticky left-0 z-40 flex shrink-0 items-end border-r border-slate-300 bg-white px-3 pb-2 pt-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 sm:px-4"
+        // En el celular la columna mide 84 px: el título más chico y sin
+        // separar las letras, para que «Categoría» entre entero (H-051).
+        className="sticky left-0 z-40 flex shrink-0 items-end border-r border-slate-300 bg-white px-2 pb-2 pt-2.5 text-[10px] font-semibold uppercase tracking-normal text-slate-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-400 md:px-4 md:text-[11px] md:tracking-wider"
         style={{ width: ESTILO_ETIQUETA }}
         data-etiqueta
       >
@@ -205,11 +214,13 @@ export function CabeceraDias({ mes, hoy, titulo }: { mes: Mes; hoy: number | nul
               type="button"
               onClick={() => marcarDia(isoDe(mes.clave, d))}
               aria-pressed={esMarcado}
-              style={{ gridColumn: d, gridRow: 1 }}
+              // En el celular, al deslizar el mes se frena en el borde de un
+              // día, pegado a la columna de las categorías (ver MarcoScroll).
+              style={{ gridColumn: d, gridRow: 1, scrollMarginLeft: ESTILO_ETIQUETA }}
               title={esMarcado ? `${dia} · marcado. Tocá de nuevo para desmarcarlo` : `${dia} · tocá para marcar la columna`}
               data-hoy={esHoy || undefined}
               className={[
-                'flex cursor-pointer flex-col items-center overflow-hidden border-r border-slate-200 px-0.5 pb-1.5 pt-2 transition-colors dark:border-slate-700',
+                'flex cursor-pointer snap-start flex-col items-center overflow-hidden border-r border-slate-200 px-0.5 pb-1.5 pt-2 transition-colors dark:border-slate-700',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500',
                 // Un solo fondo por día: el marcado le gana a hoy y al fin de semana.
                 esMarcado ? 'bg-amber-300 dark:bg-amber-400'
@@ -419,7 +430,11 @@ export function FilaRejilla({
             ].join(' ')}
           >
             {b.vieneDeAntes && <ChevronLeft className="h-3 w-3 shrink-0 opacity-60" aria-hidden />}
-            <span className="sticky flex min-w-0 items-center gap-1" style={NOMBRE_A_LA_VISTA}>
+            {/* En el celular el nombre no pasa del ancho que se ve: si no, el
+                de una acción larga que termina en los días a la vista se
+                cortaba por el principio («egalos: La juguetería…»); así baja
+                de renglón (H-051). */}
+            <span className="sticky flex min-w-0 items-center gap-1 max-md:max-w-[calc(100vw-var(--ancho-etiqueta)-3rem)]" style={NOMBRE_A_LA_VISTA}>
               {semaforo && (
                 <span
                   className={`h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-white/80 ${CLASE_SEMAFORO[semaforo.color]}`}
@@ -431,7 +446,7 @@ export function FilaRejilla({
                   ensanchó para que entre (useZoomParaNombres); si ni así,
                   sigue abajo, palabra por palabra. Con el zoom que eligió la
                   persona, en un renglón y cortado con «…» (H-177). */}
-              <span className={zoomElegido ? 'min-w-0 truncate' : 'min-w-0 break-words'}>{b.nombre}</span>
+              <span className={zoomElegido ? 'min-w-0 truncate' : 'min-w-0 break-words max-md:[hyphens:auto]'}>{b.nombre}</span>
             </span>
             <span className="flex-1" aria-hidden />
             {detalle && (
@@ -483,15 +498,20 @@ export function EtiquetaBanda({
   // El nombre y su línea chica van juntos, al lado del +: así la etiqueta de
   // un renglón mide lo mismo que el renglón (antes la línea chica iba abajo
   // de todo y la etiqueta quedaba más alta que la fila).
+  // En el celular la columna es angosta (84 px, H-051): el nombre en hasta
+  // tres renglones, partido en sílabas y no cortado a lo bruto. Tocar la
+  // categoría marca la fila y muestra el nombre entero.
   const cuerpo = (
     <>
-      <span className={`line-clamp-2 break-words text-xs leading-tight sm:text-[12.5px] ${tono === 'destacada' ? 'font-bold' : 'font-semibold'}`}>
+      <span
+        className={`break-words text-[11px] leading-[1.25] [hyphens:auto] md:line-clamp-2 md:text-[12.5px] md:leading-tight ${marcada ? 'max-md:line-clamp-none' : 'max-md:line-clamp-3'} ${tono === 'destacada' ? 'font-bold' : 'font-semibold'}`}
+      >
         {children}
       </span>
       {extra}
     </>
   )
-  const CAJA = 'flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-0.5 pl-2.5 text-left sm:pl-4'
+  const CAJA = 'flex min-w-0 flex-1 flex-col justify-center gap-0.5 py-1 pl-2 text-left md:py-0.5 md:pl-4'
   return (
     <div
       className={[
@@ -521,8 +541,10 @@ export function EtiquetaBanda({
           onClick={onAgregar}
           title={tituloAgregar}
           aria-label={tituloAgregar}
+          // En el celular no va: no entra en la columna angosta, y tocar un
+          // día libre de la fila ya crea ahí (y está «Nueva» arriba).
           className={[
-            'flex h-8 w-7 shrink-0 items-center justify-center self-center rounded-lg transition active:scale-90 sm:w-8',
+            'hidden h-8 w-8 shrink-0 items-center justify-center self-center rounded-lg transition active:scale-90 md:flex',
             marcada
               ? 'text-slate-700 hover:bg-amber-300 hover:text-slate-900 dark:text-amber-100 dark:hover:bg-amber-400/30'
               : 'text-slate-500 hover:bg-brand-50 hover:text-brand-700 group-hover/etiqueta:text-slate-600 dark:text-slate-400 dark:hover:bg-brand-500/15 dark:hover:text-brand-200 dark:group-hover/etiqueta:text-slate-300',
