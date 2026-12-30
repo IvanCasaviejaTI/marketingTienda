@@ -32,5 +32,7 @@
 - 28/12: si un commit dice «la pantalla lo traduce», buscar que el front lea el `*_clave`. Con `node_modules` enlazado en un worktree, `next build` (Turbopack) no anda: copiarlo. La API local solo acepta CORS desde :3000; para otro puerto, `ctx.route` en Playwright. La cuenta de pruebas es de solo mirar en Calendario: para consignas de crear, usar otra.
 - 29/12 · probar siempre los lotes mixtos (uno que falla y otro que anda), no solo cada error suelto. Cuando algo escondido en el celular pasa a verse, abrir todos los menús que caen encima (sticky, z-index). Antes de pytest con base, `alembic upgrade head`. H-122 quedó visto en pantalla.
 
+- 30/12 · en autoguardados, probar siempre salir antes del temporizador y guardados fuera de orden; W53 (Medios con pantalla) hecho en notebook y celular, sin `salud.py` (apunta a producción). Para otro puerto: Chromium con `--host-resolver-rules=MAP localhost:3000 127.0.0.1:3200`.
+
 ## Lo que me contó la gente
 - 29/12 · abierto (menor) del humo de Productos de TI: un feed que falla rápido por otra causa (4xx/5xx o DNS en < 2 s) también se rotula «espera tras un fallo»; sin items de Buscar precios, Comparar dice esa causa y no la del catálogo; la entrada del mapa tiene 1 espacio menos de sangría. Verlo en la primera corrida real.
