@@ -5,7 +5,7 @@
 - **Rama:** —
 - **PR:** —
 - **Lo abrió:** la plataforma (lo notó Valentina), porque la cadena no contesta en la búsqueda en vivo
-- **Visto:** 29/12
+- **Visto:** 29/12, 30/12
 
 ## Qué pasa
 Electrohogar no contesta en la búsqueda en vivo de la plataforma (Buscar precios, el chat con Valentina, Don Tino y «Solo este producto»). A las personas les dice qué cadenas trajo y que esta quedó anotada para el equipo técnico; cuando vuelva a andar, les llega un aviso en la campanita que las lleva de vuelta a su consulta.
@@ -17,7 +17,7 @@ Por qué: bloqueo — no nos dejó entrar
 Detalle: HTTP 202 text/html: una verificación anti-robots en vez de los productos
 Búsquedas de personas que la vieron fallar: 2
 Última vez que falló: 29/12/2026 18:06
-Última prueba de la plataforma: 29/12/2026 19:51
+Última prueba de la plataforma: 30/12/2026 00:21
 ```
 
 ## Cómo reproducirlo
