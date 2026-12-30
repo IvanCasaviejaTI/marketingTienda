@@ -29,7 +29,7 @@ Los pedidos que llegan por mail (20/12/2026). Lo que sale de un mail (el título
 en un archivo JSON que escribe la rutina, nunca pegado en el comando: así un apóstrofo o un texto armado no
 rompe ni ejecuta nada (revisión del 20/12/2026). El id del mail sale de `correo.py leer` o `correo.py ver` («gm-» y
 números desde el 22/12/2026, que se lee en la casilla de Gmail), y la casilla es la CORREO_CASILLA de la rutina que
-lo leyó (o la de Resend de antes, si el mail llegó ahí: `recibido_en`):
+lo leyó:
 
     python3 pedidos.py anotar-de-correo --archivo pedido.json
         # {"agente": "valentina", "de": "...", "titulo": "...", "que_pide": "...", "por_que": "...",
@@ -45,7 +45,7 @@ cualquier PR (los informes de la noche, los pedidos del mail y los de la platafo
 GitHub es de solo lectura): le pasa a la plataforma el id del mail, la decisión y el PR, la plataforma lee el mail
 en la casilla de Gmail del Escuadrón (por IMAP) y mira ella misma que sea de Ivan (el sello de Google), reciente, con
 esa palabra sola en la primera línea y sobre ese PR, y lo pone en la tarjeta (si el PR no tiene, la arma). Un id de
-Resend (un mail viejo) da 422: que Ivan conteste el mail nuevo. Lo hace el publicador en unos minutos, como lo del
+Resend (un mail viejo; Resend está apagado desde el 30/12/2026) da 422: que Ivan conteste el mail nuevo. Lo hace el publicador en unos minutos, como lo del
 botón:
 
     python3 pedidos.py decidir-por-mail --correo <id del mail> --pr 210 --decision a_produccion [--pedido 12]

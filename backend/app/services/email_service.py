@@ -2,12 +2,8 @@
 avisos (app/services/avisos_por_mail.py) y, desde el 21/12/2026, los del
 Escuadrón Lechuza (`enviar_mail`, por POST /escuadron/correo/enviar).
 
-Tres formas de mandarlos, según lo que esté configurado:
+Dos formas de mandarlos, según lo que esté configurado:
 
-- **Resend** (`RESEND_API_KEY`), por su API web (HTTPS). Es lo que usa Tuki.
-  Gratis hasta 3.000 mails por mes. El remitente tiene que ser de un dominio
-  verificado en Resend: el 21/12/2026 venció tenovastudio.com y Resend
-  empezó a rechazar todo (403 «domain is not verified»).
 - **SMTP** (`SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`,
   `SMTP_SEGURIDAD`). Desde el 21/12/2026, Gmail (smtp.gmail.com, 587 con
   "starttls", y una contraseña de aplicación de la cuenta). Sirve también una
@@ -16,10 +12,14 @@ Tres formas de mandarlos, según lo que esté configurado:
   15/11/2026 se colgaba porque el plan era el gratis; ya no lo es).
 - **SendGrid** (`SENDGRID_API_KEY`), lo que se usaba antes.
 
-`EMAIL_PROVIDER` fuerza uno ("resend", "smtp" o "sendgrid"); vacío, se usa
-Resend si hay clave, si no SMTP si hay `SMTP_HOST`, y si no SendGrid. Sin ninguno, no hay mails: la
+`EMAIL_PROVIDER` fuerza uno ("smtp" o "sendgrid"); vacío, se usa SMTP si hay
+`SMTP_HOST`, y si no SendGrid. Sin ninguno, no hay mails: la
 pantalla de "Olvidé mi contraseña" lo dice y hay que pedirle a quien
 administra que genere una contraseña nueva.
+
+Resend (su API web) se usó hasta el 21/12/2026, cuando venció el dominio del
+remitente (tenovastudio.com), y el 30/12/2026 se sacó del todo (Ivan: «Que lo
+apague ahora. Si ya no lo usamos»): `EMAIL_PROVIDER=resend` ya no manda nada.
 
 La dirección del remitente es siempre la configurada (`EMAIL_FROM`, o la
 casilla de `SMTP_USER` si EMAIL_FROM no se configuró: `remitente`). Quien
@@ -27,8 +27,8 @@ pide un mail (el Escuadrón) elige solo el nombre que se ve.
 
 Desde el 22/12/2026 el correo del Escuadrón va todo por Gmail (Ivan: «¿no
 podemos hacer todo por Gmail? Prescindir de Resend»): Gmail manda (SMTP, acá)
-y recibe. Los mails del Escuadrón salen sin «responder a» (salvo que la
-rutina lo pida), así las respuestas llegan a la misma casilla, y la plataforma
+y recibe. Los mails del Escuadrón salen sin «responder a», así las
+respuestas llegan a la misma casilla, y la plataforma
 la lee por IMAP con la misma cuenta y la misma contraseña de aplicación
 (`casilla_del_escuadron`; app/services/correo_gmail.py).
 """
@@ -38,7 +38,6 @@ import asyncio
 import base64
 import hashlib
 import html as _html
-import json
 import re
 import smtplib
 import ssl
@@ -59,22 +58,17 @@ ASUNTO_RECUPERACION = "Recuperá tu contraseña de Core Tienda"
 
 
 def proveedor() -> str | None:
-    """Con qué se mandan los mails: "resend", "smtp", "sendgrid" o None si no hay nada
-    configurado (o se pidió uno que no tiene sus datos)."""
+    """Con qué se mandan los mails: "smtp", "sendgrid" o None si no hay nada configurado (o se pidió uno que no
+    tiene sus datos, o uno que ya no está, como "resend")."""
     pedido = (settings.EMAIL_PROVIDER or "").strip().lower()
     hay_smtp = bool(settings.SMTP_HOST.strip())
     hay_sendgrid = bool(settings.SENDGRID_API_KEY.strip())
-    hay_resend = bool(settings.RESEND_API_KEY.strip())
-    if pedido == "resend":
-        return "resend" if hay_resend else None
     if pedido == "smtp":
         return "smtp" if hay_smtp else None
     if pedido == "sendgrid":
         return "sendgrid" if hay_sendgrid else None
     if pedido:
         return None
-    if hay_resend:
-        return "resend"
     if hay_smtp:
         return "smtp"
     if hay_sendgrid:
@@ -180,25 +174,9 @@ async def _enviar_por_sendgrid(to: str, subject: str, html: str, plain: str) -> 
         raise RuntimeError(f"SendGrid error {resp.status_code}: {resp.text}")
 
 
-async def _enviar_por_resend(to: str, subject: str, html: str, plain: str, de: str | None = None) -> None:
-    payload = {"from": de or remitente(), "to": [to], "subject": subject, "html": html, "text": plain}
-    async with httpx.AsyncClient(timeout=15) as client:
-        resp = await client.post(
-            "https://api.resend.com/emails",
-            json=payload,
-            headers={"Authorization": f"Bearer {settings.RESEND_API_KEY.strip()}", "User-Agent": "core-tienda"},
-        )
-    if resp.status_code >= 400:
-        raise RuntimeError(f"Resend error {resp.status_code}: {resp.text}")
-
-
-async def send_email(to: str, subject: str, html: str, plain: str, de: str | None = None) -> None:
-    """`de`: otro nombre para el remitente (misma casilla). Solo lo usa Resend:
-    los SMTP rechazan un From distinto de la cuenta."""
+async def send_email(to: str, subject: str, html: str, plain: str) -> None:
     cual = proveedor()
-    if cual == "resend":
-        await _enviar_por_resend(to, subject, html, plain, de)
-    elif cual == "smtp":
+    if cual == "smtp":
         # smtplib bloquea: va en un hilo para no frenar al resto del backend.
         await asyncio.to_thread(_enviar_por_smtp, armar_mensaje(to, subject, html, plain))
     elif cual == "sendgrid":
@@ -310,7 +288,7 @@ class _CabeceraDelHilo(str):
     """In-Reply-To o References ya lista para el mail: ids «<…>» separados por un espacio.
 
     Con la política por defecto, esas cabeceras son texto libre y un id de más de 77 caracteres (los de Outlook/M365
-    y los de Resend/SES: «<0100019b…@email.amazonses.com>») salía como palabra codificada
+    y los de Amazon SES: «<0100019b…@email.amazonses.com>») salía como palabra codificada
     («=?utf-8?q?=3C…=3E?=»). Python la vuelve a leer bien, pero Gmail, Outlook, Apple Mail y Thunderbird buscan el
     «<…>» literal y la respuesta quedaba en una conversación aparte (revisión del 21/12/2026). Esta se dobla solo
     en los espacios entre un id y otro (RFC 5322, 3.6.4), sin codificar nada: un id largo queda entero en su
@@ -365,7 +343,7 @@ def _direccion_del_remitente() -> str:
 
 def id_para_el_archivo(id_: str | None) -> str:
     """El id del mail como lo guarda el archivo del Escuadrón (letras, números y guiones; ver correo.py,
-    guardar_copia): el de Resend tal cual; de un Message-ID propio («<uuid@dominio>»), el uuid; de otro, un resumen.
+    guardar_copia): uno corto, tal cual; de un Message-ID propio («<uuid@dominio>»), el uuid; de otro, un resumen.
     Pura."""
     id_ = (id_ or "").strip()
     if _ID_CORTO.fullmatch(id_):
@@ -411,33 +389,6 @@ def _armar_mail_general(m: _Mail, message_id: str) -> EmailMessage:
     return msg
 
 
-async def _general_por_resend(m: _Mail) -> str:
-    payload: dict = {"from": str(m.de), "to": m.para, "subject": m.asunto, "text": m.texto}
-    if m.html:
-        payload["html"] = m.html
-    if m.cc:
-        payload["cc"] = m.cc
-    if m.responder_a:
-        payload["reply_to"] = m.responder_a
-    if m.cabeceras:
-        payload["headers"] = m.cabeceras
-    if m.adjuntos:
-        payload["attachments"] = [{"filename": a.nombre, "content": base64.b64encode(a.contenido).decode()}
-                                  for a in m.adjuntos]
-    async with httpx.AsyncClient(timeout=60) as client:
-        resp = await client.post(
-            "https://api.resend.com/emails",
-            json=payload,
-            headers={"Authorization": f"Bearer {settings.RESEND_API_KEY.strip()}", "User-Agent": "core-tienda"},
-        )
-    if resp.status_code >= 400:
-        raise RuntimeError(f"Resend error {resp.status_code}: {resp.text[:300]}")
-    try:
-        return str(json.loads(resp.text or "{}").get("id") or "")
-    except (ValueError, AttributeError):
-        return ""
-
-
 async def _general_por_sendgrid(m: _Mail) -> str:
     personalizacion: dict = {"to": [{"email": d} for d in m.para]}
     if m.cc:
@@ -475,7 +426,7 @@ async def enviar_mail(para: list[str], asunto: str, texto: str, html: str | None
                       nombre: str | None = None, cc: list[str] | None = None, reply_to: list[str] | None = None,
                       cabeceras: dict[str, str] | None = None, adjuntos: list[Adjunto] | None = None) -> str:
     """Manda un mail ya armado con el proveedor configurado y devuelve su id: el Message-ID que se le puso (SMTP:
-    «<uuid@dominio del remitente>»), el id de Resend o el de SendGrid.
+    «<uuid@dominio del remitente>») o el de SendGrid.
 
     Sale SIEMPRE de la dirección configurada (`remitente`): de quien pide, solo `nombre`, el nombre que se ve
     («Clara · Escuadrón Lechuza»). `cabeceras`: solo In-Reply-To y References. `adjuntos`: solo
@@ -517,8 +468,6 @@ async def enviar_mail(para: list[str], asunto: str, texto: str, html: str | None
     usuario, dominio = direccion.rsplit("@", 1)
     m = _Mail(de=Address(display_name=visible, username=usuario, domain=dominio), para=para, cc=cc, asunto=asunto,
               texto=texto, html=html or None, responder_a=responder_a, cabeceras=hilo, adjuntos=archivos)
-    if cual == "resend":
-        return await _general_por_resend(m)
     if cual == "sendgrid":
         return await _general_por_sendgrid(m)
     message_id = f"<{uuid.uuid4()}@{dominio}>"

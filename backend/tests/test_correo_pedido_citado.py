@@ -1,24 +1,20 @@
 """A qué plan responde un mail, y el mail del plan (20/12/2026). El mail del plan de un pedido de cambio va
 con asunto «Plan del pedido #N · …», empieza con esa línea y viene citado en la respuesta; con eso la rutina
 aprueba (o rehace) ese plan y no otro. Va solo a quien pidió (más Ivan), con el asunto tomado del cuerpo (el
-título no pasa por la consola). Sin red: se reemplaza Resend."""
-import importlib
-import sys
-from pathlib import Path
-
+título no pasa por la consola). Sin red: se reemplaza la plataforma (correo_gmail_falso.py)."""
 import pytest
 
-RAIZ = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(RAIZ / ".claude" / "skills" / "correo-del-equipo" / "scripts"))
+from correo_gmail_falso import armar
 
 
 @pytest.fixture
-def correo(monkeypatch):
-    monkeypatch.setenv("CORREO_RESPONDER_A", "respuestas@ejemplo.test")
-    monkeypatch.setenv("CORREO_DOMINIOS", "ejemplo.test")
-    monkeypatch.setenv("CORREO_COPIA_SIEMPRE", "ivan@ejemplo.test")
-    import correo as modulo
-    return importlib.reload(modulo)
+def todo(monkeypatch):
+    return armar(monkeypatch, CORREO_CASILLA="respuestas@ejemplo.test")
+
+
+@pytest.fixture
+def correo(todo):
+    return todo[0]
 
 
 @pytest.mark.parametrize("texto, asunto, esperado", [
@@ -65,15 +61,15 @@ def test_si_el_mail_vino_solo_en_html_se_busca_en_el_html(correo):
     assert correo._pedido_citado("   ", "", "<p>Construimos el plan del pedido #9 · x</p>") is None
 
 
-def test_leer_trae_el_pedido_citado(correo, monkeypatch):
-    def pedir(metodo, ruta, cuerpo=None):
-        return {"id": "m1", "from": "Ana <ana@ejemplo.test>", "to": ["respuestas@ejemplo.test"],
-                "subject": "Re: Plan del pedido #7 · Rearmar", "created_at": "2026-12-21T12:00:00Z",
-                "text": "Me parece bien\n\n> Plan del pedido #7 · Rearmar", "headers": {},
-                "authentication": {"dmarc": "pass"}}
-    monkeypatch.setattr(correo, "pedir", pedir)
-    d = correo.detalle("m1")
+def test_leer_trae_el_pedido_citado(todo, tmp_path):
+    correo, plataforma = todo
+    plataforma.casilla = "respuestas@ejemplo.test"
+    plataforma.agregar("gm-1", "Ana <ana@ejemplo.test>", "Re: Plan del pedido #7 · Rearmar",
+                       "Me parece bien\n\n> Plan del pedido #7 · Rearmar")
+    d = correo.detalle("gm-1")
     assert d["pedido_citado"] == 7 and d["de_confianza"] is True
+    (m,) = correo.leer(str(tmp_path / "p.txt"), 14)
+    assert m["pedido_citado"] == 7
 
 
 def _hilo(correo, monkeypatch, **mas):
@@ -133,27 +129,3 @@ def test_ver_trae_un_solo_mail_y_solo_de_tu_casilla(correo, monkeypatch):
         correo.ver("m1")
     with pytest.raises(SystemExit, match="letras, números y guiones"):
         correo.ver("m1; rm -rf /")
-
-
-def test_un_429_de_resend_se_espera_y_se_reintenta(correo, monkeypatch):
-    import io
-    import urllib.error
-
-    intentos = []
-
-    class _Resp(io.BytesIO):
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *a):
-            return False
-
-    def urlopen(req, datos=None, timeout=None):
-        intentos.append(1)
-        if len(intentos) < 3:
-            raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {}, io.BytesIO(b"lento"))
-        return _Resp(b'{"ok": true}')
-
-    monkeypatch.setattr(correo.urllib.request, "urlopen", urlopen)
-    monkeypatch.setattr(correo.time, "sleep", lambda s: None)
-    assert correo.pedir("GET", "/emails/receiving/x") == {"ok": True} and len(intentos) == 3

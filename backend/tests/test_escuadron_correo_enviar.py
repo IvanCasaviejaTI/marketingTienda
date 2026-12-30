@@ -79,7 +79,7 @@ def gmail(monkeypatch):
     for clave, valor in {
         "EMAIL_PROVIDER": "smtp", "SMTP_HOST": "smtp.gmail.test", "SMTP_PORT": 587, "SMTP_USER": PLATAFORMA,
         "SMTP_PASSWORD": "clave-de-aplicacion", "SMTP_SEGURIDAD": "starttls", "SENDGRID_API_KEY": "",
-        "RESEND_API_KEY": "", "EMAIL_FROM": "Core Tienda <onboarding@example.com>",  # sin configurar: la de SMTP_USER
+        "EMAIL_FROM": "Core Tienda <onboarding@example.com>",  # sin configurar: la de SMTP_USER
     }.items():
         monkeypatch.setattr(settings, clave, valor)
     monkeypatch.setattr(email_service.smtplib, "SMTP", _GmailFalso)
@@ -295,23 +295,15 @@ class _ClienteFalso:
         return SimpleNamespace(status_code=codigo, text=texto, headers=cabeceras)
 
 
-def test_por_resend_va_el_mismo_mail(gmail, monkeypatch):
+def test_por_resend_ya_no_sale_nada(gmail, monkeypatch):
+    """Resend se sacó del todo el 30/12/2026: pedirlo es no tener servicio de mail (no sale ni por Resend ni por
+    Gmail, y se dice por qué)."""
     monkeypatch.setattr(settings, "EMAIL_PROVIDER", "resend")
-    monkeypatch.setattr(settings, "RESEND_API_KEY", "re_x")
-    monkeypatch.setattr(settings, "EMAIL_FROM", f"Core Tienda <{PLATAFORMA}>")
     monkeypatch.setattr(email_service.httpx, "AsyncClient", _ClienteFalso)
-    _ClienteFalso.responde = (200, '{"id": "4ef2a1c0-9b7d"}', {})
-    id_ = _mandar(nombre="Clara · Escuadrón Lechuza", cc=["ivan@ejemplo.test"], reply_to=[RESPUESTAS],
-                  cabeceras={"In-Reply-To": "<m1@x>"}, adjuntos=[Adjunto("a.xlsx", b"excel")], html="<p>Hola</p>")
-    j = _ClienteFalso.ultimo.json
-    assert id_ == "4ef2a1c0-9b7d"
-    assert j["from"] == f"Clara · Escuadrón Lechuza <{PLATAFORMA}>"
-    assert (j["to"], j["cc"], j["reply_to"]) == (["ana@ejemplo.test"], ["ivan@ejemplo.test"], [RESPUESTAS])
-    assert j["headers"] == {"In-Reply-To": "<m1@x>"} and j["html"] == "<p>Hola</p>" and j["text"] == "Hola"
-    assert j["attachments"] == [{"filename": "a.xlsx", "content": base64.b64encode(b"excel").decode()}]
-    _ClienteFalso.responde = (403, '{"message": "domain is not verified"}', {})
-    with pytest.raises(RuntimeError, match="Resend error 403"):
-        _mandar()
+    _ClienteFalso.ultimo = None
+    with pytest.raises(RuntimeError, match=email_service.SIN_PROVEEDOR):
+        _mandar(nombre="Clara · Escuadrón Lechuza", cc=["ivan@ejemplo.test"])
+    assert _ClienteFalso.ultimo is None and gmail.ultimo is None
 
 
 def test_por_sendgrid_va_el_mismo_mail(gmail, monkeypatch):

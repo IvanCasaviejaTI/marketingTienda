@@ -12,7 +12,7 @@ Cómo anda: cada aviso nuevo nace con `mail_pendiente` (lo pone el modelo, ver
 app/models/notificacion.py), así no hay que tocar ninguno de los lugares que
 crean avisos. Este loop pasa cada minuto, toma los pendientes y los manda con
 el servicio de mail que esté configurado (app/services/email_service.py:
-Resend, SMTP o SendGrid). Así guardar algo no espera al mail, y si el
+SMTP o SendGrid). Así guardar algo no espera al mail, y si el
 proveedor falla se reintenta (hasta MAX_INTENTOS veces).
 
 No se mandan:

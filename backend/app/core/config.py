@@ -354,15 +354,12 @@ class Settings(BaseSettings):
 
     # Mails (recuperar la contraseña, los avisos y los del Escuadrón, que pasan
     # por POST /escuadron/correo/enviar). Ver app/services/email_service.py
-    # y docs/AZURE.md, "Mails". EMAIL_PROVIDER: "resend", "smtp", "sendgrid" o vacío
-    # (Resend si hay clave; si no SMTP si hay SMTP_HOST; si no SendGrid).
+    # y docs/AZURE.md, "Mails". EMAIL_PROVIDER: "smtp", "sendgrid" o vacío (SMTP si hay SMTP_HOST; si no
+    # SendGrid). Resend se sacó del todo el 30/12/2026: RESEND_API_KEY ya no se lee.
     EMAIL_PROVIDER: str = ""
     # Cuántos proxies propios agregan su eslabón al final de X-Forwarded-For
     # (ver app/core/rate_limit.py::ip_de_la_cadena). 0 = el primero, como antes.
     PROXY_SALTOS_DE_CONFIANZA: int = 0
-    # Resend (API web, la que usa Tuki). Remitente de un dominio verificado en Resend. Desde el 22/12/2026 la
-    # plataforma ya no lee nada de Resend: el correo del Escuadrón va todo por Gmail.
-    RESEND_API_KEY: str = ""
     # SMTP: Gmail (smtp.gmail.com, 587 con "starttls" y una contraseña de
     # aplicación; desde el 21/12/2026), Zoho Mail (smtppro.zoho.com, 465 con
     # "ssl"), Azure Communication Services Email o Microsoft 365. El plan pago

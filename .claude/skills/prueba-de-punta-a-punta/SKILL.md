@@ -141,7 +141,7 @@ el propio panel queda probado: `humo.py` mira que muestre la corrida que acaba d
      a nombre de Ramiro, «No anda: …», en curso, con qué se probó, desde cuándo y el link a `/escuadron#salud`). La
      rutina de pedidos de día lo construye esa misma jornada en `dia/AAAA-MM-DD-arreglo-<clave>` con sus pruebas; lo
      que se publica lo sigue decidiendo Ivan con el botón.
-   - **Un mail corto a Ivan** por el buzón de la plataforma (skill `correo-del-equipo`, `CORREO_ENVIO=plataforma`):
+   - **Un mail corto a Ivan** por el buzón de la plataforma (skill `correo-del-equipo`):
      uno por corrida, solo con lo que empezó a fallar o volvió a andar. Asunto `No anda: <función> · DD/MM` (45
      caracteres como mucho). Sin capturas: el link al panel.
    - El cartel de Ramiro en la oficina lo pone solo `--publicar`.

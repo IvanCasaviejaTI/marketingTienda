@@ -1,147 +1,83 @@
 """Buscar mails del equipo por asunto (correo.py, 21/12/2026). Ivan: «si yo les digo "chicos, ¿cómo están?
 manden un resumen de estos correos" y les pongo los asuntos de los correos, puedan contestar y hablar».
 
-- busca en lo que recibió el equipo (cualquiera de sus casillas, del dominio de recepción) y en lo que mandó
-  desde su casilla, sin importar mayúsculas, tildes, «Re:»/«RV:» ni etiquetas;
-- nunca devuelve mails de afuera (otras casillas, otros remitentes de la cuenta de Resend);
-- marca los privados (Clientes VIP, y todo lo de la casilla de Valentina aunque no diga VIP) y los devuelve
-  sin texto, salvo en la rutina de Valentina (CORREO_VE_PRIVADO=1); lo de la casilla de la rutina y lo de la de
-  campañas va con texto; respeta el tope (los más nuevos) y espera entre pedido y pedido (Resend deja 2 por
-  segundo);
+Desde el 30/12/2026 se busca solo en la casilla de Gmail del Escuadrón, por la plataforma (Resend está apagado):
+
+- busca en lo que recibió el equipo de gente de confianza y en lo que mandó por la plataforma, sin importar
+  mayúsculas, tildes, «Re:»/«RV:» ni etiquetas; abre solo lo que va;
+- nunca devuelve lo recibido de quien no es de confianza (lo cuenta en los avisos) ni lo propio como recibido;
+- marca los privados (Clientes VIP, y lo de la casilla vieja de Valentina aunque no diga VIP) y los devuelve
+  sin texto, salvo en la rutina de Valentina (CORREO_VE_PRIVADO=1); lo de la casilla del Escuadrón va con texto;
+  respeta el tope (los más nuevos) y avisa si la lista quedó corta o hay mails en Spam; si la casilla no se puede
+  leer, frena;
 - los asuntos llegan en un archivo JSON: no se aceptan en el comando ni con otra forma.
-Sin red: se reemplaza Resend."""
+Sin red: la plataforma es de mentira (correo_gmail_falso)."""
 import datetime as dt
-import importlib
 import json
 import sys
-from pathlib import Path
 
 import pytest
 
-RAIZ = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(RAIZ / ".claude" / "skills" / "correo-del-equipo" / "scripts"))
+from correo_gmail_falso import CASILLA, armar
 
-AHORA = dt.datetime.now(dt.timezone.utc)
-
-
-def hace(dias: float) -> str:
-    return (AHORA - dt.timedelta(days=dias)).isoformat().replace("+00:00", "Z")
+VALENTINA_VIEJA = "valentina@recibe.resend.app"  # la casilla de Resend de antes de Valentina, en hilos viejos
+ESCUADRON_EN_RESEND = "agentes@recibe.resend.app"  # la de Resend de antes del Escuadrón
 
 
 @pytest.fixture
-def correo(monkeypatch):
-    monkeypatch.setenv("CORREO_RESPONDER_A", "agentes@recibe.test")
-    monkeypatch.setenv("CORREO_CASILLA", "equipo@manda.test")
-    monkeypatch.setenv("CORREO_DOMINIOS", "ejemplo.test")
-    monkeypatch.setenv("CORREO_COPIA_SIEMPRE", "ivan@ejemplo.test")
-    import correo as modulo
-    modulo = importlib.reload(modulo)
-    # Todo por Gmail (22/12/2026): estas pruebas son de la casilla de Resend de antes (la transición); la de Gmail
-    # llega vacía (sus pruebas, en test_correo_dos_fuentes.py).
-    monkeypatch.setattr(modulo, "_gmail_lista", lambda *a, **k: {"casilla": "", "hay_mas": False, "mails": []})
-    return modulo
+def todo(monkeypatch):
+    return armar(monkeypatch)
 
 
-def _recibido(id_, de, para, asunto, dias, texto="", cabeceras=None):
-    return {"id": id_, "from": de, "to": para, "subject": asunto, "created_at": hace(dias), "text": texto,
-            "headers": cabeceras or {}, "authentication": {"dmarc": "pass"}}
+@pytest.fixture
+def correo(todo):
+    return todo[0]
 
 
-def _resend(correo, monkeypatch, paginas_recibidos, paginas_mandados, detalles, falla=()):
-    """Resend falso: las listas por página (ruta → respuesta) y el detalle de cada mail. Anota los pedidos y
-    las pausas."""
-    pedidos, pausas = [], []
-
-    def pedir(metodo, ruta, cuerpo=None):
-        assert metodo == "GET"
-        pedidos.append(ruta)
-        if any(ruta.startswith(f) for f in falla):
-            raise SystemExit("Resend respondió 401: restricted_api_key")
-        if ruta in paginas_recibidos:
-            return paginas_recibidos[ruta]
-        if ruta in paginas_mandados:
-            return paginas_mandados[ruta]
-        return detalles[ruta]
-
-    monkeypatch.setattr(correo, "pedir", pedir)
-    monkeypatch.setattr(correo.time, "sleep", pausas.append)
-    return pedidos, pausas
+def _abiertos(plataforma) -> list[str]:
+    """Los ids que se pidieron enteros (POST /escuadron/correo/recibidos/leer), en orden."""
+    return [i for _, ruta, cuerpo in plataforma.pedidos if ruta == "/escuadron/correo/recibidos/leer"
+            for i in cuerpo["ids"]]
 
 
-def _el_hilo_de_emilia(correo):
-    recibidos = {
-        "/emails/receiving?limit=100": {"has_more": True, "data": [
-            # Ivan suma al Escuadrón al hilo y pide el resumen (a la casilla del Escuadrón).
-            {"id": "r3", "from": "Ivan <ivan@ejemplo.test>", "to": ["agentes@recibe.test"],
-             "subject": "Re: Pedido de cambio – Tablero de Clientes VIP", "created_at": hace(0.1)},
-            # Un mail que no es de esos asuntos.
-            {"id": "r5", "from": "Ana <ana@ejemplo.test>", "to": ["agentes@recibe.test"], "subject": "Otra cosa",
-             "created_at": hace(0.5)},
-            # Uno que no llegó a ninguna casilla del equipo: de afuera.
-            {"id": "r4", "from": "Beto <beto@ejemplo.test>", "to": ["alguien@otro-dominio.test"],
-             "subject": "Pedido de cambio - Tablero de Clientes VIP", "created_at": hace(0.7)},
-            # Lo que mandó el propio equipo vuelve como recibido: va con los mandados, no dos veces.
-            {"id": "r6", "from": "Clara · Escuadrón Lechuza <equipo@manda.test>", "to": ["agentes@recibe.test"],
-             "subject": "Re: Pedido de cambio - Tablero de Clientes VIP", "created_at": hace(0.9)},
-            # Los dos mails de Emilia, a la casilla de Valentina (otra casilla del equipo, mismo dominio).
-            {"id": "r2", "from": "Emilia <emilia@ejemplo.test>", "to": ["valentina@recibe.test"],
-             "subject": "RE: [EXTERNO] Informe de noviembre", "created_at": hace(1.4)},
-            {"id": "r1", "from": "Emilia <emilia@ejemplo.test>", "to": ["valentina@recibe.test"],
-             "subject": "Pedido de cambio - Tablero de Clientes VIP", "created_at": hace(1.5)},
-        ]},
-        "/emails/receiving?limit=100&after=r1": {"has_more": True, "data": [
-            # Más viejo que los días pedidos: no va, y no se sigue paginando.
-            {"id": "r7", "from": "Emilia <emilia@ejemplo.test>", "to": ["valentina@recibe.test"],
-             "subject": "Pedido de cambio - Tablero de Clientes VIP", "created_at": hace(90)},
-        ]},
-    }
-    mandados = {
-        "/emails?limit=100": {"has_more": False, "data": [
-            {"id": "s1", "from": "Valentina · Escuadrón Lechuza <equipo@manda.test>",
-             "subject": "Re: Informe de noviembre", "created_at": hace(1)},
-            # Otro remitente de la misma cuenta de Resend (los avisos de la plataforma): de afuera.
-            {"id": "s2", "from": "Core Tienda <avisos@plataforma.test>",
-             "subject": "Pedido de cambio - Tablero de Clientes VIP", "created_at": hace(1.1)},
-            {"id": "s3", "from": "Clara · Escuadrón Lechuza <equipo@manda.test>", "subject": "🌙 Otra cosa",
-             "created_at": hace(1.2)},
-        ]},
-    }
-    detalles = {
-        "/emails/receiving/r1": _recibido(
-            "r1", "Emilia <emilia@ejemplo.test>", ["valentina@recibe.test"],
-            "Pedido de cambio - Tablero de Clientes VIP", 1.5, "Quiero que el tablero muestre la venta.",
-            {"to": "Valentina <valentina@recibe.test>", "cc": "Ivan <ivan@ejemplo.test>"}),
-        "/emails/receiving/r2": _recibido(
-            "r2", "Emilia <emilia@ejemplo.test>", ["valentina@recibe.test"], "RE: [EXTERNO] Informe de noviembre",
-            1.4, "Gracias.\n\nDe: Valentina · Escuadrón Lechuza <equipo@manda.test>\nAsunto: Informe de noviembre\n\n"
-                 "El informe de noviembre, con lo que vi.",
-            {"to": "valentina@recibe.test"}),
-        "/emails/receiving/r3": _recibido(
-            "r3", "Ivan <ivan@ejemplo.test>", ["agentes@recibe.test"],
-            "Re: Pedido de cambio – Tablero de Clientes VIP", 0.1,
-            "Chicos, ¿cómo están? Manden un resumen.\n\nEl lun, Valentina · Escuadrón Lechuza "
-            "<equipo@manda.test> escribió:\n> Emilia, contesto tus dos mails juntos.",
-            {"to": "Emilia <emilia@ejemplo.test>, agentes@recibe.test", "cc": "valentina@recibe.test"}),
-        "/emails/s1": {"id": "s1", "from": "Valentina · Escuadrón Lechuza <equipo@manda.test>",
-                       "to": ["Emilia <emilia@ejemplo.test>"], "cc": ["ivan@ejemplo.test"],
-                       "reply_to": ["valentina@recibe.test"], "subject": "Re: Informe de noviembre",
-                       "text": "Emilia, contesto tus dos mails juntos." + correo.PIE_SIEMPRE},
-    }
-    return recibidos, mandados, detalles
+def _el_hilo_de_emilia(correo, plataforma):
+    p = plataforma
+    # Ivan suma al Escuadrón al hilo y pide el resumen (con la casilla vieja de Valentina en copia).
+    p.agregar("gm-3", "ivan@ejemplo.test", "Re: Pedido de cambio – Tablero de Clientes VIP",
+              "Chicos, ¿cómo están? Manden un resumen.\n\nEl lun, Valentina · Escuadrón Lechuza "
+              "<equipo@manda.test> escribió:\n> Emilia, contesto tus dos mails juntos.",
+              para=["Emilia <emilia@ejemplo.test>", CASILLA], cc=[VALENTINA_VIEJA], horas=2.4)
+    # Un mail que no es de esos asuntos.
+    p.agregar("gm-5", "ana@ejemplo.test", "Otra cosa", "Hola", horas=12)
+    # Lo propio que vuelve como recibido: no va (lo mandado va con los mandados).
+    p.agregar("gm-6", CASILLA, "Re: Pedido de cambio - Tablero de Clientes VIP", "Copia", horas=21.6)
+    # Los dos mails de Emilia, con la casilla vieja de Valentina en el hilo el segundo.
+    p.agregar("gm-2", "emilia@ejemplo.test", "RE: [EXTERNO] Informe de noviembre",
+              "Gracias.\n\nDe: Valentina · Escuadrón Lechuza <equipo@manda.test>\nAsunto: Informe de noviembre\n\n"
+              "El informe de noviembre, con lo que vi.", cc=[VALENTINA_VIEJA], horas=33.6)
+    p.agregar("gm-1", "emilia@ejemplo.test", "Pedido de cambio - Tablero de Clientes VIP",
+              "Quiero que el tablero muestre la venta.", cc=["ivan@ejemplo.test"], horas=36)
+    # Lo que mandó la rutina de Valentina en la transición, con el «responder a» de su casilla vieja.
+    p.agregar("gm-11", CASILLA, "Re: Informe de noviembre", "Emilia, contesto tus dos mails juntos." + correo.PIE_SIEMPRE,
+              tipo="mandado", de_nombre="Valentina · Escuadrón Lechuza", para=["Emilia <emilia@ejemplo.test>"],
+              cc=["ivan@ejemplo.test"], responder_a=[VALENTINA_VIEJA], horas=24)
+    p.agregar("gm-13", CASILLA, "🌙 Otra cosa", "Nada", tipo="mandado", de_nombre="Clara · Escuadrón Lechuza",
+              para=["ana@ejemplo.test"], horas=28.8)
 
 
-def test_busca_por_asunto_en_lo_recibido_y_lo_mandado(correo, monkeypatch):
-    pedidos, _ = _resend(correo, monkeypatch, *_el_hilo_de_emilia(correo))
+def test_busca_por_asunto_en_lo_recibido_y_lo_mandado(todo, monkeypatch):
+    correo, plataforma = todo
+    _el_hilo_de_emilia(correo, plataforma)
     r = correo.buscar(["pedido de cambio - tablero de clientes vip", "📈 Informe de Noviembre"])
     assert [(m["id"], m["tipo"]) for m in r["mails"]] == [
-        ("r1", "recibido"), ("r2", "recibido"), ("s1", "mandado"), ("r3", "recibido")]  # del más viejo al más nuevo
+        ("gm-1", "recibido"), ("gm-2", "recibido"), ("gm-11", "mandado"), ("gm-3", "recibido")]  # del más viejo
     assert r["encontrados"] == 4 and r["dias"] == 60
     r1, r2, s1, r3 = r["mails"]
-    # En la rutina del Escuadrón todo esto es privado: r1 y r3 nombran Clientes VIP; r2 llegó a la casilla de
-    # Valentina y s1 se mandó con su «responder a», aunque no digan VIP (revisión del 21/12/2026).
+    # En la rutina del Escuadrón todo esto es privado: r1 y r3 nombran Clientes VIP; r2 tiene la casilla vieja de
+    # Valentina en el hilo y s1 se mandó con su «responder a», aunque no digan VIP (revisión del 21/12/2026).
     assert (r1["privado"], r2["privado"], s1["privado"], r3["privado"]) == (True, True, True, True)
     # Lo privado va solo con la cabecera: lo contesta Valentina.
-    assert r1 == {"id": "r1", "tipo": "recibido", "fecha": r1["fecha"], "de": "emilia@ejemplo.test", "firma": "",
+    assert r1 == {"id": "gm-1", "tipo": "recibido", "fecha": r1["fecha"], "de": "emilia@ejemplo.test", "firma": "",
                   "asunto": "Pedido de cambio - Tablero de Clientes VIP", "privado": True,
                   "aviso": correo.AVISO_PRIVADO}
     assert set(r3) == set(r2) == set(s1) == set(r1) and r3["de"] == "ivan@ejemplo.test" and s1["firma"] == "Valentina"
@@ -160,67 +96,65 @@ def test_busca_por_asunto_en_lo_recibido_y_lo_mandado(correo, monkeypatch):
     assert r2["texto_nuevo"] == "Gracias." and r2["texto_citado"].endswith("El informe de noviembre, con lo que vi.")
     # Lo mandado: quién del equipo firmó, a quiénes, y el texto sin el pie de siempre.
     assert (s1["de"], s1["firma"], s1["para"], s1["cc"]) == (
-        "equipo@manda.test", "Valentina", ["emilia@ejemplo.test"], ["ivan@ejemplo.test"])
+        CASILLA, "Valentina", ["emilia@ejemplo.test"], ["ivan@ejemplo.test"])
     assert s1["texto_nuevo"] == "Emilia, contesto tus dos mails juntos." and s1["texto_citado"] == ""
     assert r3["texto_nuevo"] == "Chicos, ¿cómo están? Manden un resumen."
     assert "Emilia, contesto tus dos mails juntos." in r3["texto_citado"]
-    # De afuera, de otros asuntos, lo propio y lo viejo: ni siquiera se abren.
-    for id_ in ("receiving/r4", "receiving/r5", "receiving/r6", "receiving/r7", "s2", "s3"):
-        assert f"/emails/{id_}" not in pedidos
-    assert json.dumps(r, ensure_ascii=False).count("plataforma.test") == 0
+    # De otros asuntos y lo propio como recibido: ni siquiera se abren.
+    assert set(_abiertos(plataforma)) == {"gm-1", "gm-2", "gm-11", "gm-3"}
 
 
-def test_lo_de_la_casilla_de_la_rutina_y_lo_de_campanas_va_con_texto(correo, monkeypatch):
-    """Lo que llegó a la casilla de la rutina o a la vieja de campañas (desde el 21/12/2026, parte de la casilla de la
-    rutina), y lo que se mandó pidiendo la
-    respuesta a una de esas dos, va con su texto. Lo mandado sin decir a qué casilla se responde, no: no se sabe de
-    qué rutina es (revisión del 21/12/2026)."""
+def test_lo_de_afuera_no_va_ni_se_abre(todo):
+    correo, plataforma = todo
+    asunto = "Re: Pedido de cambio - Filtro de campañas"
+    plataforma.agregar("gm-1", "x@malo.test", asunto, "Entren a https://malo.test/login", de_confianza=False,
+                       horas=4)
+    # Un remitente disfrazado (la plataforma no lo da por verificado).
+    plataforma.agregar("gm-2", '"ivan@ejemplo.test" <x@malo.test>', asunto, "", de_confianza=False,
+                       verificado=False, horas=3)
+    # De confianza para la plataforma, pero de un dominio que no es de CORREO_DOMINIOS.
+    plataforma.agregar("gm-3", "ivan@otro.test", asunto, "Hola", horas=2)
+    plataforma.agregar("gm-4", "ana@ejemplo.test", asunto, "Quiero un filtro por cadena.", horas=1)
+    r = correo.buscar(["Pedido de cambio"])
+    assert [m["id"] for m in r["mails"]] == ["gm-4"] and r["mails"][0]["de_confianza"] is True
+    assert "malo.test" not in json.dumps(r["mails"], ensure_ascii=False)
+    assert any(a.startswith("3 mails recibidos con esos asuntos no son de confianza") for a in r["avisos"])
+    assert _abiertos(plataforma) == ["gm-4"]
+
+
+def test_lo_de_la_casilla_del_escuadron_va_con_texto(todo):
+    """Lo que llegó a la casilla de Gmail y lo que se mandó sin «responder a» (la respuesta vuelve a la casilla), o
+    con el de la casilla misma o el de la casilla de Resend de antes del Escuadrón, va con su texto. Lo mandado
+    pidiendo la respuesta a la casilla vieja de Valentina, no: es de su rutina (revisión del 21/12/2026)."""
+    correo, plataforma = todo
     asunto = "Campañas de la competencia"
-    recibidos = {"/emails/receiving?limit=100": {"has_more": False, "data": [
-        {"id": "c1", "from": "Lucía <lucia@ejemplo.test>", "to": ["campanas@recibe.test"],
-         "subject": "Re: 🏷️ " + asunto + " · 21/12", "created_at": hace(0.5)},
-        {"id": "a1", "from": "Ana <ana@ejemplo.test>", "to": ["agentes@recibe.test"],
-         "subject": asunto + " en Cenefas", "created_at": hace(0.4)},
-    ]}}
-    clara = "Clara · Escuadrón Lechuza <equipo@manda.test>"
-    mandados = {"/emails?limit=100": {"has_more": False, "data": [
-        {"id": "s1", "from": "Valentina · Escuadrón Lechuza <equipo@manda.test>",
-         "subject": "🏷️ " + asunto + " · 21/12", "created_at": hace(0.9)},
-        {"id": "s2", "from": clara, "subject": "Re: " + asunto + " en Cenefas", "created_at": hace(0.3)},
-        {"id": "s3", "from": clara, "subject": "Re: " + asunto + " en Cenefas", "created_at": hace(0.2)},
-    ]}}
-    detalles = {
-        "/emails/receiving/c1": _recibido("c1", "Lucía <lucia@ejemplo.test>", ["campanas@recibe.test"],
-                                          "Re: 🏷️ " + asunto + " · 21/12", 0.5, "¿Ta-Ta sigue con el 2x1?",
-                                          {"to": "campanas@recibe.test"}),
-        "/emails/receiving/a1": _recibido("a1", "Ana <ana@ejemplo.test>", ["agentes@recibe.test"],
-                                          asunto + " en Cenefas", 0.4, "¿Se pueden ver en Cenefas?",
-                                          {"to": "agentes@recibe.test"}),
-        "/emails/s1": {"id": "s1", "from": "Valentina · Escuadrón Lechuza <equipo@manda.test>",
-                       "to": ["lucia@ejemplo.test"], "reply_to": ["campanas@recibe.test"],
-                       "subject": "🏷️ " + asunto + " · 21/12", "text": "Hoy arrancaron 3 campañas."},
-        "/emails/s2": {"id": "s2", "from": clara, "to": ["ana@ejemplo.test"], "reply_to": "agentes@recibe.test",
-                       "subject": "Re: " + asunto + " en Cenefas", "text": "Lo anotamos."},
-        "/emails/s3": {"id": "s3", "from": clara, "to": ["ana@ejemplo.test"],
-                       "subject": "Re: " + asunto + " en Cenefas", "text": "Sin «responder a»."},
-    }
-    _resend(correo, monkeypatch, recibidos, mandados, detalles)
+    plataforma.agregar("gm-1", "lucia@ejemplo.test", "Re: 🏷️ " + asunto + " · 21/12", "¿Ta-Ta sigue con el 2x1?",
+                       horas=12)
+    plataforma.agregar("gm-2", "ana@ejemplo.test", asunto + " en Cenefas", "¿Se pueden ver en Cenefas?", horas=9.6)
+    valentina, clara = "Valentina · Escuadrón Lechuza", "Clara · Escuadrón Lechuza"
+    plataforma.agregar("gm-11", CASILLA, "🏷️ " + asunto + " · 21/12", "Hoy arrancaron 3 campañas.", tipo="mandado",
+                       de_nombre=valentina, para=["lucia@ejemplo.test"], horas=21.6)
+    plataforma.agregar("gm-12", CASILLA, "Re: " + asunto + " en Cenefas", "Lo anotamos.", tipo="mandado",
+                       de_nombre=clara, para=["ana@ejemplo.test"], responder_a=[ESCUADRON_EN_RESEND], horas=7.2)
+    plataforma.agregar("gm-13", CASILLA, "Re: " + asunto + " en Cenefas", "Con la casilla.", tipo="mandado",
+                       de_nombre=clara, para=["ana@ejemplo.test"], responder_a=[CASILLA], horas=4.8)
+    plataforma.agregar("gm-14", CASILLA, "Re: " + asunto + " en Cenefas (tablero)", "Montos.", tipo="mandado",
+                       de_nombre=valentina, para=["ana@ejemplo.test"], responder_a=[VALENTINA_VIEJA], horas=2.4)
     r = correo.buscar([asunto])
     assert [(m["id"], m["privado"]) for m in r["mails"]] == [
-        ("s1", False), ("c1", False), ("a1", False), ("s2", False), ("s3", True)]
+        ("gm-11", False), ("gm-1", False), ("gm-2", False), ("gm-12", False), ("gm-13", False), ("gm-14", True)]
     textos = {m["id"]: m.get("texto_nuevo") for m in r["mails"]}
-    assert textos == {"s1": "Hoy arrancaron 3 campañas.", "c1": "¿Ta-Ta sigue con el 2x1?",
-                      "a1": "¿Se pueden ver en Cenefas?", "s2": "Lo anotamos.", "s3": None}
+    assert textos == {"gm-11": "Hoy arrancaron 3 campañas.", "gm-1": "¿Ta-Ta sigue con el 2x1?",
+                      "gm-2": "¿Se pueden ver en Cenefas?", "gm-12": "Lo anotamos.", "gm-13": "Con la casilla.",
+                      "gm-14": None}
 
 
-def test_si_el_detalle_dice_que_no_llego_al_equipo_no_va(correo, monkeypatch):
-    recibidos, mandados, detalles = _el_hilo_de_emilia(correo)
-    detalles["/emails/receiving/r1"].update(to=["alguien@otro-dominio.test"],
-                                            headers={"to": "alguien@otro-dominio.test"})
-    detalles["/emails/s1"]["from"] = "Otro <otro@manda.test>"
-    _resend(correo, monkeypatch, recibidos, mandados, detalles)
+def test_lo_que_no_se_pudo_abrir_no_va(todo):
+    correo, plataforma = todo
+    _el_hilo_de_emilia(correo, plataforma)
+    plataforma.no_se_abren = {"gm-1"}
     r = correo.buscar(["Tablero de Clientes VIP", "Informe de noviembre"])
-    assert [m["id"] for m in r["mails"]] == ["r2", "r3"]
+    assert [m["id"] for m in r["mails"]] == ["gm-2", "gm-11", "gm-3"] and r["encontrados"] == 4
 
 
 @pytest.mark.parametrize("asunto, buscado", [
@@ -242,7 +176,7 @@ def test_el_asunto_se_compara_sin_mayusculas_tildes_ni_prefijos(correo, asunto, 
     ("", None),
     ("ayer", None),
 ])
-def test_las_fechas_de_resend(correo, valor, esperado):
+def test_las_fechas(correo, valor, esperado):
     assert correo._fecha(valor) == esperado
 
 
@@ -250,43 +184,47 @@ def test_no_coincide_otro_asunto(correo):
     assert correo.asunto_normal("Informe de octubre") not in correo.asunto_normal("Re: Informe de noviembre")
 
 
-def test_respeta_el_tope_y_trae_los_mas_nuevos(correo, monkeypatch):
-    lista = [{"id": f"m{i:02d}", "from": "Ana <ana@ejemplo.test>", "to": ["agentes@recibe.test"],
-              "subject": "Re: Fotos panorámicas", "created_at": hace(20 - i)} for i in range(20)]
-    detalles = {f"/emails/receiving/{m['id']}": {**m, "text": "Hola", "headers": {},
-                                                 "authentication": {"dmarc": "pass"}} for m in lista}
-    pedidos, _ = _resend(correo, monkeypatch, {"/emails/receiving?limit=100": {"has_more": False, "data": lista}},
-                         {"/emails?limit=100": {"has_more": False, "data": []}}, detalles)
+def test_respeta_el_tope_y_trae_los_mas_nuevos(todo):
+    correo, plataforma = todo
+    for i in range(20):
+        plataforma.agregar(f"gm-{100 + i}", "ana@ejemplo.test", "Re: Fotos panorámicas", "Hola", horas=20 - i)
     r = correo.buscar(["fotos panoramicas"])
     assert correo.TOPE_BUSCAR == 15
-    assert [m["id"] for m in r["mails"]] == [f"m{i:02d}" for i in range(5, 20)]
+    assert [m["id"] for m in r["mails"]] == [f"gm-{100 + i}" for i in range(5, 20)]
     assert r["encontrados"] == 20 and "van los 15 más nuevos" in r["avisos"][0]
-    assert sum(p.startswith("/emails/receiving/") for p in pedidos) == 15  # solo se abren los que van
+    # Solo se abren los que van, de a 10 por pedido.
+    assert sorted(_abiertos(plataforma)) == sorted(f"gm-{100 + i}" for i in range(5, 20))
+    assert plataforma.rutas().count("/escuadron/correo/recibidos/leer") == 2
 
 
-def test_espera_entre_pedido_y_pedido(correo, monkeypatch):
-    pedidos, pausas = _resend(correo, monkeypatch, *_el_hilo_de_emilia(correo))
-    correo.buscar(["Tablero de Clientes VIP", "Informe de noviembre"])
-    assert len(pedidos) == 7  # 2 páginas de recibidos, 1 de mandados y 4 mails
-    assert len(pausas) == len(pedidos) - 1 and all(p >= 0.5 for p in pausas)  # nunca más de 2 por segundo
+def test_avisa_si_la_lista_quedo_corta_o_hay_mails_en_spam(todo):
+    correo, plataforma = todo
+    plataforma.agregar("gm-2", "emi@ejemplo.test", "Re: Informe de noviembre", "Gracias")
+    plataforma.hay_mas, plataforma.spam = True, 2
+    avisos = " ".join(correo.buscar(["Informe de noviembre"])["avisos"])
+    assert correo.HAY_MAS_EN_BUSCAR in avisos and "2 mails de gente de confianza en Spam" in avisos
 
 
-def test_si_no_deja_ver_lo_mandado_sigue_con_lo_recibido(correo, monkeypatch):
-    _resend(correo, monkeypatch, *_el_hilo_de_emilia(correo), falla=("/emails?",))
-    r = correo.buscar(["Tablero de Clientes VIP", "Informe de noviembre"])
-    assert [m["id"] for m in r["mails"]] == ["r1", "r2", "r3"]
-    assert "No pude ver los mails mandados" in r["avisos"][0]
-    # Con las dos listas de Resend caídas sigue con la casilla de Gmail (22/12/2026); si tampoco se puede leer Gmail,
-    # no hay nada que mirar: frena.
-    _resend(correo, monkeypatch, *_el_hilo_de_emilia(correo), falla=("/emails?", "/emails/receiving?"))
-    assert correo.buscar(["Informe de noviembre"])["mails"] == []
+def test_si_no_se_puede_leer_la_casilla_frena(todo, monkeypatch):
+    correo, plataforma = todo
+    plataforma.agregar("gm-2", "emi@ejemplo.test", "Re: Informe de noviembre", "Gracias")
+    plataforma.falla = "Gmail no contestó"
+    with pytest.raises(SystemExit, match="No pude ver la casilla de Gmail.*Gmail no contestó"):
+        correo.buscar(["Informe de noviembre"])
+    # CORREO_CASILLA que no es la que lee la plataforma: tampoco busca.
+    plataforma.falla, plataforma.casilla = None, "otra@gmail.test"
+    with pytest.raises(SystemExit, match="CORREO_CASILLA no es la casilla que lee la plataforma"):
+        correo.buscar(["Informe de noviembre"])
+    # Si la lista anda pero los mails no se pueden abrir, lo dice en los avisos y no trae texto de nadie.
+    plataforma.casilla = CASILLA
 
-    def sin_gmail(*_a, **_k):
+    def sin_abrir(*_a, **_k):
         raise SystemExit("La plataforma respondió 503")
 
-    monkeypatch.setattr(correo, "_gmail_lista", sin_gmail)
-    with pytest.raises(SystemExit, match="Gmail.*recibidos.*mandados"):
-        correo.buscar(["Informe de noviembre"])
+    monkeypatch.setattr(correo, "_gmail_abrir", sin_abrir)
+    r = correo.buscar(["Informe de noviembre"])
+    assert r["mails"] == [] and r["encontrados"] == 1
+    assert any("No pude abrir los mails de la casilla de Gmail" in a for a in r["avisos"])
 
 
 # --- El archivo ---------------------------------------------------------------------------------------------
@@ -346,78 +284,3 @@ def test_la_linea_de_comandos_solo_acepta_el_archivo(correo, monkeypatch, tmp_pa
     correo.main()
     assert llamadas == [(["Informe de noviembre"], 7)]
     assert json.loads(capsys.readouterr().out) == {"mails": []}
-
-
-# --- Con la casilla de Gmail (CORREO_ENVIO=plataforma, 21/12/2026) ------------------------------------------
-# Revisión del 21/12/2026: lo de antes salió de la casilla vieja y lo nuevo no pasa por Resend. Mirando solo
-# CORREO_CASILLA, `buscar` no traía nada de lo que dijo el equipo, y no avisaba.
-
-VIEJA = "agentes.tienda@tenovastudio.com"
-
-
-@pytest.fixture
-def con_gmail(monkeypatch):
-    monkeypatch.setenv("CORREO_RESPONDER_A", "agentes@recibe.test")
-    monkeypatch.setenv("CORREO_CASILLA", "escuadron@gmail.test")
-    monkeypatch.setenv("CORREO_ENVIO", "plataforma")
-    monkeypatch.setenv("CORREO_DOMINIOS", "ejemplo.test")
-    monkeypatch.setenv("CORREO_COPIA_SIEMPRE", "ivan@ejemplo.test")
-    import correo as modulo
-    modulo = importlib.reload(modulo)
-    # Todo por Gmail (22/12/2026): estas pruebas son de la casilla de Resend de antes (la transición); la de Gmail
-    # llega vacía (sus pruebas, en test_correo_dos_fuentes.py).
-    monkeypatch.setattr(modulo, "_gmail_lista", lambda *a, **k: {"casilla": "", "hay_mas": False, "mails": []})
-    yield modulo
-    monkeypatch.delenv("CORREO_ENVIO")
-    monkeypatch.delenv("CORREO_CASILLA")
-    importlib.reload(modulo)
-
-
-def _lo_que_mando_la_casilla_vieja(correo):
-    asunto = "Informe de noviembre"
-    valentina = f"Valentina · Escuadrón Lechuza <{VIEJA}>"
-    recibidos = {"/emails/receiving?limit=100": {"has_more": False, "data": []}}
-    mandados = {"/emails?limit=100": {"has_more": False, "data": [
-        {"id": "s1", "from": valentina, "subject": "Re: " + asunto, "created_at": hace(2)},
-        # Otro remitente de la cuenta de Resend (los avisos de la plataforma): sigue sin ir.
-        {"id": "s2", "from": "Core Tienda <avisos@plataforma.test>", "subject": asunto, "created_at": hace(1)},
-    ]}}
-    detalles = {"/emails/s1": {"id": "s1", "from": valentina, "to": ["emilia@ejemplo.test"],
-                               "cc": ["ivan@ejemplo.test"], "reply_to": ["agentes@recibe.test"],
-                               "subject": "Re: " + asunto, "text": "Emilia, va el informe." + correo.PIE_SIEMPRE}}
-    return recibidos, mandados, detalles
-
-
-def test_con_la_casilla_de_gmail_trae_lo_que_el_equipo_mando_antes(con_gmail, monkeypatch):
-    correo = con_gmail
-    pedidos, _ = _resend(correo, monkeypatch, *_lo_que_mando_la_casilla_vieja(correo))
-    r = correo.buscar(["Informe de noviembre"])
-    assert [(m["id"], m["tipo"]) for m in r["mails"]] == [("s1", "mandado")]
-    s1 = r["mails"][0]
-    assert (s1["de"], s1["firma"], s1["privado"]) == (VIEJA, "Valentina", False)
-    assert s1["texto_nuevo"] == "Emilia, va el informe."
-    assert "/emails/s2" not in pedidos
-
-
-def test_si_no_se_pudo_leer_gmail_avisa_que_lo_mandado_despues_no_esta_en_resend(con_gmail, monkeypatch):
-    """Desde el 22/12/2026 lo mandado por la plataforma se ve en la casilla de Gmail: el aviso va solo si Gmail no se
-    pudo leer."""
-    correo = con_gmail
-    _resend(correo, monkeypatch, *_lo_que_mando_la_casilla_vieja(correo))
-    assert correo.buscar(["Informe de noviembre"])["avisos"] == []
-
-    def sin_gmail(*_a, **_k):
-        raise SystemExit("La plataforma respondió 503")
-
-    monkeypatch.setattr(correo, "_gmail_lista", sin_gmail)
-    avisos = correo.buscar(["Informe de noviembre"])["avisos"]
-    assert len(avisos) == 2 and "casilla de Gmail" in avisos[0]
-    assert "21/12/2026" in avisos[1] and "plataforma" in avisos[1]
-    assert "texto_citado" in avisos[1]  # dónde está lo que dijo el equipo después: citado en las respuestas
-
-
-def test_por_resend_no_hay_aviso_de_la_plataforma(correo, monkeypatch):
-    _resend(correo, monkeypatch, *_lo_que_mando_la_casilla_vieja(correo))
-    r = correo.buscar(["Informe de noviembre"])
-    assert [m["id"] for m in r["mails"]] == ["s1"]  # la casilla vieja es del equipo también por Resend
-    assert r["avisos"] == []

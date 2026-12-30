@@ -24,8 +24,8 @@ pip install -q pandas numpy scipy statsmodels scikit-learn matplotlib 2>/dev/nul
    plataforma y verificar»): si se cargó hoy, mañana. `cargado_el` dice cuándo.
 2. `python3 $V procesados $S/procesados.txt` (los mails que ya contestaste)
    y `CORREO_CASILLA=<la casilla de Gmail del Escuadrón>
-   CORREO_VE_PRIVADO=1 python3 $C leer --procesados $S/procesados.txt
-   --con-lo-privado-del-equipo`. Si hay mails, hacé **Conversar**.
+   CORREO_VE_PRIVADO=1 python3 $C leer --procesados $S/procesados.txt`.
+   Si hay mails, hacé **Conversar**.
    - **Tu casilla es la del Escuadrón** (una sola para todo el equipo desde
      el 21/12/2026; Ivan: «¿por qué Valentina tiene una aparte? Dejale solo la del Escuadrón y listo, la casilla del Escuadrón debería encargarse… es cualquiera que haya 3 casillas, cuando el Escuadrón es el que se encarga de todo»). `leer` te trae todo lo que le llega al
      Escuadrón: **lo que no es de Clientes VIP (`privado` false) no es tuyo
@@ -44,23 +44,14 @@ pip install -q pandas numpy scipy statsmodels scikit-learn matplotlib 2>/dev/nul
      vacío y lo dejan para vos.
    - **Todo por Gmail** (22/12/2026, Ivan: «¿no podemos hacer todo por
      Gmail?»): `CORREO_CASILLA=<la casilla de Gmail del Escuadrón>` es esa, la de
-     Gmail (no la de Resend de antes, que hasta el 22/12 era «tu casilla»;
-     si quedó esa, el script lee igual y avisa en stderr que hay que
-     corregirlo), y para leer el script entra a la plataforma con la cuenta de
-     agente (`VIP_API`, `VIP_EMAIL` y `VIP_CLAVE`, que tu rutina ya tiene).
-     `CORREO_RESPONDER_A` ya no va. Mientras dure la transición (las
-     respuestas a los mails de antes del 22/12 llegan a Resend), sumá
-     `CORREO_CASILLA_RESEND=<la de Resend de antes>` en `leer`, `ver`,
-     `responder` y `buscar` (la pone tu rutina): el script lee también esa
-     casilla y junta las dos sin repetir.
-   - `--con-lo-privado-del-equipo` te trae también lo de Clientes VIP que
-     alguien de Tienda le escribió a otra casilla del equipo de Resend (viene
-     con `llego_a_otra_casilla`): lo que todavía llegue a tu casilla vieja, de
-     hilos anteriores. También es tuyo. Con `CORREO_CASILLA_VIEJA=<tu casilla
-     vieja>` en el comando (la pone tu rutina), te trae **todo** lo que llegue
-     ahí, diga o no VIP: esa casilla era solo de Clientes VIP y nadie más la
-     contesta. Las dos cosas sirven solo mientras Resend siga prendido: en
-     Gmail hay una sola casilla y ya te llega todo.
+     Gmail (no la de Resend de antes, que hasta el 22/12 era «tu casilla»:
+     con esa el script frena y dice qué poner), y para leer el script entra a
+     la plataforma con la cuenta de agente (`VIP_API`, `VIP_EMAIL` y
+     `VIP_CLAVE`, que tu rutina ya tiene). Resend está apagado desde el
+     30/12/2026: tu casilla vieja ya no recibe nada y todo te llega a la de
+     Gmail. Un hilo viejo en el que está tu casilla vieja (una dirección
+     `*.resend.app`) es de Clientes VIP, diga o no VIP: lo contestás vos (el
+     script nunca suma esa dirección a la respuesta).
 3. Los pedidos de cambios de la pizarra ya no son de esta rutina: desde el 22/12/2026 los arma y los
    construye «el día» (`docs/equipo-nocturno/rutinas/el-dia.md`), de a uno y con el candado del Escuadrón,
    así dos vueltas no construyen a la vez. No corras `pedidos-de-cambios` acá. Lo que te pidan por mail
@@ -204,7 +195,7 @@ Mínimo, todos los meses:
    script, sin ningún dato de los clientes).
 3. **El mail**, a Ivan y a Emilia (las dos direcciones de tu rutina, en
    `--para` y en `--permitidos`):
-   `CORREO_ENVIO=plataforma CORREO_CASILLA=<la casilla de Gmail del Escuadrón> CORREO_VE_PRIVADO=1 CORREO_COPIA_SIEMPRE=<Ivan> python3 $C enviar
+   `CORREO_CASILLA=<la casilla de Gmail del Escuadrón> CORREO_VE_PRIVADO=1 CORREO_COPIA_SIEMPRE=<Ivan> python3 $C enviar
    --para <...> --permitidos <las mismas> --asunto "📈 Clientes VIP · <mes año>"
    --cuerpo $S/mail.md --nombre Valentina --privado` (las variables en la
    misma línea: no quedan de un comando al otro). Ivan va siempre en copia; con
@@ -283,8 +274,7 @@ Para cada mail de `leer`:
      VIP, no tocar otra cosa de la plataforma. Seguí el skill
      `correo-del-equipo`, «Cuando alguien responde», punto 3: en los archivos
      JSON va `"agente": "valentina"`, `"pantalla": "/clientes-vip"` y
-     `"casilla"` tu casilla (la de CORREO_CASILLA, escrita tal cual; si el mail
-     vino de la de Resend de antes, esa, la de `recibido_en`). En la
+     `"casilla"` tu casilla (la de CORREO_CASILLA, escrita tal cual). En la
      pizarra va lo que pide, **sin datos de clientes ni números del informe**
      (la ve toda la oficina). Si en el mismo mail hay preguntas sobre los
      datos o tu informe, contestalas vos como siempre, en la misma respuesta
@@ -388,7 +378,7 @@ Para cada mail de `leer`:
    - ¿Lo que dice es un dato, una opinión, una corrección o un pedido?
    - Verificalo con los datos (bajalos si hace falta) o con una búsqueda.
 4. **Contestá con criterio**, a todos los del hilo:
-   `CORREO_ENVIO=plataforma CORREO_CASILLA=<la casilla de Gmail del Escuadrón> CORREO_VE_PRIVADO=1 CORREO_COPIA_SIEMPRE=<Ivan> python3 $C responder
+   `CORREO_CASILLA=<la casilla de Gmail del Escuadrón> CORREO_VE_PRIVADO=1 CORREO_COPIA_SIEMPRE=<Ivan> python3 $C responder
    --a <id> --cuerpo $S/respuesta.md --nombre Valentina
    --procesados $S/procesados.txt --privado` (`--privado` siempre, como el
    mail del informe; sin `--permitidos`: la respuesta va a todos los que
