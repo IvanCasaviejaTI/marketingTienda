@@ -2402,11 +2402,6 @@
       "predicciones": {
         "titulo": "Predicciones del grupo",
         "sub": "{{texto}}: {{n}} clientes. De Valentina y de las compras de cada cliente.",
-        "probabilidad": "Probabilidad de abandono, en promedio",
-        "conAnalisis": "Sobre {{n}} de {{de}} con el análisis de Valentina ({{mes}})",
-        "sinAnalisis": "Valentina todavía no analizó a los clientes de este grupo",
-        "alto": "Con {{umbral}}% o más de probabilidad",
-        "altoDe": "{{pct}}% de los {{n}} con análisis",
         "esperada": "Venta esperada de {{mes}}",
         "esperadaSinMes": "Venta esperada del mes que viene",
         "esperadaDe": "La suma de lo que se espera de cada uno de sus {{n}} clientes",
@@ -2430,8 +2425,8 @@
           "estable": "Estable",
           "nuevo": "Nuevo",
           "bajando": "Bajando",
-          "en_riesgo": "En riesgo",
-          "perdido": "Perdido",
+          "en_riesgo": "Caída fuerte",
+          "perdido": "3 meses sin comprar",
           "sin_datos": "Sin datos"
         },
         "tipo": {
@@ -2473,8 +2468,8 @@
       },
       "sobre": "Sobre {{n}} de {{de}} clientes VIP ({{pct}}%), como estaban en {{mes}}",
       "avisoEstado": {
-        "perdido": "Ojo: «Perdido» es no comprar hace 3 meses o más: la venta del grupo en el mes es 0 por cómo se define (contra el año anterior da −100%).",
-        "en_riesgo": "Ojo: «En riesgo» es no haber comprado el último mes (o los dos últimos) o caer más de 40%: el grupo casi no compra en el mes por cómo se define, así que contra el año anterior cae.",
+        "perdido": "Ojo: «3 meses sin comprar» es no comprar hace 3 meses o más: la venta del grupo en el mes es 0 por cómo se define (contra el año anterior da −100%).",
+        "en_riesgo": "Ojo: «Caída fuerte» es no haber comprado el último mes (o los dos últimos) o caer más de 40%: el grupo casi no compra en el mes por cómo se define, así que contra el año anterior cae.",
         "nuevo": "Ojo: «Nuevo» es la primera compra en los últimos 3 meses: un año antes el grupo no compraba, así que no hay variación contra el año anterior.",
         "creciendo": "Ojo: «Creciendo» crece por cómo se define (sus últimos 3 meses contra los 3 de antes).",
         "bajando": "Ojo: «Bajando» baja por cómo se define (sus últimos 3 meses contra los 3 de antes)."
@@ -2514,7 +2509,7 @@
       "clientes": "Clientes que compraron",
       "frecuencia": "Frecuencia (compras por cliente)",
       "ticket": "Ticket (gasto por compra)",
-      "riesgo": "En riesgo o perdidos",
+      "riesgo": "Con caída fuerte o sin comprar",
       "probabilidad": "Probabilidad de abandono, en promedio",
       "esperada": "Venta esperada del mes que viene",
       "contra": "vs {{mes}}",
@@ -2630,7 +2625,7 @@
         "venta": "Venta por cliente por mes",
         "frecuencia": "Días con compra por mes",
         "siguieron": "Compraron en {{mes}}",
-        "riesgo": "En riesgo o perdidos en {{mes}}",
+        "riesgo": "Con caída fuerte o sin comprar en {{mes}}",
         "riesgoAntes": "Antes de la acción ({{mes}}): {{r}}% y {{c}}%.",
         "puntos": "{{n}} puntos",
         "principal": "La principal es la venta; las otras ayudan a entender."
@@ -2717,7 +2712,8 @@
         "frecuencia": "Bajaron la frecuencia",
         "dejaron": "Dejaron una categoría",
         "descubrieron": "Descubrieron una categoría",
-        "segmento": "Un segmento del filtro"
+        "segmento": "Un segmento del filtro",
+        "alerta": "En alerta"
       },
       "ficha": {
         "titulo": "Acciones en las que estuvo",
@@ -2934,10 +2930,6 @@
         "segmentosNota": "El estado de hoy de cada cliente y cómo vienen sus últimos 3 meses contra los 3 de antes."
       },
       "clientes": {
-        "expuestos": "Clientes con más venta expuesta",
-        "expuestosFrase": "Los {{n}} primeros; la lista completa, abajo.",
-        "expuestosNota": "Lo que compran por trimestre × su probabilidad de abandono. Tocá un número de cliente para ver su ficha.",
-        "sinProbabilidad": "Falta que Valentina publique la probabilidad de abandono de cada cliente.",
         "abrirFicha": "Ver la ficha del cliente {{id}}",
         "lista": "La lista completa, con la ficha de cada cliente."
       },
@@ -3263,7 +3255,7 @@
       "erro": "erró {{pct}}% ({{n}} clientes)",
       "pruebaSub_one": "Cuánto erró lo esperado en el último mes.",
       "pruebaSub_other": "Cuánto erró lo esperado en los últimos {{n}} meses.",
-      "enJuegoRegla": "Para cada estado que no es «En riesgo» ni «Perdido»: lo que compran por mes sus clientes (lo de 12 meses ÷ 12) × la probabilidad de pasar a «En riesgo» o «Perdido» el mes que viene, sacada de cómo se movieron todos los clientes VIP en los últimos meses. Es lo que se perdería si pasan, no lo que se va a perder."
+      "enJuegoRegla": "Para cada estado que no es «Caída fuerte» ni «3 meses sin comprar»: lo que compran por mes sus clientes (lo de 12 meses ÷ 12) × la probabilidad de pasar a «Caída fuerte» o «3 meses sin comprar» el mes que viene, sacada de cómo se movieron todos los clientes VIP en los últimos meses. Es lo que se perdería si pasan, no lo que se va a perder."
     },
     "externos": {
       "noSeTrajo": "No se pudieron traer las cargas de costos y gasto total.",
@@ -3398,12 +3390,7 @@
       "techoDebajo": "Ya gasta más que el techo de sus parecidos: por gasto no se le ve lugar para crecer; lo que queda es lo que no compra.",
       "gastoMensualNota": "promedio de los meses que compró (hasta 12)",
       "estadosLista": "Mes a mes",
-      "regla": "Las ofertas salen de comparar al cliente con 30 parecidos (mismo quintil de gasto y canal): lo que ellos compran y él no (o mucho menos), una categoría que suele venir después de lo que compró el mes pasado (un producto puente) o una que compraba y dejó. «La compraría igual» es la probabilidad de que la compre sin que se la ofrezcan, medida con lo que pasó en meses anteriores. El techo es lo que gastan por mes los que más gastan entre sus parecidos.",
-      "dejo": {
-        "titulo": "Lo que dejó de comprar (de sus 3 categorías principales de cada mes: estaban en los 9 meses de antes y no en los últimos 3)",
-        "fila": "{{plata}} antes · la última vez en {{mes}}",
-        "nada": "Nada: sus categorías principales de antes siguen en los últimos 3 meses."
-      }
+      "regla": "Las ofertas salen de comparar al cliente con 30 parecidos (mismo quintil de gasto y canal): lo que ellos compran y él no (o mucho menos), una categoría que suele venir después de lo que compró el mes pasado (un producto puente) o una que compraba y dejó. «La compraría igual» es la probabilidad de que la compre sin que se la ofrezcan, medida con lo que pasó en meses anteriores. El techo es lo que gastan por mes los que más gastan entre sus parecidos."
     },
     "definiciones": {
       "titulo": "Oportunidades, billetera y estados",
@@ -3433,7 +3420,7 @@
       },
       "estados": {
         "nombre": "Estados de un mes al otro",
-        "que": "Cuántos clientes pasaron de cada estado (Creciendo, Estable, Nuevo, Bajando, En riesgo, Perdido) a cada estado entre un mes y el siguiente, más los que entraron y salieron de la lista. Lo esperado del mes que viene usa esas proporciones de los últimos 12 meses."
+        "que": "Cuántos clientes pasaron de cada estado (Creciendo, Estable, Nuevo, Bajando, Caída fuerte, 3 meses sin comprar) a cada estado entre un mes y el siguiente, más los que entraron y salieron de la lista. Lo esperado del mes que viene usa esas proporciones de los últimos 12 meses."
       }
     },
     "etapa6": {
@@ -3674,7 +3661,13 @@
         "vs": "vs {{mes}}",
         "totalNoSeFiltra": "Total de la tienda (no se filtra)",
         "totalNoSeFiltraConIva": "Total de la tienda (con IVA, no se filtra)",
-        "sinComparar": "— (el año anterior vino con otro IVA: no se compara)"
+        "sinComparar": "— (el año anterior vino con otro IVA: no se compara)",
+        "porAnios": {
+          "titulo": "Mes a mes, un año sobre otro",
+          "vip": "Venta de los VIP",
+          "tienda": "Venta de la tienda",
+          "peso": "Peso de los VIP"
+        }
       },
       "composicion": {
         "titulo": "Cómo se compone",
@@ -3840,7 +3833,6 @@
         }
       },
       "ficha": {
-        "articulos": "los 10 artículos que más compra (llegan con el detalle de productos que ya se carga).",
         "persona": "Persona",
         "tramo": "{{tramo}} años",
         "edad": "{{desde}} o {{hasta}} años",
@@ -3907,6 +3899,7 @@
           "loyalty": "Acá va: faltan los puntos y los canjes de Loyalty por cliente y mes; lo pasa Fidelidad.",
           "marcaPropia": "Acá va: falta el catálogo de marca propia por artículo; lo pasa Comercial."
         },
+        "alertasSinCalcular": "Acá va: quiénes están en alerta y por qué. Se está calculando con lo cargado; aparece solo cuando termina.",
         "sinSincronizar": "Acá va: la conexión está configurada pero todavía no se sincronizó (botón «Sincronizar»).",
         "sinMesesEnComun": "Acá va: la venta de la tienda no tiene ningún mes en común con los meses VIP cargados; la pasa inteligencia comercial.",
         "sinCuatroTrimestres": "Acá va: el archivo de todos los clientes no tiene 4 trimestres completos seguidos; lo pasa inteligencia comercial.",
@@ -3961,7 +3954,13 @@
       },
       "reglaMarcaPropia": "La marca propia de cada artículo sale de la carga más nueva que no diga «Sin dato»; lo que sigue sin dato se completa con el catálogo de marca propia. La cobertura es la parte de la venta VIP por artículo del último mes que tiene el dato, antes y después del catálogo.",
       "reglaHoy": "Aplicar la misma regla a la última ventana completa: no es una estimación. «Saldrían» son VIP que hoy no calificarían; «entrarían», clientes que no son VIP y hoy sí.",
-      "reglaPanel": "Todos los clientes VIP de los datos cargados, con 0 en los meses en que no compraron, menos las cuentas excluidas."
+      "reglaPanel": "Todos los clientes VIP de los datos cargados, con 0 en los meses en que no compraron, menos las cuentas excluidas.",
+      "alertas": {
+        "pausa": "Lleva más meses seguidos sin comprar que en cualquiera de sus pausas de antes. Si ya hizo pausas así de largas, no salta: se cuenta aparte.",
+        "mes": "En el último mes cerrado compró menos de la mitad que en el mismo mes del año anterior y menos de la mitad de su promedio de 12 meses. Cuenta solo si ese mes del año anterior había comprado por lo menos su promedio.",
+        "dias": "Sigue comprando, pero en los últimos 3 meses vino la mitad de los días por mes o menos que en el año anterior a esos meses, y por lo menos 2 días menos.",
+        "categoria": "Una categoría que compraba en 3 de cada 4 meses, y que era el 10% o más de lo que gasta, cayó a la mitad o menos en el promedio de los últimos 3 meses, contra el año de antes y contra los mismos 3 meses del año anterior. Una categoría que no vino en el archivo no cuenta."
+      }
     },
     "pagina": {
       "sucursales": "Todas las sucursales",
@@ -4129,20 +4128,6 @@
         "titulo": "Los clientes, en números",
         "total": "Clientes",
         "totalDelGrupo": "Clientes del grupo",
-        "totalNota": "Los VIP del mes que se mira.",
-        "delGrupo": "{{pct}}% del grupo",
-        "filtrar": "Tocá para ver solo los clientes «{{estado}}».",
-        "sacarFiltro": "Tocá para sacar el filtro de estado.",
-        "porEstado": "Por estado",
-        "expuesta": "Venta expuesta",
-        "expuestaNota": "De los {{n}} clientes más expuestos, por trimestre.",
-        "riesgoAlto": "Alto riesgo de abandono",
-        "riesgoAltoNota": "{{pct}}% o más de probabilidad · {{plata}} en 3 meses",
-        "riesgoAltoDelGrupo": "{{pct}}% o más de probabilidad, del grupo.",
-        "sinRiesgo": "Valentina todavía no la publicó.",
-        "expuestaDe": "venta expuesta · compra {{plata}} por trimestre",
-        "probabilidad": "Prob. de abandono",
-        "verLos": "Ver los {{n}} en una tabla",
         "buscar": "Buscar y filtrar"
       },
       "aporte": {
@@ -4181,6 +4166,211 @@
       },
       "acciones": {
         "comoSeMide": "Cómo se mide una acción"
+      }
+    },
+    "alertas": {
+      "titulo": "Clientes en alerta",
+      "tituloDe": "Clientes en alerta, {{mes}}",
+      "comoSeCalcula": "Cómo se calcula",
+      "como": "Cada cliente se compara con lo que él mismo hacía, no con un promedio de todos. Se mira solo con meses cerrados y se calcula de nuevo con cada carga: si el cliente vuelve a comprar como siempre, sale solo de la alerta.",
+      "prueba": "Lo probamos con los meses que ya pasaron ({{desde}} a {{hasta}}): de los que estaban en alerta, el {{alerta}}% siguió comprando menos de la mitad de lo suyo en los 3 meses siguientes; de todos los clientes, el {{todos}}%. Por alerta: {{detalle}}.",
+      "queEsLaPlata": "La plata es una estimación: lo que compraba por mes (promedio de 12 meses) menos lo que compra ahora. Si tiene más de una alerta, cuenta una sola vez, la más grande.",
+      "sigueSiendoVip": "Estar en alerta no saca a nadie de VIP: VIP son los que más gastaron en el último año.",
+      "noVinieron": "El último archivo no trajo {{lista}}: eso no cuenta como caída.",
+      "datosHasta": "Datos hasta {{mes}}",
+      "datosHastaHoy": "Datos hasta {{mes}}, todavía sin cerrar",
+      "actualizando": "Actualizando con lo último que se cargó…",
+      "unMes": "un mes",
+      "nMeses": "{{n}} meses",
+      "nClientes": "{{n}} clientes",
+      "clientesDe": "{{n}} de {{de}} clientes",
+      "enAlerta": "En alerta",
+      "deTantos": "{{pct}}% de {{de}} clientes",
+      "dejanDeGastar": "Dejan de gastar",
+      "dejanDeGastarPorMes": "Dejan de gastar por mes",
+      "porMesEstimado": "Por mes, contra lo que compraba cada uno.",
+      "plataPorMes": "{{plata}} por mes",
+      "entraron": "Entraron este mes",
+      "salieron": "Salieron",
+      "volvieron": "Volvieron a lo suyo",
+      "contraElMesAnterior": "Estaban en alerta el mes anterior.",
+      "volvieronNota": "Se recuperaron {{plata}} por mes.",
+      "dondeSePierde": "Dónde se pierde más",
+      "dondeSePierdeNota": "Por mes, sumando lo que deja de gastar cada cliente en alerta. Tocá una para ver sus clientes.",
+      "categorias": "Categorías que se cayeron",
+      "sucursales": "Sucursales",
+      "mesAMes": "Clientes en alerta, mes a mes",
+      "grupos": "A quiénes y por qué",
+      "gruposNota": "Un cliente puede estar en más de una alerta. La sugerencia es una idea: no se le manda nada a nadie.",
+      "verClientes": "Ver los {{n}}",
+      "verTodos": "Ver los {{n}} en alerta",
+      "verEnLaLista": "Tocá para verlos en la lista.",
+      "sacar": "Ver todos",
+      "nadie": "Nadie está en alerta.",
+      "nadieConEso": "Ningún cliente con eso.",
+      "aQuienLlamar": "A quién llamar primero",
+      "menosPorMes": "Menos por mes",
+      "comoEsta": "Cómo está",
+      "porAlerta": "Por alerta",
+      "losDemas": "Los demás",
+      "conCompras": "Con compras en el último año.",
+      "elegirAlerta": "Elegir una alerta",
+      "todosLosClientes": "Todos los clientes",
+      "tipo": {
+        "pausa": "Pausa rara para ese cliente",
+        "mes": "Mucho menos que hace un año",
+        "dias": "Viene menos días",
+        "categoria": "Se le cayó una categoría"
+      },
+      "corto": {
+        "pausa": "Pausa rara",
+        "mes": "Compró mucho menos",
+        "dias": "Menos días",
+        "categoria": "Dejó una categoría"
+      },
+      "regla": {
+        "pausa": "Lleva más meses seguidos sin comprar que en cualquiera de sus pausas de antes. Si ya hizo pausas así de largas, no salta: se cuenta aparte.",
+        "mes": "En el último mes cerrado compró menos de la mitad que en el mismo mes del año anterior y menos de la mitad de su promedio. Cuenta solo si ese mes del año anterior había comprado por lo menos su promedio.",
+        "dias": "Sigue comprando, pero en los últimos 3 meses vino la mitad de los días por mes o menos, y por lo menos 2 días menos.",
+        "categoria": "Una categoría que compraba casi todos los meses, y que era el 10% o más de lo que gasta, cayó a la mitad o menos en los últimos 3 meses."
+      },
+      "accion": {
+        "pausa": "Llamarlos o escribirles, con un beneficio para volver en lo que más compraban.",
+        "mes": "Un cupón para este mes en lo que más compraban.",
+        "dias": "Un beneficio por volver en la semana: descuento en la próxima compra o envío sin cargo.",
+        "categoria": "Un cupón de la categoría que dejó cada uno (está en su ficha)."
+      },
+      "estado": {
+        "alerta": "En alerta",
+        "su_pausa": "En una pausa de las suyas",
+        "nuevo": "Nuevo",
+        "crece": "Compra más que siempre",
+        "estable": "Compra como siempre",
+        "baja": "Compra un poco menos",
+        "sin_compras": "Sin compras en el último año"
+      },
+      "elegido": {
+        "todas": "Todos los que están en alerta",
+        "entraron": "Entraron en alerta este mes",
+        "siguen": "Siguen en alerta",
+        "salieron": "Salieron de la alerta",
+        "recuperados": "Volvieron a comprar como siempre",
+        "categoria": "Se les cayó {{nombre}}",
+        "sucursal": "En alerta, {{nombre}}"
+      },
+      "orden": {
+        "alerta": "A quién llamar primero",
+        "caida": "Los que más bajaron",
+        "venta": "Los que más compran",
+        "ventaDelMes": "Los que más compraron en {{mes}}",
+        "esperada": "Los que más van a comprar",
+        "cliente": "Número de cliente"
+      },
+      "motivo": {
+        "pausa": "No compra hace {{meses}} y {{antes}}. Gastaba {{plata}} por mes.",
+        "sinPausas": "hasta ahora compraba todos los meses",
+        "pausaDeAntes": "su pausa más larga había sido de {{meses}}",
+        "mes": "En {{mes}} compró {{ahora}} y en {{anterior}} había comprado {{antes}}.",
+        "mesNada": "En {{mes}} no compró nada y en {{anterior}} había comprado {{antes}}.",
+        "dias": "Viene {{ahora}} días por mes y venía {{antes}}.",
+        "categoria": "De {{categoria}} compraba {{antes}} por mes y ahora compra {{ahora}}.",
+        "categoriaNada": "De {{categoria}} compraba {{antes}} por mes y ahora no compra nada."
+      },
+      "queHacer": {
+        "pausa": "Llamarlo o escribirle y preguntarle qué pasó, con un beneficio para volver.",
+        "pausaEn": "Llamarlo o escribirle y preguntarle qué pasó, con un beneficio para volver en {{categoria}}, lo que más compraba.",
+        "mes": "Un cupón para este mes.",
+        "mesEn": "Un cupón de {{categoria}} para este mes: es lo que más compraba.",
+        "dias": "Un beneficio por volver en la semana: descuento en la próxima compra o envío sin cargo.",
+        "categoria": "Un cupón de {{categoria}}, que es lo que dejó de llevar."
+      },
+      "anios": {
+        "elegir": "Elegir hasta {{n}} años",
+        "contra": "{{nuevo}} contra {{antes}}, los mismos {{n}} meses",
+        "hastaTres": "Se ven hasta {{n}} años a la vez: tocá uno para cambiarlo.",
+        "verNumeros": "Ver los números",
+        "ocultarNumeros": "Ocultar los números",
+        "mes": "Mes"
+      },
+      "ficha": {
+        "titulo": "Cliente {{id}}",
+        "puestoLargo": "Puesto {{n}} de {{de}} clientes VIP por lo que gastó en el último año",
+        "comoEsta": "Cómo está",
+        "desde": "desde {{mes}}",
+        "explica": {
+          "alerta": "",
+          "su_pausa": "No compra hace {{n}} meses, pero ya hizo pausas así antes.",
+          "nuevo": "Empezó hace poco: todavía no hay con qué comparar.",
+          "crece": "En {{mes}} compró {{ahora}}; su promedio es {{promedio}} por mes.",
+          "estable": "En {{mes}} compró {{ahora}}; su promedio es {{promedio}} por mes.",
+          "baja": "En {{mes}} compró {{ahora}}; su promedio es {{promedio}} por mes.",
+          "sin_compras": "No compró nada en los últimos 12 meses."
+        },
+        "porMes": "{{plata}} por mes",
+        "queOfrecer": "Qué ofrecerle:",
+        "historia": "Cómo estuvo cada mes",
+        "sinAlertas": "sin alertas",
+        "quienEs": "Quién es",
+        "sexo": "Sexo",
+        "edad": "Edad",
+        "edadEntre": "{{desde}} o {{hasta}} años",
+        "tramo": "Tramo de {{tramo}}",
+        "sucursal": "Sucursal",
+        "canal": "Tienda o web",
+        "puesto": "Puesto entre los VIP",
+        "puestoNota": "Por lo que gastó en 12 meses.",
+        "puestoDe": "{{n}} de {{de}}",
+        "tipo": "Tipo de cliente",
+        "ultimaCompra": "Último mes con compra",
+        "cuantoVale": "Cuánto vale",
+        "doceMeses": "12 meses hasta {{mes}}",
+        "gasto": "Gastó en 12 meses",
+        "margen": "Margen",
+        "margenPct": "{{pct}}% de la venta",
+        "ticket": "Compra promedio",
+        "dejaDeGastar": "Deja de gastar",
+        "dejaDeGastarNota": "Contra lo que compraba.",
+        "esperado": "Esperado el próximo mes",
+        "ritmo": "Su ritmo",
+        "diasPorMes": "Días que viene, los meses que compra",
+        "comprasPorMes": "Compras por mes",
+        "mesesConCompra": "Meses con compra",
+        "nDe": "{{n}} de {{de}}",
+        "pausaMasLarga": "Pausa más larga",
+        "ninguna": "Ninguna",
+        "mesesFuertes": "Meses más fuertes",
+        "parejo": "Compra parejo todo el año.",
+        "mesAMes": "Mes a mes, un año sobre otro",
+        "hastaElMes": "hasta {{mes}}",
+        "ventaDelCliente": "Lo que compró cada mes, con los años superpuestos",
+        "queCompra": "Qué compra",
+        "queCompraNota": "por mes: los 3 meses hasta {{mes}} contra el año de antes",
+        "que": {
+          "dejo": "Dejó",
+          "bajo": "Bajó",
+          "subio": "Subió",
+          "nueva": "Nueva",
+          "igual": "Igual"
+        },
+        "antesAhora": "compraba {{antes}}, ahora {{ahora}}",
+        "mismoMesesAntes": "en los mismos meses del año anterior, {{plata}}",
+        "verLasCategorias": "Ver las {{n}} categorías",
+        "dejoDeLlevar": "Llevaba seguido y ya no lleva",
+        "dejoFila": "{{plata}} por mes · la última vez, {{mes}}",
+        "parecidos": "Contra los que gastan parecido",
+        "parecidosNota": "la mitad de {{n}} clientes está por debajo",
+        "porMesTitulo": "Por mes",
+        "esteCliente": "Este cliente",
+        "losParecidos": "Los parecidos",
+        "fila": {
+          "gasto": "Gasto",
+          "dias": "Días que viene"
+        },
+        "volvio": "Después compró en {{con}} de {{de}} meses: {{ahora}} por mes, contra {{antes}} en los 3 de antes.",
+        "noVolvio": "Todavía no volvió a comprar.",
+        "sinMesesDespues": "Todavía no hay un mes cargado después.",
+        "productos": "Productos y promociones",
+        "productosTexto": "Acá va: qué productos compra, el día de cada compra y qué parte era de cada promoción del calendario. Llega con los tickets de Marketing Cloud: hoy la plataforma guarda de cada cliente el mes y la categoría, no el producto. Cuando esté, va a decir que compró productos que estaban en la promoción, no que haya comprado por ella."
       }
     }
   },

@@ -54,7 +54,7 @@ LADOS_DESPAREJOS = 3.0
 MAX_DIAS = 92           # entre el inicio y el fin de una acción
 EFECTO_BUSCADO = 0.05   # «para ver uno de 5% harían falta unos N por grupo»
 CANALES = ("mail", "sms", "llamada", "cupon", "otro")
-TIPOS = ("riesgo", "frecuencia", "dejaron", "descubrieron", "segmento", "no_calificarian")
+TIPOS = ("riesgo", "frecuencia", "dejaron", "descubrieron", "segmento", "no_calificarian", "alerta")
 
 REGLA = ("Estimación. Se compara a los que recibieron contra su grupo de control (el sorteo de su lista: uno nuevo para "
          "cada acción al mismo grupo), a todos aunque a alguno no le haya llegado, descontando lo que cada uno compraba "
@@ -63,7 +63,7 @@ REGLA = ("Estimación. Se compara a los que recibieron contra su grupo de contro
 
 
 def tipo_de_grupo(clave: str) -> str:
-    """riesgo, frecuencia, dejaron, descubrieron o segmento (el del filtro general)."""
+    """riesgo, frecuencia, dejaron, descubrieron, alerta o segmento (el del filtro general)."""
     base = clave.split(":", 1)[0]
     return base if base in TIPOS else "segmento"
 

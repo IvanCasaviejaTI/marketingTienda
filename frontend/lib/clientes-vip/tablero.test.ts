@@ -8,11 +8,12 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { SUPERFICIE, contraste } from './aspecto'
 import { barrasDeCascada } from './explicacion'
+import type { AlertasVip } from './alertas'
 import type { Gestion } from './gestion'
 import {
   COLOR_DEL_MATIZ, MATICES, MATIZ_DEL_ESTADO, MATIZ_DEL_GRUPO, MATIZ_DE_LA_OFERTA, chipDeVariacion, coberturaDelDato, escalaDivergente,
-  cuentaDeLaDescomposicion, filasDelAporte, frasesDelResumen, indicadoresDeClientes, indicadoresDeLosFactores, porqueDelFactor, lineaDelMinigrafico, matizDeLaProbabilidad, matizDelEstado,
-  matizDelNivel, matizDelPuntaje, miniIndicadoresDelResumen, puntosCortos, serieDelAnio, textosDelAporte, tipoDeGrupo, variablesDelMatiz,
+  cuentaDeLaDescomposicion, filasDelAporte, frasesDelResumen, indicadoresDeLosFactores, porqueDelFactor, lineaDelMinigrafico, matizDelEstado,
+  matizDelNivel, miniIndicadoresDelResumen, puntosCortos, serieDelAnio, textosDelAporte, tipoDeGrupo, variablesDelMatiz,
 } from './tablero'
 
 let pasaron = 0
@@ -22,6 +23,14 @@ function prueba(nombre: string, fn: () => void) {
   console.log('  ✓', nombre)
 }
 const leer = (a: string) => readFileSync(join(process.cwd(), a), 'utf8')
+
+const suma = (clientes: number, plata: number) => ({ clientes, plata })
+const TIPOS = { pausa: suma(120, 3_000_000), mes: suma(250, 3_300_000), dias: suma(60, 200_000), categoria: suma(90, 900_000) }
+const ALERTAS: AlertasVip = { calculo: { estado: 'lista' }, mes: '2026-11', ultimo: '2026-11', totales: {
+  mes: '2026-11', clientes: 6_000, alerta: suma(420, 6_300_000), tipos: TIPOS, principal: TIPOS,
+  estados: { alerta: 420, su_pausa: 80, nuevo: 0, crece: 1_500, estable: 3_000, baja: 1_000, sin_compras: 0 },
+  movimiento: { entraron: suma(150, 2_000_000), siguen: suma(270, 4_300_000), salieron: suma(60, 800_000), recuperados: suma(35, 500_000) },
+} }
 
 function gestion(cambios: Partial<Gestion> = {}): Gestion {
   return {
@@ -106,9 +115,8 @@ prueba('el color de cada estado es uno solo, venga con su nombre o con su valor 
   assert.equal(matizDelEstado('PERDIDO'), 'rojo')
   assert.equal(matizDelEstado('Otra cosa'), 'gris')
   assert.equal(matizDelEstado(null), 'gris')
-  // Lo usan la lista, los indicadores de Clientes, las tarjetas de los más expuestos y el perfil.
+  // Lo usa el perfil.
   assert.ok(leer('components/clientes-vip/Tablero.tsx').includes('return <Chip m={matizDelEstado(estado)} titulo={titulo}>{texto ?? estado}</Chip>;'))
-  assert.ok(leer('components/clientes-vip/ListaClientes.tsx').includes('<ChipDeEstado estado={c.segmento}'))
   assert.ok(leer('components/clientes-vip/Perfil.tsx').includes('matiz(matizDelEstado(v.valor))'))
 })
 
@@ -128,17 +136,11 @@ prueba('los niveles, los tipos de oferta, los grupos y el riesgo: pocos colores,
   assert.equal(tipoDeGrupo('dejaron:FRESCOS'), 'dejaron')
   assert.equal(tipoDeGrupo('descubrieron:TECNOLOGIA'), 'descubrieron')
   assert.equal(tipoDeGrupo('segmento'), 'otro')
-  assert.deepEqual(MATIZ_DEL_GRUPO, { riesgo: 'rojo', frecuencia: 'ambar', dejaron: 'naranja', descubrieron: 'verde', otro: 'gris' })
-  // La probabilidad de abandono contra el umbral del informe, y el puntaje de la plataforma.
-  assert.equal(matizDeLaProbabilidad(0.38, 0.3), 'rojo')
-  assert.equal(matizDeLaProbabilidad(0.3, 0.3), 'rojo')
-  assert.equal(matizDeLaProbabilidad(0.26, 0.3), 'ambar')
-  assert.equal(matizDeLaProbabilidad(0.1, 0.3), 'gris')
-  assert.equal(matizDeLaProbabilidad(null), 'gris')
-  assert.equal(matizDelPuntaje(100), 'rojo')
-  assert.equal(matizDelPuntaje(70), 'rojo')
-  assert.equal(matizDelPuntaje(40), 'ambar')
-  assert.equal(matizDelPuntaje(39), 'gris')
+  assert.deepEqual(MATIZ_DEL_GRUPO, {
+    pausa: 'rojo', mes: 'naranja', dias: 'ambar', categoria: 'violeta', todas: 'rojo',
+    riesgo: 'rojo', frecuencia: 'ambar', dejaron: 'naranja', descubrieron: 'verde', otro: 'gris' })
+  for (const t of ['pausa', 'mes', 'dias', 'categoria', 'todas']) assert.equal(tipoDeGrupo(`alerta:${t}`), t)
+  assert.equal(tipoDeGrupo('alerta:inventada'), 'otro')
 })
 
 prueba('el chip de una variación lleva flecha, signo y color: nunca solo el color', () => {
@@ -183,7 +185,7 @@ prueba('el minigráfico de un indicador: los meses del año hasta el del informe
 // ---------------------------------------------------------------------------
 
 prueba('los números chicos de cada pregunta salen de los mismos datos que su frase', () => {
-  const x = miniIndicadoresDelResumen(gestion())
+  const x = miniIndicadoresDelResumen(gestion(), ALERTAS)
   assert.deepEqual(x.analisis, [
     { clave: 'venta', etiqueta: 'Venta', valor: '−10,0%', matiz: 'rojo' },
     { clave: 'clientes', etiqueta: 'Clientes', valor: '−4,0%', matiz: 'rojo' },
@@ -193,10 +195,9 @@ prueba('los números chicos de cada pregunta salen de los mismos datos que su fr
   assert.deepEqual(x['que-lo-explica'].map((d) => [d.etiqueta, d.valor, d.matiz]), [
     ['Clientes', '−3,9 pts', 'rojo'], ['Compras por cliente', '−8,2 pts', 'rojo'], ['Gasto por compra', '+2,2 pts', 'verde'],
   ])
-  // Los grupos: los de alto riesgo y los de la frecuencia, de su grupo; los que dejaron una categoría, clientes
-  // distintos (los de Valentina), no la suma de los grupos.
+  // Las alertas: cuántos, cuánta plata por mes y cuántos volvieron a lo suyo.
   assert.deepEqual(x['que-hacer'].map((d) => [d.etiqueta, d.valor, d.matiz]), [
-    ['Alto riesgo', '420', 'rojo'], ['Bajaron frecuencia', '1.500', 'ambar'], ['Dejaron categoría', '900', 'naranja'],
+    ['En alerta', '420', 'rojo'], ['Dejan de gastar por mes', '$ 6,3 M', 'naranja'], ['Volvieron a lo suyo', '35', 'verde'],
   ])
 })
 
@@ -214,16 +215,16 @@ prueba('lo que no tiene dato no inventa un número chico', () => {
 })
 
 prueba('la frase de cada pregunta va acortada a lo esencial, y la entera queda', () => {
-  const f = frasesDelResumen(gestion())
+  const f = frasesDelResumen(gestion(), ALERTAS)
   assert.equal(f.analisis.corta, 'La venta bajó 10,0% (−$ 20 M) contra noviembre 2025.')
   // La entera es la de siempre (la de gestion.ts): dice también los clientes y el margen.
   assert.ok(f.analisis.entera.startsWith('La venta bajó 10,0% (−$ 20 M) contra noviembre 2025 y compraron 4.800 clientes'))
   assert.equal(f['que-lo-explica'].corta, f['que-lo-explica'].entera)
-  assert.equal(f['que-hacer'].corta, 'En los de alto riesgo hay $ 6,3 M por trimestre en juego. Empezar por los 2 con más venta expuesta.')
-  assert.ok(f['que-hacer'].entera.startsWith('Hay 420 clientes con alto riesgo de abandono'))
-  // Un mes que no es el último: los grupos de Valentina son de hoy y la frase lo explica; va entera.
-  const viejo = frasesDelResumen(gestion({ mes: '2026-10', ultimo_mes: '2026-11' }))
-  assert.equal(viejo['que-hacer'].corta, viejo['que-hacer'].entera)
+  assert.match(f['que-hacer'].corta, /^Cada cliente contra su propia historia/)
+  assert.ok(f['que-hacer'].entera.startsWith('En noviembre 2026 hay 420 clientes en alerta'))
+  // Sin las alertas todavía: va lo que falta, no un cero.
+  const sin = frasesDelResumen(gestion())
+  assert.equal(sin['que-hacer'].corta, sin['que-hacer'].entera)
   // Sin el año anterior, la de ¿Cómo nos fue? también va entera (dice que falta).
   const g = gestion()
   g.resumen.venta = { ahora: 180_000_000, antes: null, diferencia: null, variacion: null }
@@ -333,39 +334,6 @@ prueba('los tres factores de la descomposición, como indicadores', () => {
 // Clientes
 // ---------------------------------------------------------------------------
 
-prueba('los indicadores de Clientes salen del perfil y del informe que ya están en pantalla', () => {
-  const perfil = { clientes: 6_000, estado: { valores: [
-    { valor: 'Perdido', clientes: 150, pct: 2.5 }, { valor: 'Creciendo', clientes: 2_100, pct: 35 }, { valor: 'En riesgo', clientes: 600, pct: 10 },
-    { valor: 'Estable', clientes: 1_800, pct: 30 }, { valor: 'Nuevo', clientes: 0, pct: 0 }, { valor: 'Bajando', clientes: 1_350, pct: 22.5 },
-  ] } }
-  const x = indicadoresDeClientes({ perfil, g: gestion() })
-  assert.equal(x.total, 6_000)
-  // En el orden del ciclo, con su color, y sin los que no tienen a nadie.
-  assert.deepEqual(x.estados.map((e) => [e.estado, e.clientes, e.matiz]), [
-    ['Creciendo', 2_100, 'verde'], ['Estable', 1_800, 'gris'], ['Bajando', 1_350, 'ambar'], ['En riesgo', 600, 'naranja'], ['Perdido', 150, 'rojo'],
-  ])
-  // La venta expuesta es la suma de los más expuestos que trae el informe.
-  assert.deepEqual(x.expuesta, { total: 200_000 + 60_000, clientes: 2 })
-  assert.deepEqual(x.riesgoAlto, { clientes: 420, venta3m: 6_300_000 })
-})
-
-prueba('con el filtro, los de alto riesgo son los del grupo; sin el análisis de Valentina, no hay número', () => {
-  const conFiltro = gestion({ predicciones: { analisis: '2026-11', de: 31, con_analisis: 30, probabilidad_promedio: 0.2, alto_riesgo: 4, umbral_alto: 0.3,
-    venta_esperada: null, venta_esperada_motivo: null, proximas: [], es_estimacion: true } })
-  assert.deepEqual(indicadoresDeClientes({ perfil: null, g: conFiltro }).riesgoAlto, { clientes: 4, venta3m: null })
-  const sin = gestion()
-  sin.valentina = { ...sin.valentina, con_probabilidad: 0 }
-  assert.equal(indicadoresDeClientes({ perfil: null, g: sin }).riesgoAlto, null)
-  // Sin perfil ni informe: nada inventado.
-  assert.deepEqual(indicadoresDeClientes({ perfil: null, g: null }), { total: null, estados: [], expuesta: null, riesgoAlto: null })
-  // El estado con «Acá va» (todavía no está): sin estados.
-  assert.deepEqual(indicadoresDeClientes({ perfil: { clientes: 5, estado: { aca_va: 'falta' } }, g: null }).estados, [])
-  // Tocar un estado filtra la lista: es el filtro general de siempre.
-  const numeros = leer('components/clientes-vip/NumerosDeClientes.tsx')
-  assert.ok(numeros.includes('onClick={clave ? () => setFiltro({ ...filtro, estado: activo ? null : clave }) : undefined}'))
-  assert.ok(leer('components/clientes-vip/Tablero.tsx').includes('aria-pressed={activo}'))
-})
-
 // ---------------------------------------------------------------------------
 // Datos
 // ---------------------------------------------------------------------------
@@ -434,11 +402,11 @@ prueba('las secciones se distinguen: el fondo gris, cada bloque en su tarjeta y 
   assert.ok(gestionTsx.includes('const m = MATIZ_DEL_GRUPO[tipo];') && gestionTsx.includes('<article {...matiz(m)} aria-label={gr.nombre}'))
   assert.ok(!gestionTsx.includes('function FilasDeGrupos('))
   assert.ok(gestionTsx.includes('{fijos.map((gr) => <TarjetaDeGrupo key={gr.clave} gr={gr} {...acciones} />)}'))
-  // Oportunidades por categoría y los más expuestos de Clientes: en grillas de tarjetas (3, 2 y 1 por renglón).
+  // Oportunidades por categoría y a quién llamar primero de Clientes: en grillas de tarjetas (3, 2 y 1 por renglón).
   const op = leer('components/clientes-vip/Oportunidades.tsx')
   assert.ok(op.includes('const GRILLA_DE_CATEGORIAS = "grid gap-3 sm:grid-cols-2 lg:grid-cols-3";') && op.includes('function TarjetaDeCategoria('))
   assert.ok(!op.includes('function FilaDeCategoria('))
-  assert.ok(gestionTsx.includes('export function TarjetasDeExpuestos('))
+  assert.ok(leer('components/clientes-vip/Alertas.tsx').includes('export function AQuienLlamar('))
 })
 
 prueba('los textos nuevos del tablero están en los tres idiomas, con las mismas claves', () => {

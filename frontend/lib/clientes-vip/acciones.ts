@@ -9,7 +9,7 @@ import { numero, plata } from './tipos'
 
 export const CANALES_DE_ACCION = ['mail', 'sms', 'llamada', 'cupon', 'otro'] as const
 export type CanalDeAccion = (typeof CANALES_DE_ACCION)[number]
-export const TIPOS_DE_GRUPO = ['riesgo', 'frecuencia', 'dejaron', 'descubrieron', 'segmento'] as const
+export const TIPOS_DE_GRUPO = ['riesgo', 'frecuencia', 'dejaron', 'descubrieron', 'segmento', 'alerta'] as const
 export type TipoDeGrupo = (typeof TIPOS_DE_GRUPO)[number]
 /** Lo mismo que el servidor: una acción dura hasta 92 días; el rango es del 95%. */
 export const MAX_DIAS = 92

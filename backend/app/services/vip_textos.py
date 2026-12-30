@@ -16,6 +16,8 @@ from __future__ import annotations
 from typing import Any
 
 from app.services import clientes_vip_acciones as acciones
+from app.services import clientes_vip_alertas as alertas
+from app.services import clientes_vip_alertas_reglas as reglas_alertas
 from app.services import clientes_vip_documento as documento
 from app.services import clientes_vip_efecto as efecto
 from app.services import clientes_vip_escenarios as escenarios
@@ -56,6 +58,7 @@ _TEXTOS: dict[str, str] = {
     "reglaMargen": calculo.REGLA_MARGEN,
     "supuestoCaida": seleccion.SUPUESTO,
     # Los dicts `reglas` (Días y canal, Oportunidades, Cierre del año): con_claves les suma `reglas_clave`.
+    **{f"alertas.{tipo}": texto for tipo, texto in reglas_alertas.REGLAS.items()},
     "dias.semana": dias.REGLAS["semana"],
     "dias.diaDelMes": dias.REGLAS["dia_del_mes"],
     "dias.canal": dias.REGLAS["canal"],
@@ -85,6 +88,7 @@ _TEXTOS: dict[str, str] = {
     "aviso.entroALaLista": etapa5.AVISO_ENTRO_A_LA_LISTA,
     "aviso.matrizDeTodos": etapa5.AVISO_MATRIZ_DE_TODOS,
     "aviso.cambioLaClave": otras.AVISO_CAMBIO_LA_CLAVE,
+    "acaVa.alertasSinCalcular": alertas.SIN_CALCULAR,
     "acaVa.sinSincronizar": otras.ACA_VA_SIN_SINCRONIZAR,
     "reglaMarcaPropia": otras.REGLA_MARCA_PROPIA,
     "aviso.cambioLaClaveSalesforce": salesforce.AVISO_CAMBIO_LA_CLAVE,

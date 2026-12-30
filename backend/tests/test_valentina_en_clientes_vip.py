@@ -46,7 +46,7 @@ def test_el_filtro_que_pone_en_la_lista_es_valido():
         **SIN_GENERAL, "segmento": "En riesgo", "estado": "en_riesgo", "buscar": "Carrasco", "orden": "caida",
         "mes": None}
     assert vv.filtro_valido({"segmento": "Inventado", "orden": "cualquiera", "buscar": "x" * 99}) == {
-        **SIN_GENERAL, "segmento": None, "buscar": "x" * 40, "orden": "riesgo", "mes": None}
+        **SIN_GENERAL, "segmento": None, "buscar": "x" * 40, "orden": "alerta", "mes": None}
 
 
 def test_el_filtro_general_de_valentina_tiene_las_dimensiones_nuevas():
@@ -96,7 +96,7 @@ def test_buscar_de_un_mes_usa_la_misma_lista_que_la_pantalla(monkeypatch):
                                                                   "limite": 5}, anotar, {}, None, ["2026-01"]))
     assert '"total": 3' in r and '"mes": "2026-01"' in r
     assert pedidos == [{"texto": "Carrasco", "orden": "venta", "mes": vv.vip.mes_de("2026-01"), "por_pagina": 5,
-                        "ids": None, "perfil": None, "traer_perfil": True}]
+                        "ids": None, "perfil": None, "traer_perfil": True, "en_orden": None}]
     r = asyncio.run(vv._herramienta(object(), "buscar_clientes", {"mes": "2024-01"}, anotar, {}, None, ["2026-01"]))
     assert "no está cargado" in r and len(pedidos) == 1
 
@@ -263,6 +263,7 @@ def test_de_un_grupo_buscar_clientes_no_trae_las_filas_de_cada_uno(monkeypatch):
 
     monkeypatch.setattr(vv.vip, "lista_de_clientes", lista)
     monkeypatch.setattr(vv.filtro_vip, "grupo", _grupo_inventado)
+    monkeypatch.setattr(vv, "_en_orden", _nada)                      # sin base: el orden de las alertas, aparte
     r = json.loads(asyncio.run(vv._herramienta(object(), "buscar_clientes", {"canal": "ecommerce", "quintil": 5},
                                                _nada, {}, None, ["2026-11"])))
     assert r["total"] == 2 and r["clientes"] == [] and "como_viene_un_grupo" in r["nota"]

@@ -77,6 +77,7 @@ from app.models.clientes_vip import (
     VipMesDimension,
 )
 from app.services import clientes_vip as vip
+from app.services import clientes_vip_alertas_reglas as reglas_alertas
 from app.services import clientes_vip_eventos as ev
 from app.services import clientes_vip_filtro as filtro_vip
 from app.services import clientes_vip_reglas as reglas
@@ -434,6 +435,8 @@ def nombre_del_grupo(clave: str) -> str:
         return f"Dejaron {clave[len(GRUPO_DEJARON):]}"
     if clave.startswith(GRUPO_DESCUBRIERON) and clave[len(GRUPO_DESCUBRIERON):]:
         return f"Descubrieron {clave[len(GRUPO_DESCUBRIERON):]}"
+    if (alerta := reglas_alertas.tipo_de_la_clave(clave)) is not None:
+        return reglas_alertas.nombre_del_grupo(alerta)
     raise ValueError("Ese grupo no existe")
 
 
@@ -1996,6 +1999,13 @@ async def ids_del_grupo(db: AsyncSession, clave: str, mes: date | None = None,
         return nombre_del_grupo(clave), ids, {"seleccion": huella_calc, "control": clave,
                                               **({"desactualizada": True} if aviso else {})}
     nombre = nombre_del_grupo(clave)
+    alerta = reglas_alertas.tipo_de_la_clave(clave)
+    if alerta is not None:
+        # Las alertas de cada cliente contra su propia historia (30/12/2026), del último mes cerrado (o del pedido).
+        from app.services import clientes_vip_alertas  # noqa: PLC0415
+
+        x, ids = await clientes_vip_alertas.ids_de(db, alerta, mes.strftime("%Y-%m") if mes else None)
+        return nombre, sorted(ids), {"mes": x.mes, "control": clave}
     v, c = VipClienteValentina, VipCliente
     if clave == GRUPO_FRECUENCIA:
         cargados = set((await db.execute(select(distinct(VipClienteMes.mes)))).scalars().all())

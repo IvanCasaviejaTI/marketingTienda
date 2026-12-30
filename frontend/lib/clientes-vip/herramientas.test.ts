@@ -113,8 +113,8 @@ prueba('cada herramienta del menú tiene su página con lo suyo (nada más apila
   const dibuja: Record<string, string[]> = {
     'resumen': ['<Resumen '], 'analisis': ['<ComoNosFue ', '<TarjetaDelPeso ', '<TodasLasSucursales '],
     'que-lo-explica': ['<QueLoExplica ', '<BloquesQueLoExplica ', '<TiposPorLoQueCompran '], 'el-mes': ['<ElMes />'],
-    'que-hacer': ['<QueHacemos ', 'onRegistrar='],
-    'oportunidades': ['<Oportunidades />'], 'perfil': ['<Perfil '], 'clientes': ['<NumerosDeClientes ', '<TarjetasDeExpuestos ', '<ListaClientes ', '<BuscarPorDocumento '],
+    'que-hacer': ['<QueHacemos ', 'onRegistrar=', '<PanoramaDeAlertas />', '<DetalleDeAlertas />'],
+    'oportunidades': ['<Oportunidades />'], 'perfil': ['<Perfil '], 'clientes': ['<NumerosDeClientes ', '<AQuienLlamar />', '<ListaClientes ', '<BuscarPorDocumento '],
     'acciones': ['<Acciones ', 'onNueva=', 'setRegistrando('], 'datos': ['<PanelDeCalidad ', '<CalidadEtapa2 '],
   }
   const todos = [...new Set(Object.values(dibuja).flat())].filter((x) => x.startsWith('<'))
@@ -236,7 +236,7 @@ prueba('menos ruido: en cada herramienta, lo secundario va en desplegables cerra
   assert.ok(exp.includes('<Tarjeta className="lg:col-span-2" titulo="Aporte de cada categoría a la variación"'))
   assert.equal(exp.split('<TarjetaPlegada className="lg:col-span-2" id="nuevos-y-dejados"').length - 1, 2)
   // ¿Qué podemos hacer?: a la vista, los grupos para accionar; cerrados, lo demás.
-  assert.ok(gestion.includes('<EncabezadoDeSeccion id="grupos-titulo" titulo="Grupos para accionar" derecha={<Estimacion />}'))
+  assert.ok(gestion.includes('<EncabezadoDeSeccion id="grupos-titulo" titulo={t("clientesVip.alertas.grupos")} derecha={<Estimacion />}'))
   for (const id of ['que-haria', 'prediccion', 'crecer-y-recuperar']) assert.ok(gestion.includes(`<TarjetaPlegada id="${id}"`), id)
   // Perfil y Oportunidades: lo principal a la vista y el resto con su renglón.
   const perfil = leerArchivo('components/clientes-vip/Perfil.tsx')
@@ -359,7 +359,7 @@ prueba('ningún href="#…" en Clientes VIP: «atrás» y cerrar «Comparar» no
   // no la pantalla, y la X de «Comparar» (history.back) caía en ese paso y la ventana no se cerraba. Ahora son botones
   // que llevan a la parte (llevarA).
   const archivos = [
-    ...['Acciones', 'CompararGrupos', 'EnlaceVip', 'Explicacion', 'FiltroGeneral', 'Gestion', 'ListaClientes', 'MarcoVip', 'Perfil',
+    ...['Acciones', 'Alertas', 'CompararGrupos', 'EnlaceVip', 'Explicacion', 'FichaVip', 'FiltroGeneral', 'Gestion', 'ListaClientes', 'MarcoVip', 'Perfil',
       'Piezas', 'SinInforme'].map((n) => `components/clientes-vip/${n}.tsx`),
     ...HERRAMIENTAS.map((h) => `app/(dashboard)/clientes-vip/${h === 'resumen' ? '' : `${h}/`}page.tsx`),
   ]
@@ -645,7 +645,7 @@ prueba('los textos nuevos de las herramientas están en es, en y pt (nada fijo e
     'encabezado.ultimoMes', 'encabezado.cargar', 'encabezado.volverAlUltimo', 'encabezado.reintentar', 'sinPermiso',
     'sinPermisoAyuda', 'vacio.titulo', 'vacio.cargar', 'vacio.esperar', 'cargarTitulo', 'datos.calidad',
     'datos.cargasFrase', 'datos.ningunaCarga', 'datos.definiciones', 'datos.definicionesFrase', 'perfil.masDelPerfil',
-    'clientes.expuestos', 'clientes.expuestosFrase', 'clientes.expuestosNota', 'clientes.abrirFicha', 'abrirMenu', 'irAlFiltro',
+    'clientes.abrirFicha', 'abrirMenu', 'irAlFiltro',
     // Las herramientas en el menú lateral (28/12/2026, segunda vuelta).
     'menu.analisis', 'menu.que-lo-explica', 'menu.que-hacer', 'menuLateral.mostrar', 'menuLateral.ocultar', 'datos.comoSeArmaron',
     'nombre.que-lo-explica', 'paraQue.que-lo-explica',
