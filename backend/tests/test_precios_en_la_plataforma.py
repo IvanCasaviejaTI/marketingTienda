@@ -134,6 +134,17 @@ class _ConStorage(alm.AlmacenLocal):
 
 
 @pytest.fixture(autouse=True)
+def _feed_de_tienda_sin_red(monkeypatch, tmp_path):
+    """El catálogo de la competencia (catalogo_competencia.py, de verdad, en su proceso) arma las secciones con
+    un feed de Tienda chiquito de un archivo: nunca baja el de verdad."""
+    feed = tmp_path / "feed_tienda.csv"
+    feed.write_text("id;title;price;sale_price;image_link;brand;google_product_category\n"
+                    "1;Producto uno;UYU 10;;;M;Almacén > Galletas\n2;Producto dos;UYU 10;;;M;Almacén > Galletas\n",
+                    encoding="utf-8")
+    monkeypatch.setenv("CATALOGO_TI_ARCHIVO", str(feed))
+
+
+@pytest.fixture(autouse=True)
 def _sin_drive_del_entorno(monkeypatch):
     """Sin el permiso del Drive del Escuadrón en el entorno (como en el CI), salvo la prueba que lo pone."""
     monkeypatch.delenv("DRIVE_ESCUADRON_REFRESH_TOKEN", raising=False)
@@ -186,7 +197,7 @@ def test_la_corrida_entera_deja_lo_mismo_que_la_nube_y_borra_lo_pesado(falsos, t
     assert estado["cadenas"] == {c: "ok" for c in vs.DEL_LUNES}
     assert [x[0] for x in llamadas] == ["scrapeo_total.py"] * len(vs.DEL_LUNES) + [
         "scrapeo_liviano.py", "verificar_precios.py", "scrapeo_por_sucursal.py", "veredicto_scrapeo.py",
-        "archivos_del_mail.py"]
+        "archivos_del_mail.py", "catalogo_competencia.py"]
     assert estado["pasos"]["liviano"]["rc"] == 0 and estado["pasos"]["por_sucursal"]["rc"] == 0
     # El control de precios, con su tope, antes de los Excel por cadena; el veredicto lo lee.
     control = next(x for x in llamadas if x[0] == "verificar_precios.py")
@@ -222,6 +233,34 @@ def test_la_corrida_entera_deja_lo_mismo_que_la_nube_y_borra_lo_pesado(falsos, t
     assert almacen.leer_json(alm.clave(FECHA, "estado"))["estado"] == "terminada"
     # Lo pesado ya no está: ni los JSONL ni los Excel por cadena.
     assert not list(trabajo.glob("*.jsonl*")) and not list((trabajo / "excel").glob("*.xlsx"))
+    # El catálogo de la competencia (pizarra del Escuadrón, tarjeta 3), con los JSONL antes de borrarlos y en el
+    # mismo Storage: Disco, Devoto, Ta-Ta, El Dorado y las otras 17, cada producto con su código y su link.
+    assert estado["catalogo"]["estado"] == "ok" and estado["catalogo"]["cadenas"] == 21
+    assert estado["pasos"]["catalogo"]["rc"] == 0 and "=== Catálogo de la competencia" in log
+    from app.services import catalogo_competencia as cat
+    indice = almacen.leer_json(cat.clave_indice(FECHA))
+    assert indice["cadenas"]["Disco"]["sucursal"] == "105" and indice["cadenas"]["Disco"]["productos"] == 3
+    disco = cat.de_gzip(almacen.leer(cat.clave_seccion(FECHA, "Almacén", "Disco")))
+    assert disco["productos"][0][cat.C_CODIGO] == "0" and disco["productos"][0][cat.C_LINK] == "https://x/0"
+
+
+@pytest.mark.parametrize("como", [{"cadenas": ["LOi"]}, {"limite_paginas": 1}])
+def test_una_corrida_parcial_o_para_probar_no_toca_el_catalogo(falsos, tmp_path, como):
+    llamadas = falsos[0]
+    almacen = alm.AlmacenLocal(tmp_path / "storage")
+    estado = pe.correr(FECHA, tmp_path / "trabajo", almacen, **como)
+    assert "catalogo_competencia.py" not in [x[0] for x in llamadas]
+    assert estado["catalogo"] == {"estado": "no se armó"} and not almacen.listar("catalogo/")
+
+
+def test_lo_del_catalogo_en_el_estado():
+    assert pe.como_quedo_el_catalogo(None, None) == {"estado": "no se armó"}
+    assert pe.como_quedo_el_catalogo(None, {"rc": 124}) == {"estado": "falló", "motivo": "pasó su tope"}
+    falla = pe.como_quedo_el_catalogo({"error": "OSError en x.py:3"}, {"rc": 1})
+    assert falla == {"estado": "falló", "motivo": "OSError en x.py:3"}
+    ok = pe.como_quedo_el_catalogo({"cadenas": {"Disco": {}}, "archivos": 3, "mb": 0.1, "con_tienda": True,
+                                    "anterior": None}, {"rc": 0})
+    assert ok == {"estado": "ok", "cadenas": 1, "archivos": 3, "mb": 0.1, "con_tienda": True, "anterior": None}
 
 
 def test_el_resumen_y_el_liviano_se_guardan_apenas_estan(falsos, monkeypatch, tmp_path):

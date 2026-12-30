@@ -33,10 +33,17 @@ su propio proceso (la memoria de uno se devuelve antes de arrancar el siguiente)
    Desde el 29/12/2026, si el servidor tiene el permiso del Drive del Escuadrón (DRIVE_ESCUADRON_*),
    van primero ahí, con el liviano y 12 semanas de historia, y el Storage queda de respaldo o de
    plan B si el Drive falla (subir_precios.py y drive_escuadron.py). Subidos, se borran del disco.
-6. El veredicto por cadena (veredicto_scrapeo.py --json). Leídos, se borran los JSONL.
+6. El veredicto por cadena (veredicto_scrapeo.py --json).
 7. El bloque «📥 Los archivos» del mail (archivos_del_mail.py).
 8. Guarda el resumen, el veredicto, los links, el bloque y el Excel liviano en el Storage
-   (almacen_precios.py) y el estado de la corrida, y borra la carpeta de trabajo.
+   (almacen_precios.py).
+9. El catálogo de la competencia (catalogo_competencia.py, pizarra del Escuadrón, tarjeta 3): cada
+   producto con su código y su link, por sección de Tienda, para que Mi competencia muestre los precios
+   de cada sección por cadena, semana a semana, y se pueda poner al día una sección a mitad de semana.
+   Después de lo del mail (si no llega, el mail sale igual) y con su propio tope (TOPE_CATALOGO_MIN).
+   No en una corrida de algunas cadenas ni con tope de páginas (como la subida: no reemplazan lo de
+   la semana). Hecho, se borran los JSONL; al final, el estado de la
+   corrida, y se borra la carpeta de trabajo.
 
 Para que entrara en Render (512 MB compartidos con la API hasta el 14/12/2026; poco disco), los JSONL se escriben
 comprimidos (SCRAPEO_JSONL_GZ=1; GDU son ~5 millones de filas: ~1,8 GB sin comprimir). Nada junta todo en
@@ -103,6 +110,12 @@ RESERVA = 0.45
 # Desde el 29/12/2026, con el total, son 20 cadenas (~300 productos; Electrohogar salió ese día, como
 # Super en Casa): 20 minutos, como el .sh.
 TOPE_CONTROL_MIN = 20
+# El catálogo de la competencia: leer los JSONL otra vez (GDU, ~5 millones de filas: un par de minutos),
+# bajar el feed de Tienda para las secciones y guardar unos cientos de archivos chicos.
+TOPE_CATALOGO_MIN = 20
+# Lo mínimo que tiene que quedarle a la corrida para armar el catálogo (va último y sin apuro: lo del mail
+# ya quedó guardado; si no entra, esa semana Mi competencia sigue con el catálogo de la anterior).
+MINIMO_CATALOGO_S = 4 * 60
 SIN_STORAGE = ("Sin Storage: el servidor no tiene la clave (PRECIOS_S3_*). Los Excel por cadena no se "
                "subieron y lo demás quedó en una carpeta temporal del servidor, que se pierde al reiniciar.")
 SIN_STORAGE_CON_DRIVE = ("Sin Storage: el servidor no tiene la clave (PRECIOS_S3_*). Los Excel por cadena están en "
@@ -257,9 +270,10 @@ def _tope_paso(c: Corrida) -> float:
     return max(300.0, c.restan_s())
 
 
-def entregar(c: Corrida, fecha: str, parcial: bool, almacen: alm.Almacen, cadenas: list[str] | None = None) -> dict:
-    """El liviano, los Excel por cadena, la subida, el veredicto y el bloque del mail. Lo que dice
-    corrida.log es lo del .sh (el veredicto lo lee para «Entrega»)."""
+def entregar(c: Corrida, fecha: str, parcial: bool, almacen: alm.Almacen, cadenas: list[str] | None = None,
+             limitada: bool = False) -> dict:
+    """El liviano, los Excel por cadena, la subida, el veredicto, el bloque del mail y el catálogo de la
+    competencia. Lo que dice corrida.log es lo del .sh (el veredicto lo lee para «Entrega»)."""
     t = c.trabajo
     pasos: dict[str, dict] = {}
 
@@ -309,13 +323,38 @@ def entregar(c: Corrida, fecha: str, parcial: bool, almacen: alm.Almacen, cadena
     rc = c.correr(["scripts/veredicto_scrapeo.py", "--dir", str(t), "--json", str(t / "veredicto.json"),
                    "--fecha", fecha, *pedidas], _tope_paso(c), t / "veredicto.log")
     pasos["veredicto"] = {"rc": rc, "segundos": round(time.time() - t0)}
-    for j in list(t.glob("*.jsonl")) + list(t.glob("*.jsonl.gz")):
-        j.unlink(missing_ok=True)
     rc = c.correr(["scripts/archivos_del_mail.py", "--dir", str(t), "--salida", str(t / "archivos.md")],
                   _tope_paso(c), t / "archivos.log")
     pasos["archivos"] = {"rc": rc}
     guardados += guardar(almacen, fecha, t, liviano, ("veredicto", "links", "archivos"))
+    # El catálogo de la competencia, con los JSONL todavía en disco (lo del mail ya quedó guardado).
+    if limitada or parcial:
+        # Como la subida: una corrida de algunas cadenas (o para probar) no reemplaza el catálogo de la semana.
+        c.anotar("=== Sin catálogo de la competencia: corrida parcial o con tope de páginas")
+    elif c.restan_s() < MINIMO_CATALOGO_S:
+        # Nunca a costa de la corrida: si se pasara de su tope, la API la daría por fallada entera.
+        c.anotar("=== Sin catálogo de la competencia: no quedaba tiempo en la corrida")
+    else:
+        c.anotar(f"=== Catálogo de la competencia {_hora()}")
+        args = ["scripts/catalogo_competencia.py", "--dir", str(t), "--fecha", fecha, "--salida", str(t / "catalogo.json")]
+        if isinstance(almacen, alm.AlmacenLocal):
+            args += ["--carpeta-local", str(almacen.carpeta)]  # el mismo lugar que el resto, sin la clave
+        paso("catalogo", args, "catalogo.log", "no se pudo armar el catálogo de la competencia",
+             tope_s=min(TOPE_CATALOGO_MIN * 60, c.restan_s() - 60))
+    for j in list(t.glob("*.jsonl")) + list(t.glob("*.jsonl.gz")):
+        j.unlink(missing_ok=True)
     return {"pasos": pasos, "guardados": guardados}
+
+
+def como_quedo_el_catalogo(salida: dict | None, paso: dict | None) -> dict:
+    """Lo del catálogo de la competencia que va al estado de la corrida. Pura."""
+    if not paso:
+        return {"estado": "no se armó"}
+    if paso.get("rc") != 0 or not salida or salida.get("error"):
+        motivo = (salida or {}).get("error") or ("pasó su tope" if paso.get("rc") == 124 else f"código {paso.get('rc')}")
+        return {"estado": "falló", "motivo": motivo}
+    return {"estado": "ok", "cadenas": len(salida.get("cadenas") or {}), "archivos": salida.get("archivos"),
+            "mb": salida.get("mb"), "con_tienda": salida.get("con_tienda"), "anterior": salida.get("anterior")}
 
 
 def _leer_json(ruta: Path):
@@ -354,7 +393,8 @@ def correr(fecha: str, trabajo: Path, almacen: alm.Almacen, cadenas: list[str] |
     reserva_min = tope_min * RESERVA if reserva_min is None else reserva_min
     try:
         codigos = bajar(c, elegidas, limite_paginas, reserva_min, en_paralelo)
-        hecho = entregar(c, fecha, parcial=bool(cadenas), almacen=almacen, cadenas=cadenas)
+        hecho = entregar(c, fecha, parcial=bool(cadenas), almacen=almacen, cadenas=cadenas,
+                         limitada=bool(limite_paginas))
     finally:
         c.cerrar()
     guardados = sorted(hecho["guardados"], key=list(alm.ARCHIVOS).index)
@@ -386,6 +426,7 @@ def correr(fecha: str, trabajo: Path, almacen: alm.Almacen, cadenas: list[str] |
         "links": len(links.get("archivos") or []), "pasos": hecho["pasos"], "guardados": guardados,
         "storage": "ok" if almacen.hay_storage else "sin storage", "borrados_por_viejos": borrados,
         "drive": drive, "carpeta_drive": (links.get("drive") or {}).get("carpeta"),
+        "catalogo": como_quedo_el_catalogo(_leer_json(trabajo / "catalogo.json"), hecho["pasos"].get("catalogo")),
         "parcial": bool(cadenas), "limitada": bool(limite_paginas), "avisos": avisos,
     }
     almacen.guardar_json(clave_estado, estado)

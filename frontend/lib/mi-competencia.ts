@@ -419,3 +419,141 @@ export function dondeDicho(posicion: string): string {
     .map(p => p.replace(/^(.*?)\s+(\d+)\/(\d+)$/, '$1, lugar $2 de $3'))
     .join(' · ')
 }
+
+// ── Los precios de tu sección, por cadena, cada semana ──────────────────────
+// Pizarra del Escuadrón, tarjetas 3 y 4: del catálogo de la competencia que arma
+// el scrapeo de los lunes (backend/app/services/catalogo_competencia.py).
+
+/** Lo de una cadena en una sección, una semana. Lo que compara con la anterior va en null si no hay anterior. */
+export interface SemanaDeCadena {
+  productos: number;
+  con_precio: number;
+  sin_stock: number;
+  comparados: number | null;
+  subieron: number | null;
+  bajaron: number | null;
+  /** Cuánto cambiaron en promedio los precios de los mismos productos (0,012 = +1,2 %). */
+  variacion: number | null;
+  nuevos: number | null;
+}
+
+/** Lo que se puso al día a mitad de semana de una sección de una cadena. */
+export interface PuestaAlDia {
+  hecho: string;
+  pedidos: number;
+  con_precio: number;
+  no_aparecen: number;
+}
+
+export interface CadenaDeLaSeccion {
+  cadena: string;
+  /** La sucursal de la que es el precio (en las que tienen sucursales), o vacío. */
+  sucursal: string;
+  es_tuya: boolean;
+  /** Una por semana, en el orden de `semanas`; null si esa semana no tuvo esta sección. */
+  semanas: (SemanaDeCadena | null)[];
+  al_dia: PuestaAlDia | null;
+  /** Cómo se pone al día a mitad de semana; null: solo los lunes. */
+  se_pone_al_dia: "codigo" | "link" | null;
+}
+
+export interface PuestaEnCurso {
+  seccion: string;
+  cadena: string;
+  inicio: string;
+  metodo: "codigo" | "link" | null;
+}
+
+export interface UltimaPuestaAlDia {
+  seccion: string;
+  cadena: string;
+  fin: string;
+  ok?: boolean;
+  error?: string;
+  pedidos?: number | null;
+  con_precio?: number | null;
+  no_aparecen?: number | null;
+  sin_respuesta?: number | null;
+  quedaron?: number | null;
+}
+
+export interface PreciosDeLaSeccion {
+  seccion: string;
+  fecha: string | null;
+  semanas: string[];
+  cadenas: CadenaDeLaSeccion[];
+  sin_catalogo: boolean;
+  en_curso: PuestaEnCurso | null;
+  ultimo: UltimaPuestaAlDia | null;
+  /** Las secciones (o subsecciones) que sigue la persona. */
+  tuyas: string[];
+  puede_poner_al_dia: boolean;
+}
+
+export interface ProductoDeLaSeccion {
+  codigo: string;
+  nombre: string;
+  marca: string;
+  subseccion: string;
+  moneda: string;
+  /** El precio de cada semana, de la más nueva a la más vieja (como `semanas`). */
+  precios: (number | null)[];
+  precio_lista: number | null;
+  disponible: string;
+  link: string;
+  /** Contra la semana anterior (0,1 = subió 10 %), o null. */
+  cambio: number | null;
+  al_dia: { precio: number | null; precio_lista: number | null; moneda: string | null; disponible: string; hecho: string } | null;
+}
+
+export interface ProductosDeLaSeccion {
+  fecha: string;
+  /** De la más nueva a la más vieja. */
+  semanas: string[];
+  seccion: string;
+  cadena: string;
+  sucursal: string;
+  total: number;
+  pagina: number;
+  paginas: number;
+  por_pagina: number;
+  productos: ProductoDeLaSeccion[];
+}
+
+export type OrdenDeProductos = 'cambio' | 'nombre' | 'precio'
+
+/** La moneda como se escribe en Uruguay: «UYU» → «$», «USD» → «US$». */
+export function signoDeMoneda(moneda: string | null | undefined): string {
+  const m = (moneda || '').trim().toUpperCase()
+  if (!m || m === 'UYU' || m === '$') return '$'
+  if (m === 'USD' || m === 'US$' || m === 'U$S') return 'US$'
+  return (moneda || '').trim()
+}
+
+/** 0,012 → «+1,2 %»; -0,005 → «-0,5 %»; casi nada → «0 %»; sin dato → «—». */
+export function variacionDicha(v: number | null | undefined): string {
+  if (v == null || !Number.isFinite(v)) return '—'
+  const pct = v * 100
+  if (Math.abs(pct) < 0.05) return '0 %'
+  const numero = Math.abs(pct).toLocaleString('es-UY', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
+  return `${pct > 0 ? '+' : '-'}${numero} %`
+}
+
+/** Para qué lado fue: «sube», «baja», «igual» o «sin» (sin dato). */
+export function haciaDonde(v: number | null | undefined): 'sube' | 'baja' | 'igual' | 'sin' {
+  if (v == null || !Number.isFinite(v)) return 'sin'
+  if (Math.abs(v) < 0.0005) return 'igual'
+  return v > 0 ? 'sube' : 'baja'
+}
+
+/** «2026-12-30T10:20:00-03:00» → «30/12 10:20» (la hora como viene, la de Montevideo). */
+export function cuandoDicho(iso: string | null | undefined): string {
+  const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(iso ?? '')
+  return m ? `${m[3]}/${m[2]} ${m[4]}:${m[5]}` : diaCorto(iso)
+}
+
+/** Las secciones para elegir: primero las suyas y después las demás de Tienda, sin repetir. */
+export function seccionesParaElegir(tuyas: string[], todas: string[]): { tuyas: string[]; otras: string[] } {
+  const propias = [...new Set(tuyas)]
+  return { tuyas: propias, otras: todas.filter((s) => !propias.includes(s)) }
+}

@@ -16,6 +16,10 @@ mismo, la subida de los Excel lo borraría en medio de la corrida.
     semana/AAAA-MM-DD/archivos.md          el bloque «📥 Los archivos» del mail          un año
     semana/AAAA-MM-DD/liviano.xlsx         el Excel liviano, el adjunto del mail          5 semanas
 
+Y el catálogo de la competencia (catalogo/AAAA-MM-DD/…: un índice por semana y los productos de cada
+sección en cada cadena; lo arma catalogo_competencia.py y lo lee app/services/catalogo_competencia.py,
+que dice cuánto se guarda de cada cosa). Sus claves también son fijas (CLAVE_CATALOGO).
+
 La clave es la de los precios (PRECIOS_S3_ENDPOINT, PRECIOS_S3_REGION, PRECIOS_S3_KEY_ID y
 PRECIOS_S3_SECRET), la misma que usan subir_precios.py y las campañas. Nunca se muestra ni se
 escribe en un error (el texto de un error del Storage puede traer su dirección).
@@ -44,10 +48,13 @@ ARCHIVOS = {
     "liviano": "liviano.xlsx",
 }
 CLAVE = re.compile(r"^semana/(\d{4}-\d{2}-\d{2})/([a-z_]+\.(?:json|md|xlsx))$")
+# El catálogo de la competencia: el índice de la semana, lo puesto al día y un archivo por sección y cadena.
+CLAVE_CATALOGO = re.compile(
+    r"^catalogo/(\d{4}-\d{2}-\d{2})/(indice\.json|al_dia/[a-z0-9-]+\.json|[a-z0-9-]+/[a-z0-9-]+\.json\.gz)$")
 GUARDAR_DIAS = 366
 GUARDAR_LIVIANO_DIAS = 35
 TIPOS = {".json": "application/json; charset=utf-8", ".md": "text/markdown; charset=utf-8",
-         ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}
+         ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".gz": "application/gzip"}
 
 
 def clave(fecha: str, que: str) -> str:
@@ -56,6 +63,11 @@ def clave(fecha: str, que: str) -> str:
     if que not in ARCHIVOS:
         raise ValueError(f"solo {', '.join(ARCHIVOS)}")
     return f"{PREFIJO}{fecha}/{ARCHIVOS[que]}"
+
+
+def clave_valida(clave: str) -> bool:
+    """Una clave de la semana o del catálogo: nada de nombres armados desde afuera."""
+    return bool(CLAVE.match(clave or "") or CLAVE_CATALOGO.match(clave or ""))
 
 
 def hay_clave() -> bool:
@@ -92,7 +104,7 @@ class AlmacenLocal(Almacen):
         self.carpeta = Path(carpeta)
 
     def _ruta(self, clave: str) -> Path:
-        if not CLAVE.match(clave or ""):
+        if not clave_valida(clave):
             raise ValueError("clave inválida")
         return self.carpeta / clave
 
@@ -108,11 +120,12 @@ class AlmacenLocal(Almacen):
         tmp.replace(r)
 
     def listar(self, prefijo=PREFIJO):
-        base = self.carpeta / PREFIJO
-        if not base.is_dir():
+        raiz = prefijo.split("/", 1)[0]
+        base = self.carpeta / raiz
+        if not raiz or not base.is_dir():
             return []
         claves = (r.relative_to(self.carpeta).as_posix() for r in base.rglob("*") if r.is_file())
-        return sorted(c for c in claves if CLAVE.match(c) and c.startswith(prefijo))
+        return sorted(c for c in claves if clave_valida(c) and c.startswith(prefijo))
 
     def borrar(self, clave):
         self._ruta(clave).unlink(missing_ok=True)

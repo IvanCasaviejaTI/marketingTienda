@@ -1094,6 +1094,22 @@ El asistente de cenefas y descripciones. Exige `ai.cenefas` en el servidor.
     `components/mi-competencia/ValentinaEnMiCompetencia.tsx`,
     `services/valentina_competencia.py`. La tapan la tarjeta abierta y las
     ventanas del perfil.
+  - **Precios** (el selector "Campañas / Precios", `?ver=precios`; pizarra del
+    Escuadrón, tarjetas 3 y 4, 30/12/2026): "Los precios de tu sección", del
+    catálogo de la competencia que arma el scrapeo de los lunes. Arriba,
+    "Sección" (primero las suyas, después las 14). Una tabla con cada cadena que
+    tiene esa sección (las suyas primero, con "tuya"; la sucursal del precio en
+    las que tienen sucursales), cuántos productos y cuántos sin stock, y una
+    columna por lunes (hasta 8) con cuánto cambiaron en promedio los precios de
+    los mismos productos contra la semana anterior (▲ en rojo, ▼ en verde; al
+    pasar el mouse, cuántos subieron y bajaron). Tocando una cadena, sus
+    productos: el precio de los últimos 4 lunes, el cambio, "Al día" (si se
+    puso al día), "Disponible" y el link a la web; buscar, ordenar y de a 50.
+    "Poner al día" (a mitad de semana): solo esa sección de esa cadena, en
+    segundo plano, con el código o el link del lunes; uno por vez en todo el
+    servidor, nunca con la corrida de los lunes, la de las campañas o el
+    chequeo diario, y la misma sección de la misma cadena cada 2 horas. LOi dice
+    "Solo los lunes". En "El ejemplo" se mira sin poner al día.
   - **El link de la promo:** `link` en cada campaña (`a_donde_lleva`): el que
     guarda la corrida desde el 16/12/2026 o, en las de antes, el último de
     `otras_fuentes` (el del banner) o la colección de sus productos; nunca la
@@ -1120,6 +1136,16 @@ El asistente de cenefas y descripciones. Exige `ai.cenefas` en el servidor.
   `PUT /mi-competencia/reaccion` {clave, reaccion: mas|no|null},
   `GET /mi-competencia/banner/{huella}`; y `GET /mi-competencia/perfiles` (con
   `escuadron.contar` o `platform.admin`) para que los agentes lean los perfiles.
+  Los precios: `GET /mi-competencia/precios` (`?seccion=`, `?ejemplo=true`),
+  `GET /mi-competencia/precios/productos` (`seccion`, `cadena`, `q`, `orden`:
+  cambio|nombre|precio, `pagina`), `POST /mi-competencia/precios/al-dia`
+  {seccion, cadena} (202; 409 si el servidor está con otra cosa, 429 si se puso
+  al día hace menos de 2 horas, 422 si la cadena es solo de los lunes) y
+  `GET /mi-competencia/precios/al-dia`. Todo en
+  `services/catalogo_competencia.py`; el paso de los lunes,
+  `scripts/catalogo_competencia.py`; la puesta al día,
+  `jobs/catalogo_al_dia.py`. El catálogo vive en el Storage de los precios
+  (`catalogo/AAAA-MM-DD/…`), nunca en la base.
 - **Cómo funciona por abajo:** la sección de cada campaña sale de **sus
   productos** (Ivan: «basada en el análisis de los productos… no basada en el
   banner»): un clasificador armado con el catálogo de Tienda (nombre y marca de

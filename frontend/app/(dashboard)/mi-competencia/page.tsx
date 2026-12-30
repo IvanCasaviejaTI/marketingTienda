@@ -13,6 +13,10 @@
 // arriba las cifras del día (se tocan para ver solo eso), cuántas hay por
 // cadena y por sección, y lo que sigue; abajo, un carrusel con lo más
 // importante y uno por cadena. Tocando una tarjeta se abre entera.
+//
+// «Precios» (pizarra del Escuadrón, tarjetas 3 y 4): los precios de su sección
+// en cada cadena, semana a semana, del catálogo de la competencia de los lunes
+// (components/mi-competencia/PreciosDeTuSeccion.tsx; ?ver=precios).
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
@@ -22,6 +26,7 @@ import Carrusel from "@/components/mi-competencia/Carrusel";
 import DetalleDeCampana from "@/components/mi-competencia/DetalleDeCampana";
 import EditorDePerfil from "@/components/mi-competencia/EditorDePerfil";
 import EditorDePlanificacion from "@/components/mi-competencia/EditorDePlanificacion";
+import PreciosDeTuSeccion from "@/components/mi-competencia/PreciosDeTuSeccion";
 import TarjetaDeCampana from "@/components/mi-competencia/TarjetaDeCampana";
 import { Cifras, Ranking } from "@/components/mi-competencia/Tablero";
 import ValentinaEnMiCompetencia from "@/components/mi-competencia/ValentinaEnMiCompetencia";
@@ -66,6 +71,7 @@ function VistaDeMiCompetencia() {
   const params = useSearchParams();
   const { user } = useCurrentUser();
   const ejemplo = params.get("ejemplo") === "1";
+  const verPrecios = params.get("ver") === "precios";
   const [datos, setVista] = useState<MiCompetencia | null>(null);
   // Al pasar de «Lo mío» a «El ejemplo» (o al revés), lo de antes no se muestra mientras llega lo nuevo.
   const vista = datos && datos.es_ejemplo === ejemplo ? datos : null;
@@ -105,11 +111,17 @@ function VistaDeMiCompetencia() {
     miCompetenciaApi.opciones().then(({ data }) => setOpciones(data)).catch(() => setOpciones(null));
   }, []);
 
+  /** La dirección con «El ejemplo» y «Precios» como se pidan. */
+  const direccion = (comoEjemplo: boolean, precios: boolean) => {
+    const q = [comoEjemplo ? "ejemplo=1" : "", precios ? "ver=precios" : ""].filter(Boolean).join("&");
+    return q ? `/mi-competencia?${q}` : "/mi-competencia";
+  };
+
   const elegir = (comoEjemplo: boolean) => {
     setFiltro("todas");
     setCadena(null);
     setAbierta(null);
-    router.replace(comoEjemplo ? "/mi-competencia?ejemplo=1" : "/mi-competencia");
+    router.replace(direccion(comoEjemplo, verPrecios));
   };
 
   const perfil = vista?.perfil ?? null;
@@ -218,7 +230,8 @@ function VistaDeMiCompetencia() {
           <h1 className="page-header">{t("miCompetencia.titulo", "Mi competencia")}</h1>
           <p className="page-sub">
             {/* H-160: «hoy» solo si la corrida es de hoy; si no, se dice de qué día es. */}
-            {vista && !vista.sin_corrida
+            {verPrecios ? t("miCompetencia.bajadaPrecios", "Los precios de tu sección en cada cadena, semana a semana.")
+              : vista && !vista.sin_corrida
               ? (esDeHoy
                 ? t("miCompetencia.bajadaDelDia", "Lo que hace la competencia hoy ({{dia}}) en lo tuyo, lo más importante primero.", { dia: diaCorto(fecha) })
                 : t("miCompetencia.bajadaDeOtroDia", "Lo último que hizo la competencia (el {{dia}}) en lo tuyo, lo más importante primero.", { dia: diaCorto(fecha) }))
@@ -226,11 +239,13 @@ function VistaDeMiCompetencia() {
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          <button type="button" onClick={traer} disabled={cargando} aria-label={t("miCompetencia.actualizar", "Actualizar")}
-            title={t("miCompetencia.actualizar", "Actualizar")}
-            className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-9 sm:w-9">
-            <RefreshCw size={15} className={cargando ? "animate-spin" : ""} aria-hidden />
-          </button>
+          {!verPrecios && (
+            <button type="button" onClick={traer} disabled={cargando} aria-label={t("miCompetencia.actualizar", "Actualizar")}
+              title={t("miCompetencia.actualizar", "Actualizar")}
+              className="flex h-11 w-11 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 sm:h-9 sm:w-9">
+              <RefreshCw size={15} className={cargando ? "animate-spin" : ""} aria-hidden />
+            </button>
+          )}
           {/* En el celular, de 44 px de alto para el dedo (H-156: medían 26). */}
           <div className="segmentado" role="group" aria-label={t("miCompetencia.queVer", "Qué ver")}>
             <button type="button" aria-pressed={!ejemplo} onClick={() => elegir(false)} className="segmento whitespace-nowrap !min-h-[44px] !px-3 text-sm sm:!min-h-[32px]">
@@ -251,7 +266,21 @@ function VistaDeMiCompetencia() {
         </p>
       )}
 
-      {error ? (
+      {/* Las campañas del día o los precios de su sección, semana a semana. */}
+      <div className="segmentado" role="group" aria-label={t("miCompetencia.queMirar", "Qué mirar")}>
+        <button type="button" aria-pressed={!verPrecios} onClick={() => router.replace(direccion(ejemplo, false))}
+          className="segmento whitespace-nowrap !min-h-[44px] !px-3 text-sm sm:!min-h-[32px]">
+          {t("miCompetencia.verCampanas", "Campañas")}
+        </button>
+        <button type="button" aria-pressed={verPrecios} onClick={() => router.replace(direccion(ejemplo, true))}
+          className="segmento whitespace-nowrap !min-h-[44px] !px-3 text-sm sm:!min-h-[32px]">
+          {t("miCompetencia.verPrecios", "Precios")}
+        </button>
+      </div>
+
+      {verPrecios ? (
+        <PreciosDeTuSeccion ejemplo={ejemplo} secciones={opciones?.secciones ?? []} />
+      ) : error ? (
         <div className="rounded-xl border border-slate-200 bg-white p-6 text-center dark:border-slate-700 dark:bg-slate-900">
           <p className="text-sm text-slate-700 dark:text-slate-300">{error}</p>
           <button type="button" onClick={traer} className="btn-secondary mx-auto mt-3">{t("miCompetencia.reintentar", "Probar de nuevo")}</button>
