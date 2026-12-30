@@ -22,6 +22,8 @@ en `main`). Gravedad: 🔴 bloquea · 🟠 traba · 🟡 desprolijo · ⚪ detal
 
 **Puesta al día (29/12, 14 h, Sofía, con `main` en 7b1cb871):** no queda nada en curso en ramas viejas. Los PR de las noches del 21, 22, 23 y 29/12 y el del día del 23/12 están en `main` y su diff entero sigue ahí (#230 5391a4f4, #244 4a6648fa, #263 7585e33a, #269 d5a10002, #287 9b181f5c). Pasan a Hechos: **H-200 y H-027** (#287, vistos en la copia), **H-019, H-046 y H-066** (#263), **H-186** (#269), **H-183, H-182, H-047 y H-181** (#244) y **H-178, H-177, H-091 y H-053** (#230). Los que no se vieron en pantalla sobre `main` lo dicen en su Estado: si el recorrido de su área los ve fallar, vuelven a Abiertos. Lo único en curso es **H-201** (rama `equipo/2026-12-29`, todavía sin PR; sigue anotado en Abiertos). #269 también toca **H-187** (moneda UYU/USD y cuenta activa), pero el monto negativo sigue: queda abierto.
 
+**Noche del 30/12 (Bruno, Ramiro y Martina, en la copia; área del miércoles: redexpres, finanzas, medios y clientes-vip):** H-191 en curso en `nocturno/2026-12-30` (el «2 que quedó 200» no pasa con la cuenta sola: es H-210). Ramiro rompió ~150 casos (redexpres 40, finanzas 20, medios 35, clientes-vip ~53 de permisos y vacíos, sin fugas); nuevos H-208 y H-209 (🟠, el autoguardado de Mi pedido pierde datos sin avisar) y H-210; siguen H-188, H-189, H-190 y H-013. Martina a ciegas: pedido del mes en el celular, con dificultad (5/7, H-191 y H-211); gasto de medios en Finanzas, no lograda (2/7, H-192).
+
 **Noche del 29/12 (Lucía, Bruno, Ramiro y Martina, en la copia; área del martes: rrss, cenefas y convertidor):** vistos en pantalla los de #223: **H-138, H-167, H-115 y H-112 a Hechos**; H-027 sigue (el cuerpo, no la barra) y va en la rama. Ramiro rompió ~115 casos (salud: 25 claves, 22 anda, 2 no anda, 1 no se pudo): nuevos H-200 (en curso), H-202 a H-205. **H-122 visto en pantalla:** «Reintentar las que fallaron (2)» aparece con el lote cerrado y anda con doble clic. Martina a ciegas: cenefas del 30/12 al 5/1 en notebook, con dificultad (3/7, la fecha salió bien); volver a bajarlas en el celular, no lograda (1/7): H-201. Lucía: H-206. Martina: H-207.
 
 **Puesta al día (28/12, Sofía, con `main` en db33e055; compromiso de la semana W53, con Lucía):**
@@ -111,6 +113,35 @@ Nada en curso (15/12, antes de elegir la noche).
 
 ## Abiertos (de más a menos importante)
 
+### H-208 · Mi pedido: recargar, salir o cambiar de mes apenas escrito pierde lo último sin avisar
+- **Gravedad:** 🟠 Traba · **Quién:** local · **Dueño:** Bruno · **Dónde:** `/redexpres/mi-pedido`, celular (`scheduleRowSave` y `loadPlanilla` en `mi-pedido/page.tsx`; la Planilla tiene el mismo temporizador, solo leído en el código)
+- **Qué ve una persona:** escribe un número y en menos de 1 segundo recarga, se va o toca otro mes; al volver está el número de antes. Ningún error.
+- **Evidencia:** copia (Ramiro, 30/12): recargar a 300 ms, ningún PATCH (quedó 22, no 33); ir a otra dirección a 300 ms, igual; escribir 61 y tocar Febrero a 200 ms, enero quedó en 200. Sin captura.
+- **Idea de arreglo:** guardar lo pendiente al cambiar de mes, al desmontar y en `pagehide` (con keepalive).
+- **Visto:** 30/12 (Ramiro, copia)
+- **Estado:** Abierto.
+### H-209 · Mi pedido: si un guardado tarda y llega después del siguiente, queda el número viejo y dice «Guardado»
+- **Gravedad:** 🟠 Traba · **Quién:** local con mala señal · **Dueño:** Bruno · **Dónde:** `/redexpres/mi-pedido` (`flushRowSave`)
+- **Qué ve una persona:** escribe 6, lo corrige a 18, y la casilla vuelve sola a 6 con «Guardado». Al recargar, 6.
+- **Evidencia:** ![H-209](recorridos/2026-12-30/H-209.jpg) copia, el primer PATCH demorado 3,5 s: salieron `{"pinchos":6}` y `{"pinchos":18}` y quedó 6 (repetido con 4 y 9).
+- **Idea de arreglo:** un solo guardado en vuelo por local; el siguiente sale cuando termina el anterior.
+- **Visto:** 30/12 (Ramiro, copia)
+- **Estado:** Abierto.
+### H-210 · Mi pedido: escribir sobre un número ya cargado lo agrega al final y salta al máximo
+- **Gravedad:** 🟡 Desprolijo · **Quién:** local · **Dueño:** Bruno · **Dónde:** casillas de cantidad de `/redexpres/mi-pedido`, celular
+- **Qué ve una persona:** toca una casilla con 50, escribe 2 y queda 200 (502 recortado al máximo), ya guardado; el aviso «Máximo 200 por sucursal» es un cartel que se va. Explica el «2 que quedó 200» de H-191.
+- **Evidencia:** ![H-210](recorridos/2026-12-30/H-210.jpg)
+- **Idea de arreglo:** seleccionar todo el contenido al entrar a la casilla.
+- **Visto:** 30/12 (Ramiro, copia)
+- **Estado:** Abierto.
+### H-211 · Mi pedido: el aviso «Cargalo en Mi pedido» no lleva al mes del aviso
+- **Gravedad:** 🟡 Desprolijo · **Quién:** local · **Dueño:** Bruno · **Dónde:** campanita → aviso de mes abierto, celular
+- **Qué ve una persona:** el aviso dice «…Enero 2027. Cargalo en «Mi pedido»»; lo toca, se marca leído y la pantalla sigue en Diciembre 2026 con el panel abierto. Además, antes de confirmar no se ve un resumen de lo pedido («¿puse 2 y 5?»).
+- **Evidencia:** ![H-211](recorridos/2026-12-30/H-211.jpg) (Martina a ciegas, consigna 1: lograda con dificultad, 5/7)
+- **Idea de arreglo:** el aviso abre `/redexpres/mi-pedido?mes=AAAA-MM`; en la pregunta de confirmar, la lista de lo cargado.
+- **Visto:** 30/12 (Martina, copia)
+- **Estado:** Abierto.
+
 ### H-201 · En el celular no se encuentra cómo volver a bajar las cenefas ya hechas
 - **Gravedad:** 🟠 Traba · **Quién:** equipo de promo y marca (en el depósito, con el celular) · **Dueño:** Lucía · **Dónde:** Cenefas en el celular
 - **Qué ve una persona:** entra a Cenefas (Más → Herramientas → flechita) y ve «Todavía no cargaste ningún Excel»; «Informe» muestra la corrida con su fecha pero sin descarga. El Historial con «Descargar» existe (`/materiales/cenefas/v2/jobs`) pero no lo encontró. El único texto es, al generar, «El archivo se borra a las 24 horas», sin decir dónde volver a bajarlo.
@@ -191,15 +222,17 @@ Nada en curso (15/12, antes de elegir la noche).
 ### H-191 · Mi pedido del local: «Este mes» parece un botón y no hace nada; la pantalla abre en otro mes
 - **Gravedad:** 🟡 Desprolijo · **Quién:** local · **Dueño:** Bruno · **Dónde:** `/redexpres` → Mi pedido, celular
 - **Qué ve una persona:** el cartelito «Este mes» parece un botón; lo toca y no pasa nada. La pantalla abrió en Enero 2027 (el único mes abierto) y Diciembre solo apareció cambiando el año. Tampoco le quedó claro si sin «Confirmar pedido» marketing ya ve lo cargado.
-- **Para confirmar:** al recargar, el 2 que puso decía 200; probablemente Ramiro usaba la misma cuenta a la vez (había letras que ella no escribió). Repetir con la cuenta sola.
+- **Para confirmar:** al recargar, el 2 que puso decía 200; probablemente Ramiro usaba la misma cuenta a la vez (había letras que ella no escribió). Repetir con la cuenta sola. → 30/12 (Ramiro, cuenta sola): el 2 no se vuelve 200; el 200 sale de escribir sobre un número ya cargado (H-210).
 - **Evidencia:** ![H-191](recorridos/2026-12-23/H-191.jpg) (Martina a ciegas, consigna 1: lograda con dificultad, 5/7)
 - **Visto:** 23/12 (Martina, copia)
-- **Estado:** Abierto.
+- **Visto:** 30/12 (Martina a ciegas otra vez: «dice este mes y está parado en Enero 2027»)
+- **Estado:** En curso: rama `nocturno/2026-12-30` (dice «Estás viendo: …» y la leyenda ya no parece un botón; no cambia en qué mes abre). ![antes y ahora](recorridos/2026-12-30/H-191-antes-despues.jpg)
 ### H-192 · Cargar una factura: Finanzas no se encuentra desde el inicio y sin PDF no hay forma de cargarla
 - **Gravedad:** 🟠 Traba · **Quién:** equipo · **Dueña:** Valentina · **Dónde:** inicio → Herramientas → Finanzas → Subir factura, notebook
 - **Qué ve una persona:** nada dice «factura» ni «gastos» al entrar; probó «Cuentas» antes que «Finanzas». Ya en la ventana, solo acepta PDF: una factura en papel o en foto no sabría cómo cargarla. «Analizar 1 factura con Valentina» aparece sin archivo y no sabe quién es Valentina. Arriba dice $500 y abajo «Todavía no hay datos cargados».
 - **Evidencia:** ![H-192](recorridos/2026-12-23/H-192.jpg) (Martina a ciegas, consigna 2: no terminada porque la prueba no adjunta archivos, 4/7)
 - **Visto:** 23/12 (Martina, copia)
+- **Visto:** 30/12 (Martina a ciegas: «cuánto se gastó en la agencia de medios y cargar $ 12.500 de radio» no lograda, 2/7; Finanzas escondido en Herramientas, «$0» sin mes, sin forma de cargar un gasto sin PDF)
 - **Estado:** Abierto.
 
 ### H-193 · Calendario: quien solo puede mirar no ve ningún aviso de que no puede crear una acción, ni a quién pedírselo
