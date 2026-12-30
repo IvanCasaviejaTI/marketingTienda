@@ -16,6 +16,9 @@
 //    que el editor del calendario); en la compu, igual que siempre. Las que no la piden quedan como estaban.
 //  - `ancho="enorme"` (30/12/2026, la salud de la oficina entera en una ventana): en la compu, hasta 72rem, para un
 //    tablero con columnas; las demás quedan con su ancho.
+//  - `arriba` (30/12/2026, la ficha de un cliente VIP, con pestañas): en la compu va arriba y no centrada, así al
+//    cambiar de pestaña crece o se achica hacia abajo y lo de arriba (la barra de pestañas) no se mueve debajo del
+//    mouse. Las que no la piden quedan como estaban.
 // Lo puro (qué hace cada tecla, a quién vuelve el foco, la pila) está probado en lib/ventana.test.ts.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
@@ -40,7 +43,7 @@ const ANCHOS = { chica: 'md:max-w-xl', media: 'md:max-w-2xl', grande: 'md:max-w-
 
 export default function Ventana({
   titulo, bajada, onCerrar, children, pie, bloqueada = false, avisoBloqueada, ancho = 'media', inicial, intentoDeCerrar = 0,
-  hoja = false,
+  hoja = false, arriba = false,
 }: {
   titulo: ReactNode
   bajada?: ReactNode
@@ -59,6 +62,8 @@ export default function Ventana({
   intentoDeCerrar?: number
   /** En el celular (donde ocupa toda la pantalla) entra subiendo desde abajo, como una hoja. */
   hoja?: boolean
+  /** En la compu va arriba, no centrada (con pestañas: cambiar de una a otra no mueve lo de arriba). */
+  arriba?: boolean
 }) {
   const { t } = useTranslation()
   const id = useId()
@@ -111,11 +116,11 @@ export default function Ventana({
 
   if (typeof document === 'undefined') return null
   return createPortal(
-    <div className={`fixed inset-0 ${CAPA_DE_UNA_VENTANA} flex items-stretch justify-center bg-slate-900/40 dark:bg-black/70 motion-safe:animate-[fadeIn_150ms_ease-out] md:items-center md:p-6`}
+    <div className={`fixed inset-0 ${CAPA_DE_UNA_VENTANA} flex items-stretch justify-center bg-slate-900/40 dark:bg-black/70 motion-safe:animate-[fadeIn_150ms_ease-out] ${arriba ? 'md:items-start md:px-6 md:pb-6 md:pt-[6vh]' : 'md:items-center md:p-6'}`}
          onMouseDown={(e) => { if (e.target === e.currentTarget) intentarCerrar() }}>
       <div ref={caja} role="dialog" aria-modal="true" aria-labelledby={`${id}-titulo`} aria-describedby={bajada ? `${id}-bajada` : undefined}
            tabIndex={-1} aria-busy={bloqueada || undefined}
-           className={`flex h-[100dvh] w-full flex-col bg-white outline-none dark:bg-slate-900 md:h-auto md:max-h-[min(54rem,calc(100dvh-3rem))] md:rounded-lg md:border md:border-slate-200 md:shadow-xl md:dark:border-slate-700 ${ANCHOS[ancho]} ${hoja ? 'max-md:motion-safe:animate-sheet-up' : ''}`}>
+           className={`flex h-[100dvh] w-full flex-col bg-white outline-none dark:bg-slate-900 md:h-auto ${arriba ? 'md:max-h-[min(54rem,calc(94dvh-1.5rem))]' : 'md:max-h-[min(54rem,calc(100dvh-3rem))]'} md:rounded-lg md:border md:border-slate-200 md:shadow-xl md:dark:border-slate-700 ${ANCHOS[ancho]} ${hoja ? 'max-md:motion-safe:animate-sheet-up' : ''}`}>
         <div className="flex shrink-0 items-start gap-3 border-b border-slate-200 pl-4 pr-2 pb-2 pt-[max(0.5rem,env(safe-area-inset-top))] dark:border-slate-800 md:pl-5 md:pr-3 md:pt-3">
           <div className="min-w-0 flex-1 pt-2">
             <h2 id={`${id}-titulo`} className="text-base font-semibold text-slate-900 dark:text-slate-100">{titulo}</h2>
