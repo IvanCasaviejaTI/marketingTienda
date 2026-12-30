@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 from app.api.routes import escuadron_proyectos
-from app.api.routes import auth, connections, metrics, analytics, sfmc, tools, chat, cenefas_v2, cenefas_convertidor, admin, precios, redexpres, watchlist, facturacion, rrss, calendario, mi_agenda, colocacion, ia_brief, entregas, revision_ia, adjuntos, guia, clientes_vip, clientes_vip_etapa5, clientes_vip_etapa6, escuadron, productos_ti, relacionados, soporte, packaging, fichas, campanas, precios_semana, mi_competencia, agentes, salud_plataforma
+from app.api.routes import ecosistema
+from app.api.routes import auth, connections, metrics, analytics, sfmc, tools, chat, cenefas_v2, cenefas_convertidor, admin, precios, redexpres, watchlist, facturacion, rrss, calendario, calendario_productos, mi_agenda, colocacion, ia_brief, entregas, revision_ia, adjuntos, guia, clientes_vip, clientes_vip_etapa5, clientes_vip_etapa6, escuadron, productos_ti, relacionados, soporte, packaging, fichas, campanas, precios_semana, mi_competencia, agentes, salud_plataforma
 
 router = APIRouter()
 router.include_router(auth.router)
@@ -22,6 +23,7 @@ router.include_router(watchlist.router)
 router.include_router(facturacion.router)
 router.include_router(rrss.router)
 router.include_router(calendario.router)
+router.include_router(calendario_productos.router)
 router.include_router(mi_agenda.router)
 router.include_router(colocacion.router)
 router.include_router(ia_brief.router)
@@ -32,6 +34,8 @@ router.include_router(guia.router)
 router.include_router(clientes_vip.router)
 router.include_router(clientes_vip_etapa5.router)
 router.include_router(clientes_vip_etapa6.router)
+# El ecosistema conectado (28/12/2026): lo que pasó en el mes, de todas las partes (etapa 1, «El mes»).
+router.include_router(ecosistema.router)
 # La salud de la plataforma (/escuadron/salud) va antes que la oficina: así ninguna ruta de la oficina con un
 # parámetro (/escuadron/{agente}/…) la tapa.
 router.include_router(salud_plataforma.router)

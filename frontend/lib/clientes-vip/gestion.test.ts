@@ -1,10 +1,11 @@
 // Pruebas del informe de gestión de Clientes VIP (Emilia y Carolina, 20/12/2026): npm run test:clientes-vip
 // Todos los números son inventados.
 import assert from 'node:assert/strict'
+import type { AlertasVip } from './alertas'
 import {
   ausentesEnPalabras, bandaPlegada, barrasDivergentes, cierreDelAnio, claveDelInforme, comoNosFue, conEsperada, dondeCambio, ejeRedondo,
   errorPromedio, fechaCorta, fechasDelEvento, firmaDeAvisos, fraseComoNosFue, fraseDeEventos, fraseQueLoExplica, informeAMostrar,
-  lasQueMasMovieron, lecturaDelRiesgo, margenPct, medicionEnPalabras, noSeFiltra, parteDeLaVariacion, periodoDePrueba, plataConSigno, porcentaje,
+  lasQueMasMovieron, margenPct, medicionEnPalabras, noSeFiltra, parteDeLaVariacion, periodoDePrueba, plataConSigno, porcentaje,
   puntos, queHacemos, queLoExplica, resumenDelGrupo, seccionDelInforme, serieAnual, titular, variacionDelMes,
   canalesDelInforme, type Aporte, type Eventos, type Gestion, type Reparto,
 } from './gestion'
@@ -102,6 +103,17 @@ prueba('¿Cómo nos fue? con la venta, los clientes y el margen', () => {
     'La venta bajó 8,8% (−$ 20,1 M) contra noviembre 2025 y compraron 9.474 clientes (−2,0%). El margen fue 22,0% de la venta (−0,6 puntos).')
 })
 
+/** Las alertas de un mes, inventadas. */
+function alertas(): AlertasVip {
+  const s = (clientes: number, plata: number) => ({ clientes, plata })
+  return { calculo: { estado: 'lista' }, mes: '2026-11', ultimo: '2026-11', totales: {
+    mes: '2026-11', clientes: 10_000, alerta: s(1_480, 32_000_000),
+    tipos: { pausa: s(290, 8_000_000), mes: s(990, 20_000_000), dias: s(0, 0), categoria: s(400, 6_000_000) },
+    principal: { pausa: s(290, 8_000_000), mes: s(800, 18_000_000), dias: s(0, 0), categoria: s(390, 6_000_000) },
+    estados: { alerta: 1_480, su_pausa: 100, nuevo: 0, crece: 2_000, estable: 5_000, baja: 1_420, sin_compras: 0 },
+  } }
+}
+
 prueba('¿Qué lo explica? nombra el efecto que más pesa, el que compensó y lo que más restó', () => {
   assert.equal(queLoExplica(gestion()),
     'Sobre todo, menos compras por cliente (−15,2 puntos); más gasto por compra compensó 8,3 puntos. Lo que más restó: la sucursal Sucursal 03 y la categoría ALMACEN.')
@@ -119,19 +131,20 @@ prueba('la frase de ¿Cómo nos fue? avisa cuando se compara por día', () => {
   assert.match(fraseComoNosFue(gestion()), /Las 2 sucursales que más perdieron explican \$ 8 M de la caída\.$/)
 })
 
-prueba('¿Qué podemos hacer? cuenta clientes distintos y dice por dónde empezar (bloqueante del 21/12/2026)', () => {
-  // Los grupos suman 122 + 80 = 202, pero el que dejó dos categorías es un cliente: son 150.
-  assert.equal(queHacemos(gestion()),
-    'Hay 2.368 clientes con alto riesgo de abandono ($ 136,5 M por trimestre en juego), 1.839 que vienen menos que hace un año y 150 que dejaron alguna categoría. Empezar por el cliente con más venta expuesta.')
-  const sin = gestion({ grupos: [{ clave: 'riesgo', nombre: '', regla: '', accion: '', clientes: null, venta_en_juego: null, falta: 'x' }], expuestos: [] })
-  sin.valentina = { ...sin.valentina, dejaron: { clientes: 0, sin_clasificar: 0 } }
-  assert.equal(queHacemos(sin), 'Cuando Valentina publique su análisis de cada cliente, acá van los grupos para accionar.')
-})
-
-prueba('en un mes que no es el último, ¿Qué podemos hacer? dice de cuándo es cada grupo', () => {
-  const g = gestion({ mes: '2026-03', anterior: '2025-03' })
-  assert.equal(queHacemos(g),
-    'Hoy (análisis de Valentina de noviembre 2026) hay 2.368 clientes con alto riesgo de abandono ($ 136,5 M por trimestre en juego) y 150 que dejaron alguna categoría. En marzo 2026, 1.839 venían menos que un año antes. Empezar por el cliente con más venta expuesta.')
+prueba('¿Qué podemos hacer? dice cuántos están en alerta, por qué y cuánta plata es (30/12/2026)', () => {
+  assert.equal(queHacemos(gestion(), alertas()),
+    'En noviembre 2026 hay 1.480 clientes en alerta: 290 con una pausa rara para ellos, 990 que compraron mucho menos que un año antes y 400 a los que se les cayó una categoría. Dejan de gastar unos $ 32 M por mes. Conviene empezar por los que más plata dejan de gastar.')
+  // Sin calcular todavía: lo que dice el servidor; nunca un «0 clientes» que parezca que está todo bien.
+  assert.equal(queHacemos(gestion(), { calculo: { estado: 'corriendo' }, aca_va: 'Acá va: se está calculando.' }), 'Acá va: se está calculando.')
+  assert.match(queHacemos(gestion()), /^Cuando termine el cálculo/)
+  // Ya nadie en alerta: lo dice.
+  const nadie = alertas()
+  nadie.totales!.alerta = { clientes: 0, plata: 0 }
+  assert.equal(queHacemos(gestion(), nadie), 'En noviembre 2026 no hay clientes en alerta.')
+  // Un grupo de menos de 10 clientes no muestra plata.
+  const chico = alertas()
+  chico.totales!.alerta = { clientes: 3, plata: null }
+  assert.doesNotMatch(queHacemos(gestion(), chico), /\$/)
 })
 
 prueba('lo que más restó no es una categoría que no vino en el archivo (bloqueante del 21/12/2026)', () => {
@@ -261,13 +274,6 @@ prueba('el margen en puntos sale de los pesos, no de dos porcentajes redondeados
   assert.equal(margenPct({ venta: 100_000, margen: 25_040 }), 25.04)
 })
 
-prueba('la ficha de un «Perdido» no dice que va a seguir comprando', () => {
-  assert.equal(lecturaDelRiesgo('Perdido', 100, 0.05),
-    'No compra hace 3 meses o más (está «Perdido», puntaje 100 de 100), pero el modelo de Valentina le da 5% de probabilidad de abandono: puede que vuelva, conviene contactarlo.')
-  assert.match(lecturaDelRiesgo('Perdido', 92, 0.8), /lo más probable es que no vuelva sin una acción\.$/)
-  assert.doesNotMatch(lecturaDelRiesgo('Perdido', 92, 0.2), /siga comprando/)
-})
-
 prueba('el cierre del año: lo vendido más lo esperado, contra el año anterior', () => {
   const serie = Array.from({ length: 23 }, (_, k) => ({
     mes: `${2025 + Math.floor(k / 12)}-${String((k % 12) + 1).padStart(2, '0')}`, venta: k < 12 ? 100 : 90,
@@ -337,17 +343,6 @@ prueba('las secciones del informe de Valentina se encuentran sin mirar emojis ni
   assert.equal(seccionDelInforme(null, 'Qué haría'), null)
   // Un subtítulo adentro de la sección sigue siendo de ella; el próximo título del mismo nivel la corta.
   assert.equal(seccionDelInforme('## Qué haría\n### A\nuno\n## Otra\ndos', 'que haria'), '### A\nuno')
-})
-
-prueba('la ficha lee el estado, el puntaje y la probabilidad juntos (Carolina)', () => {
-  // El caso que no se entendía: «En riesgo», 53/100 y 5% de probabilidad.
-  assert.equal(lecturaDelRiesgo('En riesgo', 53, 0.05),
-    'Compró menos (está «En riesgo», puntaje 53 de 100), pero el modelo de Valentina le da 5% de probabilidad de dejar: lo más probable es que siga comprando.')
-  assert.match(lecturaDelRiesgo('Bajando', 40, 0.45), /45% de probabilidad de dejar: es de los que hay que cuidar\.$/)
-  assert.match(lecturaDelRiesgo('Estable', 10, 0.35), /^Por ahora compra normal .* conviene mirarlo antes de que baje\.$/)
-  assert.match(lecturaDelRiesgo('Creciendo', 0, 0.02), /sin señales de abandono\.$/)
-  assert.match(lecturaDelRiesgo('En riesgo', 70, null), /todavía no le calculó la probabilidad de abandono\.$/)
-  assert.equal(lecturaDelRiesgo(null, null, null), 'Sin datos para leer el riesgo.')
 })
 
 prueba('la serie del año pone este año y el anterior en los mismos 12 meses', () => {

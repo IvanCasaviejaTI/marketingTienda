@@ -2315,11 +2315,6 @@
       "predicciones": {
         "titulo": "Previsões do grupo",
         "sub": "{{texto}}: {{n}} clientes. Da Valentina e das compras de cada cliente.",
-        "probabilidad": "Probabilidade de abandono, em média",
-        "conAnalisis": "Sobre {{n}} de {{de}} com a análise da Valentina ({{mes}})",
-        "sinAnalisis": "A Valentina ainda não analisou os clientes deste grupo",
-        "alto": "Com {{umbral}}% ou mais de probabilidade",
-        "altoDe": "{{pct}}% dos {{n}} com análise",
         "esperada": "Venda esperada de {{mes}}",
         "esperadaSinMes": "Venda esperada do mês que vem",
         "esperadaDe": "A soma do que se espera de cada um dos seus {{n}} clientes",
@@ -2343,8 +2338,8 @@
           "estable": "Estável",
           "nuevo": "Novo",
           "bajando": "Caindo",
-          "en_riesgo": "Em risco",
-          "perdido": "Perdido",
+          "en_riesgo": "Queda forte",
+          "perdido": "3 meses sem comprar",
           "sin_datos": "Sem dados"
         },
         "tipo": {
@@ -2386,8 +2381,8 @@
       },
       "sobre": "Sobre {{n}} de {{de}} clientes VIP ({{pct}}%), como estavam em {{mes}}",
       "avisoEstado": {
-        "perdido": "Atenção: «Perdido» é não comprar há 3 meses ou mais: a venda do grupo no mês é 0 pela definição (contra o ano anterior dá −100%).",
-        "en_riesgo": "Atenção: «Em risco» é não ter comprado no último mês (ou nos dois últimos) ou cair mais de 40%: o grupo quase não compra no mês pela definição, então cai contra o ano anterior.",
+        "perdido": "Atenção: «3 meses sem comprar» é não comprar há 3 meses ou mais: a venda do grupo no mês é 0 pela definição (contra o ano anterior dá −100%).",
+        "en_riesgo": "Atenção: «Queda forte» é não ter comprado no último mês (ou nos dois últimos) ou cair mais de 40%: o grupo quase não compra no mês pela definição, então cai contra o ano anterior.",
         "nuevo": "Atenção: «Novo» é a primeira compra nos últimos 3 meses: um ano antes o grupo não comprava, então não há variação contra o ano anterior.",
         "creciendo": "Atenção: «Crescendo» cresce pela definição (os últimos 3 meses contra os 3 anteriores).",
         "bajando": "Atenção: «Caindo» cai pela definição (os últimos 3 meses contra os 3 anteriores)."
@@ -2427,7 +2422,7 @@
       "clientes": "Clientes que compraram",
       "frecuencia": "Frequência (compras por cliente)",
       "ticket": "Ticket (gasto por compra)",
-      "riesgo": "Em risco ou perdidos",
+      "riesgo": "Com queda forte ou sem comprar",
       "probabilidad": "Probabilidade de abandono, em média",
       "esperada": "Venda esperada do mês que vem",
       "contra": "vs {{mes}}",
@@ -2543,7 +2538,7 @@
         "venta": "Venda por cliente por mês",
         "frecuencia": "Dias com compra por mês",
         "siguieron": "Compraram em {{mes}}",
-        "riesgo": "Em risco ou perdidos em {{mes}}",
+        "riesgo": "Com queda forte ou sem comprar em {{mes}}",
         "riesgoAntes": "Antes da ação ({{mes}}): {{r}}% e {{c}}%.",
         "puntos": "{{n}} pontos",
         "principal": "A principal é a venda; as outras ajudam a entender."
@@ -2630,7 +2625,8 @@
         "frecuencia": "Baixaram a frequência",
         "dejaron": "Deixaram uma categoria",
         "descubrieron": "Descobriram uma categoria",
-        "segmento": "Um segmento do filtro"
+        "segmento": "Um segmento do filtro",
+        "alerta": "Em alerta"
       },
       "ficha": {
         "titulo": "Ações em que esteve",
@@ -2672,7 +2668,8 @@
         "oportunidades": "Oportunidades",
         "seleccion": "Seleção",
         "loyalty": "Loyalty",
-        "que-lo-explica": "Explicação"
+        "que-lo-explica": "Explicação",
+        "el-mes": "O mês"
       },
       "paraQue": {
         "analisis": "Como fomos: a venda contra o ano anterior, o peso na loja, a margem, as lojas, as categorias e o canal.",
@@ -2686,7 +2683,8 @@
         "oportunidades": "O que oferecer a cada cliente, o que compram de menos, quanto gastam fora, a primeira compra e os produtos ponte.",
         "seleccion": "Quem seria VIP hoje com a regra da Fidelidade, quem entra, quem sai e quanto da queda vem da seleção.",
         "loyalty": "Pontos e resgates dos VIP, se quem resgata continua comprando e quantos estão no Salesforce com a marca VIP.",
-        "que-lo-explica": "O que explica a variação da venda: clientes, compras e gasto, os tipos de cliente e a contribuição de cada categoria."
+        "que-lo-explica": "O que explica a variação da venda: clientes, compras e gasto, os tipos de cliente e a contribuição de cada categoria.",
+        "el-mes": "O que aconteceu no mês, numa linha do tempo: as ações do Calendário, as campanhas da concorrência, as mudanças de preço e as ações a clientes VIP."
       },
       "estado": {
         "analisisSube": "{{mes}}: {{venta}}, {{pct}}% a mais que em {{anterior}}",
@@ -2845,10 +2843,6 @@
         "segmentosNota": "O estado de hoje de cada cliente e como vêm os últimos 3 meses contra os 3 anteriores."
       },
       "clientes": {
-        "expuestos": "Clientes com mais venda exposta",
-        "expuestosFrase": "Os {{n}} primeiros; a lista completa, abaixo.",
-        "expuestosNota": "O que compram por trimestre × a probabilidade de abandono. Toque um número de cliente para ver a ficha.",
-        "sinProbabilidad": "Falta a Valentina publicar a probabilidade de abandono de cada cliente.",
         "abrirFicha": "Ver a ficha do cliente {{id}}",
         "lista": "A lista completa, com a ficha de cada cliente."
       },
@@ -2856,6 +2850,7 @@
         "resumen": "Resumo",
         "analisis": "Como fomos?",
         "que-lo-explica": "O que explica?",
+        "el-mes": "O mês",
         "que-hacer": "O que podemos fazer?",
         "oportunidades": "Oportunidades",
         "perfil": "Perfil de clientes",
@@ -3173,7 +3168,7 @@
       "erro": "errou {{pct}}% ({{n}} clientes)",
       "pruebaSub_one": "Quanto errou o esperado no último mês.",
       "pruebaSub_other": "Quanto errou o esperado nos últimos {{n}} meses.",
-      "enJuegoRegla": "Para cada estado que não é «Em risco» nem «Perdido»: o que seus clientes compram por mês (12 meses ÷ 12) × a probabilidade de passar a «Em risco» ou «Perdido» no mês que vem, tirada de como todos os clientes VIP se moveram nos últimos meses. É o que se perderia se passarem, não o que vai se perder."
+      "enJuegoRegla": "Para cada estado que não é «Queda forte» nem «3 meses sem comprar»: o que seus clientes compram por mês (12 meses ÷ 12) × a probabilidade de passar a «Queda forte» ou «3 meses sem comprar» no mês que vem, tirada de como todos os clientes VIP se moveram nos últimos meses. É o que se perderia se passarem, não o que vai se perder."
     },
     "externos": {
       "noSeTrajo": "Não foi possível trazer as cargas de custos e gasto total.",
@@ -3308,12 +3303,7 @@
       "techoDebajo": "Já gasta mais que o teto dos parecidos: pelo gasto não há espaço para crescer; o que resta é o que não compra.",
       "gastoMensualNota": "média dos meses em que comprou (até 12)",
       "estadosLista": "Mês a mês",
-      "regla": "As ofertas saem de comparar o cliente com 30 parecidos (mesmo quintil de gasto e canal): o que eles compram e ele não (ou muito menos), uma categoria que costuma vir depois do que comprou no mês passado (um produto ponte) ou uma que comprava e deixou. «Compraria igual» é a probabilidade de comprá-la sem que a ofereçam, medida com o que aconteceu em meses anteriores. O teto é o que gastam por mês os que mais gastam entre os parecidos.",
-      "dejo": {
-        "titulo": "O que deixou de comprar (das 3 categorias principais de cada mês: estavam nos 9 meses anteriores e não nos últimos 3)",
-        "fila": "{{plata}} antes · a última vez em {{mes}}",
-        "nada": "Nada: as categorias principais de antes continuam nos últimos 3 meses."
-      }
+      "regla": "As ofertas saem de comparar o cliente com 30 parecidos (mesmo quintil de gasto e canal): o que eles compram e ele não (ou muito menos), uma categoria que costuma vir depois do que comprou no mês passado (um produto ponte) ou uma que comprava e deixou. «Compraria igual» é a probabilidade de comprá-la sem que a ofereçam, medida com o que aconteceu em meses anteriores. O teto é o que gastam por mês os que mais gastam entre os parecidos."
     },
     "definiciones": {
       "titulo": "Oportunidades, carteira e estados",
@@ -3343,7 +3333,7 @@
       },
       "estados": {
         "nombre": "Estados de um mês para o outro",
-        "que": "Quantos clientes passaram de cada estado (Crescendo, Estável, Novo, Caindo, Em risco, Perdido) para cada estado entre um mês e o seguinte, mais os que entraram e saíram da lista. O esperado do mês que vem usa essas proporções dos últimos 12 meses."
+        "que": "Quantos clientes passaram de cada estado (Crescendo, Estável, Novo, Caindo, Queda forte, 3 meses sem comprar) para cada estado entre um mês e o seguinte, mais os que entraram e saíram da lista. O esperado do mês que vem usa essas proporções dos últimos 12 meses."
       }
     },
     "etapa6": {
@@ -3584,7 +3574,13 @@
         "vs": "vs {{mes}}",
         "totalNoSeFiltra": "Total da loja (não se filtra)",
         "totalNoSeFiltraConIva": "Total da loja (com IVA, não se filtra)",
-        "sinComparar": "— (o ano anterior veio com outro IVA: não se compara)"
+        "sinComparar": "— (o ano anterior veio com outro IVA: não se compara)",
+        "porAnios": {
+          "titulo": "Mês a mês, um ano sobre o outro",
+          "vip": "Venda dos VIP",
+          "tienda": "Venda da loja",
+          "peso": "Peso dos VIP"
+        }
       },
       "composicion": {
         "titulo": "Composição",
@@ -3750,7 +3746,6 @@
         }
       },
       "ficha": {
-        "articulos": "os 10 artigos que mais compra (chegam com o detalhe de produtos que já é carregado).",
         "persona": "Pessoa",
         "tramo": "{{tramo}}",
         "edad": "{{desde}} ou {{hasta}} anos",
@@ -3816,6 +3811,7 @@
           "loyalty": "Aqui vai: faltam os pontos e os resgates do Loyalty por cliente e mês; quem envia é a Fidelidade.",
           "marcaPropia": "Aqui vai: falta o catálogo de marca própria por artigo; quem envia é a área Comercial."
         },
+        "alertasSinCalcular": "Aqui vai: quem está em alerta e por quê. Está sendo calculado com o que foi carregado; aparece sozinho quando terminar.",
         "sinSincronizar": "Aqui vai: a conexão está configurada, mas ainda não sincronizou (botão «Sincronizar»).",
         "sinMesesEnComun": "Aqui vai: a venda da loja não tem nenhum mês em comum com os meses VIP carregados; quem envia é a inteligência comercial.",
         "sinCuatroTrimestres": "Aqui vai: o arquivo de todos os clientes não tem 4 trimestres completos seguidos; quem envia é a inteligência comercial.",
@@ -3871,7 +3867,13 @@
       },
       "reglaMarcaPropia": "A marca própria de cada artigo sai da carga mais nova que não diga «Sem dado»; o que continua sem dado é completado com o catálogo de marca própria. A cobertura é a parte da venda VIP por artigo do último mês que tem o dado, antes e depois do catálogo.",
       "reglaHoy": "Aplicar a mesma regra à última janela completa: não é uma estimativa. «Sairiam» são VIP que hoje não se qualificariam; «entrariam», clientes que não são VIP e hoje sim.",
-      "reglaPanel": "Todos os clientes VIP dos dados carregados, com 0 nos meses em que não compraram, menos as contas excluídas."
+      "reglaPanel": "Todos os clientes VIP dos dados carregados, com 0 nos meses em que não compraram, menos as contas excluídas.",
+      "alertas": {
+        "pausa": "Está há mais meses seguidos sem comprar do que em qualquer pausa anterior. Se já fez pausas assim, não dispara: conta à parte.",
+        "mes": "No último mês fechado comprou menos da metade do mesmo mês do ano anterior e menos da metade da sua média. Só conta se naquele mês do ano anterior tinha comprado ao menos sua média.",
+        "dias": "Continua comprando, mas nos últimos 3 meses veio a metade dos dias por mês ou menos, e ao menos 2 dias a menos.",
+        "categoria": "Uma categoria que comprava quase todos os meses, com 10% ou mais do que gasta, caiu para a metade ou menos nos últimos 3 meses."
+      }
     },
     "pagina": {
       "sucursales": "Todas as lojas",
@@ -3895,6 +3897,120 @@
       "error": "Não foi possível buscar agora. Tente de novo em um momento.",
       "varios": "Esse documento coincide com {{n}} clientes: escolha qual ver.",
       "cliente": "Cliente {{n}}"
+    },
+    "elMes": {
+      "titulo": "{{mes}} numa linha do tempo",
+      "queEs": "O que mostra e de onde vem",
+      "ayuda": "Tudo o que aconteceu no mês, sem carregar nada à mão: as ações do Calendário da Tienda Inglesa (com o canal das suas peças), as campanhas da concorrência que a Valentina baixa a cada dia útil (uma por campanha, mesmo que apareça em muitos dias), as mudanças de preço das listas que você segue e as ações registradas em Clientes VIP. Cada evento com suas datas, seu canal, quem o fez e o que toca. Você vê só as partes às quais tem acesso.",
+      "ayudaCategorias": "As categorias são as seções da Tienda (as mesmas de «Minha concorrência»): a dos produtos de uma campanha, a que uma ação nomeia com palavras claras ou a do produto da Tienda de cada preço. Se não se sabe, diz «sem categoria»; se não há produtos, «sem produtos»: nada é inventado.",
+      "filtroNoAplica": "O filtro de clientes não muda o que aconteceu no mês: aqui aparece o mês inteiro.",
+      "cargando": "Juntando o que aconteceu no mês…",
+      "noSeTrajo": "Não foi possível trazer o que aconteceu no mês.",
+      "reintentar": "Tentar de novo",
+      "filtrar": "Quais fontes aparecem (toque numa para ocultá-la ou mostrá-la)",
+      "mostrar": "Mostrar {{fuente}}",
+      "ocultar": "Ocultar {{fuente}}",
+      "oculta": "Oculta",
+      "verTodas": "Ver todas as fontes",
+      "fuente": {
+        "calendario": "Calendário",
+        "competencia": "Concorrência",
+        "precios": "Preços",
+        "vip": "Ações VIP"
+      },
+      "fuenteLarga": {
+        "calendario": "Ações do Calendário",
+        "competencia": "Campanhas da concorrência",
+        "precios": "Mudanças de preço das suas listas",
+        "vip": "Ações a clientes VIP"
+      },
+      "unidad": {
+        "calendario": "ações",
+        "competencia": "campanhas",
+        "precios": "mudanças",
+        "vip": "ações"
+      },
+      "resumen": {
+        "competencia": "Em {{cadenas}} redes · {{fuertes}} fortes",
+        "precios": "{{suben}} sobem · {{bajan}} descem · em {{dias}} dias",
+        "vip": "{{medidas}} medidas · {{esperando}} esperando · a {{clientes}} clientes"
+      },
+      "vacio": {
+        "calendario": "Não há ações do Calendário neste mês.",
+        "calendarioLimitado": "Do Calendário você vê uma parte, e este mês fica fora do que você vê.",
+        "competencia": "Não há campanhas da concorrência nos dias guardados deste mês.",
+        "competenciaSinDias": "Não há campanhas guardadas deste mês (as de cada dia útil ficam guardadas por um ano).",
+        "precios": "Não houve mudanças de preço nas suas listas este mês.",
+        "preciosSinListas": "Você não segue nenhuma lista de preços: as mudanças vêm das suas listas de monitoramento.",
+        "vip": "Não foram registradas ações a clientes VIP neste mês."
+      },
+      "linea": {
+        "titulo": "A linha do tempo",
+        "tocar": "Toque num evento para vê-lo na lista.",
+        "aria": "Linha do tempo de {{mes}}",
+        "mas": "{{n}} (+{{mas}} na lista)",
+        "masUno": "{{n}} (+1 na lista)",
+        "nada": "Não há nada para mostrar com as fontes escolhidas.",
+        "leyenda": "Cada barra vai do primeiro ao último dia do evento no mês. Os fins de semana têm fundo cinza e a linha vertical é hoje.",
+        "leyendaPrecios": "Em Preços, a altura de cada coluna é a quantidade de mudanças desse dia."
+      },
+      "lista": {
+        "titulo": "Os eventos do mês",
+        "porFuerza": "as mais fortes primeiro",
+        "verLos": "Ver os {{n}}",
+        "verMenos": "Ver menos",
+        "empezo": "começou em {{fecha}}",
+        "sigue": "vai até {{fecha}}",
+        "sinCanal": "sem canal carregado",
+        "sinCategoria": "Sem categoria",
+        "porProductos": "pelos seus produtos",
+        "porTexto": "pelo texto",
+        "porValentina": "segundo a Valentina",
+        "porNombre": "pelo nome",
+        "porCatalogo": "pelo catálogo da Tienda",
+        "porTodaLaTienda": "é da loja inteira",
+        "porCadena": "pela rede",
+        "porMarca": "pela marca",
+        "descuento": "O desconto que o nome diz",
+        "productos": "Produtos:",
+        "masCambiaron": "Os que mais mudaram:",
+        "yMas": "e mais {{n}}",
+        "soloCuantos": "{{n}} produtos",
+        "sinProductos": "Sem produtos",
+        "vistoDias": "visto em {{n}} dias",
+        "verEnLaWeb": "Ver na web",
+        "recibieron": "{{n}} receberam · {{control}} de controle",
+        "piezas": "{{n}} peças"
+      },
+      "precios": {
+        "titulo": "{{n}} mudanças de preço",
+        "detalle": "{{suben}} sobem · {{bajan}} descem · em {{cadenas}} redes",
+        "cadenas": "Mais mudanças em: {{cadenas}}"
+      },
+      "canal": {
+        "web-home": "Web (home)",
+        "web-landing": "Web (landing)",
+        "fisico": "Loja",
+        "email": "E-mail",
+        "whatsapp": "WhatsApp",
+        "push": "Push",
+        "retail-media": "Retail Media",
+        "web-cadena": "Site da rede",
+        "mail": "E-mail",
+        "sms": "SMS",
+        "llamada": "Ligação",
+        "cupon": "Cupom",
+        "otro": "Outro"
+      },
+      "fuerza": {
+        "fuerte": "Forte",
+        "media": "Média",
+        "suave": "Suave"
+      },
+      "vipEstado": {
+        "medida": "Medida",
+        "esperando": "Esperando o mês"
+      }
     },
     "tablero": {
       "masDetalle": "Mais detalhe",
@@ -3925,20 +4041,6 @@
         "titulo": "Os clientes, em números",
         "total": "Clientes",
         "totalDelGrupo": "Clientes do grupo",
-        "totalNota": "Os VIP do mês que se olha.",
-        "delGrupo": "{{pct}}% do grupo",
-        "filtrar": "Toque para ver só os clientes «{{estado}}».",
-        "sacarFiltro": "Toque para tirar o filtro de estado.",
-        "porEstado": "Por estado",
-        "expuesta": "Venda exposta",
-        "expuestaNota": "Dos {{n}} clientes mais expostos, por trimestre.",
-        "riesgoAlto": "Alto risco de abandono",
-        "riesgoAltoNota": "{{pct}}% ou mais de probabilidade · {{plata}} em 3 meses",
-        "riesgoAltoDelGrupo": "{{pct}}% ou mais de probabilidade, do grupo.",
-        "sinRiesgo": "A Valentina ainda não publicou.",
-        "expuestaDe": "venda exposta · compra {{plata}} por trimestre",
-        "probabilidad": "Prob. de abandono",
-        "verLos": "Ver os {{n}} em uma tabela",
         "buscar": "Buscar e filtrar"
       },
       "aporte": {
@@ -3978,6 +4080,213 @@
       "acciones": {
         "comoSeMide": "Como se mede uma ação"
       }
+    },
+    "alertas": {
+      "titulo": "Clientes em alerta",
+      "tituloDe": "Clientes em alerta, {{mes}}",
+      "comoSeCalcula": "Como se calcula",
+      "como": "Cada cliente é comparado com o que ele mesmo fazia, não com a média de todos. Só contam meses fechados e tudo é recalculado a cada carga: se o cliente volta a comprar como sempre, sai sozinho do alerta.",
+      "prueba": "Testamos com os meses que já passaram ({{desde}} a {{hasta}}): dos que estavam em alerta, {{alerta}}% continuaram comprando menos da metade do habitual nos 3 meses seguintes; de todos os clientes, {{todos}}%. Por alerta: {{detalle}}.",
+      "queEsLaPlata": "O valor é uma estimativa: o que comprava por mês (média de 12 meses) menos o que compra agora. Com mais de um alerta, conta uma única vez, o maior.",
+      "sigueSiendoVip": "Estar em alerta não tira ninguém do VIP: VIP são os que mais gastaram no último ano.",
+      "noVinieron": "O último arquivo não trouxe {{lista}}: isso não conta como queda.",
+      "datosHasta": "Dados até {{mes}}",
+      "datosHastaHoy": "Dados até {{mes}}, ainda sem fechar",
+      "actualizando": "Atualizando com a última carga…",
+      "unMes": "um mês",
+      "nMeses": "{{n}} meses",
+      "nClientes": "{{n}} clientes",
+      "clientesDe": "{{n}} de {{de}} clientes",
+      "enAlerta": "Em alerta",
+      "deTantos": "{{pct}}% de {{de}} clientes",
+      "dejanDeGastar": "Deixam de gastar",
+      "dejanDeGastarPorMes": "Deixam de gastar por mês",
+      "porMesEstimado": "Por mês, contra o que cada um comprava.",
+      "plataPorMes": "{{plata}} por mês",
+      "entraron": "Entraram neste mês",
+      "salieron": "Saíram",
+      "volvieron": "Voltaram ao habitual",
+      "contraElMesAnterior": "Estavam em alerta no mês anterior.",
+      "volvieronNota": "Recuperaram-se {{plata}} por mês.",
+      "dondeSePierde": "Onde se perde mais",
+      "dondeSePierdeNota": "Por mês, somando o que cada cliente em alerta deixa de gastar. Toque em uma para ver seus clientes.",
+      "categorias": "Categorias que caíram",
+      "sucursales": "Lojas",
+      "mesAMes": "Clientes em alerta, mês a mês",
+      "grupos": "Quem e por quê",
+      "gruposNota": "Um cliente pode estar em mais de um alerta. A sugestão é uma ideia: nada é enviado a ninguém.",
+      "verClientes": "Ver os {{n}}",
+      "verTodos": "Ver os {{n}} em alerta",
+      "verEnLaLista": "Toque para vê-los na lista.",
+      "sacar": "Ver todos",
+      "nadie": "Ninguém está em alerta.",
+      "nadieConEso": "Nenhum cliente com isso.",
+      "aQuienLlamar": "Quem chamar primeiro",
+      "menosPorMes": "A menos por mês",
+      "comoEsta": "Como está",
+      "porAlerta": "Por alerta",
+      "losDemas": "Os demais",
+      "conCompras": "Com compras no último ano.",
+      "elegirAlerta": "Escolher um alerta",
+      "todosLosClientes": "Todos os clientes",
+      "tipo": {
+        "pausa": "Pausa incomum para esse cliente",
+        "mes": "Muito menos que há um ano",
+        "dias": "Vem menos dias",
+        "categoria": "Uma categoria caiu"
+      },
+      "corto": {
+        "pausa": "Pausa incomum",
+        "mes": "Comprou muito menos",
+        "dias": "Menos dias",
+        "categoria": "Deixou uma categoria"
+      },
+      "regla": {
+        "pausa": "Está há mais meses seguidos sem comprar do que em qualquer pausa anterior. Se já fez pausas assim, não dispara: conta à parte.",
+        "mes": "No último mês fechado comprou menos da metade do mesmo mês do ano anterior e menos da metade da sua média. Só conta se naquele mês do ano anterior tinha comprado ao menos sua média.",
+        "dias": "Continua comprando, mas nos últimos 3 meses veio a metade dos dias por mês ou menos, e ao menos 2 dias a menos.",
+        "categoria": "Uma categoria que comprava quase todos os meses, com 10% ou mais do que gasta, caiu para a metade ou menos nos últimos 3 meses."
+      },
+      "accion": {
+        "pausa": "Ligar ou escrever, com um benefício para voltar no que mais compravam.",
+        "mes": "Um cupom para este mês no que mais compravam.",
+        "dias": "Um benefício por voltar na semana: desconto na próxima compra ou entrega grátis.",
+        "categoria": "Um cupom da categoria que cada um deixou (está na ficha)."
+      },
+      "estado": {
+        "alerta": "Em alerta",
+        "su_pausa": "Em uma pausa das suas",
+        "nuevo": "Novo",
+        "crece": "Compra mais que sempre",
+        "estable": "Compra como sempre",
+        "baja": "Compra um pouco menos",
+        "sin_compras": "Sem compras no último ano"
+      },
+      "elegido": {
+        "todas": "Todos os que estão em alerta",
+        "entraron": "Entraram em alerta neste mês",
+        "siguen": "Continuam em alerta",
+        "salieron": "Saíram do alerta",
+        "recuperados": "Voltaram a comprar como sempre",
+        "categoria": "Caiu {{nombre}}",
+        "sucursal": "Em alerta, {{nombre}}"
+      },
+      "orden": {
+        "alerta": "Quem chamar primeiro",
+        "caida": "Os que mais caíram",
+        "venta": "Os que mais compram",
+        "ventaDelMes": "Os que mais compraram em {{mes}}",
+        "esperada": "Os que mais vão comprar",
+        "cliente": "Número de cliente"
+      },
+      "motivo": {
+        "pausa": "Não compra há {{meses}} e {{antes}}. Gastava {{plata}} por mês.",
+        "sinPausas": "até agora comprava todos os meses",
+        "pausaDeAntes": "sua pausa mais longa tinha sido de {{meses}}",
+        "mes": "Em {{mes}} comprou {{ahora}} e em {{anterior}} tinha comprado {{antes}}.",
+        "mesNada": "Em {{mes}} não comprou nada e em {{anterior}} tinha comprado {{antes}}.",
+        "dias": "Vem {{ahora}} dias por mês e vinha {{antes}}.",
+        "categoria": "De {{categoria}} comprava {{antes}} por mês e agora compra {{ahora}}.",
+        "categoriaNada": "De {{categoria}} comprava {{antes}} por mês e agora não compra nada."
+      },
+      "queHacer": {
+        "pausa": "Ligar ou escrever e perguntar o que houve, com um benefício para voltar.",
+        "pausaEn": "Ligar ou escrever e perguntar o que houve, com um benefício em {{categoria}}, o que mais comprava.",
+        "mes": "Um cupom para este mês.",
+        "mesEn": "Um cupom de {{categoria}} para este mês: é o que mais comprava.",
+        "dias": "Um benefício por voltar na semana: desconto na próxima compra ou entrega grátis.",
+        "categoria": "Um cupom de {{categoria}}, que é o que deixou de levar."
+      },
+      "anios": {
+        "elegir": "Escolher até {{n}} anos",
+        "contra": "{{nuevo}} contra {{antes}}, os mesmos {{n}} meses",
+        "hastaTres": "Até {{n}} anos por vez: toque em um para trocar.",
+        "verNumeros": "Ver os números",
+        "ocultarNumeros": "Ocultar os números",
+        "mes": "Mês"
+      },
+      "ficha": {
+        "titulo": "Cliente {{id}}",
+        "puestoLargo": "Posição {{n}} de {{de}} clientes VIP pelo que gastou no último ano",
+        "comoEsta": "Como está",
+        "desde": "desde {{mes}}",
+        "explica": {
+          "alerta": "",
+          "su_pausa": "Não compra há {{n}} meses, mas já fez pausas assim antes.",
+          "nuevo": "Começou há pouco: ainda não há com o que comparar.",
+          "crece": "Em {{mes}} comprou {{ahora}}; sua média é {{promedio}} por mês.",
+          "estable": "Em {{mes}} comprou {{ahora}}; sua média é {{promedio}} por mês.",
+          "baja": "Em {{mes}} comprou {{ahora}}; sua média é {{promedio}} por mês.",
+          "sin_compras": "Não comprou nada nos últimos 12 meses."
+        },
+        "porMes": "{{plata}} por mês",
+        "queOfrecer": "O que oferecer:",
+        "historia": "Como esteve cada mês",
+        "sinAlertas": "sem alertas",
+        "quienEs": "Quem é",
+        "sexo": "Sexo",
+        "edad": "Idade",
+        "edadEntre": "{{desde}} ou {{hasta}} anos",
+        "tramo": "Faixa de {{tramo}}",
+        "sucursal": "Loja",
+        "canal": "Loja ou web",
+        "puesto": "Posição entre os VIP",
+        "puestoNota": "Pelo que gastou em 12 meses.",
+        "puestoDe": "{{n}} de {{de}}",
+        "tipo": "Tipo de cliente",
+        "ultimaCompra": "Último mês com compra",
+        "cuantoVale": "Quanto vale",
+        "doceMeses": "12 meses até {{mes}}",
+        "gasto": "Gastou em 12 meses",
+        "margen": "Margem",
+        "margenPct": "{{pct}}% da venda",
+        "ticket": "Compra média",
+        "dejaDeGastar": "Deixa de gastar",
+        "dejaDeGastarNota": "Contra o que comprava.",
+        "esperado": "Esperado no próximo mês",
+        "ritmo": "Seu ritmo",
+        "diasPorMes": "Dias que vem, nos meses em que compra",
+        "comprasPorMes": "Compras por mês",
+        "mesesConCompra": "Meses com compra",
+        "nDe": "{{n}} de {{de}}",
+        "pausaMasLarga": "Pausa mais longa",
+        "ninguna": "Nenhuma",
+        "mesesFuertes": "Meses mais fortes",
+        "parejo": "Compra parecido o ano todo.",
+        "mesAMes": "Mês a mês, um ano sobre o outro",
+        "hastaElMes": "até {{mes}}",
+        "ventaDelCliente": "O que comprou em cada mês, com os anos sobrepostos",
+        "queCompra": "O que compra",
+        "queCompraNota": "por mês: os 3 meses até {{mes}} contra o ano anterior",
+        "que": {
+          "dejo": "Deixou",
+          "bajo": "Caiu",
+          "subio": "Subiu",
+          "nueva": "Nova",
+          "igual": "Igual"
+        },
+        "antesAhora": "comprava {{antes}}, agora {{ahora}}",
+        "mismoMesesAntes": "nos mesmos meses do ano anterior, {{plata}}",
+        "verLasCategorias": "Ver as {{n}} categorias",
+        "dejoDeLlevar": "Levava sempre e não leva mais",
+        "dejoFila": "{{plata}} por mês · última vez, {{mes}}",
+        "parecidos": "Contra os que gastam parecido",
+        "parecidosNota": "metade de {{n}} clientes está abaixo",
+        "porMesTitulo": "Por mês",
+        "esteCliente": "Este cliente",
+        "losParecidos": "Os parecidos",
+        "fila": {
+          "gasto": "Gasto",
+          "dias": "Dias que vem"
+        },
+        "volvio": "Depois comprou em {{con}} de {{de}} meses: {{ahora}} por mês, contra {{antes}} nos 3 anteriores.",
+        "noVolvio": "Ainda não voltou a comprar.",
+        "sinMesesDespues": "Ainda não há um mês carregado depois.",
+        "productos": "Produtos e promoções",
+        "productosTexto": "Aqui vai: quais produtos compra, o dia de cada compra e que parte era de cada promoção do calendário. Chega com os tickets do Marketing Cloud: hoje a plataforma guarda de cada cliente o mês e a categoria, não o produto. Quando estiver, vai dizer que comprou produtos que estavam na promoção, não que comprou por causa dela."
+      },
+      "fallo": "Não foi possível calcular os alertas. São calculados de novo com a próxima carga.",
+      "falloConLoAnterior": "O último cálculo não terminou: vê-se o anterior, com dados até {{mes}}"
     }
   },
   "escuadron": {

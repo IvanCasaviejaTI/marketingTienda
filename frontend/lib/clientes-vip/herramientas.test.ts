@@ -70,7 +70,8 @@ prueba('cada herramienta tiene su página y su nombre en los tres idiomas (y el 
   // El nombre con que se lee cada una en el submenú, en la fila del celular y en la cabecera (las preguntas, enteras).
   for (const h of HERRAMIENTAS_DEL_MENU) for (const t of [es, en, pt]) assert.ok(t(`clientesVip.herramientas.menu.${h}`).length >= 4, h)
   assert.deepEqual(HERRAMIENTAS_DEL_MENU.map((h) => es(`clientesVip.herramientas.menu.${h}`)),
-    ['Resumen', '¿Cómo nos fue?', '¿Qué lo explica?', '¿Qué podemos hacer?', 'Oportunidades', 'Perfil de clientes', 'Clientes', 'Acciones', 'Datos'])
+    ['Resumen', '¿Cómo nos fue?', '¿Qué lo explica?', 'El mes', '¿Qué podemos hacer?', 'Oportunidades', 'Perfil de clientes', 'Clientes',
+      'Acciones', 'Datos'])
 })
 
 prueba('el link a una herramienta lleva a su ruta con el mes, el filtro y el grupo B', () => {
@@ -111,8 +112,9 @@ prueba('cada herramienta del menú tiene su página con lo suyo (nada más apila
   // Lo que dibuja cada una: su componente, y solo ese.
   const dibuja: Record<string, string[]> = {
     'resumen': ['<Resumen '], 'analisis': ['<ComoNosFue ', '<TarjetaDelPeso ', '<TodasLasSucursales '],
-    'que-lo-explica': ['<QueLoExplica ', '<BloquesQueLoExplica ', '<TiposPorLoQueCompran '], 'que-hacer': ['<QueHacemos ', 'onRegistrar='],
-    'oportunidades': ['<Oportunidades />'], 'perfil': ['<Perfil '], 'clientes': ['<NumerosDeClientes ', '<TarjetasDeExpuestos ', '<ListaClientes ', '<BuscarPorDocumento '],
+    'que-lo-explica': ['<QueLoExplica ', '<BloquesQueLoExplica ', '<TiposPorLoQueCompran '], 'el-mes': ['<ElMes />'],
+    'que-hacer': ['<QueHacemos ', 'onRegistrar=', '<PanoramaDeAlertas />', '<DetalleDeAlertas />'],
+    'oportunidades': ['<Oportunidades />'], 'perfil': ['<Perfil '], 'clientes': ['<NumerosDeClientes ', '<AQuienLlamar />', '<ListaClientes ', '<BuscarPorDocumento '],
     'acciones': ['<Acciones ', 'onNueva=', 'setRegistrando('], 'datos': ['<PanelDeCalidad ', '<CalidadEtapa2 '],
   }
   const todos = [...new Set(Object.values(dibuja).flat())].filter((x) => x.startsWith('<'))
@@ -132,7 +134,8 @@ prueba('cada herramienta del menú tiene su página con lo suyo (nada más apila
 })
 
 prueba('el submenú de «Clientes VIP» en el menú lateral sale del registro, con el mes y el filtro de ahora', () => {
-  assert.deepEqual([...HERRAMIENTAS_DEL_MENU], ['resumen', 'analisis', 'que-lo-explica', 'que-hacer', 'oportunidades', 'perfil', 'clientes', 'acciones', 'datos'])
+  assert.deepEqual([...HERRAMIENTAS_DEL_MENU], ['resumen', 'analisis', 'que-lo-explica', 'el-mes', 'que-hacer', 'oportunidades', 'perfil', 'clientes',
+    'acciones', 'datos'])
   for (const h of HERRAMIENTAS_DEL_MENU) assert.ok((HERRAMIENTAS as readonly string[]).includes(h), h)
   // Adentro de Clientes VIP: los links conservan la búsqueda (sin la ventana de Comparar) y la de ahora queda marcada.
   const adentro = hijosDelMenu('/clientes-vip/que-hacer', 'mes=2026-10&canal=ecommerce&comparar=1')
@@ -166,7 +169,8 @@ prueba('el submenú de «Clientes VIP» en el menú lateral sale del registro, c
 
 prueba('el Resumen es solo la entrada: cada respuesta termina en el botón a su herramienta y, abajo, las demás', () => {
   assert.deepEqual([...HERRAMIENTAS_DE_LAS_PREGUNTAS], ['analisis', 'que-lo-explica', 'que-hacer'])
-  assert.deepEqual([...MAS_HERRAMIENTAS], ['oportunidades', 'perfil', 'clientes', 'acciones', 'datos'])
+  // El mes (29/12/2026) va en la fila de las demás: no es una de las tres preguntas.
+  assert.deepEqual([...MAS_HERRAMIENTAS], ['el-mes', 'oportunidades', 'perfil', 'clientes', 'acciones', 'datos'])
   // Entre las tres preguntas, las demás y el Resumen están todas las del menú, una vez.
   assert.deepEqual(['resumen', ...HERRAMIENTAS_DE_LAS_PREGUNTAS, ...MAS_HERRAMIENTAS].sort(), [...HERRAMIENTAS_DEL_MENU].sort())
   const gestion = readFileSync(join(process.cwd(), 'components/clientes-vip/Gestion.tsx'), 'utf8')
@@ -232,7 +236,7 @@ prueba('menos ruido: en cada herramienta, lo secundario va en desplegables cerra
   assert.ok(exp.includes('<Tarjeta className="lg:col-span-2" titulo="Aporte de cada categoría a la variación"'))
   assert.equal(exp.split('<TarjetaPlegada className="lg:col-span-2" id="nuevos-y-dejados"').length - 1, 2)
   // ¿Qué podemos hacer?: a la vista, los grupos para accionar; cerrados, lo demás.
-  assert.ok(gestion.includes('<EncabezadoDeSeccion id="grupos-titulo" titulo="Grupos para accionar" derecha={<Estimacion />}'))
+  assert.ok(gestion.includes('<EncabezadoDeSeccion id="grupos-titulo" titulo={t("clientesVip.alertas.grupos")} derecha={<Estimacion />}'))
   for (const id of ['que-haria', 'prediccion', 'crecer-y-recuperar']) assert.ok(gestion.includes(`<TarjetaPlegada id="${id}"`), id)
   // Perfil y Oportunidades: lo principal a la vista y el resto con su renglón.
   const perfil = leerArchivo('components/clientes-vip/Perfil.tsx')
@@ -355,7 +359,7 @@ prueba('ningún href="#…" en Clientes VIP: «atrás» y cerrar «Comparar» no
   // no la pantalla, y la X de «Comparar» (history.back) caía en ese paso y la ventana no se cerraba. Ahora son botones
   // que llevan a la parte (llevarA).
   const archivos = [
-    ...['Acciones', 'CompararGrupos', 'EnlaceVip', 'Explicacion', 'FiltroGeneral', 'Gestion', 'ListaClientes', 'MarcoVip', 'Perfil',
+    ...['Acciones', 'Alertas', 'CompararGrupos', 'EnlaceVip', 'Explicacion', 'FichaVip', 'FiltroGeneral', 'Gestion', 'ListaClientes', 'MarcoVip', 'Perfil',
       'Piezas', 'SinInforme'].map((n) => `components/clientes-vip/${n}.tsx`),
     ...HERRAMIENTAS.map((h) => `app/(dashboard)/clientes-vip/${h === 'resumen' ? '' : `${h}/`}page.tsx`),
   ]
@@ -406,9 +410,9 @@ prueba('las líneas de estado de la entrada salen de lo que ya llegó', () => {
 
 prueba('sin lo que arma una línea, la tarjeta va sin línea (nada inventado); con filtro, los del grupo', () => {
   const nada = lineasDeEstado(es, 'es', { gestion: null, acciones: null, tablero: null, grupo: null, hayFiltro: false })
-  // Las once herramientas (sin la entrada): tampoco las dos de la etapa 5 sin abrirlas, ni Selección y Loyalty (etapa
-  // 6), que la entrada no pide.
-  assert.deepEqual(Object.values(nada), [null, null, null, null, null, null, null, null, null, null, null])
+  // Las doce herramientas (sin la entrada): tampoco las dos de la etapa 5 sin abrirlas, ni Selección y Loyalty (etapa
+  // 6), que la entrada no pide, ni El mes (29/12/2026), que se pide recién al abrirlo.
+  assert.deepEqual(Object.values(nada), [null, null, null, null, null, null, null, null, null, null, null, null])
   assert.deepEqual(Object.keys(nada).sort(), HERRAMIENTAS.filter((h) => h !== 'resumen').slice().sort())
   // Con filtro pero sin el grupo todavía: no se dice el total de todos como si fuera del grupo.
   const esperando = lineasDeEstado(es, 'es', { ...base, hayFiltro: true, grupo: null })
@@ -623,7 +627,7 @@ prueba('el aviso de la etapa 2 va solo en el inicio (el Resumen), una vez; las d
   assert.ok(USAN_LA_EXPLICACION.has('resumen'))
   // Ninguna página lo repite: ¿Qué lo explica? dice en su lugar cuando todavía no está (EnCamino).
   const paginas = join(process.cwd(), 'app/(dashboard)/clientes-vip')
-  for (const h of ['.', 'analisis', 'que-lo-explica', 'que-hacer', 'oportunidades', 'perfil', 'clientes', 'acciones', 'datos']) {
+  for (const h of ['.', 'analisis', 'que-lo-explica', 'el-mes', 'que-hacer', 'oportunidades', 'perfil', 'clientes', 'acciones', 'datos']) {
     assert.ok(!readFileSync(join(paginas, h, 'page.tsx'), 'utf8').includes('<AvisoDeLaExplicacion'), h)
   }
   assert.ok(readFileSync(join(process.cwd(), 'components/clientes-vip/Explicacion.tsx'), 'utf8').includes('if (!inf) return <EnCamino v={v} titulo="Productos y subcategorías" />;'))
@@ -641,7 +645,7 @@ prueba('los textos nuevos de las herramientas están en es, en y pt (nada fijo e
     'encabezado.ultimoMes', 'encabezado.cargar', 'encabezado.volverAlUltimo', 'encabezado.reintentar', 'sinPermiso',
     'sinPermisoAyuda', 'vacio.titulo', 'vacio.cargar', 'vacio.esperar', 'cargarTitulo', 'datos.calidad',
     'datos.cargasFrase', 'datos.ningunaCarga', 'datos.definiciones', 'datos.definicionesFrase', 'perfil.masDelPerfil',
-    'clientes.expuestos', 'clientes.expuestosFrase', 'clientes.expuestosNota', 'clientes.abrirFicha', 'abrirMenu', 'irAlFiltro',
+    'clientes.abrirFicha', 'abrirMenu', 'irAlFiltro',
     // Las herramientas en el menú lateral (28/12/2026, segunda vuelta).
     'menu.analisis', 'menu.que-lo-explica', 'menu.que-hacer', 'menuLateral.mostrar', 'menuLateral.ocultar', 'datos.comoSeArmaron',
     'nombre.que-lo-explica', 'paraQue.que-lo-explica',

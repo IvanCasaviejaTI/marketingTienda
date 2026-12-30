@@ -278,17 +278,18 @@ prueba('en inglés y portugués, lo del servidor también va en el idioma de la 
   }
   const [es, en, pt] = ['es', 'en', 'pt'].map(traductor)
   const g = f({ canal: 'ecommerce', quintil: 5, estado: 'en_riesgo', tipo: 'almacen_y_limpieza' })
-  // En castellano, lo mismo que manda el servidor.
-  assert.equal(textoDelFiltroEn(es, g), textoDelFiltro(g))
+  // En castellano, lo mismo que manda el servidor, salvo dos estados: «En riesgo» y «Perdido» se leen por lo que miden
+  // («Caída fuerte», «3 meses sin comprar»), para no confundirlos con estar en alerta (30/12/2026).
+  assert.equal(textoDelFiltroEn(es, g), textoDelFiltro(g).replace('En riesgo', 'Caída fuerte'))
   assert.equal(sobreEn(es, 'es', { clientes: 31, de: 600, mes_del_perfil: '2026-11' }, true), sobreCuantos(31, 600, '2026-11'))
   assert.equal(sobreEn(es, 'es', { clientes: 600, de: 600, mes_del_perfil: '2026-11' }, false), 'Sobre los 600 clientes VIP')
   // En inglés: nada en castellano.
-  assert.equal(textoDelFiltroEn(en, g), 'Ecommerce · Q5 (top 20% spenders) · At risk · Grocery and cleaning')
+  assert.equal(textoDelFiltroEn(en, g), 'Ecommerce · Q5 (top 20% spenders) · Sharp drop · Grocery and cleaning')
   assert.equal(sobreEn(en, 'en', { clientes: 31, de: 600, mes_del_perfil: '2026-11' }, true),
                'Based on 31 of 600 VIP customers (5,2%), as they were in November 2026')
   assert.equal(mesEn('2026-11', 'pt'), 'novembro de 2026')
   assert.equal(quintilEn(pt, 0), 'Sem compras em 12 meses')
-  assert.equal(etiquetaEn(en, 'En riesgo'), 'At risk')
+  assert.equal(etiquetaEn(en, 'En riesgo'), 'Sharp drop')
   assert.equal(etiquetaEn(pt, 'Salón'), 'Loja física')
   assert.equal(etiquetaEn(en, 'Sin compras en 12 meses'), 'No purchases in 12 months')
   // Sin canal: desde el 28/12/2026 el servidor dice 24 meses (quien dejó de comprar sigue en la lista); la de 15 queda
@@ -301,11 +302,11 @@ prueba('en inglés y portugués, lo del servidor también va en el idioma de la 
   const info: InfoDelFiltro = { clave: 'estado=perdido', parametros: { estado: 'perdido' }, texto: 'Perdido',
                                 mes_del_perfil: '2026-06', clientes: 3, de: 600, sobre: '', aviso: 'Ojo…', mes_viejo: true }
   const avisoEn = avisosDelGrupo(en, 'en', info) ?? ''
-  assert.match(avisoEn, /«Lost»/)
+  assert.match(avisoEn, /«3 months without buying»/)
   assert.match(avisoEn, /June 2026/)
   assert.ok(!/Ojo|clientes|compra/.test(avisoEn), avisoEn)
   assert.equal(avisosDelGrupo(en, 'en', { ...info, mes_viejo: undefined }), 'Ojo…')   // un servidor de antes
-  assert.equal(textoDelGrupo(pt, info), 'Perdido')
+  assert.equal(textoDelGrupo(pt, info), '3 meses sem comprar')
   assert.equal(textoDelGrupo(en, { texto: 'Carrasco', parametros: { sucursal: 'carrasco' } }, ['Carrasco']), 'Carrasco')
   // Todos los valores de las listas cerradas están en los tres idiomas.
   for (const t of [es, en, pt]) {

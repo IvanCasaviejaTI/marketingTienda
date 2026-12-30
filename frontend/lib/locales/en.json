@@ -2315,11 +2315,6 @@
       "predicciones": {
         "titulo": "The group's predictions",
         "sub": "{{texto}}: {{n}} customers. From Valentina and from each customer's purchases.",
-        "probabilidad": "Churn probability, on average",
-        "conAnalisis": "Based on {{n}} of {{de}} with Valentina's analysis ({{mes}})",
-        "sinAnalisis": "Valentina hasn't analyzed this group's customers yet",
-        "alto": "With {{umbral}}% or more probability",
-        "altoDe": "{{pct}}% of the {{n}} analyzed",
         "esperada": "Expected sales for {{mes}}",
         "esperadaSinMes": "Next month's expected sales",
         "esperadaDe": "The sum of what is expected from each of its {{n}} customers",
@@ -2343,8 +2338,8 @@
           "estable": "Stable",
           "nuevo": "New",
           "bajando": "Declining",
-          "en_riesgo": "At risk",
-          "perdido": "Lost",
+          "en_riesgo": "Sharp drop",
+          "perdido": "3 months without buying",
           "sin_datos": "No data"
         },
         "tipo": {
@@ -2386,8 +2381,8 @@
       },
       "sobre": "Based on {{n}} of {{de}} VIP customers ({{pct}}%), as they were in {{mes}}",
       "avisoEstado": {
-        "perdido": "Note: «Lost» means no purchase in 3 months or more, so the group's sales for the month are 0 by definition (−100% against the year before).",
-        "en_riesgo": "Note: «At risk» means not buying last month (or the last two) or dropping more than 40%, so the group barely buys that month by definition and falls against the year before.",
+        "perdido": "Note: «3 months without buying» means no purchase in 3 months or more, so the group's sales for the month are 0 by definition (−100% against the year before).",
+        "en_riesgo": "Note: «Sharp drop» means not buying last month (or the last two) or dropping more than 40%, so the group barely buys that month by definition and falls against the year before.",
         "nuevo": "Note: «New» means a first purchase in the last 3 months: a year before the group wasn't buying, so there's no change to compare.",
         "creciendo": "Note: «Growing» grows by definition (its last 3 months against the 3 before).",
         "bajando": "Note: «Declining» declines by definition (its last 3 months against the 3 before)."
@@ -2427,7 +2422,7 @@
       "clientes": "Customers who bought",
       "frecuencia": "Frequency (purchases per customer)",
       "ticket": "Ticket (spend per purchase)",
-      "riesgo": "At risk or lost",
+      "riesgo": "With a sharp drop or not buying",
       "probabilidad": "Churn probability, on average",
       "esperada": "Next month's expected sales",
       "contra": "vs {{mes}}",
@@ -2543,7 +2538,7 @@
         "venta": "Sales per customer per month",
         "frecuencia": "Days with a purchase per month",
         "siguieron": "Bought in {{mes}}",
-        "riesgo": "At risk or lost in {{mes}}",
+        "riesgo": "With a sharp drop or not buying in {{mes}}",
         "riesgoAntes": "Before the action ({{mes}}): {{r}}% and {{c}}%.",
         "puntos": "{{n}} points",
         "principal": "Sales is the main one; the others help to understand."
@@ -2630,7 +2625,8 @@
         "frecuencia": "Lower frequency",
         "dejaron": "Dropped a category",
         "descubrieron": "Discovered a category",
-        "segmento": "A filter segment"
+        "segmento": "A filter segment",
+        "alerta": "On alert"
       },
       "ficha": {
         "titulo": "Actions they were in",
@@ -2672,7 +2668,8 @@
         "oportunidades": "Opportunities",
         "seleccion": "Selection",
         "loyalty": "Loyalty",
-        "que-lo-explica": "Explanation"
+        "que-lo-explica": "Explanation",
+        "el-mes": "The month"
       },
       "paraQue": {
         "analisis": "How we did: sales against last year, share of the store, margin, stores, categories and channel.",
@@ -2686,7 +2683,8 @@
         "oportunidades": "What to offer each customer, what they buy too little of, what they spend elsewhere, first purchase and bridge products.",
         "seleccion": "Who would be VIP today under Loyalty team's rule, who comes in, who drops out and how much of the drop comes from the selection.",
         "loyalty": "VIP points and redemptions, whether those who redeem keep buying and how many are in Salesforce with the VIP flag.",
-        "que-lo-explica": "What explains the change in sales: customers, purchases and spend, customer types and each category's contribution."
+        "que-lo-explica": "What explains the change in sales: customers, purchases and spend, customer types and each category's contribution.",
+        "el-mes": "What happened in the month, on a timeline: Calendar actions, competitor campaigns, price changes and actions to VIP customers."
       },
       "estado": {
         "analisisSube": "{{mes}}: {{venta}}, {{pct}}% more than in {{anterior}}",
@@ -2845,10 +2843,6 @@
         "segmentosNota": "Each customer's status today and how their last 3 months compare with the 3 before."
       },
       "clientes": {
-        "expuestos": "Customers with the most sales at risk",
-        "expuestosFrase": "The first {{n}}; the full list, below.",
-        "expuestosNota": "What they buy per quarter × their churn probability. Tap a customer number to see their card.",
-        "sinProbabilidad": "Valentina still has to publish each customer's churn probability.",
         "abrirFicha": "See customer {{id}}'s card",
         "lista": "The full list, with each customer's record."
       },
@@ -2856,6 +2850,7 @@
         "resumen": "Summary",
         "analisis": "How did we do?",
         "que-lo-explica": "What explains it?",
+        "el-mes": "The month",
         "que-hacer": "What can we do?",
         "oportunidades": "Opportunities",
         "perfil": "Customer profile",
@@ -3173,7 +3168,7 @@
       "erro": "off by {{pct}}% ({{n}} customers)",
       "pruebaSub_one": "How far off the expectation was last month.",
       "pruebaSub_other": "How far off the expectation was in the last {{n}} months.",
-      "enJuegoRegla": "For each state other than «At risk» and «Lost»: what its customers buy per month (12 months ÷ 12) × the probability of moving to «At risk» or «Lost» next month, taken from how all VIP customers moved in recent months. It is what would be lost if they move, not what will be lost."
+      "enJuegoRegla": "For each state other than «Sharp drop» and «3 months without buying»: what its customers buy per month (12 months ÷ 12) × the probability of moving to «Sharp drop» or «3 months without buying» next month, taken from how all VIP customers moved in recent months. It is what would be lost if they move, not what will be lost."
     },
     "externos": {
       "noSeTrajo": "Could not load the cost and total spending uploads.",
@@ -3308,12 +3303,7 @@
       "techoDebajo": "Already spends more than the ceiling of similar customers: by spending there is no room to grow; what remains is what they don't buy.",
       "gastoMensualNota": "average of the months they bought (up to 12)",
       "estadosLista": "Month by month",
-      "regla": "The offers come from comparing the customer with 30 similar customers (same spending quintile and channel): what they buy and this customer doesn't (or much less), a category that usually comes after what they bought last month (a bridge product) or one they used to buy and dropped. «Would buy anyway» is the probability of buying it without being offered it, measured with what happened in previous months. The ceiling is what the top spenders among similar customers spend per month.",
-      "dejo": {
-        "titulo": "What they stopped buying (from their top 3 categories each month: present in the 9 months before and not in the last 3)",
-        "fila": "{{plata}} before · last time in {{mes}}",
-        "nada": "Nothing: their earlier top categories are still there in the last 3 months."
-      }
+      "regla": "The offers come from comparing the customer with 30 similar customers (same spending quintile and channel): what they buy and this customer doesn't (or much less), a category that usually comes after what they bought last month (a bridge product) or one they used to buy and dropped. «Would buy anyway» is the probability of buying it without being offered it, measured with what happened in previous months. The ceiling is what the top spenders among similar customers spend per month."
     },
     "definiciones": {
       "titulo": "Opportunities, wallet and states",
@@ -3343,7 +3333,7 @@
       },
       "estados": {
         "nombre": "States month to month",
-        "que": "How many customers moved from each state (Growing, Stable, New, Declining, At risk, Lost) to each state between one month and the next, plus those who joined and left the list. Next month's expectation uses those proportions from the last 12 months."
+        "que": "How many customers moved from each state (Growing, Stable, New, Declining, Sharp drop, 3 months without buying) to each state between one month and the next, plus those who joined and left the list. Next month's expectation uses those proportions from the last 12 months."
       }
     },
     "etapa6": {
@@ -3584,7 +3574,13 @@
         "vs": "vs {{mes}}",
         "totalNoSeFiltra": "Store total (not filtered)",
         "totalNoSeFiltraConIva": "Store total (with VAT, not filtered)",
-        "sinComparar": "— (the previous year came with a different VAT: not compared)"
+        "sinComparar": "— (the previous year came with a different VAT: not compared)",
+        "porAnios": {
+          "titulo": "Month by month, one year over another",
+          "vip": "VIP sales",
+          "tienda": "Store sales",
+          "peso": "VIP share"
+        }
       },
       "composicion": {
         "titulo": "Composition",
@@ -3750,7 +3746,6 @@
         }
       },
       "ficha": {
-        "articulos": "the 10 items they buy most (they come with the product detail that is already uploaded).",
         "persona": "Person",
         "tramo": "{{tramo}}",
         "edad": "{{desde}} or {{hasta}} years old",
@@ -3816,6 +3811,7 @@
           "loyalty": "Goes here: Loyalty points and redemptions by customer and month are missing; the Loyalty team provides them.",
           "marcaPropia": "Goes here: the private label catalog by item is missing; the commercial team provides it."
         },
+        "alertasSinCalcular": "Goes here: who is on alert and why. It is being calculated with the loaded data; it shows up on its own when it finishes.",
         "sinSincronizar": "Goes here: the connection is set up but has not synced yet («Sync» button).",
         "sinMesesEnComun": "Goes here: store sales have no month in common with the loaded VIP months; business intelligence provides them.",
         "sinCuatroTrimestres": "Goes here: the all-customers file does not have 4 complete consecutive quarters; business intelligence provides it.",
@@ -3871,7 +3867,13 @@
       },
       "reglaMarcaPropia": "Each item's private label flag comes from the newest upload that does not say «No data»; whatever is still without data is filled in with the private label catalog. Coverage is the share of VIP sales by item in the last month that has the data, before and after the catalog.",
       "reglaHoy": "Applying the same rule to the latest complete window: it is not an estimate. «Would leave» are VIPs who would not qualify today; «would join», non-VIP customers who would qualify today.",
-      "reglaPanel": "All VIP customers in the loaded data, with 0 in the months they did not buy, minus excluded accounts."
+      "reglaPanel": "All VIP customers in the loaded data, with 0 in the months they did not buy, minus excluded accounts.",
+      "alertas": {
+        "pausa": "It has gone more months in a row without buying than in any previous pause. If it already had pauses that long, it does not trigger: it is counted separately.",
+        "mes": "In the last closed month they bought less than half of the same month last year and less than half their average. It only counts if in that month last year they had bought at least their average.",
+        "dias": "Still buying, but in the last 3 months they came half the days per month or less, and at least 2 days fewer.",
+        "categoria": "A category they bought almost every month, worth 10% or more of their spending, fell to half or less in the last 3 months."
+      }
     },
     "pagina": {
       "sucursales": "All stores",
@@ -3895,6 +3897,120 @@
       "error": "Could not search right now. Try again in a moment.",
       "varios": "That ID number matches {{n}} customers: choose which one to view.",
       "cliente": "Customer {{n}}"
+    },
+    "elMes": {
+      "titulo": "{{mes}} on a timeline",
+      "queEs": "What it shows and where it comes from",
+      "ayuda": "Everything that happened in the month, with nothing loaded by hand: Tienda Inglesa's Calendar actions (with the channel of their pieces), the competitor campaigns Valentina downloads every business day (one per campaign even if it shows up on many days), the price changes in the lists you follow and the actions recorded in VIP Customers. Each event with its dates, its channel, who ran it and what it touches. You only see the parts you have access to.",
+      "ayudaCategorias": "Categories are Tienda's sections (the same as in «My competition»): the one of a campaign's products, the one an action names in plain words, or the one of the Tienda product behind each price. If it is not known, it says «no category»; if there are no products, «no products»: nothing is made up.",
+      "filtroNoAplica": "The customer filter does not change what happened in the month: the whole month is shown here.",
+      "cargando": "Gathering what happened in the month…",
+      "noSeTrajo": "Could not fetch what happened in the month.",
+      "reintentar": "Try again",
+      "filtrar": "Which sources are shown (tap one to hide or show it)",
+      "mostrar": "Show {{fuente}}",
+      "ocultar": "Hide {{fuente}}",
+      "oculta": "Hidden",
+      "verTodas": "Show all sources",
+      "fuente": {
+        "calendario": "Calendar",
+        "competencia": "Competition",
+        "precios": "Prices",
+        "vip": "VIP actions"
+      },
+      "fuenteLarga": {
+        "calendario": "Calendar actions",
+        "competencia": "Competitor campaigns",
+        "precios": "Price changes in your lists",
+        "vip": "Actions to VIP customers"
+      },
+      "unidad": {
+        "calendario": "actions",
+        "competencia": "campaigns",
+        "precios": "changes",
+        "vip": "actions"
+      },
+      "resumen": {
+        "competencia": "In {{cadenas}} chains · {{fuertes}} strong",
+        "precios": "{{suben}} up · {{bajan}} down · on {{dias}} days",
+        "vip": "{{medidas}} measured · {{esperando}} waiting · to {{clientes}} customers"
+      },
+      "vacio": {
+        "calendario": "There are no Calendar actions this month.",
+        "calendarioLimitado": "You see part of the Calendar, and this month is outside what you see.",
+        "competencia": "There are no competitor campaigns on the saved days of this month.",
+        "competenciaSinDias": "There are no saved campaigns for this month (each business day's are kept for a year).",
+        "precios": "There were no price changes in your lists this month.",
+        "preciosSinListas": "You do not follow any price list: changes come from your monitoring lists.",
+        "vip": "No actions to VIP customers were recorded this month."
+      },
+      "linea": {
+        "titulo": "The timeline",
+        "tocar": "Tap an event to see it in the list.",
+        "aria": "Timeline of {{mes}}",
+        "mas": "{{n}} (+{{mas}} in the list)",
+        "masUno": "{{n}} (+1 in the list)",
+        "nada": "There is nothing to show with the chosen sources.",
+        "leyenda": "Each bar runs from the event's first to last day in the month. Weekends have a gray background and the vertical line is today.",
+        "leyendaPrecios": "In Prices, each column's height is the number of changes that day."
+      },
+      "lista": {
+        "titulo": "The month's events",
+        "porFuerza": "strongest first",
+        "verLos": "See all {{n}}",
+        "verMenos": "See less",
+        "empezo": "started on {{fecha}}",
+        "sigue": "runs until {{fecha}}",
+        "sinCanal": "no channel loaded",
+        "sinCategoria": "No category",
+        "porProductos": "based on its products",
+        "porTexto": "based on the text",
+        "porValentina": "according to Valentina",
+        "porNombre": "based on the name",
+        "porCatalogo": "based on Tienda's catalog",
+        "porTodaLaTienda": "covers the whole store",
+        "porCadena": "based on the chain",
+        "porMarca": "based on the brand",
+        "descuento": "The discount the name states",
+        "productos": "Products:",
+        "masCambiaron": "Biggest changes:",
+        "yMas": "and {{n}} more",
+        "soloCuantos": "{{n}} products",
+        "sinProductos": "No products",
+        "vistoDias": "seen on {{n}} days",
+        "verEnLaWeb": "See on the web",
+        "recibieron": "{{n}} received it · {{control}} in control",
+        "piezas": "{{n}} pieces"
+      },
+      "precios": {
+        "titulo": "{{n}} price changes",
+        "detalle": "{{suben}} up · {{bajan}} down · in {{cadenas}} chains",
+        "cadenas": "Most changes in: {{cadenas}}"
+      },
+      "canal": {
+        "web-home": "Web (home)",
+        "web-landing": "Web (landing)",
+        "fisico": "In store",
+        "email": "Email",
+        "whatsapp": "WhatsApp",
+        "push": "Push",
+        "retail-media": "Retail Media",
+        "web-cadena": "Chain's website",
+        "mail": "Email",
+        "sms": "SMS",
+        "llamada": "Call",
+        "cupon": "Coupon",
+        "otro": "Other"
+      },
+      "fuerza": {
+        "fuerte": "Strong",
+        "media": "Medium",
+        "suave": "Mild"
+      },
+      "vipEstado": {
+        "medida": "Measured",
+        "esperando": "Waiting for the month"
+      }
     },
     "tablero": {
       "masDetalle": "More detail",
@@ -3925,20 +4041,6 @@
         "titulo": "Customers, in numbers",
         "total": "Customers",
         "totalDelGrupo": "Customers in the group",
-        "totalNota": "The VIPs of the month being viewed.",
-        "delGrupo": "{{pct}}% of the group",
-        "filtrar": "Click to see only “{{estado}}” customers.",
-        "sacarFiltro": "Click to remove the status filter.",
-        "porEstado": "By status",
-        "expuesta": "Exposed sales",
-        "expuestaNota": "From the {{n}} most exposed customers, per quarter.",
-        "riesgoAlto": "High churn risk",
-        "riesgoAltoNota": "{{pct}}% probability or more · {{plata}} in 3 months",
-        "riesgoAltoDelGrupo": "{{pct}}% probability or more, within the group.",
-        "sinRiesgo": "Valentina has not published it yet.",
-        "expuestaDe": "exposed sales · buys {{plata}} per quarter",
-        "probabilidad": "Churn probability",
-        "verLos": "Show all {{n}} in a table",
         "buscar": "Search and filter"
       },
       "aporte": {
@@ -3978,6 +4080,213 @@
       "acciones": {
         "comoSeMide": "How an action is measured"
       }
+    },
+    "alertas": {
+      "titulo": "Customers on alert",
+      "tituloDe": "Customers on alert, {{mes}}",
+      "comoSeCalcula": "How it is calculated",
+      "como": "Each customer is compared with what they used to do, not with everyone's average. Only closed months count, and it is recalculated with every upload: if the customer goes back to buying as usual, the alert clears on its own.",
+      "prueba": "We tested it on past months ({{desde}} to {{hasta}}): of those on alert, {{alerta}}% kept buying less than half their usual in the next 3 months; of all customers, {{todos}}%. By alert: {{detalle}}.",
+      "queEsLaPlata": "The money is an estimate: what they bought per month (12-month average) minus what they buy now. With more than one alert it counts once, the largest.",
+      "sigueSiendoVip": "Being on alert does not remove anyone from VIP: VIPs are those who spent the most in the last year.",
+      "noVinieron": "The last file did not include {{lista}}: that does not count as a drop.",
+      "datosHasta": "Data up to {{mes}}",
+      "datosHastaHoy": "Data up to {{mes}}, not closed yet",
+      "actualizando": "Updating with the latest upload…",
+      "unMes": "one month",
+      "nMeses": "{{n}} months",
+      "nClientes": "{{n}} customers",
+      "clientesDe": "{{n}} of {{de}} customers",
+      "enAlerta": "On alert",
+      "deTantos": "{{pct}}% of {{de}} customers",
+      "dejanDeGastar": "Spending they stopped",
+      "dejanDeGastarPorMes": "Lost spending per month",
+      "porMesEstimado": "Per month, against what each one used to buy.",
+      "plataPorMes": "{{plata}} per month",
+      "entraron": "New this month",
+      "salieron": "Left",
+      "volvieron": "Back to usual",
+      "contraElMesAnterior": "They were on alert last month.",
+      "volvieronNota": "{{plata}} per month recovered.",
+      "dondeSePierde": "Where the most is lost",
+      "dondeSePierdeNota": "Per month, adding up what each customer on alert stopped spending. Tap one to see its customers.",
+      "categorias": "Categories that dropped",
+      "sucursales": "Stores",
+      "mesAMes": "Customers on alert, month by month",
+      "grupos": "Who and why",
+      "gruposNota": "A customer can be in more than one alert. The suggestion is just an idea: nothing is sent to anyone.",
+      "verClientes": "See the {{n}}",
+      "verTodos": "See the {{n}} on alert",
+      "verEnLaLista": "Tap to see them in the list.",
+      "sacar": "See all",
+      "nadie": "No one is on alert.",
+      "nadieConEso": "No customers match.",
+      "aQuienLlamar": "Who to call first",
+      "menosPorMes": "Less per month",
+      "comoEsta": "Status",
+      "porAlerta": "By alert",
+      "losDemas": "The rest",
+      "conCompras": "With purchases in the last year.",
+      "elegirAlerta": "Choose an alert",
+      "todosLosClientes": "All customers",
+      "tipo": {
+        "pausa": "Unusual pause for that customer",
+        "mes": "Much less than a year ago",
+        "dias": "Comes fewer days",
+        "categoria": "A category dropped"
+      },
+      "corto": {
+        "pausa": "Unusual pause",
+        "mes": "Bought much less",
+        "dias": "Fewer days",
+        "categoria": "Dropped a category"
+      },
+      "regla": {
+        "pausa": "It has gone more months in a row without buying than in any previous pause. If it already had pauses that long, it does not trigger: it is counted separately.",
+        "mes": "In the last closed month they bought less than half of the same month last year and less than half their average. It only counts if in that month last year they had bought at least their average.",
+        "dias": "Still buying, but in the last 3 months they came half the days per month or less, and at least 2 days fewer.",
+        "categoria": "A category they bought almost every month, worth 10% or more of their spending, fell to half or less in the last 3 months."
+      },
+      "accion": {
+        "pausa": "Call or write to them, with a benefit to come back on what they bought most.",
+        "mes": "A coupon for this month on what they bought most.",
+        "dias": "A benefit for coming back this week: a discount on the next purchase or free delivery.",
+        "categoria": "A coupon for the category each one dropped (it is in their profile)."
+      },
+      "estado": {
+        "alerta": "On alert",
+        "su_pausa": "In one of their usual pauses",
+        "nuevo": "New",
+        "crece": "Buys more than usual",
+        "estable": "Buys as usual",
+        "baja": "Buys a bit less",
+        "sin_compras": "No purchases in the last year"
+      },
+      "elegido": {
+        "todas": "Everyone on alert",
+        "entraron": "New alerts this month",
+        "siguen": "Still on alert",
+        "salieron": "No longer on alert",
+        "recuperados": "Back to buying as usual",
+        "categoria": "{{nombre}} dropped",
+        "sucursal": "On alert, {{nombre}}"
+      },
+      "orden": {
+        "alerta": "Who to call first",
+        "caida": "Biggest drops",
+        "venta": "Top buyers",
+        "ventaDelMes": "Top buyers in {{mes}}",
+        "esperada": "Highest expected purchases",
+        "cliente": "Customer number"
+      },
+      "motivo": {
+        "pausa": "No purchases for {{meses}} and {{antes}}. They spent {{plata}} per month.",
+        "sinPausas": "until now they bought every month",
+        "pausaDeAntes": "their longest pause had been {{meses}}",
+        "mes": "In {{mes}} they bought {{ahora}}; in {{anterior}} they had bought {{antes}}.",
+        "mesNada": "In {{mes}} they bought nothing; in {{anterior}} they had bought {{antes}}.",
+        "dias": "Comes {{ahora}} days a month; used to come {{antes}}.",
+        "categoria": "They bought {{antes}} a month of {{categoria}} and now buy {{ahora}}.",
+        "categoriaNada": "They bought {{antes}} a month of {{categoria}} and now buy none."
+      },
+      "queHacer": {
+        "pausa": "Call or write and ask what happened, with a benefit to come back.",
+        "pausaEn": "Call or write and ask what happened, with a benefit on {{categoria}}, what they bought most.",
+        "mes": "A coupon for this month.",
+        "mesEn": "A {{categoria}} coupon for this month: it is what they bought most.",
+        "dias": "A benefit for coming back this week: a discount on the next purchase or free delivery.",
+        "categoria": "A {{categoria}} coupon, which is what they stopped buying."
+      },
+      "anios": {
+        "elegir": "Choose up to {{n}} years",
+        "contra": "{{nuevo}} vs {{antes}}, same {{n}} months",
+        "hastaTres": "Up to {{n}} years at a time: tap one to change it.",
+        "verNumeros": "See the numbers",
+        "ocultarNumeros": "Hide the numbers",
+        "mes": "Month"
+      },
+      "ficha": {
+        "titulo": "Customer {{id}}",
+        "puestoLargo": "Ranked {{n}} of {{de}} VIP customers by last year's spending",
+        "comoEsta": "Status",
+        "desde": "since {{mes}}",
+        "explica": {
+          "alerta": "",
+          "su_pausa": "No purchases for {{n}} months, but they have paused like this before.",
+          "nuevo": "Started recently: nothing to compare with yet.",
+          "crece": "In {{mes}} they bought {{ahora}}; their average is {{promedio}} a month.",
+          "estable": "In {{mes}} they bought {{ahora}}; their average is {{promedio}} a month.",
+          "baja": "In {{mes}} they bought {{ahora}}; their average is {{promedio}} a month.",
+          "sin_compras": "Nothing bought in the last 12 months."
+        },
+        "porMes": "{{plata}} per month",
+        "queOfrecer": "What to offer:",
+        "historia": "How each month went",
+        "sinAlertas": "no alerts",
+        "quienEs": "Who they are",
+        "sexo": "Sex",
+        "edad": "Age",
+        "edadEntre": "{{desde}} or {{hasta}} years old",
+        "tramo": "{{tramo}} bracket",
+        "sucursal": "Store",
+        "canal": "Store or web",
+        "puesto": "Rank among VIPs",
+        "puestoNota": "By 12-month spending.",
+        "puestoDe": "{{n}} of {{de}}",
+        "tipo": "Customer type",
+        "ultimaCompra": "Last month with a purchase",
+        "cuantoVale": "What they are worth",
+        "doceMeses": "12 months to {{mes}}",
+        "gasto": "Spent in 12 months",
+        "margen": "Margin",
+        "margenPct": "{{pct}}% of sales",
+        "ticket": "Average purchase",
+        "dejaDeGastar": "No longer spends",
+        "dejaDeGastarNota": "Against what they used to buy.",
+        "esperado": "Expected next month",
+        "ritmo": "Their rhythm",
+        "diasPorMes": "Days per month, when they buy",
+        "comprasPorMes": "Purchases per month",
+        "mesesConCompra": "Months with purchases",
+        "nDe": "{{n}} of {{de}}",
+        "pausaMasLarga": "Longest pause",
+        "ninguna": "None",
+        "mesesFuertes": "Strongest months",
+        "parejo": "Buys evenly all year.",
+        "mesAMes": "Month by month, one year over another",
+        "hastaElMes": "up to {{mes}}",
+        "ventaDelCliente": "What they bought each month, years overlaid",
+        "queCompra": "What they buy",
+        "queCompraNota": "per month: the 3 months to {{mes}} vs the year before",
+        "que": {
+          "dejo": "Dropped",
+          "bajo": "Down",
+          "subio": "Up",
+          "nueva": "New",
+          "igual": "Same"
+        },
+        "antesAhora": "bought {{antes}}, now {{ahora}}",
+        "mismoMesesAntes": "same months last year, {{plata}}",
+        "verLasCategorias": "See all {{n}} categories",
+        "dejoDeLlevar": "Bought often, not anymore",
+        "dejoFila": "{{plata}} per month · last time, {{mes}}",
+        "parecidos": "Versus similar spenders",
+        "parecidosNota": "half of {{n}} customers are below",
+        "porMesTitulo": "Per month",
+        "esteCliente": "This customer",
+        "losParecidos": "Similar ones",
+        "fila": {
+          "gasto": "Spending",
+          "dias": "Days they come"
+        },
+        "volvio": "Afterwards they bought in {{con}} of {{de}} months: {{ahora}} a month vs {{antes}} in the 3 before.",
+        "noVolvio": "Has not bought again yet.",
+        "sinMesesDespues": "No month loaded after it yet.",
+        "productos": "Products and promotions",
+        "productosTexto": "Goes here: which products they buy, the day of each purchase and how much belonged to each calendar promotion. It comes with the Marketing Cloud tickets: today the platform stores each customer's month and category, not the product. It will say they bought products that were in the promotion, not that they bought because of it."
+      },
+      "fallo": "Alerts could not be calculated. They are calculated again with the next upload.",
+      "falloConLoAnterior": "The last calculation did not finish: this is the previous one, with data up to {{mes}}"
     }
   },
   "escuadron": {

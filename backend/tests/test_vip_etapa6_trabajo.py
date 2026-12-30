@@ -107,12 +107,16 @@ def base(monkeypatch):
 
 
 def test_quienes_serian_vip_hoy_de_punta_a_punta_y_despues_al_dia(base):
+    # Con las alertas ya guardadas (30/12/2026): sus meses no se mezclan con los de este cálculo.
+    base.q("INSERT INTO vip_calculo (clave, datos, huella, estado) VALUES ('alertas', $1, 'x', 'lista')",
+           gzip.compress(json.dumps({"meses": [{"mes": "2025-01"}]}).encode()))
     assert asyncio.run(base.servicio.lanzar("seleccion", "prueba")) == "lista"
     fila = base.q("SELECT datos, huella, estado, segundos, pico_mb FROM vip_calculo WHERE clave = 'seleccion'")[0]
     assert fila["estado"] == "lista" and fila["segundos"] is not None and fila["pico_mb"]
     resumen = json.loads(gzip.decompress(fila["datos"]))
     assert resumen["regla"]["origen"] == "deducida" and resumen["regla"]["ventana"] == "2024-T1 a 2024-T4"
     assert resumen["regla"]["coincidencia"] == 1.0 and resumen["caida"]["B"]["valor"] > 0
+    assert "meses" not in resumen
     # Lo agregado no tiene ningún número de cliente; las listas sí, en vip_por_cliente.
     texto = json.dumps(resumen)
     assert not any(str(i) in texto for i in base.vip)

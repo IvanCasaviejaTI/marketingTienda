@@ -13,6 +13,7 @@ import { esperaDeEntrega, pesoDelFormulario } from "@/lib/calendario/zip";
 // Al vencer la sesión, el login vuelve a donde se estaba (H-040, 25/11/2026).
 import { loginVolviendoA } from "@/lib/volver";
 import type { Adjunto } from "@/lib/calendario/adjuntos";
+import type { ListaDeProductos } from "@/lib/calendario/productos";
 import type { Mencionable } from "@/lib/calendario/menciones";
 import type {
   ClienteVip, LoQueVeValentina, MesDeCliente as MesDeClienteVip, NotaDeMemoria, PerfilDelCliente as PerfilDelClienteVip,
@@ -29,6 +30,8 @@ import type {
   OfertasVip, OportunidadCategoriaVip, OportunidadesVip,
 } from "@/lib/clientes-vip/etapa5";
 import type { ParteDetalle } from "@/lib/clientes-vip/detalle";
+import type { ElMesVip } from "@/lib/clientes-vip/el-mes";
+import type { AlertasDelCliente as AlertasDelClienteVip, AlertasVip } from "@/lib/clientes-vip/alertas";
 import type { Gestion as GestionVip } from "@/lib/clientes-vip/gestion";
 import {
   aParametros as parametrosDelFiltroVip, type ComparacionDeGrupos as ComparacionVip, type Filtro as FiltroVip,
@@ -3238,6 +3241,22 @@ export const adjuntosApi = {
     api.delete<{ id: string; sacado: boolean }>(`/calendario/adjuntos/${encodeURIComponent(adjuntoId)}`, ESPERA),
 };
 
+/** La lista de productos de una acción (0134, 30/12/2026): su Excel con SKU, descripción y los dos precios. */
+export const productosDeLaAccionApi = {
+  ver: (accionId: string) =>
+    api.get<{ lista: ListaDeProductos | null }>(`/calendario/barras/${encodeURIComponent(accionId)}/productos`, ESPERA),
+  subir: (accionId: string, archivo: File) => {
+    const form = new FormData();
+    form.append("archivo", archivo, archivo.name);
+    return api.put<{ lista: ListaDeProductos; avisos: string[] }>(
+      `/calendario/barras/${encodeURIComponent(accionId)}/productos`, form, {
+        timeout: 120_000, headers: { "Content-Type": "multipart/form-data" },
+      });
+  },
+  sacar: (accionId: string) =>
+    api.delete<{ lista: null }>(`/calendario/barras/${encodeURIComponent(accionId)}/productos`, ESPERA),
+};
+
 /** La guía de uso (/ayuda): las secciones que la persona puede usar (25/11/2026). */
 export const guiaApi = {
   ver: () => api.get<{ secciones: import("./guia").SeccionDeGuia[] }>("/guia", ESPERA),
@@ -3560,10 +3579,13 @@ export const clientesVipApi = {
     fetchConSesion(`/clientes-vip/gestion/grupo?${new URLSearchParams(delMesYFiltro(mes, filtro, { clave }))}`, { cache: "no-store" }),
   /** Con `mes` (AAAA-MM), solo los que compraron ese mes, cada uno con lo de ese mes (pedido #7, 15/12/2026). Cada
    *  fila trae su perfil del mes (quintil, canal, tipo); con el filtro general, solo los del grupo (etapa 3). */
-  clientes: (params: { segmento?: string; q?: string; orden?: string; mes?: string; pagina?: number }, filtro?: FiltroVip | null) =>
+  clientes: (params: { segmento?: string; q?: string; orden?: string; mes?: string; pagina?: number; alerta?: string; por_pagina?: number }, filtro?: FiltroVip | null) =>
     api.get<{ total: number; pagina: number; por_pagina: number; filas: ClienteVip[]; perfil_mes?: string | null
               filtro?: InfoDelFiltroVip | null }>(
       "/clientes-vip/clientes", { params: { ...params, ...(filtro ? parametrosDelFiltroVip(filtro) : {}) }, timeout: 30_000 }),
+  /** Cuántos clientes en cada alerta, cuánta plata y qué cambió contra el mes anterior (30/12/2026). Sin ids. */
+  alertas: (mes: string | null, filtro?: FiltroVip | null) =>
+    api.get<AlertasVip>("/clientes-vip/alertas", { params: delMesYFiltro(mes, filtro), timeout: 30_000 }),
   /** Por categoría, sucursal, canal y marca propia, de un mes elegido. */
   periodo: (mes: string) =>
     api.get<{ mes: string; dimensiones: TableroVip["dimensiones"] }>("/clientes-vip/periodo", { params: { mes }, timeout: 30_000 }),
@@ -3571,6 +3593,8 @@ export const clientesVipApi = {
   cliente: (id: number) =>
     api.get<{ cliente: ClienteVip | null; perfil?: PerfilDelClienteVip | null; valentina: LoQueVeValentina | null
               meses: MesDeClienteVip[]; acciones?: AccionDelClienteVip[]
+              /** Su estado contra su propia historia, con el motivo, y sus categorías (30/12/2026). */
+              alertas?: AlertasDelClienteVip
               /** Etapa 6: sexo, tramo y edad aproximada (nunca la fecha), Loyalty de los meses que trajo y Salesforce. */
               persona?: PersonaDeLaFichaVip | null; loyalty?: LoyaltyDeLaFichaVip | null; salesforce?: SalesforceDeLaFichaVip | null }>(
       `/clientes-vip/clientes/${id}`, { timeout: 30_000 }),
@@ -3712,6 +3736,13 @@ export const clientesVipEtapa6Api = {
     api.post<{ estado: "lanzada"; calculando: true }>("/clientes-vip/etapa6/recalcular", {}, { params: { que }, timeout: 30_000 }),
 };
 
+/** El ecosistema conectado (Ivan, 28/12/2026): lo que junta todas las partes de la plataforma. */
+export const ecosistemaApi = {
+  /** Etapa 1, «El mes»: las acciones del Calendario, las campañas de la competencia, los cambios de precio y las acciones
+   *  de Clientes VIP del mes, cada fuente solo si la persona la puede ver (403 si no ve ninguna). */
+  mes: (mes: string) => api.get<ElMesVip>("/ecosistema/mes", { params: { mes }, timeout: 60_000 }),
+};
+
 export const packagingApi = {
   solicitudes: () => api.get<SolicitudPackaging[]>("/packaging/solicitudes"),
   usuarios: () => api.get<UsuarioAsignablePackaging[]>("/packaging/usuarios"),
@@ -3720,6 +3751,9 @@ export const packagingApi = {
     estado?: SolicitudPackaging["estado"];
     asignado_a_id?: number | null;
   }) => api.patch<SolicitudPackaging>(`/packaging/solicitudes/${id}`, body),
+  /** Borrar el pedido con sus archivos y sus entregas (solo quien coordina, 29/12/2026). */
+  borrar: (id: number) =>
+    api.delete<{ id: number; borrado: boolean; archivos: number; entregas: number }>(`/packaging/solicitudes/${id}`, ESPERA),
   /** Los archivos del pedido y las entregas de las áreas que ve quien mira (29/12/2026). */
   ficha: (id: number) => api.get<FichaPackaging>(`/packaging/solicitudes/${id}/ficha`, ESPERA),
   /** Adjuntar al troquel o a los legales: hasta 25 MB cada uno, se espera según lo que se sube. */

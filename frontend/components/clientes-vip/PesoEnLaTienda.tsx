@@ -16,15 +16,17 @@
 //  - la variación, como la de los otros tres indicadores («▼ 1,8 puntos vs nov 25»);
 //  - «Estimación», también si el rango sale solo del año anterior;
 //  - si falla el pedido, el error con «Reintentar» (antes, adentro de una caja de «Acá va», como si faltara un dato).
+import { useState } from "react";
 import { Loader2, Table2 } from "lucide-react";
 import { textoServidor } from "@/lib/clientes-vip/textos";
 import { mesEn } from "@/lib/clientes-vip/filtro";
-import { mesCorto, numero, plata, type CruceVip, type PesoEnLaTiendaVip } from "@/lib/clientes-vip/tipos";
+import { ejeDePlata, mesCorto, numero, plata, type CruceVip, type PesoEnLaTiendaVip } from "@/lib/clientes-vip/tipos";
 import { enOrden, pesoDelMes, textoDeLaVariacion, textoDelPeso } from "@/lib/clientes-vip/etapa6";
 import type { Gestion } from "@/lib/clientes-vip/gestion";
 import { CAJA, EncabezadoDeCaja, TITULO } from "./Piezas";
 import { NoSeFiltra } from "./Gestion";
 import { AcaVaDelServidor, AlPie, BOTON_CHICO, EstadoDelCalculo, FUERTE, NOTA, RotuloEstimacion, TEXTO } from "./Etapa6Piezas";
+import GraficoPorAnios from "./GraficoPorAnios";
 import { useVip } from "./ProveedorVip";
 import { ChipDeVariacion, Indicador, Minigrafico } from "./Tablero";
 import { serieDelAnio } from "@/lib/clientes-vip/tablero";
@@ -89,6 +91,41 @@ export function IndicadorDelPeso({ g }: { g: Gestion }) {
   );
 }
 
+type VistaPorAnios = "vip" | "tienda" | "peso";
+
+/** Los VIP y la tienda entera, mes a mes con los años superpuestos: el mismo gráfico que la ficha de cada cliente
+ *  (Ivan, 30/12/2026: de lo micro a lo macro). Si unos meses de la tienda vinieron con IVA y otros sin IVA no se
+ *  pueden poner uno sobre otro: queda solo la venta de los VIP. */
+function PorAnios({ meses }: { meses: FilaDelPeso[] }) {
+  const { t } = useVip();
+  const [vista, setVista] = useState<VistaPorAnios>("vip");
+  const mezcla = new Set(meses.map((m) => m.con_iva)).size > 1;
+  const vistas: VistaPorAnios[] = mezcla ? ["vip"] : ["vip", "tienda", "peso"];
+  const que = vistas.includes(vista) ? vista : "vip";
+  const valor = (m: FilaDelPeso) => (que === "vip" ? m.venta_vip : que === "tienda" ? m.venta_tienda : m.pct);
+  const maximo = Math.max(0, ...meses.map((m) => valor(m) ?? 0));
+  return (
+    <div className="mt-5 border-t border-slate-200 pt-4 dark:border-slate-700">
+      <h4 className={`text-sm font-semibold ${FUERTE}`}>{t(`${K}.porAnios.titulo`)}</h4>
+      {vistas.length > 1 && (
+        <div role="group" aria-label={t(`${K}.porAnios.titulo`)} className="mt-2 mb-3 flex flex-wrap gap-1.5">
+          {vistas.map((x) => (
+            <button key={x} type="button" aria-pressed={que === x} onClick={() => setVista(x)}
+                    className={`min-h-[44px] rounded-lg px-3 text-sm font-medium md:min-h-[32px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2a78d6] ${que === x
+                      ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"}`}>
+              {t(`${K}.porAnios.${x}`)}
+            </button>
+          ))}
+        </div>
+      )}
+      <GraficoPorAnios meses={meses.map((m) => ({ mes: m.mes, valor: valor(m) }))} hasta={meses[meses.length - 1].mes} conCeros={false}
+                       formato={que === "peso" ? (n) => `${numero(n, 1)}%` : plata} eje={que === "peso" ? (n) => `${numero(n, 0)}%` : ejeDePlata(maximo)}
+                       etiqueta={t(`${K}.porAnios.${que}`)} />
+    </div>
+  );
+}
+
 /** La tarjeta «Peso en la tienda» de Análisis › ¿Cómo nos fue? */
 export function TarjetaDelPeso({ g }: { g: Gestion }) {
   const v = useVip();
@@ -133,6 +170,7 @@ export function TarjetaDelPeso({ g }: { g: Gestion }) {
           {fila.frase && <p className={`mt-1 text-sm leading-relaxed ${TEXTO}`}>{fila.frase}</p>}
         </>
       )}
+      {d.meses.length > 1 && <PorAnios meses={d.meses} />}
       {hay && <NoSeFiltra enLinea className="mt-3" motivo={t(`${K}.noSeFiltra`)} />}
       {hayDetalle && (
         <div className="mt-4">

@@ -32,10 +32,11 @@ prueba('cada herramienta tiene su familia (salvo el Resumen, que es la entrada),
   assert.deepEqual(Object.keys(TONO).sort(), [...FAMILIAS, 'resumen'].sort())
   assert.equal(familiaDe('resumen'), 'resumen')
   assert.equal(familiaDe('acciones'), 'accionar')
-  // Las de hoy: Análisis, ¿Qué lo explica? (28/12/2026), Días y canal y Selección (de dónde viene la caída) entienden; Qué
-  // hacer, Oportunidades y Acciones accionan; Perfil, Clientes y Loyalty (cómo son los clientes) conocen; Datos, los datos.
+  // Las de hoy: Análisis, ¿Qué lo explica? (28/12/2026), El mes (29/12/2026), Días y canal y Selección (de dónde viene la
+  // caída) entienden; Qué hacer, Oportunidades y Acciones accionan; Perfil, Clientes y Loyalty (cómo son los clientes)
+  // conocen; Datos, los datos.
   assert.deepEqual(FAMILIA, {
-    'analisis': 'entender', 'que-lo-explica': 'entender', 'dias': 'entender', 'que-hacer': 'accionar', 'oportunidades': 'accionar', 'acciones': 'accionar',
+    'analisis': 'entender', 'que-lo-explica': 'entender', 'el-mes': 'entender', 'dias': 'entender', 'que-hacer': 'accionar', 'oportunidades': 'accionar', 'acciones': 'accionar',
     'perfil': 'conocer', 'clientes': 'conocer', 'seleccion': 'entender', 'loyalty': 'conocer', 'datos': 'datos',
   })
 })
@@ -186,10 +187,10 @@ prueba('con pocas herramientas, un solo grupo sin título; con muchas, uno por f
   assert.deepEqual(gruposDeLaGrilla(seis), [{ familia: null, herramientas: [...seis] }])
   assert.deepEqual(gruposDeLaGrilla(['analisis', 'perfil', 'datos']), [{ familia: null, herramientas: ['analisis', 'perfil', 'datos'] }])
   assert.equal(AGRUPAR_DESDE, 7)
-  // Con las dos de la etapa 5 (Días y canal, Oportunidades), las dos de la 6 (Selección, Loyalty) y ¿Qué lo explica? son
-  // once: la grilla va por familia.
+  // Con las dos de la etapa 5 (Días y canal, Oportunidades), las dos de la 6 (Selección, Loyalty), ¿Qué lo explica? y El
+  // mes son doce: la grilla va por familia.
   assert.deepEqual(gruposDeLaGrilla(DE_LA_GRILLA), [
-    { familia: 'entender', herramientas: ['analisis', 'que-lo-explica', 'dias', 'seleccion'] },
+    { familia: 'entender', herramientas: ['analisis', 'que-lo-explica', 'el-mes', 'dias', 'seleccion'] },
     { familia: 'accionar', herramientas: ['que-hacer', 'oportunidades', 'acciones'] },
     { familia: 'conocer', herramientas: ['perfil', 'clientes', 'loyalty'] },
     { familia: 'datos', herramientas: ['datos'] },

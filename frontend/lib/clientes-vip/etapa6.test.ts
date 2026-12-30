@@ -300,9 +300,9 @@ prueba('los estados vacíos dicen «Acá va» con qué falta y quién lo pasa, y
   // Perfil: sexo y edad con su reparto o el «Acá va» del servidor (ya no un «Acá va» fijo).
   const perfil = archivo('components/clientes-vip/Perfil.tsx')
   assert.ok(perfil.includes('r={p.sexo}') && perfil.includes('r={p.edad}') && !perfil.includes('sexoYEdadFalta'))
-  // La ficha: el «Acá va» de abajo queda solo para los 10 artículos; nunca la fecha de nacimiento.
-  const ficha = archivo('components/clientes-vip/ListaClientes.tsx')
-  assert.ok(ficha.includes('t("clientesVip.etapa6.ficha.articulos")') && !/fecha_nacimiento|nacimiento/.test(ficha))
+  // La ficha: el «Acá va» de abajo queda para los productos; nunca la fecha de nacimiento.
+  const ficha = archivo('components/clientes-vip/FichaVip.tsx')
+  assert.ok(ficha.includes('t(`${F}.productosTexto`)') && !/fecha_nacimiento|nacimiento/.test(ficha))
 })
 
 prueba('las cargas nuevas van adentro de «Cargar archivo» y se leen en el lector aparte (Cancelar corta)', () => {

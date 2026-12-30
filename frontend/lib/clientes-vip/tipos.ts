@@ -1,4 +1,5 @@
 // Lo que devuelve /clientes-vip (backend/app/services/clientes_vip.py).
+import type { AlertaDeLaFila } from './alertas'
 
 export const SEGMENTOS = ['Creciendo', 'Estable', 'Nuevo', 'Bajando', 'En riesgo', 'Perdido'] as const
 export type Segmento = (typeof SEGMENTOS)[number]
@@ -68,6 +69,8 @@ export type ClienteVip = {
   mes?: DelMes
   /** Etapa 3 (Carolina): cómo estaba en el mes (o en el último), como lo calculó el trabajo de la etapa 2. */
   perfil?: PerfilDelCliente | null
+  /** Su estado contra su propia historia y, si está en alerta, el motivo (30/12/2026). */
+  alerta?: AlertaDeLaFila | null
 }
 
 /** El perfil de un cliente en un mes (etapa 3): quintil de gasto (5: el 20% que más gasta; null: no compró en 12

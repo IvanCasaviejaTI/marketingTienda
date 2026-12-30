@@ -692,7 +692,7 @@ def ahora() -> datetime:
 # usan la pantalla y Valentina en su chat.
 # ---------------------------------------------------------------------------
 
-ORDENES_LISTA = ("riesgo", "venta", "esperada", "caida", "cliente")
+ORDENES_LISTA = ("riesgo", "alerta", "venta", "esperada", "caida", "cliente")
 
 
 def fila_cliente(c: VipCliente) -> dict:
@@ -737,7 +737,7 @@ def perfil_de_la_fila(perfil, id_cliente: int) -> dict | None:
 async def lista_de_clientes(db: AsyncSession, *, segmento: str | None = None, texto: str | None = None,
                             orden: str = "riesgo", mes: date | None = None, pagina: int = 1,
                             por_pagina: int = 50, ids: list[int] | None = None, perfil=None,
-                            traer_perfil: bool = False) -> dict:
+                            traer_perfil: bool = False, en_orden: list[int] | None = None) -> dict:
     """{total, pagina, por_pagina, filas}. Sin `mes`, la foto de hoy de cada cliente (como siempre). Con
     `mes`, solo los que compraron ese mes, cada uno con lo de ese mes en `mes` (venta, margen, unidades,
     compras y días con compra) además de su foto de hoy.
@@ -745,7 +745,9 @@ async def lista_de_clientes(db: AsyncSession, *, segmento: str | None = None, te
     Etapa 3: con `ids` (los del grupo del filtro general), solo esos: la lista va a Postgres como bigint[] y se une
     por el número de cliente. Con `perfil` (el del mes, o el del último), cada fila trae `perfil`: su quintil, canal,
     tipo y sucursal principal. Con `traer_perfil` (y sin `perfil`), lo trae en la misma consulta que cuenta (el del
-    mes, o el del último): sin un viaje más a la base. Devuelve también `perfil_mes`."""
+    mes, o el del último): sin un viaje más a la base. Devuelve también `perfil_mes`.
+
+    Con orden «alerta» y `en_orden` (los clientes en alerta, el de más plata primero), van primero esos y en ese orden."""
     from sqlalchemy import BigInteger, bindparam, or_  # noqa: PLC0415
     from sqlalchemy.dialects.postgresql import ARRAY  # noqa: PLC0415
 
@@ -776,13 +778,23 @@ async def lista_de_clientes(db: AsyncSession, *, segmento: str | None = None, te
             condiciones.append((m.id_cliente if mes is not None else c.id_cliente) == int(t))
         filtro.append(or_(*condiciones))
     desde = (pagina - 1) * por_pagina
+    orden_de_alertas = None
+    if orden == "alerta" and en_orden:
+        orden_de_alertas = (func.unnest(bindparam("en_orden", list(en_orden), type_=ARRAY(BigInteger)))
+                            .table_valued("id_cliente", with_ordinality="puesto").render_derived(name="orden_alertas"))
+
+    def ordenar(consulta, id_cliente, con_mes: bool):
+        if orden_de_alertas is None:
+            return consulta.order_by(*_orden_de_la_lista(orden, con_mes))
+        return (consulta.outerjoin(orden_de_alertas, orden_de_alertas.c.id_cliente == id_cliente)
+                .order_by(orden_de_alertas.c.puesto.nullslast(), *_orden_de_la_lista("venta", con_mes)))
     if mes is None:
         base = select(c) if grupo is None else select(c).join(grupo, grupo.c.id_cliente == c.id_cliente)
         cuenta = select(func.count()).select_from(c)
         if grupo is not None:
             cuenta = cuenta.join(grupo, grupo.c.id_cliente == c.id_cliente)
         total, perfil = await _contar(db, cuenta.where(*filtro), extra, perfil, pf)
-        filas = (await db.execute(base.where(*filtro).order_by(*_orden_de_la_lista(orden, False))
+        filas = (await db.execute(ordenar(base.where(*filtro), c.id_cliente, False)
                                   .offset(desde).limit(por_pagina))).scalars().all()
         salida = [fila_cliente(x) for x in filas]
         for fila in salida:
@@ -797,7 +809,7 @@ async def lista_de_clientes(db: AsyncSession, *, segmento: str | None = None, te
         consulta = consulta.join(grupo, grupo.c.id_cliente == m.id_cliente)
     total, perfil = await _contar(db, cuenta.where(*del_mes), extra, perfil, pf)
     filas = (await db.execute(
-        consulta.where(*del_mes).order_by(*_orden_de_la_lista(orden, True)).offset(desde).limit(por_pagina)
+        ordenar(consulta.where(*del_mes), m.id_cliente, True).offset(desde).limit(por_pagina)
     )).all()
     salida = []
     for de_mes, cliente in filas:

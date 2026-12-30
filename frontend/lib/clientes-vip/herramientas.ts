@@ -48,6 +48,11 @@
 //    llevan a la herramienta que tiene esa parte (ANCLAS_VIEJAS, ANCLAS_MUDADAS y adondeLleva).
 //  - Menos ruido: el Resumen termina cada respuesta en un botón a su herramienta, el filtro general arranca plegado en
 //    «Filtrar» y, en cada herramienta, a la vista queda lo principal y lo secundario va en desplegables cerrados.
+//
+// El mes (29/12/2026): la etapa 1 del «Ecosistema conectado» (Ivan, 28/12: «que se conecte todo entre sí: que sepa que
+// este mes hubo X acciones de X cosas…») es una herramienta más, después de «¿Qué lo explica?»: lo que pasó en el mes
+// (las acciones del Calendario, las campañas de la competencia, los cambios de precio y las acciones de Clientes VIP)
+// en una línea de tiempo (/clientes-vip/el-mes; lib/clientes-vip/el-mes.ts). De la familia «entender».
 import type { AccionesVip } from './acciones'
 import { hayGrupoB, mesEn, nuevaBusqueda, type Filtro, type InfoDelFiltro, type PerfilVip, type Traducir } from './filtro'
 import { numero, plata, type LoyaltyVip, type SeleccionVip } from './tipos'
@@ -56,16 +61,17 @@ export const RAIZ = '/clientes-vip'
 
 /** En el orden de la navegación. «resumen» es la entrada (/clientes-vip). */
 export const HERRAMIENTAS = [
-  'resumen', 'analisis', 'que-lo-explica', 'dias', 'que-hacer', 'oportunidades', 'acciones', 'perfil', 'clientes', 'seleccion',
-  'loyalty', 'datos',
+  'resumen', 'analisis', 'que-lo-explica', 'el-mes', 'dias', 'que-hacer', 'oportunidades', 'acciones', 'perfil', 'clientes',
+  'seleccion', 'loyalty', 'datos',
 ] as const
 export type Herramienta = (typeof HERRAMIENTAS)[number]
 
 /** Las herramientas que se ven, en el orden del submenú de «Clientes VIP» en el menú lateral (y de la fila del celular):
  *  primero la pregunta (cómo nos fue → qué lo explica → qué podemos hacer), después lo demás. Cada una tiene su página.
- *  Los nombres que se leen, en clientesVip.herramientas.menu. */
+ *  El mes (29/12/2026) va pegado a «¿Qué lo explica?»: lo que pasó en el mes es parte de la explicación. Los nombres que
+ *  se leen, en clientesVip.herramientas.menu. */
 export const HERRAMIENTAS_DEL_MENU = [
-  'resumen', 'analisis', 'que-lo-explica', 'que-hacer', 'oportunidades', 'perfil', 'clientes', 'acciones', 'datos',
+  'resumen', 'analisis', 'que-lo-explica', 'el-mes', 'que-hacer', 'oportunidades', 'perfil', 'clientes', 'acciones', 'datos',
 ] as const satisfies readonly Herramienta[]
 export type HerramientaDelMenu = (typeof HERRAMIENTAS_DEL_MENU)[number]
 
@@ -105,6 +111,7 @@ export type Familia = (typeof FAMILIAS)[number]
 export const FAMILIA: Record<HerramientaDeLaGrilla, Familia> = {
   'analisis': 'entender',
   'que-lo-explica': 'entender',
+  'el-mes': 'entender',
   'dias': 'entender',
   'que-hacer': 'accionar',
   'oportunidades': 'accionar',
@@ -448,7 +455,7 @@ export function lineasDeEstado(t: Traducir, idioma: string | undefined, x: LoQue
   }
 
   return {
-    'analisis': analisis, 'que-lo-explica': null, 'dias': x.etapa5?.dias ?? null, 'que-hacer': queHacer, 'oportunidades': x.etapa5?.oportunidades ?? null,
+    'analisis': analisis, 'que-lo-explica': null, 'el-mes': null, 'dias': x.etapa5?.dias ?? null, 'que-hacer': queHacer, 'oportunidades': x.etapa5?.oportunidades ?? null,
     'acciones': acciones, 'perfil': perfil, 'clientes': lista, 'seleccion': seleccion, 'loyalty': loyalty, 'datos': datos,
   }
 }
@@ -471,8 +478,11 @@ export function guardarRespuesta<T>(mapa: ReadonlyMap<string, T>, clave: string,
 
 /** La clave de un pedido de la lista de clientes: el filtro, la búsqueda, el orden, el mes, la página y la vuelta
  *  (`version` sube con cada carga). Pura. */
-export function claveDeLaLista(x: { filtro: string; buscar: string; orden: string; mes: string | null; pagina: number; version: number }): string {
-  return `${x.filtro}|${x.buscar}|${x.orden}|${x.mes ?? ''}|${x.pagina}|${x.version}`
+export function claveDeLaLista(x: { filtro: string; buscar: string; orden: string; mes: string | null; pagina: number; version: number
+  /** Lo que se eligió de las alertas y la vuelta de su cálculo (30/12/2026). */
+  alerta?: string | null; vuelta?: string }): string {
+  const alertas = x.alerta || x.vuelta ? `|${x.alerta ?? ''}|${x.vuelta ?? ''}` : ''
+  return `${x.filtro}|${x.buscar}|${x.orden}|${x.mes ?? ''}|${x.pagina}|${x.version}${alertas}`
 }
 
 /** La clave de una comparación: el mes, los dos grupos y la vuelta. Pura. */

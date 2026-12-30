@@ -3,7 +3,7 @@
 import { Fragment, useState, type DragEvent } from "react";
 import {
   AREAS_PACKAGING, COLUMNAS_PACKAGING, columnaPackaging, grillaDelTablero,
-  type PackagingEstado, type SolicitudPackaging,
+  type PackagingEstado, type SolicitudPackaging, type UsuarioAsignablePackaging,
 } from "@/lib/packaging";
 import { TarjetaPedido } from "@/components/packaging/TarjetaPedido";
 
@@ -22,17 +22,21 @@ const CONTADOR = "rounded-full bg-white px-2 py-0.5 text-xs font-bold tabular-nu
  * Pendiente de validación y A proveedor; Mia, Ings y Finalizados (más ancha)
  * ocupan las dos filas del encabezado. Cada área es una caja de su color y
  * sus dos etapas se separan con una raya. En el teléfono se ve una etapa por
- * vez. Las tarjetas, la ficha y el arrastrar son los de siempre.
+ * vez. Las tarjetas, la ficha y el arrastrar son los de siempre; cada
+ * tarjeta tiene su menú (clic derecho, mantener apretado o «⋯»).
  */
 export function TableroPorAreas({
-  porEstado, usuarioId, puedeGestionar, actualizando, onAbrir, onMover,
+  porEstado, usuarioId, puedeGestionar, usuarios, actualizando, onAbrir, onMover, onAsignar, onBorrar,
 }: {
   porEstado: Record<PackagingEstado, SolicitudPackaging[]>;
   usuarioId: number | null;
   puedeGestionar: boolean;
+  usuarios: UsuarioAsignablePackaging[];
   actualizando: number | null;
   onAbrir: (solicitud: SolicitudPackaging) => void;
   onMover: (solicitud: SolicitudPackaging, estado: PackagingEstado) => void;
+  onAsignar: (solicitud: SolicitudPackaging, id: number | null) => void;
+  onBorrar: (solicitud: SolicitudPackaging) => void;
 }) {
   const [arrastrada, setArrastrada] = useState<number | null>(null);
   const [encima, setEncima] = useState<PackagingEstado | null>(null);
@@ -84,10 +88,13 @@ export function TableroPorAreas({
             usuarioId={usuarioId}
             orden={i}
             arrastrandose={arrastrada === solicitud.id}
-            puedeMover={puedeGestionar}
+            puedeGestionar={puedeGestionar}
+            usuarios={usuarios}
             ocupado={actualizando === solicitud.id}
             onAbrir={() => onAbrir(solicitud)}
             onMover={(nuevo) => onMover(solicitud, nuevo)}
+            onAsignar={(id) => onAsignar(solicitud, id)}
+            onBorrar={() => onBorrar(solicitud)}
             onDragStart={(event) => {
               if (!puedeGestionar) { event.preventDefault(); return; }
               setArrastrada(solicitud.id);

@@ -329,3 +329,15 @@ async def borrar_del_storage(alm: Almacen, claves: list[str]) -> None:
             await asyncio.to_thread(alm.borrar, clave)
         except Exception:  # noqa: BLE001
             logger.warning("packaging: no se pudo sacar %s del Storage", clave)
+
+
+async def borrar_todos_del_storage(alm: Almacen, claves: list[str]) -> None:
+    """Saca los archivos de un pedido que se borra, ANTES de tocar la base: si uno no sale, tira el error y la ruta
+    no borra el pedido (no quedan archivos huérfanos en el bucket que nadie ve ni cuenta). Borrar en S3 algo que ya
+    no está no da error, así que volver a intentar termina lo que quedó a medio camino."""
+    for clave in claves:
+        try:
+            await asyncio.to_thread(alm.borrar, clave)
+        except Exception:
+            logger.warning("packaging: no se pudo sacar %s del Storage al borrar el pedido", clave)
+            raise

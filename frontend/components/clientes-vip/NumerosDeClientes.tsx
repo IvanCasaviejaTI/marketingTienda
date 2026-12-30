@@ -1,68 +1,52 @@
 "use client";
 // Clientes VIP · Clientes: los indicadores de arriba (28/12/2026, tercera vuelta). Ivan: «En Clientes lo mismo, ¿por qué
-// tiene que ser todo en lista? ¿no podemos crear cuadros con datos generalizados?». Una fila con lo general (cuántos
-// clientes hay en el grupo que se mira, la venta expuesta que suman los más expuestos y cuántos tienen alto riesgo de
-// abandono) y otra con cuántos hay en cada estado, cada uno con su color (el mismo de la lista y del perfil). Tocar un
-// estado filtra la lista por ese estado (es el filtro general de arriba: vale para todas las herramientas); tocarlo de
-// nuevo lo saca.
+// tiene que ser todo en lista? ¿no podemos crear cuadros con datos generalizados?».
 //
-// Todo sale de lo que la pantalla ya trae (el perfil del mes y el informe, que el proveedor pide al entrar): ningún
-// pedido nuevo. Lo puro y probado, en lib/clientes-vip/tablero.ts (indicadoresDeClientes).
-import { ESTADOS, etiquetaEn } from "@/lib/clientes-vip/filtro";
-import { indicadoresDeClientes } from "@/lib/clientes-vip/tablero";
-import { numero, plata } from "@/lib/clientes-vip/tipos";
+// Desde el 30/12/2026 salen de las alertas (cada cliente contra su propia historia): cuántos hay, cuántos en alerta y
+// cuánta plata dejan de gastar; cuántos en cada alerta; y cómo están los demás. Tocar uno deja la lista en esos clientes
+// y tocarlo de nuevo lo saca. Los números de cada cuadro y los de la lista salen del mismo cálculo.
+import { MATIZ_DEL_CLIENTE, MATIZ_DE_LA_ALERTA, TIPOS_DE_ALERTA, plataDe, type EstadoDelCliente } from "@/lib/clientes-vip/alertas";
+import { numero } from "@/lib/clientes-vip/tipos";
+import { SinAlertas } from "./Alertas";
 import { Estimacion } from "./Gestion";
-import { useVip } from "./ProveedorVip";
+import { CAJA } from "./Piezas";
+import { llevarA, useVip } from "./ProveedorVip";
 import { Indicador } from "./Tablero";
 
-const K = "clientesVip.tablero.clientes";
-
-/** El valor corto de un estado («en_riesgo») a partir de su nombre («En riesgo»), para el filtro general. */
-function claveDelEstado(nombre: string): string | null {
-  return Object.entries(ESTADOS).find(([, n]) => n === nombre)?.[0] ?? null;
-}
+const K = "clientesVip.alertas";
+/** Los que no están en alerta, del que hay que mirar al que va mejor. */
+const LOS_DEMAS: EstadoDelCliente[] = ["su_pausa", "baja", "estable", "crece", "nuevo"];
 
 export default function NumerosDeClientes() {
-  const { t, g, perfilAlDia, perfil, filtro, hay, setFiltro } = useVip();
-  // El perfil del pedido de ahora; mientras llega el de otro filtro, el de antes (los números no saltan a vacío).
-  const datos = (perfilAlDia ?? perfil)?.datos ?? null;
-  const x = indicadoresDeClientes({ perfil: datos?.perfil ?? null, g });
-  if (x.total === null && !x.expuesta && !x.riesgoAlto) return null;
-  const alto = g ? Math.round(100 * (g.predicciones?.umbral_alto ?? g.definiciones.riesgo_alto)) : null;
+  const { t, alertas, hay, lista, setLista } = useVip();
+  const x = alertas.datos?.totales;
+  if (!x) return <div className={`${CAJA} p-5`}><SinAlertas /></div>;
+  const elegir = (que: string) => {
+    setLista((antes) => ({ ...antes, alerta: antes.alerta === que ? null : que, orden: "alerta" }));
+    if (lista.alerta !== que) llevarA("lista");
+  };
+  const ayuda = (que: string) => t(lista.alerta === que ? `${K}.sacar` : `${K}.verEnLaLista`);
   return (
-    <div className="space-y-3">
+    <div className={`space-y-3 transition-opacity ${alertas.alDia ? "" : "opacity-60"}`}>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        {x.total !== null && (
-          <Indicador acento="magenta" etiqueta={t(hay ? `${K}.totalDelGrupo` : `${K}.total`)} valor={numero(x.total)}
-                     contexto={datos?.filtro.sobre ?? t(`${K}.totalNota`)} />
-        )}
-        {x.expuesta && (
-          <Indicador acento="naranja" etiqueta={t(`${K}.expuesta`)} valor={plata(x.expuesta.total)} derecha={<Estimacion />}
-                     contexto={t(`${K}.expuestaNota`, { n: numero(x.expuesta.clientes) })} />
-        )}
-        {g && (
-          <Indicador acento="rojo" etiqueta={t(`${K}.riesgoAlto`)} valor={x.riesgoAlto ? numero(x.riesgoAlto.clientes) : "—"} derecha={<Estimacion />}
-                     contexto={!x.riesgoAlto ? t(`${K}.sinRiesgo`)
-                       : x.riesgoAlto.venta3m === null ? t(`${K}.riesgoAltoDelGrupo`, { pct: alto })
-                       : t(`${K}.riesgoAltoNota`, { pct: alto, plata: plata(x.riesgoAlto.venta3m) })} />
-        )}
+        <Indicador acento="magenta" etiqueta={t(hay ? "clientesVip.tablero.clientes.totalDelGrupo" : "clientesVip.tablero.clientes.total")} valor={numero(x.clientes)}
+                   contexto={t(`${K}.conCompras`)} />
+        <Indicador acento="rojo" etiqueta={t(`${K}.enAlerta`)} valor={numero(x.alerta.clientes)} activo={lista.alerta === "todas"} ayuda={ayuda("todas")} onClick={() => elegir("todas")}
+                   contexto={t(`${K}.deTantos`, { de: numero(x.clientes), pct: numero((100 * x.alerta.clientes) / Math.max(1, x.clientes), 1) })} />
+        <Indicador acento="naranja" etiqueta={t(`${K}.dejanDeGastar`)} valor={plataDe(x.alerta)} derecha={<Estimacion />} contexto={t(`${K}.porMesEstimado`)} />
       </div>
-      {x.estados.length > 0 && (
-        <div role="group" aria-label={t(`${K}.porEstado`)} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {x.estados.map((e) => {
-            const clave = claveDelEstado(e.estado);
-            const activo = !!clave && filtro.estado === clave;
-            const nombre = etiquetaEn(t, e.estado);
-            return (
-              <Indicador key={e.estado} compacto acento={e.matiz} etiqueta={nombre} valor={numero(e.clientes)}
-                         contexto={e.pct === null ? null : t(`${K}.delGrupo`, { pct: numero(e.pct, 1) })}
-                         activo={clave ? activo : undefined}
-                         ayuda={clave ? t(activo ? `${K}.sacarFiltro` : `${K}.filtrar`, { estado: nombre }) : undefined}
-                         onClick={clave ? () => setFiltro({ ...filtro, estado: activo ? null : clave }) : undefined} />
-            );
-          })}
-        </div>
-      )}
+      <div role="group" aria-label={t(`${K}.porAlerta`)} className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {TIPOS_DE_ALERTA.map((q) => (
+          <Indicador key={q} compacto acento={MATIZ_DE_LA_ALERTA[q]} etiqueta={t(`${K}.tipo.${q}`)} valor={numero(x.tipos[q].clientes)}
+                     contexto={t(`${K}.plataPorMes`, { plata: plataDe(x.tipos[q]) })} activo={lista.alerta === q} ayuda={ayuda(q)} onClick={() => elegir(q)} />
+        ))}
+      </div>
+      <div role="group" aria-label={t(`${K}.losDemas`)} className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+        {LOS_DEMAS.filter((e) => x.estados[e] > 0).map((e) => (
+          <Indicador key={e} compacto acento={MATIZ_DEL_CLIENTE[e]} etiqueta={t(`${K}.estado.${e}`)} valor={numero(x.estados[e])}
+                     activo={lista.alerta === `est:${e}`} ayuda={ayuda(`est:${e}`)} onClick={() => elegir(`est:${e}`)} />
+        ))}
+      </div>
     </div>
   );
 }

@@ -8,8 +8,10 @@ import {
   columnaPackaging, conMarca, datosDe, datosVacios, esTiendaInglesa, etapaInicial, etapaSiguiente, faltaEnElPedido,
   fechaCortaPackaging, fechaYHoraPackaging, grillaDelTablero, manualesDisponibles, marcaYTrabajo, pedidoParaMandar,
   problemaConArchivoPackaging, sumarArchivosPackaging, textoDeOctogonos, textoEntregasPendientes, textoEtapaInicial,
+  columnasParaMover, linkDelPedido, opcionesDelMenuDelPedido, pedidoDelLink, personasParaAsignar, preguntaParaBorrar,
   type SolicitudPackaging,
 } from './packaging'
+import { MARGEN_DEL_MENU, SEPARACION_DEL_ANCLA, opcionConTecla, posicionDelMenu, punto } from './menuFlotante'
 
 let fallos = 0
 function ok(nombre: string, cond: boolean, detalle = '') {
@@ -138,6 +140,87 @@ console.log('\nlas entregas para aprobar')
 igual('ninguna, nada', textoEntregasPendientes(0), null)
 igual('una', textoEntregasPendientes(1), '1 entrega para aprobar')
 igual('varias', textoEntregasPendientes(3), '3 entregas para aprobar')
+
+console.log('\nel menú del pedido: qué ve cada uno')
+igual('quien coordina: abrir, mover, asignar, copiar y borrar (al final)', opcionesDelMenuDelPedido(true),
+  ['abrir', 'mover', 'asignar', 'copiar', 'borrar'])
+igual('los demás: abrir y copiar el link', opcionesDelMenuDelPedido(false), ['abrir', 'copiar'])
+ok('sin coordinar no hay borrar, mover ni asignar',
+  !opcionesDelMenuDelPedido(false).some(o => o === 'borrar' || o === 'mover' || o === 'asignar'))
+
+console.log('\nel menú del pedido: mover y asignar')
+const paraMover = columnasParaMover('mia')
+igual('mover: las siete columnas, en orden', paraMover.map(c => c.estado), COLUMNAS_PACKAGING.map(c => c.estado))
+igual('mover: la actual, marcada (y solo esa)', paraMover.filter(c => c.actual).map(c => c.estado), ['mia'])
+const equipo = [{ id: 7, nombre: 'Mia' }, { id: 8, nombre: 'Bruno' }]
+igual('asignar: «Sin asignar» primero y marcado si no lo tiene nadie',
+  personasParaAsignar(equipo, { asignado_a_id: null, asignado_a: null }).map(p => [p.id, p.nombre, p.actual]),
+  [[null, 'Sin asignar', true], [7, 'Mia', false], [8, 'Bruno', false]])
+igual('asignar: quien lo tiene, marcado',
+  personasParaAsignar(equipo, { asignado_a_id: 8, asignado_a: 'Bruno' }).filter(p => p.actual).map(p => p.id), [8])
+igual('asignar: quien lo tiene y ya no está en la lista igual aparece (como en la ficha)',
+  personasParaAsignar(equipo, { asignado_a_id: 3, asignado_a: 'Ana' }).map(p => [p.id, p.actual]),
+  [[null, false], [3, true], [7, false], [8, false]])
+
+console.log('\nel menú del pedido: el link y borrar')
+igual('el link abre el pedido en el tablero', linkDelPedido('https://core.example/', 12), 'https://core.example/packaging/tablero?pedido=12')
+igual('el link se lee', pedidoDelLink(new URL(linkDelPedido('https://core.example', 12)).search), 12)
+igual('sin pedido en la dirección, nada', pedidoDelLink('?otra=1'), null)
+igual('un pedido que no es un número, nada', pedidoDelLink('?pedido=12abc'), null)
+igual('el pedido 0 no existe', pedidoDelLink('?pedido=0'), null)
+const borrar = preguntaParaBorrar(pedido)
+igual('borrar: pregunta por el pedido con su marca', borrar.texto, '¿Borrar el pedido «VDS · Galletitas 200 g»?')
+ok('borrar: dice que se van el pedido, sus archivos y sus comentarios',
+  /el pedido/.test(borrar.detalle) && /archivos/.test(borrar.detalle) && /comentarios/.test(borrar.detalle) && /No se puede deshacer/.test(borrar.detalle))
+igual('borrar: un pedido de antes, sin marca', preguntaParaBorrar({ marca: null, producto: 'Yerba' }).texto, '¿Borrar el pedido «Yerba»?')
+
+console.log('\nel menú no se sale de la pantalla')
+const pantalla = { ancho: 1280, alto: 800 }
+const menu = { ancho: 256, alto: 300 }
+const m = MARGEN_DEL_MENU
+let p = posicionDelMenu(punto(100, 100), menu, pantalla)
+igual('clic derecho con lugar: abajo a la derecha del clic', [p.left, p.top, p.haciaArriba, p.haciaIzquierda], [100, 100, false, false])
+p = posicionDelMenu(punto(1200, 100), menu, pantalla)
+igual('en la columna de la derecha: abre hacia la izquierda', [p.left, p.haciaIzquierda], [1200 - 256, true])
+p = posicionDelMenu(punto(100, 700), menu, pantalla)
+igual('abajo de todo: abre hacia arriba', [p.top, p.haciaArriba], [700 - 300, true])
+p = posicionDelMenu(punto(1270, 790), menu, pantalla)
+igual('en la esquina de abajo a la derecha: arriba y a la izquierda', [p.left, p.top, p.haciaArriba, p.haciaIzquierda],
+  [1270 - 256, 790 - 300, true, true])
+const boton = { x: 1180, y: 400, ancho: 36, alto: 36 }
+p = posicionDelMenu(boton, menu, pantalla, { alinear: 'fin' })
+igual('desde «⋯»: debajo del botón y terminando en su borde derecho', [p.left, p.top],
+  [1180 + 36 - 256, 400 + 36 + SEPARACION_DEL_ANCLA])
+p = posicionDelMenu({ x: 1180, y: 600, ancho: 36, alto: 36 }, menu, pantalla, { alinear: 'fin' })
+igual('desde «⋯» cerca de abajo: arriba del botón', [p.top, p.haciaArriba], [600 - SEPARACION_DEL_ANCLA - 300, true])
+p = posicionDelMenu({ x: 4, y: 100, ancho: 36, alto: 36 }, menu, pantalla, { alinear: 'fin' })
+igual('desde un botón pegado a la izquierda: arranca en el borde', [p.left, p.haciaIzquierda], [m, false])
+p = posicionDelMenu(punto(200, 300), { ancho: 256, alto: 700 }, pantalla)
+igual('alto que no entra ni arriba ni abajo: se corre para entrar, sin scroll', [p.top, p.altoMaximo], [800 - m - 700, null])
+p = posicionDelMenu(punto(200, 300), { ancho: 256, alto: 2000 }, pantalla)
+igual('más alto que la pantalla: de borde a borde, con scroll', [p.top, p.altoMaximo], [m, 800 - 2 * m])
+const celular = { ancho: 390, alto: 844 }
+p = posicionDelMenu(punto(200, 400), menu, celular)
+ok('en el celular entra entero a lo ancho', p.left >= m && p.left + menu.ancho <= celular.ancho - m, JSON.stringify(p))
+p = posicionDelMenu(punto(50, 400), { ancho: 500, alto: 300 }, celular)
+igual('más ancho que la pantalla: arranca en el margen', p.left, m)
+for (const [x, y] of [[0, 0], [1280, 800], [640, 0], [0, 800], [1279, 1]]) {
+  const q = posicionDelMenu(punto(x, y), menu, pantalla)
+  ok(`nunca se sale (${x}, ${y})`, q.left >= m && q.top >= m && q.left + menu.ancho <= pantalla.ancho - m && q.top + menu.alto <= pantalla.alto - m,
+    JSON.stringify(q))
+}
+
+console.log('\nel menú con el teclado')
+igual('↓ pasa a la siguiente', opcionConTecla('ArrowDown', 0, 4), 1)
+igual('↓ en la última vuelve a la primera', opcionConTecla('ArrowDown', 3, 4), 0)
+igual('↑ en la primera va a la última', opcionConTecla('ArrowUp', 0, 4), 3)
+igual('sin ninguna marcada, ↓ va a la primera', opcionConTecla('ArrowDown', -1, 4), 0)
+igual('sin ninguna marcada, ↑ va a la última', opcionConTecla('ArrowUp', -1, 4), 3)
+igual('Inicio y Fin', [opcionConTecla('Home', 2, 4), opcionConTecla('End', 1, 4)], [0, 3])
+igual('se saltea las deshabilitadas', opcionConTecla('ArrowDown', 0, 4, [false, true, true, false]), 3)
+igual('Inicio se saltea la primera si está deshabilitada', opcionConTecla('Home', 3, 4, [true, false, false, false]), 1)
+igual('otra tecla: nada', opcionConTecla('a', 0, 4), null)
+igual('todas deshabilitadas: nada', opcionConTecla('ArrowDown', 0, 2, [true, true]), null)
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

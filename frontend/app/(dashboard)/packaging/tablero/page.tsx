@@ -8,9 +8,10 @@ import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
 import { packagingApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
+import { preguntar } from "@/store/preguntas";
 import {
-  COLUMNAS_PACKAGING, type PackagingEstado, type SolicitudPackaging, type SolicitudPackagingInput,
-  type UsuarioAsignablePackaging,
+  COLUMNAS_PACKAGING, pedidoDelLink, preguntaParaBorrar, type PackagingEstado, type SolicitudPackaging,
+  type SolicitudPackagingInput, type UsuarioAsignablePackaging,
 } from "@/lib/packaging";
 import { TableroPorAreas } from "@/components/packaging/TableroPorAreas";
 import { FichaPedido } from "@/components/packaging/FichaPedido";
@@ -26,6 +27,10 @@ const SEGUNDOS_ENTRE_CAMBIOS = 6;
  * (FichaPedido) que las agencias. Las columnas, agrupadas por área como en el
  * boceto de Mia (08/12/2026, TableroPorAreas). Se arrastra de una etapa a
  * otra o se usa «Mover a…», y se actualiza solo, sin botón.
+ *
+ * 29/12/2026 (Ivan): cada pedido tiene su menú (clic derecho, mantener
+ * apretado o «⋯»): abrir, mover, asignar, copiar el link y borrar. El link
+ * («?pedido=12») abre la ficha de ese pedido al entrar.
  */
 export default function TableroPackagingPage() {
   const { user } = useCurrentUser();
@@ -42,6 +47,8 @@ export default function TableroPackagingPage() {
   const leyendo = useRef(false);
   const generacionLocal = useRef(0);
   const mutacionesPendientes = useRef(0);
+  // El pedido que pide abrir el link («Copiar link del pedido»): se abre con la primera carga.
+  const pedidoPorAbrir = useRef<number | null>(null);
 
   const traer = useCallback(async () => {
     if (leyendo.current || mutacionesPendientes.current > 0) return;
@@ -51,7 +58,19 @@ export default function TableroPackagingPage() {
       const { data } = await packagingApi.solicitudes();
       if (generacion !== generacionLocal.current || mutacionesPendientes.current > 0) return;
       setSolicitudes(data);
-      setSeleccionada((actual) => actual ? data.find((item) => item.id === actual.id) ?? actual : actual);
+      const delLink = pedidoPorAbrir.current;
+      if (delLink != null) {
+        pedidoPorAbrir.current = null;
+        const pedido = data.find((item) => item.id === delLink);
+        if (pedido) setSeleccionada(pedido);
+        else toast.error("Ese pedido ya no está en el tablero: puede que lo hayan borrado.");
+        // Que la dirección quede la del tablero: al recargar no se vuelve a abrir.
+        const url = new URL(window.location.href);
+        url.searchParams.delete("pedido");
+        window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+      } else {
+        setSeleccionada((actual) => actual ? data.find((item) => item.id === actual.id) ?? actual : actual);
+      }
       setError(null);
     } catch (e) {
       setError(extractErrorDetail(e, "No se pudo cargar el tablero de Packaging."));
@@ -64,6 +83,7 @@ export default function TableroPackagingPage() {
   useEffect(() => {
     if (!puedeVer) return;
     let vivo = true;
+    pedidoPorAbrir.current = pedidoDelLink(window.location.search);
     const cargaInicial = window.setTimeout(() => { if (vivo) void traer(); }, 0);
     let ultima = 0;
     const revisar = () => {
@@ -128,6 +148,36 @@ export default function TableroPackagingPage() {
     }
   }, [actualizando, puedeGestionar]);
 
+  /** Borrar un pedido (desde su menú): antes pregunta, diciendo qué se va con él. */
+  const borrar = useCallback(async (solicitud: SolicitudPackaging) => {
+    if (!puedeGestionar) return;
+    const pregunta = preguntaParaBorrar(solicitud);
+    if (!(await preguntar({ ...pregunta, si: "Borrar el pedido", no: "Volver", peligro: true }))) return;
+    generacionLocal.current += 1;
+    mutacionesPendientes.current += 1;
+    setActualizando(solicitud.id);
+    const sacarlo = () => {
+      setSolicitudes((actuales) => actuales.filter((item) => item.id !== solicitud.id));
+      setSeleccionada((actual) => actual?.id === solicitud.id ? null : actual);
+    };
+    try {
+      await packagingApi.borrar(solicitud.id);
+      sacarlo();
+      toast.success("Listo: se borró el pedido con sus archivos y sus comentarios.");
+    } catch (e) {
+      if ((e as { response?: { status?: number } })?.response?.status === 404) {
+        // Otra persona lo borró antes: ya no está.
+        sacarlo();
+        toast.success("Ese pedido ya estaba borrado.");
+      } else {
+        toast.error(extractErrorDetail(e, "No se pudo borrar el pedido."));
+      }
+    } finally {
+      mutacionesPendientes.current = Math.max(0, mutacionesPendientes.current - 1);
+      setActualizando(null);
+    }
+  }, [puedeGestionar]);
+
   async function guardar(datos: SolicitudPackagingInput): Promise<boolean> {
     if (!seleccionada || !puedeGestionar) return false;
     generacionLocal.current += 1;
@@ -170,6 +220,8 @@ export default function TableroPackagingPage() {
           <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Tablero de Packaging</h1>
           <p className="text-sm text-slate-600 dark:text-slate-400">
             Cada pedido pasa por las etapas de izquierda a derecha.{puedeGestionar ? " Arrastralo, o usá «Mover», para pasarlo a otra." : ""}
+            <span className="hidden md:inline"> Con clic derecho en un pedido (o «⋯») tenés más opciones.</span>
+            <span className="md:hidden"> Mantené apretado un pedido (o tocá «⋯») para ver más opciones.</span>
           </p>
         </div>
         {puedeCrear && puedeVerPedido && (
@@ -195,9 +247,12 @@ export default function TableroPackagingPage() {
           porEstado={porEstado}
           usuarioId={user?.id ?? null}
           puedeGestionar={puedeGestionar}
+          usuarios={usuarios}
           actualizando={actualizando}
           onAbrir={setSeleccionada}
           onMover={(solicitud, estado) => void actualizar(solicitud, { estado })}
+          onAsignar={(solicitud, id) => void actualizar(solicitud, { asignado_a_id: id })}
+          onBorrar={(solicitud) => void borrar(solicitud)}
         />
       )}
 

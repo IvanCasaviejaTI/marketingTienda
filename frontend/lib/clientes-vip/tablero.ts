@@ -13,6 +13,7 @@
 // dejó; rojo = riesgo alto, perdido o cae; azul, violeta y magenta = identidad (un tipo, no un juicio: son los tonos de
 // las familias de lib/clientes-vip/aspecto.ts); gris = neutro. Cada chip lleva su palabra y, si mide algo, su número:
 // el color acompaña, nunca dice algo solo.
+import { MATIZ_DE_LA_ALERTA, TIPOS_DE_ALERTA, type AlertasVip, type TipoDeAlerta } from './alertas'
 import type { BarraDeCascada } from './explicacion'
 import type { Factor, Gestion } from './gestion'
 import { NOMBRE_DEL_FACTOR, cambio, comoNosFue, plataConSigno, porcentaje, puntosDelMargen, queHacemos, queLoExplica } from './gestion'
@@ -102,11 +103,15 @@ export const MATIZ_DE_LA_OFERTA: Record<'compra_de_menos' | 'puente' | 'volver',
   compra_de_menos: 'azul', puente: 'violeta', volver: 'magenta',
 }
 
-export type TipoDeGrupo = 'riesgo' | 'frecuencia' | 'dejaron' | 'descubrieron' | 'otro'
+export type TipoDeGrupo = TipoDeAlerta | 'todas' | 'riesgo' | 'frecuencia' | 'dejaron' | 'descubrieron' | 'otro'
 
 /** Qué tipo de grupo para accionar es, por su clave («riesgo», «frecuencia», «dejaron:FRESCOS»…). Pura. */
 export function tipoDeGrupo(clave: string): TipoDeGrupo {
   if (clave === 'riesgo' || clave === 'frecuencia') return clave
+  if (clave.startsWith('alerta:')) {
+    const t = clave.slice('alerta:'.length)
+    return t === 'todas' || (TIPOS_DE_ALERTA as readonly string[]).includes(t) ? t as TipoDeGrupo : 'otro'
+  }
   if (clave.startsWith('dejaron:')) return 'dejaron'
   if (clave.startsWith('descubrieron:')) return 'descubrieron'
   return 'otro'
@@ -115,20 +120,7 @@ export function tipoDeGrupo(clave: string): TipoDeGrupo {
 /** El acento de cada tipo de grupo: riesgo en rojo, frecuencia en ámbar, categoría dejada en naranja y descubierta en
  *  verde (es venta ganada). */
 export const MATIZ_DEL_GRUPO: Record<TipoDeGrupo, Matiz> = {
-  riesgo: 'rojo', frecuencia: 'ambar', dejaron: 'naranja', descubrieron: 'verde', otro: 'gris',
-}
-
-/** La probabilidad de abandono de un cliente (0 a 1) contra el umbral de «alto riesgo» del informe: desde el umbral,
- *  rojo; desde la mitad, ámbar; menos, gris. Pura. */
-export function matizDeLaProbabilidad(p: number | null | undefined, alto = 0.3): Matiz {
-  if (p === null || p === undefined || !Number.isFinite(p)) return 'gris'
-  return p >= alto ? 'rojo' : p >= alto / 2 ? 'ambar' : 'gris'
-}
-
-/** El puntaje de riesgo de la plataforma (0 a 100): 70 o más, rojo; 40 o más, ámbar; menos, gris (como siempre). Pura. */
-export function matizDelPuntaje(v: number | null | undefined): Matiz {
-  if (v === null || v === undefined || !Number.isFinite(v)) return 'gris'
-  return v >= 70 ? 'rojo' : v >= 40 ? 'ambar' : 'gris'
+  ...MATIZ_DE_LA_ALERTA, todas: 'rojo', riesgo: 'rojo', frecuencia: 'ambar', dejaron: 'naranja', descubrieron: 'verde', otro: 'gris',
 }
 
 // ---------------------------------------------------------------------------
@@ -202,7 +194,7 @@ export function puntosCortos(v: number | null | undefined, decimales = 1): strin
 /** Los dos o tres números clave de cada pregunta del Resumen, de los mismos datos que arman su frase (comoNosFue,
  *  queLoExplica y queHacemos de gestion.ts): la variación de la venta y de los clientes y el margen; los tres factores
  *  de la descomposición, en puntos; y los clientes de los grupos para accionar. Lo que no tiene dato no va. Pura. */
-export function miniIndicadoresDelResumen(g: Gestion): Record<'analisis' | 'que-lo-explica' | 'que-hacer', MiniIndicador[]> {
+export function miniIndicadoresDelResumen(g: Gestion, alertas?: AlertasVip | null): Record<'analisis' | 'que-lo-explica' | 'que-hacer', MiniIndicador[]> {
   const { venta, clientes, margen } = g.resumen
   const como: MiniIndicador[] = []
   if (venta.variacion !== null) como.push({ clave: 'venta', etiqueta: 'Venta', valor: porcentaje(venta.variacion), matiz: signoAMatiz(venta.variacion) })
@@ -218,14 +210,14 @@ export function miniIndicadoresDelResumen(g: Gestion): Record<'analisis' | 'que-
     clave: f.factor, etiqueta: NOMBRE_CORTO_DEL_FACTOR[f.factor], valor: puntosCortos(f.puntos), matiz: signoAMatiz(f.puntos),
   }))
 
-  const grupo = (clave: string) => g.grupos.find((x) => x.clave === clave)
+  // Los que están en alerta contra su propia historia (30/12/2026) y las dos alertas con más plata en juego.
   const hacer: MiniIndicador[] = []
-  const riesgo = grupo('riesgo')
-  if (riesgo?.clientes) hacer.push({ clave: 'riesgo', etiqueta: 'Alto riesgo', valor: numero(riesgo.clientes), matiz: MATIZ_DEL_GRUPO.riesgo })
-  const frecuencia = grupo('frecuencia')
-  if (frecuencia?.clientes) hacer.push({ clave: 'frecuencia', etiqueta: 'Bajaron frecuencia', valor: numero(frecuencia.clientes), matiz: MATIZ_DEL_GRUPO.frecuencia })
-  const dejaron = g.valentina.dejaron?.clientes ?? 0
-  if (dejaron) hacer.push({ clave: 'dejaron', etiqueta: 'Dejaron categoría', valor: numero(dejaron), matiz: MATIZ_DEL_GRUPO.dejaron })
+  const x = alertas?.totales
+  if (x?.alerta.clientes) {
+    hacer.push({ clave: 'todas', etiqueta: 'En alerta', valor: numero(x.alerta.clientes), matiz: MATIZ_DEL_GRUPO.todas })
+    if (x.alerta.plata !== null) hacer.push({ clave: 'plata', etiqueta: 'Dejan de gastar por mes', valor: plata(x.alerta.plata), matiz: 'naranja' })
+    if (x.movimiento?.recuperados.clientes) hacer.push({ clave: 'recuperados', etiqueta: 'Volvieron a lo suyo', valor: numero(x.movimiento.recuperados.clientes), matiz: 'verde' })
+  }
 
   return { analisis: como, 'que-lo-explica': explica, 'que-hacer': hacer }
 }
@@ -235,14 +227,11 @@ export function miniIndicadoresDelResumen(g: Gestion): Record<'analisis' | 'que-
  *  la de siempre (gestion.ts), que queda al pasar el mouse y abre la herramienta de cada pregunta. Cuando no hay con
  *  qué comparar, o el mes que se mira no es el último (los grupos de Valentina son de hoy y la frase lo explica), va
  *  la entera. Pura. */
-export function frasesDelResumen(g: Gestion): Record<'analisis' | 'que-lo-explica' | 'que-hacer', { corta: string; entera: string }> {
+export function frasesDelResumen(g: Gestion, alertas?: AlertasVip | null): Record<'analisis' | 'que-lo-explica' | 'que-hacer', { corta: string; entera: string }> {
   const { venta } = g.resumen
   const como = comoNosFue(g)
   const explica = queLoExplica(g)
-  const hacer = queHacemos(g)
-  const riesgo = g.grupos.find((x) => x.clave === 'riesgo')
-  const n = Math.min(10, g.expuestos.length)
-  const empezar = n > 1 ? ` Empezar por los ${n} con más venta expuesta.` : n === 1 ? ' Empezar por el cliente con más venta expuesta.' : ''
+  const hacer = queHacemos(g, alertas)
   return {
     analisis: {
       corta: venta.variacion === null ? como : `La venta ${cambio(venta.variacion)} (${plataConSigno(venta.diferencia)}) contra ${mesLargo(g.anterior)}.`,
@@ -250,8 +239,7 @@ export function frasesDelResumen(g: Gestion): Record<'analisis' | 'que-lo-explic
     },
     'que-lo-explica': { corta: explica, entera: explica },
     'que-hacer': {
-      corta: g.mes === g.ultimo_mes && riesgo?.clientes && riesgo.venta_en_juego !== null
-        ? `En los de alto riesgo hay ${plata(riesgo.venta_en_juego)} por trimestre en juego.${empezar}` : hacer,
+      corta: alertas?.totales?.alerta.clientes ? 'Cada cliente contra su propia historia: quiénes cambiaron, por qué y qué ofrecerles.' : hacer,
       entera: hacer,
     },
   }
@@ -377,48 +365,6 @@ export function indicadoresDeLosFactores(factores: readonly Factor[]): Indicador
     efecto: plataConSigno(f.efecto), puntos: puntosCortos(f.puntos),
     ahora: valor(f, f.ahora), antes: valor(f, f.antes), variacion: porcentaje(f.variacion), valor: f.efecto, matiz: signoAMatiz(f.puntos),
   }))
-}
-
-// ---------------------------------------------------------------------------
-// Clientes: los indicadores generales
-// ---------------------------------------------------------------------------
-
-export type EstadoEnNumeros = { estado: string; clientes: number; pct: number | null; matiz: Matiz }
-
-export type IndicadoresDeClientes = {
-  /** Cuántos clientes hay en el grupo que se mira (todos los VIP o los del filtro). Null si el perfil no llegó. */
-  total: number | null
-  /** Cuántos hay en cada estado, en el orden del ciclo (de Creciendo a Perdido), con su color. */
-  estados: EstadoEnNumeros[]
-  /** La venta expuesta que suman los clientes más expuestos (los que trae el informe) y cuántos son. */
-  expuesta: { total: number; clientes: number } | null
-  /** Los de alto riesgo de abandono (según Valentina) y la venta de sus últimos 3 meses. Null si todavía no lo publicó. */
-  riesgoAlto: { clientes: number; venta3m: number | null } | null
-}
-
-const ORDEN_DE_LOS_ESTADOS = ['creciendo', 'estable', 'nuevo', 'bajando', 'en riesgo', 'perdido']
-
-/** Los indicadores de arriba de Clientes, con lo que la pantalla ya trae (el perfil del mes y el informe): ningún
- *  pedido nuevo. Pura. */
-export function indicadoresDeClientes(x: {
-  perfil: { clientes: number; estado: { valores: { valor: string; clientes: number; pct: number | null }[] } | { aca_va: string } } | null | undefined
-  g: Pick<Gestion, 'expuestos' | 'valentina' | 'predicciones'> | null | undefined
-}): IndicadoresDeClientes {
-  const reparto = x.perfil && 'valores' in x.perfil.estado ? x.perfil.estado.valores : []
-  const estados = reparto
-    .filter((v) => v.clientes > 0)
-    .map((v) => ({ estado: v.valor, clientes: v.clientes, pct: v.pct, matiz: matizDelEstado(v.valor) }))
-    .sort((a, b) => {
-      const [i, j] = [ORDEN_DE_LOS_ESTADOS.indexOf(llave(a.estado)), ORDEN_DE_LOS_ESTADOS.indexOf(llave(b.estado))]
-      return (i < 0 ? 99 : i) - (j < 0 ? 99 : j)
-    })
-  const expuestos = x.g?.expuestos ?? []
-  const expuesta = expuestos.length ? { total: expuestos.reduce((s, e) => s + e.venta_expuesta, 0), clientes: expuestos.length } : null
-  // Con el filtro, los de alto riesgo son los del grupo (sus predicciones); sin él, los de todos los VIP.
-  const p = x.g?.predicciones
-  const riesgoAlto = p ? (p.con_analisis > 0 ? { clientes: p.alto_riesgo, venta3m: null } : null)
-    : x.g && x.g.valentina.con_probabilidad ? { clientes: x.g.valentina.riesgo_alto.clientes, venta3m: x.g.valentina.riesgo_alto.venta_3m } : null
-  return { total: x.perfil ? x.perfil.clientes : null, estados, expuesta, riesgoAlto }
 }
 
 // ---------------------------------------------------------------------------

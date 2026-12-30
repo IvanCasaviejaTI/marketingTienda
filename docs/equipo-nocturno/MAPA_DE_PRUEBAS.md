@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **291 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 109 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **293 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 110 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -15,7 +15,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [General: inicio, Materiales, la Guía, la campanita y el servidor](#general) | viernes | 11 | 4 | Todo el equipo de Tienda Inglesa |
 | [La entrada: entrar, contraseñas, mundos, perfil y sesión](#entrada) | viernes | 14 | 4 | Todas las personas con cuenta |
 | [Administración: usuarios, permisos, roles, auditoría y uso de IA](#admin) | viernes | 21 | 2 | Ivan y los admins de la plataforma |
-| [Calendario: acciones, piezas, avisos, headers y Retail Media](#calendario) | lunes | 28 | 7 | El equipo de promo y marca de Tienda Inglesa y de Redexpres, todos los días |
+| [Calendario: acciones, piezas, avisos, headers y Retail Media](#calendario) | lunes | 29 | 7 | El equipo de promo y marca de Tienda Inglesa y de Redexpres, todos los días |
 | [Mis tareas](#tareas) | lunes | 3 | 2 | Cada persona del equipo, para ver lo que le toca |
 | [Tablero de entregas (con la agencia)](#tablero) | lunes | 18 | 8 | El equipo de Tienda y las agencias externas (Publicis, Another Monday, Diseñadores) |
 | [Packaging: pedido y tablero](#packaging) | lunes | 5 | 0 | El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12) |
@@ -29,7 +29,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Listas de monitoreo, Relacionadas, Buscar pares y Mi surtido](#listas) | jueves | 22 | 5 | Pricing y comerciales que siguen precios de la competencia |
 | [Productos Tienda Inglesa y la ficha de cadenas](#productos-ti) | jueves | 4 | 0 | Pricing y quien necesita el catálogo del e-commerce |
 | [Mi competencia, las campañas y los precios de la semana](#competencia) | jueves | 11 | 4 | Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta) |
-| [Clientes VIP (confidencial)](#clientes-vip) | miércoles | 23 | 1 | Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso» |
+| [Clientes VIP (confidencial)](#clientes-vip) | miércoles | 24 | 1 | Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso» |
 | [La oficina del Escuadrón, la pizarra, la biblioteca y Tus pedidos](#escuadron) | viernes | 14 | 6 | Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente |
 | [Los chats de los agentes](#chats) | viernes | 3 | 0 | Todas las personas, en el chat de cada herramienta |
 
@@ -1070,6 +1070,22 @@ Noche: lunes.
   - El sexto archivo; 10 MB + 1 byte; un .exe renombrado; un ZIP que no es ZIP; una agencia que intenta adjuntar o bajar uno ajeno (404); la base casi llena.
 - **Datos:** crea calendario_adjuntos. · se limpia: DELETE /calendario/adjuntos/{id}.
 
+### Productos de la acción (su Excel)
+
+`calendario.productos-de-la-accion` · crítica media · funcion · sin IA · solo en la copia
+
+- **API:** `GET /api/v1/calendario/barras/{id}/productos` · `PUT /api/v1/calendario/barras/{id}/productos` · `DELETE /api/v1/calendario/barras/{id}/productos`
+- **Quién:** El equipo de promo y marca de Tienda Inglesa
+- **Permiso:** Ve quien ve la acción y es del equipo (una agencia, no); sube y saca calendario.edit
+- **Qué hace:** En la ficha de una acción comercial de Tienda Inglesa: subir el Excel con SKU, descripción, precio de oferta y precio regular (uno por acción; otro lo reemplaza), ver la lista y sacarla. Queda listo para cruzar por SKU con lo que compran los clientes VIP cuando lleguen los tickets.
+- **Camino feliz:** En la copia: subir un Excel chico, ver la lista, reemplazarlo por otro y sacarlo.
+- **Casos borde:**
+  - Sin una de las columnas de precio o de descripción: se guarda y dice cuál falta.
+  - SKU repetidos o filas sin SKU: dice cuántas.
+- **Cómo intentar romperla:**
+  - Un .xls o un .csv; un Excel sin columna SKU; más de 5 MB o de 5.000 productos; un Excel roto cuando ya había una lista (la de antes queda); una agencia que pide la lista (403).
+- **Datos:** crea calendario_productos (una fila por acción) y audit_logs. · se limpia: DELETE /calendario/barras/{id}/productos.
+
 ### Plantillas de tareas
 
 `calendario.plantillas` · crítica media · funcion · sin IA · solo en la copia
@@ -1664,21 +1680,24 @@ Noche: lunes.
 - **Cómo intentar romperla:**
   - Sin el permiso: «No tenés permiso». 500 pedidos; la pestaña horas en segundo plano; celular; modo oscuro.
 
-### Packaging · mover, asignar y editar un pedido
+### Packaging · mover, asignar, editar y borrar un pedido
 
 `packaging.mover-asignar-editar` · crítica media · funcion · sin IA · solo en la copia
 
-- **API:** `PATCH /api/v1/packaging/solicitudes/{id}` · `GET /api/v1/packaging/usuarios`
+- **API:** `PATCH /api/v1/packaging/solicitudes/{id}` · `DELETE /api/v1/packaging/solicitudes/{id}` · `GET /api/v1/packaging/usuarios`
 - **Quién:** El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12)
 - **Permiso:** packaging.tablero.manage
-- **Qué hace:** Cambia la etapa (arrastrar, «Mover a», «Siguiente»), lo asigna a una persona activa del equipo o corrige sus datos. No queda en audit_logs.
-- **Camino feliz:** En la copia: mover el pedido de prueba de Diseño a Legales y a Finalizados; asignárselo y quitarlo.
+- **Qué hace:** Cambia la etapa (arrastrar, «Mover», el menú del pedido o la columna de la ficha), lo asigna a una persona activa del equipo, corrige sus datos o lo borra. El menú del pedido sale con clic derecho en la tarjeta, manteniéndola apretada en el celular o con «⋯»: Abrir, Mover a, Asignar a, Copiar link del pedido y Borrar (quien no coordina ve Abrir y Copiar link). Borrar pregunta antes y se lleva el pedido, sus entregas y sus archivos (también del Storage); si el Storage falla no se borra nada. Mover, asignar y editar no quedan en audit_logs; borrar sí (packaging.borrar).
+- **Camino feliz:** En la copia: mover el pedido de prueba de Diseño a Legales y a Finalizados; asignárselo y quitarlo; copiar su link y abrirlo; crear otro pedido de prueba con un archivo y borrarlo desde el menú.
 - **Casos borde:**
   - Asignar a una persona desactivada: no la ofrece.
   - Mover dos veces rápido: queda en la última etapa, sin saltos.
+  - El menú en la columna de la derecha o abajo de todo: abre hacia la izquierda o hacia arriba, sin cortarse.
+  - Borrar sin el permiso de coordinar: 403 y no se borra nada; un pedido que ya no está: 404.
+  - Borrar con el Storage caído o sin su clave: 502 o 503 y el pedido queda entero; el segundo intento termina.
 - **Cómo intentar romperla:**
-  - Soltar en la misma columna; moverlo dos veces rápido; dos personas a la vez; estado inventado o null (422); asignar a un inactivo, externo o inexistente (400); id 0 (422); producto vacío (¿el error se ve o sale «[object Object]»?).
-- **Datos:** crea La etapa, la asignación o los datos. · se limpia: Volverlo atrás.
+  - Soltar en la misma columna; moverlo dos veces rápido; dos personas a la vez; estado inventado o null (422); asignar a un inactivo, externo o inexistente (400); id 0 (422); producto vacío (¿el error se ve o sale «[object Object]»?); el menú con el teclado (flechas, Enter, Esc) y en el celular manteniendo apretado; borrar dos veces el mismo pedido; borrar mientras otra persona le sube un archivo.
+- **Datos:** crea La etapa, la asignación o los datos; borrar saca el pedido, sus entregas y sus archivos (base y Storage) y deja una fila en audit_logs. · se limpia: Volverlo atrás; para borrar, usar un pedido de prueba creado para eso.
 
 ### Packaging · archivos del pedido y entregas de cada área
 
@@ -4165,7 +4184,7 @@ Noche: miércoles.
 `clientes-vip.pantalla` · crítica alta · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
 
 - **Dónde:** `/clientes-vip`
-- **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/tablero` · `GET /api/v1/clientes-vip/periodo` · `GET /api/v1/clientes-vip/tienda/peso` · `GET /api/v1/clientes-vip/gestion/explicacion`
+- **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/tablero` · `GET /api/v1/clientes-vip/periodo` · `GET /api/v1/clientes-vip/tienda/peso` · `GET /api/v1/clientes-vip/gestion/explicacion` · `GET /api/v1/clientes-vip/alertas`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
 - **Qué hace:** La entrada de Clientes VIP: el Resumen del mes (el titular, los cuatro indicadores y las tres respuestas) y nada más apilado. Cada respuesta termina en el botón a su herramienta («Ver ¿Cómo nos fue?», «Ver ¿Qué lo explica?», «Ver ¿Qué podemos hacer?») y, abajo, una fila de botones a las demás (Oportunidades, Perfil de clientes, Clientes, Acciones y Datos). La lista de herramientas es el submenú de «Clientes VIP» en el menú lateral (se despliega al entrar y la flechita lo abre o lo cierra); cuando ese submenú no se ve (en el celular, con el menú oculto, con el submenú cerrado o con «Herramientas» plegado), el marco pone las mismas herramientas en una fila que se corre de costado: nunca las dos a la vez. El filtro general (plegado en «Filtrar», con cada corte elegido en un chip que se saca), el mes, las ventanas (comparar, cargar, Excel, registrar, la ficha) y Valentina están en el marco y son los mismos en todas. Las alertas de calidad y el aviso de la etapa 2 van solo acá (por eso el Resumen pide la etapa 2 al entrar), y «Ocultar» saca las alertas del todo. Cada mirada queda en la auditoría. El cuarto indicador es el peso de los VIP en la venta de la tienda (o su «Acá va»).
@@ -4218,18 +4237,37 @@ Noche: miércoles.
   - Entrar por el link con un filtro que no existe (?quintil=9) o con ?comparar=1; «atrás» con una ventana abierta; celular a 390 px.
 - **Datos:** crea audit_logs. · se limpia: Nada.
 
+### Clientes VIP · El mes (/clientes-vip/el-mes)
+
+`clientes-vip.pantalla-el-mes` · crítica media · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
+
+- **Dónde:** `/clientes-vip/el-mes`
+- **API:** `GET /api/v1/clientes-vip/tablero` · `GET /api/v1/ecosistema/mes`
+- **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
+- **Permiso:** clientes_vip.view para entrar a la sección; cada fuente del mes con su permiso: calendario.view (con su alcance), mi_competencia.view o campanas_competencia.leer, precios.listas (las listas propias y compartidas) y clientes_vip.view (confidencial)
+- **Qué hace:** El mes (29/12/2026, la etapa 1 del Ecosistema conectado): lo que pasó en el mes elegido en el marco, sin cargar nada a mano. Una tarjeta por fuente que la persona ve (acciones del Calendario de Tienda Inglesa, campañas de la competencia de cada día hábil, cambios de precio de sus listas y acciones registradas en Clientes VIP) que además la oculta o la muestra; la línea de tiempo (los días en el eje, un carril por fuente con su color, los precios como una columna por día) y la lista de los eventos en tarjetas, con fechas, tipo, canales, quién, categorías (las secciones de Tienda, o «sin categoría») y productos (o «sin productos»).
+- **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia: el último mes cargado muestra las acciones del Calendario de ese mes con su canal, tocar una tarjeta de fuente la oculta del dibujo y de la lista, y tocar una barra lleva a su renglón resaltado.
+- **Casos borde:**
+  - Una persona sin alguna de las fuentes no la ve (ni su tarjeta ni su carril); sin ninguna, el servidor contesta 403.
+  - Del Calendario con el alcance limitado: la fuente está, pero el mes queda fuera de lo que ve (lo dice).
+  - Sin campañas guardadas del mes, sin listas de precios o sin acciones VIP: cada tarjeta lo dice, sin inventar.
+  - Si el Storage de las campañas no contesta: esa fuente dice que no se pudo leer y las demás llegan igual.
+- **Cómo intentar romperla:**
+  - Cambiar de mes rápido en el marco (se ve el de antes más tenue hasta que llega el nuevo); ocultar todas las fuentes; celular a 390 px (el nombre del carril va arriba); un mes de más de 300 campañas.
+
 ### Clientes VIP · ¿Qué podemos hacer? (/clientes-vip/que-hacer)
 
 `clientes-vip.pantalla-que-hacer` · crítica media · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
 
 - **Dónde:** `/clientes-vip/que-hacer`
-- **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/gestion/grupo` · `GET /api/v1/clientes-vip/gestion/grupo/composicion`
+- **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/gestion/grupo` · `GET /api/v1/clientes-vip/gestion/grupo/composicion` · `GET /api/v1/clientes-vip/alertas`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
-- **Qué hace:** ¿Qué podemos hacer?: a la vista, los grupos para accionar (bajar la lista y registrar una acción, que queda en Acciones). Cerrados, con su renglón: «Qué haría» (lo de Valentina y los clientes con más venta expuesta), la predicción (la del grupo, con filtro) y las oportunidades de crecimiento y recuperación, que llevan a Oportunidades. Fuera de la pantalla: el cierre del año por escenarios (/escenarios) y «Cómo se compone».
+- **Qué hace:** ¿Qué podemos hacer?: arriba, las alertas de los clientes contra su propia historia (cuántos hay de cada una, cuánta plata dejan de gastar por mes, quiénes entraron, salieron y volvieron, dónde se pierde más y cómo vienen mes a mes; cada número lleva a sus clientes). Después, los grupos para accionar (bajar la lista y registrar una acción, que queda en Acciones). Cerradas, con su renglón: la predicción (la del grupo, con filtro) y las oportunidades de crecimiento y recuperación, que llevan a Oportunidades. Fuera de la pantalla: el cierre del año por escenarios (/escenarios) y «Cómo se compone».
 - **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: ¿Qué podemos hacer? con el mismo mes y el mismo filtro que la herramienta de antes.
 - **Casos borde:**
-  - Sin la probabilidad de Valentina: lo dice.
+  - Las alertas todavía sin calcular: lo dice y se pone al día sola cuando están.
+  - Con el filtro general: los números son de ese grupo; si son menos de 10 clientes, sin plata.
   - Sin el permiso: «No tenés permiso».
 - **Cómo intentar romperla:**
   - Entrar por el link con un filtro que no existe (?quintil=9) o con ?comparar=1; «atrás» con una ventana abierta; celular a 390 px.
@@ -4276,13 +4314,14 @@ Noche: miércoles.
 `clientes-vip.pantalla-clientes` · crítica media · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
 
 - **Dónde:** `/clientes-vip/clientes`
-- **API:** `GET /api/v1/clientes-vip/clientes` · `GET /api/v1/clientes-vip/clientes/{id}` · `GET /api/v1/clientes-vip/clientes/{id}/etapa5` · `POST /api/v1/clientes-vip/clientes/por-documento`
+- **API:** `GET /api/v1/clientes-vip/clientes` · `GET /api/v1/clientes-vip/clientes/{id}` · `GET /api/v1/clientes-vip/clientes/{id}/etapa5` · `POST /api/v1/clientes-vip/clientes/por-documento` · `GET /api/v1/clientes-vip/alertas`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
-- **Qué hace:** Los clientes con más venta expuesta y la lista completa, uno por uno (búsqueda, orden, mes y páginas), con la ficha de cada cliente (que suma «Qué ofrecerle» y la tira de 13 meses de estados). Arriba, buscar a un cliente por su documento (abre su ficha, con lo que dejó de comprar); también está en el filtro general, al abrirlo. Valentina, cuando filtra, lleva acá.
+- **Qué hace:** A quién llamar primero (los clientes en alerta, el de más plata arriba) y la lista completa, uno por uno (búsqueda, alerta, orden, mes y páginas), con un solo estado y su motivo. La ficha de cada cliente: por qué está en alerta, quién es, cuánto vale, su ritmo, la venta mes a mes con los años superpuestos (hasta tres, con filtro de años), qué categorías subieron, bajaron o dejó, cómo compran los parecidos, «Qué ofrecerle» y las acciones en las que estuvo. Arriba, buscar a un cliente por su documento (abre su ficha, con lo que dejó de comprar); también está en el filtro general, al abrirlo. Valentina, cuando filtra, lleva acá.
 - **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: Clientes con el mismo mes y el mismo filtro que la herramienta de antes.
 - **Casos borde:**
   - Un filtro sin nadie: lo dice.
+  - Cada alerta del selector y cada número de ¿Qué podemos hacer? traen la misma cantidad de clientes.
   - La ficha se abre con el teclado desde el número de cliente.
   - Sin el permiso: «No tenés permiso».
   - Buscar por documento: con puntos y guion también; uno que ningún VIP tiene o sin las cédulas cargadas, lo dice sin repetir el número; sin la clave del servidor, 409.
@@ -4420,7 +4459,7 @@ Noche: miércoles.
 
 `clientes-vip.listas-y-fichas` · crítica media · funcion · sin IA · solo en la copia
 
-- **API:** `GET /api/v1/clientes-vip/clientes` · `GET /api/v1/clientes-vip/clientes/{id}` · `GET /api/v1/clientes-vip/gestion/grupo` · `GET /api/v1/clientes-vip/gestion/grupo/composicion`
+- **API:** `GET /api/v1/clientes-vip/clientes` · `GET /api/v1/clientes-vip/clientes/{id}` · `GET /api/v1/clientes-vip/gestion/grupo` · `GET /api/v1/clientes-vip/gestion/grupo/composicion` · `GET /api/v1/clientes-vip/alertas`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view
 - **Qué hace:** Lista paginada con búsqueda y orden; la ficha de un cliente (queda en la auditoría); el CSV de un grupo para Salesforce (datos personales).

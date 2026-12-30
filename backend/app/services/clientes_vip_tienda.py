@@ -28,7 +28,7 @@ logger = logging.getLogger(__name__)
 
 # Con IVA: la venta exenta (frutas y verduras frescas, leche…) va × 1,00, la de tasa mínima × 1,10 y la básica × 1,22.
 IVA_MIN, IVA_MAX = 1.00, 1.22
-MESES_PESO = 24
+MESES_PESO = 36  # tres años: lo que muestra el gráfico con los años superpuestos (30/12/2026)
 REGLA_PESO = ("El peso es la venta de los clientes VIP sobre la venta de la tienda del mismo mes (y de la misma categoría "
               "o sucursal, con los nombres cruzados sin tildes ni mayúsculas). La venta VIP es sin IVA.")
 REGLA_IVA = ("Estimación: la venta de la tienda vino con IVA y no se puede pasar a sin IVA con una sola tasa (hay venta "

@@ -51,7 +51,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.alcance import URUGUAY, hoy_en_uruguay
+from app.core.alcance import hoy_en_uruguay
 from app.models.audit_log import AuditLog
 from app.models.clientes_vip import VipAccion, VipAccionResultado, VipCarga
 from app.models.user import User
@@ -59,7 +59,7 @@ from app.services import clientes_vip as vip
 from app.services import clientes_vip_efecto as ef
 from app.services import clientes_vip_filtro as filtro_vip
 from app.services import clientes_vip_gestion as gestion_vip
-from app.services.clientes_vip_reglas import nombre_mes, sumar_meses
+from app.services.clientes_vip_reglas import carga_a_medias, nombre_mes, sumar_meses
 from app.services.vip_resumenes import perfil as pf
 from app.services.vip_resumenes import reglas as reglas2
 
@@ -168,20 +168,6 @@ class Marcas:
 
 
 _PERFILES = "SELECT mes, huella, version FROM vip_cliente_perfil"
-
-
-def carga_a_medias(mes: date, estado: str, terminada: datetime | None) -> dict | None:
-    """Si la última carga de un mes no sirve para medir: no terminó (se cortó o todavía sube: «cargando») o terminó
-    antes de que el mes terminara, en hora de Montevideo («antes»: el archivo trae solo una parte del mes, como avisa
-    gestion_vip). None si sirve. Una carga «lista» sin hora de fin (de antes de anotarla) se toma como entera. Pura."""
-    if estado != "lista":
-        return {"motivo": "cargando"}
-    if terminada is None:
-        return None
-    dia = terminada.astimezone(URUGUAY).date() if terminada.tzinfo else terminada.date()
-    if dia < sumar_meses(mes, 1):
-        return {"motivo": "antes", "dia": dia.isoformat()}
-    return None
 
 
 async def marcas(db: AsyncSession) -> Marcas:
