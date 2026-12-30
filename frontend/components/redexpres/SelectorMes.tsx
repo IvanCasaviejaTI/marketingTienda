@@ -22,7 +22,8 @@ export interface MesSel { year: number; month: number }
  *   nombre: el punto de 5 px no se veía, y menos en el celular;
  * - un mes sin abrir se ve apagado, pero se puede tocar: la pantalla dice que
  *   todavía no está abierto (al local) o pregunta si abrirlo (a quien gestiona);
- * - abajo, una línea que explica qué es cada cosa.
+ * - abajo, una línea que explica qué es cada cosa (desde H-191, en letra
+ *   común: la marca con anillo parecía un botón).
  *
  * Abrir un mes no se puede deshacer y les llega un aviso a todos los locales:
  * antes se pregunta (H-009), y si falla no se salta a ese mes.
@@ -147,9 +148,15 @@ export default function SelectorMes({
         </div>
       </div>
       <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-        {/* La misma marca que el botón del mes en curso. */}
-        <span className="inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-bold text-brand-700 ring-2 ring-brand-500 ring-offset-2 ring-offset-slate-50 dark:text-brand-200 dark:ring-brand-400 dark:ring-offset-slate-950">
-          {t("redexpres.esteMesEtiqueta")}
+        {/* H-191: antes era «Este mes» con anillo, igual que un botón, y en el
+            celular lo tocaban. Ahora es una muestra chica del anillo (sin texto
+            adentro, no parece tocable) y la explicación en letra común. */}
+        <span className="inline-flex items-center gap-2">
+          <span
+            aria-hidden
+            className="inline-block h-2.5 w-2.5 shrink-0 rounded-full ring-2 ring-brand-500 ring-offset-1 ring-offset-slate-50 dark:ring-brand-400 dark:ring-offset-slate-950"
+          />
+          {t("redexpres.leyendaMesEnCurso", { mes: nombres[mesActual], year: anioActual })}
         </span>
         {hayCerrados && (
           <span>{onCrear ? t("redexpres.leyendaSinAbrirGestor") : t("redexpres.leyendaSinAbrir")}</span>

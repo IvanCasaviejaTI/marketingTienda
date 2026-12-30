@@ -12,7 +12,7 @@
  *     npm run test:redexpres
  */
 import { conEdicion, sinLoGuardado, type Ediciones } from './ediciones'
-import { esMesPasado, estadoDelPedido, mesExiste, mesParaAbrir } from './estado'
+import { cuandoEsElMes, esMesPasado, estadoDelPedido, mesExiste, mesParaAbrir } from './estado'
 import { contadorDeLargo, largoMaximo, limpiarCantidad, teclaEnCantidad } from './cantidades'
 import { filtrarLocales, normalizarParaBuscar } from './buscar'
 import { estadoDelGuardado } from './guardado'
@@ -105,6 +105,14 @@ igual('noviembre ya pasó en diciembre', esMesPasado(nov26, dic26), true)
 igual('el mes en curso no pasó', esMesPasado(dic26, dic26), false)
 igual('enero del año que viene no pasó', esMesPasado({ year: 2027, month: 1 }, dic26), false)
 igual('diciembre del año anterior sí', esMesPasado({ year: 2025, month: 12 }, { year: 2026, month: 1 }), true)
+
+console.log('Qué mes se está mirando (H-191)')
+const ene27 = { year: 2027, month: 1 }
+igual('enero 2027 en diciembre 2026: el que viene', cuandoEsElMes(ene27, dic26), 'proximo')
+igual('diciembre en diciembre: el actual', cuandoEsElMes(dic26, dic26), 'actual')
+igual('noviembre en diciembre: ya pasó', cuandoEsElMes(nov26, dic26), 'pasado')
+igual('diciembre del año que viene no es el actual', cuandoEsElMes(dic27, dic26), 'proximo')
+igual('diciembre 2026 en enero 2027: ya pasó', cuandoEsElMes(dic26, ene27), 'pasado')
 
 console.log('Buscar un local en la Planilla')
 const filas = ['Nativo Florida', 'Costa Verde (600)', 'MAROÑAS (366)', 'ALTOSUR 4 (545)', 'ALTOSUR 1 (425)', 'Abast. San Ramón (393)']

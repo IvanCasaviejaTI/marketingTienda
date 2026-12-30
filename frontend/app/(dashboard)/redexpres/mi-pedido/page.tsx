@@ -12,7 +12,7 @@ import EditorPlanilla from "@/components/redexpres/EditorPlanilla";
 import { useEstructura, valorDeColumna, payloadDeEdicion } from "@/lib/redexpres/estructura";
 import { conEdicion, sinLoGuardado, type Ediciones } from "@/lib/redexpres/ediciones";
 import { contadorDeLargo, largoMaximo, limpiarCantidad, teclaEnCantidad } from "@/lib/redexpres/cantidades";
-import { esMesPasado, estadoDelPedido, mesParaAbrir } from "@/lib/redexpres/estado";
+import { cuandoEsElMes, esMesPasado, estadoDelPedido, mesParaAbrir } from "@/lib/redexpres/estado";
 import { estadoDelGuardado } from "@/lib/redexpres/guardado";
 
 // Misma lógica de datos/guardado que planilla/page.tsx (la de Valentina),
@@ -304,8 +304,10 @@ export default function MiPedidoPage() {
   const estado = estadoDelPedido(meses, selectedMes, miRow);
   // "Diciembre 2026": el mes elegido, o el actual si todavía no hay ninguno.
   const nombresMes = t("redexpres.months", { returnObjects: true }) as string[];
-  const mesMostrado = selectedMes ?? { year: new Date().getFullYear(), month: new Date().getMonth() + 1 };
+  const hoyMes = { year: new Date().getFullYear(), month: new Date().getMonth() + 1 };
+  const mesMostrado = selectedMes ?? hoyMes;
   const nombreMes = `${nombresMes[mesMostrado.month]} ${mesMostrado.year}`;
+  const cuandoSeMira = cuandoEsElMes(mesMostrado, hoyMes);
 
   return (
     <div className="space-y-4 animate-fade-in max-w-6xl">
@@ -376,6 +378,23 @@ export default function MiPedidoPage() {
             onSeleccionar={setSelected}
             onCrear={isSuperuser ? crearMesVacio : undefined}
           />
+
+          {/* H-191: abre en el último mes abierto (H-099), que puede no ser el de
+              hoy; se dice con palabras qué mes es y si no es el mes en curso. */}
+          {selectedMes && (
+            <div aria-live="polite" className="border-l-4 border-brand-500 pl-3">
+              <h2 className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                {t("redexpres.estasViendo")}: {nombreMes}
+              </h2>
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                {cuandoSeMira === "actual"
+                  ? t("redexpres.mesViendoActual")
+                  : t(cuandoSeMira === "pasado" ? "redexpres.mesViendoPasado" : "redexpres.mesViendoProximo", {
+                      mes: nombresMes[hoyMes.month], year: hoyMes.year,
+                    })}
+              </p>
+            </div>
+          )}
 
           {puedeEditar && selectedMes && estructura && (
             <button onClick={() => setEditando(true)} className="btn-secondary text-xs">

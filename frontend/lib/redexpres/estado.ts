@@ -50,3 +50,15 @@ export function mesParaAbrir(meses: MesPedido[], pedido: string | null | undefin
 export function esMesPasado(m: MesPedido, hoy: MesPedido): boolean {
   return m.year * 12 + m.month < hoy.year * 12 + hoy.month
 }
+
+/**
+ * Qué mes se está mirando respecto del mes en curso (H-191): «Mi pedido» abre
+ * en el último mes abierto (H-099), que puede no ser el de hoy, y hay que
+ * decirlo con palabras para que el local sepa qué pedido está cargando.
+ */
+export type CuandoEsElMes = 'pasado' | 'actual' | 'proximo'
+
+export function cuandoEsElMes(m: MesPedido, hoy: MesPedido): CuandoEsElMes {
+  const dif = m.year * 12 + m.month - (hoy.year * 12 + hoy.month)
+  return dif < 0 ? 'pasado' : dif === 0 ? 'actual' : 'proximo'
+}
