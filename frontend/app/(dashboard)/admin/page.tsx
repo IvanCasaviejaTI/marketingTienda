@@ -24,6 +24,7 @@ import { extractErrorDetail } from "@/lib/errors";
 import AuditLogTab from "./AuditLogTab";
 import ListaDePermisos from "./ListaDePermisos";
 import AiUsageTab from "./AiUsageTab";
+import MiniFerAdmin from "./MiniFerAdmin";
 import UserActivityModal from "./UserActivityModal";
 import { preguntar } from "@/store/preguntas";
 import SinAcceso from "@/components/layout/SinAcceso";
@@ -1141,6 +1142,11 @@ export default function AdminPage() {
             });
           }}
         />
+      )}
+      {/* Mini Fer (30/12/2026): solo el superadmin la da o la saca; a personas del equipo (ni agencias, ni locales,
+          ni cuentas de agente). */}
+      {activeTab === "ia" && (
+        <MiniFerAdmin personas={users.filter((u) => !u.es_externo && !u.clave_fija && u.sucursales.length === 0)} />
       )}
 
       {activeTab === "usuarios" && (

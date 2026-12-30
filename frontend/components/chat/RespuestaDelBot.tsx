@@ -46,9 +46,12 @@ const COMPONENTES: Components = {
   code: ({ children }) => <code className="rounded bg-slate-100 px-1 text-[13px] dark:bg-slate-800">{children}</code>,
 }
 
-export function RespuestaDelBot({ texto }: { texto: string }) {
+// Mini Fer (30/12/2026): su página no lleva a ningún otro lado (Ivan), así que ahí un link se lee y no se toca.
+const COMPONENTES_SIN_LINKS: Components = { ...COMPONENTES, a: ({ children }) => <span className="font-semibold">{children}</span> }
+
+export function RespuestaDelBot({ texto, sinLinks = false }: { texto: string; sinLinks?: boolean }) {
   return (
-    <ReactMarkdown skipHtml allowedElements={PERMITIDOS} unwrapDisallowed components={COMPONENTES}>
+    <ReactMarkdown skipHtml allowedElements={PERMITIDOS} unwrapDisallowed components={sinLinks ? COMPONENTES_SIN_LINKS : COMPONENTES}>
       {prepararMarkdown(texto)}
     </ReactMarkdown>
   )

@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **302 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 113 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **305 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 114 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -14,7 +14,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 |---|---|---|---|---|
 | [General: inicio, Materiales, la Guía, la campanita y el servidor](#general) | viernes | 13 | 4 | Todo el equipo de Tienda Inglesa |
 | [La entrada: entrar, contraseñas, mundos, perfil y sesión](#entrada) | viernes | 15 | 4 | Todas las personas con cuenta |
-| [Administración: usuarios, permisos, roles, auditoría y uso de IA](#admin) | viernes | 21 | 2 | Ivan y los admins de la plataforma |
+| [Administración: usuarios, permisos, roles, auditoría y uso de IA](#admin) | viernes | 22 | 2 | Ivan y los admins de la plataforma |
 | [Calendario: acciones, piezas, avisos, headers y Retail Media](#calendario) | lunes | 29 | 7 | El equipo de promo y marca de Tienda Inglesa y de Redexpres, todos los días |
 | [Mis tareas](#tareas) | lunes | 3 | 2 | Cada persona del equipo, para ver lo que le toca |
 | [Tablero de entregas (con la agencia)](#tablero) | lunes | 18 | 8 | El equipo de Tienda y las agencias externas (Publicis, Another Monday, Diseñadores) |
@@ -31,7 +31,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Mi competencia, las campañas y los precios de la semana](#competencia) | jueves | 11 | 4 | Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta) |
 | [Clientes VIP (confidencial)](#clientes-vip) | miércoles | 24 | 1 | Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso» |
 | [La oficina del Escuadrón, la pizarra, la biblioteca y Tus pedidos](#escuadron) | viernes | 15 | 6 | Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente |
-| [Los chats de los agentes](#chats) | viernes | 3 | 0 | Todas las personas, en el chat de cada herramienta |
+| [Los chats de los agentes](#chats) | viernes | 5 | 0 | Todas las personas, en el chat de cada herramienta |
 
 Dónde se prueba cada cosa:
 
@@ -866,6 +866,23 @@ Noche: viernes.
   - Supabase tarda en contestar: un mensaje, no una pantalla rota.
 - **Cómo intentar romperla:**
   - Con la cuenta de pruebas: 403 (va como «no se pudo probar», no como roto).
+
+### Darle o sacarle Mini Fer a una persona (Administración → Uso de IA)
+
+`admin.mini-fer` · crítica baja · funcion · sin IA · solo en la copia
+
+- **Dónde:** `/admin`
+- **API:** `GET /api/v1/mini-fer/duenas` · `PUT /api/v1/mini-fer/duenas/{id}` · `DELETE /api/v1/mini-fer/duenas/{id}`
+- **Quién:** El superadmin
+- **Permiso:** Superadmin
+- **Qué hace:** Quién tiene Mini Fer en lugar de Don Tino. No le cambia ningún permiso; al sacárselo, lo que estaba por mandarse se descarta.
+- **Camino feliz:** En la copia: darle Mini Fer a una cuenta de prueba, entrar con ella a /mini-fer y sacárselo.
+- **Casos borde:**
+  - Una cuenta externa o de agente: 422.
+  - Un admin que no es superadmin: 403.
+- **Cómo intentar romperla:**
+  - Un id que no existe (404); sacárselo a quien no lo tiene (404).
+- **Datos:** crea mini_fer_duenas y auditoría. · se limpia: Sacárselo.
 
 
 <a id="calendario"></a>
@@ -5051,3 +5068,38 @@ Noche: viernes.
 - **Cómo intentar romperla:**
   - Ámbito de otro agente (404); limite=501 (422); 501 ids (422); nota de 2.001 (422).
 - **Datos:** crea Memoria y señales revisadas. · se limpia: Retirar la nota.
+
+### Mini Fer, el asistente personal (/mini-fer)
+
+`chats.mini-fer` · crítica media · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
+
+- **Dónde:** `/mini-fer`
+- **API:** `GET /api/v1/mini-fer/bandeja` · `POST /api/v1/mini-fer/mensajes` · `PATCH /api/v1/mini-fer/bandeja/{id}` · `POST /api/v1/mini-fer/bandeja/{id}/decidir` · `POST /api/v1/mini-fer/bandeja/{id}/visto` · `DELETE /api/v1/mini-fer/conversacion` · `GET /api/v1/mini-fer/memoria` · `POST /api/v1/mini-fer/memoria` · `PATCH /api/v1/mini-fer/memoria/{id}` · `DELETE /api/v1/mini-fer/memoria/{id}` · `DELETE /api/v1/mini-fer/memoria`
+- **Quién:** La persona que tiene Mini Fer (la marca el superadmin) y un admin, para probar
+- **Permiso:** Tener Mini Fer (mini_fer_duenas) o platform.admin; nadie ve la bandeja ni la memoria de otro
+- **Qué hace:** La página de Mini Fer, solo el chat y sin menú (pensada para el celular): le escribe, la rutina de la nube contesta en unos minutos (de lunes a viernes de 8 a 18) y ahí mismo ve los resúmenes de su correo de Outlook y los borradores con «Mandar» o «Cambiar». «Qué recuerdo de vos»: lo que aprendió de ella. Sin clave API.
+- **Camino feliz:** Con una cuenta admin en la copia: abrir /mini-fer, escribir «hola», ver «Mini Fer lo está viendo…»; abrir «Qué recuerdo de vos», agregar un recuerdo y borrarlo.
+- **Casos borde:**
+  - Fuera de horario: dice «Mini Fer contesta de lunes a viernes de 8 a 18».
+  - Una cuenta sin Mini Fer ni admin: «No tenés acceso a Mini Fer», sin links a otro lado.
+  - Un admin que prueba: chat sí, correo no (aviso arriba).
+- **Cómo intentar romperla:**
+  - Mensaje de 4.001 caracteres (422); «Mandar» sin confirmar (422); cambiar un borrador ya aprobado (409); 13 mensajes en un minuto (429); celular a 390 px en modo oscuro.
+- **Datos:** crea mini_fer_bandeja y mini_fer_memoria de quien prueba. · se limpia: «Borrar la conversación» y «Borrar todo lo que recuerdo».
+
+### La rutina de Mini Fer (cuenta de agente)
+
+`chats.mini-fer-rutina` · crítica media · api · sin IA · solo en la copia
+
+- **API:** `GET /api/v1/mini-fer/agente/pendiente` · `GET /api/v1/mini-fer/agente/{id}/trabajo` · `GET /api/v1/mini-fer/agente/{id}/contexto` · `POST /api/v1/mini-fer/agente/{id}/consultar` · `POST /api/v1/mini-fer/agente/{id}/items` · `POST /api/v1/mini-fer/agente/items/{id}/resultado` · `POST /api/v1/mini-fer/agente/{id}/memoria` · `PATCH /api/v1/mini-fer/agente/{id}/memoria/{id}` · `DELETE /api/v1/mini-fer/agente/{id}/memoria/{id}`
+- **Quién:** La rutina de Mini Fer en la nube (skill mini-fer-correo)
+- **Permiso:** La cuenta de agente: clave fija y escuadron.contar, ni admin ni superadmin
+- **Qué hace:** Lo que usa la rutina: qué hay pendiente, la conversación y la memoria, la guía de la plataforma (la de Don Tino), las consultas de solo lectura de Don Tino con los permisos de ella, dejar respuestas, resúmenes y borradores, y contar cómo terminó cada correo aprobado.
+- **Camino feliz:** En la copia, con la cuenta de agente: GET /mini-fer/agente/pendiente y, con un mensaje de prueba, POST .../items con una respuesta.
+- **Casos borde:**
+  - Un borrador para una cuenta de prueba (sin correo): 409.
+  - El mismo correo resumido dos veces: queda uno.
+  - Resultado de un borrador que ella no aprobó: 409.
+- **Cómo intentar romperla:**
+  - Con una cuenta admin o superadmin (403); para alguien sin Mini Fer (404); una dirección mal escrita (422).
+- **Datos:** crea Ítems de la bandeja, memoria y auditoría (sin el texto de los correos). · se limpia: Lo viejo se va solo (resúmenes a la semana, la conversación al mes).

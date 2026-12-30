@@ -762,6 +762,44 @@ SECCIONES: tuple[Seccion, ...] = (
 )
 
 
+# Mini Fer (Ivan, 30/12/2026): quien la tiene la lee acá en lugar de Don Tino (con_mini_fer). Va aparte de
+# SECCIONES a propósito: no es parte de lo que sabe Don Tino ni de la guía de los demás.
+SECCION_MINI_FER = Seccion(
+    clave="mini-fer", titulo="Mini Fer, tu asistente personal", icono="MessageCircle", ruta="/mini-fer",
+    quienes=TODOS,
+    resumen="Tu asistente de confianza: te ayuda con la plataforma, con tu día de trabajo y con tu correo de Outlook.",
+    partes=(
+        Parte("Dónde está", (
+            "En su propia página, **/mini-fer**: solo el chat, pensado para el celular. También la abrís desde el "
+            "menú, desde el botón de abajo a la derecha y desde tu perfil.",
+            "Le escribís y te contesta en unos minutos: mira su bandeja cada 5 minutos, de lunes a viernes de 8 a 18. "
+            "Mientras tanto la página dice «Mini Fer lo está viendo…» y se actualiza sola.",
+        )),
+        Parte("Qué hace", (
+            "Sabe lo mismo que Don Tino de la plataforma y consulta por vos, con tus permisos: el calendario, tus "
+            "tareas, el tablero.",
+            "Investiga en internet lo que no está en la plataforma y te dice de dónde lo sacó.",
+            "Aprende de vos: cómo te gusta que te escriba, con quién trabajás, lo que le corregiste. Lo ves, lo "
+            "cambiás o lo borrás en **Qué recuerdo de vos**.",
+        )),
+        Parte("Tu correo", (
+            "Te resume los correos nuevos importantes y te prepara las respuestas.",
+            "Nada sale sin tu OK: cada borrador tiene **Mandar** o **Cambiar**. Lo manda desde tu Outlook en su "
+            "próxima vuelta y en el chat queda «Mandado» con la hora.",
+            "Si una respuesta lleva un adjunto, te la deja en tus Borradores de Outlook para que lo adjuntes vos.",
+        )),
+    ),
+)
+
+
+def con_mini_fer(secciones: list[Seccion]) -> list[Seccion]:
+    """La guía de quien tiene Mini Fer: su sección donde iba la de Don Tino (o al final, si no tenía a Don Tino).
+    Pura."""
+    if any(s.clave == "don-tino" for s in secciones):
+        return [SECCION_MINI_FER if s.clave == "don-tino" else s for s in secciones]
+    return [*secciones, SECCION_MINI_FER]
+
+
 # ---------------------------------------------------------------------------
 # Quién ve qué
 # ---------------------------------------------------------------------------

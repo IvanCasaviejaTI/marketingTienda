@@ -1505,9 +1505,10 @@ export function quienEstaEn(cajas: readonly Caja[], x: number, y: number): strin
   return quien?.clave ?? null
 }
 
-/** La cara de cada uno, de 16×16, para la ventana de la conversación. Pura. */
-export function pintarRetrato(l: Lienzo, clave: string, ojosCerrados = false): void {
-  const p = PERSONAJE_DE[clave] ?? PERSONAJES[0]
+/** La cara de cada uno, de 16×16, para la ventana de la conversación. En un lienzo más alto (16×21) sale también
+ *  el torso entero: así se dibuja Mini Fer arriba de su página (components/miniFer/RetratoMiniFer). Pura. */
+export function pintarRetrato(l: Lienzo, clave: string | Personaje, ojosCerrados = false): void {
+  const p = typeof clave === 'string' ? (PERSONAJE_DE[clave] ?? PERSONAJES[0]) : clave
   l.sprite(TORSO, paletaDe(p), 2, 15)
   cabezaDeFrente(l, p, 2, 3, ojosCerrados)
 }

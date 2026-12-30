@@ -11,6 +11,7 @@ import { RobotMascot } from "@/components/RobotMascot";
 import Margarita from "@/components/layout/Margarita";
 import { inicioDe } from "@/lib/mundos";
 import { volverDeLaBusqueda } from "@/lib/volver";
+import { vaSinElegirMundo } from "@/lib/miniFer";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -58,7 +59,8 @@ export default function LoginPage() {
       try {
         const { data } = await authApi.me();
         // Y quien no ve el calendario (su alcance es "No lo ve", 0070), a su tablero: ver inicioDe.
-        if ((data?.mundos ?? []).length > 1) destino = volver ? `/mundos?volver=${encodeURIComponent(volver)}` : "/mundos";
+        // Mini Fer no depende del mundo (es solo el chat): su link va derecho, sin elegir dónde trabajar.
+        if ((data?.mundos ?? []).length > 1 && !vaSinElegirMundo(volver)) destino = volver ? `/mundos?volver=${encodeURIComponent(volver)}` : "/mundos";
         else destino = volver ?? inicioDe(data);
       } catch {
         // Si /me falla, el layout del dashboard decide qué hacer.

@@ -19,6 +19,7 @@ import { loginVolviendoA } from "@/lib/volver";
 import { useAvisos } from "@/store/avisos";
 import { useTranslation } from "react-i18next";
 import { lugarDeAbajo, muestraBurbuja } from "@/lib/chat/conversacion";
+import { tieneMiniFer } from "@/lib/miniFer";
 
 const Sidebar = dynamic(() => import("@/components/layout/Sidebar"), { ssr: false });
 // Dashboard pages use useTranslation() which produces server/client HTML mismatches.
@@ -30,6 +31,8 @@ const ClientOnly = dynamic(() => import("@/components/ClientOnly"), { ssr: false
 const VistaEntregas = dynamic(() => import("@/components/calendario/entregas/VistaEntregas"), { ssr: false });
 // Don Tino, siempre abajo a la derecha (25/11/2026): ver components/layout/BurbujaDonTino.
 const BurbujaDonTino = dynamic(() => import("@/components/layout/BurbujaDonTino"), { ssr: false });
+// Y para quien tiene Mini Fer (30/12/2026), en el mismo lugar, el botón que abre su página.
+const BotonMiniFer = dynamic(() => import("@/components/layout/BotonMiniFer"), { ssr: false });
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -221,7 +224,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         onAvisos={() => useAvisos.getState().pedirAbrir()}
       />
       <VistaEntregas />
-      {muestraBurbuja(pathname, user) && <BurbujaDonTino />}
+      {muestraBurbuja(pathname, user) && (tieneMiniFer(user) ? <BotonMiniFer /> : <BurbujaDonTino />)}
     </div>
   );
 }

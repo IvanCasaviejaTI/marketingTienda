@@ -7,6 +7,9 @@ import ChangePasswordForm from "@/components/ChangePasswordForm";
 import { authApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import { useTranslation } from "react-i18next";
+import Link from "next/link";
+import RetratoMiniFer from "@/components/miniFer/RetratoMiniFer";
+import { RUTA_DE_MINI_FER, tieneMiniFer } from "@/lib/miniFer";
 
 // El largo de users.full_name (backend/app/schemas/auth.py, NOMBRE_MAXIMO).
 const NOMBRE_MAXIMO = 255;
@@ -63,6 +66,18 @@ export default function PerfilPage() {
         </div>
         <ShieldCheck size={18} className="text-slate-300 dark:text-slate-600 shrink-0" />
       </div>
+
+      {/* Mini Fer, su asistente personal (30/12/2026): también desde acá. */}
+      {tieneMiniFer(me) && (
+        <div className="card p-5 flex items-center gap-4">
+          <span className="rounded-2xl bg-amber-50 px-2 pt-1 dark:bg-slate-800"><RetratoMiniFer cuerpo tamano={40} /></span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-200">Mini Fer</p>
+            <p className="mt-0.5 text-[13px] leading-snug text-slate-600 dark:text-slate-400">Tu asistente personal: la plataforma, tu día y tu correo.</p>
+          </div>
+          <Link href={RUTA_DE_MINI_FER} className="btn-primary shrink-0">Abrir</Link>
+        </div>
+      )}
 
       {/* Los avisos por mail (18/11/2026): prendidos por defecto, se apagan acá. */}
       <AvisosPorMail prendidos={me?.avisos_por_mail !== false} email={me?.email ?? ""} />

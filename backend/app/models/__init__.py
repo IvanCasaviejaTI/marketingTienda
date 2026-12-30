@@ -62,6 +62,7 @@ from app.models.perfil_comercial import PerfilComercial
 from app.models.packaging import PackagingArchivo, PackagingEntrega, PackagingSolicitud
 from app.models.salud_plataforma import SaludCorrida, SaludPlataforma
 from app.models.sugerencia import Sugerencia
+from app.models.mini_fer import MiniFerBandeja, MiniFerDuena, MiniFerRecuerdo
 
 __all__ = [
     "User", "Role", "PlatformConnection", "Platform",
@@ -90,4 +91,5 @@ __all__ = [
     "FichaCadena", "PreferenciaDeAviso",
     "SaludPlataforma", "SaludCorrida",
     "Sugerencia",
+    "MiniFerDuena", "MiniFerRecuerdo", "MiniFerBandeja",
 ]

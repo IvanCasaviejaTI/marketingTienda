@@ -106,6 +106,8 @@ export interface CurrentUser {
   ventana?: { desde: string; hasta: string } | null;
   /** Si los avisos de la campanita le llegan también por mail (18/11/2026). */
   avisos_por_mail?: boolean;
+  /** Si tiene Mini Fer, su asistente personal, en lugar de Don Tino (30/12/2026): lib/miniFer.ts. */
+  mini_fer?: boolean;
 }
 
 export const PLATFORM_LABELS: Record<Platform | string, string> = {

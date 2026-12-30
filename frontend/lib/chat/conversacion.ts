@@ -23,18 +23,19 @@ export function historialParaEnviar(mensajes: MensajeDonTino[]): { role: 'assist
 }
 
 /** De la persona, lo que decide si tiene burbuja. */
-type QuienMira = { is_superuser?: boolean; permissions?: string[] | null; es_externo?: boolean }
+type QuienMira = { is_superuser?: boolean; permissions?: string[] | null; es_externo?: boolean; mini_fer?: boolean }
 
 /**
  * Si va la burbuja: a quien tiene Don Tino (el permiso `ai.don_tino`, o
  * superadmin), en las pantallas del día a día (el calendario, Mis tareas, el
  * tablero, la guía, el perfil, la administración), nunca en una herramienta
  * (HERRAMIENTAS) ni en Inicio, donde el chat ya está grande en el medio. Las
- * cuentas de la agencia no tienen el permiso.
+ * cuentas de la agencia no tienen el permiso. Quien tiene Mini Fer (30/12/2026)
+ * la tiene en el mismo lugar, aunque no tenga a Don Tino: la suya lleva a /mini-fer.
  */
 export function muestraBurbuja(pathname: string, user: QuienMira | null | undefined): boolean {
   if (!user || user.es_externo) return false
-  if (!user.is_superuser && !(user.permissions ?? []).includes('ai.don_tino')) return false
+  if (!user.is_superuser && !user.mini_fer && !(user.permissions ?? []).includes('ai.don_tino')) return false
   if (tieneAyudante(pathname)) return false
   if (esHerramienta(pathname)) return false
   return pathname !== '/home'

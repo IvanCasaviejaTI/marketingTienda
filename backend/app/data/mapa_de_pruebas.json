@@ -10211,6 +10211,126 @@
    "humo": [],
    "umbral_ms": 15000,
    "ia_rotacion": null
-  }
+  },
+ {
+  "clave": "chats.mini-fer",
+  "area": "chats",
+  "tipo": "pantalla",
+  "pantalla": "Mini Fer, el asistente personal (/mini-fer)",
+  "ruta": "/mini-fer",
+  "api": [
+   "GET /api/v1/mini-fer/bandeja",
+   "POST /api/v1/mini-fer/mensajes",
+   "PATCH /api/v1/mini-fer/bandeja/{id}",
+   "POST /api/v1/mini-fer/bandeja/{id}/decidir",
+   "POST /api/v1/mini-fer/bandeja/{id}/visto",
+   "DELETE /api/v1/mini-fer/conversacion",
+   "GET /api/v1/mini-fer/memoria",
+   "POST /api/v1/mini-fer/memoria",
+   "PATCH /api/v1/mini-fer/memoria/{id}",
+   "DELETE /api/v1/mini-fer/memoria/{id}",
+   "DELETE /api/v1/mini-fer/memoria"
+  ],
+  "quien": "La persona que tiene Mini Fer (la marca el superadmin) y un admin, para probar",
+  "permiso": "Tener Mini Fer (mini_fer_duenas) o platform.admin; nadie ve la bandeja ni la memoria de otro",
+  "que_hace": "La página de Mini Fer, solo el chat y sin menú (pensada para el celular): le escribe, la rutina de la nube contesta en unos minutos (de lunes a viernes de 8 a 18) y ahí mismo ve los resúmenes de su correo de Outlook y los borradores con «Mandar» o «Cambiar». «Qué recuerdo de vos»: lo que aprendió de ella. Sin clave API.",
+  "camino_feliz": "Con una cuenta admin en la copia: abrir /mini-fer, escribir «hola», ver «Mini Fer lo está viendo…»; abrir «Qué recuerdo de vos», agregar un recuerdo y borrarlo.",
+  "casos_borde": [
+   "Fuera de horario: dice «Mini Fer contesta de lunes a viernes de 8 a 18».",
+   "Una cuenta sin Mini Fer ni admin: «No tenés acceso a Mini Fer», sin links a otro lado.",
+   "Un admin que prueba: chat sí, correo no (aviso arriba)."
+  ],
+  "como_romperla": [
+   "Mensaje de 4.001 caracteres (422); «Mandar» sin confirmar (422); cambiar un borrador ya aprobado (409); 13 mensajes en un minuto (429); celular a 390 px en modo oscuro."
+  ],
+  "usa_ia": false,
+  "critica": "media",
+  "datos": {
+   "crea": "mini_fer_bandeja y mini_fer_memoria de quien prueba.",
+   "limpieza": "«Borrar la conversación» y «Borrar todo lo que recuerdo»."
+  },
+  "donde": "solo_lectura_en_produccion",
+  "humo": [
+   "pantallas"
+  ],
+  "umbral_ms": 8000,
+  "ia_rotacion": null,
+  "acceso": [
+   "platform.admin"
+  ]
+ },
+ {
+  "clave": "chats.mini-fer-rutina",
+  "area": "chats",
+  "tipo": "api",
+  "pantalla": "La rutina de Mini Fer (cuenta de agente)",
+  "ruta": null,
+  "api": [
+   "GET /api/v1/mini-fer/agente/pendiente",
+   "GET /api/v1/mini-fer/agente/{id}/trabajo",
+   "GET /api/v1/mini-fer/agente/{id}/contexto",
+   "POST /api/v1/mini-fer/agente/{id}/consultar",
+   "POST /api/v1/mini-fer/agente/{id}/items",
+   "POST /api/v1/mini-fer/agente/items/{id}/resultado",
+   "POST /api/v1/mini-fer/agente/{id}/memoria",
+   "PATCH /api/v1/mini-fer/agente/{id}/memoria/{id}",
+   "DELETE /api/v1/mini-fer/agente/{id}/memoria/{id}"
+  ],
+  "quien": "La rutina de Mini Fer en la nube (skill mini-fer-correo)",
+  "permiso": "La cuenta de agente: clave fija y escuadron.contar, ni admin ni superadmin",
+  "que_hace": "Lo que usa la rutina: qué hay pendiente, la conversación y la memoria, la guía de la plataforma (la de Don Tino), las consultas de solo lectura de Don Tino con los permisos de ella, dejar respuestas, resúmenes y borradores, y contar cómo terminó cada correo aprobado.",
+  "camino_feliz": "En la copia, con la cuenta de agente: GET /mini-fer/agente/pendiente y, con un mensaje de prueba, POST .../items con una respuesta.",
+  "casos_borde": [
+   "Un borrador para una cuenta de prueba (sin correo): 409.",
+   "El mismo correo resumido dos veces: queda uno.",
+   "Resultado de un borrador que ella no aprobó: 409."
+  ],
+  "como_romperla": [
+   "Con una cuenta admin o superadmin (403); para alguien sin Mini Fer (404); una dirección mal escrita (422)."
+  ],
+  "usa_ia": false,
+  "critica": "media",
+  "datos": {
+   "crea": "Ítems de la bandeja, memoria y auditoría (sin el texto de los correos).",
+   "limpieza": "Lo viejo se va solo (resúmenes a la semana, la conversación al mes)."
+  },
+  "donde": "solo_copia",
+  "humo": [],
+  "umbral_ms": 15000,
+  "ia_rotacion": null
+ },
+ {
+  "clave": "admin.mini-fer",
+  "area": "admin",
+  "tipo": "funcion",
+  "pantalla": "Darle o sacarle Mini Fer a una persona (Administración → Uso de IA)",
+  "ruta": "/admin",
+  "api": [
+   "GET /api/v1/mini-fer/duenas",
+   "PUT /api/v1/mini-fer/duenas/{id}",
+   "DELETE /api/v1/mini-fer/duenas/{id}"
+  ],
+  "quien": "El superadmin",
+  "permiso": "Superadmin",
+  "que_hace": "Quién tiene Mini Fer en lugar de Don Tino. No le cambia ningún permiso; al sacárselo, lo que estaba por mandarse se descarta.",
+  "camino_feliz": "En la copia: darle Mini Fer a una cuenta de prueba, entrar con ella a /mini-fer y sacárselo.",
+  "casos_borde": [
+   "Una cuenta externa o de agente: 422.",
+   "Un admin que no es superadmin: 403."
+  ],
+  "como_romperla": [
+   "Un id que no existe (404); sacárselo a quien no lo tiene (404)."
+  ],
+  "usa_ia": false,
+  "critica": "baja",
+  "datos": {
+   "crea": "mini_fer_duenas y auditoría.",
+   "limpieza": "Sacárselo."
+  },
+  "donde": "solo_copia",
+  "humo": [],
+  "umbral_ms": 8000,
+  "ia_rotacion": null
+ }
  ]
 }
