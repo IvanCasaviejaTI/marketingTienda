@@ -6,7 +6,8 @@ app/services/ecosistema_mes.py y app/services/ecosistema_cruce.py.
                                         solo si la persona la puede ver (etapa 1, «El mes», en Clientes VIP)
   GET /ecosistema/cruce?mes=AAAA-MM   — esas acciones cruzadas con lo que compraron los VIP: cuáles movieron la venta
                                         de sus categorías (o de sus productos) y cuáles no, con el número y de dónde
-                                        sale (etapa 2, en «El mes»). Solo con clientes_vip.view.
+                                        sale (etapa 2, en «El mes»), y las frases que lo dicen (etapa 3, en «¿Qué lo
+                                        explica?» y para Valentina). Solo con clientes_vip.view.
 
 /mes se entra con el permiso de alguna de las fuentes; cada una se mira después con lo suyo (lo de Clientes VIP, que es
 confidencial, solo con clientes_vip.view). /cruce muestra la venta VIP: solo con clientes_vip.view, y cruza solo las
@@ -19,6 +20,7 @@ from app.core.database import get_db
 from app.core.deps import require_any_permission, require_permission
 from app.models.user import User
 from app.services import ecosistema_cruce as ec
+from app.services import ecosistema_frases as ef
 from app.services import ecosistema_mes as em
 
 router = APIRouter(prefix="/ecosistema", tags=["ecosistema"])
@@ -54,5 +56,6 @@ async def el_cruce(
     """Qué acciones del mes movieron la compra de los VIP y cuáles no: cada acción con sus categorías contra las que no
     tuvieron acción y contra el mismo mes del año anterior (o contra su grupo de control), los productos con cambios de
     precio de la competencia y de dónde sale cada número. `disponible: false` con el motivo si falta la venta VIP de
-    alguno de los dos meses."""
-    return await ec.cruce_del_mes(db, usuario, _mes(mes))
+    alguno de los dos meses. `frases` (etapa 3): lo mismo en frases, cada una con su número y de dónde sale
+    (app/services/ecosistema_frases.py)."""
+    return await ef.cruce_con_frases(db, usuario, _mes(mes))

@@ -39,6 +39,10 @@ Etapa 5 (22/12/2026): contesta sobre los días de la semana, el margen, las opor
 del cierre del año y los estados mes a mes con `etapa5` (clientes_vip_etapa5.resumen_para_valentina): solo totales,
 nunca un cliente, y con un grupo de menos de 10, solo cuántos son (lo cumple la herramienta, no solo la consigna).
 
+Ecosistema, etapa 3 (30/12/2026, pizarra #59): contesta «¿por qué bajó Frescos?» o «¿sirvió la promo X?» con
+`acciones_del_mes`: las acciones del mes cruzadas con la venta VIP, en las frases ya armadas de ecosistema_frases (cada
+una con su número y de dónde sale), con lo que ve quien le escribe. Las mismas que muestra «¿Qué lo explica?».
+
 El cliente de la API sale de `ia_cliente.cliente_anthropic()`, como el de Don Tino: así el entorno de
 pruebas (scripts/servidor_ia_simulada.py y servidor_de_pruebas.py) lo simula y no sale a la API real
 con la clave de mentira.
@@ -285,6 +289,19 @@ HERRAMIENTAS = [
         ),
         "input_schema": {"type": "object", "properties": {}},
     },
+    {
+        "name": "acciones_del_mes",
+        "description": (
+            "Qué acciones hubo en un mes (las del Calendario, las de Clientes VIP y las campañas de la competencia que ve "
+            "quien te escribe) y qué movió la venta VIP: frases ya armadas, cada una con su número y de dónde sale. Las "
+            "secciones que más subieron o bajaron contra el mismo mes del año anterior con la acción que coincidió, las "
+            "acciones que movieron la venta (o contra su grupo de control), la acción del año anterior que este año no se "
+            "repitió y las que no se notan. Es una aproximación: se cruza por sección y por mes, no por compra. Para «¿por "
+            "qué bajó Frescos?», «¿sirvió la promo X?», «¿qué acciones hubo en noviembre?». Solo totales."
+        ),
+        "input_schema": {"type": "object", "properties": {
+            "mes": {"type": "string", "description": "Un mes cargado, AAAA-MM. Sin mes, el último cargado."}}},
+    },
 ]
 
 
@@ -320,7 +337,10 @@ def sistema(tablero: dict, notas: list[dict]) -> str:
         "vería un efecto grande; nunca datos de un cliente. Para el día de la semana, el margen (precio, costo, volumen "
         "y mezcla), lo que compran de menos, el techo, la primera compra, los puentes, qué ofrecerle a un grupo, el "
         "cierre del año con y sin acciones o los estados mes a mes, usá etapa5 (solo totales; lo que es una estimación, "
-        "decilo; nada de promociones). Contestá corto, en castellano rioplatense.",
+        "decilo; nada de promociones). Si te preguntan qué acciones hubo en un mes, por qué subió o bajó una sección o si "
+        "sirvió una promo o una acción de la competencia, usá acciones_del_mes y contestá con sus frases: cada una con su "
+        "número y de dónde sale, sin sumarle causas que no estén ahí (es una aproximación por sección y por mes). "
+        "Contestá corto, en castellano rioplatense.",
         agentes.TONO,
         REGLA_DE_SOPORTE,
     ]
@@ -482,6 +502,8 @@ async def _herramienta(db, nombre: str, entrada: dict, anotar: Callable[[str, st
         datos = await loyalty_y_salesforce(db)
         await anotar("clientes_vip.valentina.loyalty", "totales")
         return json.dumps(datos, ensure_ascii=False, default=str)
+    if nombre == "acciones_del_mes":
+        return await acciones_del_mes(db, entrada, anotar, usuario, meses)
     if nombre == "tienda_y_seleccion":
         datos = await tienda_y_seleccion(db, entrada.get("mes"))
         await anotar("clientes_vip.valentina.tienda", str(entrada.get("mes") or "ultimo")[:20])
@@ -516,6 +538,37 @@ async def _herramienta(db, nombre: str, entrada: dict, anotar: Callable[[str, st
             return f"Listo: la pantalla ya está en {filtro['mes']} (la lista y los números de arriba)."
         return "Listo: la lista de la pantalla ya muestra eso."
     return json.dumps({"error": f"Herramienta desconocida: {nombre}"})
+
+
+def cruce_para_el_chat(datos: dict) -> dict:
+    """Del cruce del mes (con sus frases), lo que sirve para contestar: las frases con su número y de dónde sale, y qué
+    fuentes entraron. Todo agregado. Pura."""
+    return {"mes": datos.get("mes"), "anterior": datos.get("anterior"), "disponible": datos.get("disponible", True),
+            "fuentes": datos.get("fuentes"), "aproximacion": datos.get("aproximacion"),
+            "frases": [{"texto": f["texto"], "de_donde": f["de_donde"]} for f in datos.get("frases") or []]}
+
+
+async def acciones_del_mes(db, entrada: dict, anotar: Callable[[str, str], Awaitable[None]], usuario,
+                           meses: list[str] | None) -> str:
+    """Ecosistema, etapa 3 (#59): las acciones del mes cruzadas con la venta VIP, en frases (ecosistema_frases), con lo
+    que ve quien le escribe. Si falla, lo dice y el chat sigue (adentro de un savepoint)."""
+    from app.services import ecosistema_frases as ef  # noqa: PLC0415
+
+    if usuario is None:
+        return json.dumps({"error": "No sé quién pregunta: no puedo cruzar las acciones del mes."}, ensure_ascii=False)
+    pedido = entrada.get("mes")
+    mes = mes_valido(pedido, meses) if pedido else (meses[-1] if meses else None)
+    if not mes:
+        return json.dumps({"error": f"Ese mes no está cargado. Hay de {meses[0]} a {meses[-1]}."
+                           if meses else "Todavía no hay meses cargados."}, ensure_ascii=False)
+    try:
+        async with db.begin_nested():
+            datos = await ef.cruce_con_frases(db, usuario, vip.mes_de(mes))
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("valentina_vip: no se pudo cruzar %s (%s)", mes, type(exc).__name__)
+        return json.dumps({"error": "No pude cruzar las acciones del mes ahora."}, ensure_ascii=False)
+    await anotar("clientes_vip.valentina.acciones_del_mes", mes)
+    return json.dumps(cruce_para_el_chat(datos), ensure_ascii=False, default=str)
 
 
 async def tienda_y_seleccion(db, mes=None) -> dict:

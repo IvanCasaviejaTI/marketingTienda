@@ -1090,7 +1090,7 @@ export function EventosComerciales({ e }: { e: Eventos }) {
   );
 }
 
-export function QueLoExplica({ g, etapa2, porTipo, tituloOculto = false }: {
+export function QueLoExplica({ g, etapa2, porTipo, acciones, tituloOculto = false }: {
   g: Gestion
   /** El título ya lo dice la cabecera de la herramienta. */
   tituloOculto?: boolean
@@ -1099,6 +1099,8 @@ export function QueLoExplica({ g, etapa2, porTipo, tituloOculto = false }: {
   etapa2?: ReactNode
   /** La pestaña «Por lo que compran» de la venta por tipo de cliente (también de la etapa 2). */
   porTipo?: ReactNode
+  /** Las acciones del mes cruzadas con la venta VIP, en frases (Ecosistema, etapa 3: AccionesDelMes.tsx). */
+  acciones?: ReactNode
 }) {
   const d = g.descomposicion;
   const conVariacion = g.segmentos.filter((s) => s.diferencia !== null);
@@ -1111,6 +1113,9 @@ export function QueLoExplica({ g, etapa2, porTipo, tituloOculto = false }: {
                              sub="En tres partes: cuántos clientes compraron, cuántas veces vino cada uno y cuánto gastó en cada compra." />
         {d ? <Descomposicion g={g} /> : <p className={`${TARJETA} p-4 text-sm text-slate-600 dark:text-slate-300`}>{queLoExplica(g)}</p>}
       </div>
+
+      {/* Ecosistema, etapa 3 (30/12/2026): qué acciones hubo y qué movió la venta, en frases con su número. */}
+      {acciones}
 
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Pedido de Fidelidad (22/12/2026): sin «Por categoría: ¿menos clientes, menos compras o menos gasto?» (punto 8)
