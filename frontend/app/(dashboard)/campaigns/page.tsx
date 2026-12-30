@@ -3,7 +3,7 @@ import { useEffect, useState, useMemo, useRef } from "react";
 import { metricsApi } from "@/lib/api";
 import { CampaignMetric, PLATFORM_LABELS } from "@/types";
 import { format, subDays, subYears } from "date-fns";
-import { BarChart3, RefreshCw, Search, TrendingUp, TrendingDown, Minus, Download } from "lucide-react";
+import { BarChart3, ChevronRight, RefreshCw, Search, TrendingUp, TrendingDown, Minus, Download } from "lucide-react";
 import { toast } from "sonner";
 import PantallaVacia from "@/components/ui/PantallaVacia";
 import PlatformBadge from "@/components/ui/PlatformBadge";
@@ -13,6 +13,7 @@ import SearchableChecklist from "@/components/ui/SearchableChecklist";
 import { fNum, fMoney, fMoneyExact } from "@/lib/format";
 import { useTranslation } from "react-i18next";
 import { PERIODOS_RAPIDOS, TOQUE_DE_FILTRO, pctChange, getCompareDates } from "@/lib/period";
+import { useBordesDelScroll } from "@/hooks/useBordesDelScroll";
 
 const PLATFORMS = ["meta", "google_ads", "tiktok", "dv360"] as const;
 // Meta Ads: sync manual pausado — conexión eliminada (2026-07-06), la data
@@ -38,6 +39,8 @@ export default function CampaignsPage() {
   const [selectedCampaigns, setSelectedCampaigns] = useState<Set<string>>(new Set());
   const [showCampaignPicker, setShowCampaignPicker] = useState(false);
   const [sortKey, setSortKey]           = useState<SortKey>("spend");
+  const tablaRef = useRef<HTMLDivElement>(null);
+  const bordesTabla = useBordesDelScroll(tablaRef);
   const [sortDir, setSortDir]           = useState<SortDir>("desc");
   const [dateFrom, setDateFrom]         = useState("");
   const [dateTo, setDateTo]             = useState("");
@@ -285,10 +288,11 @@ export default function CampaignsPage() {
           )}
         </button>
 
-        {/* Sort */}
+        {/* Sort. Con ancho propio: en el celular quedaba en «Inv…» (H-051). */}
         <div className="flex items-center gap-1">
           <select value={sortKey} onChange={(e) => setSortKey(e.target.value as SortKey)}
-            className="input py-2 text-xs pr-8">
+            aria-label={t("campaigns.sortBy", "Ordenar por")}
+            className={`input py-2 text-xs pr-8 w-auto min-w-[9.5rem] ${TOQUE_DE_FILTRO}`}>
             <option value="spend">{t("campaigns.sortOptions.investment")}</option>
             <option value="clicks">{t("campaigns.sortOptions.clicks")}</option>
             <option value="ctr">{t("campaigns.sortOptions.ctr")}</option>
@@ -297,13 +301,14 @@ export default function CampaignsPage() {
             <option value="cpa">CPA</option>
           </select>
           <button onClick={() => setSortDir(d => d === "desc" ? "asc" : "desc")}
-            className="input py-2 px-3 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+            aria-label={sortDir === "desc" ? t("campaigns.sortDesc", "De mayor a menor") : t("campaigns.sortAsc", "De menor a mayor")}
+            className={`input w-auto py-2 px-3 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ${TOQUE_DE_FILTRO} min-w-[44px]`}>
             {sortDir === "desc" ? "↓" : "↑"}
           </button>
         </div>
 
         {/* Date range */}
-        <div className="flex flex-col gap-2">
+        <div className="flex min-w-0 flex-col gap-2 max-sm:w-full">
           <div className="flex items-center gap-2 flex-wrap">
             <div className="flex gap-1">
               {PERIODOS_RAPIDOS.map((d) => (
@@ -314,11 +319,17 @@ export default function CampaignsPage() {
                 </button>
               ))}
             </div>
-            <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)}
-              className="input py-2 text-xs w-36" />
-            <span className="text-slate-400 text-xs">→</span>
-            <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}
-              className="input py-2 text-xs w-36" />
+            {/* Desde → hasta van juntas: en el celular la flecha quedaba
+                suelta entre las dos fechas (H-051). */}
+            <div className="flex w-full items-center gap-2 sm:w-auto">
+              <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)}
+                aria-label={t("campaigns.from", "Desde")}
+                className="input py-2 text-xs min-w-0 flex-1 sm:w-36 sm:flex-none" />
+              <span className="text-slate-400 text-xs" aria-hidden>→</span>
+              <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}
+                aria-label={t("campaigns.to", "Hasta")}
+                className="input py-2 text-xs min-w-0 flex-1 sm:w-36 sm:flex-none" />
+            </div>
             <button onClick={() => setComparing(c => !c)}
               aria-pressed={comparing}
               className={`${TOQUE_DE_FILTRO} px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-150 ${
@@ -373,9 +384,11 @@ export default function CampaignsPage() {
         </div>
       )}
 
-      {/* Table */}
+      {/* Table. Se desliza de costado con el encabezado fijo; en el celular,
+          una flechita a la derecha dice que hay más columnas (H-051). */}
       <div className="card overflow-hidden flex flex-col">
-        <div className="overflow-x-auto overflow-y-auto max-h-[calc(100svh-22rem)]">
+        <div className="relative">
+        <div ref={tablaRef} className="overflow-x-auto overflow-y-auto max-h-[calc(100svh-22rem)]">
         <table className="w-full min-w-[640px]">
           <thead className="sticky top-0 z-10">
             <tr className="border-b border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-950">
@@ -395,16 +408,7 @@ export default function CampaignsPage() {
             {loading
               ? Array.from({ length: 8 }).map((_, i) => <SkeletonRow key={i} colSpan={10} />)
               : displayed.length === 0
-              ? (
-                <tr>
-                  <td colSpan={10} className="px-6">
-                    {/* El mismo vacío que Analytics y Conexiones (H-031: la explicación estaba a 1,5:1). */}
-                    <PantallaVacia icono={BarChart3} titulo={t("campaigns.noData")}>
-                      {t("campaigns.noDataSub")}
-                    </PantallaVacia>
-                  </td>
-                </tr>
-              )
+              ? null
               : displayed.map((m, i) => {
                 const cpa = m.conversions > 0 ? m.spend / m.conversions : null;
                 return (
@@ -443,6 +447,26 @@ export default function CampaignsPage() {
           </tbody>
         </table>
         </div>
+        {bordesTabla.derecha && (
+          <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 z-20 flex w-8 items-start justify-end bg-gradient-to-l from-white/90 to-transparent pr-1 pt-2.5 dark:from-slate-900/90 md:hidden">
+            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/75 text-white shadow-sm dark:bg-white/85 dark:text-slate-900">
+              <ChevronRight size={16} />
+            </span>
+          </div>
+        )}
+        </div>
+
+        {/* Sin datos, el aviso va afuera de la tabla, al ancho de la tarjeta:
+            adentro se centraba en las 10 columnas y en el celular se cortaba
+            en «Sin datos para» (H-051). El mismo vacío que Analytics y
+            Conexiones (H-031: la explicación estaba a 1,5:1). */}
+        {!loading && displayed.length === 0 && (
+          <div className="px-6">
+            <PantallaVacia icono={BarChart3} titulo={t("campaigns.noData")}>
+              {t("campaigns.noDataSub")}
+            </PantallaVacia>
+          </div>
+        )}
 
         {!loading && displayed.length > 0 && (
           <div className="px-4 py-3 border-t border-slate-50 dark:border-slate-800 bg-slate-50/30 dark:bg-slate-900/50">
