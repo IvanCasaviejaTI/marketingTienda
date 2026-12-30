@@ -25,6 +25,7 @@
 
 ## Lo que aprendí
 
+- 30/12 · antes de decir «espera a Ivan», mirar mergeable y check-runs de cada PR (REST). #53 publicado en #272; falta ver el primer CI por dispatch. #297 toca LAS_REGLAS: lo publica Ivan en GitHub.
 - 28/12 · el publicador suelta por paciencia contada desde la decisión; el arreglo (reintento en la misma corrida y CI en main) va en el «🛠️» (plan 3).
 - 23/12 · «otras» = menos de 3 personas, no es falla.
 - 23/12 · lo que mergea el GITHUB_TOKEN no dispara workflows: por eso CI no corre en main después del publicador.

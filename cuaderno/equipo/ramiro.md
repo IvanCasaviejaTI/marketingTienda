@@ -25,6 +25,7 @@
 
 ## Lo que aprendí
 
+- 30/12 · Medios en la copia hecho (W53). «Vercel success» no es «se ve»: decirlo cada vez que se reporte lo publicado.
 - 28/12 · 39/1/62; antes de llamar crítico a un rojo de IA, un reintento; la prueba no debe elegir una marca propia de la competencia.
 - 23/12 · decir siempre los grises junto al verde.
 - 23/12 · «otras» en el uso es menos de 3 personas, no un error.

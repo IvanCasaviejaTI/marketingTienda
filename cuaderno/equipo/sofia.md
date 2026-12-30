@@ -28,6 +28,7 @@
 
 ## Lo que aprendí
 
+- 30/12 · cruzar «lo publicado» con `git log main`, no solo con los PR: el Excel del Calendario no estaba en la lista. W53 mío cumplido el 28/12.
 - 28/12 · un merge no garantiza que entró todo lo probado: antes de pasar a Hechos «por merge», mirar el diff que entró.
 - 28/12 · W52 no cumplido; un PR mergeado no cierra solo sus H-: cerrarlos el día que se publica.
 - 23/12 · cruzar «Abiertos» con los PR mergeados antes de proponer.

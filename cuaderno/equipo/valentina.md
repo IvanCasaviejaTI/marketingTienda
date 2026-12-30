@@ -29,6 +29,7 @@
 
 ## Lo que aprendí
 
+- 30/12 · Comparar sigue en 503 de catálogo (09:43 y 09:58 UTC, ~10 s); desde la nube no se llega al feed (proxy 403): la causa se busca en Render o desde una PC.
 - 28/12 · `desde_cuando` = hoy no prueba que una campaña arrancó hoy: es lo que sale en toda fila que no estaba en el historial (lo encontró Ramiro). Para eso, la vigencia.
 
 - 28/12 · scrapeo del lunes veredicto 0, las 3 completas. W52 (#48) hecho.

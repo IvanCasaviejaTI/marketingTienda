@@ -29,6 +29,7 @@
 
 ## Lo que aprendí
 
+- 30/12 · el catálogo sale de un feed externo con conexión de 10 s y la causa queda en el log («productos_ti:»); desde la nube no se puede probar ese host. Carrusel en #299, H-208/H-209 en #301.
 - 28/12 · en mismo_producto.equivalente_ti, «fallo» mezcla error de llamada y JSON ilegible: mirar la causa antes de arreglar.
 - 29/12 · en la copia el front corre como `next-server`: `pkill -f "next start"` no lo frena. H-027 con pestañas y punto en Propiedades (no saltar de pestaña, para no perder el lienzo a mitad de un arrastre). El «(XXX)» describía el relleno con X, no un número que faltaba.
 - 29/12: H-186 y #267 ya están en main (actualizar «Lo que estoy siguiendo» y el compromiso). Un rojo «no se pudo traer el catálogo» es de mi área aunque la prueba figure a nombre de otro.

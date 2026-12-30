@@ -26,6 +26,7 @@
 
 ## Lo que aprendí
 
+- 30/12 · antes de decirle a Ivan que algo sigue caído, repetir la prueba ese día. W53: lista única de lo que espera, antes del feriado (fila 6 del plan).
 - 28/12 · un A PRODUCCIÓN que no se aplica se le avisa a Ivan el mismo día.
 - 23/12 · un pedido nacido en la plataforma se aprueba en su tarjeta, no por mail (#21/#245).
 - 23/12 · un rebote hay que identificarlo, no solo marcarlo.
