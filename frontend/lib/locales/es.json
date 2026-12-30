@@ -64,7 +64,7 @@
     "notificacionesError": "No se pudieron marcar como leídas",
     "miPedido": "Mi pedido",
     "facturacion": "FINANZAS",
-    "facturacionDashboard": "Dashboard",
+    "facturacionDashboard": "Facturas y presupuesto",
     "facturacionCuentas": "Cuentas",
     "redesSociales": "REDES SOCIALES",
     "validacionRrss": "Validación de RRSS",
@@ -1350,9 +1350,11 @@
   },
   "facturacion": {
     "title": "Finanzas",
-    "subtitle": "Presupuesto y canjes con marcas y proveedores.",
+    "subtitle": "Las facturas de marketing: presupuesto y canjes con marcas y proveedores.",
     "uploadButton": "Subir factura",
     "noData": "Todavía no hay datos cargados — subí tu primera factura.",
+    "noDataCuenta": "Esta cuenta todavía no tiene movimientos.",
+    "noCanjesCuenta": "Esta cuenta todavía no tiene canjes.",
     "charts": {
       "general": {
         "title": "General",
@@ -1408,7 +1410,9 @@
       "analyze": "Analizar {{count}} factura con Valentina",
       "addFile": "Agregar archivo",
       "removeFile": "Quitar",
-      "filesHint": ".pdf · hasta {{max}} archivos",
+      "filesHint": "Solo PDF · hasta {{max}} archivos",
+      "analyzeSinArchivo": "Primero agregá la factura en PDF",
+      "quienEsValentina": "Valentina, la asistente de Finanzas, lee la factura y completa los datos; vos los revisás antes de guardar.",
       "maxFilesReached": "Máximo {{max}} archivos por carga",
       "pageOf": "Página {{page}} de {{total}}",
       "prevPage": "Factura anterior",

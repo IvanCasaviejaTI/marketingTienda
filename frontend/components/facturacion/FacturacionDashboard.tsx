@@ -133,6 +133,14 @@ export default function FacturacionDashboard({ refreshToken }: FacturacionDashbo
       }))
     : [];
 
+  // H-192: arriba la torta General decía $500 y abajo «Todavía no hay datos cargados»: había datos, pero no en la
+  // cuenta elegida. Si alguna cuenta tiene algo, el vacío de cada torta dice que es de esa cuenta.
+  const hayAlgoCargado = !!data && data.general.por_cuenta.length > 0;
+  function vacioDe(deLaCuenta: string): string {
+    if (data && data.cuentas.length === 0) return t("facturacion.cuentas.sinCuentas");
+    return hayAlgoCargado ? t(deLaCuenta) : t("facturacion.noData");
+  }
+
   const generalData: DonutDatum[] = data
     ? data.general.por_cuenta.map((c, i) => ({
         key: String(c.cuenta_id ?? "sin-cuenta"),
@@ -171,7 +179,7 @@ export default function FacturacionDashboard({ refreshToken }: FacturacionDashbo
           subtitle={t("facturacion.charts.presupuesto.subtitle")}
           data={presupuestoData}
           loading={loading}
-          emptyLabel={data && data.cuentas.length === 0 ? t("facturacion.cuentas.sinCuentas") : t("facturacion.noData")}
+          emptyLabel={vacioDe("facturacion.noDataCuenta")}
           valueFormatter={fMoney}
           headerAction={
             data && (
@@ -199,7 +207,7 @@ export default function FacturacionDashboard({ refreshToken }: FacturacionDashbo
           subtitle={t("facturacion.charts.canjes.subtitle")}
           data={canjesData}
           loading={loading}
-          emptyLabel={data && data.cuentas.length === 0 ? t("facturacion.cuentas.sinCuentas") : t("facturacion.noData")}
+          emptyLabel={vacioDe("facturacion.noCanjesCuenta")}
           valueFormatter={fMoney}
           headerAction={
             data && (

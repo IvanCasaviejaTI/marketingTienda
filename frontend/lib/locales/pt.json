@@ -64,7 +64,7 @@
     "notificacionesError": "Não foi possível marcar como lidas",
     "miPedido": "Meu pedido",
     "facturacion": "FINANÇAS",
-    "facturacionDashboard": "Painel",
+    "facturacionDashboard": "Faturas e orçamento",
     "facturacionCuentas": "Contas",
     "redesSociales": "REDES SOCIAIS",
     "validacionRrss": "Validação de redes",
@@ -1263,9 +1263,11 @@
   },
   "facturacion": {
     "title": "Finanças",
-    "subtitle": "Orçamento e permutas com marcas e fornecedores.",
+    "subtitle": "As faturas de marketing: orçamento e permutas com marcas e fornecedores.",
     "uploadButton": "Enviar fatura",
     "noData": "Ainda não há dados carregados — envie sua primeira fatura.",
+    "noDataCuenta": "Esta conta ainda não tem movimentos.",
+    "noCanjesCuenta": "Esta conta ainda não tem permutas.",
     "charts": {
       "general": {
         "title": "Geral",
@@ -1321,7 +1323,9 @@
       "analyze": "Analisar {{count}} fatura com a Valentina",
       "addFile": "Adicionar arquivo",
       "removeFile": "Remover",
-      "filesHint": ".pdf · até {{max}} arquivos",
+      "filesHint": "Só PDF · até {{max}} arquivos",
+      "analyzeSinArchivo": "Primeiro adicione a fatura em PDF",
+      "quienEsValentina": "A Valentina, a assistente de Finanças, lê a fatura e preenche os dados; você revisa antes de salvar.",
       "maxFilesReached": "Máximo {{max}} arquivos por envio",
       "pageOf": "Página {{page}} de {{total}}",
       "prevPage": "Fatura anterior",

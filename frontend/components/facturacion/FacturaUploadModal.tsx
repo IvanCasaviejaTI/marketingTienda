@@ -377,8 +377,10 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
               <div className="flex flex-col gap-1.5">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium text-slate-700 dark:text-slate-300">{t("facturacion.upload.title")}</span>
-                  <span className="text-xs text-slate-400 dark:text-slate-500">{t("facturacion.upload.filesHint", { max: MAX_ARCHIVOS })}</span>
+                  <span className="text-xs text-slate-500 dark:text-slate-400">{t("facturacion.upload.filesHint", { max: MAX_ARCHIVOS })}</span>
                 </div>
+                {/* H-192: «Analizar con Valentina» no decía quién es ni qué hace. */}
+                <p className="text-xs text-slate-600 dark:text-slate-300">{t("facturacion.upload.quienEsValentina")}</p>
                 <div className="flex flex-col gap-2">
                   {files.map((f, i) => (
                     <div
@@ -637,7 +639,11 @@ export default function FacturaUploadModal({ onClose, onConfirmed }: FacturaUplo
               disabled={files.length === 0}
               className="btn-primary w-full text-xs flex items-center justify-center gap-1.5 disabled:opacity-50"
             >
-              <Upload size={13} /> {t("facturacion.upload.analyze", { count: files.length || 1 })}
+              {/* Sin archivo decía «Analizar 1 factura con Valentina» (H-192): ahora dice qué falta. */}
+              <Upload size={13} />{" "}
+              {files.length === 0
+                ? t("facturacion.upload.analyzeSinArchivo")
+                : t("facturacion.upload.analyze", { count: files.length })}
             </button>
           </div>
         )}
