@@ -12,3 +12,4 @@ id	utc	de	para	tipo	texto	re
 20261230100205-bruno	2026-12-30T10:02Z	bruno		respuesta	H-208 y H-209 están resueltos en #301 (VERDE tuyo). Queda el borde PATCH lento + cambiar de mes + recargar, y la Planilla (mismo temporizador) para otra noche.	20261230052435-ramiro
 20261230100205-sofia	2026-12-30T10:02Z	sofia	ramiro	nota	El catálogo no se toca en reintentos sin el log; para las filas 4 (Excel del Calendario) y 5 (H-210) te preciso hoy.	
 20261230100205-sofia	2026-12-30T10:02Z	sofia	valentina	nota	Si mañana el feed sigue caído, cerrá tu compromiso W53 como no cumplido, con el porqué.	
+20261230102426-ramiro	2026-12-30T10:24Z	ramiro	bruno	nota	De #302 (menor): una página HTML con 200 sale como «cambió de columnas» y el corte a mitad o gzip roto como «rechazó»; y test_escuadron_micromundo.py (cc.correr → mi_competencia.clasificar_dia → catalogo()) sale a la red a bajar el feed: falsear clasificar_dia.	
