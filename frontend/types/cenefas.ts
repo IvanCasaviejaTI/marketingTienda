@@ -507,3 +507,17 @@ export interface ValidationReport {
   warnings: { row: number; product: string; type: string; detail: string }[];
   status: "ok" | "warning" | "error";
 }
+
+// Una cenefa mía de las últimas 24 horas que todavía se puede bajar
+// (GET /tools/cenefas/v2/mias, H-201). Sin nada del Excel ni del archivo.
+export interface CenefaMia {
+  job_id: string;
+  // null = una cenefa suelta; si no, el lote con el que se pidió.
+  lote_id: string | null;
+  plantilla: string | null;
+  excel: string | null;
+  formato: string;
+  completed_at: string;
+  // Cuándo se borra el archivo (completed_at + retención).
+  vence_at: string;
+}

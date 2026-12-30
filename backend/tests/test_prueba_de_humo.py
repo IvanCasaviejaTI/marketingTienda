@@ -315,6 +315,68 @@ def test_comparar_con_tienda_sin_producto_es_aviso_y_la_ia_que_falla_es_rojo():
     assert problema and "cortada" in problema
 
 
+AHORA = dt.datetime(2026, 12, 29, 11, 0, tzinfo=dt.timezone.utc)
+SIN_CATALOGO = {"detail": "No se pudo traer el catálogo de Tienda Inglesa (el link del e-commerce no respondió). "
+                          "Probá de nuevo en unos minutos."}
+
+
+def _catalogo_ti(n_items=15, horas=2, total_catalogo=53_000):
+    return {"total": 41, "pagina": 1, "por_pagina": 15,
+            "items": [{"sku": str(i), "nombre": f"Dulce de leche {i}", "precio": 100} for i in range(n_items)],
+            "actualizado": (AHORA - dt.timedelta(hours=horas)).isoformat(), "total_catalogo": total_catalogo}
+
+
+def test_la_busqueda_de_productos_ti_separa_el_catalogo_de_la_ia():
+    """29/12/2026: el catálogo de Tienda no bajaba y el rojo salía de rebote en «Comparar con Tienda», como si
+    fallara la IA. Ahora la búsqueda de Productos de TI dice qué pasó con el catálogo."""
+    estado, error, avisos, detalle = P.veredicto_productos_ti(200, _catalogo_ti(), 900, AHORA, False)
+    assert (estado, error, avisos) == ("anda", None, []) and detalle == "41 de 53000 en el catálogo, bajado hace 2 h"
+    estado, error, _, _ = P.veredicto_productos_ti(200, _catalogo_ti(n_items=0), 900, AHORA, False)
+    assert estado == "no_anda" and "no trajo nada para «dulce de leche»" in error
+    # La renovación falla y el servicio sigue contestando con el catálogo viejo: anda, con aviso.
+    estado, error, avisos, _ = P.veredicto_productos_ti(200, _catalogo_ti(horas=20), 900, AHORA, False)
+    assert estado == "anda" and error is None and "hace 20 h" in avisos[0]
+    # Un catálogo casi vacío no anda en producción; en seco (la copia) alcanza con que tenga algo.
+    assert P.veredicto_productos_ti(200, _catalogo_ti(total_catalogo=40), 900, AHORA, False)[0] == "no_anda"
+    assert P.veredicto_productos_ti(200, _catalogo_ti(total_catalogo=40), 900, AHORA, True)[0] == "anda"
+
+
+def test_un_503_del_catalogo_dice_si_fue_un_intento_o_la_espera():
+    estado, error, _, _ = P.veredicto_productos_ti(503, SIN_CATALOGO, 10_300, AHORA, False)
+    assert estado == "no_anda" and "503 en 10300 ms" in error and "no respondió (conexión de 10 s)" in error
+    estado, error, _, _ = P.veredicto_productos_ti(503, SIN_CATALOGO, 80, AHORA, False)
+    assert estado == "no_anda" and "503 en 80 ms" in error and "espera tras un fallo" in error
+    estado, error, _, _ = P.veredicto_productos_ti(0, None, 25_000, AHORA, False, "no contestó en 25 s")
+    assert estado == "no_anda" and "no contestó" in error
+    assert P.veredicto_productos_ti(403, {"detail": "Sin permiso"}, 50, AHORA, False)[1].startswith("403 en 50 ms")
+
+
+def test_con_el_catalogo_caido_comparar_no_se_pudo_y_no_se_pide(tmp_path):
+    """Si el catálogo no baja, «Comparar con Tienda» no se prueba (no es la IA) y no se gasta el pedido."""
+    pl = _Falsa([PL.Respuesta(503, SIN_CATALOGO, ms=10_300),
+                 PL.Respuesta(200, {"coincidencias": [{"tienda": "ElDorado"}], "no_respondieron": []}, ms=4000)])
+    pl.yo = {"is_superuser": True}
+    ctx = P.Contexto(plataforma=pl, web="w", entorno="produccion", en_seco=False, salida=tmp_path, mapa=MAPA,
+                     hoy=LUNES, compartido={"items_de_la_busqueda": [{"nombre": "Leche Conaprole Entera 1 L"}]})
+    por = {r["clave"]: r for r in P.paso_solo_este(ctx)}
+    assert por["productos-ti.buscar"]["estado"] == "no_anda"
+    assert por["precios.solo-este"]["estado"] == "anda"
+    comparar = por["precios.comparar-con-tienda"]
+    assert comparar["estado"] == "no_se_pudo" and comparar["error"].startswith("dependía de productos-ti.buscar: 503")
+    assert ("POST", "/productos-ti/buscar") in pl.pedidos
+    assert not any(url == "/precios/equivalente-ti" for _, url in pl.pedidos)
+
+
+def test_sin_productos_de_la_busqueda_el_catalogo_igual_se_prueba(tmp_path):
+    pl = _Falsa([PL.Respuesta(200, _catalogo_ti(), ms=900)])
+    pl.yo = {"is_superuser": True}
+    ctx = P.Contexto(plataforma=pl, web="w", entorno="produccion", en_seco=False, salida=tmp_path, mapa=MAPA,
+                     hoy=LUNES)
+    por = {r["clave"]: r["estado"] for r in P.paso_solo_este(ctx)}
+    assert por == {"productos-ti.buscar": "anda", "precios.solo-este": "no_se_pudo",
+                   "precios.comparar-con-tienda": "no_se_pudo"}
+
+
 def test_la_leche_de_la_prueba_no_es_marca_propia_de_otra_cadena():
     items = [{"nombre": "Leche Ultra Entera TaTa 1 L"}, {"nombre": "Leche Ultra El Dorado 1 L"},
              {"nombre": "Leche Conaprole Ultra Entera 1 L"}]

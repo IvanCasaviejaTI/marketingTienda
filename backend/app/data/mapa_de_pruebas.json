@@ -5003,6 +5003,45 @@
    ]
   },
   {
+   "clave": "cenefas.mias",
+   "area": "cenefas",
+   "tipo": "pantalla",
+   "pantalla": "Mis cenefas (/materiales/cenefas/mias)",
+   "ruta": "/materiales/cenefas/mias",
+   "api": [
+    "GET /api/v1/tools/cenefas/v2/mias",
+    "GET /api/v1/tools/cenefas/v2/lotes/{lote_id}/download",
+    "GET /api/v1/tools/cenefas/v2/jobs/{job_id}/download"
+   ],
+   "quien": "El equipo de Redexpres (las cenefas que se usan) y marketing de Tienda",
+   "permiso": "cenefas.view. Cada uno ve solo lo suyo, también el superusuario.",
+   "que_hace": "Las cenefas que generé en las últimas 24 horas y que todavía tienen el archivo (H-201, 29/12/2026): un lote se baja entero en un ZIP, una suelta en su archivo, con cuántas horas le quedan.",
+   "camino_feliz": "Generar una cenefa, cerrar la pestaña, entrar por «Mis cenefas» en Cenefas y bajarla: sale con el nombre de la plantilla y el Excel.",
+   "casos_borde": [
+    "Sin cenefas de las últimas 24 horas: lo dice y ofrece volver.",
+    "Un lote de más de 50 cenefas: sale entero y «Bajar todas (n)» cuenta todas."
+   ],
+   "como_romperla": [
+    "Abrir la pantalla, esperar a que la purga borre el archivo y tocar «Bajar»: aviso «ya se borró» y la tarjeta sale.",
+    "Entrar con otra cuenta: no ve lo ajeno. Una cuenta sin cenefas.view: vuelve a Cenefas."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Nada (bajar deja un audit_log).",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [
+    "pantallas"
+   ],
+   "umbral_ms": 8000,
+   "ia_rotacion": null,
+   "acceso": [
+    "cenefas.view"
+   ]
+  },
+  {
    "clave": "cenefas.crear-tipo",
    "area": "cenefas",
    "tipo": "funcion",
@@ -7945,6 +7984,40 @@
     "precios.productos_ti"
    ]
   },
+ {
+  "clave": "productos-ti.buscar",
+  "area": "productos-ti",
+  "tipo": "funcion",
+  "pantalla": "Buscar en el catálogo de Tienda Inglesa (por la API)",
+  "ruta": null,
+  "api": [
+   "POST /api/v1/productos-ti/buscar"
+  ],
+  "quien": "Pricing y quien necesita el catálogo del e-commerce; «Comparar con Tienda Inglesa» depende de él",
+  "permiso": "precios.productos_ti",
+  "que_hace": "Busca en el catálogo de Tienda Inglesa (unos 53.000, se renueva cada 6 horas) y dice cuántos productos tiene y cuándo se bajó.",
+  "camino_feliz": "«dulce de leche»: 15 con precio, más de 1.000 en el catálogo, bajado hace menos de 12 horas.",
+  "casos_borde": [
+   "El feed no contesta: 503 en unos 10 s (la conexión de 10 s).",
+   "Después de un fallo, 503 en menos de 2 s durante 15 minutos: es la espera, no un intento.",
+   "La renovación falla y sigue contestando con el catálogo viejo (más de 12 horas)."
+  ],
+  "como_romperla": [
+   "Catálogo caído (503); la primera búsqueda después de vencer (medir); 1 letra (400); 61 por minuto (429); sin precios.productos_ti (403)."
+  ],
+  "usa_ia": false,
+  "critica": "media",
+  "datos": {
+   "crea": "Nada.",
+   "limpieza": "Nada."
+  },
+  "donde": "solo_lectura_en_produccion",
+  "humo": [
+   "solo-este"
+  ],
+  "umbral_ms": 15000,
+  "ia_rotacion": null
+ },
   {
    "clave": "productos-ti.fotos",
    "area": "productos-ti",

@@ -9,7 +9,8 @@ va un aviso corto a Ivan (alerta_a_ivan).
     python chequeo_antes_de_mandar.py --dia $S/campanas_2026-12-07.json --lecturas $S/lecturas.json \
         --historial "$(cat $S/historial.estado)"
 
-Devuelve un JSON (listo, faltan, gdu_sin_carrusel, historial, banners, alerta_a_ivan, para_el_mail)
+Devuelve un JSON (listo, faltan, gdu_sin_carrusel, gdu_carrusel_sin_imagen, historial, banners, alerta_a_ivan,
+para_el_mail)
 y sale con 0 si está todo, 1 si falta algo (el mail va igual, con el aviso a Ivan antes).
 """
 from __future__ import annotations
@@ -33,12 +34,44 @@ GDU = tuple(cn.cd.GDU)  # Disco, Devoto y Géant
 CARRUSEL = "Carrusel principal"
 
 
+def _es_carrusel(f: dict) -> bool:
+    """La fila viene del carrusel principal (la posición puede venir unida con «; » cuando la fila juntó
+    varios banners)."""
+    return any(p.strip().startswith(CARRUSEL) for p in (f.get("posicion") or "").split(";"))
+
+
+def _gdu_leidas(cadenas: dict, esperadas: list[str]) -> list[str]:
+    return [c for c in GDU if c in esperadas and (cadenas.get(c) or {}).get("estado") == "ok"]
+
+
 def gdu_sin_carrusel(cadenas: dict, filas: list[dict], esperadas: list[str]) -> list[str]:
-    """Las cadenas de GDU leídas «ok» sin ninguna fila del carrusel principal (la posición puede venir
-    unida con «; » cuando la fila juntó varios banners)."""
-    con = {f.get("cadena") for f in filas
-           if any(p.strip().startswith(CARRUSEL) for p in (f.get("posicion") or "").split(";"))}
-    return [c for c in GDU if c in esperadas and (cadenas.get(c) or {}).get("estado") == "ok" and c not in con]
+    """Las cadenas de GDU leídas «ok» sin ninguna fila del carrusel principal."""
+    con = {f.get("cadena") for f in filas if _es_carrusel(f)}
+    return [c for c in _gdu_leidas(cadenas, esperadas) if c not in con]
+
+
+def gdu_carrusel_sin_imagen(cadenas: dict, filas: list[dict], esperadas: list[str]) -> dict[str, tuple[int, int]]:
+    """Las cadenas de GDU leídas «ok» cuyo carrusel principal salió con más de la mitad de los banners sin
+    imagen: {cadena: (sin imagen, total)}. Si GDU renombra el atributo de la carga diferida, la diapositiva
+    sale con imagen="" y sin hash, y sin la imagen no hay pauta que leer. La cadena sin carrusel no entra:
+    esa ya la avisa gdu_sin_carrusel."""
+    r = {}
+    for c in _gdu_leidas(cadenas, esperadas):
+        del_carrusel = [f for f in filas if f.get("cadena") == c and _es_carrusel(f)]
+        sin = sum(1 for f in del_carrusel if not (f.get("imagen") or f.get("imagen_hash")))
+        if del_carrusel and sin * 2 > len(del_carrusel):
+            r[c] = (sin, len(del_carrusel))
+    return r
+
+
+def _y(nombres: list[str]) -> str:
+    return nombres[0] if len(nombres) == 1 else ", ".join(nombres[:-1]) + " y " + nombres[-1]
+
+
+def _todas_gdu(cadenas_con_falla, esperadas: list[str]) -> bool:
+    """Fallan todas las de GDU que se esperaban (y son más de una): va una sola línea en el mail."""
+    gdu = [c for c in GDU if c in esperadas]
+    return len(gdu) > 1 and list(cadenas_con_falla) == gdu
 
 
 def chequear(datos: dict | None, historial: str, lecturas: dict | None = None,
@@ -69,25 +102,42 @@ def chequear(datos: dict | None, historial: str, lecturas: dict | None = None,
     dia = dt.date.fromisoformat(fecha).strftime("%d/%m") if fecha else "hoy"
     para_el_mail = [f"{x['cadena']}: no se pudo leer hoy ({x['motivo']})" for x in faltan]
     sin_carrusel = gdu_sin_carrusel(cadenas, filas, esperadas)
-    para_el_mail += [f"{c}: se leyó, pero sin el carrusel principal de la portada (el sitio cambió cómo lo "
-                     "arma); faltan esas campañas y algunas pueden salir como que se fueron" for c in sin_carrusel]
+    # Si fallan todas las de GDU, una sola línea: tres líneas iguales en el mail no dicen más que una.
+    sobre_carrusel = ("sin el carrusel principal de la portada (el sitio cambió cómo lo arma); faltan esas "
+                      "campañas y algunas pueden salir como que se fueron")
+    if _todas_gdu(sin_carrusel, esperadas):
+        para_el_mail.append(f"{_y(sin_carrusel)}: se leyó, pero {sobre_carrusel}")
+    else:
+        para_el_mail += [f"{c}: se leyó, pero {sobre_carrusel}" for c in sin_carrusel]
+    sin_imagen = gdu_carrusel_sin_imagen(cadenas, filas, esperadas)
+    if _todas_gdu(sin_imagen, esperadas):
+        para_el_mail.append(f"{_y(list(sin_imagen))}: se leyó el carrusel principal, pero salió casi sin imágenes "
+                            "en las tres (el sitio cambió cómo las carga); esas campañas pueden estar incompletas")
+    else:
+        para_el_mail += [f"{c}: se leyó el carrusel principal, pero {sin} de {total} banners salieron sin imagen "
+                         "(el sitio cambió cómo las carga); esas campañas pueden estar incompletas"
+                         for c, (sin, total) in sin_imagen.items()]
     if not historial_ok:
         para_el_mail.append("Hoy sin comparar con los días anteriores: el historial no respondió "
                             f"({historial or 'sin detalle'}). Todo sale como foto del día.")
     alerta = None
-    if faltan or not historial_ok or sin_carrusel:
+    if faltan or not historial_ok or sin_carrusel or sin_imagen:
         partes = []
         if faltan:
             partes.append("Faltan " + "; ".join(f"{x['cadena']} ({x['motivo']})" for x in faltan) + ".")
         if sin_carrusel:
             partes.append("No se leyó el carrusel principal de " + ", ".join(sin_carrusel)
                           + ": hay que arreglar el scrapeo de GDU.")
+        if sin_imagen:
+            partes.append(f"El carrusel principal de {', '.join(sin_imagen)} salió casi sin imágenes: GDU cambió "
+                          "la carga diferida, hay que arreglar el scrapeo.")
         if not historial_ok:
             partes.append(f"El historial no anduvo ({historial or 'sin detalle'}): sin «Arrancaron hoy».")
         alerta = (f"Campañas de la competencia del {dia}, antes del mail a marketing. " + " ".join(partes)
                   + " El mail sale igual, con esto marcado.")
-    return {"listo": not faltan and historial_ok and not sin_carrusel, "fecha": fecha, "cadenas": lista,
-            "faltan": faltan, "gdu_sin_carrusel": sin_carrusel,
+    return {"listo": not faltan and historial_ok and not sin_carrusel and not sin_imagen, "fecha": fecha,
+            "cadenas": lista, "faltan": faltan, "gdu_sin_carrusel": sin_carrusel,
+            "gdu_carrusel_sin_imagen": list(sin_imagen),
             "historial": {"ok": historial_ok, "detalle": historial or ""},
             "banners": {"con_imagen": len(con_imagen), "sin_leer": len(sin_leer)},
             "alerta_a_ivan": alerta, "para_el_mail": para_el_mail}

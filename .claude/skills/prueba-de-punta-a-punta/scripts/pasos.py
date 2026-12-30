@@ -1325,14 +1325,74 @@ def elegir_leche(items: list[dict]) -> dict:
         (leches[0] if leches else items[0])
 
 
+# La búsqueda de Productos de TI de la prueba: la del camino feliz del mapa (productos-ti.pantalla).
+TERMINO_TI = "dulce de leche"
+# El servicio renueva el catálogo cada 6 horas; si la renovación falla, sigue contestando con el viejo
+# (catalogo() en backend/app/services/productos_ti.py). Más de 12 horas es que ya falló al menos una vez.
+CATALOGO_VIEJO_H = 12
+
+
+def veredicto_productos_ti(status: int, datos, ms: int | None, ahora: dt.datetime, en_seco: bool,
+                           red: str | None = None) -> tuple[str, str | None, list[str], str | None]:
+    """La búsqueda de Productos de TI («dulce de leche», sin IA): (estado, error, avisos, detalle). Pura.
+    Separa «el catálogo no baja» de «falla la IA de Comparar». El servicio no reintenta el feed en 15 minutos
+    después de un fallo: un 503 rápido es esa espera, no un intento; uno de unos 10 s es la conexión que se venció."""
+    ms_ = ms or 0
+    if status == 0:
+        return "no_anda", f"no contestó ({red or 'sin respuesta'}; {ms_} ms)", [], None
+    if status != 200:
+        dijo = datos.get("detail") if isinstance(datos, dict) else None
+        dijo = dijo if isinstance(dijo, str) else (json.dumps(dijo, ensure_ascii=False) if dijo else "")
+        if status == 503 and ms_ < 2000:
+            error = (f"503 en {ms_} ms: es la espera tras un fallo (el servidor no reintenta en 15 min), "
+                     "no un intento")
+        elif status == 503 and ms_ >= 9000:
+            error = f"503 en {ms_} ms: intentó bajar el feed y no respondió (conexión de 10 s)"
+        else:
+            error = f"{status} en {ms_} ms"
+        return "no_anda", (f"{error}. Dijo: «{dijo[:200]}»" if dijo else error), [], None
+    d = datos if isinstance(datos, dict) else {}
+    items = d.get("items") if isinstance(d.get("items"), list) else []
+    if not items:
+        return "no_anda", f"el catálogo no trajo nada para «{TERMINO_TI}» ({ms_} ms)", [], None
+    total_catalogo = d.get("total_catalogo") or 0
+    if total_catalogo <= (0 if en_seco else 1000):
+        return "no_anda", f"el catálogo tiene {total_catalogo} productos (tienen que ser más de 1000)", [], None
+    avisos, hace = [], ""
+    try:
+        bajado = dt.datetime.fromisoformat(str(d.get("actualizado")).replace("Z", "+00:00"))
+        horas = (ahora - bajado).total_seconds() / 3600
+        hace = f", bajado hace {horas:.0f} h"
+        if horas > CATALOGO_VIEJO_H:
+            avisos.append(f"el catálogo es de hace {horas:.0f} h: no se está renovando y contesta con el viejo")
+    except (TypeError, ValueError):
+        avisos.append("la respuesta no dice cuándo se bajó el catálogo")
+    detalle = f"{d.get('total') or len(items)} de {total_catalogo} en el catálogo{hace}"
+    return "anda", None, avisos, detalle
+
+
+def _buscar_en_productos_ti(ctx: Contexto) -> dict:
+    clave = "productos-ti.buscar"
+    if ctx.tiene("precios.productos_ti"):
+        return res(clave, "no_se_pudo", error="falta el permiso precios.productos_ti")
+    r = ctx.plataforma.post("/productos-ti/buscar", json_={"q": TERMINO_TI, "pagina": 1}, timeout=25)
+    estado, error, avisos, detalle = veredicto_productos_ti(r.status, r.datos, r.ms, dt.datetime.now(dt.timezone.utc),
+                                                            ctx.en_seco, r.error_de_red)
+    return res(clave, estado, r.ms, error=tapar(error)[:300] if error else None, detalle=detalle,
+               avisos=avisos + _lento(r.ms, _umbral(ctx, clave)))
+
+
 def paso_solo_este(ctx: Contexto) -> list[dict]:
+    # Primero el catálogo de Tienda, sin IA y aunque Buscar precios no haya traído nada: si no baja, «Comparar con
+    # Tienda» no tiene contra qué comparar y el rojo es del catálogo, no de la IA (29/12/2026).
+    catalogo = _buscar_en_productos_ti(ctx)
+    out = [catalogo]
     claves = ["precios.solo-este", "precios.comparar-con-tienda"]
     items = _items(ctx)
     if not items:
-        return todas(claves, "no_se_pudo", "la búsqueda de precios no trajo productos")
+        return out + todas(claves, "no_se_pudo", "la búsqueda de precios no trajo productos")
     leche = elegir_leche(items)
     cadenas = CADENAS_DE_LA_PRUEBA.split(",")
-    out = []
     if ctx.tiene("precios.search"):
         out.append(res("precios.solo-este", "no_se_pudo", error="falta el permiso precios.search"))
     else:
@@ -1347,6 +1407,9 @@ def paso_solo_este(ctx: Contexto) -> list[dict]:
                            detalle=f"{len((r.datos or {}).get('coincidencias') or [])} coincidencias de «{leche.get('nombre')}»"))
     if ctx.tiene("precios.productos_ti"):
         out.append(res("precios.comparar-con-tienda", "no_se_pudo", error="falta el permiso precios.productos_ti"))
+    elif catalogo["estado"] == "no_anda":
+        out.append(res("precios.comparar-con-tienda", "no_se_pudo",
+                       error=f"dependía de productos-ti.buscar: {catalogo['error']}"))
     else:
         buscado = str(leche.get("nombre") or TERMINO)[:400]
         r = ctx.plataforma.post("/precios/equivalente-ti", json_={"nombre": buscado, "codigos": []}, timeout=60)
