@@ -47,20 +47,21 @@ La plataforma manda el mail de **recuperar la contraseña** ("Olvidé mi
 contraseña" en el login) y, desde el 18/11/2026, los **avisos de la
 campanita** por mail (con el resumen de los cambios de precio;
 `backend/app/services/avisos_por_mail.py`). Salen por el proveedor que esté
-configurado (`backend/app/services/email_service.py`: Resend, SMTP o
-SendGrid; `EMAIL_PROVIDER` fuerza uno). Sin ninguno, la pantalla avisa que la
+configurado (`backend/app/services/email_service.py`: SMTP o SendGrid;
+`EMAIL_PROVIDER` fuerza uno). Sin ninguno, la pantalla avisa que la
 recuperación por mail no está activada y que hay que pedirle a quien
 administra una contraseña nueva, y los avisos quedan solo en la campanita.
 
 **En Render, por Gmail (desde el 21/12/2026).** Render es pago (1 CPU y 2 GB)
 y deja salir SMTP. Antes salía por Resend desde un dominio propio
 (tenovastudio.com), que venció y quedó suspendido el 21/12/2026: de ahí ya no
-sale nada (ni por Resend ni por Zoho). Hoy, en las variables del servicio
+sale nada (ni por Resend ni por Zoho). El 30/12/2026 se sacó Resend del
+código: `RESEND_API_KEY` ya no se lee. Hoy, en las variables del servicio
 `core-tienda-api` (verificado en Render el 21/12/2026):
 
 | Variable | Valor |
 | --- | --- |
-| `EMAIL_PROVIDER` | `smtp` (fuerza Gmail aunque estén `RESEND_API_KEY` o `SENDGRID_API_KEY`) |
+| `EMAIL_PROVIDER` | `smtp` (fuerza Gmail aunque esté `SENDGRID_API_KEY`) |
 | `SMTP_HOST` | `smtp.gmail.com` |
 | `SMTP_PORT` | `587` |
 | `SMTP_SEGURIDAD` | `starttls` |
@@ -73,8 +74,8 @@ por Gmail? Prescindir de Resend». Los mails del Escuadrón salen sin «responde
 a», así que las respuestas vuelven a la misma casilla, y la plataforma la lee
 por **IMAP** (`backend/app/services/correo_gmail.py`) con las mismas
 `SMTP_USER` y `SMTP_PASSWORD`. Las rutinas del Escuadrón mandan y leen a
-través de la plataforma: buzón de salida `POST /escuadron/correo/enviar` (con
-`CORREO_ENVIO=plataforma`) y buzón de entrada `GET /escuadron/correo/recibidos`
+través de la plataforma: buzón de salida `POST /escuadron/correo/enviar` y
+buzón de entrada `GET /escuadron/correo/recibidos`
 (solo la cuenta de agente). La palabra clave de Ivan por mail también se
 verifica leyendo la casilla.
 
@@ -97,8 +98,8 @@ casilla («Nunca enviar a spam» para el dominio de Tienda): Spam no está en
 «Todos», así que lo que cae ahí no le llega a ninguna rutina (la lista dice
 cuántos mails de gente de confianza hay en Spam). La plataforma abre la
 casilla en solo lectura: no marca nada como leído ni borra nada.
-`RESEND_RECIBIDOS_API_KEY` ya no se usa (si sigue cargada en Render, no
-molesta).
+`RESEND_API_KEY` y `RESEND_RECIBIDOS_API_KEY` ya no se usan (si siguen
+cargadas en Render, no molestan: se pueden borrar).
 
 En Azure no cambia nada: es la misma casilla y las mismas variables, con el
 secreto en la Container App. Si más adelante se quiere mandar desde el tenant

@@ -9,7 +9,6 @@ LOGO = RAIZ / "frontend" / "public" / "escuadron" / "logo-mail.png"
 
 
 def _modulo(monkeypatch, logo=None):
-    monkeypatch.setenv("CORREO_RESPONDER_A", "agentes@recibe.test")
     if logo is None:
         monkeypatch.delenv("CORREO_LOGO_URL", raising=False)
     else:

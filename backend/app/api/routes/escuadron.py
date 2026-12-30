@@ -653,7 +653,7 @@ async def responder_el_plan_por_correo(
 
 
 SIN_SERVICIO_DE_MAIL = ("La plataforma no tiene un servicio de mail configurado (EMAIL_PROVIDER y los datos de "
-                        "SMTP o de Resend en Render): no se mandó.")
+                        "SMTP en Render): no se mandó.")
 _UNA_DIRECCION = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
 # Lo que pesan los adjuntos en base64 como mucho (el tope, un tercio más, con aire): se mira antes de decodificarlos.
 _TOPE_BASE64 = (email_service.TOPE_ADJUNTOS_BYTES * 4) // 3 + 10_000
@@ -755,7 +755,7 @@ async def enviar_correo(
         raise HTTPException(status_code=413, detail=str(exc)) from None
     except email_service.MailInvalido as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    except Exception as exc:  # noqa: BLE001  (SMTP, Resend o SendGrid: cualquiera es «no salió»)
+    except Exception as exc:  # noqa: BLE001  (SMTP o SendGrid: cualquiera es «no salió»)
         if str(exc) == email_service.SIN_PROVEEDOR:
             raise HTTPException(status_code=503, detail=SIN_SERVICIO_DE_MAIL) from None
         logger.warning("escuadron: el mail del Escuadrón no salió (%s)", type(exc).__name__)

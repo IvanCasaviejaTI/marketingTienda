@@ -4,41 +4,25 @@ Ivan (01/12/2026): «el escuadrón lechuza debería de copiarme a mí
 automáticamente con las cosas» y que todos los mails le recuerden las dos
 palabras clave (A PRUEBAS / A PRODUCCIÓN). Lo hace el propio script
 (.claude/skills/correo-del-equipo/scripts/correo.py), no la memoria de cada
-agente. Sin red: se reemplaza el pedido a Resend.
+agente. Sin red: se reemplaza el envío por la plataforma.
 """
-import importlib
-import os
-import sys
-from pathlib import Path
-
 import pytest
 
-RAIZ = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(RAIZ / ".claude" / "skills" / "correo-del-equipo" / "scripts"))
+from correo_gmail_falso import cargar
 
 
 def _correo(monkeypatch, copia="ivan@ejemplo.test", ve_privado=False):
-    monkeypatch.setenv("CORREO_RESPONDER_A", "respuestas@ejemplo.test")
-    monkeypatch.setenv("CORREO_DOMINIOS", "ejemplo.test")
-    if ve_privado:
-        monkeypatch.setenv("CORREO_VE_PRIVADO", "1")
-    else:
-        monkeypatch.delenv("CORREO_VE_PRIVADO", raising=False)
-    if copia is None:
-        monkeypatch.delenv("CORREO_COPIA_SIEMPRE", raising=False)
-    else:
-        monkeypatch.setenv("CORREO_COPIA_SIEMPRE", copia)
-    import correo
-    correo = importlib.reload(correo)
+    correo = cargar(monkeypatch, CORREO_CASILLA="respuestas@ejemplo.test", CORREO_COPIA_SIEMPRE=copia,
+                    CORREO_VE_PRIVADO="1" if ve_privado else None)
     enviados = []
-    monkeypatch.setattr(correo, "pedir", lambda metodo, ruta, cuerpo=None: enviados.append(cuerpo) or {"id": "x"})
+    monkeypatch.setattr(correo, "enviar_por_la_plataforma", lambda cuerpo: enviados.append(cuerpo) or "x")
     return correo, enviados
 
 
 def test_ivan_va_en_copia_aunque_nadie_lo_ponga(monkeypatch):
     correo, enviados = _correo(monkeypatch)
     correo.enviar(["santiago@ejemplo.test"], [], "Precios", "Hola", nombre="Valentina")
-    assert enviados[0]["to"] == ["santiago@ejemplo.test"]
+    assert enviados[0]["para"] == ["santiago@ejemplo.test"]
     assert enviados[0]["cc"] == ["ivan@ejemplo.test"]
 
 
@@ -61,14 +45,14 @@ def test_sin_la_direccion_de_ivan_no_manda_nada(monkeypatch):
 def test_todo_mail_lleva_el_pie_con_las_palabras_clave_una_sola_vez(monkeypatch):
     correo, enviados = _correo(monkeypatch)
     correo.enviar(["a@ejemplo.test"], [], "a", "Cuerpo del mail")
-    texto = enviados[0]["text"]
+    texto = enviados[0]["texto"]
     assert texto.startswith("Cuerpo del mail")
     assert "copia siempre a Ivan" in texto
     assert "**A PRUEBAS**" in texto and "**A PRODUCCIÓN**" in texto and "**NO**" in texto
     assert "A PRUEBAS" in enviados[0]["html"]
     # Si el cuerpo ya lo traía (un reenvío), no se duplica.
     correo.enviar(["a@ejemplo.test"], [], "a", texto)
-    assert enviados[1]["text"].count("copia siempre a Ivan") == 1
+    assert enviados[1]["texto"].count("copia siempre a Ivan") == 1
 
 
 def test_las_respuestas_tambien_copian_a_ivan(monkeypatch):
@@ -77,15 +61,15 @@ def test_las_respuestas_tambien_copian_a_ivan(monkeypatch):
         "de": "fernanda@ejemplo.test", "para": ["respuestas@ejemplo.test"], "cc": [],
         "asunto": "Un pedido", "message_id": "<m1>", "references": ""})
     correo.responder("abc", "Lo anotamos.", nombre="Clara")
-    assert enviados[0]["to"] == ["fernanda@ejemplo.test"]
+    assert enviados[0]["para"] == ["fernanda@ejemplo.test"]
     assert enviados[0]["cc"] == ["ivan@ejemplo.test"]
-    assert "A PRODUCCIÓN" in enviados[0]["text"]
+    assert "A PRODUCCIÓN" in enviados[0]["texto"]
 
 
 def test_la_copia_con_nombre_se_limpia_y_no_se_repite(monkeypatch):
     correo, enviados = _correo(monkeypatch, copia="Ivan <IVAN@ejemplo.test>")
     correo.enviar(["ivan@ejemplo.test"], [], "a", "b")
-    assert "cc" not in enviados[0]
+    assert enviados[0]["cc"] == []
     correo.enviar(["otra@ejemplo.test"], [], "a", "b")
     assert enviados[1]["cc"] == ["ivan@ejemplo.test"]
 
@@ -115,7 +99,7 @@ def test_con_permitidos_la_copia_no_sale_a_quien_no_tiene_acceso(monkeypatch):
     assert enviados == []
     correo.responder("abc", "Datos VIP", nombre="Valentina",
                      permitidos=["emilia@ejemplo.test", "ivan@ejemplo.test"])
-    assert enviados[0]["to"] == ["emilia@ejemplo.test"]
+    assert enviados[0]["para"] == ["emilia@ejemplo.test"]
     assert enviados[0]["cc"] == ["ivan@ejemplo.test"]
 
 

@@ -92,9 +92,10 @@ def test_lo_que_el_script_no_manda(correo, plataforma, frenos, para, texto, duen
     assert not plataforma.pedidos and plataforma.gmail.ultimo is None
 
 
-def test_sin_la_plataforma_no_sale(correo, plataforma, frenos, monkeypatch):
-    monkeypatch.setattr(correo, "ENVIO", "")
-    with pytest.raises(SystemExit):
+def test_sin_la_cuenta_de_agente_no_sale(correo, plataforma, frenos, monkeypatch):
+    # Sale solo por la plataforma (la que lleva la cuenta de una por semana): sin su cuenta, no sale por ningún lado.
+    monkeypatch.delenv("VIP_CLAVE")
+    with pytest.raises(SystemExit, match="VIP_CLAVE"):
         correo.preguntar("ana@ejemplo.test", "Una pregunta", PREGUNTA, "lucia")
     assert not plataforma.pedidos
 

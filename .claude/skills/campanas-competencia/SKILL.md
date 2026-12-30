@@ -55,21 +55,17 @@ archivo, un commit, un PR o el cuaderno, y nunca muestres las claves.
   Ivan**, para `CORREO_COPIA_SIEMPRE`.
 - **La casilla del Escuadrón**, la de Gmail, la misma de las demás rutinas:
   va como `CORREO_CASILLA` en **cada** comando de correo de esta rutina (el
-  aviso a Ivan y el mail del día), con `CORREO_ENVIO=plataforma`. Desde el
+  aviso a Ivan y el mail del día); el mail sale por la plataforma. Desde el
   22/12/2026 todo va por Gmail (Ivan: «¿no podemos hacer todo por Gmail?»):
   el mail sale sin «responder a» y lo que contesten vuelve a esa casilla,
-  donde lo contesta el turno de correo, como Valentina (paso 5).
-  `CORREO_RESPONDER_A` ya no va: si tus instrucciones todavía lo dan, sacalo
-  (con él, las respuestas irían a la casilla de Resend de antes). Hay una sola
+  donde lo contesta el turno de correo, como Valentina (paso 5). Hay una sola
   casilla del equipo (Ivan, 21/12/2026: «es cualquiera que haya 3 casillas,
   cuando el Escuadrón es el que se encarga de todo»). La casilla de campañas
-  que se usaba antes (`campanas@`, en Resend) no se usa más para nada nuevo:
-  lo que todavía llegue ahí, de hilos viejos, lo lee el turno de correo
-  mientras Resend siga prendido. Con la casilla vieja de campañas en
-  `CORREO_RESPONDER_A`, `leer` y `responder` frenan (esa casilla ya no lee ni
-  contesta): si las instrucciones de tu rutina todavía la dan, o te piden
-  contestar las respuestas, son de antes del cambio; mandá el mail del día
-  con la del Escuadrón y no leas respuestas.
+  que se usaba antes (`campanas@`, en Resend) no se usa más: Resend está
+  apagado desde el 30/12/2026. Si las instrucciones de tu rutina todavía dan
+  `CORREO_RESPONDER_A` o `CORREO_ENVIO`, no hacen nada; si te piden contestar
+  las respuestas, son de antes del cambio: mandá el mail del día y no leas
+  respuestas.
 
 Las variables no pasan de un comando al otro: **cada** comando de esta
 rutina empieza con estas líneas (los valores de `VIP_*`, de la rutina; nunca
@@ -356,7 +352,7 @@ variables no pasan de un comando al otro).
 Si el chequeo salió con 1, primero el aviso a Ivan, solo a él:
 
 ```bash
-CORREO_ENVIO=plataforma CORREO_CASILLA=<casilla del Escuadrón> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C enviar \
+CORREO_CASILLA=<casilla del Escuadrón> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C enviar \
   --para <Ivan> --permitidos <Ivan> --asunto "⚠️ Campañas · 08/12: falta algo" \
   --cuerpo $S/aviso.md --nombre Valentina
 ```
@@ -369,7 +365,7 @@ ADJ=(--adjunto $S/campanas_$F.xlsx); ASUNTO="🏷️ Campañas de la competencia
 if [ "$(date -d "$F" +%u)" = 1 ] && [ -f $S/campanas_gdu_$F.pptx ]; then
   ADJ+=(--adjunto $S/campanas_gdu_$F.pptx); ASUNTO="$ASUNTO · con la presentación de GDU"
 fi
-CORREO_ENVIO=plataforma CORREO_CASILLA=<casilla del Escuadrón> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C enviar \
+CORREO_CASILLA=<casilla del Escuadrón> CORREO_COPIA_SIEMPRE=<Ivan> python3 $C enviar \
   --para <los de la rutina> --permitidos <los de la rutina, Ivan incluido> \
   --asunto "$ASUNTO" --cuerpo $S/mail.md --nombre Valentina \
   "${ADJ[@]}"
@@ -397,9 +393,8 @@ campañas no aplica.
 (así no salen dos respuestas). Lo que contesten al mail de campañas (o al
 aviso a Ivan) llega a la casilla del Escuadrón y lo contesta el **turno de
 correo del Escuadrón** (de lunes a viernes, cada hora de 8 a 18), **como
-Valentina** (`--nombre Valentina`), a todos los del hilo. También lo que
-todavía llegue a la casilla vieja de campañas, de hilos de antes del
-21/12/2026. Lo que sigue es para el turno de correo, cuando `leer` trae un
+Valentina** (`--nombre Valentina`), a todos los del hilo. Lo que sigue es
+para el turno de correo, cuando `leer` trae un
 mail con `de_campanas` true (skill `correo-del-equipo`, *Cuando alguien
 responde*).
 
@@ -566,9 +561,8 @@ desde la nube lo que la plataforma no trajo: si falta uno, esa cadena (o sus
 imágenes) sale como «no se pudo leer hoy» cuando hay que ir por la nube. El
 JSON anota en `hosts_nube` cada sitio que se contactó desde la nube y cómo le
 fue: si aparece uno nuevo, sumalo acá y avisale a Ivan. `api.resend.com` ya
-no hace falta (era para leer las respuestas, que ahora lee el turno de correo,
-y desde el 22/12/2026 el correo va todo por Gmail, a través de la plataforma):
-se puede sacar de la lista.
+no hace falta: Resend se apagó del todo el 30/12/2026 y el correo va todo por
+Gmail, a través de la plataforma.
 
 - **Disco, Devoto y Géant (GDU):** `www.disco.com.uy`, `www.devoto.com.uy`,
   `www.geant.com.uy`, `gdupimmaster-b83ba3fe28b7.herokuapp.com` (las bases y

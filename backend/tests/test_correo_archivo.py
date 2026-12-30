@@ -9,22 +9,21 @@ Ivan: «se guardan los correos». Lo que se fija acá, sin red:
   «Clientes VIP»);
 - si la copia falla, el mail sale igual y queda una línea en stderr sin
   direcciones ni claves;
-- `archivar-historial` sube los de la casilla del equipo y, si Resend no deja
-  listarlos, lo dice claro.
+- los adjuntos (el Excel y, los lunes, la presentación de GDU) van a la
+  plataforma con su tope, que es el de Gmail.
+
+Desde el 30/12/2026 el mail sale solo por la plataforma (Resend está apagado):
+acá se reemplaza `enviar_por_la_plataforma`.
 """
 import datetime as dt
 import hashlib
-import importlib
 import io
 import json
-import sys
 import urllib.error
-from pathlib import Path
 
 import pytest
 
-RAIZ = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(RAIZ / ".claude" / "skills" / "correo-del-equipo" / "scripts"))
+from correo_gmail_falso import CASILLA, RAIZ, cargar
 
 # El par de los ejemplos públicos de la documentación de AWS (no es de nadie). Partido en dos para
 # que ningún escáner de claves lo confunda con una de verdad.
@@ -36,14 +35,8 @@ STORAGE = {"PRECIOS_S3_ENDPOINT": "https://proyecto.storage.test/storage/v1/s3",
 
 @pytest.fixture
 def correo(monkeypatch):
-    monkeypatch.setenv("CORREO_RESPONDER_A", "respuestas@ejemplo.test")
-    monkeypatch.setenv("CORREO_DOMINIOS", "ejemplo.test")
-    monkeypatch.setenv("CORREO_COPIA_SIEMPRE", "ivan@ejemplo.test")
-    monkeypatch.setenv("CORREO_CASILLA", "agentes@equipo.test")
-    for v in (*STORAGE, "PRECIOS_PLATAFORMA_S3_BUCKET"):
-        monkeypatch.delenv(v, raising=False)
-    import correo as modulo
-    return importlib.reload(modulo)
+    monkeypatch.delenv("PRECIOS_PLATAFORMA_S3_BUCKET", raising=False)
+    return cargar(monkeypatch)
 
 
 @pytest.fixture
@@ -126,14 +119,15 @@ def test_sube_al_bucket_privado_con_la_ruta_y_la_firma(correo, con_storage, monk
     assert "/storage/v1/s3/otro-bucket/escuadron/" in pedidos[-1].full_url
 
 
-def _con_resend(correo, monkeypatch, id_="abc-1"):
+def _con_plataforma(correo, monkeypatch, id_="abc-1"):
+    """El buzón de salida de la plataforma, de mentira: anota cada mail y devuelve `id_`."""
     mandados = []
-    monkeypatch.setattr(correo, "pedir", lambda metodo, ruta, cuerpo=None: mandados.append(cuerpo) or {"id": id_})
+    monkeypatch.setattr(correo, "enviar_por_la_plataforma", lambda cuerpo: mandados.append(cuerpo) or id_)
     return mandados
 
 
 def test_enviar_deja_la_copia_solo_si_se_pide_y_nunca_lo_privado(correo, con_storage, monkeypatch):
-    _con_resend(correo, monkeypatch)
+    _con_plataforma(correo, monkeypatch)
     copias = []
     monkeypatch.setattr(correo, "subir_al_storage", lambda clave, datos, **_k: copias.append((clave, json.loads(datos))))
     # Como librería (las pruebas, otros scripts), no guarda nada.
@@ -156,14 +150,14 @@ def test_enviar_deja_la_copia_solo_si_se_pide_y_nunca_lo_privado(correo, con_sto
 
 
 def test_sin_la_clave_del_storage_no_hace_nada(correo, monkeypatch):
-    _con_resend(correo, monkeypatch)
+    _con_plataforma(correo, monkeypatch)
     monkeypatch.setattr(correo, "subir_al_storage", lambda *a, **k: pytest.fail("no tenía que subir"))
     assert correo.enviar(["a@ejemplo.test"], [], "🌙 Algo", "Hola", archivar=True) == "abc-1"
     assert correo.guardar_copia("abc-1", "🌙 Algo", "Hola", "Clara", None) is False
 
 
 def test_si_la_copia_falla_el_mail_sale_igual_y_lo_dice_sin_datos(correo, con_storage, monkeypatch, capsys):
-    _con_resend(correo, monkeypatch)
+    _con_plataforma(correo, monkeypatch)
 
     def falla(*_a, **_k):
         raise urllib.error.HTTPError("https://proyecto.storage.test/x", 403, "secreto-de-prueba", {}, None)
@@ -181,17 +175,17 @@ def test_si_la_copia_falla_el_mail_sale_igual_y_lo_dice_sin_datos(correo, con_st
 def test_los_lunes_va_la_presentacion_de_gdu_junto_al_excel(correo, con_storage, monkeypatch, tmp_path):
     """El mail de campañas de los lunes lleva el Excel y la presentación de GDU (.pptx; Ivan,
     15/12/2026). La copia del archivo es la de siempre: no nombra los adjuntos."""
-    mandados = _con_resend(correo, monkeypatch)
+    mandados = _con_plataforma(correo, monkeypatch)
     copias = []
     monkeypatch.setattr(correo, "subir_al_storage", lambda clave, datos, **_k: copias.append(json.loads(datos)))
     excel, ppt = tmp_path / "campanas_2026-12-21.xlsx", tmp_path / "campanas_gdu_2026-12-21.pptx"
     excel.write_bytes(b"PK excel")
     ppt.write_bytes(b"PK presentacion")
     assert ".pptx" in correo.ADJUNTOS_PERMITIDOS
-    assert correo.adjunto(ppt) == {"filename": ppt.name, "content": "UEsgcHJlc2VudGFjaW9u"}
+    assert correo.adjunto(ppt) == {"nombre": ppt.name, "contenido": "UEsgcHJlc2VudGFjaW9u"}
     assert correo.enviar(["a@ejemplo.test"], [], "🏷️ Campañas de la competencia · 21/12", "Hola",
                          adjuntos=[str(excel), str(ppt)], archivar=True) == "abc-1"
-    assert [a["filename"] for a in mandados[0]["attachments"]] == [excel.name, ppt.name]
+    assert [a["nombre"] for a in mandados[0]["adjuntos"]] == [excel.name, ppt.name]
     assert set(copias[0]) == {"id", "fecha", "firma", "asunto", "texto", "pr"}
     # Otra cosa no se adjunta, ni lo que no existe.
     for nombre in ("presentacion.ppt", "macro.pptm", "doc.docx", "programa.exe"):
@@ -203,9 +197,9 @@ def test_los_lunes_va_la_presentacion_de_gdu_junto_al_excel(correo, con_storage,
 
 
 def test_entre_todos_los_adjuntos_no_pasan_el_tope_del_mail(correo, monkeypatch, tmp_path):
-    # Resend acepta 40 MB por mail con los adjuntos en base64 (un tercio más): el tope de todos juntos entra.
-    assert correo.ADJUNTOS_TOPE_TOTAL_MB * 4 / 3 < 40
-    mandados = _con_resend(correo, monkeypatch)
+    # Sale por Gmail, que corta en 25 MB: la plataforma acepta hasta 24 entre todos (y cada uno, hasta ese tope).
+    assert correo.ADJUNTOS_TOPE_TOTAL_MB == 24
+    mandados = _con_plataforma(correo, monkeypatch)
     excel, ppt = tmp_path / "a.xlsx", tmp_path / "b.pptx"
     excel.write_bytes(b"x" * 600)
     ppt.write_bytes(b"x" * 600)
@@ -214,12 +208,17 @@ def test_entre_todos_los_adjuntos_no_pasan_el_tope_del_mail(correo, monkeypatch,
         correo.enviar(["a@ejemplo.test"], [], "🏷️ Campañas", "Hola", adjuntos=[str(excel), str(ppt)])
     assert mandados == []
     assert correo.enviar(["a@ejemplo.test"], [], "🏷️ Campañas", "Hola", adjuntos=[str(excel)]) == "abc-1"
+    # Uno solo que pasa el tope tampoco sale.
+    monkeypatch.setattr(correo, "ADJUNTOS_TOPE_TOTAL_MB", 0.0005)  # 500 bytes
+    with pytest.raises(SystemExit, match="pesa"):
+        correo.enviar(["a@ejemplo.test"], [], "🏷️ Campañas", "Hola", adjuntos=[str(excel)])
+    assert len(mandados) == 1
 
 
 def test_responder_guarda_la_copia_con_el_pr_del_hilo(correo, con_storage, monkeypatch):
-    _con_resend(correo, monkeypatch, id_="resp-1")
+    _con_plataforma(correo, monkeypatch, id_="resp-1")
     monkeypatch.setattr(correo, "detalle", lambda _id: {
-        "de": "ana@ejemplo.test", "para": ["respuestas@ejemplo.test"], "cc": [], "asunto": "🌙 Algo · 14/12",
+        "de": "ana@ejemplo.test", "para": [CASILLA], "cc": [], "asunto": "🌙 Algo · 14/12",
         "message_id": "<m@x>",
         "references": "", "pr_citado": 190})
     copias = []
@@ -231,83 +230,11 @@ def test_responder_guarda_la_copia_con_el_pr_del_hilo(correo, con_storage, monke
     assert len(copias) == 1
 
 
-def test_la_linea_de_comandos_tiene_privado_y_archivar_historial(correo):
+def test_la_linea_de_comandos_tiene_privado(correo):
     fuente = (RAIZ / ".claude" / "skills" / "correo-del-equipo" / "scripts" / "correo.py").read_text(encoding="utf-8")
     assert fuente.count('add_argument("--privado"') == 2
-    assert "archivar=not a.privado" in fuente and 'sub.add_parser("archivar-historial")' in fuente
+    assert "archivar=not a.privado" in fuente
+    # Lo mandado antes del 21/12/2026 por Resend ya no se puede listar: el comando que lo subía al archivo no está.
+    assert 'sub.add_parser("archivar-historial")' not in fuente and "def archivar_historial" not in fuente
     skill = (RAIZ / ".claude" / "skills" / "correo-del-equipo" / "SKILL.md").read_text(encoding="utf-8")
-    assert "--privado" in skill and "archivar-historial" in skill
-
-
-def test_archivar_historial_sube_los_de_la_casilla_del_equipo(correo, con_storage, monkeypatch):
-    ahora = dt.datetime.now(dt.timezone.utc)
-    hace = lambda dias: (ahora - dt.timedelta(days=dias)).isoformat()  # noqa: E731
-    paginas = {
-        "/emails?limit=100": {"has_more": True, "data": [
-            {"id": "m1", "from": "Clara · Escuadrón Lechuza <agentes@equipo.test>", "subject": "🌙 Algo", "created_at": hace(1)},
-            {"id": "m2", "from": "Plataforma <avisos@otra.test>", "subject": "Tu clave", "created_at": hace(1)},
-            {"id": "m3", "from": "Valentina · Escuadrón Lechuza <agentes@equipo.test>",
-             "subject": "📈 Clientes VIP · noviembre", "created_at": hace(2)},
-        ]},
-        "/emails?limit=100&after=m3": {"has_more": True, "data": [
-            {"id": "m4", "from": "Valentina · Escuadrón Lechuza <agentes@equipo.test>",
-             "subject": "🏷️ Campañas · 10/12", "created_at": hace(3)},
-            {"id": "m5", "from": "Clara · Escuadrón Lechuza <agentes@equipo.test>", "subject": "🌙 Viejo",
-             "created_at": hace(40)},
-        ]},
-    }
-    detalles = {
-        "/emails/m1": {"id": "m1", "from": "Clara · Escuadrón Lechuza <agentes@equipo.test>", "subject": "🌙 Algo",
-                       "text": "Hola Ivan.\n\nPR #190"},
-        "/emails/m4": {"id": "m4", "from": "Valentina · Escuadrón Lechuza <agentes@equipo.test>",
-                       "subject": "🏷️ Campañas · 10/12", "text": "Arrancó Ta-Ta."},
-    }
-    pedidos = []
-
-    def pedir(metodo, ruta, cuerpo=None):
-        pedidos.append(ruta)
-        return paginas.get(ruta) or detalles[ruta]
-
-    copias = []
-    monkeypatch.setattr(correo, "pedir", pedir)
-    monkeypatch.setattr(correo, "subir_al_storage", lambda clave, datos, **_k: copias.append((clave, json.loads(datos))))
-    assert correo.archivar_historial(30, pausa_s=0) == (2, 2)
-    assert [(c["id"], c["firma"], c["pr"]) for _, c in copias] == [("m1", "Clara", 190), ("m4", "Valentina", None)]
-    assert "/emails/m2" not in pedidos and "/emails/m3" not in pedidos and "/emails/m5" not in pedidos
-
-
-def test_archivar_historial_dice_claro_si_no_puede(correo, monkeypatch, con_storage):
-    def sin_permiso(metodo, ruta, cuerpo=None):
-        raise SystemExit("Resend respondió 401: restricted_api_key")
-
-    monkeypatch.setattr(correo, "pedir", sin_permiso)
-    with pytest.raises(SystemExit, match="no deja listar los mails mandados"):
-        correo.archivar_historial(7, pausa_s=0)
-
-
-def test_archivar_historial_sin_storage_no_empieza(correo, monkeypatch):
-    monkeypatch.setattr(correo, "pedir", lambda *a, **k: pytest.fail("no tenía que llamar a Resend"))
-    with pytest.raises(SystemExit, match="Falta la clave del Storage"):
-        correo.archivar_historial(7)
-
-
-def test_archivar_historial_con_la_casilla_de_gmail_sube_los_de_la_vieja(correo, con_storage, monkeypatch):
-    """Revisión del 21/12/2026: desde ese día la rutina pone en CORREO_CASILLA la de Gmail (sale por la
-    plataforma), pero lo de antes salió de la vieja y sigue siendo del equipo. Otro remitente de la cuenta de Resend,
-    no (aunque la casilla aparezca en su nombre)."""
-    monkeypatch.setenv("CORREO_CASILLA", "escuadron@gmail.test")
-    import correo as modulo
-    correo = importlib.reload(modulo)
-    hace = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=2)).isoformat()
-    vieja = "Clara · Escuadrón Lechuza <agentes.tienda@tenovastudio.com>"
-    disfrazado = '"agentes.tienda@tenovastudio.com" <otro@afuera.test>'
-    paginas = {"/emails?limit=100": {"has_more": False, "data": [
-        {"id": "m1", "from": vieja, "subject": "🌙 Informe", "created_at": hace},
-        {"id": "m2", "from": disfrazado, "subject": "🌙 Otro", "created_at": hace},
-    ]}}
-    detalles = {"/emails/m1": {"id": "m1", "from": vieja, "subject": "🌙 Informe", "text": "Hola Ivan."}}
-    copias = []
-    monkeypatch.setattr(correo, "pedir", lambda metodo, ruta, cuerpo=None: paginas.get(ruta) or detalles[ruta])
-    monkeypatch.setattr(correo, "subir_al_storage", lambda clave, datos, **_k: copias.append(json.loads(datos)))
-    assert correo.archivar_historial(30, pausa_s=0) == (1, 1)
-    assert [(c["id"], c["firma"]) for c in copias] == [("m1", "Clara")]
+    assert "--privado" in skill

@@ -257,14 +257,14 @@ quien haga falta. Desde el 22/12/2026 el correo va **todo por Gmail**, con la
 cuenta del Escuadrón (Ivan: «¿no podemos hacer todo por Gmail? Prescindir de
 Resend»; el dominio de antes, tenovastudio.com, venció el 21/12/2026). Las
 rutinas mandan a través de la plataforma (el buzón de salida, `POST
-/escuadron/correo/enviar` con `CORREO_ENVIO=plataforma`), los mails salen sin
+/escuadron/correo/enviar`), los mails salen sin
 «responder a» y las respuestas vuelven a la misma casilla, que la plataforma
 lee por IMAP y les pasa a las rutinas (`GET /escuadron/correo/recibidos`):
 hay **una sola casilla del equipo, la de Gmail del Escuadrón** (las
 respuestas al mail de campañas también llegan ahí y las contesta el turno de
-correo, como Valentina). La casilla de Resend de antes se sigue leyendo solo
-mientras dure la transición (`CORREO_CASILLA_RESEND` en la rutina), para no
-perder las respuestas a los mails viejos. De la misma casilla salen los avisos
+correo, como Valentina). Resend está apagado del todo desde el 30/12/2026
+(Ivan: «Que lo apague ahora. Si ya no lo usamos»): no se manda ni se lee nada
+por ahí. De la misma casilla salen los avisos
 de la campanita, el resumen de precios y «Recuperá tu contraseña»: lo que les
 contestan también llega ahí, y cada mail dice si es una respuesta automática
 (`automatico`, no se contesta) y si contesta un mail del Escuadrón
