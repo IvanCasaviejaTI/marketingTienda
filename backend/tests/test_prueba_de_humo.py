@@ -316,8 +316,13 @@ def test_comparar_con_tienda_sin_producto_es_aviso_y_la_ia_que_falla_es_rojo():
 
 
 AHORA = dt.datetime(2026, 12, 29, 11, 0, tzinfo=dt.timezone.utc)
-SIN_CATALOGO = {"detail": "No se pudo traer el catálogo de Tienda Inglesa (el link del e-commerce no respondió). "
-                          "Probá de nuevo en unos minutos."}
+
+
+def _sin_catalogo(categoria="agotado"):
+    """El 503 del catálogo con el texto que arma el servidor (aviso_sin_catalogo, 30/12/2026)."""
+    from app.services import productos_ti as ti
+
+    return {"detail": ti.aviso_sin_catalogo(ti.ErrorDeCatalogo("no respondió", categoria))}
 
 
 def _catalogo_ti(n_items=15, horas=2, total_catalogo=53_000):
@@ -341,30 +346,97 @@ def test_la_busqueda_de_productos_ti_separa_el_catalogo_de_la_ia():
     assert P.veredicto_productos_ti(200, _catalogo_ti(total_catalogo=40), 900, AHORA, True)[0] == "anda"
 
 
-def test_un_503_del_catalogo_dice_si_fue_un_intento_o_la_espera():
-    estado, error, _, _ = P.veredicto_productos_ti(503, SIN_CATALOGO, 10_300, AHORA, False)
+@pytest.mark.parametrize("categoria", ["agotado", "rechazo", "columnas", "vacio", None])
+def test_un_503_del_catalogo_dice_primero_el_motivo(categoria):
+    """El 503 dice por qué no bajó el catálogo (30/12/2026): eso va primero y entra entero en el renglón del informe
+    (corta a 160). Durante la espera de 15 minutos (un 503 rápido) dice el mismo motivo y que no fue un intento."""
+    from app.services import productos_ti as ti
+
+    motivo = ti._MOTIVOS.get(categoria, ti._MOTIVO_DESCONOCIDO)
+    for ms in (10_300, 80):
+        estado, error, _, _ = P.veredicto_productos_ti(503, _sin_catalogo(categoria), ms, AHORA, False)
+        assert estado == "no_anda"
+        assert error.startswith(f"el catálogo de Tienda Inglesa no baja: {motivo} (503 en {ms} ms"), error
+        assert len(error) <= 160, error
+        assert ("espera 15 min" in error) == (ms < 2000)
+
+
+def test_un_503_sin_el_motivo_del_catalogo_dice_lo_que_se_sabe_por_el_tiempo():
+    # Un 503 que no es el del catálogo (el proxy de Render, un servidor viejo): lo que dice el tiempo y lo que dijo.
+    otro = {"detail": "Service Unavailable"}
+    estado, error, _, _ = P.veredicto_productos_ti(503, otro, 10_300, AHORA, False)
     assert estado == "no_anda" and "503 en 10300 ms" in error and "no respondió (conexión de 10 s)" in error
-    estado, error, _, _ = P.veredicto_productos_ti(503, SIN_CATALOGO, 80, AHORA, False)
+    assert "Dijo: «Service Unavailable»" in error
+    estado, error, _, _ = P.veredicto_productos_ti(503, None, 80, AHORA, False)
     assert estado == "no_anda" and "503 en 80 ms" in error and "espera tras un fallo" in error
     estado, error, _, _ = P.veredicto_productos_ti(0, None, 25_000, AHORA, False, "no contestó en 25 s")
     assert estado == "no_anda" and "no contestó" in error
     assert P.veredicto_productos_ti(403, {"detail": "Sin permiso"}, 50, AHORA, False)[1].startswith("403 en 50 ms")
 
 
-def test_con_el_catalogo_caido_comparar_no_se_pudo_y_no_se_pide(tmp_path):
-    """Si el catálogo no baja, «Comparar con Tienda» no se prueba (no es la IA) y no se gasta el pedido."""
-    pl = _Falsa([PL.Respuesta(503, SIN_CATALOGO, ms=10_300),
-                 PL.Respuesta(200, {"coincidencias": [{"tienda": "ElDorado"}], "no_respondieron": []}, ms=4000)])
-    pl.yo = {"is_superuser": True}
-    ctx = P.Contexto(plataforma=pl, web="w", entorno="produccion", en_seco=False, salida=tmp_path, mapa=MAPA,
-                     hoy=LUNES, compartido={"items_de_la_busqueda": [{"nombre": "Leche Conaprole Entera 1 L"}]})
-    por = {r["clave"]: r for r in P.paso_solo_este(ctx)}
-    assert por["productos-ti.buscar"]["estado"] == "no_anda"
-    assert por["precios.solo-este"]["estado"] == "anda"
-    comparar = por["precios.comparar-con-tienda"]
-    assert comparar["estado"] == "no_se_pudo" and comparar["error"].startswith("dependía de productos-ti.buscar: 503")
-    assert ("POST", "/productos-ti/buscar") in pl.pedidos
-    assert not any(url == "/precios/equivalente-ti" for _, url in pl.pedidos)
+def test_la_caida_del_catalogo_de_punta_a_punta(tmp_path, monkeypatch):
+    """La caída del 29/12/2026, de punta a punta: el feed de Tienda Inglesa no contesta, el servidor de verdad
+    contesta la búsqueda con el 503 y su motivo, y la prueba de la mañana lo dice primero en el informe. «Comparar
+    con Tienda» queda gris con el mismo motivo y no se pide (no es la IA, no se gasta). La segunda búsqueda, durante
+    la espera de 15 minutos, dice lo mismo."""
+    import asyncio
+    from types import SimpleNamespace
+
+    import httpx
+    import requests
+
+    from app.core.deps import get_current_user
+    from app.main import app
+    from app.services import productos_ti as ti
+
+    def sin_respuesta(*a, **k):
+        raise requests.ConnectTimeout(f"HTTPSConnectionPool: timed out {ti.FEED_URL}")
+
+    monkeypatch.setattr(ti.requests, "get", sin_respuesta)
+    usuario = SimpleNamespace(id=1, is_superuser=False, es_externo=False, permissions=["precios.productos_ti"])
+
+    async def buscar_dos_veces():
+        # Lo mismo que pide la prueba de la mañana.
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://prueba/api/v1") as c:
+            return [await c.post("/productos-ti/buscar", json={"q": P.TERMINO_TI, "pagina": 1}) for _ in range(2)]
+
+    ti._olvidar()
+    app.dependency_overrides[get_current_user] = lambda: usuario
+    try:
+        intento, espera = asyncio.run(buscar_dos_veces())
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
+        ti._olvidar()
+    assert intento.status_code == espera.status_code == 503, intento.text
+
+    # La primera es el intento (la conexión de 10 s del feed); la segunda, la espera (un 503 rápido).
+    for respuesta, ms in ((intento, 10_300), (espera, 80)):
+        pl = _Falsa([PL.Respuesta(503, respuesta.json(), ms=ms),
+                     PL.Respuesta(200, {"coincidencias": [{"tienda": "ElDorado"}], "no_respondieron": []}, ms=4000)])
+        pl.yo = {"is_superuser": True}
+        ctx = P.Contexto(plataforma=pl, web="w", entorno="produccion", en_seco=False, salida=tmp_path, mapa=MAPA,
+                         hoy=LUNES, compartido={"items_de_la_busqueda": [{"nombre": "Leche Conaprole Entera 1 L"}]})
+        resultados = P.paso_solo_este(ctx)
+        por = {r["clave"]: r for r in resultados}
+        buscar = por["productos-ti.buscar"]
+        assert buscar["estado"] == "no_anda"
+        assert buscar["error"].startswith("el catálogo de Tienda Inglesa no baja: el e-commerce tardó demasiado en "
+                                          f"responder (503 en {ms} ms"), buscar["error"]
+        assert ("espera 15 min" in buscar["error"]) == (ms < 2000)
+        assert not any(x in buscar["error"].lower() for x in ("http", "imasdev", "timed out"))
+        assert por["precios.solo-este"]["estado"] == "anda"
+        comparar = por["precios.comparar-con-tienda"]
+        assert comparar["estado"] == "no_se_pudo"
+        assert comparar["error"].startswith("dependía de productos-ti.buscar: el catálogo de Tienda Inglesa no baja")
+        assert ("POST", "/productos-ti/buscar") in pl.pedidos
+        assert not any(url == "/precios/equivalente-ti" for _, url in pl.pedidos)
+        informe = H.informe_md({"entorno": "produccion", "empezo_at": "2026-12-31T09:40:00+00:00",
+                                "resultados": resultados})
+        assert ("- `productos-ti.buscar`: el catálogo de Tienda Inglesa no baja: el e-commerce tardó demasiado en "
+                f"responder (503 en {ms} ms") in informe
+    # Con Comparar en gris, el rojo es de la búsqueda: tiene que ser crítica para que vaya a la pizarra como arreglo
+    # del día y con mail a Ivan (salud.py falla), como iba cuando el rojo salía en Comparar.
+    assert next(f for f in MAPA["funciones"] if f["clave"] == "productos-ti.buscar")["critica"] == "alta"
 
 
 def test_sin_productos_de_la_busqueda_el_catalogo_igual_se_prueba(tmp_path):

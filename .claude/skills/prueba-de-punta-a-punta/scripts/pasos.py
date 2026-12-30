@@ -1330,19 +1330,34 @@ TERMINO_TI = "dulce de leche"
 # El servicio renueva el catálogo cada 6 horas; si la renovación falla, sigue contestando con el viejo
 # (catalogo() en backend/app/services/productos_ti.py). Más de 12 horas es que ya falló al menos una vez.
 CATALOGO_VIEJO_H = 12
+# El 503 del catálogo dice por qué no lo pudo traer (aviso_sin_catalogo en backend/app/services/productos_ti.py,
+# 30/12/2026): «No se pudo traer el catálogo de Tienda Inglesa (<motivo>). Probá de nuevo en unos minutos.»
+_MOTIVO_SIN_CATALOGO = re.compile(r"cat[aá]logo de Tienda Inglesa \(([^()]+)\)")
+
+
+def motivo_sin_catalogo(dijo: str | None) -> str | None:
+    """El motivo que da el 503 del catálogo («el e-commerce tardó demasiado en responder»…), o None. Pura."""
+    m = _MOTIVO_SIN_CATALOGO.search(dijo or "")
+    return m.group(1).strip() if m else None
 
 
 def veredicto_productos_ti(status: int, datos, ms: int | None, ahora: dt.datetime, en_seco: bool,
                            red: str | None = None) -> tuple[str, str | None, list[str], str | None]:
     """La búsqueda de Productos de TI («dulce de leche», sin IA): (estado, error, avisos, detalle). Pura.
-    Separa «el catálogo no baja» de «falla la IA de Comparar». El servicio no reintenta el feed en 15 minutos
-    después de un fallo: un 503 rápido es esa espera, no un intento; uno de unos 10 s es la conexión que se venció."""
+    Separa «el catálogo no baja» de «falla la IA de Comparar». Si el 503 dice por qué, eso va primero: el informe
+    corta cada falla a 160 caracteres. El servicio no reintenta el feed en 15 minutos después de un fallo: un 503
+    rápido es esa espera (con el motivo del fallo), no un intento nuevo."""
     ms_ = ms or 0
     if status == 0:
         return "no_anda", f"no contestó ({red or 'sin respuesta'}; {ms_} ms)", [], None
     if status != 200:
         dijo = datos.get("detail") if isinstance(datos, dict) else None
         dijo = dijo if isinstance(dijo, str) else (json.dumps(dijo, ensure_ascii=False) if dijo else "")
+        motivo = motivo_sin_catalogo(dijo) if status == 503 else None
+        if motivo:
+            espera = ": el servidor espera 15 min antes de reintentar" if ms_ < 2000 else ""
+            return "no_anda", f"el catálogo de Tienda Inglesa no baja: {motivo} (503 en {ms_} ms{espera})", [], None
+        # Sin el motivo (un 503 que no es el del catálogo, como el del proxy de Render): lo que dice el tiempo.
         if status == 503 and ms_ < 2000:
             error = (f"503 en {ms_} ms: es la espera tras un fallo (el servidor no reintenta en 15 min), "
                      "no un intento")
