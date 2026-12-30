@@ -29,6 +29,7 @@ import {
   type ElMesVip, type EventoDelMes, type Fuente, type InfoDeFuente,
 } from "@/lib/clientes-vip/el-mes";
 import { useVip } from "./ProveedorVip";
+import CruceVip from "./CruceVip";
 import { Chip, EncabezadoDeSeccion, NOTA, TARJETA, TEXTO_2, TINTA, VerMas } from "./Tablero";
 
 const FOCO = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2a78d6] dark:focus-visible:ring-[#5ea2ee]";
@@ -162,6 +163,9 @@ export default function ElMes() {
 
       <LineaDeTiempo d={d} eventos={eventos} fuentes={aLaVistaFuentes} elegido={elegido} onElegir={setElegido} t={t}
                      idioma={idioma} nombreDelMes={nombreDelMes} />
+
+      {/* La etapa 2: esas acciones cruzadas con lo que compraron los VIP (sigue a las fuentes a la vista). */}
+      <CruceVip mes={cual} ocultas={ocultas} t={t} idioma={idioma} />
 
       <section aria-labelledby="el-mes-lista" className="space-y-4">
         <h3 id="el-mes-lista" className={`text-base font-semibold ${TINTA}`}>{t("clientesVip.elMes.lista.titulo")}</h3>
