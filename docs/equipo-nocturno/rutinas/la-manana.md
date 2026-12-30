@@ -61,6 +61,11 @@ La lleva Ramiro (`pedidos.py contar ramiro "Probando la plataforma en producció
 
 ## 2. La mesa
 
+Antes de armarla, el cuaderno al día con lo publicado: `python3
+.claude/skills/cuaderno-de-hallazgos/scripts/al_dia.py aplicar --cuaderno $S/cuaderno` (pizarra #50). Así los
+hallazgos abiertos de cada uno no traen lo que ya está en `main`, y lo que quedó «para revisar» va a la parte de su
+dueño. Si cambió algo, se sube con el acta.
+
 Armala como dice el skill («La mesa»): lo común y la parte de cada uno, en `$S/mesa/`. La parte de cada uno sale de
 `duenos.json` y dice si tiene novedad.
 

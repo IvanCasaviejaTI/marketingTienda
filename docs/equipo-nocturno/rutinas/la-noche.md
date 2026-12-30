@@ -49,6 +49,13 @@ Leé `docs/equipo-nocturno/EQUIPO.md`, el skill `el-dia-del-escuadron` («La noc
 `docs/equipo-nocturno/README.md`, «La regla de oro», «Cómo probar», «La plataforma andando», «Límites» y «Formato
 del informe». Del cerebro, «Lo que sabemos» y las últimas 60 líneas del diario.
 
+**Antes de elegir nada, el cuaderno al día con lo publicado** (pizarra #50, 30/12/2026: la noche podía rehacer
+hallazgos que ya estaban en `main`): `python3 .claude/skills/cuaderno-de-hallazgos/scripts/al_dia.py aplicar
+--cuaderno $S/cuaderno` y, si cambió algo, `equipo.py subir --mensaje "Cuaderno: al día con main"`. Lo que pasó a
+Hechos no se construye. Lo que quedó con `- **En main (…, para revisar):**` lo lee Sofía antes de proponer: si está
+entero, a Hechos; si no, en esa línea va qué falta, y solo eso se puede proponer (skill `cuaderno-de-hallazgos`,
+«Poner al día»).
+
 **El encargo es «Para la noche»** del acta del último día hábil: `cuaderno/dias/<fecha>.md`, con la fecha de
 `equipo.py ayer` (el lunes a las 2, la del viernes). La escribieron Sofía y Tomás a las 18 con lo que pasó en el día.
 El orden:

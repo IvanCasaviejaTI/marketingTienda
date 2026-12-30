@@ -79,6 +79,28 @@ entero. Hasta que la primera retro arme «Lo que sabemos», se leen las últimas
    también si lo anotado **sigue pasando** y no pierde tiempo en lo
    descartado.
 2. **Poner al día lo de noches anteriores:**
+   - **Primero, lo que ya está en `main`** (pizarra #50, 30/12/2026: H-154,
+     H-005, H-159 y H-167 seguían en «Abiertos» con #198 y #223 ya
+     publicados, y la noche podía rehacerlos). Antes de elegir qué
+     construir:
+
+     ```bash
+     A=.claude/skills/cuaderno-de-hallazgos/scripts/al_dia.py
+     python3 $A revisar --cuaderno $S/cuaderno   # qué Abiertos nombra main, sin tocar nada
+     python3 $A aplicar --cuaderno $S/cuaderno   # los pasa o los marca
+     ```
+
+     Lee los commits de `main` y los PR mergeados (con `gh`) que nombran
+     cada H-xxx de «Abiertos». Lo que el último PR o commit dice arreglado
+     entero pasa arriba de **Hechos** con su **Estado:** (PR, commit y «no
+     visto en pantalla sobre main todavía»). Lo que dice «en parte», «no se
+     tocó» o solo lo nombra queda en Abiertos con una línea
+     `- **En main (DD/MM, para revisar):** …`: quien elige lo lee y, si
+     está entero, lo pasa a Hechos; si no, cambia esa línea por lo que falta
+     (`- **En main (DD/MM):** #N (commit): lo que entró. **Queda:** …`). Lo
+     que ya nombra una línea «En main» no se vuelve a marcar. Sin `gh` no
+     pasa nada a Hechos solo (lo marca para revisar). Si cambió algo, se sube
+     enseguida (`equipo.py subir --mensaje "Cuaderno: al día con main"`).
    - «En curso» cuyo PR ya está en `main` (`git log origin/main --oneline`
      o el PR mergeado) → pasa a **Hechos** con la fecha.
    - «En curso» cuyo PR se cerró sin mergear (Ivan dijo no) → **Descartados**
