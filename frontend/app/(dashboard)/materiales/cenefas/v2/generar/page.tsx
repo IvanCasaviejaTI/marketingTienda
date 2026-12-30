@@ -34,7 +34,14 @@ export default function GenerarPage() {
   const allowed = useSuperuserGuard();
   // Lucía (16/12/2026: «el asistente de cada uno debe ser el que tiene la tarea»), con ai.cenefas.
   const { user } = useCurrentUser();
-  const [step, setStep] = useState<Step>(1);
+  // Una corrida suelta que quedó «Esperando confirmación» se retoma desde el
+  // Historial (?job=, H-202): se entra derecho a su revisión. La pantalla no
+  // dibuja nada hasta confirmar el permiso, así que leer la dirección acá no
+  // cambia lo que sale del servidor.
+  const [jobInicial] = useState<string | null>(() =>
+    typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("job"),
+  );
+  const [step, setStep] = useState<Step>(jobInicial ? 3 : 1);
 
   // Configuración
   const [tmplMode,    setTmplMode]    = useState<TmplMode>("v2");
@@ -68,7 +75,7 @@ export default function GenerarPage() {
 
   // La corrida en curso. Su espera, la revisión y la descarga son de
   // PreviewStep (paso 3).
-  const [jobId, setJobId] = useState<string | null>(null);
+  const [jobId, setJobId] = useState<string | null>(jobInicial);
   // Mientras se sube el Excel y se crea la corrida. Un segundo clic en
   // «Generar» creaba otra corrida: la pantalla seguía una sola y la otra
   // quedaba «Esperando confirmación» en el Historial (H-008). El ref frena
@@ -79,13 +86,6 @@ export default function GenerarPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const paramId = params.get("template_id");
-    // Una corrida suelta que quedó «Esperando confirmación» se retoma desde el
-    // Historial (?job=, H-202): se entra derecho a su revisión.
-    const paramJob = params.get("job");
-    if (paramJob) {
-      setJobId(paramJob);
-      setStep(3);
-    }
 
     Promise.all([
       cenefasV2Api.listTemplates(),

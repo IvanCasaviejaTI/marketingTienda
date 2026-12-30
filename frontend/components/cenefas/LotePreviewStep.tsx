@@ -163,7 +163,7 @@ export default function LotePreviewStep({ loteId, onBack }: LotePreviewStepProps
       .then(({ data }) => { if (!cancelado) setDetalle(data as unknown as CenefaLoteItem); })
       .catch(() => { /* se muestra el estado de carga */ });
     return () => { cancelado = true; };
-  }, [actualId, actualStatus]);
+  }, [actualId, actualStatus, setSelectedComponentId]);
 
   // Pide el relleno cada vez que se prende la vista o cambia lo que se mira:
   // depende de la caja y el cuerpo de cada cuadro, asi que al mover o
