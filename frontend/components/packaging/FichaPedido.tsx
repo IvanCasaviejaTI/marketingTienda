@@ -7,6 +7,7 @@ import { packagingApi } from '@/lib/api'
 import { extractErrorDetail } from '@/lib/errors'
 import { CamposDelPedido } from './CamposDelPedido'
 import { ArchivosDelCampo, EntregasDelPedido } from './ArchivosYEntregas'
+import { ManualDelPedido } from './ManualDeMarca'
 import {
   COLUMNAS_PACKAGING, TIPO_TRABAJO_LABEL, aQuienLeToca, columnaPackaging, datosDe, faltaEnElPedido,
   fechaCortaPackaging, marcaYTrabajo, pedidoParaMandar, type ArchivoPackaging, type DatosDelPedido, type FichaPackaging,
@@ -152,7 +153,11 @@ export function FichaPedido({
                     <Campo rotulo="Marca">{solicitud.marca}</Campo>
                     <Campo rotulo="Producto">{solicitud.producto}</Campo>
                     <Campo rotulo="Tipo de trabajo">{TIPO_TRABAJO_LABEL[solicitud.tipo_trabajo]}</Campo>
-                    <Campo rotulo="Manual de marca">{solicitud.manual === 'premium' ? 'Premium' : 'Básico'}</Campo>
+                    <Campo rotulo="Manual de marca">
+                      {solicitud.manual === 'premium' ? 'Premium' : 'Básico'}
+                      {/* El PDF del manual, si está cargado (30/12/2026). */}
+                      <ManualDelPedido marca={solicitud.marca} manual={solicitud.manual} />
+                    </Campo>
                     {solicitud.tipo_trabajo === 'otros' && (
                       <Campo rotulo="Qué trabajo se necesita" ancho>{solicitud.detalle_trabajo}</Campo>
                     )}

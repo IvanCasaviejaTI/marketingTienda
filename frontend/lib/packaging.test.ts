@@ -1,7 +1,8 @@
 /**
  * Pruebas del tablero y el formulario de Packaging (06/12/2026), y de lo del
  * 29/12/2026: la marca aparte (y cuándo aparece el manual premium), la etapa
- * en la que arranca un pedido y los archivos que se pueden subir.
+ * en la que arranca un pedido y los archivos que se pueden subir. Y del
+ * 30/12/2026: cuándo se muestra el manual de marca del pedido.
  */
 import {
   AREAS_PACKAGING, COLUMNAS_PACKAGING, ETAPA_INICIAL, MAX_ARCHIVOS_POR_SUBIDA, MAX_BYTES_ARCHIVO_PACKAGING, aQuienLeToca,
@@ -9,7 +10,8 @@ import {
   fechaCortaPackaging, fechaYHoraPackaging, grillaDelTablero, manualesDisponibles, marcaYTrabajo, pedidoParaMandar,
   problemaConArchivoPackaging, sumarArchivosPackaging, textoDeOctogonos, textoEntregasPendientes, textoEtapaInicial,
   columnasParaMover, linkDelPedido, opcionesDelMenuDelPedido, pedidoDelLink, personasParaAsignar, preguntaParaBorrar,
-  type SolicitudPackaging,
+  conManualCargado, etiquetaParaSubirManual, manualDelPedido, manualParaMostrar, nombreDelManual, problemaConManual,
+  textoDelManual, type ManualesPackaging, type SolicitudPackaging,
 } from './packaging'
 import { MARGEN_DEL_MENU, SEPARACION_DEL_ANCLA, opcionConTecla, posicionDelMenu, punto } from './menuFlotante'
 
@@ -221,6 +223,49 @@ igual('se saltea las deshabilitadas', opcionConTecla('ArrowDown', 0, 4, [false, 
 igual('Inicio se saltea la primera si está deshabilitada', opcionConTecla('Home', 3, 4, [true, false, false, false]), 1)
 igual('otra tecla: nada', opcionConTecla('a', 0, 4), null)
 igual('todas deshabilitadas: nada', opcionConTecla('ArrowDown', 0, 2, [true, true]), null)
+
+console.log('\nel manual de marca del pedido (30/12/2026)')
+igual('el texto del enlace', [textoDelManual('premium'), textoDelManual('basico')],
+  ['Manual de marca premium (PDF)', 'Manual de marca básico (PDF)'])
+igual('para una frase y para subirlo', [nombreDelManual('premium'), etiquetaParaSubirManual('basico')],
+  ['manual de marca premium', 'Subir el manual de marca básico (PDF)'])
+igual('premium con TI: el premium', manualDelPedido({ marca: 'TI', manual: 'premium' }), 'premium')
+igual('premium con «Tienda Inglesa»: el premium', manualDelPedido({ marca: 'Tienda Inglesa', manual: 'premium' }), 'premium')
+igual('premium sin marca (uno de antes): ninguno', manualDelPedido({ marca: null, manual: 'premium' }), null)
+igual('premium con otra marca: ninguno', manualDelPedido({ marca: 'VDS', manual: 'premium' }), null)
+igual('básico, con cualquier marca: el básico', [manualDelPedido({ marca: 'VDS', manual: 'basico' }), manualDelPedido({ marca: 'TI', manual: 'basico' })],
+  ['basico', 'basico'])
+igual('sin manual elegido: ninguno', manualDelPedido({ marca: 'TI', manual: '' }), null)
+
+const soloPremium: ManualesPackaging = {
+  manuales: [
+    { tipo: 'premium', cargado: true, nombre: 'Manual de marca premium.pdf', tamano: 3_355_443, fecha: null },
+    { tipo: 'basico', cargado: false, nombre: 'Manual de marca basico.pdf', tamano: null, fecha: null },
+  ],
+  puedo_subir: false,
+}
+const coordina: ManualesPackaging = { ...soloPremium, puedo_subir: true }
+igual('TI premium y está cargado: el enlace', manualParaMostrar({ marca: 'TI', manual: 'premium' }, soloPremium),
+  { tipo: 'premium', accion: 'bajar', puedoReemplazar: false })
+igual('a quien coordina, también «Reemplazar»', manualParaMostrar({ marca: 'TI', manual: 'premium' }, coordina),
+  { tipo: 'premium', accion: 'bajar', puedoReemplazar: true })
+igual('básico sin cargar: nada', manualParaMostrar({ marca: 'VDS', manual: 'basico' }, soloPremium), null)
+igual('básico sin cargar, a quien coordina: «Subir el manual»', manualParaMostrar({ marca: 'VDS', manual: 'basico' }, coordina),
+  { tipo: 'basico', accion: 'subir', puedoReemplazar: false })
+igual('premium de otra marca: nada aunque esté cargado', manualParaMostrar({ marca: 'VDS', manual: 'premium' }, coordina), null)
+igual('mientras no se sabe cuáles hay: nada', manualParaMostrar({ marca: 'TI', manual: 'premium' }, null), null)
+const conBasico = conManualCargado(soloPremium, { tipo: 'basico', cargado: true, nombre: 'Manual de marca basico.pdf', tamano: 10, fecha: null })
+igual('con el básico recién subido: los dos cargados, en orden', conBasico.manuales.map(m => [m.tipo, m.cargado, m.tamano]),
+  [['premium', true, 3_355_443], ['basico', true, 10]])
+igual('y el básico ya se muestra', manualParaMostrar({ marca: 'VDS', manual: 'basico' }, conBasico)?.accion, 'bajar')
+const reemplazado = conManualCargado(soloPremium, { tipo: 'premium', cargado: true, nombre: 'Manual de marca premium.pdf', tamano: 99, fecha: null })
+igual('reemplazar no duplica', reemplazado.manuales.map(m => [m.tipo, m.tamano]), [['premium', 99], ['basico', null]])
+
+igual('el manual va en PDF', problemaConManual('Manual TI Premium-1.pdf', 3_355_443), null)
+ok('un .ai no va como manual', (problemaConManual('Manual.ai', 1000) ?? '').includes('va en PDF'))
+ok('una imagen tampoco', (problemaConManual('Manual.png', 1000) ?? '').includes('va en PDF'))
+ok('vacío, no', (problemaConManual('Manual.pdf', 0) ?? '').includes('está vacío'))
+ok('más de 25 MB, no', (problemaConManual('Manual.pdf', MAX_BYTES_ARCHIVO_PACKAGING + 1) ?? '').includes('hasta 25 MB'))
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

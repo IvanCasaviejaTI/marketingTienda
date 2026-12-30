@@ -19,8 +19,12 @@ fácil los 10 MB de las tareas):
 Qué se acepta: PDF, Illustrator (AI), EPS, Photoshop (PSD), InDesign (INDD), imágenes (JPG, PNG, TIFF, WEBP, GIF),
 Word, Excel y comprimidos (ZIP, RAR, 7Z), hasta MAX_BYTES por archivo y MAX_POR_SUBIDA por vez.
 
-Lo puro (`validar`, `es_tienda_inglesa`, `etapa_inicial`, `ve_la_entrega`, `puede_adjuntar_al_pedido`,
-`clave_de`) se prueba sin base ni red (tests/test_packaging.py); las rutas, en app/api/routes/packaging.py.
+Desde el 30/12/2026 guarda también los manuales de marca (Ivan: «en Descargas está el manual de marca premium:
+sumalo»): uno por tipo, en «manuales/<tipo>/…» del mismo bucket privado; ver la sección «los manuales de marca».
+
+Lo puro (`validar`, `validar_manual`, `es_tienda_inglesa`, `etapa_inicial`, `ve_la_entrega`,
+`puede_adjuntar_al_pedido`, `clave_de`, `clave_del_manual`, `manuales_de`) se prueba sin base ni red
+(tests/test_packaging.py); las rutas, en app/api/routes/packaging.py.
 """
 from __future__ import annotations
 
@@ -185,6 +189,66 @@ def clave_de(solicitud_id: int, archivo_id: str, nombre: str) -> str:
     return f"pedidos/{int(solicitud_id)}/{archivo_id}/{limpio}"
 
 
+# --------------------------------------------------------------------------- los manuales de marca
+
+# Los manuales que hay, en el orden en que se muestran. El premium es solo de Tienda Inglesa (es_tienda_inglesa).
+MANUALES = ("premium", "basico")
+CARPETA_DE_MANUALES = "manuales/"
+# Con qué nombre se baja cada uno: va al final de la clave (sin tildes, como en clave_de: el Storage las rechaza).
+NOMBRE_DEL_MANUAL = {
+    "premium": "Manual de marca premium.pdf",
+    "basico": "Manual de marca basico.pdf",
+}
+# Lo que se recuerda la lista de los manuales que hay. La API corre en un solo proceso (Dockerfile) y subir uno la
+# olvida al toque (olvidar_manuales): esto solo ahorra ir al Storage cada vez que se abre una ficha.
+MANUALES_SEGUNDOS = 5 * 60
+
+
+def clave_del_manual(tipo: str) -> str:
+    """«manuales/premium/Manual de marca premium.pdf»: una clave fija por tipo, así reemplazarlo es subirlo de nuevo
+    encima (no quedan versiones viejas ocupando lugar). Pura."""
+    if tipo not in NOMBRE_DEL_MANUAL:
+        raise ValueError(f"No hay un manual «{tipo}».")
+    return f"{CARPETA_DE_MANUALES}{tipo}/{NOMBRE_DEL_MANUAL[tipo]}"
+
+
+def validar_manual(nombre: str | None, archivo: BinaryIO) -> tuple[str, str, int]:
+    """Como `validar`, pero solo PDF: (nombre limpio, tipo, tamaño), o un ValueError con qué hacer. Pura."""
+    limpio = adjuntos.nombre_limpio(nombre)
+    if adjuntos.extension(limpio) != "pdf":
+        raise ValueError(f"«{limpio}»: el manual de marca va en PDF. Guardalo como PDF y subilo de nuevo.")
+    return validar(nombre, archivo)
+
+
+def manuales_de(objetos: list[dict]) -> dict[str, dict]:
+    """Los manuales que hay, de lo que lista el Storage en CARPETA_DE_MANUALES: {tipo: {"tamano", "fecha"}}. Solo
+    cuenta el que está en su clave exacta (clave_del_manual) y no está vacío. Pura."""
+    por_clave = {clave_del_manual(t): t for t in MANUALES}
+    hay: dict[str, dict] = {}
+    for o in objetos:
+        tipo = por_clave.get(o.get("Key") or "")
+        tamano = int(o.get("Size") or 0)
+        if tipo and tamano > 0:
+            fecha = o.get("LastModified")
+            hay[tipo] = {"tamano": tamano, "fecha": fecha.isoformat() if hasattr(fecha, "isoformat") else fecha}
+    return hay
+
+
+async def manuales_cargados(alm: "Almacen", *, fresco: bool = False) -> dict[str, dict]:
+    """Los manuales que hay en el Storage (ver manuales_de), recordados MANUALES_SEGUNDOS. Si el Storage falla, tira
+    el error (la ruta dice qué pasó)."""
+    recordado = alm._manuales
+    if not fresco and recordado is not None and time.monotonic() - recordado[0] < MANUALES_SEGUNDOS:
+        return recordado[1]
+    hay = manuales_de(await asyncio.to_thread(alm.listar, CARPETA_DE_MANUALES))
+    alm._manuales = (time.monotonic(), hay)
+    return hay
+
+
+def olvidar_manuales(alm: "Almacen") -> None:
+    alm._manuales = None
+
+
 # --------------------------------------------------------------------------- las reglas
 
 def _sin_tildes(texto: str) -> str:
@@ -235,6 +299,8 @@ class Almacen:
         self.s3 = s3
         self.bucket = bucket
         self._bucket_listo = False
+        # (cuándo, {tipo: …}): los manuales de marca que hay (manuales_cargados).
+        self._manuales: tuple[float, dict[str, dict]] | None = None
 
     def _asegurar_bucket(self) -> None:
         if not self._bucket_listo:
@@ -257,6 +323,11 @@ class Almacen:
 
     def borrar(self, clave: str) -> None:
         self.s3.delete_object(Bucket=self.bucket, Key=clave)
+
+    def listar(self, prefijo: str) -> list[dict]:
+        """Lo que hay bajo `prefijo` (Key, Size, LastModified). Para los manuales: son pocos, entran en una página."""
+        self._asegurar_bucket()
+        return list(self.s3.list_objects_v2(Bucket=self.bucket, Prefix=prefijo).get("Contents") or [])
 
 
 _almacen: Almacen | None = None

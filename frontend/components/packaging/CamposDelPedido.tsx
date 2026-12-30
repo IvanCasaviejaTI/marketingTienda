@@ -6,6 +6,7 @@ import { Bloque } from '@/components/calendario/entregas/ui'
 import {
   TIPO_TRABAJO_LABEL, conMarca, manualesDisponibles, textoEtapaInicial, type DatosDelPedido, type TipoTrabajoPackaging,
 } from '@/lib/packaging'
+import { ManualDelPedido } from './ManualDeMarca'
 
 const CAJA_DE_CAMPO = 'rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/15 disabled:bg-slate-50 disabled:text-slate-500 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:disabled:bg-slate-900'
 const CAMPO = `mt-1.5 block w-full ${CAJA_DE_CAMPO}`
@@ -33,6 +34,9 @@ function claseDeOpcion(elegida: boolean): string {
  * aparece solo cuando la marca es TI («solo TI tiene manual premium»). El
  * troquel y los legales llevan, debajo del texto, sus archivos (`archivosTroquel`,
  * `archivosLegales`): nada es obligatorio.
+ *
+ * 30/12/2026: debajo del manual elegido, el enlace al manual de marca si está
+ * cargado (ManualDelPedido).
  */
 export function CamposDelPedido({
   datos, onCambiar, idPrefijo = 'pedido', conEtapaInicial = false, archivosTroquel, archivosLegales,
@@ -85,6 +89,8 @@ export function CamposDelPedido({
                 </label>
               ))}
             </div>
+            {/* El manual elegido, para abrirlo (si está cargado); quien coordina lo sube desde acá. */}
+            <ManualDelPedido marca={datos.marca} manual={datos.manual} />
           </fieldset>
 
           {datos.tipo_trabajo === 'otros' && (
