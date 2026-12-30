@@ -1,5 +1,5 @@
 empezo=2026-12-30T05:02Z
-latido=2026-12-30T05:03Z
-trabajado_min=12
+latido=2026-12-30T05:11Z
+trabajado_min=30
 quien=ramiro
-haciendo=Ramiro confirma el 2 que queda 200 y rompe redexpres, finanzas, medios y clientes-vip; Martina a ciegas; Bruno construye H-191
+haciendo=Bruno terminó H-191; Ramiro rompe redexpres, finanzas, medios y clientes-vip
