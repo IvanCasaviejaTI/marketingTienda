@@ -105,8 +105,10 @@ Los pasos de cada día (`registro.py`): servidor, entrar, pantallas, link vencid
 precio bien, el aceite con diferencias, «1 producto sin placa», el Excel con la fila del aceite y su imagen, «Las de hoy»
 y borrarla), **RRSS con mailing por la API**, **Buscar precios** en Ta-Ta y El Dorado por la pantalla (elegidas en el
 panel «Fuentes», como una persona; los chips, el modal de marcas, «Más barato», el Excel), **la búsqueda de Productos
-de TI** («dulce de leche» por la API, sin IA: separa «el catálogo no baja» de «falla la IA de Comparar»; un 503 en
-menos de 2 s es la espera de 15 min tras un fallo, no un intento; si no anda, Comparar queda «no se pudo»), **«Solo
+de TI** («dulce de leche» por la API, sin IA: separa «el catálogo no baja» de «falla la IA de Comparar»; si no anda,
+el informe dice primero el motivo que da el 503, como «el catálogo de Tienda Inglesa no baja: el e-commerce tardó
+demasiado en responder»; un 503 en menos de 2 s es la espera de 15 min tras un fallo, no un intento; Comparar queda
+«no se pudo» con el mismo motivo; es crítica: va a la pizarra como arreglo del día y con mail a Ivan), **«Solo
 este producto» y «Comparar con Tienda Inglesa»** (se usan todos los días: se prueban todos los días), una **lista** (crear, ver, borrar
 y la fija), una **cenefa chica** de Redexpres (preview, confirmar con «No guardar» y el PPTX con el precio), el
 **Convertidor** (3 filas, Lucía propone 2 descripciones sin aprobarlas, el Excel), **lo de fondo** (la purga de RRSS,
@@ -135,7 +137,8 @@ el propio panel queda probado: `humo.py` mira que muestre la corrida que acaba d
 «Publicado»). Se avisa solo de eso, una vez:
 
 1. **Repetí ese paso una sola vez** (`--solo <paso>`): si anda, es un aviso, no una falla. Lo que paga IA, solo si fue
-   un 502 del proxy de Render.
+   un 502 del proxy de Render. El catálogo (`productos-ti.buscar`) no se repite: va en un paso que paga IA y, por 15
+   minutos, el servidor contesta la espera con el mismo motivo.
 2. **Si sigue fallando y es crítico** (crítica «alta» en el mapa, la entrada o RRSS):
    - **A la pizarra**, como arreglo del día: `python $K/salud.py falla --clave <clave> --error "<qué pasó>"` (lado plan,
      a nombre de Ramiro, «No anda: …», en curso, con qué se probó, desde cuándo y el link a `/escuadron#salud`). La
