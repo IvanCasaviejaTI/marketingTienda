@@ -1,70 +1,32 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowDown, ArrowUp, Mic, Plus, X } from 'lucide-react'
-import { DictarBrief } from '@/components/ia/DictarBrief'
-import {
-  TIPOS_DE_PIEZA, camposDe, tipoDePieza, type CampoBrief, type TipoPieza,
-} from '@/lib/calendario/entregas'
-import { TIPO_PARA_DICTADO, briefDesdeDictado } from '@/lib/calendario/entregas-dictado'
-import type { DatosEntregas } from '@/lib/calendario/store'
+import { ArrowDown, ArrowUp, Plus, X } from 'lucide-react'
+import { CampoDetalle } from '../FormularioDeTarea'
+import { ModalDeOpciones } from '../OpcionesDelTipo'
+import { hayQueElegir, type PedidoEditable } from '@/lib/calendario/cambiar-pedido'
+import { pedidoEnLista, type TipoDeTarea } from '@/lib/calendario/tipos-de-tarea'
 import type { Persona } from '@/lib/calendario/tipos'
 
 /**
- * Lo que se carga cuando una tarea lleva entregas: el tipo de pieza, el
- * pedido a la agencia según ese tipo (el brief), las fases y quiénes
- * aprueban, en orden.
+ * «Cambiar el pedido, las fases o quiénes aprueban», desde la ficha de una
+ * tarjeta: lo que se pidió, con los mismos campos y palabras del formulario
+ * con el que se creó (FormularioDeTarea: ¿Qué se pide? con lo tildado y sus
+ * datos, «Detalle (opcional)» y «Vence el (opcional)»), ya completos con lo
+ * que tiene la tarjeta; y abajo, las fases y quiénes aprueban, en orden.
  *
- * Se usa al crear la tarea (BloqueTareas) y para cambiarlo después (la vista
- * de entregas). Las fases que ya tienen versiones no se pueden sacar ni
- * mover: el servidor tampoco lo deja (ver plan_de_fases).
+ * Hasta el 30/12/2026 abría el formulario de antes, por tipo de pieza (H-054
+ * del cuaderno): «Tipo de pieza: … Banner web…», «Medidas» y «Desde/Hasta»
+ * vacías aunque la tarea vencía en una fecha, «Formato: Elegí…» aunque la
+ * tarjeta decía 1:1 y el pedido mezclado con lo escrito en «Qué se necesita
+ * (texto libre)». «Parece otro pedido; no se sabe qué vale.»
+ *
+ * Lo que cargó ese formulario de antes (medidas, fechas…) y no tiene lugar
+ * acá se muestra tal cual en «Lo que se pidió», de solo lectura: no se pierde.
+ * Qué se manda al guardar (solo lo que se tocó) lo arma
+ * lib/calendario/cambiar-pedido.ts. Las fases que ya tienen versiones no se
+ * pueden sacar ni mover: el servidor tampoco lo deja (ver plan_de_fases).
  */
-
-export type ConfigEntregas = {
-  tipoPieza: TipoPieza
-  /** Todo como texto: es lo que hay en los campos. Se convierte al mandar. */
-  brief: Record<string, string>
-  fases: { id?: string | null; nombre: string; bloqueada?: boolean }[]
-  aprobadores: number[]
-  /** Cada archivo que se entrega lleva el SKU del producto (02/12/2026). Sin
-   *  esto (al crear la tarea), no se muestra el casillero ni se manda. */
-  pideSku?: boolean
-}
-
-export function configInicial(tipo: TipoPieza = 'cenefa'): ConfigEntregas {
-  return { tipoPieza: tipo, brief: {}, fases: tipoDePieza(tipo).fases.map(nombre => ({ nombre })), aprobadores: [] }
-}
-
-/** Lo que falta para poder guardar, dicho para la persona; null si está todo. */
-export function faltaEnConfig(c: ConfigEntregas, responsableId: number | null): string | null {
-  if (c.fases.length === 0) return 'Agregá al menos una fase.'
-  if (c.fases.some(f => !f.nombre.trim())) return 'Cada fase necesita un nombre.'
-  if (c.aprobadores.length === 0) return 'Elegí al menos una persona que apruebe.'
-  if (responsableId != null && c.aprobadores.includes(responsableId)) return 'Quien entrega no puede aprobar su propia pieza.'
-  const desde = c.brief.vigenciaDesde || c.brief.desde
-  const hasta = c.brief.vigenciaHasta || c.brief.hasta
-  if (desde && hasta && hasta < desde) return 'La fecha de fin del pedido es anterior a la de inicio.'
-  const link = c.brief.link?.trim()
-  if (link && !/^https?:\/\//i.test(link)) return 'El link de destino tiene que empezar con http:// o https://'
-  return null
-}
-
-/** Lo que viaja al servidor: solo los campos del tipo elegido, sin los vacíos. */
-export function configParaEnviar(c: ConfigEntregas): DatosEntregas {
-  const brief: Record<string, string | number> = {}
-  for (const campo of camposDe(c.tipoPieza)) {
-    const v = (c.brief[campo.clave] ?? '').trim()
-    if (!v) continue
-    brief[campo.clave] = campo.tipo === 'numero' && /^\d+$/.test(v) ? Number(v) : v
-  }
-  return {
-    tipoPieza: c.tipoPieza,
-    brief,
-    aprobadores: c.aprobadores,
-    fases: c.fases.map(f => ({ id: f.id ?? null, nombre: f.nombre.trim() })),
-    ...(c.pideSku !== undefined ? { pideSku: c.pideSku } : {}),
-  }
-}
 
 function mover<T>(lista: T[], i: number, paso: number): T[] {
   const j = i + paso
@@ -77,98 +39,88 @@ function mover<T>(lista: T[], i: number, paso: number): T[] {
 const BOTON_CHICO =
   'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 active:scale-95 disabled:pointer-events-none disabled:opacity-30 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100'
 
-export function FormularioEntregas({ valor, onCambiar, personas, responsableId, usuarioId, ocultarTipo = false, skuFijo = false }: {
-  valor: ConfigEntregas
-  onCambiar: (c: ConfigEntregas) => void
+export function FormularioEntregas({
+  valor, onCambiar, nombreDelPedido, otraCosa, tipo, pedidoDelServidor, catalogo, deAntes,
+  personas, responsableId, usuarioId, idDetalle, skuFijo = false,
+}: {
+  valor: PedidoEditable
+  onCambiar: (c: PedidoEditable) => void
+  /** Cómo se llama lo que se pidió: «Banners», «Redes sociales», «Otra cosa». */
+  nombreDelPedido: string
+  /** Se pidió «Otra cosa»: sin tipo, lo que se pide va en el detalle. */
+  otraCosa: boolean
+  /** El tipo de tarea con que se pidió, del catálogo (null: «Otra cosa», o
+   *  el catálogo todavía no llegó, falló o ya no tiene ese tipo). */
+  tipo: TipoDeTarea | null
+  /** Sin ese tipo a mano (el catálogo falló): lo pedido como lo escribió el
+   *  servidor («Banners: Header (web 1920×416…)»), para leer. */
+  pedidoDelServidor: string | null
+  /** Cómo viene el catálogo de tipos, si la tarjeta tiene un tipo. */
+  catalogo: { cargando: boolean; error: boolean; reintentar: () => void }
+  /** Lo que se cargó con el formulario de antes (o con un tipo que ya no
+   *  está en el catálogo): se muestra tal cual, de solo lectura. */
+  deAntes: { nombre: string; valor: string }[]
   personas: Persona[]
   responsableId: number | null
   usuarioId: number | null
-  /** Sin el selector "Tipo de pieza": en "Nueva tarea" ya sale de lo
-   *  elegido en "¿Qué es?" (un segundo catálogo de 5, con el Mailing en
-   *  "Otro" al lado de "Email marketing", invitaba a confundirlos). */
-  ocultarTipo?: boolean
+  idDetalle: string
   /** El SKU lo pide el tipo de tarea (Destacados): el casillero va tildado y
    *  no se puede destildar. */
   skuFijo?: boolean
 }) {
-  const set = (cambios: Partial<ConfigEntregas>) => onCambiar({ ...valor, ...cambios })
-  // Dictar el pedido desde el celular: la IA lo ordena y lo que encaja cae en
-  // los campos de abajo; lo demás, en el detalle (lib/calendario/entregas-dictado).
-  const [dictando, setDictando] = useState(false)
+  const set = (cambios: Partial<PedidoEditable>) => onCambiar({ ...valor, ...cambios })
   const nombreDe = (id: number) => personas.find(p => p.id === id)?.nombre ?? 'Alguien que ya no ve este calendario'
   // Una cuenta externa (la agencia) entrega, no aprueba: no se ofrece.
   const disponibles = personas.filter(p => !p.externo && !valor.aprobadores.includes(p.id) && p.id !== responsableId)
-  const hayBloqueadas = valor.fases.some(f => f.bloqueada)
-
-  function elegirTipo(tipo: TipoPieza) {
-    if (tipo === valor.tipoPieza) return
-    // Si las fases son las de siempre del tipo anterior (nadie las tocó), se
-    // cambian por las del tipo nuevo; si alguien las armó a mano, quedan.
-    const deAntes = tipoDePieza(valor.tipoPieza).fases.join('|')
-    const sinTocar = !hayBloqueadas && valor.fases.map(f => f.nombre).join('|') === deAntes
-    set({ tipoPieza: tipo, ...(sinTocar ? { fases: tipoDePieza(tipo).fases.map(nombre => ({ nombre })) } : {}) })
-  }
 
   return (
     <div className="space-y-5">
-      <fieldset hidden={ocultarTipo}>
-        <legend className="etiqueta-campo">Tipo de pieza</legend>
-        <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Tipo de pieza">
-          {TIPOS_DE_PIEZA.map(t => {
-            const activo = valor.tipoPieza === t.tipo
-            return (
-              <button
-                key={t.tipo}
-                type="button"
-                role="radio"
-                aria-checked={activo}
-                onClick={() => elegirTipo(t.tipo)}
-                className={`min-h-[40px] rounded-xl border px-3.5 text-sm font-semibold transition active:scale-95 ${
-                  activo
-                    ? 'border-brand-600 bg-brand-600 text-white shadow-sm'
-                    : 'border-slate-300 bg-white text-slate-700 hover:border-brand-400 hover:text-brand-700 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300 dark:hover:border-brand-500/60 dark:hover:text-brand-200'
-                }`}
-              >
-                {t.nombre}
-              </button>
-            )
-          })}
-        </div>
-      </fieldset>
+      <div className="space-y-3">
+        <QueSePidio
+          nombre={nombreDelPedido}
+          otraCosa={otraCosa}
+          tipo={tipo}
+          pedidoDelServidor={pedidoDelServidor}
+          catalogo={catalogo}
+          opciones={valor.opciones}
+          detalles={valor.detalles}
+          onCambiar={cambios => set(cambios)}
+        />
 
-      <fieldset>
-        <legend className="mb-2 text-sm font-bold text-slate-900 dark:text-slate-100">El pedido a la agencia</legend>
-        {dictando ? (
-          <div className="mb-3">
-            <DictarBrief
-              key={valor.tipoPieza}
-              tipoInicial={TIPO_PARA_DICTADO[valor.tipoPieza]}
-              tipos={[TIPO_PARA_DICTADO[valor.tipoPieza]]}
-              etiquetaUsar="Usar en el pedido"
-              onListo={b => { set({ brief: briefDesdeDictado(valor.tipoPieza, valor.brief, b) }); setDictando(false) }}
-              onCancelar={() => setDictando(false)}
-            />
+        {deAntes.length > 0 && (
+          // H-054: lo de antes no se pierde ni se cambia sin querer.
+          <div className="rounded-xl border border-slate-300 bg-slate-50 px-3 py-2.5 dark:border-slate-700 dark:bg-slate-800/50">
+            <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">Lo que se pidió</p>
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              Se cargó antes y queda como está. Si hay que cambiar algo, escribilo en el detalle.
+            </p>
+            <dl className="mt-2 grid grid-cols-[minmax(0,8rem)_minmax(0,1fr)] gap-x-3 gap-y-1 text-sm leading-snug">
+              {deAntes.map((f, i) => (
+                <div key={`${i}-${f.nombre}`} className="contents">
+                  <dt className="text-slate-600 dark:text-slate-400">{f.nombre}</dt>
+                  <dd className="min-w-0 whitespace-pre-line break-words text-slate-900 dark:text-slate-100">{f.valor}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setDictando(true)}
-            className="mb-3 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl border border-brand-200 bg-brand-50 px-3 text-sm font-semibold text-brand-700 transition hover:border-brand-300 hover:bg-brand-100 active:scale-[.99] dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200 sm:min-h-[40px] sm:w-auto"
-          >
-            <Mic className="h-4 w-4" /> Dictar el pedido
-          </button>
         )}
+
+        <CampoDetalle id={idDetalle} valor={valor.detalle} onCambiar={v => set({ detalle: v })} />
+
         <div className="grid gap-3 sm:grid-cols-2">
-          {camposDe(valor.tipoPieza).map(campo => (
-            <CampoDelBrief
-              key={`${valor.tipoPieza}-${campo.clave}`}
-              campo={campo}
-              valor={valor.brief[campo.clave] ?? ''}
-              onCambiar={v => set({ brief: { ...valor.brief, [campo.clave]: v } })}
+          <label className="block">
+            <span className="etiqueta-campo">Vence el (opcional)</span>
+            <input
+              type="date"
+              min="2000-01-01"
+              max="2100-12-31"
+              value={valor.vence}
+              onChange={e => set({ vence: e.target.value })}
+              className="campo"
             />
-          ))}
+          </label>
         </div>
-      </fieldset>
+      </div>
 
       {/* El SKU de cada archivo (02/12/2026, Ivan: «si son una tarea de
           destacados, OBLIGADAMENTE DEBEN PONER EL SKU del producto»). En
@@ -286,42 +238,87 @@ export function FormularioEntregas({ valor, onCambiar, personas, responsableId, 
   )
 }
 
-function CampoDelBrief({ campo, valor, onCambiar }: { campo: CampoBrief; valor: string; onCambiar: (v: string) => void }) {
-  const id = `brief-${campo.clave}`
-  const comun = { id, value: valor, placeholder: campo.placeholder }
+/**
+ * ¿Qué se pide?, como quedó al crear la tarjeta: el tipo que se eligió (solo
+ * ese: no se ofrecen otros, que serían otro pedido) con cada pieza tildada y
+ * su medida, y sus datos (el CTA…). «Cambiar» abre el mismo cuadro que al
+ * crearla, con lo tildado ya tildado.
+ */
+function QueSePidio({ nombre, otraCosa, tipo, pedidoDelServidor, catalogo, opciones, detalles, onCambiar }: {
+  nombre: string
+  otraCosa: boolean
+  tipo: TipoDeTarea | null
+  pedidoDelServidor: string | null
+  catalogo: { cargando: boolean; error: boolean; reintentar: () => void }
+  opciones: string[]
+  detalles: Record<string, string>
+  onCambiar: (cambios: Pick<PedidoEditable, 'opciones'> | Pick<PedidoEditable, 'detalles'>) => void
+}) {
+  const [abierto, setAbierto] = useState(false)
+  const lista = tipo ? pedidoEnLista(tipo, opciones, detalles) : null
+  const elegible = hayQueElegir(tipo)
   return (
-    <label htmlFor={id} className={`block ${campo.entero ? 'sm:col-span-2' : ''}`}>
-      <span className="etiqueta-campo">{campo.etiqueta}</span>
-      {campo.tipo === 'largo' ? (
-        <textarea
-          {...comun}
-          // El texto libre lo va a poder llenar el dictado por voz: lo
-          // encuentra por este nombre.
-          name={id}
-          data-dictado={campo.clave === 'detalle' ? 'brief' : undefined}
-          rows={campo.clave === 'detalle' ? 4 : 2}
-          maxLength={5000}
-          onChange={e => onCambiar(e.target.value)}
-          className="campo !h-auto min-h-[4.5rem] py-2"
-        />
-      ) : campo.tipo === 'opciones' ? (
-        <select {...comun} name={id} onChange={e => onCambiar(e.target.value)} className="campo">
-          <option value="">Elegí…</option>
-          {campo.opciones?.map(o => <option key={o} value={o}>{o}</option>)}
-        </select>
-      ) : (
-        <input
-          {...comun}
-          name={id}
-          type={campo.tipo === 'fecha' ? 'date' : campo.tipo === 'numero' ? 'number' : campo.tipo === 'url' ? 'url' : 'text'}
-          inputMode={campo.tipo === 'numero' ? 'numeric' : undefined}
-          min={campo.tipo === 'fecha' ? '2000-01-01' : campo.tipo === 'numero' ? 0 : undefined}
-          max={campo.tipo === 'fecha' ? '2100-12-31' : undefined}
-          maxLength={campo.tipo === 'url' ? 1000 : campo.tipo === 'texto' ? 300 : undefined}
-          onChange={e => onCambiar(e.target.value)}
-          className="campo"
+    // min-w-0: un <fieldset> no se achica por debajo de su contenido.
+    <fieldset className="min-w-0">
+      <legend className="etiqueta-campo">¿Qué se pide?</legend>
+      <div className="flex items-start gap-2 rounded-xl border border-brand-200 bg-white px-3 py-2 dark:border-brand-500/30 dark:bg-slate-900">
+        <div className="min-w-0 flex-1 text-sm">
+          <p className="font-semibold text-slate-900 dark:text-slate-100">{nombre}</p>
+          {catalogo.cargando ? (
+            <div className="skeleton mt-1 h-4 w-40 rounded" />
+          ) : lista ? (
+            <ul className="mt-0.5 space-y-0.5 text-slate-700 dark:text-slate-300">
+              {lista.items.map(p => (
+                <li key={p.nombre} className="break-words">
+                  {p.nombre}
+                  {p.medida && <span className="text-slate-500 dark:text-slate-400"> · {p.medida}</span>}
+                </li>
+              ))}
+              {lista.datos.map(d => (
+                <li key={d.nombre} className="break-words">
+                  <span className="text-slate-500 dark:text-slate-400">{d.nombre}:</span> {d.valor}
+                </li>
+              ))}
+            </ul>
+          ) : tipo ? (
+            <p className="text-xs text-slate-600 dark:text-slate-400">
+              {tipo.opciones.length > 0 ? 'Todavía no elegiste nada' : 'Sin datos de más'}
+            </p>
+          ) : otraCosa ? (
+            <p className="text-xs text-slate-600 dark:text-slate-400">Lo que se pide va en el detalle.</p>
+          ) : pedidoDelServidor ? (
+            <p className="mt-0.5 whitespace-pre-line break-words text-slate-700 dark:text-slate-300">{pedidoDelServidor}</p>
+          ) : null}
+        </div>
+        {elegible && (
+          <button
+            type="button"
+            onClick={() => setAbierto(true)}
+            className="min-h-[36px] shrink-0 rounded-lg px-2 text-xs font-semibold text-brand-700 hover:bg-brand-50 dark:text-brand-200 dark:hover:bg-brand-500/10"
+          >
+            Cambiar
+          </button>
+        )}
+      </div>
+      {catalogo.error && !tipo && (
+        <button type="button" onClick={catalogo.reintentar} className="mt-1 text-sm font-semibold text-brand-700 underline dark:text-brand-200">
+          No se pudieron traer los tipos. Probar de nuevo
+        </button>
+      )}
+      {abierto && tipo && (
+        <ModalDeOpciones
+          tipo={tipo}
+          opciones={opciones}
+          detalles={detalles}
+          onAlternar={o => onCambiar({ opciones: opciones.includes(o) ? opciones.filter(x => x !== o) : [...opciones, o] })}
+          onAgregarOtra={texto => {
+            const o = texto.trim()
+            if (o && !opciones.some(x => x.toLocaleLowerCase('es') === o.toLocaleLowerCase('es'))) onCambiar({ opciones: [...opciones, o] })
+          }}
+          onDetalle={(k, v) => onCambiar({ detalles: { ...detalles, [k]: v } })}
+          onCerrar={() => setAbierto(false)}
         />
       )}
-    </label>
+    </fieldset>
   )
 }

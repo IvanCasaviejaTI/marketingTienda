@@ -1269,6 +1269,36 @@ def config_por_defecto(
     }
 
 
+def detalle_sin_pedido(detalle: object, pedido: str | None) -> str:
+    """Lo escrito a mano, sin el pedido que `config_por_defecto` le pone
+    adelante («Banners: Header (…)» y abajo lo escrito). Si no empieza con el
+    pedido (lo cambió el formulario de antes), entero: no se adivina. Como
+    detalleSinPedido en frontend/lib/calendario/tipos-de-tarea.ts. Pura."""
+    texto = str(detalle or "").strip()
+    antes = (pedido or "").strip()
+    if antes and texto.startswith(antes):
+        return texto[len(antes):].strip()
+    return texto
+
+
+def brief_con_el_pedido(brief: dict | None, pedido_antes: str | None, pedido_nuevo: str | None,
+                        escrito: str | None = None) -> dict:
+    """El brief con su «detalle» armado de nuevo como al nacer la tarjeta: lo
+    pedido con sus medidas y, abajo, lo escrito (H-054, 30/12/2026: «Cambiar
+    el pedido» cambia lo tildado y el detalle con los mismos campos con que se
+    pidió). `escrito` en None: queda lo que ya estaba escrito, sin el pedido
+    de antes. Lo demás del brief (las medidas o las fechas que cargó el
+    formulario de antes) queda tal cual: nunca se pierde. Pura."""
+    brief = dict(brief or {})
+    if escrito is None:
+        escrito = detalle_sin_pedido(brief.get("detalle"), pedido_antes)
+    texto = "\n".join(p for p in ((pedido_nuevo or "").strip(), escrito.strip()) if p)[:_LARGO_LARGO]
+    brief.pop("detalle", None)
+    if texto:
+        brief["detalle"] = texto
+    return brief
+
+
 # ---------------------------------------------------------------------------
 # Retrabajo (pura)
 # ---------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 """entregas.py — entregas por fases con rondas de corrección (0067) y el
 tablero de tarjetas estilo Trello (0070).
 
-  PUT    /calendario/tareas/{id}/entregas     — que la tarea lleve entregas: tipo, brief, fases, aprobadores
+  PUT    /calendario/tareas/{id}/entregas     — que la tarea lleve entregas: tipo, pedido, fases, aprobadores (solo lo que cambia)
   DELETE /calendario/tareas/{id}/entregas     — que deje de llevarlas (solo si no se entregó nada)
   GET    /calendario/tareas/{id}/entregas     — todo: fases, rondas, imágenes (los ids), marcas, decisiones
   POST   /calendario/tareas/{id}/avisos-leidos — al abrir la tarjeta: mis avisos de la campanita de ella, leídos
@@ -83,9 +83,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.api.routes.calendario import (
-    _ID, _exigir_gestion_de_tareas, _nueva_revision, _puede_gestionar_tareas, _puede_ver_el_mundo,
-    _rev_para, _ve_una_parte, ids_de_aprobadores_de, nombre_sin_mail, nombres_para_externo, ve_el_nombre,
-    vence_al_reabrir,
+    _ID, Fecha, _exigir_gestion_de_tareas, _nueva_revision, _puede_gestionar_tareas, _puede_ver_el_mundo,
+    _rev_para, _ve_una_parte, ids_de_aprobadores_de, nombre_sin_mail, nombres_para_externo, poner_vence_a_mano,
+    ve_el_nombre, vence_al_reabrir,
 )
 from app.api.routes.calendario import puede_pedir_piezas
 from app.api.routes.watchlist import no_leidas_de
@@ -259,33 +259,43 @@ class FasePedida(BaseModel):
     nombre: str = Field(..., max_length=80)
 
 
+class PedidoCambiado(BaseModel):
+    """Lo que se pidió, con los mismos campos del formulario con el que se
+    creó la tarjeta (H-054, 30/12/2026: «Cambiar el pedido» abría otro
+    formulario, con otras palabras y las medidas vacías): lo tildado del tipo
+    de tarea, sus datos de más (el CTA, los bloques…), lo escrito a mano (sin
+    el pedido adelante) y el vencimiento. Solo viaja lo que cambió: lo que no
+    viene queda como está. `detalle` y `vence` en null a propósito: sacarlos."""
+    opciones: list[str] | None = Field(None, max_length=60)
+    detalles: dict | None = None
+    detalle: str | None = Field(None, max_length=5000)
+    vence: Fecha | None = None
+
+
 class EntregaConfig(BaseModel):
     tipoPieza: Literal["cenefa", "mailing", "banner", "redes", "otro"]
+    # Sin mandarlo, el pedido a la agencia queda como está (H-054): «Cambiar
+    # el pedido» ya no lo carga con los campos del formulario de antes, y lo
+    # que ese formulario cargó (medidas, fechas) no se pierde.
     brief: dict | None = None
-    aprobadores: list[int] = Field(..., max_length=reglas.MAX_APROBADORES)
-    fases: list[FasePedida] = Field(..., max_length=reglas.MAX_FASES)
+    # Sin mandarlas (o en null), quedan como están: «Cambiar el pedido» manda
+    # solo lo que se tocó. Para que una tarea empiece a llevar entregas, van
+    # las dos.
+    aprobadores: list[int] | None = Field(None, max_length=reglas.MAX_APROBADORES)
+    fases: list[FasePedida] | None = Field(None, max_length=reglas.MAX_FASES)
     # Cada archivo que se entrega lleva el SKU del producto (0096, 02/12/2026).
     # None: no cambia (una pantalla de antes no lo manda, y no lo apaga).
     pideSku: bool | None = None
+    pedido: PedidoCambiado | None = None
 
 
-@router.put("/tareas/{tarea_id}/entregas")
-async def configurar_entregas(
-    tarea_id: str,
-    payload: EntregaConfig,
-    current_user: User = Depends(require_nucleo()),
-    db: AsyncSession = Depends(get_db),
-):
-    """Que la tarea lleve entregas, o cambiarle el brief, las fases o los
-    aprobadores. Lo que ya se trabajó (fases con versiones) no se puede sacar
-    ni reordenar: ver `plan_de_fases`."""
-    _exigir_gestion_de_tareas(current_user)
-    tarea, barra = await _tarea_y_barra(db, tarea_id, current_user, bloquear=True)
-    try:
-        brief = reglas.limpiar_brief(payload.tipoPieza, payload.brief)
-        aprobadores = reglas.aprobadores_validos(payload.aprobadores)
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc))
+_SIN_PIEZAS_PARA_TILDAR = "Esta tarjeta no tiene piezas para tildar: lo que se pide va en el detalle"
+
+
+async def _exigir_aprobadores_validos(
+    db: AsyncSession, tarea: CalendarioTarea, barra: CalendarioBarra, aprobadores: list[int],
+) -> None:
+    """La cadena nueva de quiénes aprueban, o un 422 que dice por qué no va."""
     # En una pieza de una agencia de AFUERA, quien la carga (la persona
     # asignada) es del equipo y puede aprobarla (ver `_autor`): es el camino
     # por defecto de «Nueva tarea». Sin esto, «Configurar» y «Más
@@ -309,24 +319,102 @@ async def configurar_entregas(
             detail=f"Hay aprobadores que no pueden abrir el calendario de {MUNDOS.get(barra.mundo, barra.mundo)}: no verían la pieza",
         )
 
+
+def _cambiar_el_pedido(tarea: CalendarioTarea, barra: CalendarioBarra, brief: dict, pedido: PedidoCambiado) -> dict:
+    """Aplica a la tarea lo que cambió del pedido (H-054) y devuelve el brief
+    con el detalle armado como al nacer: lo pedido con sus medidas y, abajo,
+    lo escrito (ver reglas.brief_con_el_pedido). Si el nombre de la tarjeta es
+    el automático, sigue a lo tildado («… - Banners: Header y Carrito»); uno
+    escrito a mano se respeta. ValueError con el mensaje para la persona."""
+    cambios = pedido.model_fields_set
+    opciones_antes = list(tarea.opciones or [])
+    pedido_antes = tipos_de_tarea.descripcion_del_pedido(tarea.tipo, opciones_antes, tarea.detalles)
+    if cambios & {"opciones", "detalles"}:
+        if tipos_de_tarea.tipo_de(tarea.tipo) is None:
+            raise ValueError(_SIN_PIEZAS_PARA_TILDAR)
+        opciones = tipos_de_tarea.opciones_validas(
+            tarea.tipo, pedido.opciones if "opciones" in cambios else opciones_antes,
+        )
+        detalles = tipos_de_tarea.detalles_validos(
+            tarea.tipo, pedido.detalles if "detalles" in cambios else tarea.detalles, opciones,
+        )
+        nombre = tipos_de_tarea.nombre_con_las_opciones_nuevas(
+            tarea.titulo, sin_accion.nombre_para_texto(barra) or "", tarea.tipo, opciones_antes, opciones,
+        )
+        if nombre:
+            tarea.titulo = nombre
+        tarea.opciones, tarea.detalles = opciones, detalles or None
+    escrito = None
+    if "detalle" in cambios:
+        escrito = (pedido.detalle or "").strip()
+        # El mismo detalle que se escribió al crearla: el de la ficha de la
+        # acción y el de la tarjeta dicen lo mismo.
+        tarea.descripcion = escrito or None
+    if cambios & {"opciones", "detalles", "detalle"}:
+        pedido_nuevo = tipos_de_tarea.descripcion_del_pedido(tarea.tipo, list(tarea.opciones or []), tarea.detalles)
+        brief = reglas.brief_con_el_pedido(brief, pedido_antes, pedido_nuevo, escrito)
+    if "vence" in cambios:
+        poner_vence_a_mano(tarea, pedido.vence)
+    return brief
+
+
+@router.put("/tareas/{tarea_id}/entregas")
+async def configurar_entregas(
+    tarea_id: str,
+    payload: EntregaConfig,
+    current_user: User = Depends(require_nucleo()),
+    db: AsyncSession = Depends(get_db),
+):
+    """Que la tarea lleve entregas, o cambiarle el pedido, las fases o los
+    aprobadores. Lo que ya se trabajó (fases con versiones) no se puede sacar
+    ni reordenar: ver `plan_de_fases`. Lo que no viene (el brief, las fases,
+    los aprobadores, cada parte del pedido) queda como está."""
+    _exigir_gestion_de_tareas(current_user)
+    tarea, barra = await _tarea_y_barra(db, tarea_id, current_user, bloquear=True)
+    # Bloqueada después de la tarea, como en todos lados (ver _entrega_bloqueada).
     entrega = (await db.execute(
         select(CalendarioEntrega).where(CalendarioEntrega.tarea_id == tarea_id).with_for_update()
     )).scalar_one_or_none()
-    existentes = (await db.execute(
-        select(CalendarioFase).where(CalendarioFase.tarea_id == tarea_id).order_by(CalendarioFase.orden)
-    )).scalars().all()
-    con_versiones = {
-        fid for (fid,) in (await db.execute(
-            select(CalendarioVersion.fase_id).where(CalendarioVersion.tarea_id == tarea_id).distinct()
-        )).all()
-    }
+    if entrega is None and (payload.aprobadores is None or payload.fases is None):
+        raise HTTPException(
+            status_code=422,
+            detail="Para que la tarea lleve entregas, elegí las fases y quiénes aprueban",
+        )
     try:
-        plan = reglas.plan_de_fases(
-            [FaseExistente(f.id, f.estado, f.id in con_versiones) for f in existentes],
-            [(f.id, f.nombre) for f in payload.fases],
+        if "brief" in payload.model_fields_set:
+            brief = reglas.limpiar_brief(payload.tipoPieza, payload.brief)
+        elif entrega is not None and entrega.tipo_pieza == payload.tipoPieza:
+            brief = dict(entrega.brief or {})
+        else:
+            brief = reglas.limpiar_brief(payload.tipoPieza, entrega.brief if entrega else None)
+        if payload.pedido is not None:
+            brief = _cambiar_el_pedido(tarea, barra, brief, payload.pedido)
+        aprobadores = (
+            reglas.aprobadores_validos(payload.aprobadores) if payload.aprobadores is not None
+            else list(entrega.aprobadores or [])
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    if payload.aprobadores is not None:
+        await _exigir_aprobadores_validos(db, tarea, barra, aprobadores)
+
+    plan: list[tuple[str | None, str]] | None = None
+    if payload.fases is not None:
+        existentes = (await db.execute(
+            select(CalendarioFase).where(CalendarioFase.tarea_id == tarea_id).order_by(CalendarioFase.orden)
+        )).scalars().all()
+        con_versiones = {
+            fid for (fid,) in (await db.execute(
+                select(CalendarioVersion.fase_id).where(CalendarioVersion.tarea_id == tarea_id).distinct()
+            )).all()
+        }
+        try:
+            plan = reglas.plan_de_fases(
+                [FaseExistente(f.id, f.estado, f.id in con_versiones) for f in existentes],
+                [(f.id, f.nombre) for f in payload.fases],
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc))
 
     turno_antes = entrega.aprobador_de_turno_id if entrega else None
     if entrega is None:
@@ -344,19 +432,20 @@ async def configurar_entregas(
         if payload.pideSku is not None:
             entrega.pide_sku = payload.pideSku
 
-    por_id = {f.id: f for f in existentes}
-    quedan = {i for i, _ in plan if i is not None}
-    for f in existentes:
-        if f.id not in quedan:
-            await db.delete(f)
-    for orden, (fid, nombre) in enumerate(plan):
-        if fid is None:
-            db.add(CalendarioFase(
-                id=reglas.nuevo_id("fa"), tarea_id=tarea_id, orden=orden, nombre=nombre, estado="pendiente",
-            ))
-        else:
-            por_id[fid].orden = orden
-            por_id[fid].nombre = nombre
+    if plan is not None:
+        por_id = {f.id: f for f in existentes}
+        quedan = {i for i, _ in plan if i is not None}
+        for f in existentes:
+            if f.id not in quedan:
+                await db.delete(f)
+        for orden, (fid, nombre) in enumerate(plan):
+            if fid is None:
+                db.add(CalendarioFase(
+                    id=reglas.nuevo_id("fa"), tarea_id=tarea_id, orden=orden, nombre=nombre, estado="pendiente",
+                ))
+            else:
+                por_id[fid].orden = orden
+                por_id[fid].nombre = nombre
     await db.flush()
     await reglas.recalcular(db, entrega, tarea)
 

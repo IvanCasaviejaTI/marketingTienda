@@ -867,14 +867,29 @@ Acá se escriben sin el prefijo.
   principio de cada imagen al armar el detalle), `revision_ia.py` (`hallazgos`), `api/routes/revision_ia.py`.
 
 #### Configurar (modo «configurar»)
-- **Qué hay:** formulario para cambiar el tipo de pieza, el pedido (brief), las **fases** (Boceto, Final…
-  hasta 100) y **quiénes aprueban** (hasta 6, en orden: la cadena). Toast "Listo: se guardaron los
-  cambios."; "No se pudo traer la lista de personas." si falla. Desde el 02/12/2026, el casillero **«Cada
-  archivo lleva el SKU del producto»** ("La agencia no puede mandar sin el SKU de cada archivo"): en las
-  de Destacados va tildado y gris ("Siempre en Destacados."). Lo ve solo quien gestiona tareas; una
-  pantalla de antes no lo manda y no lo cambia (`pideSku`).
+- **Qué hay:** desde el 30/12/2026 (H-054), lo que se pidió con los mismos campos y palabras que
+  «Nueva tarea» / «Nueva tarjeta», ya completos: **«¿Qué se pide?»** con el tipo que se eligió (solo ese;
+  «Otra cosa» si no se eligió ninguno), cada pieza tildada con su medida y sus datos (el CTA…), y
+  «Cambiar», que abre el mismo cuadro que al crearla; **«Detalle (opcional)»** con «Dictar el pedido» (lo
+  escrito, sin el pedido adelante) y **«Vence el (opcional)»**. Lo que cargó el formulario de antes (por
+  tipo de pieza: «Medidas», «Desde», «Hasta»…) sale tal cual en **«Lo que se pidió»**, de solo lectura
+  ("Se cargó antes y queda como está…"), y no se pierde. Abajo, las **fases** (Boceto, Final… hasta 100)
+  y **quiénes aprueban** (hasta 6, en orden: la cadena). Ya no están «Tipo de pieza» ni los campos del
+  brief por tipo. Toast "Listo: se guardaron los cambios."; "No se pudo traer la lista de personas." si
+  falla. Desde el 02/12/2026, el casillero **«Cada archivo lleva el SKU del producto»** ("La agencia no
+  puede mandar sin el SKU de cada archivo"): en las de Destacados va tildado y gris ("Siempre en
+  Destacados."). Lo ve solo quien gestiona tareas; una pantalla de antes no lo manda y no lo cambia
+  (`pideSku`).
+- **Guardar** manda solo lo que se tocó (sin tocar nada, cierra): `pedido` (`opciones`, `detalles`,
+  `detalle`, `vence`), `fases`, `aprobadores`, `pideSku`. Lo que no viene queda como está (el brief
+  también). Con lo tildado o el detalle nuevos, el servidor arma el detalle del brief como al nacer (lo
+  pedido con sus medidas y abajo lo escrito), deja `descripcion` de la tarea igual a lo escrito y, si el
+  nombre es el automático, lo pone al día ("… - Banners: Header y Carrito"); uno escrito a mano se respeta.
 - **Endpoint:** `PUT /calendario/tareas/{id}/entregas`.
-- **Código:** `entregas/FormularioEntregas.tsx`, `VistaEntregas.tsx` (`EditarConfiguracion`).
+- **Código:** `entregas/FormularioEntregas.tsx`, `VistaEntregas.tsx` (`EditarConfiguracion`),
+  `lib/calendario/cambiar-pedido.ts`; servidor `api/routes/entregas.py` (`_cambiar_el_pedido`),
+  `services/entregas.py` (`brief_con_el_pedido`), `services/tipos_de_tarea.py`
+  (`nombre_con_las_opciones_nuevas`).
 
 ---
 

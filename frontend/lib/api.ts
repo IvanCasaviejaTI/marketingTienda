@@ -3131,12 +3131,20 @@ export type ArchivoEnviado = { nombre: string; sku: string | null; pieza: string
 // una (`imagen`), con la sesión, y el front arma una URL local.
 
 export const entregasApi = {
-  /** Que la tarea lleve entregas (o cambiarle el brief, las fases o los aprobadores). */
+  /** Que la tarea lleve entregas (o cambiarle el pedido, las fases o los
+   *  aprobadores). Lo que no se manda queda como está (H-054, 30/12/2026):
+   *  para que una tarea empiece a llevarlas, van las fases y los aprobadores. */
   configurar: (tareaId: string, datos: {
-    tipoPieza: TipoPieza; brief: Record<string, string | number>; aprobadores: number[];
-    fases: { id?: string | null; nombre: string }[];
+    tipoPieza: TipoPieza; brief?: Record<string, string | number>; aprobadores?: number[];
+    fases?: { id?: string | null; nombre: string }[];
     /** Cada archivo lleva el SKU del producto (02/12/2026); sin mandarlo, no cambia. */
     pideSku?: boolean;
+    /** Lo que se pidió, con los campos con que se creó la tarjeta: lo
+     *  tildado, sus datos, lo escrito (sin el pedido adelante) y cuándo vence.
+     *  Solo lo que cambió; `detalle` y `vence` en null, sacarlos. */
+    pedido?: {
+      opciones?: string[]; detalles?: Record<string, string>; detalle?: string | null; vence?: string | null;
+    };
   }) =>
     api.put<CalendarioEscrito & { entrega: ResumenEntrega; avisados?: number }>(
       `/calendario/tareas/${encodeURIComponent(tareaId)}/entregas`, datos, ESPERA),

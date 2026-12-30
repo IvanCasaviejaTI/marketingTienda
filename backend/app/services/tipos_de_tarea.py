@@ -343,6 +343,17 @@ def nombre_con_la_accion_nueva(titulo, anterior: str, nueva: str, tipo: str, opc
     return None
 
 
+def nombre_con_las_opciones_nuevas(titulo, accion: str, tipo: str, antes, nuevas) -> str | None:
+    """El nombre automático de una tarjeta con lo tildado nuevo (H-054,
+    30/12/2026: «Cambiar el pedido» deja cambiar las piezas): «Navidad -
+    Banners: Header» pasa a «Navidad - Banners: Header y Carrito». None si el
+    nombre se escribió a mano (ese se respeta) o si no cambia. Pura."""
+    if titulo != nombre_de_tarjeta(accion, tipo, antes):
+        return None
+    nuevo = nombre_de_tarjeta(accion, tipo, nuevas)
+    return nuevo if nuevo != titulo else None
+
+
 def opciones_validas(clave: str, opciones) -> list[str]:
     """Lo tildado, limpio: sin repetidos (sin mirar mayúsculas), en el orden
     del catálogo y después las escritas a mano. Una opción que no es del
