@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import {
   BookOpen, Search, Pencil, Check, X, Loader2, ChevronLeft, ChevronRight,
-  Download, Layers, Tag, Trash2,
+  Download, Layers, Tag, Trash2, Plus,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { toast } from "sonner";
@@ -11,6 +11,7 @@ import { preguntar } from "@/store/preguntas";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
 import LuciaEnCenefas from "@/components/cenefas/LuciaEnCenefas";
+import { detalleDelError } from "@/lib/cenefas/diccionario";
 
 // Diccionario en dos solapas (decisión de Ivan, 2026-08-28):
 //
@@ -42,6 +43,11 @@ export default function DiccionarioPage() {
   const [editingSku, setEditingSku] = useState<string | null>(null);
   const [editDescripcion, setEditDescripcion] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
+  // Alta a mano (H-103): antes el Diccionario solo se llenaba desde el
+  // Convertidor y no había cómo dejar listo un producto antes del Excel del mes.
+  const [nuevoSku, setNuevoSku] = useState("");
+  const [nuevaDescripcion, setNuevaDescripcion] = useState("");
+  const [agregando, setAgregando] = useState(false);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // ── Plurales ───────────────────────────────────────────────────────────
@@ -133,10 +139,40 @@ export default function DiccionarioPage() {
       setItems((prev) => prev.map((it) => (it.sku === sku ? { ...it, descripcion } : it)));
       toast.success(t("diccionario.editSuccess"));
       setEditingSku(null);
-    } catch {
-      toast.error(t("diccionario.editError"));
+    } catch (err) {
+      toast.error(detalleDelError(err) ?? t("diccionario.editError"));
     } finally {
       setSavingEdit(false);
+    }
+  }
+
+  // ── alta singular ─────────────────────────────────────────────────────────
+  // El PATCH del catálogo es un upsert: el mismo que usa el Convertidor. Antes
+  // de pisar una descripción que ya existe, se pregunta.
+  async function agregarSku() {
+    const sku = nuevoSku.trim();
+    const descripcion = nuevaDescripcion.trim();
+    if (!sku || !descripcion || agregando) return;
+    setAgregando(true);
+    try {
+      const { data } = await convertidorApi.listarDescripciones(sku, 20, 0);
+      const existente = data.items.find((it) => it.sku === sku);
+      if (existente && existente.descripcion !== descripcion) {
+        const reemplazar = await preguntar({
+          texto: t("diccionario.yaExiste", { sku, descripcion: existente.descripcion }),
+          si: t("diccionario.reemplazar"),
+        });
+        if (!reemplazar) return;
+      }
+      const { data: guardado } = await convertidorApi.updateDescripcion(sku, descripcion);
+      toast.success(t("diccionario.agregarOk", { sku: guardado.sku }));
+      setNuevoSku("");
+      setNuevaDescripcion("");
+      load(q, page);
+    } catch (err) {
+      toast.error(detalleDelError(err) ?? t("diccionario.agregarError"));
+    } finally {
+      setAgregando(false);
     }
   }
 
@@ -267,6 +303,40 @@ export default function DiccionarioPage() {
       {/* ── SOLAPA SINGULARES ─────────────────────────────────────────────── */}
       {tab === "singulares" && (
         <>
+          <form
+            onSubmit={(e) => { e.preventDefault(); void agregarSku(); }}
+            className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 flex flex-wrap items-end gap-3"
+          >
+            <p className="w-full text-xs font-semibold text-slate-500 dark:text-slate-400">{t("diccionario.agregarTitulo")}</p>
+            <label className="flex flex-col gap-1 w-full sm:w-40">
+              <span className="text-[11px] text-slate-400">{t("diccionario.agregarSku")}</span>
+              <input
+                value={nuevoSku}
+                onChange={(e) => setNuevoSku(e.target.value)}
+                inputMode="numeric"
+                maxLength={120}
+                className="min-h-[44px] text-sm font-mono bg-slate-100 dark:bg-slate-800 rounded-lg px-3 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+              />
+            </label>
+            <label className="flex flex-col gap-1 flex-1 min-w-[200px]">
+              <span className="text-[11px] text-slate-400">{t("diccionario.agregarDescripcion")}</span>
+              <input
+                value={nuevaDescripcion}
+                onChange={(e) => setNuevaDescripcion(e.target.value)}
+                maxLength={300}
+                className="min-h-[44px] text-sm bg-slate-100 dark:bg-slate-800 rounded-lg px-3 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
+              />
+            </label>
+            <button
+              type="submit"
+              disabled={agregando || !nuevoSku.trim() || !nuevaDescripcion.trim()}
+              className="min-h-[44px] flex items-center gap-2 px-4 rounded-xl bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              {agregando ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}
+              {t("diccionario.agregar")}
+            </button>
+          </form>
+
           <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
             {loading ? (
               <div className="p-10 flex justify-center"><Loader2 size={20} className="animate-spin text-slate-400" /></div>
@@ -299,6 +369,10 @@ export default function DiccionarioPage() {
                             <input
                               value={editDescripcion}
                               onChange={(e) => setEditDescripcion(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") { e.preventDefault(); void saveEdit(item.sku); }
+                                if (e.key === "Escape") setEditingSku(null);
+                              }}
                               autoFocus
                               className="w-full text-sm bg-slate-100 dark:bg-slate-800 rounded-lg px-2 py-1.5 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-brand-500/30"
                             />
@@ -312,21 +386,27 @@ export default function DiccionarioPage() {
                               <button
                                 onClick={() => saveEdit(item.sku)}
                                 disabled={savingEdit}
-                                className="text-emerald-500 hover:text-emerald-600 disabled:opacity-40"
+                                aria-label={t("common.save") as string}
+                                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-emerald-500 hover:text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/30 disabled:opacity-40"
                               >
-                                <Check size={15} />
+                                <Check size={16} />
                               </button>
-                              <button onClick={() => setEditingSku(null)} className="text-slate-400 hover:text-slate-600">
-                                <X size={15} />
+                              <button
+                                onClick={() => setEditingSku(null)}
+                                aria-label={t("common.cancel") as string}
+                                className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 dark:hover:bg-slate-800"
+                              >
+                                <X size={16} />
                               </button>
                             </div>
                           ) : (
                             <button
                               onClick={() => startEdit(item)}
-                              className="text-slate-400 hover:text-brand-500"
+                              className="min-h-[36px] min-w-[36px] flex items-center justify-center rounded-lg text-slate-400 hover:text-brand-500 hover:bg-slate-100 dark:hover:bg-slate-800"
                               title={t("diccionario.edit") as string}
+                              aria-label={t("diccionario.edit") as string}
                             >
-                              <Pencil size={14} />
+                              <Pencil size={16} />
                             </button>
                           )}
                         </td>
