@@ -4284,7 +4284,9 @@
         "sinMesesDespues": "No month loaded after it yet.",
         "productos": "Products and promotions",
         "productosTexto": "Goes here: which products they buy, the day of each purchase and how much belonged to each calendar promotion. It comes with the Marketing Cloud tickets: today the platform stores each customer's month and category, not the product. It will say they bought products that were in the promotion, not that they bought because of it."
-      }
+      },
+      "fallo": "Alerts could not be calculated. They are calculated again with the next upload.",
+      "falloConLoAnterior": "The last calculation did not finish: this is the previous one, with data up to {{mes}}"
     }
   },
   "escuadron": {

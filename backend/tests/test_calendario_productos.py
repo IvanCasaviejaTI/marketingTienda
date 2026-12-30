@@ -49,6 +49,22 @@ def test_un_excel_de_verdad_trae_titulo_arriba_y_otras_hojas():
     assert avisos == ["Un SKU estaba repetido: quedó una vez.", "Una fila no tenía SKU y no se cargó."]
 
 
+def test_un_excel_que_anota_mal_el_tamano_de_la_hoja():
+    """Otros programas escriben «A1» como tamaño: se leía solo la primera columna y decía que faltaba el SKU."""
+    import re
+    import zipfile
+
+    entrada, salida = io.BytesIO(_excel([TITULOS, [1, "Uno", 5, 6]])), io.BytesIO()
+    with zipfile.ZipFile(entrada) as a, zipfile.ZipFile(salida, "w") as b:
+        for i in a.infolist():
+            datos = a.read(i)
+            if i.filename.startswith("xl/worksheets/"):
+                datos = re.sub(rb'<dimension ref="[^"]*"', b'<dimension ref="A1"', datos)
+                assert b'ref="A1"' in datos
+            b.writestr(i, datos)
+    assert cp.leer_excel(salida.getvalue())[0] == [["1", "Uno", 5.0, 6.0]]
+
+
 @pytest.mark.parametrize("fila, donde", [
     (["Artículo", "Descripción", "Oferta"], {"sku": 0, "descripcion": 1, "oferta": 2}),
     (["Producto", "Cod.", "Precio", "Precio promo"], {"descripcion": 0, "sku": 1, "regular": 2, "oferta": 3}),

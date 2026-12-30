@@ -52,9 +52,12 @@ TIPO_DE = {"seleccion": "todos", "loyalty": "loyalty"}
 DE_LAS_COMPRAS = ("alertas",)
 SQL_HAY = {**{q: ("SELECT 1 FROM vip_cargas_extra WHERE tipo = :t AND estado = 'lista' LIMIT 1", {"t": t})
               for q, t in TIPO_DE.items()},
-           # Mientras se sube un archivo, no: se calcula cuando termina (su /terminar lo pide).
-           **{q: ("SELECT 1 WHERE EXISTS (SELECT 1 FROM vip_cliente_mes) AND NOT EXISTS (SELECT 1 FROM vip_cargas "
-                  "WHERE estado = 'cargando' AND created_at > now() - interval '2 hours')", {}) for q in DE_LAS_COMPRAS}}
+           # Mientras se sube un archivo, o si uno se cortó y nadie lo volvió a subir, no: mezclaría dos archivos. Se calcula
+           # cuando termina (su /terminar lo pide).
+           **{q: ("SELECT 1 WHERE EXISTS (SELECT 1 FROM vip_cliente_mes) AND NOT EXISTS (SELECT 1 FROM vip_cargas c, "
+                  "json_array_elements_text(c.meses) m WHERE c.estado <> 'lista' AND NOT EXISTS (SELECT 1 FROM vip_cargas l, "
+                  "json_array_elements_text(l.meses) k WHERE l.id > c.id AND l.estado = 'lista' AND k = m))", {})
+              for q in DE_LAS_COMPRAS}}
 
 _tareas: set[asyncio.Task] = set()
 _corriendo: set[str] = set()

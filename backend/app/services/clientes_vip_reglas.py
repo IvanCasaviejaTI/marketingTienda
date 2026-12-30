@@ -14,8 +14,9 @@ import calendar
 import math
 import re
 import unicodedata
-from datetime import date
+from datetime import date, datetime
 from functools import lru_cache
+from zoneinfo import ZoneInfo
 
 # El orden en que se muestran los estados del cliente (microsegmentos).
 SEGMENTOS = ["Creciendo", "Estable", "Nuevo", "Bajando", "En riesgo", "Perdido"]
@@ -230,3 +231,17 @@ def clave_de_nombre(valor) -> str:
     texto = str(valor if valor is not None else "")
     simple = " ".join(unicodedata.normalize("NFKD", texto).encode("ascii", "ignore").decode().casefold().split())
     return simple if any(ch.isalnum() for ch in simple) else texto
+
+
+def carga_a_medias(mes: date, estado: str, terminada: datetime | None) -> dict | None:
+    """Si la última carga de un mes no sirve para medir: no terminó (se cortó o todavía sube: «cargando») o terminó
+    antes de que el mes terminara, en hora de Montevideo («antes»: el archivo trae solo una parte del mes, como avisa
+    gestion_vip). None si sirve. Una carga «lista» sin hora de fin (de antes de anotarla) se toma como entera. Pura."""
+    if estado != "lista":
+        return {"motivo": "cargando"}
+    if terminada is None:
+        return None
+    dia = terminada.astimezone(ZoneInfo("America/Montevideo")).date() if terminada.tzinfo else terminada.date()
+    if dia < sumar_meses(mes, 1):
+        return {"motivo": "antes", "dia": dia.isoformat()}
+    return None

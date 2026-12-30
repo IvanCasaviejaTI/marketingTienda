@@ -201,6 +201,16 @@ def _sin_plata(x):
     return x
 
 
+def _sin_plata_de_pocos(x):
+    """Lo mismo, fila por fila: un número de 1 a 9 clientes va sin montos aunque el grupo sea grande. Pura."""
+    if isinstance(x, list):
+        return [_sin_plata_de_pocos(v) for v in x]
+    if not isinstance(x, dict):
+        return x
+    pocos = "plata" in x and 0 < (x.get("clientes") or 0) < GRUPO_CHICO
+    return {k: None if pocos and k == "plata" else _sin_plata_de_pocos(v) for k, v in x.items()}
+
+
 def _grupos(tot: dict) -> list[dict]:
     """Los grupos para accionar, con la forma de los del informe (clientes_vip_gestion.gestion)."""
     todos = [(r.TODAS, tot["alerta"]), *((t, tot["tipos"][t]) for t in r.TIPOS)]
@@ -249,14 +259,15 @@ async def resumen(db: AsyncSession, mes: str | None = None, ids: list[int] | Non
         tot = totales(x, antes, sorted(p for p in (x.posicion(i) for i in ids) if p is not None))
         if len(ids) < GRUPO_CHICO:
             tot = _sin_plata(tot)
+    tot = _sin_plata_de_pocos(tot)
     solo_del_ultimo = ids is None and elegido == datos["mes"]
     return {
         **base, "mes": elegido, "ultimo": datos["mes"], "mes_abierto": datos.get("mes_abierto"),
         "primer_mes": datos.get("primer_mes"), "filtrado": ids is not None, "totales": tot, "grupos": _grupos(tot),
-        "historia": [{"mes": m["mes"], "alerta": m["alerta"], "tipos": m["tipos"], "movimiento": m.get("movimiento")}
-                     for m in datos["meses"]] if ids is None else None,
-        "categorias": datos["categorias"] if solo_del_ultimo else None,
-        "sucursales": datos["sucursales"] if solo_del_ultimo else None,
+        "historia": _sin_plata_de_pocos([{"mes": m["mes"], "alerta": m["alerta"], "tipos": m["tipos"],
+                                          "movimiento": m.get("movimiento")} for m in datos["meses"]]) if ids is None else None,
+        "categorias": _sin_plata_de_pocos(datos["categorias"]) if solo_del_ultimo else None,
+        "sucursales": _sin_plata_de_pocos(datos["sucursales"]) if solo_del_ultimo else None,
         "no_vinieron": datos.get("no_vinieron") or [], "prueba": datos.get("prueba"), "calculado": datos.get("calculado"),
     }
 

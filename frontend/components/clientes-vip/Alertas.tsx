@@ -28,6 +28,10 @@ export function DatosHasta() {
   const { t, idioma, alertas } = useVip();
   const d = alertas.datos;
   if (!d?.mes) return null;
+  // El último cálculo no terminó: lo que se ve es el anterior, y se dice.
+  if (d.calculo.estado === "fallo") {
+    return <span role="status" className="text-xs text-red-700 dark:text-red-400">{t(`${K}.falloConLoAnterior`, { mes: mesEn(d.ultimo ?? d.mes, idioma) })}</span>;
+  }
   return (
     <span role="status" className={`inline-flex items-center gap-1.5 text-xs ${NOTA}`}>
       {alertas.calculando && <Loader2 size={12} className="animate-spin" aria-hidden />}
@@ -44,6 +48,7 @@ export function SinAlertas() {
     return alertas.error ? <p className="text-sm text-red-700 dark:text-red-400">{alertas.error}</p>
       : <p role="status" className={`flex items-center gap-2 text-sm ${NOTA}`}><Loader2 size={14} className="animate-spin" aria-hidden />{t("clientesVip.etapa6.trayendo")}</p>;
   }
+  if (d.calculo.estado === "fallo") return <p className="text-sm text-red-700 dark:text-red-400">{t(`${K}.fallo`)}</p>;
   return <p className={`text-sm leading-relaxed ${TEXTO_2}`}>{textoServidor(t, d.aca_va ?? "", d.aca_va_clave)}</p>;
 }
 
@@ -72,7 +77,7 @@ function DondeSePierde({ titulo, filas, prefijo }: { titulo: string; filas: Fila
   const { t, verAlerta } = useVip();
   const primeras = filas.slice(0, 6);
   if (!primeras.length) return null;
-  const tope = primeras[0].plata || 1;
+  const tope = Math.max(1, ...primeras.map((f) => f.plata ?? 0));
   return (
     <section className={`${CAJA} min-w-0 p-5`} aria-label={titulo}>
       <h3 className={`text-sm font-semibold ${TINTA}`}>{titulo}</h3>
@@ -83,10 +88,10 @@ function DondeSePierde({ titulo, filas, prefijo }: { titulo: string; filas: Fila
                     className="group block w-full rounded-lg px-2 py-1.5 text-left hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2a78d6] dark:hover:bg-slate-800/50">
               <span className="flex items-baseline justify-between gap-3 text-sm">
                 <span className={`min-w-0 truncate ${TINTA}`}>{prefijo === "cat:" ? enTitulo(f.nombre) : f.nombre}</span>
-                <span className={`shrink-0 font-semibold tabular-nums ${TINTA}`}>{plata(f.plata)}</span>
+                <span className={`shrink-0 font-semibold tabular-nums ${TINTA}`}>{plataDe(f)}</span>
               </span>
               <span aria-hidden className="mt-1 block h-1.5 rounded-full bg-slate-100 dark:bg-slate-800">
-                <span className="block h-full rounded-full bg-[color:var(--m-marca)]" style={{ width: `${Math.max(2, (100 * f.plata) / tope)}%` }} />
+                <span className="block h-full rounded-full bg-[color:var(--m-marca)]" style={{ width: `${Math.max(2, (100 * (f.plata ?? 0)) / tope)}%` }} />
               </span>
               <span className={`mt-0.5 block text-xs ${NOTA}`}>{f.de ? t(`${K}.clientesDe`, { n: numero(f.clientes), de: numero(f.de) }) : t(`${K}.nClientes`, { n: numero(f.clientes) })}</span>
             </button>

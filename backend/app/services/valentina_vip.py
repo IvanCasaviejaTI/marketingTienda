@@ -359,6 +359,18 @@ async def _en_orden(db, orden: str) -> list[int] | None:
         return None
 
 
+def _totales_para_el_chat(x: dict) -> dict:
+    """Los totales de las alertas, sin lo que ya sabe por su consigna (los nombres, las reglas) y con lo que más pesa: antes
+    se cortaba a 12.000 letras y se perdían las sucursales y la prueba hacia atrás. Pura."""
+    if x.get("aca_va"):
+        return {"aca_va": x["aca_va"]}
+    return {"mes": x["mes"], "ultimo": x["ultimo"], "mes_abierto": x["mes_abierto"], "totales": x["totales"],
+            "mes_a_mes": [{"mes": m["mes"], **m["alerta"]} for m in x["historia"] or []],
+            "categorias_que_mas_pierden": (x["categorias"] or [])[:10], "sucursales_que_mas_pierden": (x["sucursales"] or [])[:10],
+            "prueba_hacia_atras": x["prueba"], "que_es_la_plata": x["que_es_la_plata"], "aviso": x["no_es_dejar_de_ser_vip"],
+            "nombres": x["nombres"]}
+
+
 def _alertas_para_el_chat(x: dict) -> dict:
     """Lo de las alertas de un cliente que sirve para contestar. Pura."""
     if x.get("aca_va"):
@@ -465,7 +477,7 @@ async def _herramienta(db, nombre: str, entrada: dict, anotar: Callable[[str, st
     if nombre == "alertas":
         datos = await alertas_vip.resumen(db, mes_valido(entrada.get("mes"), meses))
         await anotar("clientes_vip.valentina.alertas", str(entrada.get("mes") or "ultimo")[:20])
-        return json.dumps({k: v for k, v in datos.items() if k != "calculo"}, ensure_ascii=False, default=str)[:12000]
+        return json.dumps(_totales_para_el_chat(datos), ensure_ascii=False, default=str)
     if nombre == "loyalty_y_salesforce":
         datos = await loyalty_y_salesforce(db)
         await anotar("clientes_vip.valentina.loyalty", "totales")

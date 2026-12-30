@@ -28,6 +28,7 @@ import json
 import logging
 import sys
 import time
+from datetime import date
 
 from app.core import aparte
 from app.jobs.vip_resumenes import CAMBIARON, SIN_LUGAR, SinLugar, _prioridad_baja, _url, _vigilante
@@ -254,6 +255,32 @@ def _tabla_de_nombres(dic: dict[bytes, int], unicos: dict[str, int], nombres: li
     return salida
 
 
+CLIENTES_POR_BLOQUE = 1_500
+
+
+async def _meses_a_medias(conn) -> list[int]:
+    """Los meses (año*12 + mes − 1) cuyo último archivo se cargó antes de que el mes terminara: la misma regla con la que no
+    se mide una acción (clientes_vip_reglas.carga_a_medias). Si alguno se está subiendo o se cortó a la mitad, mezcla dos
+    archivos: no se calcula nada y queda lo de antes."""
+    from app.services.clientes_vip_reglas import carga_a_medias  # noqa: PLC0415
+    from app.services.vip_resumenes import plan as pl  # noqa: PLC0415
+
+    filas = await conn.fetch("SELECT id, meses, estado, terminada_at FROM vip_cargas ORDER BY id")
+    terminada = {f["id"]: f["terminada_at"] for f in filas}
+    ultima = {}
+    for c in pl.cargas_de([(f["id"], f["meses"], f["estado"]) for f in filas]):
+        for m in c.meses:
+            ultima[pl.mes_abs(m)] = c
+    salida = []
+    for a, c in ultima.items():
+        x = carga_a_medias(date(a // 12, a % 12 + 1, 1), c.estado, terminada[c.id])
+        if x is not None and x["motivo"] == "cargando":
+            raise CambiaronLosDatos("hay un archivo a medio subir: se calcula cuando termine")
+        if x is not None:
+            salida.append(a)
+    return salida
+
+
 async def _entrada_de_alertas(conn):
     """Lo que hace falta para las alertas (alertas.Entrada), o None si no hay nada cargado."""
     import numpy as np  # noqa: PLC0415
@@ -284,6 +311,15 @@ async def _entrada_de_alertas(conn):
     de_hoy = await conn.fetchval("SELECT extract(year FROM h)::int * 12 + extract(month FROM h)::int - 1 "
                                  "FROM (SELECT now() AT TIME ZONE 'America/Montevideo' AS h) x")
     cerrados = max(0, min(M, de_hoy - base))
+    # Un mes cargado a medias no es un mes cerrado: compararía medio mes contra uno entero y todos parecerían caer. Si es el
+    # último, cuenta como el mes abierto (sus compras sirven para salir de la alerta, no para entrar); si es uno de antes,
+    # como si no estuviera, hasta que se cargue entero.
+    for a in await _meses_a_medias(conn):
+        if base <= a < base + M:
+            if a == base + M - 1:
+                cerrados = min(cerrados, a - base)
+            else:
+                hay[a - base] = False
 
     cargas = pl.cargas_de(await conn.fetch("SELECT id, meses, estado FROM vip_cargas"))
     indice = {(c, n): (int(p), int(x)) for c, n, p, x in await conn.fetch(
@@ -345,21 +381,40 @@ async def _entrada_de_alertas(conn):
         todos = np.bitwise_count(x["meses"]).astype(np.int64)
         bien = (cli >= 0) & (bits > 0)
         # La venta de la carga, solo por los meses que manda.
-        parte = x["venta"] * np.bitwise_count(bits) / np.maximum(todos, 1)
+        parte = (x["venta"] * np.bitwise_count(bits) / np.maximum(todos, 1)).astype(np.float32)
         trozos.append((cli[bien].astype(np.int32), tabla[inv.ravel()][bien], bits[bien], parte[bien]))
         del x, cli, cat, par, inv, bits, bien, parte
     sub = {}
     if trozos:
-        cli, sid, bits, venta = (np.concatenate([t[j] for t in trozos]) for j in range(4))
+        # De a una columna y soltando cada trozo: con casi 2 millones de filas, juntar las cuatro a la vez pasaba el tope.
+        columnas = [list(t) for t in trozos]
         del trozos
-        llave = cli.astype(np.int64) * max(len(lista_subs), 1) + sid
-        o = np.argsort(llave, kind="stable")
-        corte = np.flatnonzero(np.concatenate([[True], np.diff(llave[o]) != 0])) if len(o) else np.zeros(0, np.int64)
-        if len(o):
-            b = np.bitwise_or.reduceat(bits[o], corte)
-            v = np.add.reduceat(venta[o], corte)
-            sub = {"sub_cli": cli[o][corte], "sub_id": sid[o][corte], "sub_bits": b,
-                   "sub_venta": v / np.maximum(np.bitwise_count(b), 1), "subcategorias": lista_subs}
+
+        def juntar(j: int):
+            y = np.concatenate([t[j] for t in columnas])
+            for t in columnas:
+                t[j] = None
+            return y
+        cli, sid, bits, venta = juntar(0), juntar(1), juntar(2), juntar(3)
+        # Lo mismo en dos cargas (o escrito de dos formas), una sola fila. De a un bloque de clientes: ordenar todo junto
+        # llevaba más memoria que los datos.
+        listas = []
+        for a in range(0, len(ids), CLIENTES_POR_BLOQUE):
+            i = np.flatnonzero((cli >= a) & (cli < a + CLIENTES_POR_BLOQUE))
+            if not len(i):
+                continue
+            llave = cli[i].astype(np.int64) * max(len(lista_subs), 1) + sid[i]
+            o = np.argsort(llave, kind="stable")
+            llave, i = llave[o], i[o]
+            corte = np.flatnonzero(np.concatenate([[True], np.diff(llave) != 0]))
+            b = np.bitwise_or.reduceat(bits[i], corte)
+            v = np.add.reduceat(venta[i], corte) / np.maximum(np.bitwise_count(b), 1)
+            listas.append((cli[i][corte], sid[i][corte], b, v.astype(np.float32)))
+        del cli, sid, bits, venta
+        if listas:
+            sub = {**{c: np.concatenate([t[j] for t in listas]) for j, c in
+                      enumerate(("sub_cli", "sub_id", "sub_bits", "sub_venta"))}, "subcategorias": lista_subs}
+        del listas
     if len(nombres) > C.shape[1]:
         C = np.concatenate([C, np.zeros((len(ids), len(nombres) - C.shape[1], M), np.int32)], axis=1)
     suc = dict(await conn.fetch("SELECT id_cliente, sucursal FROM vip_clientes WHERE sucursal IS NOT NULL"))

@@ -235,6 +235,50 @@ def test_con_datos_nuevos_se_rehace_solo_y_lo_guardado_no_se_pierde(base):
     assert base.en(lambda s: alertas.resumen(s, "2026-02"))["mes"] == "2026-02"
 
 
+def test_un_mes_cargado_a_medias_no_es_un_mes_cerrado(base):
+    """Un archivo de noviembre subido a mitad de noviembre: comparar medio mes contra uno entero hacía entrar en alerta a
+    casi todos (lo encontró la revisión del 30/12/2026)."""
+    async def a_mitad(conn):
+        await conn.execute("UPDATE vip_cargas SET terminada_at = '2026-11-15 15:00+00' WHERE id = 3")
+        await conn.execute("UPDATE vip_cliente_mes SET venta = venta / 3 WHERE mes = '2026-11-01'")
+    base.con(a_mitad)
+    assert base.calcular() == "lista"
+    r = base.en(lambda s: alertas.resumen(s))
+    assert r["mes"] == "2026-10" and r["mes_abierto"] == "2026-11", (r["mes"], r["mes_abierto"])
+    assert r["totales"]["alerta"]["clientes"] < 10
+
+    # Uno de antes que quedó a medias, como si no estuviera: no se compara contra él.
+    async def octubre(conn):
+        await conn.execute("UPDATE vip_cargas SET terminada_at = '2026-12-02' WHERE id = 3")
+        await conn.execute("UPDATE vip_cargas SET terminada_at = '2026-10-15 15:00+00' WHERE id = 2")
+    base.con(octubre)
+    assert base.calcular() == "lista"
+    assert base.en(lambda s: alertas.resumen(s))["mes"] == "2026-09"
+
+
+def test_con_un_archivo_a_medio_subir_no_se_calcula_y_queda_lo_de_antes(base):
+    assert base.calcular() == "lista"
+    antes = base.en(lambda s: alertas.resumen(s))
+
+    async def cortado(conn):
+        await conn.execute("INSERT INTO vip_cargas (id, archivo, meses, filas_archivo, filas, clientes, venta, estado, created_at) VALUES "
+                           "(4, 'cortado', '[\"2026-11\"]'::json, 1, 1, 1, 1, 'cargando', now() - interval '5 hours')")
+        await conn.execute("DELETE FROM vip_cliente_mes WHERE mes = '2026-11-01' AND id_cliente % 3 > 0")
+    base.con(cortado)
+    assert base.en(lambda s: base.servicio.pendientes(s)) == []
+    assert base.calcular() == "otra_vez"                                  # /terminar de otra carga: tampoco
+    despues = base.en(lambda s: alertas.resumen(s))
+    assert despues["totales"] == antes["totales"] and despues["mes"] == "2026-11"
+
+    # Cuando alguien lo vuelve a subir entero, sigue solo.
+    async def de_nuevo(conn):
+        await conn.execute("INSERT INTO vip_cargas (id, archivo, meses, filas_archivo, filas, clientes, venta, estado, terminada_at) "
+                           "VALUES (5, 'entero', '[\"2026-11\"]'::json, 1, 1, 1, 1, 'lista', now())")
+    base.con(de_nuevo)
+    assert "alertas" in base.en(lambda s: base.servicio.pendientes(s))
+    assert base.calcular() == "lista"
+
+
 # ---------------------------------------------------------------------------
 # Las rutas
 # ---------------------------------------------------------------------------
@@ -343,6 +387,10 @@ def test_valentina_contesta_con_las_mismas_alertas():
         async with d.Sesion() as s:
             t = json.loads(await vv._herramienta(s, "alertas", {}, nada, {}, None, ["2026-11"]))
             c = json.loads(await vv._herramienta(s, "ficha_cliente", {"id_cliente": POLLO}, nada, {}, None, ["2026-11"]))
-        assert str(PRIMERO)[:4] not in json.dumps(t) and "2026-11" in json.dumps(t)
+        assert str(PRIMERO)[:4] not in json.dumps(t) and t["mes"] == "2026-11"
+        # Completo: antes se cortaba y perdía las sucursales y la prueba hacia atrás.
+        assert t["sucursales_que_mas_pierden"] and t["prueba_hacia_atras"] and len(t["mes_a_mes"]) == 11
+        # Un número de menos de 10 clientes va sin plata, también en un grupo grande.
+        assert t["totales"]["tipos"]["pausa"] == {"clientes": 1, "plata": None}
         assert "De Pollo compraba $ 3.000 por mes y ahora compra $ 1.000." in json.dumps(c, ensure_ascii=False)
     correr(prueba)
