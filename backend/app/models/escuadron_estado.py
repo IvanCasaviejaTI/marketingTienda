@@ -47,7 +47,7 @@ class EscuadronEstado(Base):
     # Vacío, no hay. Una entrega nueva lo saca.
     alerta: Mapped[str] = mapped_column(String(300), nullable=False, default="", server_default="")
     alerta_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    # El último cartel que alguien leyó («Ya lo leí», 0133; Ivan, 29/12/2026: «una vez lo leo,
+    # El último cartel que alguien leyó («Ya lo leí», 0135; Ivan, 29/12/2026: «una vez lo leo,
     # basta») y cuándo: el mismo texto no vuelve a prenderse ese día (hora de Montevideo).
     alerta_leida: Mapped[str] = mapped_column(String(300), nullable=False, default="", server_default="")
     alerta_leida_en: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

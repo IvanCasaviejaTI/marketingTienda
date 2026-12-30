@@ -10,15 +10,18 @@ día (hora de Montevideo), no se vuelve a prender. Otro texto, o al día siguien
 
 Solo dos columnas en una tabla que ya existe: sin datos nuevos de nadie y sin cambiar permisos.
 
-Revision ID: 0133
-Revises: 0132
-Create Date: 2026-12-29
+Iba a ser la 0133 (la 0134 de main la dejó libre para esta rama), pero la 0134 entró antes colgada de
+la 0132: para que quede una sola cabeza, esta es la siguiente, colgada de la 0134. La 0133 no existe.
+
+Revision ID: 0135
+Revises: 0134
+Create Date: 2026-12-30
 """
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0133"
-down_revision = "0132"
+revision = "0135"
+down_revision = "0134"
 branch_labels = None
 depends_on = None
 
