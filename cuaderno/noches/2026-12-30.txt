@@ -1,0 +1,5 @@
+empezo=2026-12-30T05:02Z
+latido=2026-12-30T05:02Z
+trabajado_min=0
+quien=sofia
+haciendo=Leyendo el encargo de la noche
