@@ -379,6 +379,14 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
     const sinMovimiento = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     el.scrollBy({ top: el.clientHeight * 0.8, behavior: sinMovimiento ? "auto" : "smooth" });
   }
+  // Dónde estás tiene que verse (H-026): en una notebook de 768 px de alto, «Conexiones» o «Campañas» quedaban
+  // marcadas más abajo del borde, tapadas por la flecha de «hay más». Al entrar a una pantalla (o al abrir
+  // Herramientas, o el cajón en el celular) el menú baja hasta la opción marcada; `nearest`: si ya se ve, no se
+  // mueve, y el `scroll-my-12` de cada opción la deja por encima de la flecha. Solo con el menú a la vista.
+  useEffect(() => {
+    if (esAncha ? menuOculto : !isOpen) return;
+    navRef.current?.querySelector<HTMLElement>('[aria-current="page"]')?.scrollIntoView({ block: "nearest" });
+  }, [pathname, verHerramientas, esAncha, menuOculto, isOpen]);
 
   // Lo de las fotos de colocación: a un local, cuántas le faltan subir (se
   // pregunta al entrar y cada 2 minutos con la pestaña a la vista); a quien
@@ -604,7 +612,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
                 <Link key={href} href={href} onClick={handleNavClick}
                   aria-current={active ? "page" : undefined}
                   className={clsx(
-                    "group flex items-center gap-3 px-3 py-3 rounded-xl text-[15px] font-semibold transition-all duration-150 active:scale-[.98]",
+                    "group flex items-center gap-3 px-3 py-3 rounded-xl text-[15px] font-semibold transition-all duration-150 active:scale-[.98] scroll-my-12",
                     active
                       ? "bg-brand-600 text-white shadow-md shadow-brand-600/25"
                       : "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5"
@@ -662,7 +670,7 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
                         <Link href={href} onClick={handleNavClick}
                           aria-current={active ? "page" : undefined}
                           className={clsx(
-                            "group flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150",
+                            "group flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-all duration-150 scroll-my-12",
                             active
                               ? "bg-brand-50 text-brand-700 dark:bg-brand-600 dark:text-white"
                               : "text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/5 dark:hover:text-slate-200"
