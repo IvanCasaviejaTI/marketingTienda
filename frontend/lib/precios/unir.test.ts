@@ -417,8 +417,9 @@ async function pruebasContrato() {
   igual('las hojas: una por parte y «Sucursales» al final', Array.from(wb.matchAll(/<sheet name="([^"]+)"/g), x => x[1]),
     ['Precios 1', 'Precios 2', 'Sucursales'])
   ok('abre en «Sucursales»', wb.includes('<workbookView activeTab="2"/>'))
+  // Hasta la columna K: «Disponible» (30/12/2026) va entre «Precio sin descuento» y «Link».
   ok('el filtro de cada hoja, del largo de su parte (el que dejó XlsxWriter)',
-    wb.includes(`localSheetId="0" hidden="1">'Precios 1'!$A$1:$J$4<`) && wb.includes(`localSheetId="1" hidden="1">'Precios 2'!$A$1:$J$3<`))
+    wb.includes(`localSheetId="0" hidden="1">'Precios 1'!$A$1:$K$4<`) && wb.includes(`localSheetId="1" hidden="1">'Precios 2'!$A$1:$K$3<`))
   const hojas = [1, 2, 3].map(k => contenido(libro, `xl/worksheets/sheet${k}.xml`).toString('utf8'))
   igual('solo «Sucursales» está seleccionada: XlsxWriter deja «Precios» sin seleccionar', hojas.map(h => h.includes('tabSelected="1"')),
     [false, false, true])

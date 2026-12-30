@@ -1,0 +1,22 @@
+{
+ "name": "Azúcar TaTa 1 Kg",
+ "sku": "8413",
+ "gtin": "1000054313",
+ "slug": "azucar-ta-ta-1-kg-1000054313-8413",
+ "brand": {
+  "brandName": "TaTa",
+  "name": "TaTa"
+ },
+ "hasMulticurrencyPrice": false,
+ "offers": {
+  "lowPrice": 49,
+  "offers": [
+   {
+    "availability": "https://schema.org/InStock",
+    "price": 49,
+    "listPrice": 49,
+    "quantity": 10000
+   }
+  ]
+ }
+}

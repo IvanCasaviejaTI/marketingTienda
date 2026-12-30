@@ -67,7 +67,7 @@ from . import cotizaciones
 from . import eldorado_rest as eldorado
 from . import gdu_rest as gdu
 from . import tata_graphql as tata
-from .adapters import ProductRecord
+from .adapters import NO, SI, SIN_DATO, ProductRecord, disponible_schema
 
 log = logging.getLogger(__name__)
 
@@ -1214,6 +1214,22 @@ def registro_woocommerce(item: dict, tienda: str, base_url: str) -> ProductRecor
     )
 
 
+def disponible_woocommerce(item: dict) -> tuple[str, str | None]:
+    """(disponible, detalle) de un producto de la Store API de WooCommerce. «no» si no tiene stock
+    (`is_in_stock`) o si la página no deja comprarlo (`is_purchasable` falso: sale «Leer más» en vez
+    de «Añadir al carrito»); el detalle, lo que dice la página («Sin existencias», «Disponible para
+    reserva»: se compra por encargo, y es «si»). Medido en Electrohogar el 30/12/2026: de 300, 255
+    para reserva, 35 en stock y 10 sin existencias o sin botón de compra."""
+    if "is_in_stock" not in item and "is_purchasable" not in item:
+        return SIN_DATO, None
+    texto = html.unescape(str((item.get("stock_availability") or {}).get("text") or "")).strip() or None
+    if item.get("is_purchasable") is False:
+        return NO, "no se puede comprar en la web"
+    if item.get("is_in_stock") is False:
+        return NO, texto or "sin existencias"
+    return SI, texto
+
+
 ELECTROHOGAR_BASE = "https://electrohogar.uy"
 
 
@@ -1248,7 +1264,8 @@ def registros_shopify(prod: dict, tienda: str, base: str) -> list[ProductRecord]
     mayor. Lo usan el scrapeo de los lunes (scrapeo_total.bajar_shopify), la
     búsqueda en vivo y el chequeo diario: el mismo número y el mismo precio en
     los tres (Ivan, 09/12/2026). En CoverCompany, en dólares, como los muestra
-    su página (como_muestra_covercompany)."""
+    su página (como_muestra_covercompany). Si se puede comprar, el `available`
+    de la variante (131 de 797 agotadas en CoverCompany, el 30/12/2026)."""
     url = f"{base}/products/{prod.get('handle')}"
     registros: list[ProductRecord] = []
     for v in prod.get("variants") or []:
@@ -1270,9 +1287,11 @@ def registros_shopify(prod: dict, tienda: str, base: str) -> list[ProductRecord]
         moneda = "UYU"
         if tienda == "CoverCompany":
             precio, lista, moneda = como_muestra_covercompany(precio, lista)
+        disponible = v.get("available")
         registros.append(ProductRecord(
             tienda=tienda, url=url, nombre=titulo, precio=precio, precio_lista=lista, moneda=moneda,
             sku=str(sku), marca=prod.get("vendor") or None, categoria=prod.get("product_type") or None,
+            disponible=SIN_DATO if disponible is None else (SI if disponible else NO),
         ))
     return registros
 
@@ -1537,13 +1556,21 @@ _FENICIO_VENTA_RE   = re.compile(r'<strong class="precio venta">(.*?)</strong>',
 _FENICIO_LISTA_RE   = re.compile(r'<del class="precio lista">(.*?)</del>', re.S)
 _FENICIO_LINK_RE    = re.compile(r'<a class="tit" href="([^"]+)"')
 _FENICIO_PROD_RE    = re.compile(r"data-codProd='([^']*)'")
+# Si se puede comprar: el data-disp del ítem («1» disponible). El «tieneStock» de sus datos no sirve
+# en el listado: viene false en todos, también en lo que se vende (en la ficha, true).
+_FENICIO_DISP_RE    = re.compile(r"^[^>]*\bdata-disp='(\d*)'")
 
 
 def fenicio_listado(pagina: str, tienda: str) -> tuple[int | None, int | None, list[dict]]:
     """Una página del listado de Fenicio: (productos en esta página, total que
     dice publicar, productos). Cada producto es {"sku", "nombre", "marca",
-    "categoria", "url", "precio", "precio_lista", "moneda"}; sin precio, con
-    precio None (cuenta como visto, no como fila).
+    "categoria", "url", "precio", "precio_lista", "moneda", "disponible",
+    "disponible_detalle"}; sin precio, con precio None (cuenta como visto, no
+    como fila).
+
+    Disponible, del data-disp del ítem: «1» es «si», «0» es «no» y sin él,
+    «sin dato». Medido el 30/12/2026 en las siete (tres páginas de cada una):
+    todos «1», el listado ya esconde lo agotado.
 
     El precio es el que se ve («precio venta»); el de lista, el tachado
     («precio lista»). Los descuentos por medio de pago (Itaú 25 %…, en
@@ -1570,6 +1597,10 @@ def fenicio_listado(pagina: str, tienda: str) -> tuple[int | None, int | None, l
         producto = _producto_fenicio(tienda, datos, mv.group(1) if mv else "", mt.group(1) if mt else "",
                                      sku=mp.group(1) if mp else None, url=ml.group(1) if ml else None)
         if producto:
+            md = _FENICIO_DISP_RE.search(bloque)
+            disp = md.group(1) if md else ""
+            producto["disponible"] = SI if disp == "1" else (NO if disp == "0" else SIN_DATO)
+            producto["disponible_detalle"] = None
             productos.append(producto)
     return en_pagina, total, productos
 
@@ -1783,6 +1814,11 @@ _PHP_CON_MILES_RE    = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?")
 # Lo que muestran en «moneda»: «USD» y «$U» (pesos). Otra cosa va tal cual (el
 # veredicto marca las monedas que no son UYU ni USD).
 _PHP_MONEDAS = {"USD": "USD", "U$S": "USD", "US$": "USD", "$U": "UYU", "$": "UYU", "UYU": "UYU"}
+# Si se puede comprar: el <link itemprop="availability" href="http://schema.org/InStock"/> de la página.
+# Lo agotado no lo trae y abre un aviso «Producto sin stock.» (DHTMLALERT): medido el 30/12/2026, 14
+# de 40 páginas de Estación Hogar (todas con precio) y ninguna de 40 de Fama.
+_PHP_DISPONIBLE_RE   = re.compile(r'itemprop="availability"[^>]*\bhref="([^"]*)"')
+_PHP_SIN_STOCK_RE    = re.compile(r"""DHTMLALERT\(\s*["']\s*<h3>\s*Producto sin stock""", re.I)
 
 
 def precio_php(texto: str | None) -> float | None:
@@ -1810,11 +1846,22 @@ def _precio_visible_php(entero: str | None, decimal: str | None) -> float | None
     return precio if precio and precio > 0 else None
 
 
+def disponible_php(pagina: str) -> tuple[str, str | None]:
+    """(disponible, detalle) de una página de producto de Fama o Estación Hogar: «no» si abre el
+    aviso «Producto sin stock.»; si no, lo que diga su itemprop «availability» (disponible_schema);
+    sin ninguno de los dos, «sin dato»."""
+    if _PHP_SIN_STOCK_RE.search(pagina or ""):
+        return NO, "la página dice «Producto sin stock»"
+    m = _PHP_DISPONIBLE_RE.search(pagina or "")
+    return disponible_schema(m.group(1)) if m else (SIN_DATO, None)
+
+
 def producto_php(pagina: str) -> dict | None:
     """Una página de producto de Fama o Estación Hogar: {"sku", "nombre",
-    "marca", "categoria", "precio", "precio_lista", "moneda"}; None si no es la
-    página de un producto (no trae su número ni su nombre). Sin precio, con
-    precio None (cuenta como visto, no como fila).
+    "marca", "categoria", "precio", "precio_lista", "moneda", "disponible",
+    "disponible_detalle"}; None si no es la página de un producto (no trae su
+    número ni su nombre). Sin precio, con precio None (cuenta como visto, no
+    como fila). Disponible, de disponible_php.
 
     El precio es el del itemprop «price» (precio_php) o, si no está, el de los
     <span> que se ven. El de lista, el tachado («contenedor_precio_anterior»),
@@ -1849,6 +1896,7 @@ def producto_php(pagina: str) -> dict | None:
     marca = html.unescape(mb.group(1)).strip() if mb else ""
     migas = _PHP_MIGAS_RE.search(pagina)
     categoria = " > ".join(html.unescape(n).strip() for n in _PHP_MIGA_RE.findall(migas.group(0))) if migas else ""
+    disponible, detalle = disponible_php(pagina)
     return {
         "sku": m.group(1),
         "nombre": nombre,
@@ -1857,6 +1905,8 @@ def producto_php(pagina: str) -> dict | None:
         "precio": precio,
         "precio_lista": lista,
         "moneda": moneda or None,
+        "disponible": disponible,
+        "disponible_detalle": detalle,
     }
 
 
@@ -2249,12 +2299,27 @@ def registro_superencasa(art: dict, local: dict) -> ProductRecord | None:
         return None
     precio, lista = precios
     rubro = (art.get("rubro") or {}).get("descripcion") if isinstance(art.get("rubro"), dict) else None
+    disponible, detalle = disponible_superencasa(art)
     return ProductRecord(
         tienda=SUPERENCASA, url=url_superencasa(local["empresa"], local["local"], codigo), nombre=nombre,
         precio=precio, precio_lista=lista, moneda=moneda_superencasa(art.get("moneda")), sku=codigo,
         barcode=codigo_de_barras_superencasa(art), categoria=rubro or art.get("nombreCategoria") or None,
-        sucursal_id=local["id"], sucursal_nombre=local["nombre"],
+        sucursal_id=local["id"], sucursal_nombre=local["nombre"], disponible=disponible, disponible_detalle=detalle,
     )
+
+
+def disponible_superencasa(art: dict) -> tuple[str, str | None]:
+    """(disponible, detalle) de un artículo de un local: su `stockOnline`, si el local lo carga. El
+    30/12/2026 venía vacío en los 1.000 artículos de 5 locales (los locales no cargan el stock en la
+    tienda en línea): «sin dato». Lo que se lista ya es lo que el local muestra en la app (visible=true)."""
+    stock = art.get("stockOnline")
+    if stock is None or stock == "":
+        return SIN_DATO, None
+    try:
+        cantidad = float(stock)
+    except (TypeError, ValueError):
+        return SIN_DATO, None
+    return (SI, f"stock en línea: {cantidad:g}") if cantidad > 0 else (NO, "stock en línea: 0")
 
 
 def _locales_superencasa_vivos() -> list[dict] | None:
@@ -2516,7 +2581,11 @@ def ids_del_link_sodimac(url: str | None) -> tuple[str, str] | None:
 
 def registro_sodimac(raw: dict, categoria: str | None = None) -> ProductRecord | None:
     """Un producto de la búsqueda o de una categoría como registro (el skuId es el SKU), o None
-    si no tiene precio."""
+    si no tiene precio.
+
+    Disponible, «sin dato»: el producto no dice si tiene stock. Su filtro «Opciones de entrega»
+    sí (el 30/12/2026, 18.824 de los 18.869 de los nueve departamentos se podían retirar en tienda),
+    pero saber cuáles son los otros 45 pide bajar cada departamento otra vez con el filtro."""
     precios = precio_sodimac(raw.get("prices"))
     sku = str(raw.get("skuId") or raw.get("productId") or "").strip()
     nombre = html.unescape(" ".join(str(raw.get("displayName") or "").split()))
@@ -2526,6 +2595,7 @@ def registro_sodimac(raw: dict, categoria: str | None = None) -> ProductRecord |
     return ProductRecord(
         tienda=SODIMAC, url=url_sodimac(raw.get("productId") or sku, nombre, sku), nombre=nombre, precio=precio,
         precio_lista=lista, moneda=moneda, sku=sku, marca=(raw.get("brand") or None), categoria=categoria,
+        disponible=SIN_DATO,
     )
 
 

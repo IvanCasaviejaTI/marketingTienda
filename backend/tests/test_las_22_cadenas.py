@@ -78,7 +78,7 @@ def test_pagina_de_producto_de_fama_con_el_tachado_y_las_migas():
     p = ls.producto_php(_texto("php_producto_fama_oferta.html"))
     assert p == {"sku": "22511", "nombre": "XION Cafetera Espresso Multi Capsulas XI-CM24", "marca": "Xion",
                  "categoria": "Zona Outlet > Pequeños Electrodomésticos", "precio": 99.0, "precio_lista": 125.0,
-                 "moneda": "USD"}
+                 "moneda": "USD", "disponible": "si", "disponible_detalle": None}  # itemprop availability InStock
 
 
 @pytest.mark.parametrize("texto, precio", [

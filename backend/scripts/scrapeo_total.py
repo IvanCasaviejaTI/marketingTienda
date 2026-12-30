@@ -74,6 +74,31 @@ Y dos más del mismo día (Ivan: «porque tiene varios lugares» y «hay que agr
                             ~218.000 filas, una por artículo y local)
   Sodimac                   catálogo completo por departamento (9, ~19.000),
                             precio único, en pesos o en dólares
+
+Cada fila dice además si el producto se puede comprar hoy («disponible»: si, no o
+sin dato) y, si la cadena lo da gratis, el motivo («disponible_detalle»). Santiago,
+de pricing (30/12/2026): «si tomo de referencia algo que hace tiempo ya no se vende
+y su precio quedó congelado, me guío mal». Las filas sin stock NO se sacan: se
+marcan «no». Sale de lo mismo que ya se baja, sin un pedido más por producto
+(medido el 30/12/2026 con unas páginas de cada cadena):
+  El Dorado, Farmacity      su commertialOffer (AvailableQuantity / IsAvailable):
+                            lo agotado viene con su último precio
+  Ta-Ta                     el availability de la oferta (schema.org); su buscador
+                            ya esconde lo agotado
+  FarmaShop, Botiga, Pigalle, Mosca  stock_status del GraphQL (Botiga lista lo
+                            agotado; las otras tres lo esconden)
+  Electrohogar              is_in_stock / is_purchasable de la Store API
+  CoverCompany              available de cada variante
+  San Roque, El Clon, Divino, DIMM, Stienda, Zona Tecno, AMV  el data-disp del
+                            ítem del listado (lo esconden: todo «si»)
+  Fama, Estación Hogar      la página: itemprop availability y el aviso «Producto
+                            sin stock» (Estación Hogar publica lo agotado)
+  LOi                       «si»: solo lista lo habilitado (product_enabled) y
+                            lo demás da 404 «producto no disponible»
+  GDU                       «sin dato»: su API no dice el stock de cada sucursal
+                            (los productos inactivos ya no se bajan)
+  Super en Casa             «sin dato»: los locales no cargan stockOnline
+  Sodimac                   «sin dato»: el producto no lo dice (live_search.registro_sodimac)
 """
 import argparse
 import contextlib
@@ -108,15 +133,17 @@ from app.services.scraper import eldorado_rest as eldorado  # noqa: E402
 from app.services.scraper import gdu_rest as gdu  # noqa: E402
 from app.services.scraper import live_search as ls  # noqa: E402
 from app.services.scraper import tata_graphql as tata  # noqa: E402
+from app.services.scraper.adapters import NO, SI, SIN_DATO  # noqa: E402
 # Debajo de UMBRAL, los avisos del log dicen que la cadena (o la sucursal) bajó
 # menos de lo que el sitio dice que publica: el mismo número que usa el veredicto.
 from veredicto_scrapeo import UMBRAL as _UMBRAL  # noqa: E402  (vive al lado; solo biblioteca estándar)
 
 log = logging.getLogger("scrapeo")
 
+# «cadena» y «sucursal_id» van primero: scrapeo_liviano las lee del principio de la línea.
 COLUMNAS = [
     "cadena", "sucursal_id", "sucursal", "sku", "barcode", "nombre", "marca", "categoria",
-    "precio", "precio_lista", "moneda", "url", "bajado",
+    "precio", "precio_lista", "moneda", "disponible", "disponible_detalle", "url", "bajado",
 ]
 
 # En resumen.json van hasta 50 de los pedidos que quedaron fallando (todos cuentan
@@ -187,6 +214,8 @@ class Salida:
 
     def fila(self, **kw) -> None:
         kw.setdefault("bajado", datetime.now().isoformat(timespec="seconds"))
+        if kw.get("disponible") not in (SI, NO):
+            kw["disponible"] = SIN_DATO  # la cadena no lo dice (o el parser no lo mira)
         fila = {c: kw.get(c) for c in COLUMNAS}
         linea = json.dumps(fila, ensure_ascii=False)
         with self._lock:
@@ -238,6 +267,7 @@ def _fila(r) -> dict:
         cadena=r.tienda, sucursal_id=r.sucursal_id, sucursal=r.sucursal_nombre,
         sku=r.sku, barcode=r.barcode, nombre=r.nombre, marca=r.marca, categoria=r.categoria,
         precio=r.precio, precio_lista=r.precio_lista, moneda=r.moneda, url=r.url,
+        disponible=r.disponible, disponible_detalle=r.disponible_detalle,
     )
 
 
@@ -309,7 +339,12 @@ def bajar_gdu(salida: Salida, cache: Path, limite_paginas: int | None = None,
     sus sucursales (la API los trae juntos). Con `sucursales`, solo se guardan las filas de esas (una
     corrida a mano; los lunes, desde el 29/12/2026, se guardan todas: el adjunto del mail elige las de
     pricing al armarse, scrapeo_liviano.py); lo que se mide (vistos, con precio en alguna sucursal) es
-    lo mismo, así el veredicto juzga igual."""
+    lo mismo, así el veredicto juzga igual.
+
+    Disponible, «sin dato» en todas las filas: el catálogo solo dice si el producto está activo (se
+    piden solo los activos: el 30/12/2026, 68.764 activos y 20.498 inactivos) y la API de precios no
+    dice si cada sucursal lo tiene. La página de cada producto lo arma el navegador (Blazor), no
+    viene en el HTML."""
     jwt = gdu._get_jwt(cache)
     session = con_tls(gdu._build_session(jwt))  # los certificados, una vez (ver AdaptadorTLS)
     try:
@@ -561,6 +596,7 @@ def bajar_tata(salida: Salida, limite_paginas: int | None = None) -> None:
                     categoria=nodo["slug"].replace("/", " > "), precio=float(d["precio"]),
                     precio_lista=float(lista) if lista and lista != d["precio"] else None,
                     moneda=d["moneda"], url=d.get("url"),
+                    disponible=d.get("disponible"), disponible_detalle=d.get("disponible_detalle"),
                 )
 
         for nodo in arbol:
@@ -800,6 +836,10 @@ def bajar_loi(salida: Salida) -> None:
                 categoria=h.get("category"), precio=precio, precio_lista=lista,
                 moneda=ls.moneda_loi(h), sucursales=1, sucursales_detalle="",
                 url=h.get("product_url") or "https://loi.com.uy",
+                # Solo se pide lo habilitado (product_enabled:1): LOi saca de la web lo que no vende (lo
+                # deshabilitado da 404 «producto no disponible») y lo que lista, su página lo da InStock
+                # (30/12/2026). El índice no trae el stock: es un «si» implícito.
+                disponible=SI,
             )
 
     def bajar_categoria(cat: str) -> bool:
@@ -891,11 +931,16 @@ query Catalogo($cat: String!, $pageSize: Int!, $currentPage: Int!) {
       name
       sku
       url_key
+      stock_status
       price_range { minimum_price { final_price { value currency } regular_price { value } } }
     }
   }
 }
 """
+# stock_status (IN_STOCK / OUT_OF_STOCK): si se puede comprar en esa tienda. No hace más lenta la
+# consulta (medido el 30/12/2026: FarmaShop, 1.000 con página y categorías, 18 a 20 s sin y 19 a 21
+# con). FarmaShop, Pigalle y Mosca listan solo lo que tienen; Botiga, también lo agotado (14 de 207).
+_MAGENTO_DISPONIBLE = {"IN_STOCK": SI, "OUT_OF_STOCK": NO}
 # Con la página (url_rewrites) y las categorías de cada producto en la tienda:
 # para las que comparten el Magento (_MAGENTO_SOLO_LO_SUYO). En una categoría no
 # hace más lenta la consulta (medido el 09/12/2026: 10 a 14 s por 1.000, con y
@@ -1046,6 +1091,7 @@ def bajar_magento(salida: Salida, cadena: str, base: str, limite_paginas: int | 
                     # La que dice Magento (FarmaShop, Botiga y Pigalle, pesos); sin el dato, pesos.
                     moneda=ls.moneda_magento(precios.get("final_price")),
                     url=link or (f"{base}/{it.get('url_key')}{sufijo}" if it.get("url_key") else base),
+                    disponible=_MAGENTO_DISPONIBLE.get(str(it.get("stock_status") or "").upper(), SIN_DATO),
                 )
                 if sin_moneda is None:
                     salida.fila(**fila)
@@ -1327,6 +1373,7 @@ def bajar_woocommerce(salida: Salida, cadena: str, base: str, limite_paginas: in
             regular = _woo_precio(precios.get("regular_price"), minor)
             marcas = [_sin_entidades(b.get("name")) for b in (it.get("brands") or []) if b.get("name")]
             cats = [_sin_entidades(c.get("name")) for c in (it.get("categories") or []) if c.get("name")]
+            disponible, detalle = ls.disponible_woocommerce(it)
             salida.fila(
                 cadena=cadena, sku=sku, barcode=None,
                 nombre=_sin_entidades(it.get("name")), marca=", ".join(marcas) or None,
@@ -1334,6 +1381,7 @@ def bajar_woocommerce(salida: Salida, cadena: str, base: str, limite_paginas: in
                 precio_lista=regular if regular and regular > precio else None,
                 moneda=precios.get("currency_code") or "UYU",
                 sucursales=1, sucursales_detalle="", url=it.get("permalink") or base,
+                disponible=disponible, disponible_detalle=detalle,
             )
         if len(items) < 100:
             salida.fin = "natural"
@@ -1588,7 +1636,8 @@ def bajar_fenicio(salida: Salida, cadena: str, base: str, limite_paginas: int | 
                 con_precio.add(p["sku"])
                 salida.fila(cadena=cadena, sku=p["sku"], barcode=None, nombre=p["nombre"], marca=p["marca"],
                             categoria=p["categoria"], precio=p["precio"], precio_lista=p["precio_lista"],
-                            moneda=p["moneda"], url=p["url"])
+                            moneda=p["moneda"], url=p["url"], disponible=p.get("disponible"),
+                            disponible_detalle=p.get("disponible_detalle"))
         return nuevos
 
     def una(numero: int):
@@ -1733,7 +1782,8 @@ def bajar_sitemap(salida: Salida, cadena: str, base: str, limite_paginas: int | 
         escritos.add(p["sku"])
         salida.fila(cadena=cadena, sku=p["sku"], barcode=None, nombre=p["nombre"], marca=p["marca"],
                     categoria=p["categoria"], precio=p["precio"], precio_lista=p["precio_lista"],
-                    moneda=p["moneda"], url=url)
+                    moneda=p["moneda"], url=url, disponible=p.get("disponible"),
+                    disponible_detalle=p.get("disponible_detalle"))
         return True
 
     def una(url: str):

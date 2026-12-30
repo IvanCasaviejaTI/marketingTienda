@@ -25,7 +25,7 @@ from typing import Iterator
 import requests
 
 from . import cotizaciones
-from .adapters import ProductRecord
+from .adapters import NO, SI, SIN_DATO, ProductRecord
 
 log = logging.getLogger(__name__)
 
@@ -186,6 +186,24 @@ def parse_items(raw: dict, sucursal: dict) -> list[ProductRecord]:
     return registros_vtex(raw, "ElDorado", _BASE, sucursal=sucursal, como_se_muestra=_como_se_muestra)
 
 
+def disponible_vtex(offer: dict) -> str:
+    """Si se puede comprar un SKU de VTEX, de su commertialOffer (el de esa región, en El Dorado).
+    `IsAvailable` si viene (Farmacity, el catálogo viejo); si no, `AvailableQuantity` (el buscador
+    nuevo de El Dorado no trae IsAvailable). Lo que no tiene stock viene igual con su último precio:
+    medido el 30/12/2026, 82 de 576 SKU en electro y ferretería de El Dorado Florida (cantidad 0) y
+    169 de 372 en Farmacity (IsAvailable false). La cantidad no se guarda: El Dorado da 10.000 (el
+    tope de VTEX) o 0, y Farmacity escalones (1, 10, 100), no lo que hay."""
+    if offer.get("IsAvailable") is not None:
+        return SI if offer["IsAvailable"] else NO
+    cantidad = offer.get("AvailableQuantity")
+    if cantidad is None:
+        return SIN_DATO
+    try:
+        return SI if float(cantidad) > 0 else NO
+    except (TypeError, ValueError):
+        return SIN_DATO
+
+
 def registros_vtex(raw: dict, tienda: str, base: str, sucursal: dict | None = None,
                    sku_del_item: bool = False, como_se_muestra=None) -> list[ProductRecord]:
     """Un producto de VTEX (el catálogo viejo, /api/catalog_system, o el
@@ -198,7 +216,8 @@ def registros_vtex(raw: dict, tienda: str, base: str, sucursal: dict | None = No
       pide por skuId).
     - `como_se_muestra(raw, precio, lista)` → (precio, lista, moneda); sin
       ella, en pesos, tal cual.
-    - Sin precio (0 o nada: sin stock en VTEX) no hay registro."""
+    - Sin precio (0 o nada) no hay registro; con precio y sin stock, sí, con
+      disponible «no» (disponible_vtex)."""
     link_text = raw.get("linkText", "")
     items = raw.get("items") or []
     if not link_text or not items:
@@ -231,6 +250,7 @@ def registros_vtex(raw: dict, tienda: str, base: str, sucursal: dict | None = No
             marca=raw.get("brand") or None, categoria=cat,
             sucursal_id=sucursal["id"] if sucursal else None,
             sucursal_nombre=sucursal["nombre"] if sucursal else None,
+            disponible=disponible_vtex(offer),
         ))
     return out
 

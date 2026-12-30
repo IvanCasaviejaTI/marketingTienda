@@ -1,0 +1,63 @@
+{
+ "data": {
+  "products": {
+   "total_count": 2,
+   "items": [
+    {
+     "name": "Pelota de Pilates Reebok Roja 65 cm",
+     "sku": "690381",
+     "url_key": "reebok-pelota-de-pilates-65cm-roja",
+     "url_rewrites": [
+      {
+       "url": "reebok-pelota-de-pilates-65cm-roja.html"
+      }
+     ],
+     "categories": [
+      {
+       "id": 48004
+      }
+     ],
+     "stock_status": "IN_STOCK",
+     "price_range": {
+      "minimum_price": {
+       "final_price": {
+        "value": 2733,
+        "currency": "UYU"
+       },
+       "regular_price": {
+        "value": 2733
+       }
+      }
+     }
+    },
+    {
+     "name": "Planchita Gama CP14 Digital Dual Plates",
+     "sku": "813979",
+     "url_key": "gama-planchita-dual-plates-d-4d-b",
+     "url_rewrites": [
+      {
+       "url": "gama-planchita-dual-plates-d-4d-b.html"
+      }
+     ],
+     "categories": [
+      {
+       "id": 48004
+      }
+     ],
+     "stock_status": "OUT_OF_STOCK",
+     "price_range": {
+      "minimum_price": {
+       "final_price": {
+        "value": 5670,
+        "currency": "UYU"
+       },
+       "regular_price": {
+        "value": 5670
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+}
