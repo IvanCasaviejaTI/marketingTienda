@@ -68,7 +68,7 @@ async def _correr(prueba, monkeypatch):
     async with Sesion() as s:
         def persona(nombre, permisos=(), email=None, **extra):
             datos = dict(
-                email=email or f"{nombre}.{d.sufijo}@prueba-entrada.test", full_name=nombre, hashed_password=clave,
+                email=email or f"{nombre}.{d.sufijo}@ejemplo.com.uy", full_name=nombre, hashed_password=clave,
                 permissions=list(permisos), mundos=["tienda_inglesa"], is_active=True, is_superuser=False,
                 must_change_password=False, password_changed_at=ahora,
             )
@@ -134,7 +134,7 @@ def test_el_mail_entra_con_mayusculas_o_un_espacio_de_mas(monkeypatch):
         assert r.status_code == 200, r.text
         # Con la clave mala, lo de siempre (y sin delatar nada).
         mala = await _entrar(d, d.ana.email.upper(), "otra-mala")
-        nadie = await _entrar(d, f"nadie.{d.sufijo}@prueba-entrada.test", "otra-mala")
+        nadie = await _entrar(d, f"nadie.{d.sufijo}@ejemplo.com.uy", "otra-mala")
         assert mala.status_code == nadie.status_code == 401
         assert mala.json() == nadie.json()
     correr(prueba, monkeypatch)
@@ -146,7 +146,7 @@ def test_si_dos_cuentas_cambian_solo_en_mayusculas_no_se_elige_por_la_persona(mo
     from app.models.user import User
 
     async def prueba(d):
-        base = f"dup.{d.sufijo}@prueba-entrada.test"
+        base = f"dup.{d.sufijo}@ejemplo.com.uy"
         async with d.Sesion() as s:
             for email in (base, base.replace("dup", "Dup")):
                 s.add(User(email=email, full_name="dup", hashed_password=hash_password(CLAVE), permissions=[],
@@ -191,7 +191,7 @@ def test_dos_altas_a_la_vez_con_el_mismo_mail_no_dan_500(monkeypatch):
     from app.models.user import User
 
     async def prueba(d):
-        email = f"doble.{d.sufijo}@prueba-entrada.test"
+        email = f"doble.{d.sufijo}@ejemplo.com.uy"
         rs = await asyncio.gather(*[
             d.http.post(f"{API}/admin/users", headers=_cabecera(d.super), json=_alta(d, email)) for _ in range(2)
         ])
@@ -206,17 +206,17 @@ def test_un_nombre_de_mas_de_255_letras_se_dice_en_palabras(monkeypatch):
     async def prueba(d):
         largo = "a" * 256
         r = await d.http.post(f"{API}/admin/users", headers=_cabecera(d.super),
-                              json=_alta(d, f"largo.{d.sufijo}@prueba-entrada.test", largo))
+                              json=_alta(d, f"largo.{d.sufijo}@ejemplo.com.uy", largo))
         assert r.status_code == 422, r.text
         assert "hasta 255" in r.json()["detail"][0]["msg"]
         r = await d.http.patch(f"{API}/admin/users/{d.ana.id}", headers=_cabecera(d.super), json={"full_name": largo})
         assert r.status_code == 422, r.text
         r = await d.http.post(f"{API}/admin/users", headers=_cabecera(d.super),
-                              json=_alta(d, f"vacio.{d.sufijo}@prueba-entrada.test", "   "))
+                              json=_alta(d, f"vacio.{d.sufijo}@ejemplo.com.uy", "   "))
         assert r.status_code == 422, r.text
         # 255 justas, entra.
         r = await d.http.post(f"{API}/admin/users", headers=_cabecera(d.super),
-                              json=_alta(d, f"justo.{d.sufijo}@prueba-entrada.test", "a" * 255))
+                              json=_alta(d, f"justo.{d.sufijo}@ejemplo.com.uy", "a" * 255))
         assert r.status_code == 201, r.text
     correr(prueba, monkeypatch)
 
