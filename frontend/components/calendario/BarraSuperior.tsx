@@ -3,19 +3,22 @@
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
 import {
-  ArrowLeftRight, CalendarRange, ChevronLeft, ChevronRight, LayoutList, Maximize2, Minimize2, Minus,
+  ArrowLeftRight, CalendarRange, ChevronDown, ChevronLeft, ChevronRight, LayoutList, Maximize2, Minimize2, Minus,
   MoveHorizontal, Plus, Users, WifiOff,
 } from 'lucide-react'
 import { claveDe, diaDeHoy, diasDelMes, hoyIso, isoDe, mesSiguiente } from '@/lib/calendario/fechas'
 import { SIN_CATEGORIA } from '@/lib/calendario/categorias'
+import { CONSULTA_CELULAR, zoomDelCelular } from '@/lib/calendario/celular'
 import { usePermisosCalendario } from '@/lib/calendario/permisos'
 import { useCalendario, type Filtro } from '@/lib/calendario/store'
 import {
-  ANCHO_ETIQUETA, ZOOM_POR_DEFECTO, ZOOM_TELEFONO, porcentajeZoom, sePuedeAcercar, sePuedeAlejar,
-  siguienteZoom, zoomParaAncho,
+  ANCHO_ETIQUETA, porcentajeZoom, sePuedeAcercar, sePuedeAlejar, siguienteZoom, zoomParaAncho,
 } from '@/lib/calendario/rejilla'
 import { mundoDe, mundosDe, type SeccionDeMundo } from '@/lib/mundos'
 import { useCurrentUser } from '@/hooks/useCurrentUser'
+import { useBordesDelScroll } from '@/hooks/useBordesDelScroll'
+import { MenuDelCelular, elegirVistaEnCelular } from './MenuDelCelular'
+import { NuevaAccion } from './NuevaAccion'
 
 const MESES = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
@@ -31,6 +34,21 @@ const NOMBRE_FILTRO: Record<SeccionDeMundo, string> = {
   retail: 'Retail Media',
   header: 'Headers',
 }
+
+/**
+ * El desvanecido de los filtros en el celular, según de qué lado haya más
+ * para deslizar (H-051: «Retail Med…» cortado sin señal de que se desliza).
+ * Las clases van enteras para que Tailwind las encuentre.
+ */
+const DESVANECIDO = {
+  ninguno: '',
+  derecha: 'max-md:[mask-image:linear-gradient(to_right,black_calc(100%_-_40px),transparent)]',
+  izquierda: 'max-md:[mask-image:linear-gradient(to_right,transparent,black_32px)]',
+  ambos: 'max-md:[mask-image:linear-gradient(to_right,transparent,black_32px,black_calc(100%_-_40px),transparent)]',
+} as const
+
+/** Las flechitas de los filtros: se ven en el celular y corren los filtros al tocarlas. */
+const FLECHA_DE_FILTROS = 'absolute top-1/2 z-10 flex h-11 w-9 -translate-y-1/2 items-center text-slate-500 transition active:scale-90 dark:text-slate-400 md:hidden'
 
 /** El select del mes y el del año: se leen como un título y se tocan como un botón. */
 const SELECT_FECHA = 'h-11 cursor-pointer rounded-xl border-0 bg-transparent py-0 text-base font-bold text-slate-900 transition hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 dark:bg-transparent dark:text-slate-100 dark:hover:bg-slate-800 sm:h-10'
@@ -53,6 +71,15 @@ export function BarraSuperior() {
   const sinGuardar = useCalendario(s => s.sinGuardar)
   const [pantallaCompleta, setPantallaCompleta] = useState(false)
   const filtrosRef = useRef<HTMLDivElement>(null)
+  const bordesFiltros = useBordesDelScroll(filtrosRef)
+  const desvanecido = DESVANECIDO[
+    bordesFiltros.izquierda && bordesFiltros.derecha ? 'ambos'
+      : bordesFiltros.derecha ? 'derecha' : bordesFiltros.izquierda ? 'izquierda' : 'ninguno'
+  ]
+  const correrFiltros = (lado: 1 | -1) => {
+    const caja = filtrosRef.current
+    if (caja) caja.scrollBy({ left: lado * caja.clientWidth * 0.6, behavior: 'smooth' })
+  }
 
   // En el teléfono los filtros se deslizan: el elegido siempre a la vista
   // (entrar con "Headers" elegido lo dejaba escondido a la derecha).
@@ -120,18 +147,21 @@ export function BarraSuperior() {
    * pasaba y seguía habiendo scroll.
    */
   function ajustarAlAncho(elegido = true) {
-    const seccion = document.querySelector('#calendario section')
+    // Una sección con la rejilla: la tira de «Conectar mi calendario» también
+    // es una sección, y en el celular está escondida (mide 0).
+    const seccion = document.querySelector('#calendario section [data-etiqueta]')?.closest('section')
     if (!seccion) return
-    // La columna de las categorías es más angosta en el teléfono: se mide la
+    // La columna de las categorías es más angosta en el celular: se mide la
     // de verdad, la que pone la variable CSS.
     const etiqueta = seccion.querySelector<HTMLElement>('[data-etiqueta]')?.offsetWidth || ANCHO_ETIQUETA
     const zoomJusto = zoomParaAncho(seccion.clientWidth, dias, etiqueta)
-    // En una pantalla angosta el mes no entra a un tamaño legible: una semana
-    // cómoda, y el resto con el dedo (ver ZOOM_TELEFONO). Para leer el nombre
-    // entero de las acciones no hace falta agrandar todo: cada calendario
-    // ensancha sus días lo que pidan sus nombres (useZoomParaNombres).
-    const angosta = seccion.clientWidth < 640
-    setZoom(angosta && !elegido ? Math.max(zoomJusto, ZOOM_TELEFONO) : zoomJusto, elegido)
+    // En el celular el mes no entra a un tamaño legible: una semana cómoda, y
+    // el resto con el dedo (ver zoomDelCelular). Para leer el nombre entero
+    // de las acciones no hace falta agrandar todo: cada calendario ensancha
+    // sus días lo que pidan sus nombres, hasta cinco días a la vista
+    // (useZoomParaNombres).
+    const celular = window.matchMedia(CONSULTA_CELULAR).matches
+    setZoom(celular && !elegido ? zoomDelCelular(seccion.clientWidth - etiqueta) : zoomJusto, elegido)
   }
 
   /**
@@ -204,9 +234,76 @@ export function BarraSuperior() {
     ...(gestionaTareas ? [{ id: 'equipo', nombre: 'Equipo', titulo: 'Cuántas tareas tiene cada persona por semana', Icono: Users }] as const : []),
   ] as const
 
+  const hoyEsteMes = isoDe(mesActivo, diaDeHoy(mesActivo) ?? 1)
+  const textoHoy = mesActivo === esteMes ? 'Ver el día de hoy (T)' : 'Volver a este mes (T)'
+  const nombreMes = (m: string) => m.charAt(0).toUpperCase() + m.slice(1)
+
   return (
-    <header className="mb-4 rounded-2xl border border-slate-300 bg-white shadow-card dark:border-slate-700 dark:bg-slate-900">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-2 py-2 sm:px-5 sm:py-3.5">
+    <header className="mb-3 rounded-2xl border border-slate-300 bg-white shadow-card dark:border-slate-700 dark:bg-slate-900 md:mb-4">
+      {/* El celular (H-051, rediseño del 30/12/2026): «mirar el mes entre dos
+          reuniones». Dos filas: el mes con sus flechas y «Hoy»; la vista,
+          «Nueva» y el menú «⋯» con lo demás. Antes eran ~500 px de cabecera
+          antes de la primera acción. La notebook sigue como estaba (abajo). */}
+      <div className="md:hidden">
+        <h1 className="sr-only">Calendario de {mundo?.nombre ?? 'este mundo'}</h1>
+        <div className="flex items-center gap-0.5 px-1.5 pt-1.5">
+          <button type="button" onClick={() => irAMes(mesSiguiente(mesActivo, -1))} className="boton-icono" aria-label="Mes anterior">
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          {/* El mes y el año en un solo título que se toca: abre la lista del
+              teléfono. Dos selects no entraban al lado de «Hoy» en 360 px. */}
+          <label className="relative flex h-11 min-w-0 flex-1 cursor-pointer items-center justify-center gap-1 rounded-xl px-1 text-[17px] font-bold text-slate-900 transition focus-within:ring-2 focus-within:ring-brand-500 active:bg-slate-100 dark:text-slate-100 dark:active:bg-slate-800">
+            <span className="truncate">{nombreMes(MESES[mesNum - 1])} {anio}</span>
+            <ChevronDown className="h-4 w-4 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden />
+            <select
+              value={mesActivo}
+              onChange={e => irAMes(e.target.value)}
+              aria-label="Mes y año"
+              // 16 px: con menos, el iPhone agranda la página al tocarlo.
+              className="absolute inset-0 h-full w-full cursor-pointer appearance-none text-base opacity-0"
+            >
+              {anios.flatMap(a => MESES.map((m, i) => {
+                const clave = `${a}-${String(i + 1).padStart(2, '0')}`
+                return <option key={clave} value={clave}>{nombreMes(m)} {a}</option>
+              }))}
+            </select>
+          </label>
+          <button type="button" onClick={() => irAMes(mesSiguiente(mesActivo, 1))} className="boton-icono" aria-label="Mes siguiente">
+            <ChevronRight className="h-5 w-5" />
+          </button>
+          {/* «Hoy» bien visible (H-051: estaba en gris, y en 360 px se salía
+              de la tarjeta). */}
+          <button
+            type="button"
+            onClick={irAHoy}
+            title={textoHoy}
+            className="ml-1 h-11 shrink-0 rounded-xl border border-brand-300 bg-brand-50 px-3.5 text-sm font-bold text-brand-700 transition active:scale-95 dark:border-brand-500/40 dark:bg-brand-500/15 dark:text-brand-200"
+          >
+            Hoy
+          </button>
+        </div>
+        <div className="flex items-center gap-1.5 px-2 pb-1 pt-1.5">
+          {/* La Lista primero: es con la que abre el celular (se lee bien en
+              angosto). La vista Equipo está en el menú «⋯». */}
+          <div className="segmentado min-w-0 flex-1 p-0.5" role="group" aria-label="Cómo se mira el mes">
+            {([['lista', 'Lista'], ['tiempo', 'Calendario']] as const).map(([id, nombre]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => elegirVistaEnCelular(id)}
+                aria-pressed={vista === id}
+                className="segmento min-h-[44px] px-2"
+              >
+                {nombre}
+              </button>
+            ))}
+          </div>
+          {editable && <NuevaAccion diaInicial={hoyEsteMes} corta />}
+          <MenuDelCelular />
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-2 py-2 max-md:hidden sm:px-5 sm:py-3.5">
         {/* En qué mundo se está parado: lo primero que tiene que quedar claro.
             En el teléfono ya lo dice la barra de arriba, con su color. */}
         <div className="hidden min-w-0 items-center gap-3 sm:flex">
@@ -234,7 +331,6 @@ export function BarraSuperior() {
             </Link>
           )}
         </div>
-        <h1 className="sr-only sm:hidden">Calendario de {mundo?.nombre ?? 'este mundo'}</h1>
 
         {/* El mes. En el teléfono ocupa la línea entera, con el mes al medio. */}
         <div className="flex w-full items-center gap-1 sm:ml-auto sm:w-auto">
@@ -270,7 +366,7 @@ export function BarraSuperior() {
           <button
             type="button"
             onClick={irAHoy}
-            title={mesActivo === esteMes ? 'Ver el día de hoy (T)' : 'Volver a este mes (T)'}
+            title={textoHoy}
             aria-keyshortcuts="T"
             className="h-11 shrink-0 rounded-xl border border-brand-200 bg-brand-50 px-3 text-sm font-semibold text-brand-700 transition hover:border-brand-300 hover:bg-brand-100 active:scale-95 disabled:border-slate-200 disabled:bg-transparent disabled:text-slate-400 disabled:active:scale-100 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200 dark:hover:bg-brand-500/20 dark:disabled:border-slate-700 dark:disabled:bg-transparent dark:disabled:text-slate-500 sm:ml-1 sm:h-9 sm:px-3.5"
           >
@@ -279,13 +375,13 @@ export function BarraSuperior() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-200 px-2 py-2 dark:border-slate-700 sm:px-5 sm:py-2.5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-2 pb-1.5 dark:border-slate-700 md:border-t md:border-slate-200 md:px-5 md:py-2.5">
         {/* Cómo se mira. La primera opción decía "Mes" y, al lado del selector
             de mes, se leía como "este mes": Ivan buscó "el calendario general
             de todo" y no lo encontró (12/11/2026). En el teléfono va primero y
             ocupa todo el ancho de su línea, para que no quede un control chico
             a la derecha. */}
-        <div className="segmentado order-first w-full sm:order-last sm:ml-auto sm:w-auto">
+        <div className="segmentado hidden md:order-last md:ml-auto md:flex md:w-auto">
           {vistas.map(({ id, nombre, titulo, Icono }) => (
             <button
               key={id}
@@ -301,10 +397,12 @@ export function BarraSuperior() {
         </div>
 
         {/* Qué parte se mira. Las cuatro juntas marean a quien entra por
-            primera vez; de a una se entiende. */}
+            primera vez; de a una se entiende. En el celular se deslizan, con
+            una flechita del lado donde hay más (H-051). */}
+        <div className="relative min-w-0 max-md:w-full">
         <div
           ref={filtrosRef}
-          className="-mx-1 flex max-w-full items-center gap-1 overflow-x-auto px-1 py-0.5 [scrollbar-width:none] max-sm:pr-8 max-sm:[mask-image:linear-gradient(to_right,black_calc(100%_-_28px),transparent)] [&::-webkit-scrollbar]:hidden"
+          className={`-mx-1 flex max-w-full items-center gap-1 overflow-x-auto scroll-smooth px-1 py-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${desvanecido}`}
           role="tablist"
           aria-label="Qué parte del calendario se ve"
         >
@@ -315,7 +413,7 @@ export function BarraSuperior() {
               role="tab"
               aria-selected={filtro === c.id}
               onClick={() => setFiltro(c.id)}
-              className={`min-h-[40px] shrink-0 rounded-full px-4 text-sm font-semibold transition active:scale-95 sm:min-h-[36px] sm:px-3.5 ${
+              className={`min-h-[44px] shrink-0 rounded-full px-4 text-sm font-semibold transition active:scale-95 md:min-h-[36px] md:px-3.5 ${
                 filtro === c.id
                   ? 'bg-slate-900 text-white shadow-sm dark:bg-white dark:text-slate-900'
                   : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
@@ -324,6 +422,17 @@ export function BarraSuperior() {
               {c.nombre}
             </button>
           ))}
+        </div>
+        {bordesFiltros.izquierda && (
+          <button type="button" tabIndex={-1} aria-hidden onClick={() => correrFiltros(-1)} className={`${FLECHA_DE_FILTROS} -left-1 justify-start pl-0.5`}>
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+        )}
+        {bordesFiltros.derecha && (
+          <button type="button" tabIndex={-1} aria-hidden onClick={() => correrFiltros(1)} className={`${FLECHA_DE_FILTROS} -right-1 justify-end pr-0.5`}>
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        )}
         </div>
 
         {vista === 'tiempo' && (

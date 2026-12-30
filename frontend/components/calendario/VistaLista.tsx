@@ -13,6 +13,8 @@ import { Cocarda } from './Cocarda'
 import { HeaderHome } from './HeaderHome'
 import { NuevaAccion, SoloMirar } from './NuevaAccion'
 import { CLASE_SEMAFORO, semaforoDe, type ColorSemaforo } from '@/lib/calendario/semaforo'
+import { agendaPorDia } from '@/lib/calendario/celular'
+import { useEsCelular } from './useCelular'
 
 /**
  * El mes como una lista de tarjetas.
@@ -31,7 +33,7 @@ const ICONO_CANAL: Record<string, React.ReactNode> = {
   push: <Smartphone className="h-4 w-4" />,
 }
 
-type Grupo = { id: 'curso' | 'viene' | 'paso'; titulo: string; bajada: string; barras: BarraGuardada[] }
+type Grupo = { id: string; tono: 'hoy' | 'viene' | 'paso'; titulo: string; bajada: string; barras: BarraGuardada[] }
 
 /** En curso, lo que viene y lo que ya pasó, cada grupo en orden de fecha. */
 function agrupar(barras: BarraGuardada[], hoy: string): Grupo[] {
@@ -40,9 +42,9 @@ function agrupar(barras: BarraGuardada[], hoy: string): Grupo[] {
   const proximas = barras.filter(b => b.desde > hoy).sort(porFecha)
   const pasadas = barras.filter(b => b.hasta < hoy).sort((a, b) => b.hasta.localeCompare(a.hasta))
   const grupos: Grupo[] = [
-    { id: 'curso', titulo: 'En curso', bajada: 'Están activas hoy', barras: enCurso },
-    { id: 'viene', titulo: 'Lo que viene', bajada: 'Todavía no arrancaron', barras: proximas },
-    { id: 'paso', titulo: 'Ya terminaron', bajada: 'De este mes', barras: pasadas },
+    { id: 'curso', tono: 'hoy', titulo: 'En curso', bajada: 'Están activas hoy', barras: enCurso },
+    { id: 'viene', tono: 'viene', titulo: 'Lo que viene', bajada: 'Todavía no arrancaron', barras: proximas },
+    { id: 'paso', tono: 'paso', titulo: 'Ya terminaron', bajada: 'De este mes', barras: pasadas },
   ]
   return grupos.filter(g => g.barras.length > 0)
 }
@@ -228,6 +230,7 @@ export function VistaLista() {
   const abrirAccion = useCalendario(s => s.abrirAccion)
   const abrirEditor = useCalendario(s => s.abrirEditor)
   const { editable } = usePermisosCalendario()
+  const celular = useEsCelular()
 
   // Los headers no son una lista de acciones: son un conteo por día.
   if (filtro === 'header') return <HeaderHome />
@@ -239,7 +242,9 @@ export function VistaLista() {
   const delMes = Object.values(barras).filter(
     b => secciones.includes(b.seccion) && b.desde <= fin && b.hasta >= ini,
   )
-  const grupos = agrupar(delMes, hoy)
+  // En el celular, como una agenda (H-051): hoy arriba y después un grupo
+  // por cada día en que arranca algo. En la notebook, los tres de siempre.
+  const grupos: Grupo[] = celular ? agendaPorDia(delMes, hoy) : agrupar(delMes, hoy)
   const diaInicial = hoy >= ini && hoy <= fin ? hoy : isoDe(mes.clave, 1)
   const conEnvios = filtro !== 'comercial'
 
@@ -256,9 +261,11 @@ export function VistaLista() {
   const arranque = grupos.map((_, i) => grupos.slice(0, i).reduce((n, x) => n + x.barras.length, 0))
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 max-md:space-y-5">
+      {/* En el celular «Nueva» está en la cabecera y los envíos sueltos en el
+          menú «⋯» (H-051): la lista arranca enseguida. */}
       {editable && filtro !== 'retail' && (
-        <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <div className="flex flex-col gap-2 max-md:hidden sm:flex-row sm:flex-wrap sm:items-center">
           {filtro !== 'envios' && <NuevaAccion diaInicial={diaInicial} />}
           {conEnvios && (
             // Los envíos sueltos, juntos: en el teléfono tres botones del
@@ -303,9 +310,9 @@ export function VistaLista() {
       )}
 
       {grupos.map((g, gi) => (
-        <section key={g.titulo} aria-labelledby={`grupo-${g.id}`}>
+        <section key={g.id} aria-labelledby={`grupo-${g.id}`}>
           <header className="mb-3 flex items-center gap-2">
-            {g.id === 'curso' && (
+            {g.tono === 'hoy' && (
               // Lo que pasa hoy late, apenas.
               <span className="relative flex h-2.5 w-2.5" aria-hidden>
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-60" />
@@ -313,7 +320,8 @@ export function VistaLista() {
               </span>
             )}
             <h2 id={`grupo-${g.id}`} className="text-base font-bold text-slate-900 dark:text-slate-100">{g.titulo}</h2>
-            <span className="hidden text-sm text-slate-500 dark:text-slate-400 sm:inline">{g.bajada}</span>
+            {/* En el celular la bajada dice qué día es («jueves 31 de diciembre»): va siempre. */}
+            <span className={`text-sm text-slate-500 dark:text-slate-400 ${celular ? '' : 'hidden sm:inline'}`}>{g.bajada}</span>
             <span className="ml-auto rounded-full bg-slate-200/70 px-2.5 py-0.5 text-xs font-bold tabular-nums text-slate-600 dark:bg-slate-800 dark:text-slate-300">
               {g.barras.length}
             </span>
@@ -322,7 +330,7 @@ export function VistaLista() {
             {g.barras.map((b, i) => (
               <Tarjeta
                 key={b.id} barra={b} personas={personas} hoy={hoy}
-                onAbrir={() => abrir(b)} pasada={g.id === 'paso'} orden={arranque[gi] + i}
+                onAbrir={() => abrir(b)} pasada={g.tono === 'paso'} orden={arranque[gi] + i}
               />
             ))}
           </div>

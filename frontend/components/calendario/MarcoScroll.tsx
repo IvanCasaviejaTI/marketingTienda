@@ -1,8 +1,10 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { ConZoom } from './Rejilla'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { ConZoom, ESTILO_ETIQUETA } from './Rejilla'
 import { useCalendario } from '@/lib/calendario/store'
+import { useBordesDelScroll } from '@/hooks/useBordesDelScroll'
 
 /**
  * Si el mes no entra a lo ancho (en el teléfono, o con zoom), arranca con hoy
@@ -104,30 +106,64 @@ export function MarcoScroll({ ancho, zoom, children }: { ancho: number | string;
   // al cargar la letra) apagaba el acomodo para siempre.
   function laTocoLaPersona() { solo.current = false }
 
+  /** En el celular, de qué lado hay más días para ver (la flechita y el desvanecido). */
+  const bordes = useBordesDelScroll(ref)
+
+  // Sin alto tope (Ivan, 17/11/2026: "el calendario no debería tener
+  // scroll, lo ideal sería que tengamos el alto ajustable automático"):
+  // cada sección mide lo que su contenido y baja la página entera. Antes
+  // tenía tope y su propia barra para bajar.
+  //
+  // Cuando el mes entra a lo ancho (lo normal en una notebook: el zoom se
+  // ajusta solo), el marco no es un contenedor de scroll y la fila de los
+  // días (sticky arriba) queda a la vista al bajar la página, como en un
+  // Excel. Si no entra (teléfono, zoom), scrollea de costado: un marco con
+  // scroll es el contenedor del sticky, y ahí la fila se va con la página.
   return (
-    // Sin alto tope (Ivan, 17/11/2026: "el calendario no debería tener
-    // scroll, lo ideal sería que tengamos el alto ajustable automático"):
-    // cada sección mide lo que su contenido y baja la página entera. Antes
-    // tenía tope y su propia barra para bajar.
-    //
-    // Cuando el mes entra a lo ancho (lo normal en una notebook: el zoom se
-    // ajusta solo), el marco no es un contenedor de scroll y la fila de los
-    // días (sticky arriba) queda a la vista al bajar la página, como en un
-    // Excel. Si no entra (teléfono, zoom), scrollea de costado: un marco con
-    // scroll es el contenedor del sticky, y ahí la fila se va con la página.
+    // relative: las señales de «hay más días» (celular) se apoyan acá, quietas
+    // mientras el mes se desliza por debajo.
+    <div className="relative">
     <div
       ref={ref}
       onPointerDown={laTocoLaPersona}
       // La rueda solo si es de costado: bajar la página pasando por encima no es correrlo.
       onWheel={e => { if (e.deltaX !== 0 || e.shiftKey) laTocoLaPersona() }}
       onKeyDown={laTocoLaPersona}
-      className={desborda ? 'overflow-x-auto overscroll-x-contain' : 'overflow-visible'}
+      // En el celular, al soltar el dedo el mes se acomoda en el borde de un
+      // día (H-051: «desplazamiento suave»), sin frenar en seco.
+      className={desborda ? 'overflow-x-auto overscroll-x-contain max-md:snap-x max-md:snap-proximity' : 'overflow-visible'}
     >
       {/* relative: la franja del día marcado (ver CabeceraDias) va de punta
           a punta de este contenido, y se mueve con él al scrollear. */}
       <div ref={interior} className="relative" style={{ width: ancho }}>
         {zoom != null ? <ConZoom zoom={zoom}>{children}</ConZoom> : children}
       </div>
+    </div>
+    {/* «Hay más días para este lado» (H-051: en el celular no se notaba que
+        el mes se desliza). Solo el dibujo: el dedo pasa de largo. */}
+    {desborda && bordes.izquierda && (
+      <div
+        aria-hidden
+        // Angosto: el nombre de una acción que viene de antes queda pegado
+        // acá, y un desvanecido ancho le comía las primeras letras.
+        className="pointer-events-none absolute inset-y-0 z-30 w-3 bg-gradient-to-r from-slate-900/10 to-transparent dark:from-black/30 md:hidden"
+        style={{ left: ESTILO_ETIQUETA }}
+      >
+        <span className="absolute left-1 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900/75 text-white shadow-sm dark:bg-white/85 dark:text-slate-900">
+          <ChevronLeft className="h-3.5 w-3.5" />
+        </span>
+      </div>
+    )}
+    {desborda && bordes.derecha && (
+      <div
+        aria-hidden
+        className="pointer-events-none absolute inset-y-0 right-0 z-30 w-8 bg-gradient-to-l from-white/90 to-transparent dark:from-slate-900/90 md:hidden"
+      >
+        <span className="absolute right-1 top-3 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900/75 text-white shadow-sm dark:bg-white/85 dark:text-slate-900">
+          <ChevronRight className="h-3.5 w-3.5" />
+        </span>
+      </div>
+    )}
     </div>
   )
 }

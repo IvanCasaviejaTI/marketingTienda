@@ -19,6 +19,8 @@ import { VistaLista } from "@/components/calendario/VistaLista";
 import { VistaEquipo } from "@/components/calendario/VistaEquipo";
 import { mundoEfectivo, mundosDe, useMundoElegido, type SeccionDeMundo } from "@/lib/mundos";
 import { SEGUNDOS_ENTRE_REVISIONES, useCalendario } from "@/lib/calendario/store";
+import { CLAVE_VISTA_CELULAR, CONSULTA_CELULAR, leerGuardado, vistaDelCelular } from "@/lib/calendario/celular";
+import { useEsCelular } from "@/components/calendario/useCelular";
 import { PERMISOS_CALENDARIO } from "@/lib/calendario/permisos";
 import { hasPermission } from "@/lib/permissions";
 import { alcanceDe } from "@/lib/alcance";
@@ -121,6 +123,10 @@ export default function CalendarioPage() {
   // campanita, "Mis tareas") no se abre desde la copia vieja para cerrarse
   // enseguida cuando el store pasa al mundo elegido.
   const mundoCargado = useCalendario(s => s.mundo);
+  // En el celular «Mi agenda» va arriba del mes solo si la persona la prendió
+  // en el menú «⋯» (H-051): antes de ver el mes había media pantalla de otra cosa.
+  const celular = useEsCelular();
+  const agendaEnCelular = useCalendario(s => s.agendaEnCelular);
 
   // Primero la copia del navegador, para no arrancar en blanco (localStorage
   // no existe hasta que monta el cliente, por eso persist va con
@@ -128,10 +134,15 @@ export default function CalendarioPage() {
   // equipo, y pisa lo local.
   const [listo, setListo] = useState(false);
   useEffect(() => {
-    // Arranca en la vista Calendario también en el teléfono: desde el
-    // rediseño del 15/11/2026 se usa bien en pantallas angostas (antes la
-    // primera vez abría en la Lista). Después manda lo que la persona elija.
     useCalendario.persist.rehydrate();
+    // En el celular abre en la Lista, que es la que se lee bien en angosto
+    // (H-051, rediseño con el OK de Ivan del 30/12/2026: «mirar el mes entre
+    // dos reuniones»), y después en la última que eligió ahí. En la notebook,
+    // la que guarda el calendario, como siempre.
+    if (window.matchMedia(CONSULTA_CELULAR).matches) {
+      const reparte = hasPermission(useCurrentUserStore.getState().user, PERMISOS_CALENDARIO.tareas);
+      useCalendario.getState().setVista(vistaDelCelular(leerGuardado(CLAVE_VISTA_CELULAR), reparte));
+    }
     setListo(true);
   }, []);
 
@@ -214,7 +225,7 @@ export default function CalendarioPage() {
       ) : (
         <div id="calendario" className="space-y-4">
           {/* El calendario de Outlook o Google de quien mira: solo el suyo (17/11/2026). */}
-          <MiAgenda />
+          {(!celular || agendaEnCelular) && <MiAgenda enCelular={celular} />}
           {ve("comercial") && <CalendarioComercial />}
           {ve("envios") && <CalendarioEnvios />}
           {ve("retail") && <CalendarioRetail />}

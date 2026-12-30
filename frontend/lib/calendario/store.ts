@@ -218,6 +218,11 @@ type Estado = {
   filaMarcada: string | null
   /** Esconder las categorías sin nada este mes. Cada uno lo deja como le sirve. */
   ocultarVacias: boolean
+  /**
+   * En el celular, «Mi agenda» (su Outlook o Google) no va arriba del mes: se
+   * prende desde el menú «⋯» (H-051, 30/12/2026). En la notebook va siempre.
+   */
+  agendaEnCelular: boolean
 
   accionAbierta: () => BarraGuardada | null
   irAMes: (clave: string) => void
@@ -227,6 +232,7 @@ type Estado = {
   marcarFila: (clave: string) => void
   quitarMarcas: () => void
   setOcultarVacias: (v: boolean) => void
+  setAgendaEnCelular: (v: boolean) => void
   /** `elegido` = lo pidio la persona (y entonces ya no se ajusta solo). */
   setZoom: (px: number, elegido?: boolean) => void
   /** Vuelve al zoom automático: el mes al ancho y cada calendario a lo que pidan sus nombres. */
@@ -525,11 +531,13 @@ export const useCalendario = create<Estado>()(
         diaMarcado: null,
         filaMarcada: null,
         ocultarVacias: false,
+        agendaEnCelular: false,
 
         marcarDia: iso => set(s => ({ diaMarcado: s.diaMarcado === iso ? null : iso })),
         marcarFila: clave => set(s => ({ filaMarcada: s.filaMarcada === clave ? null : clave })),
         quitarMarcas: () => set({ diaMarcado: null, filaMarcada: null }),
         setOcultarVacias: ocultarVacias => set({ ocultarVacias }),
+        setAgendaEnCelular: agendaEnCelular => set({ agendaEnCelular }),
 
         accionAbierta: () => {
           const { abierta, barras } = get()
@@ -1111,6 +1119,7 @@ export const useCalendario = create<Estado>()(
         vista: s.vista,
         filtro: s.filtro,
         ocultarVacias: s.ocultarVacias,
+        agendaEnCelular: s.agendaEnCelular,
       }),
     },
   ),

@@ -70,7 +70,11 @@ function useMiAgenda() {
   return { agenda, setAgenda }
 }
 
-export function MiAgenda() {
+/**
+ * `enCelular`: la persona la pidió desde el menú «⋯» del celular (H-051). Ahí
+ * la tira de conectar sí se ve: la pidió.
+ */
+export function MiAgenda({ enCelular = false }: { enCelular?: boolean }) {
   const { agenda, setAgenda } = useMiAgenda()
   const [ajustes, setAjustes] = useState(false)
   if (!agenda) return null
@@ -78,7 +82,7 @@ export function MiAgenda() {
     <>
       {agenda.conectada
         ? <FilaAgenda agenda={agenda} setAgenda={setAgenda} onAjustes={() => setAjustes(true)} />
-        : <TiraConectar onConectar={() => setAjustes(true)} />}
+        : <TiraConectar onConectar={() => setAjustes(true)} pedida={enCelular} />}
       {ajustes && (
         <DialogoConectar
           agenda={agenda}
@@ -96,13 +100,14 @@ export function MiAgenda() {
  * El botón va secundario (H-029): con el mismo violeta lleno que «Nueva
  * acción», no quedaba claro cuál era lo principal de la pantalla. Y en el
  * teléfono no va (H-051): el link se saca de la configuración de Outlook o
- * Google en la compu, y la tira se comía media pantalla antes del mes.
+ * Google en la compu, y la tira se comía media pantalla antes del mes. Salvo
+ * que la persona la pida desde el menú «⋯» (`pedida`).
  */
-function TiraConectar({ onConectar }: { onConectar: () => void }) {
+function TiraConectar({ onConectar, pedida = false }: { onConectar: () => void; pedida?: boolean }) {
   return (
     <section
       aria-label="Mi agenda"
-      className="hidden flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-2.5 dark:border-slate-700 dark:bg-slate-900 sm:flex sm:px-5"
+      className={`${pedida ? 'flex' : 'hidden sm:flex'} flex-wrap items-center gap-x-3 gap-y-2 rounded-2xl border border-dashed border-slate-300 bg-white px-4 py-2.5 dark:border-slate-700 dark:bg-slate-900 sm:px-5`}
     >
       <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 ring-1 ring-inset ring-indigo-100 dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-500/20">
         <CalendarDays className="h-4 w-4" />

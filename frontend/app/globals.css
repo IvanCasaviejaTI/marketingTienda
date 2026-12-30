@@ -224,12 +224,12 @@
 .prose-analysis strong { @apply text-slate-800 dark:text-slate-200 font-semibold; }
 
 /* La columna de las categorías, fija a la izquierda de la rejilla. En el
-   teléfono es más angosta: con la de la notebook no quedaba lugar para los
-   días. Los números son ANCHO_ETIQUETA y ANCHO_ETIQUETA_TELEFONO de
-   lib/calendario/rejilla.ts. */
+   celular (menos de 768 px) es angosta: con 136 px ocupaba la mitad de la
+   pantalla y se veían dos días (H-051). Los números son ANCHO_ETIQUETA y
+   ANCHO_ETIQUETA_TELEFONO de lib/calendario/rejilla.ts. */
 #calendario-pantalla { --ancho-etiqueta: 232px; }
-@media (max-width: 639px) {
-  #calendario-pantalla { --ancho-etiqueta: 136px; }
+@media (max-width: 767px) {
+  #calendario-pantalla { --ancho-etiqueta: 84px; }
 }
 
 /* Pantalla completa del calendario. El navegador saca el nodo del flujo y lo

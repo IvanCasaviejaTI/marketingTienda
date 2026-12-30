@@ -51,7 +51,9 @@ export function CalendarioComercial() {
       bajada="Las acciones por categoría. Tocá una acción para ver sus tareas, sus piezas y sus avisos."
       contador={`${acciones} ${acciones === 1 ? 'acción' : 'acciones'}`}
       acciones={(
-        <div className="flex w-full items-center gap-2 sm:w-auto">
+        // En el celular, «Nueva» está arriba y «Ocultar vacías» en el menú
+        // «⋯» (H-051): la sección arranca con el título y enseguida el mes.
+        <div className={`flex w-full items-center gap-2 sm:w-auto ${editable ? 'max-md:hidden' : ''}`}>
           {vacias > 0 && (
             <button
               type="button"
@@ -60,20 +62,16 @@ export function CalendarioComercial() {
               title={soloConAcciones
                 ? (vacias === 1 ? 'Ver la categoría vacía' : `Ver las ${vacias} categorías vacías`)
                 : 'Ocultar categorías vacías'}
-              className={`flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition active:scale-[.98] sm:min-h-[40px] ${
+              className={`flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border px-3 text-xs font-semibold transition active:scale-[.98] max-md:hidden sm:min-h-[40px] ${
                 soloConAcciones
                   ? 'border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100 dark:border-brand-500/30 dark:bg-brand-500/10 dark:text-brand-200'
                   : 'border-slate-300 text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
               }`}
             >
               {soloConAcciones ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
-              {/* En el teléfono, corto: que entre al lado de "Nueva acción" */}
-              <span className="sm:hidden">{soloConAcciones ? `Ver vacías (${vacias})` : 'Ocultar vacías'}</span>
-              <span className="hidden sm:inline">
-                {soloConAcciones
-                  ? (vacias === 1 ? 'Ver la categoría vacía' : `Ver las ${vacias} categorías vacías`)
-                  : 'Ocultar categorías vacías'}
-              </span>
+              {soloConAcciones
+                ? (vacias === 1 ? 'Ver la categoría vacía' : `Ver las ${vacias} categorías vacías`)
+                : 'Ocultar categorías vacías'}
             </button>
           )}
           {/* "Nueva acción y punto" también acá, no solo en la lista: nace sin

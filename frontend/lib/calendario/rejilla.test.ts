@@ -121,6 +121,16 @@ igual('el zoom de la persona, si es más grande, gana', zoomParaNombres([{ ancho
   igual('y el mismo en una sección sin acciones', zoomParaNombres([], 26, ANCHO_DIA_MAXIMO, true), 26)
   igual('sin elegir, se ensancha como el 06/12', zoomParaNombres(ciberlunes, 26), 85)
 }
+// H-051 (30/12/2026): en el celular, un nombre largo de un día dejaba dos días
+// a la vista. Con el techo del celular, ni su palabra más larga pasa de ahí.
+{
+  const unDia = [{ ancho: 300, palabra: 150, dias: 1 }]
+  igual('con techo, la palabra larga no lo pasa', zoomParaNombres(unDia, 40, 56, false, 93), 93)
+  igual('el tope del celular: el nombre baja de renglón', zoomParaNombres([{ ancho: 300, palabra: 50, dias: 1 }], 40, 56, false, 93), 56)
+  igual('el techo nunca baja de la base', zoomParaNombres(unDia, 40, 56, false, 20), 40)
+  igual('con zoom elegido, el techo no cuenta', zoomParaNombres(unDia, 26, 56, true, 93), 26)
+  igual('sin techo, como siempre', zoomParaNombres(unDia, 40, 56), 150)
+}
 
 console.log('\nlímites y porcentaje')
 igual('recorta por abajo', limitarZoom(5), ZOOM_MIN)
