@@ -2780,6 +2780,17 @@ export const redexpresApi = {
     api.put(`/redexpres/estructura/${year}/${month}`, { estructura }),
   updateRow: (year: number, month: number, local_nombre: string, data: Partial<PlanillaRow>) =>
     api.patch<PlanillaRow>(`/redexpres/planilla/${year}/${month}/${encodeURIComponent(local_nombre)}`, data),
+  // El mismo guardado, para cuando el local cierra o recarga la pestaña (H-208):
+  // con `keepalive` el navegador lo termina de mandar aunque la página ya no
+  // esté. Va con fetch porque axios no lo permite; nadie lee la respuesta.
+  updateRowAlSalir: (year: number, month: number, local_nombre: string, data: Partial<PlanillaRow>) =>
+    fetch(`${BASE_URL}/redexpres/planilla/${year}/${month}/${encodeURIComponent(local_nombre)}`, {
+      method: "PATCH",
+      keepalive: true,
+      credentials: "include",
+      headers: { "Content-Type": "application/json", ...authHeader() },
+      body: JSON.stringify(data),
+    }).catch(() => undefined),
   confirmar: (year: number, month: number, local_nombre: string) =>
     api.post(`/redexpres/planilla/${year}/${month}/${encodeURIComponent(local_nombre)}/confirmar`),
   desconfirmar: (year: number, month: number, local_nombre: string) =>

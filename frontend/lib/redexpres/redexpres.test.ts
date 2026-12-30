@@ -9,6 +9,8 @@
  *
  * Y qué ve el local debajo de la casilla al guardar (lib/redexpres/guardado.ts).
  *
+ * Y que los guardados de un mismo pedido salgan en fila (lib/redexpres/cola.ts).
+ *
  *     npm run test:redexpres
  */
 import { conEdicion, sinLoGuardado, type Ediciones } from './ediciones'
@@ -16,6 +18,7 @@ import { cuandoEsElMes, esMesPasado, estadoDelPedido, mesExiste, mesParaAbrir } 
 import { contadorDeLargo, largoMaximo, limpiarCantidad, teclaEnCantidad } from './cantidades'
 import { filtrarLocales, normalizarParaBuscar } from './buscar'
 import { estadoDelGuardado } from './guardado'
+import { claveDeGuardado, crearCola } from './cola'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -149,8 +152,65 @@ igual('40 letras: aparece el contador', contadorDeLargo('a'.repeat(40), 50), { t
 igual('49 letras: todavía no está al tope', contadorDeLargo('a'.repeat(49), 50), { texto: '49/50', alTope: false })
 igual('50 letras: al tope, en ámbar', contadorDeLargo('a'.repeat(50), 50), { texto: '50/50', alTope: true })
 
-if (fallos) {
-  console.log(`\n${fallos} prueba(s) fallaron`)
-  process.exit(1)
+// La cola es asíncrona: el resumen espera a que terminen sus pruebas.
+const demora = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+async function pruebasDeLaCola() {
+  console.log('Los guardados de un pedido salen en fila (H-208/H-209)')
+  igual('la clave es año-mes-local', claveDeGuardado(2027, 2, 'Pocitos'), '2027-2-Pocitos')
+
+  {
+    const cola = crearCola()
+    const orden: string[] = []
+    const a = cola.encolar('2027-2-Pocitos', async () => { await demora(40); orden.push('6'); return 6 })
+    const b = cola.encolar('2027-2-Pocitos', async () => { orden.push('18'); return 18 })
+    igual('cada tarea devuelve lo suyo', await Promise.all([a, b]), [6, 18])
+    igual('misma clave: el 18 sale después del 6 aunque el 6 tarde', orden, ['6', '18'])
+  }
+
+  {
+    const cola = crearCola()
+    const orden: string[] = []
+    const a = cola.encolar('2027-2-Pocitos', async () => { await demora(40); orden.push('Pocitos') })
+    const b = cola.encolar('2027-2-Centro', async () => { orden.push('Centro') })
+    await Promise.all([a, b])
+    igual('claves distintas: no se esperan', orden, ['Centro', 'Pocitos'])
+  }
+
+  {
+    const cola = crearCola()
+    const orden: string[] = []
+    const a = cola.encolar('k', async () => { await demora(10); throw new Error('sin red') })
+    const b = cola.encolar('k', async () => { orden.push('siguiente'); return 'ok' })
+    let fallo = ''
+    try { await a } catch (err) { fallo = (err as Error).message }
+    igual('el que falla devuelve su error', fallo, 'sin red')
+    igual('un fallo no traba al siguiente', await b, 'ok')
+    igual('el siguiente corrió', orden, ['siguiente'])
+  }
+
+  {
+    const cola = crearCola()
+    const orden: string[] = []
+    cola.encolar('k', async () => { await demora(20); orden.push('1') })
+    cola.encolar('k', async () => { await demora(10); throw new Error('x') }).catch(() => undefined)
+    cola.encolar('k', async () => { orden.push('3') })
+    await cola.esperar('k')
+    orden.push('esperar')
+    igual('esperar resuelve cuando terminó todo, aunque haya un error', orden, ['1', '3', 'esperar'])
+    let vacia = false
+    await cola.esperar('otra').then(() => { vacia = true })
+    igual('esperar una clave sin nada resuelve enseguida', vacia, true)
+  }
 }
-console.log('\nTodo bien')
+
+pruebasDeLaCola().then(() => {
+  if (fallos) {
+    console.log(`\n${fallos} prueba(s) fallaron`)
+    process.exit(1)
+  }
+  console.log('\nTodo bien')
+}, (err) => {
+  console.log('FALLA las pruebas de la cola se cortaron:', err)
+  process.exit(1)
+})

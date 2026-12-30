@@ -14,6 +14,7 @@ import { conEdicion, sinLoGuardado, type Ediciones } from "@/lib/redexpres/edici
 import { contadorDeLargo, largoMaximo, limpiarCantidad, teclaEnCantidad } from "@/lib/redexpres/cantidades";
 import { cuandoEsElMes, esMesPasado, estadoDelPedido, mesParaAbrir } from "@/lib/redexpres/estado";
 import { estadoDelGuardado } from "@/lib/redexpres/guardado";
+import { claveDeGuardado, crearCola } from "@/lib/redexpres/cola";
 
 // Misma lógica de datos/guardado que planilla/page.tsx (la de Valentina),
 // pero con una sola fila — la del local asignado al usuario logueado — en
@@ -66,6 +67,25 @@ export default function MiPedidoPage() {
     setEdits(next);
   }
   const pendingSaves = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // H-209: los guardados de un pedido salen en fila. Si uno tardaba y el
+  // siguiente llegaba antes, quedaba el valor viejo diciendo «Guardado».
+  const cola = useRef(crearCola()).current;
+  // Qué pedido se está mirando. Una respuesta que vuelve cuando ya se pasó a
+  // otro mes o local no toca la pantalla (sería la de otro pedido).
+  const vistaRef = useRef<{ year: number; month: number; local: string } | null>(null);
+  // H-208: el último guardado programado, con su mes y sus columnas, para
+  // mandarlo ya si el local cambia de mes, de local o se va de la pantalla
+  // antes de los 800 ms (antes se perdía sin aviso).
+  const ultimoGuardado = useRef<{
+    local: string; year: number; month: number; esTexto: (key: string) => boolean; guardar: () => void;
+  } | null>(null);
+  function guardarYa() {
+    const ultimo = ultimoGuardado.current;
+    if (!ultimo || !editsRef.current[ultimo.local]) return;
+    clearTimeout(pendingSaves.current[ultimo.local]);
+    delete pendingSaves.current[ultimo.local];
+    ultimo.guardar();
+  }
   // H-057: el local escribía y no veía ningún «Guardado», y si fallaba la red
   // nada lo decía. Debajo de la última casilla que tocó se ve cómo va.
   const [ultimaCasilla, setUltimaCasilla] = useState<string | null>(null);
@@ -116,9 +136,41 @@ export default function MiPedidoPage() {
 
   useEffect(() => {
     setPreguntando(false);
+    vistaRef.current = selectedMes && activeLocal
+      ? { year: selectedMes.year, month: selectedMes.month, local: activeLocal }
+      : null;
     if (selectedMes && activeLocal) loadPlanilla(selectedMes.year, selectedMes.month, activeLocal);
     else setRows([]);
+    // Al cambiar de mes o de local (o al salir de la pantalla), lo escrito
+    // que esperaba sus 800 ms se manda ya, al pedido en el que se escribió.
+    return () => {
+      guardarYa();
+      vistaRef.current = null;
+    };
   }, [selectedMes, activeLocal]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // H-208: si cierra o recarga la pestaña, lo pendiente sale con keepalive
+  // (el navegador lo termina de mandar aunque la página ya no esté). Si solo
+  // la pasa a segundo plano (el celular), el guardado de siempre, ya.
+  useEffect(() => {
+    function alOcultar() {
+      if (document.visibilityState === "hidden") guardarYa();
+    }
+    function alSalir() {
+      const ultimo = ultimoGuardado.current;
+      const rowEdits = ultimo ? editsRef.current[ultimo.local] : undefined;
+      if (!ultimo || !rowEdits || Object.keys(rowEdits).length === 0) return;
+      redexpresApi.updateRowAlSalir(
+        ultimo.year, ultimo.month, ultimo.local, payloadDeEdicion(rowEdits, ultimo.esTexto) as any
+      );
+    }
+    document.addEventListener("visibilitychange", alOcultar);
+    window.addEventListener("pagehide", alSalir);
+    return () => {
+      document.removeEventListener("visibilitychange", alOcultar);
+      window.removeEventListener("pagehide", alSalir);
+    };
+  }, []);
 
   async function loadPlanilla(year: number, month: number, local: string) {
     setLoading(true);
@@ -126,58 +178,88 @@ export default function MiPedidoPage() {
     setUltimaCasilla(null);
     setFallo(null);
     setGuardoAlgo(false);
+    setSavingRow(null);
+    const esLaVista = () => {
+      const v = vistaRef.current;
+      return !!v && v.year === year && v.month === month && v.local === local;
+    };
     try {
+      // Se lee recién cuando volvieron los guardados de este pedido: si no,
+      // al volver a un mes se veía el número de antes del último guardado.
+      await cola.esperar(claveDeGuardado(year, month, local));
       const { data } = await redexpresApi.getMiPlanilla(year, month, isSuperuser ? local : undefined);
-      setRows(data);
+      // Si mientras esperaba ya pasó a otro mes o local, esta no es la suya.
+      if (esLaVista()) setRows(data);
     } catch {
       toast.error(t("redexpres.errorCargarPlanilla"));
     } finally {
-      setLoading(false);
+      if (esLaVista()) setLoading(false);
     }
   }
 
   function scheduleRowSave(localNombre: string) {
     if (pendingSaves.current[localNombre]) clearTimeout(pendingSaves.current[localNombre]);
     pendingSaves.current[localNombre] = setTimeout(() => flushRowSave(localNombre), 800);
+    if (selectedMes) {
+      ultimoGuardado.current = {
+        local: localNombre, year: selectedMes.year, month: selectedMes.month, esTexto,
+        guardar: () => flushRowSave(localNombre),
+      };
+    }
   }
 
   async function flushRowSave(localNombre: string) {
-    if (!selectedMes) return;
+    if (!selectedMes || !activeLocal) return;
     const rowEdits = editsRef.current[localNombre];
     if (!rowEdits || Object.keys(rowEdits).length === 0) return;
 
-    setSavingRow(localNombre);
+    // Lo que se manda y a qué pedido, copiado ahora (H-208): al cambiar de
+    // mes `editsRef` se vacía y `selectedMes` ya es otro cuando esto vuelve.
+    const enviadas = { ...rowEdits };
+    const payload = payloadDeEdicion(enviadas, esTexto);
+    const { year, month } = selectedMes;
+    const local = activeLocal;
+    const esLaVista = () => {
+      const v = vistaRef.current;
+      return !!v && v.year === year && v.month === month && v.local === local;
+    };
+
+    if (esLaVista()) setSavingRow(localNombre);
     try {
-      const payload = payloadDeEdicion(rowEdits, esTexto);
-      const { data: updated } = await redexpresApi.updateRow(
-        selectedMes.year, selectedMes.month, localNombre, payload as any
+      // En fila con los otros guardados de este pedido (H-209).
+      const { data: updated } = await cola.encolar(claveDeGuardado(year, month, local), () =>
+        redexpresApi.updateRow(year, month, localNombre, payload as any)
       );
+      if (!esLaVista()) return;
       setRows((prev) => prev.map((r) => r.local_nombre === localNombre ? updated : r));
       // Sale de pendientes solo lo que se mandó: lo que se siguió escribiendo
       // mientras se guardaba queda para el próximo guardado.
-      ponerEdits(sinLoGuardado(editsRef.current, localNombre, rowEdits));
+      ponerEdits(sinLoGuardado(editsRef.current, localNombre, enviadas));
       setFallo(null);
       setGuardoAlgo(true);
     } catch (e: any) {
+      // Los avisos salen igual; la pantalla se toca solo si sigue en este pedido.
       // 409: el pedido se confirmó mientras tanto (otra pestaña, o marketing).
       // Se dice por qué y se recarga, así se ve bloqueado y sin lo que no entró.
       if (e?.response?.status === 409) {
         toast.error(e.response.data?.detail || t("redexpres.errorGuardarLocal", { local: localNombre }));
-        if (activeLocal) loadPlanilla(selectedMes.year, selectedMes.month, activeLocal);
+        if (esLaVista()) loadPlanilla(year, month, local);
       } else if (e?.response?.status === 422) {
         // El servidor no aceptó alguna cantidad: lo mandado se descarta y la
         // casilla vuelve a lo guardado, así no queda mostrando algo que no entró.
-        ponerEdits(sinLoGuardado(editsRef.current, localNombre, rowEdits));
         toast.error(t("redexpres.revisaCantidades"), { id: "cantidades" });
-        setFallo("cantidades");
+        if (esLaVista()) {
+          ponerEdits(sinLoGuardado(editsRef.current, localNombre, enviadas));
+          setFallo("cantidades");
+        }
       } else {
         // Sin red (o el servidor no contestó): lo escrito sigue pendiente y
         // debajo de la casilla aparece «Reintentar».
         toast.error(t("redexpres.errorGuardarLocal", { local: localNombre }));
-        setFallo("red");
+        if (esLaVista()) setFallo("red");
       }
     } finally {
-      setSavingRow(null);
+      if (esLaVista()) setSavingRow(null);
     }
   }
 
