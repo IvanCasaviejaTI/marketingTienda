@@ -4574,7 +4574,14 @@
     "conFiltro": "Com o filtro «{{filtro}}»: {{n}} de {{total}}",
     "motivo": "Motivo",
     "avisos": "Avisos",
-    "detalleTecnico": "Detalhe técnico"
+    "detalleTecnico": "Detalhe técnico",
+    "botonCargando": "Vendo como está…",
+    "botonError": "Não consegui carregar",
+    "botonUltima": "último teste {{cuando}} {{hora}}",
+    "botonSinPrueba": "sem o teste da manhã",
+    "botonDesactualizado": "sem atualizar",
+    "ver": "Ver",
+    "probarDeNuevo": "Tentar de novo"
   },
   "perfil": {
     "claveDelLocalTitulo": "A senha da loja",

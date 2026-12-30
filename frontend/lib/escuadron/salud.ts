@@ -345,3 +345,33 @@ export function porcentaje(parte: number, total: number): number {
   if (!total) return 0
   return Math.max(0, Math.min(100, Math.round((parte / total) * 100)))
 }
+
+/**
+ * Lo que dice el botón de la oficina (30/12/2026). Ivan: «toda la sección de salud debería expandirse en un modal, no
+ * debería estar acá: dejalo como un botón que expande todo en un modal». En la página queda una línea («4 cosas no
+ * andan · última prueba hoy 6:42») y el panel entero se abre en una ventana. Mientras se pide por primera vez, que está
+ * mirando; si no se pudo traer, que no se pudo (y el botón vuelve a probar); si se trajo y después no se pudo
+ * actualizar, lo último que se supo, marcado. Las fallas son las mismas de `loQueNoAnda` (coinciden con la lista de la
+ * ventana) y la última prueba es la de la mañana en producción, en hora de Montevideo. Pura.
+ */
+export type BotonDeSalud =
+  | { tipo: 'cargando' }
+  | { tipo: 'error' }
+  | {
+    tipo: 'listo'
+    dice: LoQueSePuedeDecir
+    fallas: number
+    ultima: { cuando: 'hoy' | 'ayer' | 'fecha'; fecha: string; hora: string } | null
+    desactualizado: boolean
+  }
+
+export function botonDeSalud(panel: SaludDeLaPlataforma | null, fallo: boolean): BotonDeSalud {
+  if (!panel) return fallo ? { tipo: 'error' } : { tipo: 'cargando' }
+  return {
+    tipo: 'listo',
+    dice: loQueSePuedeDecir(panel),
+    fallas: loQueNoAnda(panel.funciones).length,
+    ultima: cuandoCorto(panel.corridas['humo-produccion']?.empezo_at, new Date(panel.ahora)),
+    desactualizado: fallo,
+  }
+}

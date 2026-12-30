@@ -21,6 +21,16 @@ export function origenDelFoco<T>(activo: T | null, cuerpo: T, ultimoTocado: T | 
   return ultimoTocado && sigue(ultimoTocado) ? ultimoTocado : null
 }
 
+/** Le devuelve el foco a `el` sin mover la página. `focus()` a secas desplaza la página hasta que el elemento se ve: en
+ *  la oficina, al cerrar el chat que se abrió tocando a alguien en el dibujo, el foco volvía a su «Hablar con…» de
+ *  «Quién es quién», más abajo, y la página bajaba hasta ahí (Ivan, 30/12/2026: «la pantalla scrollea hasta abajo del
+ *  todo»). El lector de pantalla lo anuncia igual. Devuelve si había a quién. */
+export function enfocarSinMover(el: { focus(opciones?: { preventScroll?: boolean }): void } | null | undefined): boolean {
+  if (!el) return false
+  el.focus({ preventScroll: true })
+  return true
+}
+
 // ── «Atrás» cierra la ventana (22/12/2026) ─────────────────────────────────────────────────────────────────────────
 // En el celular las ventanas ocupan la pantalla y se ven como una pantalla más: el gesto de volver de Android (o el
 // «atrás» del navegador) tiene que cerrarlas, no irse a la herramienta anterior. Al abrir una, se suma un paso al

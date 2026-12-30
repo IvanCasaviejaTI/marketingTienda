@@ -23,6 +23,13 @@
 // proyecto con sus etapas en una línea de tiempo
 // (components/escuadron/ProyectosDelEscuadron.tsx; /escuadron?proyecto=clave
 // lo abre en ese proyecto).
+// La salud en un botón (30/12/2026): abajo del título queda una línea que abre
+// la salud de la plataforma en una ventana (components/escuadron/SaludDeLaPlataforma.tsx);
+// /escuadron#salud la abre al entrar. Y cerrar una ventana (el chat, la pizarra,
+// el archivo, los proyectos, la salud) ya no mueve la página: el foco vuelve al
+// botón que corresponde con preventScroll (lib/ventana.ts, enfocarSinMover).
+// Antes, al cerrar el chat que se abrió tocando a alguien en el dibujo, el foco
+// iba a su «Hablar con…» de «Quién es quién» y la página bajaba hasta ahí.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
@@ -41,12 +48,13 @@ import { escuadronApi, type IntegranteEnLaOficina, type LaOficina, type ParaPedi
 import {
   DICHOS, nombreDePila, porQueNoSePuedeHablar, puedeSacarElCartel, saludo, saludoParaPedir, sinElCartel,
 } from "@/lib/escuadron/chat";
-import { enlaceInterno, horaCorta } from "@/lib/escuadron/archivo";
+import { abreLaSalud, enlaceInterno, horaCorta } from "@/lib/escuadron/archivo";
 import { esHoraDeAlmorzar, ubicar } from "@/lib/escuadron/escena";
 import { enElMundo, queHace, type MundoDe } from "@/lib/escuadron/mundo";
 import { puedeVerLosProyectos } from "@/lib/escuadron/proyectos";
 import { extractErrorDetail } from "@/lib/errors";
 import { hasPermission } from "@/lib/permissions";
+import { enfocarSinMover } from "@/lib/ventana";
 import { useEscuadron } from "@/store/escuadron";
 import { toast } from "sonner";
 
@@ -71,6 +79,11 @@ function proyectoDeLaDireccion(): string | null {
 function pedidoDeLaDireccion(): number | null {
   const n = typeof window === "undefined" ? NaN : Number(new URLSearchParams(window.location.search).get("pedido"));
   return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/** Si la dirección pide la salud de la plataforma (/escuadron#salud: el link de la prueba de la mañana). */
+function saludDeLaDireccion(): boolean {
+  return typeof window !== "undefined" && window.location.hash === "#salud";
 }
 
 export default function EscuadronPage() {
@@ -125,7 +138,7 @@ function TusPedidos() {
   }, [quien, decirLocal, dePila]);
   const cerrar = useCallback(() => {
     setHablando(false);
-    setTimeout(() => botonDeHablar.current?.focus(), 0);
+    setTimeout(() => enfocarSinMover(botonDeHablar.current), 0);
   }, []);
 
   const motivo = porQueNoSePuedeHablar(paraPedir?.chat);
@@ -223,6 +236,8 @@ function LaOficinaDelEscuadron() {
   // Los proyectos (22/12/2026): con /escuadron?proyecto=clave se abren en ese proyecto.
   const [proyectoDelLink] = useState<string | null>(proyectoDeLaDireccion);
   const [proyectosAbiertos, setProyectosAbiertos] = useState(() => proyectoDelLink !== null && pedidoDelAviso === null);
+  // La salud de la plataforma en su ventana (30/12/2026): con /escuadron#salud se abre al entrar.
+  const [saludAbierta, setSaludAbierta] = useState(saludDeLaDireccion);
   // Cuánto va adelantado el reloj del servidor respecto del de acá (para el mundo de la oficina).
   const [desfase, setDesfase] = useState(0);
   // La hora del servidor de la última vez que se trajo la oficina (para la lista, que no anima).
@@ -312,9 +327,11 @@ function LaOficinaDelEscuadron() {
     setArchivoEn({ terminados: true, resaltar: resaltar ?? null });
   }, []);
 
+  // Al cerrar, el foco vuelve al botón de arriba sin mover la página: si se abrió tocando el dibujo, la página queda
+  // donde estaba (un focus() a secas la subía hasta el botón).
   const cerrarArchivo = useCallback(() => {
     setArchivoEn(null);
-    setTimeout(() => botonDelArchivo.current?.focus(), 0);
+    setTimeout(() => enfocarSinMover(botonDelArchivo.current), 0);
   }, []);
 
   const abrirPizarra = useCallback(() => {
@@ -327,7 +344,7 @@ function LaOficinaDelEscuadron() {
     // El aviso de la campanita se atendió al abrirla: si se vuelve a abrir con «La pizarra», abre como siempre (sin
     // saltar a la biblioteca porque ese pedido terminó mientras tanto: la revisión del 21/12/2026).
     setPedidoDelAviso(null);
-    setTimeout(() => botonDeLaPizarra.current?.focus(), 0);
+    setTimeout(() => enfocarSinMover(botonDeLaPizarra.current), 0);
   }, []);
 
   const abrirProyectos = useCallback(() => {
@@ -337,8 +354,30 @@ function LaOficinaDelEscuadron() {
 
   const cerrarProyectos = useCallback(() => {
     setProyectosAbiertos(false);
-    setTimeout(() => botonDeProyectos.current?.focus(), 0);
+    setTimeout(() => enfocarSinMover(botonDeProyectos.current), 0);
   }, []);
+
+  // La salud: el botón de abajo del título o el link de la prueba de la mañana (/escuadron#salud). El foco vuelve solo
+  // (la Ventana común, sin mover la página).
+  const abrirSalud = useCallback(() => {
+    setElegido(null);
+    setSaludAbierta(true);
+  }, []);
+
+  const cerrarSalud = useCallback(() => {
+    setSaludAbierta(false);
+    // Sin el #salud en la dirección: si se recarga, no se vuelve a abrir (y el link vuelve a andar).
+    if (saludDeLaDireccion()) window.history.replaceState(window.history.state, "", window.location.pathname + window.location.search);
+  }, []);
+
+  // El link /escuadron#salud con la oficina ya abierta (escrito a mano o desde otro lado de la página).
+  useEffect(() => {
+    const alCambiar = () => { if (saludDeLaDireccion()) abrirSalud(); };
+    window.addEventListener("hashchange", alCambiar);
+    return () => window.removeEventListener("hashchange", alCambiar);
+  }, [abrirSalud]);
+
+  const cerrarPrecursor = useCallback(() => setPrecursor(null), []);
 
   // Desde los proyectos: «Decidir en la pizarra» o «Ver en la pizarra» abre la pizarra en esa tarjeta.
   const abrirPedidoDesdeProyectos = useCallback((n: number) => {
@@ -350,8 +389,11 @@ function LaOficinaDelEscuadron() {
   const cerrar = useCallback(() => {
     const antes = elegido;
     setElegido(null);
-    // El foco vuelve al botón de esa persona en la lista.
-    if (antes) setTimeout(() => botones.current[antes]?.focus(), 0);
+    // El foco vuelve al botón de esa persona en «Quién es quién» (para el teclado y el lector de pantalla), pero sin mover
+    // la página (30/12/2026). Ivan: «al cerrar el chat de alguno de los agentes, la pantalla scrollea hasta abajo del
+    // todo». Si el chat se abrió tocándola en el dibujo, su botón está más abajo, fuera de la vista, y un focus() a
+    // secas bajaba la página hasta ahí (en el celular, hasta el final de la lista).
+    if (antes) setTimeout(() => enfocarSinMover(botones.current[antes]), 0);
   }, [elegido]);
 
   const estadoDicho = (i: IntegranteEnLaOficina) => ({
@@ -407,8 +449,9 @@ function LaOficinaDelEscuadron() {
         </div>
       </header>
 
-      {/* Qué anda y qué no de la plataforma, arriba de todo (22/12/2026): Ivan lo ve sin preguntar. */}
-      <SaludDeLaPlataforma />
+      {/* Qué anda y qué no de la plataforma (22/12/2026): Ivan lo ve sin preguntar. Desde el 30/12/2026, una línea que
+          abre todo en una ventana, así la escena queda arriba, a la vista. */}
+      <SaludDeLaPlataforma abierta={saludAbierta} onAbrir={abrirSalud} onCerrar={cerrarSalud} />
 
       {/* La oficina a lo ancho de la tarjeta (29/12/2026, «la ofi quedó re chiquita»): poco margen, así el dibujo ocupa
           casi todo; en un celular de 390 px queda justo a 1× (352 px). */}
@@ -502,6 +545,15 @@ function LaOficinaDelEscuadron() {
                     </>
                   );
                   const clases = "flex items-start gap-1.5 rounded-lg bg-amber-50 px-2 py-1.5 text-xs font-medium text-amber-900 dark:bg-amber-900/30 dark:text-amber-200";
+                  // «Prueba de la mañana: …» lleva a la salud, que ahora se abre en su ventana (30/12/2026).
+                  if (enlace && abreLaSalud(enlace)) {
+                    return (
+                      <button type="button" onClick={abrirSalud} aria-haspopup="dialog"
+                        className={`${clases} w-full text-left transition hover:bg-amber-100 dark:hover:bg-amber-900/50`}>
+                        {contenido}
+                      </button>
+                    );
+                  }
                   return enlace ? (
                     <Link href={enlace} className={`${clases} transition hover:bg-amber-100 dark:hover:bg-amber-900/50`}>{contenido}</Link>
                   ) : (
@@ -529,7 +581,7 @@ function LaOficinaDelEscuadron() {
 
       {/* Los precursores (15/12/2026): sus cuadros cuelgan en la pared del dibujo; para el teclado, también acá. */}
       <CuadrosParaElTeclado onAbrir={setPrecursor} />
-      {precursor && <PrecursorAbierto clave={precursor} onCerrar={() => setPrecursor(null)} />}
+      {precursor && <PrecursorAbierto clave={precursor} onCerrar={cerrarPrecursor} />}
 
       {conQuien && (
         <ChatDelIntegrante
@@ -550,6 +602,8 @@ function LaOficinaDelEscuadron() {
           onCerrar={cerrar}
           // Tocar el «!» del dibujo abre esta conversación: ahí se lee el cartel y se saca (29/12/2026).
           onCartelLeido={puedeSacarlo ? () => sacarElCartel(conQuien.clave) : undefined}
+          // La salud se abre arriba del chat (que queda abierto: al cerrarla, el foco vuelve a su botón).
+          onAbrirSalud={() => setSaludAbierta(true)}
         />
       )}
 

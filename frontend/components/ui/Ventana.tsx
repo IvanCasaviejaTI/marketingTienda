@@ -14,6 +14,8 @@
 //    ventana avisa que hay que esperar. Que «atrás» la cierre lo maneja quien la abre (lib/ventana.ts, el historial).
 //  - `hoja` (29/12/2026, la salud de la oficina): en el celular sube desde abajo, como una hoja (la misma animación
 //    que el editor del calendario); en la compu, igual que siempre. Las que no la piden quedan como estaban.
+//  - `ancho="enorme"` (30/12/2026, la salud de la oficina entera en una ventana): en la compu, hasta 72rem, para un
+//    tablero con columnas; las demás quedan con su ancho.
 // Lo puro (qué hace cada tecla, a quién vuelve el foco, la pila) está probado en lib/ventana.test.ts.
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
@@ -34,7 +36,7 @@ if (typeof document !== 'undefined') {
 
 const pila = pilaDeVentanas<string>()
 
-const ANCHOS = { chica: 'md:max-w-xl', media: 'md:max-w-2xl', grande: 'md:max-w-4xl' } as const
+const ANCHOS = { chica: 'md:max-w-xl', media: 'md:max-w-2xl', grande: 'md:max-w-4xl', enorme: 'md:max-w-6xl' } as const
 
 export default function Ventana({
   titulo, bajada, onCerrar, children, pie, bloqueada = false, avisoBloqueada, ancho = 'media', inicial, intentoDeCerrar = 0,

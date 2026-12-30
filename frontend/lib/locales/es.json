@@ -4661,7 +4661,14 @@
     "conFiltro": "Con el filtro «{{filtro}}»: {{n}} de {{total}}",
     "motivo": "Motivo",
     "avisos": "Avisos",
-    "detalleTecnico": "Detalle técnico"
+    "detalleTecnico": "Detalle técnico",
+    "botonCargando": "Mirando cómo está…",
+    "botonError": "No la pude traer",
+    "botonUltima": "última prueba {{cuando}} {{hora}}",
+    "botonSinPrueba": "sin la prueba de la mañana",
+    "botonDesactualizado": "sin actualizar",
+    "ver": "Ver",
+    "probarDeNuevo": "Probar de nuevo"
   },
   "perfil": {
     "claveDelLocalTitulo": "La contraseña del local",

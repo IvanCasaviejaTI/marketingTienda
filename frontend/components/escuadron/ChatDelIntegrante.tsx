@@ -6,7 +6,7 @@ import { AlertTriangle, Check, Copy, ExternalLink, FolderOpen, Send, Square, Tra
 import { useTranslation } from 'react-i18next'
 import RetratoPixel from '@/components/escuadron/RetratoPixel'
 import type { IntegranteEnLaOficina } from '@/lib/api'
-import { enlaceInterno, horaCorta } from '@/lib/escuadron/archivo'
+import { abreLaSalud, enlaceInterno, horaCorta } from '@/lib/escuadron/archivo'
 import { MAX_MENSAJE, bloquesDeTexto, sinMarkdown, type Fuente, type Mensaje } from '@/lib/escuadron/chat'
 
 /** Un bloque para copiar (una fórmula, un mail armado): aparte, en letra fija y con «Copiar». */
@@ -81,6 +81,7 @@ export default function ChatDelIntegrante({
   onBorrar,
   onCerrar,
   onCartelLeido,
+  onAbrirSalud,
 }: {
   integrante: IntegranteEnLaOficina
   mensajes: Mensaje[]
@@ -98,6 +99,8 @@ export default function ChatDelIntegrante({
   onCerrar: () => void
   /** «Ya lo leí» del cartel rojo (29/12/2026): solo si quien mira lo puede sacar (puedeSacarElCartel). */
   onCartelLeido?: () => Promise<void>
+  /** Si lo que dejó es la salud de la plataforma (/escuadron#salud), la abre en su ventana, arriba del chat. */
+  onAbrirSalud?: () => void
 }) {
   const { t } = useTranslation()
   const [texto, setTexto] = useState('')
@@ -207,6 +210,15 @@ export default function ChatDelIntegrante({
             </span>
           </>
         )
+        // La salud se abre en su ventana (30/12/2026): el link ya no tiene a dónde bajar.
+        if (enlace && onAbrirSalud && abreLaSalud(enlace)) {
+          return (
+            <button type="button" onClick={onAbrirSalud} aria-haspopup="dialog"
+              className={`${clases} w-full text-left transition hover:bg-amber-100 dark:hover:bg-amber-900/50`}>
+              {contenido}
+            </button>
+          )
+        }
         return enlace ? (
           <Link href={enlace} className={`${clases} transition hover:bg-amber-100 dark:hover:bg-amber-900/50`}>{contenido}</Link>
         ) : (
