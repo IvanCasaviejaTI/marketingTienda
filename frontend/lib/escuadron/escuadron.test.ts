@@ -22,7 +22,7 @@ import {
   nombreDePila, porQueNoSePuedeHablar, puedeSacarElCartel, saludo, saludoParaPedir, sinElCartel, sinMarkdown,
   type LectorDeBytes, type Mensaje,
 } from './chat'
-import { enlaceInterno, enlaceSeguro, estadoDelPr, faltan, fechaCorta, haceCuanto, horaCorta, imagenPermitida } from './archivo'
+import { abreLaSalud, enlaceInterno, enlaceSeguro, estadoDelPr, faltan, fechaCorta, haceCuanto, horaCorta, imagenPermitida } from './archivo'
 import { PRECURSORES, mesDicho, periodoDicho, vecesDicho } from './precursores'
 
 let fallos = 0
@@ -329,6 +329,11 @@ igual('un link roto o relativo no', [enlaceSeguro('no es un link'), enlaceSeguro
 igual('lo que dejó alguien lleva link solo a una pantalla de la plataforma',
   ['/clientes-vip', '', null, 'https://ejemplo.com', '//ejemplo.com', '/\\ejemplo.com', 'javascript:alert(1)'].map(enlaceInterno),
   ['/clientes-vip', null, null, null, null, null, null])
+// La salud de la plataforma se abre en una ventana (30/12/2026): el link de la prueba de la mañana la abre ahí mismo.
+igual('el link a la salud de la oficina abre su ventana; los demás links van a su pantalla',
+  ['/escuadron#salud', '/escuadron/#salud', '/escuadron?x=1#salud', '/escuadron', '/escuadron#otra', '/clientes-vip#salud',
+    'https://otro.com/escuadron#salud', '//otro.com/escuadron#salud', null].map(abreLaSalud),
+  [true, true, true, false, false, false, false, false, false])
 igual('la fecha en Montevideo (las 2 de la mañana UTC todavía es el día anterior)', fechaCorta('2026-12-15T02:00:00Z'), '14/12/2026')
 igual('la hora en Montevideo', [horaCorta('2026-12-14T11:05:00Z'), horaCorta('2026-12-14T03:00:00Z')], ['8:05', '0:00'])
 igual('sin fecha o rota, vacío', [fechaCorta(null), fechaCorta('ayer'), horaCorta(undefined), horaCorta('x')], ['', '', '', ''])

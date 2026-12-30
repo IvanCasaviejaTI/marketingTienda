@@ -1,8 +1,16 @@
 "use client";
 
-// La salud de la plataforma (22/12/2026), arriba de todo en la oficina (/escuadron#salud). Ivan: «tienen que probar
-// toda la app… y tener la seguridad de qué anda y qué no anda», y verlo sin preguntar. Se pide al entrar, al volver a
-// la pestaña y cada 5 minutos. La lógica, en lib/escuadron/salud.ts; el servidor, en GET /escuadron/salud.
+// La salud de la plataforma (22/12/2026), en la oficina (/escuadron#salud). Ivan: «tienen que probar toda la app… y
+// tener la seguridad de qué anda y qué no anda», y verlo sin preguntar. Se pide al entrar, al volver a la pestaña y cada
+// 5 minutos. La lógica, en lib/escuadron/salud.ts; el servidor, en GET /escuadron/salud.
+//
+// En un botón (30/12/2026). Ivan: «toda la sección de salud debería expandirse en un modal, no debería estar acá: dejalo
+// como un botón que expande todo en un modal». En la página queda una sola línea, abajo del título (el estado con su
+// ícono, «Salud de la plataforma», «4 cosas no andan · última prueba hoy 6:42» y «Ver»; si no se pudo traer, lo dice y
+// vuelve a probar: lib/escuadron/salud.ts, botonDeSalud), así la escena de la oficina queda arriba, a la vista. Tocarla
+// abre la ventana grande con todo lo de abajo; las de una falla, un área, la copia y la captura se apilan arriba de esa
+// (Escape cierra solo la de arriba y el foco vuelve, sin mover la página, al botón que la abrió). Quién la abre lo
+// decide la página (`abierta`): también el link /escuadron#salud de la prueba de la mañana.
 //
 // Ordenada (29/12/2026). Ivan: «esto está horrendo, ¿por qué están así las alertas?… me gusta, pero ordenalo». Con la
 // estética de tablero de Clientes VIP (tarjetas blancas con borde y sombra leve sobre un fondo gris suave y el color
@@ -24,7 +32,7 @@
 //    los filtros de siempre; cada una abre la ventana con sus funciones.
 // «Todo anda» se dice solo si hoy se probó algo en producción.
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
 import {
@@ -33,7 +41,7 @@ import {
 } from "lucide-react";
 import { extractErrorDetail } from "@/lib/errors";
 import {
-  ESTADOS_DEL_PEOR_AL_MEJOR, contar, cuandoCorto, estadoDe, estadosConCuenta, filtrar, grupoDeArea,
+  ESTADOS_DEL_PEOR_AL_MEJOR, botonDeSalud, contar, cuandoCorto, estadoDe, estadosConCuenta, filtrar, grupoDeArea,
   haceCuanto, loQueNoAnda, loQueNoAndaEnLaCopia, loQueSePuedeDecir, minutosDe, nombreCortoDeArea, nombreDeQuien,
   porArea, porcentaje, restoDelNombreDeArea, resultadoDe, rutaParaAbrir, versionCorta, type CuentasDeSalud,
   type EstadoMostrado, type FiltroDeSalud, type FuncionDeSalud, type ResultadoDeSalud,
@@ -111,13 +119,19 @@ function TituloDeTarjeta({ rayita, children, derecha }: { rayita: string; childr
   );
 }
 
-export default function SaludDeLaPlataforma() {
+export default function SaludDeLaPlataforma({ abierta, onAbrir, onCerrar }: {
+  /** La ventana grande, con el panel entero, abierta. */
+  abierta: boolean;
+  onAbrir: () => void;
+  onCerrar: () => void;
+}) {
   const { t } = useTranslation();
   const [panel, setPanel] = useState<Panel | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cargando, setCargando] = useState(false);
   const [filtro, setFiltro] = useState<FiltroDeSalud>("todo");
-  const [abierta, setAbierta] = useState<Abierta>(null);
+  // La ventana de una falla, un área o la copia, arriba de la grande.
+  const [detalle, setDetalle] = useState<Abierta>(null);
   const [captura, setCaptura] = useState<{ nombre: string; url: string | null; error: string | null } | null>(null);
 
   const traer = useCallback(() => {
@@ -141,15 +155,6 @@ export default function SaludDeLaPlataforma() {
     };
   }, [traer]);
 
-  // El link del mail o de la oficina lleva a /escuadron#salud: la página se arma en el navegador, así que se baja acá
-  // cuando el panel ya tiene algo, una sola vez.
-  const yaBajo = useRef(false);
-  useEffect(() => {
-    if (!panel || yaBajo.current) return;
-    yaBajo.current = true;
-    if (window.location.hash === "#salud") document.getElementById("salud")?.scrollIntoView({ block: "start" });
-  }, [panel]);
-
   // La captura se baja con la sesión y se suelta al cerrar.
   useEffect(() => () => { if (captura?.url) URL.revokeObjectURL(captura.url); }, [captura]);
 
@@ -162,8 +167,14 @@ export default function SaludDeLaPlataforma() {
       .catch(() => setCaptura({ nombre: f.nombre, url: null, error: t("salud.capturaNoEsta", "La captura ya no está (se guardan las últimas tres de cada función, 30 días).") }));
   }, [t]);
 
-  const cerrar = useCallback(() => setAbierta(null), []);
+  const cerrar = useCallback(() => setDetalle(null), []);
   const cerrarCaptura = useCallback(() => setCaptura(null), []);
+  // Al cerrar la grande no queda ninguna de las de arriba.
+  const cerrarTodo = useCallback(() => {
+    setDetalle(null);
+    setCaptura(null);
+    onCerrar();
+  }, [onCerrar]);
 
   const ahora = panel ? new Date(panel.ahora) : new Date();
 
@@ -458,272 +469,346 @@ export default function SaludDeLaPlataforma() {
   );
 
   const laVentana = (() => {
-    if (!panel || !abierta) return null;
-    if (abierta.tipo === "falla") {
-      const f = panel.funciones.find(x => x.clave === abierta.clave);
+    if (!panel || !detalle) return null;
+    if (detalle.tipo === "falla") {
+      const f = panel.funciones.find(x => x.clave === detalle.clave);
       return f ? ventanaDeFalla(f) : null;
     }
-    if (abierta.tipo === "area") return ventanaDeArea(abierta.clave);
+    if (detalle.tipo === "area") return ventanaDeArea(detalle.clave);
     return enLaCopia.length > 0 ? ventanaDeLaCopia() : null;
   })();
 
+  // El botón de la página: una línea con el estado (o que está mirando, o que no se pudo traer).
+  const boton = botonDeSalud(panel, !!error);
+  const Boton = boton.tipo === "cargando" ? HeartPulse : boton.tipo === "error" ? AlertTriangle
+    : boton.dice === "hay_fallas" ? XCircle : boton.dice === "todo_anda" ? CheckCircle2 : MinusCircle;
+  const colorDelBoton = boton.tipo === "cargando" ? "text-slate-400 dark:text-slate-500"
+    : boton.tipo === "error" ? "text-amber-600 dark:text-amber-400"
+      : boton.dice === "hay_fallas" ? ESTADO.no_anda.icono : boton.dice === "todo_anda" ? ESTADO.anda.icono : ESTADO.no_se_pudo.icono;
+  const fraseDelBoton = boton.tipo === "cargando"
+    ? t("salud.botonCargando", "Mirando cómo está…")
+    : boton.tipo === "error"
+      ? t("salud.botonError", "No la pude traer")
+      : [
+        boton.dice === "hay_fallas"
+          ? (boton.fallas === 1 ? t("salud.fraseNoAnda1", "1 cosa no anda") : t("salud.fraseNoAndan", "{{n}} cosas no andan", { n: boton.fallas }))
+          : boton.dice === "todo_anda"
+            ? t("salud.fraseTodoAnda", "Anda todo lo que se probó")
+            : t("salud.fraseNadaProbado", "Hoy no se probó nada en producción"),
+        boton.ultima
+          ? t("salud.botonUltima", "última prueba {{cuando}} {{hora}}", {
+            cuando: boton.ultima.cuando === "hoy" ? t("salud.hoy", "hoy") : boton.ultima.cuando === "ayer" ? t("salud.ayer", "ayer") : boton.ultima.fecha,
+            hora: boton.ultima.hora,
+          })
+          : t("salud.botonSinPrueba", "sin la prueba de la mañana"),
+        boton.desactualizado ? t("salud.botonDesactualizado", "sin actualizar") : null,
+      ].filter(Boolean).join(" · ");
+
   return (
-    <section
-      id="salud"
-      aria-labelledby="salud-titulo"
-      className="scroll-mt-20 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-white/10 dark:bg-navy-900 sm:p-4"
-    >
-      {/* El estado en una frase y los datos de la corrida en chico. */}
-      <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-        <div className="min-w-0 flex-1">
-          <h2 id="salud-titulo" className="flex items-center gap-2 text-sm font-semibold text-slate-600 dark:text-slate-300">
-            <HeartPulse size={16} className="shrink-0 text-brand-600 dark:text-brand-300" aria-hidden />
-            {t("salud.titulo", "Salud de la plataforma")}
-          </h2>
-          {panel ? (
-            <p className="mt-1.5 flex items-start gap-2 text-lg font-semibold leading-snug text-slate-900 dark:text-slate-50">
-              <IconoDeLaFrase size={20} className={`mt-[3px] shrink-0 ${colorDeLaFrase}`} aria-hidden />
-              <span className="min-w-0">{frase}</span>
-            </p>
-          ) : !error && (
-            <div aria-hidden className="mt-2 h-6 w-72 max-w-full animate-pulse rounded-md bg-slate-100 motion-reduce:animate-none dark:bg-slate-800" />
-          )}
-          {panel && datosDeLaCorrida && (
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:pl-7">{datosDeLaCorrida}</p>
-          )}
-        </div>
-        <button type="button" onClick={traer} disabled={cargando} className="btn-secondary min-h-[44px] md:min-h-[40px]">
-          <RefreshCw size={15} className={cargando ? "animate-spin motion-reduce:animate-none" : ""} aria-hidden />
-          {t("salud.actualizar", "Actualizar")}
+    <>
+      {/* id="salud": el link /escuadron#salud baja hasta acá (y la página abre la ventana). */}
+      <div id="salud" className="scroll-mt-20">
+        <button
+          type="button"
+          data-salud-boton
+          aria-haspopup={boton.tipo === "error" ? undefined : "dialog"}
+          onClick={boton.tipo === "error" ? traer : onAbrir}
+          disabled={boton.tipo === "error" && cargando}
+          className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-left shadow-sm transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:opacity-60 dark:border-white/10 dark:bg-navy-900 dark:hover:border-white/20 dark:hover:bg-slate-800/60 sm:px-4 ${FOCO}`}
+        >
+          <Boton size={18} className={`shrink-0 ${colorDelBoton} ${boton.tipo === "cargando" ? "animate-pulse motion-reduce:animate-none" : ""}`} aria-hidden />
+          {/* En la compu, una línea; en el celular, el nombre arriba y la frase abajo, entera (no entran juntos en 390 px
+              y cortada perdía la hora). */}
+          <span className="min-w-0 flex-1 sm:flex sm:items-baseline sm:gap-2">
+            <span className="block whitespace-nowrap text-sm font-semibold text-slate-900 dark:text-slate-50">
+              {t("salud.titulo", "Salud de la plataforma")}
+            </span>
+            <span aria-hidden className="hidden text-slate-300 dark:text-slate-600 sm:inline">·</span>
+            <span className={`block text-sm sm:truncate ${boton.tipo === "error" ? "text-amber-800 dark:text-amber-300" : "text-slate-700 dark:text-slate-300"}`}>
+              {fraseDelBoton}
+            </span>
+          </span>
+          <span className="ml-auto inline-flex shrink-0 items-center gap-0.5 text-sm font-medium text-brand-700 dark:text-brand-300">
+            {boton.tipo === "error" ? (
+              <>
+                <RefreshCw size={14} className={cargando ? "animate-spin motion-reduce:animate-none" : ""} aria-hidden />
+                {t("salud.probarDeNuevo", "Probar de nuevo")}
+              </>
+            ) : (
+              <>
+                {/* En el celular, solo la flecha (el lector de pantalla igual oye «Ver»). */}
+                <span className="max-sm:sr-only">{t("salud.ver", "Ver")}</span>
+                <ChevronRight size={18} aria-hidden />
+              </>
+            )}
+          </span>
         </button>
       </div>
 
-      {error && !panel && (
-        <p role="alert" className="mt-3 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-700/60 dark:bg-red-950/40 dark:text-red-200">
-          {error}
-        </p>
-      )}
-      {error && panel && (
-        <p className="mt-2 text-xs text-amber-800 dark:text-amber-300">{t("salud.desactualizado", "No pude actualizar: se ve lo último que supe.")}</p>
-      )}
-
-      {!panel && !error && (
-        <div aria-hidden className="mt-3 space-y-2.5 rounded-xl bg-slate-100/80 p-2 dark:bg-slate-950/50 sm:p-2.5">
-          {[0, 1].map(i => <div key={i} className="h-24 animate-pulse rounded-xl bg-white motion-reduce:animate-none dark:bg-slate-900" />)}
-        </div>
-      )}
-
-      {panel && cuentas && (
-        <>
-          {panel.falta_la_de_la_manana && (
-            <p role="alert" className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-600/60 dark:bg-amber-950/40 dark:text-amber-100">
-              <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
-              {t("salud.faltaLaDeLaManana", "La prueba de esta mañana no corrió: lo que se ve abajo puede estar viejo. Mirá la rutina «Escuadrón Lechuza: prueba de punta a punta».")}
-            </p>
+      {abierta && (
+        <Ventana
+          hoja
+          ancho="enorme"
+          onCerrar={cerrarTodo}
+          titulo={(
+            <span className="flex items-center gap-2">
+              <HeartPulse size={18} className="shrink-0 text-brand-600 dark:text-brand-300" aria-hidden />
+              {t("salud.titulo", "Salud de la plataforma")}
+            </span>
           )}
-
-          <div className="mt-3 space-y-2.5 rounded-xl bg-slate-100/80 p-2 dark:bg-slate-950/50 sm:p-2.5">
-            <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,21rem)]">
-              <div className="min-w-0 space-y-2.5">
-                {/* 1. Lo que no anda: todo lo que cuenta el número, una línea por función; el detalle, en su ventana. */}
-                <div className={`${TARJETA} overflow-hidden`}>
-                  <div className="px-3 pb-2 pt-2.5 sm:px-4">
-                    <TituloDeTarjeta
-                      rayita={sePuedeDecir === "hay_fallas" ? ESTADO.no_anda.marca : sePuedeDecir === "todo_anda" ? ESTADO.anda.marca : ESTADO.no_se_pudo.marca}
-                      derecha={sePuedeDecir === "hay_fallas" ? <span className={`${CHIP} ${ESTADO.no_anda.chip}`}>{enElChip("no_anda", fallas.length)}</span> : undefined}
-                    >
-                      {t("salud.loQueNoAnda", "Lo que no anda")}
-                    </TituloDeTarjeta>
-                  </div>
-                  {sePuedeDecir === "nada_probado" ? (
-                    <p className="flex items-start gap-2 px-3 pb-3 text-sm text-slate-700 dark:text-slate-200 sm:px-4">
-                      <MinusCircle size={16} className={`mt-0.5 shrink-0 ${ESTADO.no_se_pudo.icono}`} aria-hidden />
-                      {t("salud.nadaProbado", "En las últimas 24 horas no se probó nada en producción: todavía no se puede decir que algo ande.")}
-                    </p>
-                  ) : sePuedeDecir === "todo_anda" ? (
-                    <p className="flex items-start gap-2 px-3 pb-3 text-sm text-slate-700 dark:text-slate-200 sm:px-4">
-                      <CheckCircle2 size={16} className={`mt-0.5 shrink-0 ${ESTADO.anda.icono}`} aria-hidden />
-                      {t("salud.todoAnda", "Anda todo lo que se probó en producción en las últimas 24 horas ({{n}} funciones).", { n: panel.resumen.probadas_en_produccion_hoy })}
-                    </p>
-                  ) : (
-                    <ul className="divide-y divide-slate-200 border-t border-slate-200 dark:divide-slate-700/80 dark:border-slate-700/80">
-                      {fallas.map(f => {
-                        const r = resultadoDe(f);
-                        if (!r) return null;
-                        const entorno = f.actual?.entorno === "copia" ? "copia" : "produccion";
-                        const desdeCuando = desde(r.desde_at);
-                        return (
-                          <li key={f.clave}>
-                            <button
-                              type="button"
-                              data-salud-falla
-                              aria-haspopup="dialog"
-                              onClick={() => setAbierta({ tipo: "falla", clave: f.clave })}
-                              className={`flex min-h-[44px] w-full items-center gap-2.5 px-3 py-1.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60 sm:px-4 md:min-h-[36px] ${FOCO}`}
-                            >
-                              <XCircle size={16} className={`shrink-0 ${ESTADO.no_anda.icono}`} aria-hidden />
-                              <span className="min-w-0 truncate text-sm font-semibold text-slate-900 dark:text-slate-50">
-                                <span className="sr-only">{t("salud.noAnda", "No anda")}: </span>{f.nombre}
-                              </span>
-                              {/* En la tableta y el celular, solo el nombre (y desde cuándo). En la compu, los chips usan el
-                                  lugar que deja el nombre (que va primero): el que no entra entero pasa a
-                                  una segunda línea que no se ve. El primer lugar es de un separador sin ancho y con el
-                                  alto de un chip, así hasta el del área puede pasar abajo (el primero de una línea nunca
-                                  baja) sin que se asome. */}
-                              <span className="hidden max-h-[1.5rem] min-w-0 shrink-[100] flex-wrap items-center gap-y-2 overflow-hidden lg:flex">
-                                <span aria-hidden className="invisible inline-flex w-0 overflow-hidden whitespace-nowrap border-y py-0.5 text-xs">{" "}</span>
-                                <span className={`${CHIP_AREA} mr-1.5`} title={nombreDeArea(f.area)}>{nombreCortoDeArea(nombreDeArea(f.area))}</span>
-                                {f.critica === "alta" && <span className={`${CHIP_FUERTE} mr-1.5`}>{t("salud.todosLosDias", "Todos los días")}</span>}
-                                {entorno === "copia" && <span className={`${CHIP_COPIA} mr-1.5`}>{t("salud.enLaCopia", "en la copia")}</span>}
-                              </span>
-                              {desdeCuando && (
-                                <span className="ml-auto hidden shrink-0 whitespace-nowrap text-xs font-medium text-slate-600 dark:text-slate-300 sm:block">{desdeCuando}</span>
-                              )}
-                              <ChevronRight size={16} aria-hidden className="ml-auto shrink-0 text-slate-400 dark:text-slate-500 sm:ml-0" />
-                            </button>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  )}
-                </div>
-
-                {/* 2. Lo que encontró el Escuadrón en la copia y no cuenta como «no anda»: una fila que abre la lista. */}
-                {enLaCopia.length > 0 && (
-                  <button
-                    type="button"
-                    data-salud-copia
-                    aria-haspopup="dialog"
-                    onClick={() => setAbierta({ tipo: "copia" })}
-                    className={`${TARJETA} flex min-h-[44px] w-full items-center gap-2.5 px-3 py-2 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60 sm:px-4 ${FOCO}`}
-                  >
-                    <span aria-hidden className={`h-5 w-1 shrink-0 rounded-full ${ESTADO.vencida.marca}`} />
-                    <span className="min-w-0 flex-1 truncate text-[0.95rem] font-semibold leading-tight text-slate-900 dark:text-slate-50">
-                      {t("salud.enLaCopiaTitulo", "Lo que encontró el Escuadrón en la copia")}
-                    </span>
-                    <span className={`${CHIP} ${ESTADO.vencida.chip}`}>
-                      {enLaCopia.length === 1 ? t("salud.nAvisos1", "1 aviso") : t("salud.nAvisos", "{{n}} avisos", { n: enLaCopia.length })}
-                    </span>
-                    <ChevronRight size={16} aria-hidden className="shrink-0 text-slate-400 dark:text-slate-500" />
-                  </button>
+        >
+          <div data-salud-ventana="panel">
+            {/* El estado en una frase y los datos de la corrida en chico. */}
+            <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
+              <div className="min-w-0 flex-1">
+                {panel ? (
+                  <p className="flex items-start gap-2 text-lg font-semibold leading-snug text-slate-900 dark:text-slate-50">
+                    <IconoDeLaFrase size={20} className={`mt-[3px] shrink-0 ${colorDeLaFrase}`} aria-hidden />
+                    <span className="min-w-0">{frase}</span>
+                  </p>
+                ) : !error && (
+                  <div aria-hidden className="mt-2 h-6 w-72 max-w-full animate-pulse rounded-md bg-slate-100 motion-reduce:animate-none dark:bg-slate-800" />
+                )}
+                {panel && datosDeLaCorrida && (
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400 sm:pl-7">{datosDeLaCorrida}</p>
                 )}
               </div>
+              <button type="button" onClick={traer} disabled={cargando} className="btn-secondary min-h-[44px] md:min-h-[40px]">
+                <RefreshCw size={15} className={cargando ? "animate-spin motion-reduce:animate-none" : ""} aria-hidden />
+                {t("salud.actualizar", "Actualizar")}
+              </button>
+            </div>
 
-              {/* 3. Cómo están todas: una barra partida fina y su leyenda con los números (la de los chips de abajo). */}
-              <div className={`${TARJETA} px-3 py-2.5 sm:px-4`}>
-                <TituloDeTarjeta rayita="bg-slate-400 dark:bg-slate-500">
-                  {t("salud.comoEstan", "Cómo están las {{n}} funciones", { n: total })}
-                </TituloDeTarjeta>
-                <div
-                  role="img"
-                  aria-label={ESTADOS_DEL_PEOR_AL_MEJOR.map(e => `${cuentas[e]} ${estadoEnPalabras(e).toLowerCase()}`).join(", ")}
-                  className="mt-3 flex h-2 w-full gap-[2px] overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
-                >
-                  {ESTADOS_DEL_PEOR_AL_MEJOR.filter(e => cuentas[e] > 0).map(e => (
-                    <span
-                      key={e}
-                      title={`${estadoEnPalabras(e)}: ${cuentas[e]} (${porcentaje(cuentas[e], total)} %)`}
-                      className={`h-full min-w-[3px] ${ESTADO[e].marca}`}
-                      style={{ flexGrow: cuentas[e], flexBasis: 0 }}
-                    />
-                  ))}
-                </div>
-                <ul className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5" aria-label={t("salud.cuentas", "Cuántas funciones, por estado")}>
-                  {ESTADOS_DEL_PEOR_AL_MEJOR.map(e => {
-                    const { Icono, icono } = ESTADO[e];
-                    const cero = cuentas[e] === 0;
-                    return (
-                      <li key={e} className={`flex items-center gap-1.5 text-sm ${cero ? "text-slate-400 dark:text-slate-500" : "text-slate-700 dark:text-slate-200"}`}>
-                        <Icono size={15} className={`shrink-0 ${cero ? "text-slate-300 dark:text-slate-600" : icono}`} aria-hidden />
-                        <span className={`font-semibold ${cero ? "" : "text-slate-900 dark:text-slate-50"}`}>{cuentas[e]}</span>
-                        {estadoEnPalabras(e)}
-                      </li>
-                    );
-                  })}
-                </ul>
-                {cobertura && (
-                  <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                    {t("salud.coberturaPct", "Probado en los últimos 7 días: {{n}} de {{total}} funciones ({{pct}} %)", {
-                      n: cobertura.probadas, total: cobertura.total, pct: porcentaje(cobertura.probadas, cobertura.total),
-                    })}
+            {error && !panel && (
+              <p role="alert" className="mt-3 rounded-lg border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-800 dark:border-red-700/60 dark:bg-red-950/40 dark:text-red-200">
+                {error}
+              </p>
+            )}
+            {error && panel && (
+              <p className="mt-2 text-xs text-amber-800 dark:text-amber-300">{t("salud.desactualizado", "No pude actualizar: se ve lo último que supe.")}</p>
+            )}
+
+            {!panel && !error && (
+              <div aria-hidden className="mt-3 space-y-2.5 rounded-xl bg-slate-100/80 p-2 dark:bg-slate-950/50 sm:p-2.5">
+                {[0, 1].map(i => <div key={i} className="h-24 animate-pulse rounded-xl bg-white motion-reduce:animate-none dark:bg-slate-900" />)}
+              </div>
+            )}
+
+            {panel && cuentas && (
+              <>
+                {panel.falta_la_de_la_manana && (
+                  <p role="alert" className="mt-3 flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-600/60 dark:bg-amber-950/40 dark:text-amber-100">
+                    <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden />
+                    {t("salud.faltaLaDeLaManana", "La prueba de esta mañana no corrió: lo que se ve abajo puede estar viejo. Mirá la rutina «Escuadrón Lechuza: prueba de punta a punta».")}
                   </p>
                 )}
-              </div>
-            </div>
 
-            {/* 4. Por área: tarjetitas de la más grave a la que anda toda; cada una abre su ventana. */}
-            <div className={`${TARJETA} px-3 pb-3 pt-2.5 sm:px-4`}>
-              <TituloDeTarjeta
-                rayita="bg-slate-400 dark:bg-slate-500"
-                derecha={(
-                  <div role="group" aria-label={t("salud.filtrar", "Filtrar")} className="flex flex-wrap gap-1.5">
-                    {filtros.map(({ valor, texto }) => (
-                      <button
-                        key={valor}
-                        type="button"
-                        aria-pressed={filtro === valor}
-                        onClick={() => setFiltro(valor)}
-                        className={`min-h-[44px] rounded-full border px-3 text-xs font-medium transition-colors md:min-h-[30px] ${filtro === valor
-                          ? "border-brand-600 bg-brand-600 text-white dark:border-brand-400 dark:bg-brand-500"
-                          : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"}`}
-                      >
-                        {texto}
-                      </button>
-                    ))}
-                  </div>
-                )}
-              >
-                {t("salud.porArea", "Por área")}
-              </TituloDeTarjeta>
-              {grupos.length === 0 ? (
-                <p className="mt-2.5 text-sm text-slate-600 dark:text-slate-400">{t("salud.nadaConEsteFiltro", "Nada con este filtro.")}</p>
-              ) : (
-                <ul className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 min-[1400px]:grid-cols-4">
-                  {grupos.map(({ area, cuentas: delArea, peor }) => {
-                    const { Icono, icono } = ESTADO[peor];
-                    return (
-                      <li key={area.clave} className="min-w-0">
-                        <button
-                          type="button"
-                          data-salud-area
-                          aria-haspopup="dialog"
-                          title={area.nombre}
-                          onClick={() => setAbierta({ tipo: "area", clave: area.clave })}
-                          className={`flex h-full min-h-[44px] w-full flex-wrap content-start items-center gap-x-2 gap-y-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-left transition-colors hover:border-slate-400 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-500 dark:hover:bg-slate-800/70 ${FOCO}`}
-                        >
-                          {/* El nombre y los chips en una línea si entran (así la grilla queda corta también con 3, 2
-                              o 1 columnas); si no, y siempre con 4, los chips abajo. */}
-                          <span className="flex min-w-0 flex-auto items-center gap-2 min-[1400px]:basis-full">
-                            <Icono size={16} className={`shrink-0 ${icono}`} aria-hidden />
-                            <span className="sr-only">{estadoEnPalabras(peor)}: </span>
-                            <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900 dark:text-slate-50">{nombreCortoDeArea(area.nombre)}</span>
-                          </span>
-                          <span className="flex flex-wrap items-center gap-1 pl-6">
-                            {estadosConCuenta(delArea).map(e => {
-                              const { Icono: IconoChip } = ESTADO[e];
+                <div className="mt-3 space-y-2.5 rounded-xl bg-slate-100/80 p-2 dark:bg-slate-950/50 sm:p-2.5">
+                  <div className="grid gap-2.5 lg:grid-cols-[minmax(0,1fr)_minmax(0,21rem)]">
+                    <div className="min-w-0 space-y-2.5">
+                      {/* 1. Lo que no anda: todo lo que cuenta el número, una línea por función; el detalle, en su ventana. */}
+                      <div className={`${TARJETA} overflow-hidden`}>
+                        <div className="px-3 pb-2 pt-2.5 sm:px-4">
+                          <TituloDeTarjeta
+                            rayita={sePuedeDecir === "hay_fallas" ? ESTADO.no_anda.marca : sePuedeDecir === "todo_anda" ? ESTADO.anda.marca : ESTADO.no_se_pudo.marca}
+                            derecha={sePuedeDecir === "hay_fallas" ? <span className={`${CHIP} ${ESTADO.no_anda.chip}`}>{enElChip("no_anda", fallas.length)}</span> : undefined}
+                          >
+                            {t("salud.loQueNoAnda", "Lo que no anda")}
+                          </TituloDeTarjeta>
+                        </div>
+                        {sePuedeDecir === "nada_probado" ? (
+                          <p className="flex items-start gap-2 px-3 pb-3 text-sm text-slate-700 dark:text-slate-200 sm:px-4">
+                            <MinusCircle size={16} className={`mt-0.5 shrink-0 ${ESTADO.no_se_pudo.icono}`} aria-hidden />
+                            {t("salud.nadaProbado", "En las últimas 24 horas no se probó nada en producción: todavía no se puede decir que algo ande.")}
+                          </p>
+                        ) : sePuedeDecir === "todo_anda" ? (
+                          <p className="flex items-start gap-2 px-3 pb-3 text-sm text-slate-700 dark:text-slate-200 sm:px-4">
+                            <CheckCircle2 size={16} className={`mt-0.5 shrink-0 ${ESTADO.anda.icono}`} aria-hidden />
+                            {t("salud.todoAnda", "Anda todo lo que se probó en producción en las últimas 24 horas ({{n}} funciones).", { n: panel.resumen.probadas_en_produccion_hoy })}
+                          </p>
+                        ) : (
+                          <ul className="divide-y divide-slate-200 border-t border-slate-200 dark:divide-slate-700/80 dark:border-slate-700/80">
+                            {fallas.map(f => {
+                              const r = resultadoDe(f);
+                              if (!r) return null;
+                              const entorno = f.actual?.entorno === "copia" ? "copia" : "produccion";
+                              const desdeCuando = desde(r.desde_at);
                               return (
-                                <span key={e} className={`${CHIP_CONTEO} ${ESTADO[e].chip}`} title={enElChip(e, delArea[e])}>
-                                  <IconoChip size={12} className="shrink-0" aria-hidden />
-                                  <span aria-hidden>{delArea[e]}</span>
-                                  <span className="sr-only">{enElChip(e, delArea[e])}</span>
-                                </span>
+                                <li key={f.clave}>
+                                  <button
+                                    type="button"
+                                    data-salud-falla
+                                    aria-haspopup="dialog"
+                                    onClick={() => setDetalle({ tipo: "falla", clave: f.clave })}
+                                    className={`flex min-h-[44px] w-full items-center gap-2.5 px-3 py-1.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60 sm:px-4 md:min-h-[36px] ${FOCO}`}
+                                  >
+                                    <XCircle size={16} className={`shrink-0 ${ESTADO.no_anda.icono}`} aria-hidden />
+                                    <span className="min-w-0 truncate text-sm font-semibold text-slate-900 dark:text-slate-50">
+                                      <span className="sr-only">{t("salud.noAnda", "No anda")}: </span>{f.nombre}
+                                    </span>
+                                    {/* En la tableta y el celular, solo el nombre (y desde cuándo). En la compu, los chips usan el
+                                        lugar que deja el nombre (que va primero): el que no entra entero pasa a
+                                        una segunda línea que no se ve. El primer lugar es de un separador sin ancho y con el
+                                        alto de un chip, así hasta el del área puede pasar abajo (el primero de una línea nunca
+                                        baja) sin que se asome. */}
+                                    <span className="hidden max-h-[1.5rem] min-w-0 shrink-[100] flex-wrap items-center gap-y-2 overflow-hidden lg:flex">
+                                      <span aria-hidden className="invisible inline-flex w-0 overflow-hidden whitespace-nowrap border-y py-0.5 text-xs">{" "}</span>
+                                      <span className={`${CHIP_AREA} mr-1.5`} title={nombreDeArea(f.area)}>{nombreCortoDeArea(nombreDeArea(f.area))}</span>
+                                      {f.critica === "alta" && <span className={`${CHIP_FUERTE} mr-1.5`}>{t("salud.todosLosDias", "Todos los días")}</span>}
+                                      {entorno === "copia" && <span className={`${CHIP_COPIA} mr-1.5`}>{t("salud.enLaCopia", "en la copia")}</span>}
+                                    </span>
+                                    {desdeCuando && (
+                                      <span className="ml-auto hidden shrink-0 whitespace-nowrap text-xs font-medium text-slate-600 dark:text-slate-300 sm:block">{desdeCuando}</span>
+                                    )}
+                                    <ChevronRight size={16} aria-hidden className="ml-auto shrink-0 text-slate-400 dark:text-slate-500 sm:ml-0" />
+                                  </button>
+                                </li>
                               );
                             })}
+                          </ul>
+                        )}
+                      </div>
+
+                      {/* 2. Lo que encontró el Escuadrón en la copia y no cuenta como «no anda»: una fila que abre la lista. */}
+                      {enLaCopia.length > 0 && (
+                        <button
+                          type="button"
+                          data-salud-copia
+                          aria-haspopup="dialog"
+                          onClick={() => setDetalle({ tipo: "copia" })}
+                          className={`${TARJETA} flex min-h-[44px] w-full items-center gap-2.5 px-3 py-2 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60 sm:px-4 ${FOCO}`}
+                        >
+                          <span aria-hidden className={`h-5 w-1 shrink-0 rounded-full ${ESTADO.vencida.marca}`} />
+                          <span className="min-w-0 flex-1 truncate text-[0.95rem] font-semibold leading-tight text-slate-900 dark:text-slate-50">
+                            {t("salud.enLaCopiaTitulo", "Lo que encontró el Escuadrón en la copia")}
                           </span>
+                          <span className={`${CHIP} ${ESTADO.vencida.chip}`}>
+                            {enLaCopia.length === 1 ? t("salud.nAvisos1", "1 aviso") : t("salud.nAvisos", "{{n}} avisos", { n: enLaCopia.length })}
+                          </span>
+                          <ChevronRight size={16} aria-hidden className="shrink-0 text-slate-400 dark:text-slate-500" />
                         </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
+                      )}
+                    </div>
+
+                    {/* 3. Cómo están todas: una barra partida fina y su leyenda con los números (la de los chips de abajo). */}
+                    <div className={`${TARJETA} px-3 py-2.5 sm:px-4`}>
+                      <TituloDeTarjeta rayita="bg-slate-400 dark:bg-slate-500">
+                        {t("salud.comoEstan", "Cómo están las {{n}} funciones", { n: total })}
+                      </TituloDeTarjeta>
+                      <div
+                        role="img"
+                        aria-label={ESTADOS_DEL_PEOR_AL_MEJOR.map(e => `${cuentas[e]} ${estadoEnPalabras(e).toLowerCase()}`).join(", ")}
+                        className="mt-3 flex h-2 w-full gap-[2px] overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+                      >
+                        {ESTADOS_DEL_PEOR_AL_MEJOR.filter(e => cuentas[e] > 0).map(e => (
+                          <span
+                            key={e}
+                            title={`${estadoEnPalabras(e)}: ${cuentas[e]} (${porcentaje(cuentas[e], total)} %)`}
+                            className={`h-full min-w-[3px] ${ESTADO[e].marca}`}
+                            style={{ flexGrow: cuentas[e], flexBasis: 0 }}
+                          />
+                        ))}
+                      </div>
+                      <ul className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5" aria-label={t("salud.cuentas", "Cuántas funciones, por estado")}>
+                        {ESTADOS_DEL_PEOR_AL_MEJOR.map(e => {
+                          const { Icono, icono } = ESTADO[e];
+                          const cero = cuentas[e] === 0;
+                          return (
+                            <li key={e} className={`flex items-center gap-1.5 text-sm ${cero ? "text-slate-400 dark:text-slate-500" : "text-slate-700 dark:text-slate-200"}`}>
+                              <Icono size={15} className={`shrink-0 ${cero ? "text-slate-300 dark:text-slate-600" : icono}`} aria-hidden />
+                              <span className={`font-semibold ${cero ? "" : "text-slate-900 dark:text-slate-50"}`}>{cuentas[e]}</span>
+                              {estadoEnPalabras(e)}
+                            </li>
+                          );
+                        })}
+                      </ul>
+                      {cobertura && (
+                        <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                          {t("salud.coberturaPct", "Probado en los últimos 7 días: {{n}} de {{total}} funciones ({{pct}} %)", {
+                            n: cobertura.probadas, total: cobertura.total, pct: porcentaje(cobertura.probadas, cobertura.total),
+                          })}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 4. Por área: tarjetitas de la más grave a la que anda toda; cada una abre su ventana. */}
+                  <div className={`${TARJETA} px-3 pb-3 pt-2.5 sm:px-4`}>
+                    <TituloDeTarjeta
+                      rayita="bg-slate-400 dark:bg-slate-500"
+                      derecha={(
+                        <div role="group" aria-label={t("salud.filtrar", "Filtrar")} className="flex flex-wrap gap-1.5">
+                          {filtros.map(({ valor, texto }) => (
+                            <button
+                              key={valor}
+                              type="button"
+                              aria-pressed={filtro === valor}
+                              onClick={() => setFiltro(valor)}
+                              className={`min-h-[44px] rounded-full border px-3 text-xs font-medium transition-colors md:min-h-[30px] ${filtro === valor
+                                ? "border-brand-600 bg-brand-600 text-white dark:border-brand-400 dark:bg-brand-500"
+                                : "border-slate-300 bg-white text-slate-800 hover:bg-slate-50 dark:border-slate-600 dark:bg-slate-900 dark:text-slate-100 dark:hover:bg-slate-800"}`}
+                            >
+                              {texto}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    >
+                      {t("salud.porArea", "Por área")}
+                    </TituloDeTarjeta>
+                    {grupos.length === 0 ? (
+                      <p className="mt-2.5 text-sm text-slate-600 dark:text-slate-400">{t("salud.nadaConEsteFiltro", "Nada con este filtro.")}</p>
+                    ) : (
+                      <ul className="mt-2.5 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3 min-[1400px]:grid-cols-4">
+                        {grupos.map(({ area, cuentas: delArea, peor }) => {
+                          const { Icono, icono } = ESTADO[peor];
+                          return (
+                            <li key={area.clave} className="min-w-0">
+                              <button
+                                type="button"
+                                data-salud-area
+                                aria-haspopup="dialog"
+                                title={area.nombre}
+                                onClick={() => setDetalle({ tipo: "area", clave: area.clave })}
+                                className={`flex h-full min-h-[44px] w-full flex-wrap content-start items-center gap-x-2 gap-y-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-left transition-colors hover:border-slate-400 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:hover:border-slate-500 dark:hover:bg-slate-800/70 ${FOCO}`}
+                              >
+                                {/* El nombre y los chips en una línea si entran (así la grilla queda corta también con 3, 2
+                                    o 1 columnas); si no, y siempre con 4, los chips abajo. */}
+                                <span className="flex min-w-0 flex-auto items-center gap-2 min-[1400px]:basis-full">
+                                  <Icono size={16} className={`shrink-0 ${icono}`} aria-hidden />
+                                  <span className="sr-only">{estadoEnPalabras(peor)}: </span>
+                                  <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-900 dark:text-slate-50">{nombreCortoDeArea(area.nombre)}</span>
+                                </span>
+                                <span className="flex flex-wrap items-center gap-1 pl-6">
+                                  {estadosConCuenta(delArea).map(e => {
+                                    const { Icono: IconoChip } = ESTADO[e];
+                                    return (
+                                      <span key={e} className={`${CHIP_CONTEO} ${ESTADO[e].chip}`} title={enElChip(e, delArea[e])}>
+                                        <IconoChip size={12} className="shrink-0" aria-hidden />
+                                        <span aria-hidden>{delArea[e]}</span>
+                                        <span className="sr-only">{enElChip(e, delArea[e])}</span>
+                                      </span>
+                                    );
+                                  })}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
-        </>
+        </Ventana>
       )}
 
-      {laVentana}
+      {/* Las de arriba de la grande (van después: se apilan encima y Escape cierra solo la de arriba). */}
+      {abierta && laVentana}
 
-      {captura && (
+      {abierta && captura && (
         <Ventana hoja ancho="grande" onCerrar={cerrarCaptura} titulo={t("salud.capturaDe", "Captura: {{nombre}}", { nombre: captura.nombre })}>
           {captura.url ? (
             // eslint-disable-next-line @next/next/no-img-element -- es un blob bajado con la sesión, no una imagen pública
@@ -735,6 +820,6 @@ export default function SaludDeLaPlataforma() {
           )}
         </Ventana>
       )}
-    </section>
+    </>
   );
 }

@@ -5,7 +5,7 @@
  * y «todo anda» solo si hoy se probó algo en producción. Sin navegador: `npm run test:escuadron`.
  */
 import {
-  contar, cuandoCorto, errorEnUnaFrase, estadoDe, estadosConCuenta, filtrar, grupoDeArea, haceCuanto, loQueNoAnda,
+  botonDeSalud, contar, cuandoCorto, errorEnUnaFrase, estadoDe, estadosConCuenta, filtrar, grupoDeArea, haceCuanto, loQueNoAnda,
   loQueNoAndaEnLaCopia, loQueSePuedeDecir, minutosDe, nombreCortoDeArea, nombreDeQuien, peorDe, porArea, porcentaje, restoDelNombreDeArea,
   resultadoDe, rutaParaAbrir, versionCorta, type AreaDeSalud, type FuncionDeSalud, type ResultadoDeSalud,
   type SaludDeLaPlataforma,
@@ -139,6 +139,33 @@ const panel = (funciones: FuncionDeSalud[], hoy: number): SaludDeLaPlataforma =>
 igual('sin nada probado en producción (la cuenta no está, el login falló): no se dice que anda', loQueSePuedeDecir(panel([nunca, vieja], 0)), 'nada_probado')
 igual('con pruebas de hoy y nada rojo: todo anda', loQueSePuedeDecir(panel([anda], 12)), 'todo_anda')
 igual('con algo rojo en producción: hay fallas', loQueSePuedeDecir(panel([anda, rrss], 12)), 'hay_fallas')
+
+console.log('El botón de la oficina (30/12: el panel se abre en una ventana; en la página, una línea)')
+igual('mientras se pide por primera vez: está mirando', botonDeSalud(null, false), { tipo: 'cargando' })
+igual('si no se pudo traer: lo dice (y el botón vuelve a probar)', botonDeSalud(null, true), { tipo: 'error' })
+const conLaDeLaManana = { ...panel(del29, 30), corridas: { 'humo-produccion': corrida } }
+igual('«4 cosas no andan · última prueba hoy 6:40»: las mismas 4 de la lista de la ventana',
+  botonDeSalud(conLaDeLaManana, false),
+  { tipo: 'listo', dice: 'hay_fallas', fallas: 4, ultima: { cuando: 'hoy', fecha: '22/12', hora: '6:40' }, desactualizado: false })
+igual('el número del botón es el largo de la lista de la ventana', (() => {
+  const b = botonDeSalud(conLaDeLaManana, false)
+  return b.tipo === 'listo' ? b.fallas : -1
+})(), loQueNoAnda(del29).length)
+igual('todo anda, sin la prueba de la mañana: sin hora', botonDeSalud(panel([anda], 12), false),
+  { tipo: 'listo', dice: 'todo_anda', fallas: 0, ultima: null, desactualizado: false })
+igual('hoy no se probó nada: no dice que anda', (() => {
+  const b = botonDeSalud(panel([nunca, vieja], 0), false)
+  return b.tipo === 'listo' ? b.dice : b.tipo
+})(), 'nada_probado')
+igual('la de la mañana de ayer dice «ayer», en hora de Montevideo',
+  (() => {
+    const b = botonDeSalud({ ...panel([anda], 3), corridas: { 'humo-produccion': { ...corrida, empezo_at: '2026-12-21T09:41:00Z' } } }, false)
+    return b.tipo === 'listo' ? b.ultima : null
+  })(), { cuando: 'ayer', fecha: '21/12', hora: '6:41' })
+igual('si después no se pudo actualizar: lo último que se supo, marcado', (() => {
+  const b = botonDeSalud(conLaDeLaManana, true)
+  return b.tipo === 'listo' ? [b.fallas, b.desactualizado] : null
+})(), [4, true])
 
 console.log('Por área')
 const areas: AreaDeSalud[] = [

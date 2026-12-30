@@ -4574,7 +4574,14 @@
     "conFiltro": "With the filter “{{filtro}}”: {{n}} of {{total}}",
     "motivo": "Reason",
     "avisos": "Warnings",
-    "detalleTecnico": "Technical details"
+    "detalleTecnico": "Technical details",
+    "botonCargando": "Checking how it's doing…",
+    "botonError": "I couldn't load it",
+    "botonUltima": "last test {{cuando}} {{hora}}",
+    "botonSinPrueba": "no morning test yet",
+    "botonDesactualizado": "not refreshed",
+    "ver": "View",
+    "probarDeNuevo": "Try again"
   },
   "perfil": {
     "claveDelLocalTitulo": "Your store's password",

@@ -41,6 +41,16 @@ export function enlaceInterno(enlace: string | undefined | null): string | null 
   return enlace
 }
 
+/** Si el link de lo que dejó alguien es el de la salud de la plataforma en la oficina («/escuadron#salud», el que deja
+ *  la prueba de la mañana). Desde el 30/12/2026 la salud se abre en una ventana (antes era un recuadro de la página y
+ *  el link bajaba hasta ahí): ese link la abre ahí mismo, sin salir de la oficina. Pura. */
+export function abreLaSalud(enlace: string | undefined | null): boolean {
+  const interno = enlaceInterno(enlace)
+  if (!interno) return false
+  const [ruta, ancla] = interno.split('#')
+  return ancla === 'salud' && ruta.split('?')[0].replace(/\/+$/, '') === '/escuadron'
+}
+
 /** «14/12/2026», en la hora de Montevideo (UTC−3, sin horario de verano). Pura. */
 export function fechaCorta(iso: string | null | undefined): string {
   if (!iso) return ''

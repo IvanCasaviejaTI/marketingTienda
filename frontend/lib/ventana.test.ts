@@ -5,8 +5,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  MARCA_DE_VENTANAS, accionDeLaTecla, accionDelVelo, alVolverAtras, conVentana, direccionParaVolver, hayQueVolverAlCerrar,
-  origenDelFoco, pilaDeVentanas, soloLaMarca, ventanasDelHistorial,
+  MARCA_DE_VENTANAS, accionDeLaTecla, accionDelVelo, alVolverAtras, conVentana, direccionParaVolver, enfocarSinMover,
+  hayQueVolverAlCerrar, origenDelFoco, pilaDeVentanas, soloLaMarca, ventanasDelHistorial,
 } from './ventana'
 
 let pasaron = 0
@@ -43,6 +43,36 @@ prueba('el foco vuelve al botón que la abrió, también en Safari (que no enfoc
   assert.equal(origenDelFoco(cuerpo, cuerpo, boton, () => false), null)
   // Llegó por un link (nadie tocó nada): no hay adónde volver.
   assert.equal(origenDelFoco(cuerpo, cuerpo, null, () => true), null)
+})
+
+prueba('el foco vuelve sin mover la página (cerrar el chat de la oficina te tiraba abajo de todo)', () => {
+  const pedidos: unknown[] = []
+  const boton = { focus: (opciones?: { preventScroll?: boolean }) => { pedidos.push(opciones) } }
+  assert.equal(enfocarSinMover(boton), true)
+  assert.deepEqual(pedidos, [{ preventScroll: true }])
+  // Si el botón ya no está (se fue de la lista), nada y sin romper.
+  assert.equal(enfocarSinMover(null), false)
+  assert.equal(enfocarSinMover(undefined), false)
+  assert.equal(pedidos.length, 1)
+})
+
+prueba('en la oficina, cerrar una ventana no mueve la página y la salud va en un botón que abre la ventana común', () => {
+  // Se leen los archivos: la página devuelve el foco siempre con enfocarSinMover (ningún focus() a secas), y el cuadro
+  // de un precursor, con preventScroll.
+  const leer = (a: string) => readFileSync(join(process.cwd(), a), 'utf8')
+  const pagina = leer('app/(dashboard)/escuadron/page.tsx')
+  assert.ok(!/\.focus\(\)/.test(pagina), 'la oficina no usa focus() a secas')
+  for (const boton of ['botones.current[antes]', 'botonDelArchivo.current', 'botonDeLaPizarra.current', 'botonDeProyectos.current', 'botonDeHablar.current']) {
+    assert.ok(pagina.includes(`enfocarSinMover(${boton})`), boton)
+  }
+  const cuadro = leer('components/escuadron/CuadroDeHonor.tsx')
+  assert.ok(cuadro.includes('antes?.focus?.({ preventScroll: true })'))
+  // La salud: en la página, la línea (el botón); todo el panel, adentro de la Ventana común (hoja en el celular).
+  const salud = leer('components/escuadron/SaludDeLaPlataforma.tsx')
+  assert.ok(pagina.includes('<SaludDeLaPlataforma abierta={saludAbierta}'))
+  assert.ok(salud.includes('data-salud-boton') && /\{abierta && \(\s*<Ventana\s+hoja\s+ancho="enorme"/.test(salud))
+  assert.ok(readFileSync(join(process.cwd(), 'components/ui/Ventana.tsx'), 'utf8').includes("enorme: 'md:max-w-6xl'"))
+  assert.ok(!/<section\s+id="salud"/.test(salud), 'el panel ya no es un recuadro de la página')
 })
 
 prueba('con dos ventanas abiertas manda la de arriba, y al cerrarla vuelve a mandar la de abajo', () => {

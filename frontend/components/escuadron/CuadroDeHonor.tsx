@@ -30,12 +30,14 @@ export function PrecursorAbierto({ clave, onCerrar }: { clave: string; onCerrar:
   const marco = useRef<HTMLDivElement>(null)
   const p = PRECURSORES.find(x => x.clave === clave)
 
+  // El foco entra y, al cerrar, vuelve a donde estaba sin mover la página (30/12/2026: un focus() a secas la desplaza
+  // hasta el botón, y cerrar una ventana de la oficina no tiene que llevarte a otro lado).
   useEffect(() => {
     const antes = document.activeElement as HTMLElement | null
-    marco.current?.focus()
+    marco.current?.focus({ preventScroll: true })
     const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape') onCerrar() }
     window.addEventListener('keydown', alTeclear)
-    return () => { window.removeEventListener('keydown', alTeclear); antes?.focus?.() }
+    return () => { window.removeEventListener('keydown', alTeclear); antes?.focus?.({ preventScroll: true }) }
   }, [onCerrar])
 
   if (!p) return null
