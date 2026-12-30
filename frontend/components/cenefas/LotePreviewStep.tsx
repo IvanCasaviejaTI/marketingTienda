@@ -13,6 +13,7 @@ import RulesPanel from "@/components/cenefas/editor/RulesPanel";
 import AvisosSolape from "@/components/cenefas/AvisosSolape";
 import AvisosDesborde from "@/components/cenefas/AvisosDesborde";
 import RevisionConLucia, { type TemaRevision } from "@/components/cenefas/convertidor/RevisionConLucia";
+import { temasDeCajasFuera, type CajaFuera } from "@/lib/cenefas/cajasFuera";
 
 // Preview de un lote: se recorren de a una las cenefas que se van a generar,
 // con siguiente/anterior, viendo la primera página de cada una.
@@ -41,6 +42,9 @@ export default function LotePreviewStep({ loteId, onBack }: LotePreviewStepProps
   const [noEncontrado, setNoEncontrado] = useState(false);
   const [indice, setIndice] = useState(0);
   const [detalle, setDetalle] = useState<CenefaLoteItem | null>(null);
+  // Las cajas de la cenefa que se está mirando que pasan el borde del papel,
+  // como las mide el lienzo (H-206).
+  const [cajasFuera, setCajasFuera] = useState<CajaFuera[]>([]);
   const [confirmando, setConfirmando] = useState(false);
   const [yaConfirmado, setYaConfirmado] = useState(false);
   const [descargando, setDescargando] = useState(false);
@@ -152,6 +156,7 @@ export default function LotePreviewStep({ loteId, onBack }: LotePreviewStepProps
   useEffect(() => {
     let cancelado = false;
     setDetalle(null);
+    setCajasFuera([]);
     setSelectedComponentId(null); // cambiar de cenefa deselecciona -- no es el mismo set de componentes
     if (!actualId || actualStatus !== "preview") return;
     cenefasV2Api.getJob(actualId)
@@ -423,16 +428,26 @@ export default function LotePreviewStep({ loteId, onBack }: LotePreviewStepProps
   // Misma puerta "de a uno, con Siguiente" que ya usa el Convertidor para lo
   // que encuentra Lucía (ver RevisionConLucia) -- acá el hallazgo es de reglas,
   // no de IA, así que se le pasan textos propios en vez de decir "Lucía".
-  const temasRevision: TemaRevision[] = revision.map((r, i) => ({
-    id: String(i),
-    titulo: r.titulo,
-    detalle: r.detalle,
-    panel: (
-      <p className="text-xs text-slate-600 dark:text-slate-300">
-        <span className="font-semibold">Qué hacer: </span>{r.sugerencia}
-      </p>
-    ),
-  }));
+  const queHacer = (texto: string) => (
+    <p className="text-xs text-slate-600 dark:text-slate-300">
+      <span className="font-semibold">Qué hacer: </span>{texto}
+    </p>
+  );
+  // Las cajas que pasan el borde del papel van como una cosa más para revisar,
+  // diciendo si se imprime bien (H-206): antes eran una línea roja de 10 px
+  // arriba de la hoja y quien revisaba no sabía qué significaba. Las que el
+  // servidor ya avisa como tinta fuera de la hoja salen arriba, en rojo.
+  const temasCajas = detalle?.template_def
+    ? temasDeCajasFuera(
+        cajasFuera,
+        (detalle.avisos_desborde ?? []).map((a) => a.component_id),
+        actual?.row_count,
+      )
+    : [];
+  const temasRevision: TemaRevision[] = [
+    ...revision.map((r, i) => ({ id: String(i), titulo: r.titulo, detalle: r.detalle, panel: queHacer(r.sugerencia) })),
+    ...temasCajas.map((c) => ({ id: c.id, titulo: c.titulo, detalle: c.detalle, panel: queHacer(c.queHacer) })),
+  ];
 
   // El panel de la derecha lo ocupa el editor mientras hay algo para editar
   // (preview) -- una vez que TODO el lote terminó de generarse, el editor
@@ -442,7 +457,7 @@ export default function LotePreviewStep({ loteId, onBack }: LotePreviewStepProps
   const mostrarPanelDerecho = !!detalle?.template_def || (pendientes === 0 && listas > 0);
   // La columna de avisos solo ocupa lugar si tiene algo que decir: sin esto,
   // una corrida limpia perdía 288 px de ancho para mostrar un hueco.
-  const mostrarAvisos = revision.length > 0
+  const mostrarAvisos = temasRevision.length > 0
     || (detalle?.avisos_solape?.length ?? 0) > 0
     || (detalle?.avisos_desborde?.length ?? 0) > 0;
   const panelDerechoFondo = detalle?.template_def
@@ -578,7 +593,7 @@ export default function LotePreviewStep({ loteId, onBack }: LotePreviewStepProps
                 avisos={detalle?.avisos_solape}
                 template={detalle?.template_def ?? null}
               />
-              {revision.length > 0 && (
+              {temasRevision.length > 0 && (
                 <div className="space-y-1.5">
                   <RevisionConLucia
                     temas={temasRevision}
@@ -610,6 +625,7 @@ export default function LotePreviewStep({ loteId, onBack }: LotePreviewStepProps
                 capacidadSegmentos={verCapacidad ? capacidadSegmentos : null}
                 slotBands={detalle.slot_bands}
                 rules={detalle.template_def.rules}
+                onCajasFuera={setCajasFuera}
                 className="w-full h-full"
               />
             ) : actualStatus === "done" ? (

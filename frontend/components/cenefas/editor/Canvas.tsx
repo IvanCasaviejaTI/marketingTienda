@@ -4,6 +4,7 @@ import Konva from "konva";
 import { useEditorStore } from "@/store/editor";
 import type { CenefaComponent, CenefaRule, CenefaTemplate, TextSegment } from "@/types/cenefas";
 import { ordenDeApilado } from "@/lib/cenefas/apilado";
+import type { CajaFuera, LadoDeLaHoja } from "@/lib/cenefas/cajasFuera";
 import { buildSiblingMap } from "@/lib/cenefas/siblingMap";
 // Con alias: `segmentosOcultos` es además el nombre de la prop que recibe
 // buildComponentGroup más abajo, y ahí la prop tapa a la función.
@@ -703,6 +704,11 @@ interface CanvasProps {
    *  el editor sin datos ocultar cuadros dejaría medio diseño invisible y sin
    *  forma de seleccionarlo. Sin la prop se usan las de `template.rules`. */
   rules?: CenefaRule[];
+  /** Los cuadros cuya caja pasa el borde del papel (ver `fuera`). Quien la
+   *  pase los explica a su manera --la revisión del lote, en sus «cosas para
+   *  revisar» (H-206)-- y el lienzo deja de escribirlos en su línea roja de
+   *  10 px arriba de la hoja. Sin la prop, la línea sigue como siempre. */
+  onCajasFuera?: (cajas: CajaFuera[]) => void;
 }
 
 export default function Canvas({
@@ -720,6 +726,7 @@ export default function Canvas({
   capacidad,
   capacidadSegmentos,
   rules: propRules,
+  onCajasFuera,
 }: CanvasProps) {
   const store = useEditorStore();
   const template             = propTemplate ?? store.template;
@@ -1035,9 +1042,9 @@ export default function Canvas({
   // que no se alcanzan a ver se les dice "fuera de vista". Se mide la CAJA,
   // igual que el lienzo (el aviso de tinta con la fila real es el del
   // backend); es la lista de lo que hay que ir a mirar, no un veredicto.
-  const fuera = layoutComps.flatMap((c) => {
+  const fuera: CajaFuera[] = layoutComps.flatMap((c) => {
     const b = c.base_bounds;
-    const excesos: [string, number][] = [
+    const excesos: [LadoDeLaHoja, number][] = [
       ["izq", -b.x], ["der", b.x + b.width - dims.w],
       ["arr", -b.y], ["aba", b.y + b.height - dims.h],
     ];
@@ -1048,8 +1055,17 @@ export default function Canvas({
     const visible =
       b.x < dims.w + topeW && b.x + b.width > -topeW &&
       b.y < dims.h + topeH && b.y + b.height > -topeH;
-    return [{ nombre: c.name || c.id, lado, cm, visible }];
+    return [{ id: c.id, nombre: c.name || c.id, tipo: c.type, lado, cm, visible }];
   }).sort((a, b) => b.cm - a.cm);
+
+  // A quien explica las cajas (la revisión del lote, H-206) se le pasan las que
+  // pasan el borde de verdad: lo que queda debajo del ruido de EMU es cómo
+  // redondea PowerPoint, no salirse (mismo piso que `seSale`). Se avisa solo
+  // cuando la lista cambia: `fuera` es un arreglo nuevo en cada dibujo.
+  const cajasParaAvisar = JSON.stringify(fuera.filter((f) => f.cm > ruido));
+  useEffect(() => {
+    onCajasFuera?.(JSON.parse(cajasParaAvisar) as CajaFuera[]);
+  }, [cajasParaAvisar, onCajasFuera]);
 
   const stageW       = sobraIzq + pageW + sobraDer + margin * 2;
   const stageH       = sobraArr + pageH + sobraAba + margin * 2;
@@ -1228,8 +1244,10 @@ export default function Canvas({
     }));
 
     // La lista de lo que se sale, arriba de la etiqueta, en rojo. Cabe en la
-    // franja del margen superior (40 px) sin pisar nada.
-    if (fuera.length) {
+    // franja del margen superior (40 px) sin pisar nada. Si quien usa el
+    // lienzo las explica (onCajasFuera, la revisión del lote), no se repite
+    // acá en letra de 10 px (H-206).
+    if (fuera.length && !onCajasFuera) {
       const NOMBRE_LADO: Record<string, string> = { izq: "izquierda", der: "derecha", arr: "arriba", aba: "abajo" };
       const MOSTRAR = 5;
       const partes = fuera.slice(0, MOSTRAR).map((f) =>
@@ -1249,7 +1267,7 @@ export default function Canvas({
 
     layer.batchDraw();
   }, [pageLeft, pageTop, pageW, pageH, stageW, stageH, seSale, activeFormat, formatoQueManda,
-      dims.w, dims.h, papel?.origen, fuera, selectComponent, reglasListas]);
+      dims.w, dims.h, papel?.origen, fuera, selectComponent, reglasListas, onCajasFuera]);
 
   // Las tipografias del diseno se bajan de Google (ver globals.css) y tardan
   // un instante. Konva MIDE el texto con la fuente que haya en ese momento:
