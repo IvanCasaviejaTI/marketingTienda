@@ -28,8 +28,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/productos-ti", tags=["productos-ti"])
 
 _PERMISO = "precios.productos_ti"
-_SIN_CATALOGO = ("No se pudo traer el catálogo de Tienda Inglesa (el link del e-commerce "
-                 "no respondió). Probá de nuevo en unos minutos.")
 
 
 class Busqueda(BaseModel):
@@ -44,8 +42,8 @@ class BusquedaDeFotos(BaseModel):
 async def _catalogo() -> ti.Catalogo:
     try:
         return await ti.catalogo()
-    except ti.ErrorDeCatalogo:
-        raise HTTPException(status_code=503, detail=_SIN_CATALOGO)
+    except ti.ErrorDeCatalogo as exc:
+        raise HTTPException(status_code=503, detail=ti.aviso_sin_catalogo(exc))
 
 
 @router.post("/buscar")

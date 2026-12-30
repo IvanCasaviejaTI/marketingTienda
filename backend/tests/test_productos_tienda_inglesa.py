@@ -351,3 +351,143 @@ def test_si_el_feed_no_responde_la_api_lo_dice(reloj):
             app.dependency_overrides.pop(get_current_user, None)
 
     asyncio.run(probar())
+
+
+# ── Por qué no hay catálogo: el 503 dice la causa, sin el link ni la excepción ─
+
+class _RespuestaFalsa:
+    """Lo que devuelve requests.get(stream=True): un cuerpo que se lee por raw."""
+
+    def __init__(self, cuerpo: bytes = b"", error_al_pedir=None, error_al_leer=None):
+        self._error_al_pedir = error_al_pedir
+        self.raw = io.BytesIO(cuerpo)
+        if error_al_leer is not None:
+            def leer(*a, **k):
+                raise error_al_leer
+            self.raw.read = leer
+            self.raw.readinto = leer
+            self.raw.read1 = leer
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def raise_for_status(self):
+        if self._error_al_pedir is not None:
+            raise self._error_al_pedir
+
+
+def _http_403():
+    import requests
+
+    r = requests.Response()
+    r.status_code = 403
+    r.url = ti.FEED_URL
+    return requests.HTTPError(f"403 Client Error: Forbidden for url: {ti.FEED_URL}", response=r)
+
+
+def _casos_de_falla():
+    import requests
+    import urllib3
+
+    al_pedir = lambda exc: (lambda *a, **k: (_ for _ in ()).throw(exc))  # noqa: E731
+    respuesta = lambda **k: (lambda *a, **kk: _RespuestaFalsa(**k))  # noqa: E731
+    return [
+        ("conexion-vencida", al_pedir(requests.ConnectTimeout(f"timed out {ti.FEED_URL}")), "agotado"),
+        ("lectura-vencida", respuesta(error_al_leer=urllib3.exceptions.ReadTimeoutError(
+            None, ti.FEED_URL, "Read timed out.")), "agotado"),
+        ("403", respuesta(error_al_pedir=_http_403()), "rechazo"),
+        ("sin-conexion", al_pedir(requests.ConnectionError(f"Max retries exceeded with url: {ti.FEED_URL}")), "rechazo"),
+        ("sin-columnas", respuesta(cuerpo=b"sku;nombre\r\n1;Leche\r\n"), "columnas"),
+        ("vacio", respuesta(cuerpo=b""), "vacio"),
+        ("chico", respuesta(cuerpo=FEED.encode("utf-8")), "vacio"),
+        ("otra-cosa", al_pedir(ValueError(f"algo raro en {ti.FEED_URL}")), None),
+    ]
+
+
+@pytest.mark.parametrize("nombre,get_falso,categoria", _casos_de_falla(), ids=[c[0] for c in _casos_de_falla()])
+def test_cada_falla_del_feed_tiene_su_categoria(monkeypatch, nombre, get_falso, categoria):
+    monkeypatch.setattr(ti.requests, "get", get_falso)
+    with pytest.raises(ti.ErrorDeCatalogo) as info:
+        ti.descargar_catalogo()
+    assert info.value.categoria == categoria
+    aviso = ti.aviso_sin_catalogo(info.value)
+    assert aviso.startswith("No se pudo traer el catálogo de Tienda Inglesa (")
+    assert "http" not in aviso and "imasdev" not in aviso
+
+
+def test_sin_saber_la_causa_no_inventa_un_rechazo():
+    aviso = ti.aviso_sin_catalogo(ti.ErrorDeCatalogo("x"))
+    assert "falló la descarga o la lectura" in aviso and "rechaz" not in aviso
+
+
+def test_durante_la_espera_repite_la_causa_y_al_cargar_bien_la_olvida(reloj, monkeypatch):
+    ahora, bajadas = reloj
+    estado = {"falla": True}
+
+    def descargar():
+        bajadas["n"] += 1
+        if estado["falla"]:
+            raise ti.ErrorDeCatalogo(f"No se pudo bajar el feed: timed out {ti.FEED_URL}", "agotado")
+        return _catalogo()
+
+    monkeypatch.setattr(ti, "_descargar", descargar)
+
+    async def probar():
+        for _ in range(3):
+            with pytest.raises(ti.ErrorDeCatalogo) as info:
+                await ti.catalogo()
+            assert info.value.categoria == "agotado"
+        assert bajadas["n"] == 1  # la espera no vuelve a bajar
+        ahora["t"] += ti.ESPERA_TRAS_FALLO_SEG
+        estado["falla"] = False
+        await ti.catalogo()
+        assert ti._ultima_categoria is None and ti._ultimo_fallo is None
+
+    asyncio.run(probar())
+
+
+def test_el_503_de_las_tres_pantallas_dice_la_causa_sin_el_link(reloj, monkeypatch):
+    from app.core.database import get_db
+    from app.core.deps import get_current_user
+    from app.main import app
+
+    # La excepción trae la URL adentro, como la de requests de verdad.
+    secreto = f"HTTPSConnectionPool(host='rr.imasdev.com'): Read timed out. {ti.FEED_URL}"
+
+    def descargar():
+        raise ti.ErrorDeCatalogo(f"No se pudo bajar el feed: {secreto}", "agotado")
+
+    monkeypatch.setattr(ti, "_descargar", descargar)
+
+    async def sin_base():
+        yield None
+
+    async def probar():
+        app.dependency_overrides[get_db] = sin_base
+        try:
+            async with _cliente(app, ["precios.productos_ti", "precios.listas"]) as c:
+                respuestas = [
+                    await c.post("/productos-ti/buscar", json={"q": "leche"}),
+                    await c.post("/precios/equivalente-ti", json={"nombre": "Leche"}),
+                    await c.get("/relacionados/ti-buscar", params={"q": "leche"}),
+                    # La segunda vez (durante la espera) dice lo mismo.
+                    await c.post("/productos-ti/buscar", json={"q": "leche"}),
+                ]
+            detalles = []
+            for r in respuestas:
+                assert r.status_code == 503, r.text
+                detalle = r.json()["detail"]
+                assert detalle.startswith("No se pudo traer el catálogo")
+                assert "tardó demasiado" in detalle
+                for no_va in ("http", "imasdev", "timed out", "No se pudo bajar el feed"):
+                    assert no_va.lower() not in detalle.lower()
+                detalles.append(detalle)
+            assert len(set(detalles)) == 1
+        finally:
+            app.dependency_overrides.pop(get_current_user, None)
+            app.dependency_overrides.pop(get_db, None)
+
+    asyncio.run(probar())

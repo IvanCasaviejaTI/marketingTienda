@@ -197,8 +197,8 @@ class ParesRequest(BaseModel):
 async def _catalogo() -> productos_ti.Catalogo:
     try:
         return await productos_ti.catalogo()
-    except productos_ti.ErrorDeCatalogo:
-        raise HTTPException(status_code=503, detail="No se pudo traer el catálogo de Tienda Inglesa. Probá de nuevo en unos minutos.")
+    except productos_ti.ErrorDeCatalogo as exc:
+        raise HTTPException(status_code=503, detail=productos_ti.aviso_sin_catalogo(exc))
 
 
 def _producto_ti(cat: productos_ti.Catalogo, sku: str) -> productos_ti.Producto:

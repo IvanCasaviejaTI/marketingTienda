@@ -40,6 +40,7 @@ from functools import lru_cache
 from typing import Callable, Iterable
 
 import requests
+import urllib3
 
 from app.services.codigos_de_barras import codigo_util
 
@@ -79,7 +80,45 @@ _CABECERAS = {"User-Agent": "CoreTienda/1.0"}
 
 
 class ErrorDeCatalogo(Exception):
-    """No se pudo traer o leer el feed."""
+    """No se pudo traer o leer el feed.
+
+    `categoria` dice por qué, sin la URL ni el texto de la excepción (que pueden
+    traer el link del feed): «agotado» (el e-commerce tardó demasiado),
+    «rechazo» (contestó con error o no hubo conexión), «columnas» (el archivo
+    cambió de forma), «vacio» (vino vacío o con muy pocos productos) o None
+    (falló otra cosa, sin saber qué). Con eso el 503 dice algo útil."""
+
+    def __init__(self, mensaje: str, categoria: str | None = None):
+        super().__init__(mensaje)
+        self.categoria = categoria
+
+
+# Lo que ve la gente en el 503, según la categoría. Sin «rechazó» cuando no se
+# sabe: mejor decir que falló que inventar un motivo.
+_MOTIVOS = {
+    "agotado": "el e-commerce tardó demasiado en responder",
+    "rechazo": "el e-commerce rechazó el pedido o no se pudo conectar",
+    "columnas": "el archivo del e-commerce cambió de columnas",
+    "vacio": "el archivo del e-commerce vino vacío o incompleto",
+}
+_MOTIVO_DESCONOCIDO = "falló la descarga o la lectura"
+
+
+def aviso_sin_catalogo(exc: ErrorDeCatalogo) -> str:
+    """El texto único del 503 de todas las pantallas que usan el catálogo."""
+    motivo = _MOTIVOS.get(getattr(exc, "categoria", None), _MOTIVO_DESCONOCIDO)
+    return f"No se pudo traer el catálogo de Tienda Inglesa ({motivo}). Probá de nuevo en unos minutos."
+
+
+def _categoria_de(exc: BaseException) -> str | None:
+    # Primero los vencimientos: la lectura por r.raw tira el ReadTimeoutError de
+    # urllib3 (sin envolver en requests), y el TimeoutError de Python es un
+    # OSError, que si no iría a «rechazo».
+    if isinstance(exc, (requests.Timeout, urllib3.exceptions.TimeoutError, TimeoutError)):
+        return "agotado"
+    if isinstance(exc, (requests.RequestException, urllib3.exceptions.HTTPError, OSError)):
+        return "rechazo"
+    return None
 
 
 @dataclass(frozen=True, slots=True)
@@ -172,13 +211,13 @@ def leer_catalogo(lineas: Iterable[str], ahora: datetime | None = None) -> Catal
     lector = csv.reader(lineas, delimiter=";")
     encabezado = next(lector, None)
     if not encabezado:
-        raise ErrorDeCatalogo("El feed vino vacío.")
+        raise ErrorDeCatalogo("El feed vino vacío.", "vacio")
     encabezado = [c.strip().lstrip("﻿").lower() for c in encabezado]
     try:
         i = {clave: encabezado.index(col) for clave, col in _COLUMNAS.items()}
     except ValueError:
         faltan = [col for col in _COLUMNAS.values() if col not in encabezado]
-        raise ErrorDeCatalogo(f"El feed ya no trae las columnas: {', '.join(faltan)}.")
+        raise ErrorDeCatalogo(f"El feed ya no trae las columnas: {', '.join(faltan)}.", "columnas")
     ultima = max(i.values())
     opcionales = {clave: encabezado.index(col) for clave, col in _COLUMNAS_OPCIONALES.items() if col in encabezado}
 
@@ -249,9 +288,9 @@ def descargar_catalogo() -> Catalogo:
     except ErrorDeCatalogo:
         raise
     except Exception as exc:  # red, HTTP, CSV roto
-        raise ErrorDeCatalogo(f"No se pudo bajar el feed: {exc}") from exc
+        raise ErrorDeCatalogo(f"No se pudo bajar el feed: {exc}", _categoria_de(exc)) from exc
     if len(catalogo.productos) < MINIMO_PRODUCTOS:
-        raise ErrorDeCatalogo(f"El feed trajo solo {len(catalogo.productos)} productos.")
+        raise ErrorDeCatalogo(f"El feed trajo solo {len(catalogo.productos)} productos.", "vacio")
     return catalogo
 
 
@@ -261,6 +300,8 @@ _catalogo: Catalogo | None = None
 _lock = asyncio.Lock()
 _renovando: asyncio.Task | None = None
 _ultimo_fallo: float | None = None
+# Por qué falló la última bajada: la espera de 15 min la repite en el 503.
+_ultima_categoria: str | None = None
 # Se reemplazan en las pruebas.
 _descargar: Callable[[], Catalogo] = descargar_catalogo
 _reloj: Callable[[], float] = time.monotonic
@@ -271,17 +312,19 @@ def _fallo_reciente() -> bool:
 
 
 async def _cargar() -> Catalogo:
-    global _catalogo, _ultimo_fallo
+    global _catalogo, _ultimo_fallo, _ultima_categoria
     inicio = _reloj()
     try:
         nuevo = await asyncio.to_thread(_descargar)
     except ErrorDeCatalogo as exc:
         _ultimo_fallo = _reloj()
+        _ultima_categoria = exc.categoria
         log.warning("productos_ti: %s", exc)
         raise
     nuevo.cargado_en = _reloj()
     _catalogo = nuevo
     _ultimo_fallo = None
+    _ultima_categoria = None
     log.info("productos_ti: %d productos en %.1f s", len(nuevo.productos), _reloj() - inicio)
     return nuevo
 
@@ -304,7 +347,7 @@ async def catalogo() -> Catalogo:
             if _catalogo is not None:
                 return _catalogo
             if _fallo_reciente():
-                raise ErrorDeCatalogo("El feed falló hace un rato.")
+                raise ErrorDeCatalogo("El feed falló hace un rato.", _ultima_categoria)
             return await _cargar()
     vencido = _reloj() - actual.cargado_en >= VIGENCIA_SEG
     if vencido and not _fallo_reciente() and (_renovando is None or _renovando.done()):
@@ -320,8 +363,8 @@ def catalogo_si_esta() -> Catalogo | None:
 
 def _olvidar() -> None:
     """Para las pruebas: vuelve al estado de recién arrancado."""
-    global _catalogo, _renovando, _ultimo_fallo
-    _catalogo, _renovando, _ultimo_fallo = None, None, None
+    global _catalogo, _renovando, _ultimo_fallo, _ultima_categoria
+    _catalogo, _renovando, _ultimo_fallo, _ultima_categoria = None, None, None, None
 
 
 # ── Buscar ────────────────────────────────────────────────────────────────────
