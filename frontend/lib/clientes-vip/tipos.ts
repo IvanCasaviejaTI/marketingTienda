@@ -424,6 +424,22 @@ export type LoyaltyDeLaFichaVip = { desde: string; hasta: string; socio: boolean
 export type SalesforceDeLaFichaVip = { socio: boolean | null; marca_vip: boolean | null; actualizado?: string | null
                                        texto?: string; aca_va?: string; aca_va_clave?: string | null }
 
+/** Ecosistema, etapa 4: si el cliente compró con promoción y cuánto descuento usó, de sus últimos 12 meses que vinieron
+ *  con el dato (`desde` a `hasta`); sin ninguno, el «Acá va». `descuento` en null: ningún mes trajo el monto. */
+export type PromoDelClienteVip = { hay: false; aca_va: string; aca_va_clave?: string | null } | {
+  hay: true; desde: string; hasta: string; meses_con_dato: number; meses_con_promo: number; compro_con_promo: boolean
+  venta: number; venta_con_promo: number; parte_con_promo: number | null; descuento: number | null; meses_con_descuento: number
+  regla: string; regla_clave?: string | null
+}
+
+/** Ecosistema, etapa 4: de todos los VIP de un mes, cuántos compraron con promoción, qué parte de la venta y cuánto
+ *  descuento. Con menos de 10 clientes con promoción, sin montos (`aviso`). */
+export type PromoDelMesVip = { mes: string; hay: false; aca_va: string; aca_va_clave?: string | null } | {
+  mes: string; hay: true; clientes: number; con_promo: number; pct_clientes: number | null
+  regla: string; regla_clave?: string | null; aviso?: string; aviso_clave?: string | null
+  venta?: number; venta_con_promo?: number; parte_con_promo?: number | null; descuento?: number | null
+}
+
 /** Con menos de 10 clientes en el perfil, `composicion` es null y va `aviso` (solo cuántos son). */
 export type ComposicionDelGrupoVip = {
   grupo: string; clave: string; mes: string; clientes_del_grupo: number; en_el_perfil: number; sobre: string

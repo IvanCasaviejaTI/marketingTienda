@@ -37,6 +37,14 @@ const DEL_DETALLE: Dato[] = [
   { campo: "costo", nombre: "Costo sin IVA de la línea", clave: "clientesVip.carga.campo.costo" },
 ];
 
+/** Ecosistema, etapa 4: la promoción de cada línea (con cualquiera de las tres se sabe si el cliente compró con
+ *  promoción; el descuento en pesos dice además cuánto usó). */
+const DE_LA_PROMOCION: Dato[] = [
+  { campo: "promocion", nombre: "Promoción de la línea", clave: "clientesVip.carga.campo.promocion" },
+  { campo: "descuento", nombre: "Descuento de la línea, en pesos", clave: "clientesVip.carga.campo.descuento" },
+  { campo: "descuento_pct", nombre: "Descuento de la línea, en %", clave: "clientesVip.carga.campo.descuento_pct" },
+];
+
 /** Qué pasa si un dato queda en «No la tengo» (lo mismo que hace lib/clientes-vip/resumen.ts). */
 export const SIN_LA_COLUMNA: Partial<Record<Campo, string>> = {
   id_ticket: "Sin ticket, una compra es lo que un cliente compró el mismo día, en la misma sucursal y por el mismo canal.",
@@ -104,6 +112,7 @@ export default function ElegirColumnas({
   onLeer: (mapa: Mapa) => void;
   onOtro: () => void;
 }) {
+  const { t } = useTranslation();
   const [mapa, setMapa] = useState<Mapa>(pedido.sugerido);
   const listo = IMPRESCINDIBLES.every((c) => mapa[c]);
   const porLugar = pedido.columnas.some((c) => c.clave.startsWith("#"));
@@ -148,6 +157,15 @@ export default function ElegirColumnas({
         </summary>
         <div className="mt-3 grid gap-3 sm:grid-cols-2">
           {DEL_DETALLE.map(selector)}
+        </div>
+      </details>
+
+      <details className="mt-3">
+        <summary className="cursor-pointer text-sm font-medium text-slate-700 dark:text-slate-200">
+          {t("clientesVip.carga.dePromocion", { n: DE_LA_PROMOCION.filter((d) => mapa[d.campo]).length, de: DE_LA_PROMOCION.length })}
+        </summary>
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          {DE_LA_PROMOCION.map(selector)}
         </div>
       </details>
 

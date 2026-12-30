@@ -2370,7 +2370,10 @@
         "venta_neta_sin_iva": "la venta",
         "margen_neto_sin_iva": "el margen",
         "unidades": "las unidades",
-        "costo": "Costo sin IVA de la línea"
+        "costo": "Costo sin IVA de la línea",
+        "promocion": "Promoción de la línea",
+        "descuento": "Descuento de la línea, en pesos",
+        "descuento_pct": "Descuento de la línea, en %"
       },
       "esDeCostos": "Este archivo parece ser el del costo por artículo (sku, mes y costo), no el del mes. Para cargarlo como costo, tocá «El costo por artículo».",
       "leyendo": "Leyendo {{nombre}}…",
@@ -2392,7 +2395,14 @@
       "subiendo": "Subiendo el resumen…",
       "listo": "Listo: {{n}} clientes con datos hasta {{mes}}.",
       "valentina": "Valentina, la economista del Escuadrón Lechuza, los analiza en su próxima vuelta (de lunes a viernes, cada hora de 8 a 18): su informe aparece acá y les llega por mail a quienes tienen acceso.",
-      "verTablero": "Ver el tablero"
+      "verTablero": "Ver el tablero",
+      "dePromocion": "La promoción de cada línea, si el archivo la trae ({{n}} de {{de}})",
+      "sinPromocion": "Sin la promoción ni el descuento de cada línea: si cada cliente compró con promoción queda en «Acá va».",
+      "promocion_one": "Trae la promoción de cada línea: {{n}} línea con promoción, por {{venta}}.",
+      "promocion_other": "Trae la promoción de cada línea: {{n}} líneas con promoción, por {{venta}}.",
+      "promocionDescuento": "Descuento: {{plata}}.",
+      "promocionSinMonto": "No trae el monto del descuento.",
+      "promocionNinguna": "Trae la columna de la promoción, pero ninguna línea dice una: todos van como que no compraron con promoción. Si no es esa columna, tocá «Cambiar columnas»."
     },
     "excel": {
       "boton": "Descargar Excel",
@@ -3968,7 +3978,8 @@
         "sinVentaEnLaEleccion": "Acá va: no hay venta en la ventana de la elección para comparar.",
         "sinVentaEnElPlacebo": "Acá va: en la ventana del placebo no hay venta para comparar; la pasa inteligencia comercial. Mientras tanto, la tendencia de la tienda va sola y lo demás junto.",
         "faltanMesesVip": "Acá va: faltan meses de la venta VIP para comparar ({{lista}}); los pasa Fidelidad con el archivo VIP.",
-        "faltanMesesLoyalty": "Acá va: faltan meses de Loyalty en los 6 meses de base ({{lista}}; la base va de {{desde}} a {{hasta}}); los pasa Fidelidad."
+        "faltanMesesLoyalty": "Acá va: faltan meses de Loyalty en los 6 meses de base ({{lista}}; la base va de {{desde}} a {{hasta}}); los pasa Fidelidad.",
+        "promo": "Acá va: si cada cliente compró con promoción y cuánto descuento usó. Falta la promoción y el descuento de cada línea del ticket: los pasa Fidelidad en el archivo de compras (y más adelante Max, desde Marketing Cloud)."
       },
       "supuestoCaida": "Supuesto: a los VIP les pasa lo mismo que les habría pasado a los elegidos con la misma regla la misma cantidad de trimestres antes (el placebo). El rango (90%) es el de remuestrear a esos elegidos: no cubre el error de ese supuesto.",
       "dias": {
@@ -4009,7 +4020,8 @@
         "grupoChicoFiltro": "El grupo tiene menos de 10 clientes: no doy ningún número más que cuántos son (sería describir a esos clientes). Probá con un grupo más grande.",
         "grupoChicoLoyalty": "El grupo tiene menos de 10 clientes: solo cuántos son.",
         "grupoChicoSalesforce": "Menos de 10 clientes en el mes: solo cuántos son.",
-        "grupoChicoMontos": "El grupo tiene menos de 10 clientes: no se dan montos (sería describir a esos clientes). Probá con un grupo más grande."
+        "grupoChicoMontos": "El grupo tiene menos de 10 clientes: no se dan montos (sería describir a esos clientes). Probá con un grupo más grande.",
+        "grupoChicoPromo": "Menos de 10 clientes compraron con promoción en el mes: solo cuántos son, sin montos."
       },
       "reglaMarcaPropia": "La marca propia de cada artículo sale de la carga más nueva que no diga «Sin dato»; lo que sigue sin dato se completa con el catálogo de marca propia. La cobertura es la parte de la venta VIP por artículo del último mes que tiene el dato, antes y después del catálogo.",
       "reglaHoy": "Aplicar la misma regla a la última ventana completa: no es una estimación. «Saldrían» son VIP que hoy no calificarían; «entrarían», clientes que no son VIP y hoy sí.",
@@ -4019,7 +4031,8 @@
         "mes": "En el último mes cerrado compró menos de la mitad que en el mismo mes del año anterior y menos de la mitad de su promedio de 12 meses. Cuenta solo si ese mes del año anterior había comprado por lo menos su promedio.",
         "dias": "Sigue comprando, pero en los últimos 3 meses vino la mitad de los días por mes o menos que en el año anterior a esos meses, y por lo menos 2 días menos.",
         "categoria": "Una categoría que compraba en 3 de cada 4 meses, y que era el 10% o más de lo que gasta, cayó a la mitad o menos en el promedio de los últimos 3 meses, contra el año de antes y contra los mismos 3 meses del año anterior. Una categoría que no vino en el archivo no cuenta."
-      }
+      },
+      "reglaPromo": "Una línea del ticket es «con promoción» si dice qué promoción tiene (no vacía ni «no») o si tiene descuento. La parte con promoción es la venta sin IVA de esas líneas sobre toda la venta; el descuento es la suma de la columna del descuento del archivo. Solo cuentan los meses que se cargaron con esas columnas."
     },
     "pagina": {
       "sucursales": "Todas las sucursales",
@@ -4544,6 +4557,25 @@
       },
       "fallo": "Las alertas no se pudieron calcular. Se vuelven a calcular con la próxima carga.",
       "falloConLoAnterior": "El último cálculo no terminó: se ve el anterior, con datos hasta {{mes}}"
+    },
+    "promo": {
+      "titulo": "Compras con promoción",
+      "periodo": "{{desde}} a {{hasta}}",
+      "compro": "¿Compró con promoción?",
+      "si": "Sí",
+      "no": "No",
+      "enMeses": "En {{n}} de {{de}} meses",
+      "descuento": "Descuento que usó",
+      "sinMonto": "El archivo no trae el monto del descuento.",
+      "deMeses": "Solo de {{n}} meses: los otros no traen el monto.",
+      "parte": "Parte de su compra con promoción",
+      "parteDe": "{{con}} de {{total}}",
+      "clientes": "{{con}} de {{de}} VIP compraron con promoción ({{pct}}%)",
+      "parteVenta": "{{pct}}% de la venta",
+      "descuentoMes": "{{plata}} de descuento",
+      "noSeFiltra": "Es de todos los VIP: no se filtra.",
+      "comoSeCalcula": "Cómo se calcula",
+      "noSeTrajo": "No se pudo traer la compra con promoción."
     }
   },
   "escuadron": {

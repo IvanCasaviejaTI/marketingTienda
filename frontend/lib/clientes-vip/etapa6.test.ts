@@ -308,7 +308,7 @@ prueba('los estados vacíos dicen «Acá va» con qué falta y quién lo pasa, y
 prueba('las cargas nuevas van adentro de «Cargar archivo» y se leen en el lector aparte (Cancelar corta)', () => {
   const carga = archivo('components/clientes-vip/CargarArchivo.tsx')
   assert.ok(carga.includes('<QueArchivoEs') && carga.includes('<OtraCarga'))
-  assert.ok(carga.includes('filasConCedula(r.filas, r.cedulas ?? [])') && carga.includes('data.cedulas?.sin_clave'))
+  assert.ok(carga.includes('filasParaSubir(r.filas, r.cedulas ?? [], r.promo ?? [])') && carga.includes('data.cedulas?.sin_clave'))
   const otra = archivo('components/clientes-vip/OtraCarga.tsx')
   assert.ok(otra.includes('new Worker(new URL("../../lib/clientes-vip/lector.worker.ts", import.meta.url))'))
   assert.ok(otra.includes('lector.current?.terminate()'))

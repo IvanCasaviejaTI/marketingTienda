@@ -26,6 +26,7 @@ from app.services import clientes_vip_eventos as eventos
 from app.services import clientes_vip_filtro as filtro
 from app.services import clientes_vip_otras_cargas as otras
 from app.services import clientes_vip_persona as persona
+from app.services import clientes_vip_promo as promo
 from app.services import clientes_vip_salesforce as salesforce
 from app.services import clientes_vip_tienda as tienda
 from app.services.vip_etapa6 import loyalty, seleccion
@@ -56,6 +57,8 @@ _TEXTOS: dict[str, str] = {
     "reglaLoyalty": loyalty.REGLA,
     "reglaEstados": etapa5_resumen.REGLA_ESTADOS,
     "reglaMargen": calculo.REGLA_MARGEN,
+    # Ecosistema, etapa 4: si cada cliente compró con promoción (la ficha y el resumen).
+    "reglaPromo": promo.REGLA,
     "supuestoCaida": seleccion.SUPUESTO,
     # Los dicts `reglas` (Días y canal, Oportunidades, Cierre del año): con_claves les suma `reglas_clave`.
     **{f"alertas.{tipo}": texto for tipo, texto in reglas_alertas.REGLAS.items()},
@@ -107,6 +110,7 @@ _TEXTOS: dict[str, str] = {
     "aviso.grupoChicoLoyalty": otras.AVISO_GRUPO_CHICO,
     "aviso.grupoChicoSalesforce": salesforce.AVISO_GRUPO_CHICO,
     "aviso.grupoChicoMontos": etapa5.GRUPO_CHICO_TEXTO,
+    "aviso.grupoChicoPromo": promo.AVISO_GRUPO_CHICO,
     # «Acá va» fijos
     "acaVa.sinSalesforce": salesforce.SIN_CONFIGURAR,
     "acaVa.sinCedula": salesforce.SIN_CEDULA,
@@ -120,6 +124,7 @@ _TEXTOS: dict[str, str] = {
     "acaVa.sinVip": seleccion.SIN_VIP,
     "acaVa.sinComprasEnLaBase": loyalty.SIN_COMPRAS_EN_LA_BASE,
     "acaVa.loyaltySinVip": loyalty.SIN_VIP_EN_LA_CARGA,
+    "acaVa.promo": promo.ACA_VA,
     **{f"acaVa.pieza.{nombre}": otras.aca_va(pieza) for pieza, nombre in _PIEZA.items()},
 }
 

@@ -21,6 +21,7 @@ import type {
   SegmentoResumen as SegmentoVip, Tablero as TableroVip,
   ComposicionDelGrupoVip, EstadoEtapa6Vip, OtraCargaVip, PesoEnLaTiendaVip, ReglaDeSeleccionVip, SeleccionVip,
   LoyaltyVip, MarcaPropiaVip, SalesforceVip, PersonaDeLaFichaVip, LoyaltyDeLaFichaVip, SalesforceDeLaFichaVip,
+  PromoDelClienteVip, PromoDelMesVip,
 } from "@/lib/clientes-vip/tipos";
 import type {
   FilaDia as FilaDiaVip, FilaDiaCanal as FilaDiaCanalVip, FilaDiaCategoria as FilaDiaCategoriaVip, FilaResumen as FilaResumenVip,
@@ -3689,8 +3690,12 @@ export const clientesVipApi = {
               /** Su estado contra su propia historia, con el motivo, y sus categorías (30/12/2026). */
               alertas?: AlertasDelClienteVip
               /** Etapa 6: sexo, tramo y edad aproximada (nunca la fecha), Loyalty de los meses que trajo y Salesforce. */
-              persona?: PersonaDeLaFichaVip | null; loyalty?: LoyaltyDeLaFichaVip | null; salesforce?: SalesforceDeLaFichaVip | null }>(
+              persona?: PersonaDeLaFichaVip | null; loyalty?: LoyaltyDeLaFichaVip | null; salesforce?: SalesforceDeLaFichaVip | null
+              /** Ecosistema, etapa 4: si compró con promoción y cuánto descuento usó (o el «Acá va»). */
+              promo?: PromoDelClienteVip }>(
       `/clientes-vip/clientes/${id}`, { timeout: 30_000 }),
+  /** Ecosistema, etapa 4: de todos los VIP del mes, cuántos compraron con promoción y cuánto descuento (o el «Acá va»). */
+  promo: (mes: string) => api.get<PromoDelMesVip>("/clientes-vip/promo", { params: { mes }, timeout: 30_000 }),
   /** El número de cliente de un documento (pedido de Fidelidad, 22/12/2026, punto 4). El documento va en el cuerpo,
    *  nunca en la URL: el servidor lo pasa a HMAC y no lo devuelve. 404 si ningún VIP lo tiene. */
   porDocumento: (documento: string) =>
@@ -3723,8 +3728,8 @@ export const clientesVipApi = {
   empezar: (body: { archivo: string; meses: string[]; filas_archivo: number; filas: number }) =>
     api.post<{ id: number; meses: string[] }>("/clientes-vip/cargas", body, { timeout: 60_000 }),
   /** Etapa 6: cada fila puede llevar la cédula (el 13.º dato); `cedulas` dice cuántas se guardaron o, sin la clave del
-   *  servidor (sin_clave), el aviso. */
-  tanda: (cargaId: number, filas: (FilaResumenVip | [...FilaResumenVip, string])[]) =>
+   *  servidor (sin_clave), el aviso. Ecosistema, etapa 4: y la promoción (14.º y 15.º, con la cédula o null en el 13.º). */
+  tanda: (cargaId: number, filas: (FilaResumenVip | [...FilaResumenVip, string] | [...FilaResumenVip, string | null, number, number | null])[]) =>
     api.post<{ filas: number; cedulas?: { sin_clave?: number; aviso?: string; guardadas?: number; no_se_leyeron?: number; no_se_guardaron?: number } }>(
       `/clientes-vip/cargas/${cargaId}/filas`, { filas }, { timeout: 120_000 }),
   /** Una parte comprimida del detalle para Valentina. */

@@ -52,12 +52,12 @@ import { useTranslation } from "react-i18next";
 import { FileUp, Loader2, CheckCircle2, AlertTriangle } from "lucide-react";
 import { clientesVipApi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
-import { filasConCedula, type FilaDescartada, type Resumen } from "@/lib/clientes-vip/resumen";
+import { filasParaSubir, type FilaDescartada, type Resumen } from "@/lib/clientes-vip/resumen";
 import { QUIEN_PASA, TIPOS_DE_ARCHIVO, type TipoDeArchivo } from "@/lib/clientes-vip/etapa6";
 import type { ParteDetalle } from "@/lib/clientes-vip/detalle";
 import type { MensajeDelLector, PedidoAlLector } from "@/lib/clientes-vip/lector.worker";
 import type { Eleccion } from "@/lib/clientes-vip/leer";
-import { COLUMNAS, paraRecordar, type Lectura, type Mapa, type PedidoDeColumnas } from "@/lib/clientes-vip/columnas";
+import { COLUMNAS, DE_LA_PROMOCION, paraRecordar, type Lectura, type Mapa, type PedidoDeColumnas } from "@/lib/clientes-vip/columnas";
 import {
   avisoDeColumnasCorridas, confirmarLectura, deDondeLaVenta, fechasLeidas, laVentaDeCadaDia, leidoComo, soloNoSonCompras, todoBien,
 } from "@/lib/clientes-vip/confirmar";
@@ -210,19 +210,34 @@ function FilasQueNoEntran({ r }: { r: Resumen }) {
   );
 }
 
-/** Los datos que el archivo no trae y qué se hizo en su lugar (sin ticket, cómo se cuentan las compras). */
+/** Los datos que el archivo no trae y qué se hizo en su lugar (sin ticket, cómo se cuentan las compras; sin la
+ *  promoción de cada línea, Ecosistema etapa 4, la compra con promoción queda en «Acá va»). */
 function LoQueNoTrae({ l }: { l: Lectura }) {
   const { t } = useTranslation();
   const faltan = COLUMNAS.filter((c) => !l.mapa[c] && SIN_LA_COLUMNA[c]);
-  if (!faltan.length) return null;
+  const sinPromocion = !DE_LA_PROMOCION.some((c) => l.mapa[c]);
+  if (!faltan.length && !sinPromocion) return null;
   return (
     <div className="mt-3 text-sm text-slate-600 dark:text-slate-300">
       <p>{t("clientesVip.carga.loQueNoTrae")}</p>
       <ul className="mt-1 pl-5 list-disc space-y-0.5">
         {faltan.map((c) => <li key={c}>{SIN_LA_COLUMNA[c]}</li>)}
+        {sinPromocion && <li>{t("clientesVip.carga.sinPromocion")}</li>}
       </ul>
     </div>
   );
+}
+
+/** Lo que trae el archivo de la promoción de cada línea (Ecosistema, etapa 4): cuántas líneas con promoción, por cuánto
+ *  y su descuento. Si trae la columna y ninguna línea dice una promoción, lo dice (puede ser la columna equivocada). */
+function LaPromocion({ r }: { r: Resumen }) {
+  const { t } = useTranslation();
+  const p = r.promocion;
+  if (!p || !r.filas.length) return null;
+  const texto = !p.lineas ? t("clientesVip.carga.promocionNinguna")
+    : `${t("clientesVip.carga.promocion", { count: p.lineas, n: numero(p.lineas), venta: plata(p.venta) })} ${p.descuento === null
+      ? t("clientesVip.carga.promocionSinMonto") : t("clientesVip.carga.promocionDescuento", { plata: plata(p.descuento) })}`;
+  return <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{texto}</p>;
 }
 
 /** Lo que se leyó de una forma que podía ser otra: los números como «15.000» y las fechas como
@@ -404,7 +419,8 @@ export default function CargarArchivo({
         archivo: archivo.name, meses: r.meses, filas_archivo: r.filasArchivo, filas: r.filas.length,
       }));
       // Etapa 6: la cédula de cada cliente (si el archivo la trae) va en su primera fila; el servidor la pasa a HMAC.
-      const filas = filasConCedula(r.filas, r.cedulas ?? []);
+      // Ecosistema, etapa 4: si trae la promoción, cada fila lleva la venta con promoción y el descuento.
+      const filas = filasParaSubir(r.filas, r.cedulas ?? [], r.promo ?? []);
       let avisoCedulas: string | null = null;
       for (let i = 0, n = 0; i < filas.length; i += POR_TANDA, n++) {
         const tanda = filas.slice(i, i + POR_TANDA);
@@ -523,6 +539,7 @@ export default function CargarArchivo({
             </dl>}
             {venta && <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">{venta}</p>}
             {hayFilas && <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{laVentaDeCadaDia(r)}</p>}
+            <LaPromocion r={r} />
             <LoQuePodiaSerOtraCosa r={r} onCambiar={cambiar} />
             {r.descartadas > 0 && <FilasQueNoEntran r={r} />}
             {r.lectura && <LoQueNoTrae l={r.lectura} />}

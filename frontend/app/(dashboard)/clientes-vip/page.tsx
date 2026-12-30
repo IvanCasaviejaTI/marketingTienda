@@ -8,7 +8,8 @@
 //   minigráfico y cada respuesta lleva el color de su familia y dos o tres números clave: components/clientes-vip/Gestion.tsx.)
 //   La frase del mes · los cuatro indicadores · las tres respuestas, cada una con el botón a su herramienta
 //   («Ver ¿Cómo nos fue?», «Ver ¿Qué lo explica?», «Ver ¿Qué podemos hacer?») · una fila corta de botones a las demás
-//   (Oportunidades, Perfil de clientes, Clientes, Acciones y Datos)
+//   (Oportunidades, Perfil de clientes, Clientes, Acciones y Datos). Debajo de las respuestas, una línea: si los VIP
+//   compraron con promoción (Ecosistema, etapa 4; «Acá va» mientras no llega la promoción de cada línea).
 //
 // Nada más apilado acá: lo de cada pregunta vive en su ruta (lib/clientes-vip/herramientas.ts) y la lista de
 // herramientas, en el submenú de «Clientes VIP» del menú lateral. Las alertas de calidad y el aviso de la etapa 2 siguen
@@ -22,6 +23,7 @@ import { MAS_HERRAMIENTAS } from "@/lib/clientes-vip/herramientas";
 import { useAncla, useVip } from "@/components/clientes-vip/ProveedorVip";
 import { BotonAHerramienta, Resumen } from "@/components/clientes-vip/Gestion";
 import { IndicadorDelPeso } from "@/components/clientes-vip/PesoEnLaTienda";
+import PromoDelMes from "@/components/clientes-vip/PromoDelMes";
 
 export default function ResumenVip() {
   const { t, g, viendo, tablero, errorGestion, alertas } = useVip();
@@ -34,6 +36,8 @@ export default function ResumenVip() {
       {g && (
         <div className={`transition-opacity ${viendo ? "" : "opacity-60"}`} aria-busy={!viendo}>
           <Resumen g={g} alertas={alertas.datos} peso={<IndicadorDelPeso g={g} />} />
+          {/* Ecosistema, etapa 4: si los VIP compraron con promoción, en una línea (o su «Acá va»). */}
+          <div className="mt-3"><PromoDelMes mes={g.mes} filtrado={!!g.filtro} /></div>
         </div>
       )}
 

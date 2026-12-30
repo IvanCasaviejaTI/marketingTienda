@@ -19,7 +19,10 @@
   GET  /clientes-vip/clientes              — la lista (segmento, búsqueda, orden, página)
   GET  /clientes-vip/alertas?mes=&filtro   — cuántos en cada alerta (cada cliente contra su propia historia), cuánta
                                              plata, quién entró, salió y se recuperó: totales, sin números de cliente
-  GET  /clientes-vip/clientes/{id}         — un cliente, mes a mes (etapa 6: «persona», el sexo y la edad aproximada)
+  GET  /clientes-vip/clientes/{id}         — un cliente, mes a mes (etapa 6: «persona», el sexo y la edad aproximada;
+                                             Ecosistema, etapa 4: «promo», si compró con promoción y cuánto descuento)
+  GET  /clientes-vip/promo?mes=AAAA-MM     — de todos los VIP del mes, cuántos compraron con promoción, qué parte de la
+                                             venta y cuánto descuento (Ecosistema, etapa 4): totales, sin ids
   GET  /clientes-vip/informes              — los informes de Valentina
   POST /clientes-vip/informes              — Valentina publica su informe (con su predicción)
   GET  /clientes-vip/numeros               — el resumen del último mes para arrancar a analizar
@@ -31,7 +34,8 @@
   POST /clientes-vip/cargas                — empezar una carga (los meses que trae el archivo)
   POST /clientes-vip/cargas/{id}/filas     — una tanda del resumen (hasta 5.000 filas); desde la etapa 6,
                                              con la cédula como 13.º dato opcional (a HMAC; nunca a
-                                             vip_cliente_mes)
+                                             vip_cliente_mes); desde la 0140, con la promoción como 14.º y 15.º
+                                             (la venta con promoción y el descuento; el 13.º, null sin cédula)
   POST /clientes-vip/cargas/{id}/terminar  — los totales del mes (y de cada día, desde la 0121, y de cada día y
                                              canal, desde la 0130); rehace la foto de cada cliente (y después
                                              compacta lo que reemplazó)
@@ -85,6 +89,7 @@ from app.services import clientes_vip_acciones as acciones_vip
 from app.services import clientes_vip_alertas as alertas_vip
 from app.services import clientes_vip_filtro as filtro_vip
 from app.services import clientes_vip_gestion as gestion_vip
+from app.services import clientes_vip_promo as promo_vip
 from app.services.vip_etapa6 import servicio as etapa6_vip
 from app.services.vip_resumenes import lectura as lectura_vip
 from app.services.vip_resumenes import servicio as resumenes_vip
@@ -367,6 +372,18 @@ async def periodo(mes: str = Query(..., max_length=7), db: AsyncSession = Depend
     return con_claves({"mes": mes, "dimensiones": await vip.dimensiones(db, elegido)})
 
 
+@router.get("/promo")
+async def promo_del_mes(mes: str | None = Query(None, max_length=7), db: AsyncSession = Depends(get_db),
+                        _: User = Depends(require_permission(vip.PERMISO_VER))):
+    """Ecosistema, etapa 4 (0140): de todos los VIP de un mes (sin mes, el último cargado), cuántos compraron con
+    promoción, qué parte de la venta fue con promoción y cuánto descuento usaron. Sin ningún cliente con el dato, el
+    «Acá va»; con menos de 10 clientes con promoción, solo cuántos son. Solo totales: ningún número de cliente."""
+    elegido = _mes_pedido(mes) if mes else await filtro_vip.ultimo_mes(db)
+    if elegido is None:
+        raise HTTPException(404, "Todavía no hay datos cargados")
+    return con_claves(await promo_vip.del_mes(db, elegido))
+
+
 def _fila_valentina(v: VipClienteValentina) -> dict:
     return {
         "mes": v.mes.strftime("%Y-%m"), "riesgo_abandono": v.riesgo_abandono, "proxima_categoria": v.proxima_categoria,
@@ -463,6 +480,9 @@ async def cliente(id_cliente: int, request: Request, db: AsyncSession = Depends(
         "alertas": await alertas_vip.de_un_cliente(db, id_cliente),
         # Etapa 4: las acciones (no anuladas) en las que estuvo y de qué lado (recibió o control).
         "acciones": await acciones_vip.acciones_del_cliente(db, id_cliente),
+        # Ecosistema, etapa 4 (0140): si compró con promoción y cuánto descuento usó, de los meses que trajeron el dato;
+        # sin ninguno, el «Acá va».
+        "promo": await promo_vip.del_cliente(db, id_cliente, _ultimo),
         "meses": [
             {"mes": m.mes.strftime("%Y-%m"), "venta": m.venta, "margen": m.margen, "unidades": m.unidades,
              "tickets": m.tickets, "dias": m.dias, "venta_ecommerce": m.venta_ecommerce,
@@ -735,8 +755,8 @@ async def _carga_abierta(db: AsyncSession, carga_id: int) -> VipCarga:
 
 
 def _fila(f: list, meses: dict[str, object], carga_id: int) -> dict:
-    if not isinstance(f, list) or len(f) not in (12, 13):
-        raise ValueError("cada fila tiene 12 datos (13 con la cédula)")
+    if not isinstance(f, list) or len(f) not in (12, 13, 15):
+        raise ValueError("cada fila tiene 12 datos (13 con la cédula y 15 con la promoción)")
     if any(x is not None and not isinstance(x, (int, float, str)) for x in f):
         raise ValueError("cada dato tiene que ser un número o un texto")
     id_cliente = int(f[0])
@@ -746,19 +766,58 @@ def _fila(f: list, meses: dict[str, object], carga_id: int) -> dict:
     if mes is None:
         raise ValueError(f"el mes {f[1]} no es de esta carga")
     e = vip.entero
+    # Ecosistema, etapa 4 (0140): con la promoción, el 14.º dato es la venta de las líneas con promoción y el 15.º su
+    # descuento (null: el archivo no trae el monto); el 13.º, la cédula o null. Sin la promoción, las dos en None: ese
+    # mes queda en «Acá va» (también si antes otro archivo la traía: lo de esta carga reemplaza lo de antes).
+    con_promo = len(f) == 15 and f[13] is not None
     return {
         "id_cliente": id_cliente, "mes": mes, "venta": e(f[2]), "margen": e(f[3]), "unidades": e(f[4]),
         "tickets": e(f[5], 0), "dias": e(f[6], 0, 31), "venta_ecommerce": e(f[7]), "venta_smart": e(f[8]),
         "venta_marca_propia": e(f[9]), "sucursal": (str(f[10])[:80] if f[10] else None),
         "categorias": (str(f[11])[:240] if f[11] else None), "carga_id": carga_id,
+        "venta_promo": e(f[13]) if con_promo else None,
+        "descuento": e(f[14]) if con_promo and f[14] is not None else None,
     }
+
+
+# Las columnas de la promoción (0140). Mientras la migración corre al publicar, la tanda va en un punto de guardado y,
+# si todavía no están, se guarda sin ellas (como _HAY_DIA_CANAL): la carga no se corta por eso.
+_PROMO = ("venta_promo", "descuento")
+_HAY_PROMO = {"vista": False}
+
+
+async def _guardar_filas(db: AsyncSession, filas: list[dict]) -> None:
+    """Las filas de la tanda en vip_cliente_mes: la de un cliente y mes que ya estaba (otra carga) se pisa entera."""
+    tabla = VipClienteMes.__table__
+
+    async def guardar(con_promo: bool) -> None:
+        columnas = [c.name for c in tabla.columns if con_promo or c.name not in _PROMO]
+        stmt = pg_insert(tabla)
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[tabla.c.id_cliente, tabla.c.mes],
+            set_={c: stmt.excluded[c] for c in columnas if c not in ("id_cliente", "mes")},
+        )
+        await db.execute(stmt, filas if con_promo else [{k: v for k, v in f.items() if k not in _PROMO} for f in filas])
+
+    if _HAY_PROMO["vista"]:
+        await guardar(True)
+        return
+    try:
+        async with db.begin_nested():
+            await guardar(True)
+    except SQLAlchemyError as exc:
+        logger.warning("clientes_vip: todavía no está la promoción por cliente (%s): la tanda va sin ella",
+                       type(exc).__name__)
+        await guardar(False)
+        return
+    _HAY_PROMO["vista"] = True
 
 
 def _cedulas_de_la_tanda(filas: list) -> tuple[list[tuple[int, list[str]]], dict]:
     """Las cédulas que trae la tanda (el 13.º dato), ya en HMAC; los conteos. Sin la clave del servidor, ninguna."""
     from app.services import clientes_vip_documento as documento  # noqa: PLC0415
 
-    con = [(f[0], f[12]) for f in filas if len(f) == 13 and f[12] not in (None, "")]
+    con = [(f[0], f[12]) for f in filas if len(f) >= 13 and f[12] not in (None, "")]
     if not con:
         return [], {}
     clave = documento.clave_del_servidor()
@@ -794,13 +853,7 @@ async def subir_tanda(carga_id: int, request: Request, db: AsyncSession = Depend
         raise HTTPException(400, f"Una fila no se pudo leer: {exc}") from exc
     # Etapa 6 (#16): la cédula opcional va a vip_cliente_documento como HMAC; nunca a vip_cliente_mes.
     pares, cedulas = _cedulas_de_la_tanda(cuerpo["filas"])
-    tabla = VipClienteMes.__table__
-    stmt = pg_insert(tabla)
-    stmt = stmt.on_conflict_do_update(
-        index_elements=[tabla.c.id_cliente, tabla.c.mes],
-        set_={c.name: stmt.excluded[c.name] for c in tabla.columns if c.name not in ("id_cliente", "mes")},
-    )
-    await db.execute(stmt, filas)
+    await _guardar_filas(db, filas)
     if pares:
         from app.services import clientes_vip_documento as documento  # noqa: PLC0415
 
