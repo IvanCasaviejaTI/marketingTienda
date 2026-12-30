@@ -233,7 +233,7 @@ def test_sin_el_dato_aca_va_y_con_el_dato_la_ficha_y_el_resumen(entorno):
 
         # Sin permiso, nada; un mes que no es un mes, 400.
         assert (await nadie.get("/clientes-vip/promo", params={"mes": "2026-11"})).status_code in (403, 404)
-        assert (await mira.get("/clientes-vip/promo", params={"mes": "noviembre"})).status_code == 400
+        assert (await mira.get("/clientes-vip/promo", params={"mes": "2026-13"})).status_code == 400
     correr(prueba)
 
 
