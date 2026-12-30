@@ -36,9 +36,11 @@ import { AYUDA, BotonAdjuntar, ListaDeAdjuntos, useAdjuntar } from '../Adjuntos'
 import { MAX_ADJUNTOS } from '@/lib/calendario/adjuntos'
 import { FormularioEntrega } from './FormularioEntrega'
 import { EditarTarjetaSinAccion } from './EditarTarjetaSinAccion'
+import { FormularioEntregas } from './FormularioEntregas'
 import {
-  FormularioEntregas, configParaEnviar, faltaEnConfig, type ConfigEntregas,
-} from './FormularioEntregas'
+  cambiosDelPedido, esOtraCosa, faltaEnPedido, loDelFormularioDeAntes, nombreDeLoQueSePide, pedidoInicial,
+  pedidoSinCatalogo, type PedidoEditable,
+} from '@/lib/calendario/cambiar-pedido'
 import { ImagenConMarcas, Miniatura, type Pin } from './ImagenConMarcas'
 import { LineaDeFases } from './LineaDeFases'
 import { SumarArchivos } from './SumarArchivos'
@@ -1608,23 +1610,33 @@ function Envio({ detalle, version, abierto, pedida, onAbrir }: {
 // Cambiar el pedido, las fases o los aprobadores
 // ---------------------------------------------------------------------------
 
+/**
+ * Abre lo que se pidió, con los mismos campos y palabras que el formulario
+ * con el que se creó la tarjeta y sus valores (H-054, 30/12/2026; ver
+ * lib/calendario/cambiar-pedido.ts). Guardar manda solo lo que se tocó; sin
+ * tocar nada, cierra.
+ */
 function EditarConfiguracion({ detalle, onListo, onCancelar }: {
   detalle: DetalleEntregas
   onListo: () => void
   onCancelar: () => void
 }) {
   const { user } = useCurrentUser()
+  const catalogo = useCatalogoDeTipos()
   const [personas, setPersonas] = useState<Persona[]>([])
   const [guardando, setGuardando] = useState(false)
-  const [config, setConfig] = useState<ConfigEntregas>(() => ({
-    tipoPieza: detalle.tipoPieza,
-    brief: Object.fromEntries(Object.entries(detalle.brief).map(([k, v]) => [k, String(v)])),
-    fases: detalle.fases.map(f => ({ id: f.id, nombre: f.nombre, bloqueada: f.versiones.length > 0 || f.estado === 'aprobada' })),
-    aprobadores: detalle.aprobadores,
-    // «Cada archivo lleva el SKU del producto» (02/12/2026): solo si el
-    // servidor ya lo sabe (uno de antes no lo manda, y no se muestra).
-    ...(detalle.pideSku !== undefined ? { pideSku: detalle.pideSku } : {}),
-  }))
+  // Lo que tiene guardado la tarjeta al abrir: con qué se compara al guardar.
+  const [antes] = useState<PedidoEditable>(() => pedidoInicial(detalle))
+  const [config, setConfig] = useState<PedidoEditable>(antes)
+  const clave = detalle.tarea.tipo ?? null
+  const tipo = (clave && catalogo.tipos?.find(t => t.clave === clave)) || null
+  // Un tipo que ya no está en el catálogo: lo tildado se lee tal cual.
+  const sinCatalogo = !!clave && !!catalogo.tipos && !tipo
+  const deAntes = [
+    ...(sinCatalogo ? pedidoSinCatalogo(antes.opciones, antes.detalles) : []),
+    ...loDelFormularioDeAntes(detalle.tipoPieza, detalle.brief),
+  ]
+  const sinAccion = !!detalle.accion.sinAccion
 
   useEffect(() => {
     let vivo = true
@@ -1638,13 +1650,18 @@ function EditarConfiguracion({ detalle, onListo, onCancelar }: {
   // manda, no quien la hace: puede aprobar (es lo común: la carga y la
   // aprueba la misma persona). La regla "quien entrega no aprueba" no va.
   const responsableId = detalle.tarea.quienLaHace?.tipo === 'fuera' ? null : detalle.tarea.asignadoA
-  const falta = faltaEnConfig(config, responsableId)
+  const falta = faltaEnPedido(antes, config, responsableId, tipo)
 
   async function guardar() {
     if (falta || guardando) return
+    const cambios = cambiosDelPedido(antes, config)
+    if (!cambios) {
+      onCancelar()
+      return
+    }
     setGuardando(true)
     try {
-      await entregasApi.configurar(detalle.tarea.id, configParaEnviar(config))
+      await entregasApi.configurar(detalle.tarea.id, { tipoPieza: detalle.tipoPieza, ...cambios })
       toast.success('Listo: se guardaron los cambios.')
       onListo()
     } catch (e) {
@@ -1661,9 +1678,20 @@ function EditarConfiguracion({ detalle, onListo, onCancelar }: {
           <FormularioEntregas
             valor={config}
             onCambiar={setConfig}
+            nombreDelPedido={nombreDeLoQueSePide(clave, tipo, sinAccion, detalle.tarea.pedido, antes.opciones)}
+            otraCosa={esOtraCosa(clave, sinAccion)}
+            tipo={tipo}
+            pedidoDelServidor={tipo ? null : detalle.tarea.pedido ?? null}
+            catalogo={{
+              cargando: !!clave && !catalogo.tipos && !catalogo.error,
+              error: !!clave && !catalogo.tipos && catalogo.error,
+              reintentar: catalogo.reintentar,
+            }}
+            deAntes={deAntes}
             personas={personas}
             responsableId={responsableId}
             usuarioId={user?.id ?? null}
+            idDetalle={`detalle-pedido-${detalle.tarea.id}`}
             skuFijo={!!detalle.pideSkuFijo}
           />
         </div>

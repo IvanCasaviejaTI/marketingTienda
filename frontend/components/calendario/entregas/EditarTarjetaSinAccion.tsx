@@ -5,6 +5,7 @@ import { Pencil } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { calendarioApi } from '@/lib/api'
+import { useCurrentUser } from '@/hooks/useCurrentUser'
 import { delEquipo, type Persona } from '@/lib/calendario/tipos'
 import type { DetalleEntregas } from '@/lib/calendario/entregas'
 import { cambioDeQuien, quienDeLaTarjeta } from '@/lib/calendario/tablero'
@@ -21,8 +22,13 @@ function detalleDeError(e: unknown): string | null {
  * Quién la hace, el nombre, el vencimiento y el responsable de Tienda de una
  * tarjeta sin acción (24/11/2026). Las de una acción se cambian en su ficha
  * del calendario; estas no tienen acción, así que se cambian acá, en la
- * tarjeta. Lo pedido (el detalle) y los archivos se cambian como en cualquier
- * tarjeta: "Cambiar el pedido…" y «Lo que se pidió».
+ * tarjeta. Lo pedido (lo tildado, el detalle) y los archivos se cambian como
+ * en cualquier tarjeta: «Lo que se pidió» → «Editar» y «Archivos del pedido».
+ *
+ * Con los mismos campos y palabras que «Nueva tarjeta» (FormularioDeTarea),
+ * ya completos con lo que tiene (H-054, 30/12/2026): «Nombre», «¿Quién la
+ * hace?», «Responsable de Tienda» y «Vence el (opcional)», con «(vos)» al
+ * lado de quien mira, como al crearla.
  *
  * «¿Quién la hace?» (26/11/2026, H-018 del cuaderno): una tarjeta pedida para
  * Publicis no se podía pasar a la agencia de verdad, que nunca recibía el
@@ -58,6 +64,8 @@ function FormularioDeLaTarjeta({ detalle, onCerrar, onListo }: {
   onListo: () => void
 }) {
   const { t } = useTranslation()
+  const { user } = useCurrentUser()
+  const usuarioId = user?.id ?? null
   const tarea = detalle.tarea
   const mundo = detalle.accion.mundo
   const huboCambios = useVistaEntregas(s => s.huboCambios)
@@ -184,7 +192,7 @@ function FormularioDeLaTarjeta({ detalle, onCerrar, onListo }: {
                   {personaGuardada != null && !equipo.some(p => p.id === personaGuardada) && (
                     <option value={guardado}>{nombreDe(personaGuardada) || t('calendario.quienLaHace.quienLaHaceHoy')}</option>
                   )}
-                  {equipo.map(p => <option key={p.id} value={`persona:${p.id}`}>{p.nombre}</option>)}
+                  {equipo.map(p => <option key={p.id} value={`persona:${p.id}`}>{p.nombre}{p.id === usuarioId ? ' (vos)' : ''}</option>)}
                 </optgroup>
               </>
             )}
@@ -207,7 +215,7 @@ function FormularioDeLaTarjeta({ detalle, onCerrar, onListo }: {
               {personas !== null && responsable && !personas.some(p => String(p.id) === responsable) && (
                 <option value={responsable}>{detalle.personas[responsable] ?? 'Quien la lleva hoy'}</option>
               )}
-              {equipo.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
+              {equipo.map(p => <option key={p.id} value={p.id}>{p.nombre}{p.id === usuarioId ? ' (vos)' : ''}</option>)}
             </select>
           </label>
         )}
