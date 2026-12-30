@@ -76,9 +76,11 @@ igual('la agencia arranca sin calendario', alcanceDe(agencia), 'nada')
 igual('el equipo arranca con todo', alcanceDe(delEquipoUsuario), 'todo')
 ok('con 2 meses ve el calendario', veCalendario(agenciaConCalendario))
 
-for (const r of ['/entregas', '/perfil', '/mundos', '/ayuda']) {
+// Las sugerencias (0137, H-082): deja las suyas y ve en qué quedaron.
+for (const r of ['/entregas', '/perfil', '/mundos', '/ayuda', '/sugerencias']) {
   ok(`la agencia tiene ${r}`, rutaDeExterno(r, agencia))
 }
+ok('la agencia no tiene una ruta que empieza igual', !rutaDeExterno('/sugerenciasx', agencia))
 for (const r of ['/calendario', '/mis-tareas']) {
   ok(`sin alcance, la agencia no tiene ${r}`, !rutaDeExterno(r, agencia) && calendarioVedado(r, agencia))
   ok(`con alcance, la agencia tiene ${r}`, rutaDeExterno(r, agenciaConCalendario) && !calendarioVedado(r, agenciaConCalendario))

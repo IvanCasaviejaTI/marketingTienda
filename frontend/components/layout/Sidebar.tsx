@@ -8,7 +8,7 @@ import {
   Sun, Moon, ClipboardList, Star, Activity, Check,
   FileSpreadsheet, BookOpen, Receipt, Landmark, ScanSearch, CalendarDays,
   ListChecks, Wrench, ChevronDown, ArrowLeftRight, MessageCircle, Camera, Layers, PanelLeftClose, PanelLeftOpen, Crown,
-  Building2, PackageSearch, Binoculars, Inbox,
+  Building2, PackageSearch, Binoculars, Inbox, Lightbulb,
 } from "lucide-react";
 import { clsx } from "clsx";
 import { ES, GB, BR } from "country-flag-icons/react/3x2";
@@ -346,6 +346,9 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
   // El servidor igual exige `platform.admin` en todo lo de /admin.
   const verAdministracion = !externo && hasPerm("platform.admin");
   const enAdministracion = pathname === "/admin" || pathname.startsWith("/admin/");
+  // Las sugerencias (0137, H-082): para todos, también la agencia y el local. Van fijas abajo, como
+  // Administración: no son una herramienta más ni dependen del mundo.
+  const enSugerencias = pathname === "/sugerencias" || pathname.startsWith("/sugerencias/");
 
   // Si el menú no entra en la pantalla, abajo aparece un degradé con una
   // flecha (H-126): antes no había ninguna señal de que seguía. Se recalcula
@@ -712,6 +715,37 @@ export default function Sidebar({ isOpen = false, onClose }: SidebarProps) {
 
         {/* Perfil (la campanita está arriba a la derecha desde el 18/11/2026) */}
         <div className="border-t border-slate-300 px-3 pt-3 dark:border-white/5">
+          {currentUser && (
+            <Link
+              href="/sugerencias"
+              onClick={handleNavClick}
+              aria-current={enSugerencias ? "page" : undefined}
+              className={clsx(
+                "group mb-1 flex items-center gap-2.5 rounded-xl px-2 py-1.5 transition-all duration-150",
+                enSugerencias
+                  ? "bg-brand-50 text-brand-700 dark:bg-brand-600 dark:text-white"
+                  : "text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/5 dark:hover:text-slate-100"
+              )}
+            >
+              <span className={clsx(
+                "flex h-8 w-8 shrink-0 items-center justify-center rounded-full",
+                enSugerencias
+                  ? "bg-white text-brand-700 dark:bg-white/20 dark:text-white"
+                  : "bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300"
+              )}>
+                <Lightbulb size={16} aria-hidden />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13px] font-semibold">{t("sidebar.sugerencias", "Sugerencias")}</span>
+                <span className={clsx(
+                  "block truncate text-[11px]",
+                  enSugerencias ? "text-brand-600 dark:text-white/80" : "text-slate-500 dark:text-slate-400"
+                )}>
+                  {t("sidebar.sugerenciasBajada", "Proponé una mejora")}
+                </span>
+              </span>
+            </Link>
+          )}
           {verAdministracion && (
             <Link
               href="/admin"

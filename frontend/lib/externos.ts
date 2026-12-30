@@ -25,8 +25,9 @@ export function esExterno(user: CurrentUser | null | undefined): boolean {
  *  y, si un admin le habilitó el calendario (su alcance no es "No lo ve"), el
  *  calendario. Las demás la mandan a su tablero (y el servidor igual no le
  *  contestaría). La guía de uso, desde el 25/11/2026: el servidor le manda
- *  solo sus secciones (su tablero, la tarjeta y lo básico). */
-export const RUTAS_DE_EXTERNOS = ['/entregas', '/perfil', '/mundos', '/ayuda']
+ *  solo sus secciones (su tablero, la tarjeta y lo básico). Las sugerencias,
+ *  desde la 0137 (H-082): deja las suyas y ve en qué quedaron. */
+export const RUTAS_DE_EXTERNOS = ['/entregas', '/perfil', '/mundos', '/ayuda', '/sugerencias']
 export const RUTAS_DEL_CALENDARIO = ['/calendario', '/mis-tareas']
 
 /** A dónde entra: a su trabajo, el tablero (que ya muestra solo lo suyo). */

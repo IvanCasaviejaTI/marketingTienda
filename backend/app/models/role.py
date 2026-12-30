@@ -12,6 +12,11 @@ ALL_PERMISSIONS: dict[str, str] = {
     "platform.admin":          "Acceso al panel de administración",
     "platform.users.view":     "Ver la lista completa de usuarios registrados",
     "platform.users.manage":   "Crear, editar, activar/desactivar y cambiar el rol de usuarios",
+    # Las sugerencias (0137; Ivan, H-082 del cuaderno, OK el 30/12/2026: «así ven que su aporte se tiene en
+    # cuenta. Sirve para priorizar con información real de quienes la usan»). Dejar una y ver en qué quedó lo
+    # puede cualquiera, sin permiso (también la agencia); esto es para quien las administra. No es confidencial
+    # (no va en SOLO_A_MANO): viene con el rol Admin, como escuadron.pedir, así un admin lo puede dar.
+    "sugerencias.gestionar":   "Ver todas las sugerencias que dejan las agencias y el equipo, filtrarlas por estado y por agencia, cambiarles el estado (Recibida, En evaluación, Implementada o No por ahora) y responderlas: a quien la dejó le llega el aviso",
 
     # Cenefas
     "cenefas.view":            "Entrar a Cenefas: ver los templates guardados",

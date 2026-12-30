@@ -58,7 +58,9 @@ PERMISOS_DE_EXTERNOS = frozenset({"calendario.view", "tareas.view", "tablero.vie
 # Las rutas de la API (sin el /api/v1) a las que llega una cuenta externa. Su
 # sesión, el calendario (que se filtra adentro de cada ruta), la campanita y
 # la guía de uso (25/11/2026: con solo sus secciones, ver app/services/guia.py).
-RUTAS_DE_EXTERNOS = ("/auth/", "/calendario/", "/notificaciones", "/guia/")
+# Y las sugerencias (0137, H-082): deja las suyas y ve en qué quedaron (y las de
+# su agencia); ver todas y cambiarles el estado pide un permiso que no puede tener.
+RUTAS_DE_EXTERNOS = ("/auth/", "/calendario/", "/notificaciones", "/guia/", "/sugerencias/")
 
 # Cómo se nombra a alguien del equipo cuyo nombre un externo no ve.
 ALGUIEN_DEL_EQUIPO = "Alguien del equipo"

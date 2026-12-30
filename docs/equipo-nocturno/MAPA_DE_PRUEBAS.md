@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **300 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 112 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **302 funciones** en **20 áreas**: 80 críticas (las usa gente todos los días), 48 con IA y 113 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -12,7 +12,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 
 | Área | Noche | Funciones | Críticas | Quién la usa |
 |---|---|---|---|---|
-| [General: inicio, Materiales, la Guía, la campanita y el servidor](#general) | viernes | 11 | 4 | Todo el equipo de Tienda Inglesa |
+| [General: inicio, Materiales, la Guía, la campanita y el servidor](#general) | viernes | 13 | 4 | Todo el equipo de Tienda Inglesa |
 | [La entrada: entrar, contraseñas, mundos, perfil y sesión](#entrada) | viernes | 15 | 4 | Todas las personas con cuenta |
 | [Administración: usuarios, permisos, roles, auditoría y uso de IA](#admin) | viernes | 21 | 2 | Ivan y los admins de la plataforma |
 | [Calendario: acciones, piezas, avisos, headers y Retail Media](#calendario) | lunes | 29 | 7 | El equipo de promo y marca de Tienda Inglesa y de Redexpres, todos los días |
@@ -127,7 +127,7 @@ Noche: viernes.
 - **API:** `GET /api/v1/notificaciones` · `GET /api/v1/notificaciones/no-leidas/count` · `POST /api/v1/notificaciones/{id}/marcar-leida` · `POST /api/v1/notificaciones/marcar-todas-leidas`
 - **Quién:** Todo el equipo de Tienda Inglesa
 - **Permiso:** Cualquier sesión
-- **Qué hace:** Los avisos recientes con el número de no leídos (los cambios de precio, todos juntos en un aviso; cadena arreglada, calendario, colocación, Redexpres, pedidos del Escuadrón). Cada aviso lleva a su lugar.
+- **Qué hace:** Los avisos recientes con el número de no leídos (los cambios de precio, todos juntos en un aviso; cadena arreglada, calendario, colocación, Redexpres, pedidos del Escuadrón, sugerencias). Cada aviso lleva a su lugar.
 - **Camino feliz:** Con un aviso sin leer, tocar la campanita: aparece arriba; al tocarlo lleva a su pantalla y queda leído; «Marcar todas» deja el contador en 0.
 - **Casos borde:**
   - 500 avisos (la lista y el contador).
@@ -136,6 +136,46 @@ Noche: viernes.
 - **Cómo intentar romperla:**
   - Marcar leído un aviso de otra persona o inexistente (404); un origen_ref que no es número (no puede navegar a cualquier lado); celular.
 - **Datos:** crea Marca avisos como leídos. · se limpia: Nada (la prueba de humo deja leídos los de la cuenta de pruebas).
+
+### Sugerencias (/sugerencias)
+
+`general.sugerencias` · crítica baja · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
+
+- **Dónde:** `/sugerencias`
+- **API:** `GET /api/v1/sugerencias` · `POST /api/v1/sugerencias`
+- **Quién:** Las agencias, el equipo de Tienda Inglesa y los locales: cualquiera con sesión
+- **Permiso:** Cualquier sesión (también la agencia); ver todas y cambiarles el estado, sugerencias.gestionar
+- **Qué hace:** Dejar una sugerencia (título corto, detalle y, si se quiere, de qué pantalla) desde «Sugerencias», al pie del menú (a la agencia, también arriba de su tablero), y ver las suyas con su estado: Recibida, En evaluación, Implementada o No por ahora (con el motivo), y la respuesta del equipo. Una cuenta de agencia ve también las de su agencia. Con /sugerencias?id=N (el aviso de la campanita) la marca.
+- **Camino feliz:** Abrir /sugerencias: carga en menos de 3 s, con el formulario y la lista (vacía, con su explicación, si no dejó ninguna).
+- **Casos borde:**
+  - Sin título o sin detalle: lo dice en castellano, sin guardar.
+  - Un título de más de 120 letras o un detalle de más de 4000.
+  - Una cuenta de agencia con un compañero que ya dejó una: la ve con su nombre; la de otra agencia, no.
+  - Más de 30 en un día: frena con «probá mañana».
+- **Cómo intentar romperla:**
+  - HTML o emojis en el título; una pantalla que no está en la lista (POST a mano); celular a 375 px y modo oscuro; /sugerencias?id=999999 y ?id=abc.
+- **Datos:** crea Una sugerencia por envío (la prueba de la mañana solo abre la pantalla). · se limpia: En la copia: borrar las sugerencias de prueba.
+
+### Sugerencias: verlas todas, cambiarles el estado y responderlas
+
+`general.sugerencias-gestionar` · crítica baja · funcion · sin IA · solo en la copia
+
+- **Dónde:** `/sugerencias (pestaña «Todas»)`
+- **API:** `GET /api/v1/sugerencias/todas` · `PATCH /api/v1/sugerencias/{id}`
+- **Quién:** Quien administra la plataforma
+- **Permiso:** sugerencias.gestionar (viene con Admin; el superadmin siempre; una cuenta externa nunca)
+- **Qué hace:** Todas las sugerencias, las más nuevas primero, con cuántas hay en cada estado y filtros por estado y por agencia (o las del equipo). Cuando entra una nueva, a quienes tienen el permiso (y al superadmin) les llega a la campanita, y el aviso lleva a «Todas» con esa marcada (/sugerencias?vista=todas&id=N). Cambiar el estado y dejar una respuesta: a quien la dejó le llega a la campanita (y por mail si lo tiene prendido), y lo ve en su lista.
+- **Camino feliz:** Con una sugerencia nueva de otra cuenta, tocar su aviso en la campanita: abre «Todas» con esa marcada. Filtrar por «Recibida», pasarla a «En evaluación» con una respuesta y guardar: queda con su estado nuevo y a quien la dejó le llega el aviso, que lo lleva a su sugerencia.
+- **Casos borde:**
+  - «No por ahora» sin motivo: no deja guardar y dice por qué.
+  - Dejar una propia: no se avisa a sí mismo de que entró (al superadmin sí).
+  - A una cuenta sin el permiso, a una agencia o a una cuenta de agente no les llega el aviso de una nueva.
+  - Cambiar una propia: no se avisa a sí mismo.
+  - Guardar sin cambiar nada: no manda aviso.
+  - Volver de «Implementada» a «En evaluación» (se equivocó).
+- **Cómo intentar romperla:**
+  - PATCH sin el permiso o desde una cuenta de agencia (403); un estado inventado (422); una sugerencia que no existe (404).
+- **Datos:** crea Cambia el estado y la respuesta de una sugerencia y crea un aviso para quien la dejó. · se limpia: En la copia: borrar las sugerencias de prueba y sus avisos.
 
 ### Soporte de cadenas caídas (estado público)
 
