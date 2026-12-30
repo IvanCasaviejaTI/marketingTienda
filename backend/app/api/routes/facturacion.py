@@ -1,6 +1,7 @@
 """Rutas /facturacion — dashboard de presupuesto/canjes y el flujo de subir
-una factura PDF, dejar que Valentina la lea, y revisar/confirmar antes de que
-se guarde (ver app/services/facturacion/)."""
+una factura (PDF o foto), dejar que Valentina la lea, y revisar/confirmar antes
+de que se guarde (ver app/services/facturacion/). Desde el 30/12/2026 también:
+cargar un gasto sin factura y anular un movimiento (o deshacer la anulación)."""
 import logging
 from datetime import date
 
@@ -11,11 +12,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.core.deps import require_permission
+from app.core.deps import client_ip, require_permission
 from app.core.rate_limit import limiter
 from app.core.uploads import read_limited
+from app.models.audit_log import AuditLog
 from app.models.facturacion_cuenta import FacturacionCuenta
 from app.models.facturacion_documento import FacturacionDocumento
+from app.models.facturacion_movimiento import FacturacionMovimiento
 from app.models.user import User
 from app.services import agentes
 from app.services.ai_usage_service import resumir_usage
@@ -48,6 +51,35 @@ async def _get_cuenta_or_404(db: AsyncSession, cuenta_id: int) -> FacturacionCue
     if cuenta is None:
         raise HTTPException(status_code=404, detail="No se encontró esa cuenta")
     return cuenta
+
+
+async def _get_movimiento_para_cambiar(db: AsyncSession, movimiento_id: int) -> FacturacionMovimiento:
+    """El movimiento, trabado hasta el commit (FOR UPDATE): si dos personas lo anulan a la vez, la segunda ve
+    que ya está anulado en vez de pisar el motivo de la primera."""
+    movimiento = (await db.get(FacturacionMovimiento, movimiento_id, with_for_update=True)
+                  if _id_valido(movimiento_id) else None)
+    if movimiento is None:
+        raise HTTPException(status_code=404, detail="No se encontró ese movimiento")
+    return movimiento
+
+
+async def _cuenta_activa_o_422(db: AsyncSession, cuenta_id: int) -> FacturacionCuenta:
+    # Se valida acá y no con un field_validator: el 422 de pydantic llega como
+    # lista y el modal lo muestra ilegible; este llega como una frase. Si algún
+    # día hay una ruta para editar un movimiento o un canje, validar solo si la
+    # cuenta o la moneda cambiaron: lo que ya está guardado no se revalida
+    # (regla de la reunión del 23/12/2026, H-187).
+    cuenta = await _get_cuenta_or_404(db, cuenta_id)  # 404 claro en vez de un IntegrityError de la FK
+    if not cuenta.activa:
+        raise HTTPException(status_code=422, detail="Esa cuenta está desactivada: elegí una cuenta activa")
+    return cuenta
+
+
+def _moneda_o_422(moneda: str | None) -> str:
+    try:
+        return documentos_service.moneda_valida(moneda)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="La moneda tiene que ser UYU (pesos) o USD (dólares)")
 
 
 @router.get("/cuentas")
@@ -122,7 +154,7 @@ async def editar_cuenta(
 _MAX_ARCHIVOS_POR_CARGA = 10  # tope conservador -- todo el lote corre dentro
 # de una sola request HTTP (sin cola de jobs, ver docstring del router), y
 # aunque las llamadas a Claude van en paralelo, un tope evita que alguien
-# mande 30 PDFs de una y la request se cuelgue esperando o pegue timeout.
+# mande 30 PDFs (o fotos) de una y la request se cuelgue esperando o pegue timeout.
 
 
 @router.post("/documentos/upload")
@@ -140,16 +172,17 @@ async def upload_documentos(
 
     archivos: list[tuple[str, str, bytes]] = []
     for file in files:
-        filename = file.filename or "factura.pdf"
-        if not filename.lower().endswith(".pdf"):
-            raise HTTPException(status_code=400, detail=f"'{filename}' no es un PDF")
-        file_bytes = await read_limited(file, "El PDF")
-        # Se mira el contenido y no lo que dice el navegador: un «PDF» que en
-        # realidad es una página web se abría como tal desde la API
-        # (revisión de seguridad, 03/12/2026).
-        if not file_bytes.startswith(b"%PDF"):
-            raise HTTPException(status_code=400, detail=f"'{filename}' no es un PDF")
-        archivos.append((filename, "application/pdf", file_bytes))
+        file_bytes = await read_limited(file, "La factura")
+        # Un PDF o una foto (JPG, PNG o WEBP, 30/12/2026). Se mira la extensión
+        # y el contenido, y no lo que dice el navegador: un «PDF» que en
+        # realidad es una página web se abría como tal desde la API (revisión
+        # de seguridad, 03/12/2026). Uno que no sirve frena la carga entera,
+        # antes de gastar una lectura de Valentina.
+        try:
+            filename, content_type = documentos_service.archivo_de_factura(file.filename, file_bytes)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        archivos.append((filename, content_type, file_bytes))
 
     documentos = await documentos_service.crear_documentos_y_extraer(db, archivos, current_user.id)
     await db.commit()
@@ -168,14 +201,18 @@ async def get_documento(
     return documentos_service.documento_to_dict(documento)
 
 
+# El archivo de la factura, PDF o foto, con el tipo con que se guardó (ver tipo_para_servir). «/pdf» es el nombre
+# de antes: lo sigue usando el front publicado hasta que salga este cambio.
+@router.get("/documentos/{documento_id}/archivo")
 @router.get("/documentos/{documento_id}/pdf")
-async def get_documento_pdf(
+async def get_documento_archivo(
     documento_id: int,
     _: User = Depends(require_permission("facturacion.upload")),
     db: AsyncSession = Depends(get_db),
 ):
     documento = await _get_documento_or_404(db, documento_id)
-    return Response(content=documento.file_bytes, media_type="application/pdf")
+    # «nosniff» lo pone para toda respuesta security_headers (app/main.py): el navegador no adivina otro tipo.
+    return Response(content=documento.file_bytes, media_type=documentos_service.tipo_para_servir(documento))
 
 
 class ConfirmarDocumentoRequest(BaseModel):
@@ -215,19 +252,9 @@ async def confirmar_documento(
     db: AsyncSession = Depends(get_db),
 ):
     documento = await _get_documento_or_404(db, documento_id)
-    cuenta = await _get_cuenta_or_404(db, payload.cuenta_id)  # 404 claro en vez de un IntegrityError de la FK
-    # Se valida acá y no con un field_validator: el 422 de pydantic llega como
-    # lista y el modal lo muestra ilegible; este llega como una frase. Si algún
-    # día hay una ruta para editar un movimiento o un canje, validar solo si la
-    # cuenta o la moneda cambiaron: lo que ya está guardado no se revalida
-    # (regla de la reunión del 23/12/2026, H-187).
-    if not cuenta.activa:
-        raise HTTPException(status_code=422, detail="Esa cuenta está desactivada: elegí una cuenta activa")
+    await _cuenta_activa_o_422(db, payload.cuenta_id)
     datos = payload.model_dump()
-    try:
-        datos["moneda"] = documentos_service.moneda_valida(payload.moneda)
-    except ValueError:
-        raise HTTPException(status_code=422, detail="La moneda tiene que ser UYU (pesos) o USD (dólares)")
+    datos["moneda"] = _moneda_o_422(payload.moneda)
     # Un monto negativo o en cero, un texto más largo que su columna, un estado inventado: H-187 y H-190.
     problema = documentos_service.problema_para_confirmar(payload.tipo, datos)
     if problema:
@@ -262,6 +289,109 @@ async def descartar_documento(
         raise HTTPException(status_code=400, detail=str(e))
     await db.commit()
     return {"status": documento.status}
+
+
+class GastoSinFacturaRequest(BaseModel):
+    """«Cargar un gasto sin factura» (Ivan, 30/12/2026): lo mismo que se revisa al confirmar una factura, sin
+    archivo. Siempre una salida (es un gasto); queda marcado «sin comprobante»."""
+    cuenta_id: int
+    monto: float
+    moneda: str = "UYU"
+    fecha: date
+    proveedor_marca: str | None = None
+    concepto: str = Field(min_length=1, max_length=300)
+
+
+@router.post("/movimientos")
+@limiter.limit("30/minute")
+async def cargar_gasto_sin_factura(
+    request: Request,
+    payload: GastoSinFacturaRequest,
+    current_user: User = Depends(require_permission("facturacion.upload")),
+    db: AsyncSession = Depends(get_db),
+):
+    # Las mismas validaciones que al confirmar una factura (H-187 y H-190), con las mismas frases.
+    await _cuenta_activa_o_422(db, payload.cuenta_id)
+    datos = payload.model_dump()
+    datos["moneda"] = _moneda_o_422(payload.moneda)
+    problema = documentos_service.problema_para_confirmar("movimiento", datos)
+    if problema:
+        raise HTTPException(status_code=422, detail=problema)
+    gasto = documentos_service.crear_gasto_sin_factura(db, datos, current_user.id)
+    await db.flush()
+    # Sin factura no hay papel que lo respalde: queda anotado quién lo cargó (como un movimiento anulado).
+    db.add(AuditLog(
+        user_id=current_user.id, action="facturacion.gasto_sin_factura", resource="facturacion_movimiento",
+        resource_id=str(gasto.id), ip_address=client_ip(request),
+        details={"monto": float(gasto.monto), "moneda": gasto.moneda, "cuenta_id": gasto.cuenta_id,
+                 "fecha": gasto.fecha.isoformat(), "proveedor": gasto.proveedor_marca, "concepto": gasto.concepto},
+    ))
+    await db.commit()
+    await db.refresh(gasto)
+    return documentos_service.movimiento_a_dict(gasto)
+
+
+class AnularMovimientoRequest(BaseModel):
+    # Sin largo en pydantic: el que sobra lo dice motivo_valido en una frase (el 422 de pydantic llega como lista).
+    motivo: str | None = None
+
+
+def _quien(usuario: User) -> str:
+    return usuario.full_name or usuario.email
+
+
+# Anular un movimiento confirmado (Ivan, 30/12/2026): quien administra Finanzas (facturacion.manage, el permiso
+# de Cuentas). No se borra: sigue en la lista, tachado, con quién, cuándo y por qué; deja de sumar al presupuesto;
+# y queda en audit_logs. Se puede deshacer. Notas de crédito, no en esta etapa.
+@router.post("/movimientos/{movimiento_id}/anular")
+async def anular_movimiento(
+    request: Request,
+    movimiento_id: int,
+    payload: AnularMovimientoRequest,
+    current_user: User = Depends(require_permission("facturacion.manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    try:
+        motivo = documentos_service.motivo_valido(payload.motivo)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    movimiento = await _get_movimiento_para_cambiar(db, movimiento_id)
+    try:
+        documentos_service.anular_movimiento(movimiento, motivo, current_user.id)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    db.add(AuditLog(
+        user_id=current_user.id, action="facturacion.anular", resource="facturacion_movimiento",
+        resource_id=str(movimiento.id), ip_address=client_ip(request),
+        details={"motivo": motivo, "tipo": movimiento.tipo, "monto": float(movimiento.monto),
+                 "moneda": movimiento.moneda, "cuenta_id": movimiento.cuenta_id, "concepto": movimiento.concepto,
+                 "proveedor": movimiento.proveedor_marca, "fecha": movimiento.fecha.isoformat(),
+                 "documento_id": movimiento.documento_id},
+    ))
+    await db.commit()
+    return documentos_service.movimiento_a_dict(movimiento, {current_user.id: _quien(current_user)})
+
+
+@router.post("/movimientos/{movimiento_id}/deshacer-anulacion")
+async def deshacer_anulacion(
+    request: Request,
+    movimiento_id: int,
+    current_user: User = Depends(require_permission("facturacion.manage")),
+    db: AsyncSession = Depends(get_db),
+):
+    movimiento = await _get_movimiento_para_cambiar(db, movimiento_id)
+    try:
+        antes = documentos_service.deshacer_anulacion(movimiento)
+    except ValueError as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    db.add(AuditLog(
+        user_id=current_user.id, action="facturacion.deshacer_anulacion", resource="facturacion_movimiento",
+        resource_id=str(movimiento.id), ip_address=client_ip(request),
+        details={**antes, "tipo": movimiento.tipo, "monto": float(movimiento.monto), "moneda": movimiento.moneda,
+                 "cuenta_id": movimiento.cuenta_id, "concepto": movimiento.concepto},
+    ))
+    await db.commit()
+    return documentos_service.movimiento_a_dict(movimiento)
 
 
 @router.get("/dashboard")

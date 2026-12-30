@@ -617,7 +617,11 @@ SECCIONES: tuple[Seccion, ...] = (
         partes=(
             Parte("Qué hay", (
                 "El presupuesto (entradas y salidas) y los canjes con marcas y proveedores.",
-                "Subís las facturas en PDF, Valentina las lee y las revisás antes de confirmar.",
+                "Subís las facturas en PDF o en foto (JPG, PNG o WEBP), Valentina las lee y las revisás antes de "
+                "confirmar. Un gasto sin factura se carga a mano con **Cargar un gasto sin factura**: queda marcado "
+                "**sin comprobante**.",
+                "Quien administra Finanzas puede **anular** un movimiento con un motivo: no se borra, queda tachado "
+                "con quién y cuándo, y deja de sumar al presupuesto. La anulación se puede deshacer.",
                 "En **Cuentas** (con permiso de gestión) se crean, se renombran y se desactivan las cuentas: "
                 "desactivar no borra lo cargado. Si te aparece **Valentina** abajo a la derecha, te dice qué pasa si "
                 "desactivás o renombrás una y qué tiene cargado cada una.",

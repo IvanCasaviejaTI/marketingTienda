@@ -3806,27 +3806,29 @@
    "clave": "finanzas.subir-facturas",
    "area": "finanzas",
    "tipo": "funcion",
-   "pantalla": "Subir facturas PDF",
+   "pantalla": "Subir facturas (PDF o foto)",
    "ruta": null,
    "api": [
     "POST /api/v1/facturacion/documentos/upload"
    ],
    "quien": "Quien lleva el presupuesto de marketing",
    "permiso": "facturacion.upload",
-   "que_hace": "Sube de 1 a 10 PDF; Valentina los lee y propone tipo, proveedor, monto, moneda, fecha, número y cuenta. Nada es movimiento hasta confirmar.",
+   "que_hace": "Sube de 1 a 10 facturas en PDF o en foto (JPG, PNG o WEBP, hasta 15 MB; HEIC no); Valentina las lee (la foto, enderezada y achicada) y propone tipo, proveedor, monto, moneda, fecha, número y cuenta. Una lectura por factura. Nada es movimiento hasta confirmar.",
    "camino_feliz": "En la copia: una factura de ejemplo chica; los campos en menos de 60 s; descartarla.",
    "casos_borde": [
     "Un PDF escaneado torcido o sin texto: Valentina dice lo que no pudo leer.",
-    "Once PDF: lo rechaza; un PDF de 0 bytes o que no es PDF."
+    "Once PDF: lo rechaza; un PDF de 0 bytes o que no es PDF.",
+    "Una foto del teléfono, girada o de 12 MB: se endereza y se achica antes de leerla; la original queda guardada.",
+    "Una foto HEIC (la del iPhone): la frena con un mensaje que dice cómo mandarla."
    ],
    "como_romperla": [
-    "11 PDF (400); un .txt renombrado (400); 51 MB (400); escaneado borroso o con clave (extraction_error); 6 en un minuto (429); sin tope diario (gasto sin freno); cerrar el modal mientras lee."
+    "11 archivos (400); un .txt renombrado a .pdf o un .exe renombrado a .jpg (400); un .heic (400); una foto de 16 MB (400); un PDF de 51 MB (400); escaneado o foto borrosa (extraction_error, se completa a mano); 6 en un minuto (429); sin tope diario (gasto sin freno); cerrar el modal mientras lee."
    ],
    "usa_ia": true,
    "critica": "media",
    "datos": {
-    "crea": "Un documento pendiente por PDF, con el PDF en la base.",
-    "limpieza": "«Descartar» (el PDF queda)."
+    "crea": "Un documento pendiente por archivo (PDF o foto), con el archivo en la base.",
+    "limpieza": "«Descartar» (el archivo queda)."
    },
    "donde": "solo_copia",
    "humo": [],
@@ -3842,25 +3844,26 @@
    "api": [
     "POST /api/v1/facturacion/documentos/{id}/confirmar",
     "GET /api/v1/facturacion/documentos/{id}",
+    "GET /api/v1/facturacion/documentos/{id}/archivo",
     "GET /api/v1/facturacion/documentos/{id}/pdf"
    ],
    "quien": "Quien lleva el presupuesto de marketing",
    "permiso": "facturacion.upload",
-   "que_hace": "Lo leído precompletado y editable, con el PDF al lado; confirma como movimiento o canje en una cuenta. Si se corrigió algo, Valentina aprende.",
+   "que_hace": "Lo leído precompletado y editable, con el PDF o la foto al lado; confirma como movimiento o canje en una cuenta. Si se corrigió algo, Valentina aprende.",
    "camino_feliz": "En la copia: corregir el monto, confirmar como salida y verlo en el tablero.",
    "casos_borde": [
     "Corregir el monto y confirmar: queda lo corregido (y Valentina aprende).",
     "Confirmar dos veces la misma factura."
    ],
    "como_romperla": [
-    "Confirmar dos veces (400 «ya fue procesado»); tipo otro (422); cuenta inexistente (404); monto 0 o negativo, moneda «XXX», cuenta desactivada (hoy los acepta: revisar).",
-    "No hay forma de borrar un movimiento: nunca en producción."
+    "Confirmar dos veces (400 «ya fue procesado»); tipo otro (422); cuenta inexistente (404); monto 0 o negativo, moneda «XXX» o cuenta desactivada (422, en una frase).",
+    "Un movimiento no se borra: se anula (finanzas.anular-movimiento). Nunca en producción."
    ],
    "usa_ia": false,
    "critica": "media",
    "datos": {
     "crea": "Un movimiento o canje real.",
-    "limpieza": "No se puede borrar."
+    "limpieza": "No se borra: el movimiento se anula (deja de sumar)."
    },
    "donde": "solo_copia",
    "humo": [],
@@ -3892,6 +3895,69 @@
    "datos": {
     "crea": "El estado.",
     "limpieza": "Nada."
+   },
+   "donde": "solo_copia",
+   "humo": [],
+   "umbral_ms": 15000,
+   "ia_rotacion": null
+  },
+  {
+   "clave": "finanzas.gasto-sin-factura",
+   "area": "finanzas",
+   "tipo": "funcion",
+   "pantalla": "Cargar un gasto sin factura",
+   "ruta": null,
+   "api": [
+    "POST /api/v1/facturacion/movimientos"
+   ],
+   "quien": "Quien lleva el presupuesto de marketing",
+   "permiso": "facturacion.upload",
+   "que_hace": "Un gasto sin factura ni foto: cuenta, monto, moneda, fecha, proveedor y concepto, con las mismas validaciones que al confirmar una factura. Es una salida, queda «sin comprobante» en la lista y en la auditoría. Sin Valentina.",
+   "camino_feliz": "En la copia: cargar un gasto de $ 100 en una cuenta, verlo «sin comprobante» en la lista y anularlo.",
+   "casos_borde": [
+    "Con una sola cuenta activa, ya viene elegida.",
+    "En dólares («U$S» se guarda como USD)."
+   ],
+   "como_romperla": [
+    "Monto 0 o negativo, moneda «EUR», cuenta desactivada, concepto en blanco (422 en una frase); cuenta inexistente (404); solo facturacion.view (403); 31 en un minuto (429)."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Un movimiento real (salida) y su registro en la auditoría.",
+    "limpieza": "No se borra: se anula (deja de sumar)."
+   },
+   "donde": "solo_copia",
+   "humo": [],
+   "umbral_ms": 15000,
+   "ia_rotacion": null
+  },
+  {
+   "clave": "finanzas.anular-movimiento",
+   "area": "finanzas",
+   "tipo": "funcion",
+   "pantalla": "Anular un movimiento (y deshacerlo)",
+   "ruta": null,
+   "api": [
+    "POST /api/v1/facturacion/movimientos/{id}/anular",
+    "POST /api/v1/facturacion/movimientos/{id}/deshacer-anulacion"
+   ],
+   "quien": "Quien administra Finanzas",
+   "permiso": "facturacion.manage",
+   "que_hace": "Desde la lista de movimientos, con un motivo obligatorio: no se borra, queda tachado con «Anulado por X el día Y: motivo», deja de sumar al presupuesto y queda en la auditoría. «Deshacer anulación» lo vuelve a sumar (también queda en la auditoría).",
+   "camino_feliz": "En la copia: anular un movimiento de prueba, ver que el saldo cambia y deshacerlo.",
+   "casos_borde": [
+    "Anular uno de una cuenta desactivada: se puede.",
+    "Dos personas anulan el mismo a la vez: la segunda ve que ya está anulado."
+   ],
+   "como_romperla": [
+    "Sin motivo o de más de 300 caracteres (422); anular dos veces o deshacer uno vigente (409); id inexistente (404); solo facturacion.upload (403)."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "La anulación del movimiento y su registro en la auditoría.",
+    "limpieza": "«Deshacer anulación»."
    },
    "donde": "solo_copia",
    "humo": [],

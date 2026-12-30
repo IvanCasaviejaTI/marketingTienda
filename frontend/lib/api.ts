@@ -1464,7 +1464,7 @@ export const chatCenefasApi = {
 };
 
 // ---------------------------------------------------------------------------
-// Facturación — presupuesto y canjes, extraídos por Valentina (antes DogTi) de facturas PDF
+// Facturación — presupuesto y canjes, extraídos por Valentina (antes DogTi) de facturas en PDF o en foto
 // ---------------------------------------------------------------------------
 
 // Tal cual la tool registrar_extraccion_factura de Valentina en Finanzas (ver
@@ -1492,6 +1492,8 @@ export interface FacturacionDocumento {
   status: "pendiente_revision" | "confirmado" | "descartado";
   extraccion: FacturacionExtraccion | null;
   extraction_error: string | null;
+  /** "application/pdf", o una foto: "image/jpeg" | "image/png" | "image/webp" (30/12/2026). */
+  content_type?: string;
   created_at: string | null;
 }
 
@@ -1507,6 +1509,13 @@ export interface FacturacionMovimiento {
   cuenta_id: number | null;
   documento_id: number | null;
   created_at: string | null;
+  /** Cargado a mano, sin factura («Cargar un gasto sin factura», 30/12/2026). */
+  sin_comprobante?: boolean;
+  /** Anulado: sigue en la lista, tachado, pero no suma (30/12/2026). */
+  anulado?: boolean;
+  anulado_en?: string | null;
+  anulado_por?: string | null;
+  anulado_motivo?: string | null;
 }
 
 // "Eliminar" una cuenta desde el panel de administración solo la desactiva
@@ -1558,6 +1567,15 @@ export interface ConfirmarDocumentoPayload {
   vigencia_hasta?: string | null;
 }
 
+export interface GastoSinFacturaPayload {
+  cuenta_id: number;
+  monto: number;
+  moneda: string;
+  fecha: string;
+  proveedor_marca?: string;
+  concepto: string;
+}
+
 export const facturacionApi = {
   // Un solo POST con varios "files" -- el backend corre las extracciones de
   // Claude en paralelo y devuelve un documento por archivo, en el mismo
@@ -1573,13 +1591,21 @@ export const facturacionApi = {
   // Blob (no un <iframe src> directo a la URL cruda) -- así el interceptor de
   // axios adjunta el header Authorization, sin depender de que el navegador
   // mande la cookie de sesión en una navegación cross-site (ver el comentario
-  // sobre Safari/ITP más arriba en este archivo).
-  getDocumentoPdfBlob: (id: number) =>
-    api.get(`/facturacion/documentos/${id}/pdf`, { responseType: "blob" }),
+  // sobre Safari/ITP más arriba en este archivo). PDF o foto (30/12/2026).
+  getDocumentoArchivoBlob: (id: number) =>
+    api.get(`/facturacion/documentos/${id}/archivo`, { responseType: "blob" }),
   confirmarDocumento: (id: number, payload: ConfirmarDocumentoPayload) =>
     api.post<{ tipo: string; id: number }>(`/facturacion/documentos/${id}/confirmar`, payload),
   descartarDocumento: (id: number) =>
     api.post<{ status: string }>(`/facturacion/documentos/${id}/descartar`),
+  // «Cargar un gasto sin factura» (30/12/2026): una salida, marcada sin comprobante.
+  cargarGasto: (payload: GastoSinFacturaPayload) =>
+    api.post<FacturacionMovimiento>("/facturacion/movimientos", payload),
+  // Anular un movimiento y deshacerlo (30/12/2026): pide facturacion.manage.
+  anularMovimiento: (id: number, motivo: string) =>
+    api.post<FacturacionMovimiento>(`/facturacion/movimientos/${id}/anular`, { motivo }),
+  deshacerAnulacion: (id: number) =>
+    api.post<FacturacionMovimiento>(`/facturacion/movimientos/${id}/deshacer-anulacion`),
   dashboard: (params?: {
     limit?: number; offset?: number;
     presupuesto_cuenta_id?: number; canjes_cuenta_id?: number;

@@ -45,8 +45,8 @@ ALL_PERMISSIONS: dict[str, str] = {
 
     # Facturación
     "facturacion.view":        "Ver el dashboard de Finanzas (presupuesto y canjes)",
-    "facturacion.upload":      "Subir facturas PDF, revisar lo que leyó Valentina y confirmar o descartar movimientos y canjes",
-    "facturacion.manage":      "Administrar las cuentas de Finanzas (crear, renombrar, desactivar)",
+    "facturacion.upload":      "Subir facturas (en PDF o en foto), revisar lo que leyó Valentina y confirmar o descartar movimientos y canjes, y cargar un gasto sin factura",
+    "facturacion.manage":      "Administrar Finanzas: las cuentas (crear, renombrar, desactivar) y anular un movimiento confirmado con un motivo, o deshacer la anulación",
 
     # Redes sociales
     "rrss.view":               "Ver la Validación de RRSS y las validaciones de hoy (se borran solas a las 24 horas)",
