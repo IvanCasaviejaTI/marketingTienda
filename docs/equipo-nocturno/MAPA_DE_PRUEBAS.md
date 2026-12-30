@@ -4384,12 +4384,13 @@ Noche: miércoles.
 `clientes-vip.pantalla-que-lo-explica` · crítica media · pantalla · sin IA · en producción solo se mira; lo que escribe, en la copia · prueba de la mañana: `pantallas`
 
 - **Dónde:** `/clientes-vip/que-lo-explica`
-- **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/gestion/explicacion`
+- **API:** `GET /api/v1/clientes-vip/gestion` · `GET /api/v1/clientes-vip/gestion/explicacion` · `GET /api/v1/ecosistema/cruce`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view (solo lo da el superadmin; confidencial)
-- **Qué hace:** ¿Qué lo explica? (herramienta propia desde el 28/12/2026; antes, la segunda parte de Análisis): a la vista, la descomposición de la variación (clientes × compras × gasto) y, de la etapa 2, el aporte de cada categoría (la cascada, que baja a subcategoría y a artículo) con el selector «contra el año anterior / contra el mes anterior». Cerrados, con su renglón: los artículos que empezaron y dejaron de comprarse y la venta por tipo de cliente (por estado y por lo que compran).
-- **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: ¿Qué lo explica? con el mismo mes y el mismo filtro que la herramienta de antes.
+- **Qué hace:** ¿Qué lo explica? (herramienta propia desde el 28/12/2026; antes, la segunda parte de Análisis): a la vista, la descomposición de la variación (clientes × compras × gasto) y, de la etapa 2, el aporte de cada categoría (la cascada, que baja a subcategoría y a artículo) con el selector «contra el año anterior / contra el mes anterior». Cerrados, con su renglón: los artículos que empezaron y dejaron de comprarse y la venta por tipo de cliente (por estado y por lo que compran). Ecosistema, etapa 3 (30/12/2026): debajo de la descomposición, «Las acciones del mes»: el cruce de las acciones del mes con la venta VIP en frases armadas por el servidor sin IA (cuántas acciones hubo, las secciones que más se separaron del resto con la acción que coincidió, las acciones que movieron la venta, la del año anterior que no se repitió y lo que no se nota), cada una con su número y de dónde sale; con el filtro general no se muestra (es de todos los VIP).
+- **Camino feliz:** Sin el permiso: «No tenés permiso para ver Clientes VIP», sin pedidos sueltos. En la copia, con datos de ejemplo: ¿Qué lo explica? con el mismo mes y el mismo filtro que la herramienta de antes. «Las acciones del mes» empieza con cuántas acciones hubo y cada frase dice su número y de dónde sale.
 - **Casos borde:**
+  - Un mes sin la venta VIP del mismo mes del año anterior: «Las acciones del mes» dice qué falta, en una frase.
   - La etapa 2 armándose o que falló: la tarjeta de productos y subcategorías lo dice (el aviso va en el Resumen).
   - Sin el mismo mes del año anterior: lo dice.
   - Sin el permiso: «No tenés permiso».
@@ -4722,7 +4723,7 @@ Noche: miércoles.
 - **API:** `POST /api/v1/clientes-vip/valentina/hablar`
 - **Quién:** Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso»
 - **Permiso:** clientes_vip.view. Tope 80 por día y 15 por minuto
-- **Qué hace:** Contesta sobre su informe y los datos y puede dejar un filtro puesto. De un grupo, totales; nunca un cliente suelto.
+- **Qué hace:** Contesta sobre su informe y los datos y puede dejar un filtro puesto. De un grupo, totales; nunca un cliente suelto. Desde el 30/12/2026 (Ecosistema, etapa 3), «¿por qué bajó Frescos?» o «¿sirvió la promo X?» lo contesta con las frases del cruce de las acciones del mes (las mismas de «¿Qué lo explica?»), con lo que ve quien le escribe.
 - **Camino feliz:** En la copia: «¿cómo nos fue este mes?».
 - **Casos borde:**
   - Pedirle los datos de un cliente suelto: no los da.

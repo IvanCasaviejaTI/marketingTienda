@@ -71,6 +71,47 @@ export type CruceVip = {
   secciones?: SeccionDelCruce[]
   fuera?: { categorias: string[]; parte: number | null; reclasificadas: string[]; parte_reclasificadas: number | null }
   productos?: ProductosDelCruce | null
+  /** La etapa 3 (#59): el cruce en frases, cada una con su número y de dónde sale (backend/app/services/ecosistema_frases.py). */
+  frases?: FraseDelCruce[]
+}
+
+// ---------------------------------------------------------------------------
+// La etapa 3 (pizarra #59): el cruce en frases, para «¿Qué lo explica?» (30/12/2026)
+// ---------------------------------------------------------------------------
+
+export const TIPOS_DE_FRASE = ['el_mes', 'seccion', 'accion', 'no_se_repitio', 'productos', 'no_se_nota', 'sin_datos'] as const
+export type TipoDeFrase = (typeof TIPOS_DE_FRASE)[number]
+
+/** Una frase del cruce: la arma el servidor en castellano, siempre igual (sin IA), con su número y de dónde sale. */
+export type FraseDelCruce = {
+  tipo: TipoDeFrase; texto: string; de_donde: string | null; seccion: string | null; acciones: string[]
+  veredicto: Exclude<Veredicto, 'sin_datos'> | null
+}
+
+/** Cuántas frases se ven sin abrir «Ver todas». */
+export const FRASES_A_LA_VISTA = 5
+
+/** Las frases para «¿Qué lo explica?»: las del servidor. Con uno de antes (sin `frases`, durante un despliegue), el
+ *  motivo si no hay cruce y, si hay, ninguna (la pantalla lo dice). Pura. */
+export function frasesDelCruce(d: CruceVip | null | undefined): FraseDelCruce[] {
+  if (!d) return []
+  if (d.frases) return d.frases
+  if (!d.disponible && d.motivo) {
+    return [{ tipo: 'sin_datos', texto: d.motivo, de_donde: null, seccion: null, acciones: [], veredicto: null }]
+  }
+  return []
+}
+
+const ETIQUETA_DEL_TIPO: Record<TipoDeFrase, string> = {
+  el_mes: 'El mes', seccion: 'Sección', accion: 'Acción', no_se_repitio: 'No se repitió', productos: 'Precios de la competencia',
+  no_se_nota: 'No se nota', sin_datos: 'Sin datos',
+}
+
+/** El chip de una frase: qué es (la sección, la acción, la que no se repitió…) y su color, el de su veredicto (verde si
+ *  los VIP compraron más que en la comparación, rojo si menos; gris lo que no se nota y lo que no tiene número). Pura. */
+export function etiquetaDeLaFrase(f: FraseDelCruce): { texto: string; matiz: Matiz } {
+  const texto = f.tipo === 'seccion' && f.seccion ? f.seccion : ETIQUETA_DEL_TIPO[f.tipo] ?? f.tipo
+  return { texto, matiz: f.veredicto ? matizDelVeredicto(f.veredicto) : 'gris' }
 }
 
 /** Las filas de las fuentes a la vista (las que no se ocultaron en las tarjetas de «El mes»). Pura. */

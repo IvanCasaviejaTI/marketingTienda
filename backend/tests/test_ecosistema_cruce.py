@@ -254,6 +254,10 @@ def test_el_cruce_de_un_mes_inventado():
                        "crecimiento": 30.0, "nuestras": ["FyV 30%"], "competencia": 0}
     assert r["fuera"] == {"categorias": ["ENVIOS"], "parte": round(100 * 5 / sum(ANTES.values()), 1),
                           "reclasificadas": ["SALUD"], "parte_reclasificadas": round(100 * 100 / sum(ANTES.values()), 1)}
+    # Etapa 3: cuántas hubo de cada cosa (FyV cuenta una vez) y la del año anterior, que este año no se repitió.
+    assert r["cuantas"] == {"calendario": 2, "vip": 1, "competencia": 1, "secciones_competencia": 1}
+    assert [(a["titulo"], a["secciones"], a["se_repitio"], a["este_anio_en_sus_secciones"]) for a in r["anio_anterior"]] == [
+        ("Carnes 20%", ["Frescos"], False, ["FyV 30%"])]
     # Nada de ids internos ni de clientes.
     assert "ids" not in json.dumps(r) and "id_cliente" not in json.dumps(r)
 
@@ -473,6 +477,9 @@ def test_el_cruce_con_la_base_y_quien_lo_ve(monkeypatch, tmp_path):
         bajo = next(g for g in p["grupos"] if g["grupo"] == "bajo")
         assert bajo["comparacion"]["con"]["crecimiento"] == -40.0 and bajo["veredicto"] == "abajo"
         assert "inventada" not in r.text and "id_cliente" not in r.text
+        # Etapa 3: las frases, con su número y de dónde sale (la primera dice cuántas acciones hubo).
+        assert c["frases"][0]["tipo"] == "el_mes" and c["frases"][0]["texto"].startswith("En marzo 2031 hubo ")
+        assert all(f["de_donde"] for f in c["frases"]) and any(f["tipo"] == "seccion" for f in c["frases"])
 
         # Solo con Clientes VIP: se cruzan solo sus acciones (ni Calendario, ni competencia, ni productos).
         solo_vip = Cliente(d.http, await _persona(d, "Solo Fidelidad Cruce", permisos=("clientes_vip.view",)))
@@ -486,6 +493,7 @@ def test_el_cruce_con_la_base_y_quien_lo_ve(monkeypatch, tmp_path):
         r = await todo.get("/ecosistema/cruce", params={"mes": "2031-04"})
         assert r.json()["disponible"] is False and "abril 2031" in r.json()["motivo"]
         assert r.json()["falta"] == {"que": "mes", "mes": "2031-04"}
+        assert [(f["tipo"], f["texto"]) for f in r.json()["frases"]] == [("sin_datos", r.json()["motivo"])]
         r = await todo.get("/ecosistema/cruce", params={"mes": "2030-03"})
         assert r.json()["disponible"] is False and "marzo 2029" in r.json()["motivo"]
         assert r.json()["falta"] == {"que": "anterior", "mes": "2029-03"}

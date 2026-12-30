@@ -86,6 +86,7 @@ pip install -q pandas numpy scipy statsmodels scikit-learn matplotlib 2>/dev/nul
 | `numeros.json`, `tablero.json` | el resumen del último mes y lo que muestra la pantalla |
 | `memoria.json` | lo que aprendiste |
 | `acciones.json` | las acciones de Fidelidad con su grupo de control y cómo rindió cada una (solo totales): en el informe, contá el resultado de la venta con su rango, que es una estimación, y si el grupo era chico para ver un efecto; trae hasta 10 vigentes (primero las medidas; las anuladas solo se cuentan): si `nota` dice que hay más, pedí la que falta con `acciones --buscar` |
+| `cruce.json` | las acciones del último mes cargado (Calendario, Clientes VIP y competencia) cruzadas con la venta VIP: `frases`, cada una con su número y de dónde sale (las mismas de «¿Qué lo explica?»), y el cruce entero. Otro mes: `python3 $V cruce --mes AAAA-MM`. Ver **Las acciones del mes en una frase** |
 | `etapa5.json` | la etapa 5 en totales (nunca un cliente): el día de la semana, el día del mes y el canal; cuánto de la variación del margen es precio, costo, volumen y mezcla (o el «Acá va» si falta el margen por artículo); lo que compran de menos contra sus parecidos, el techo estimado, cuánto gastan afuera si alguien cargó la billetera, la primera compra en una categoría y los puentes; la próxima mejor oferta (qué ofrecer, no una promoción); el cierre del año con y sin acciones; y de qué estado a qué estado pasan. Lo estimado es estimación: decilo así. También `python3 vip_api.py etapa5 --mes AAAA-MM` |
 
 Cada carga trae sus meses (`detalle/indice.json`). Si dos cargas tienen el mismo
@@ -112,6 +113,40 @@ Antes de analizar, chequeá:
 - que los totales cierren con `numeros.json`;
 - que no falten meses;
 - que no haya clientes raros (ventas negativas, saltos imposibles).
+
+### Las acciones del mes en una frase (desde el 30/12/2026)
+
+Ivan (28/12/2026): «que sepa que este mes hubo X acciones de X cosas y que, al
+analizar Clientes VIP, nos dé la respuesta: acá a los VIP les sirvió esa promo
+porque tenía descuento en productos que compran normalmente, o acá estuvo flojo
+contra el período anterior porque hubo tal acción». La plataforma cruza las
+acciones del mes con la venta VIP (`GET /ecosistema/cruce`, con tu cuenta) y lo
+escribe en frases armadas en código, siempre iguales: `cruce.json` → `frases`.
+Son las mismas que ve Fidelidad en «¿Qué lo explica?».
+
+- **Cada frase trae su número y de dónde sale** (`texto` y `de_donde`). Por
+  ejemplo: «Frescos: la venta VIP bajó 4,5 % contra noviembre 2025, 6,6 puntos
+  menos que el resto de las secciones (+2,1 %). En noviembre 2025 hubo «Carnes
+  20%» y este año no» o «“Rompe precios limpieza” les sirvió a los VIP: la
+  venta VIP de Limpieza subió 9,0 %, 4,2 puntos más que las secciones sin
+  acciones nuestras».
+- **En el informe, «🧭 Por qué» empieza con ellas**: la de `el_mes` (cuántas
+  acciones hubo y de qué) y después las demás, en el orden en que vienen.
+  Copiá el número tal cual y poné de dónde sale en pocas palabras (de
+  `de_donde`: «venta VIP por día de la sección contra el mismo mes del año
+  anterior»). Podés juntar dos en una viñeta, nunca cambiar el número.
+- **No le sumes causas que el cruce no muestra.** Lo que agregues de la web
+  (feriados, clima, aguinaldo) va aparte, como contexto, con su fuente.
+- **Es una aproximación** (`aproximacion`): el ticket todavía no dice la
+  promoción de cada línea, así que se cruza por sección y por mes. Decilo una
+  vez.
+- **Si `disponible` es false**, el `motivo` va en «📌 Lo que no sé todavía».
+- **Si `fuentes` no trae `calendario`**, tu cuenta no ve el Calendario y el
+  cruce no tiene las acciones comerciales de Tienda: decilo en «📌 Lo que no sé
+  todavía» (no lo completes de memoria).
+- En el mail del informe, las dos o tres frases que más pesan, con su número.
+- **Cuando te pregunten por mail** «¿por qué bajó tal sección?» o «¿sirvió tal
+  promo?», `python3 $V cruce --mes AAAA-MM` y contestá con esas frases.
 
 ### Las alertas de cada cliente (desde el 30/12/2026)
 
@@ -161,6 +196,8 @@ Mínimo, todos los meses:
   - venta, margen, clientes activos, frecuencia y ticket, contra el mes anterior y contra el mismo mes del año anterior;
   - por día hábil, cuando el calendario cambia;
   - la descomposición de la variación: clientes × frecuencia × ticket.
+- **Las acciones del mes:** las frases de `cruce.json` (arriba: **Las acciones
+  del mes en una frase**), con su número y de dónde sale.
 - **El contexto:** buscá en la web qué pasó ese mes en Uruguay (campañas,
   feriados, aguinaldo, temporada, clima, inflación, tipo de cambio) y qué hizo
   Tienda Inglesa si es público. Citá la fuente.
@@ -224,7 +261,8 @@ Mínimo, todos los meses:
 (la conclusión primero; 3-5 viñetas con números redondeados y comparaciones correctas)
 
 ### 🧭 Por qué
-(el contexto: campañas, calendario, Uruguay, con fuente; qué parte es gente que se va y qué parte es menos compra)
+(primero las frases del cruce, `cruce.json`, con su número y de dónde sale; después el contexto de Uruguay, con fuente;
+qué parte es gente que se va y qué parte es menos compra)
 
 ### 🔄 Cómo cambiaron los clientes
 (descubrimientos y abandonos de categorías, frecuencia, mix; cuántos clientes y cuánta plata)

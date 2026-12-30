@@ -42,6 +42,10 @@ tres días se mira en la venta del mes entero de sus categorías, y dos acciones
 número (`comparte_con` lo dice). Las acciones que no nombran una categoría (un mailing, un mega evento, «toda la
 tienda») no se pueden separar del resto: van aparte, con lo que creció la venta VIP entera (`sin_categoria`).
 
+Etapa 3 (#59, 30/12/2026): el cruce suma `cuantas` (cuántas acciones hubo de cada cosa) y `anio_anterior` (las acciones
+del Calendario del mismo mes del año anterior, con si este año se repitieron: el mismo nombre sin números,
+`clave_de_accion`). Con eso ecosistema_frases.py lo dice en frases para «¿Qué lo explica?» y Valentina.
+
 Todo es agregado: ningún id ni dato de un cliente; los VIP, solo con clientes_vip.view (la ruta lo pide).
 """
 from __future__ import annotations
@@ -51,6 +55,7 @@ import gzip
 import json
 import logging
 import math
+import re
 import time
 from collections import defaultdict
 from datetime import date, timedelta
@@ -409,11 +414,48 @@ def cruzar(*, mes: date, eventos: list[dict], ahora: dict[str, float], antes: di
     return {
         "mes": mes.strftime("%Y-%m"), "anterior": anterior.strftime("%Y-%m"), "dias": list(dias),
         "total": total, "acciones": filas, "sin_categoria": sin_categoria,
+        # Etapa 3 (#59): cuántas hubo de cada cosa y las del Calendario del año anterior (cuál no se repitió).
+        "cuantas": cuantas_del_mes(eventos, filas, sin_categoria),
+        "anio_anterior": del_anio_anterior(eventos_antes or [], filas, sin_categoria),
         "secciones": [fila_de_seccion(s, de_seccion[s], s_ahora, s_antes, dias, filas) for s in secciones],
         # Lo que no se cruza y cuánto pesa en la venta VIP del año anterior.
         "fuera": {"categorias": fuera, "parte": parte(fuera), "reclasificadas": reclasificadas,
                   "parte_reclasificadas": parte(reclasificadas)},
     }
+
+
+def clave_de_accion(titulo: str | None) -> str:
+    """El nombre de una acción sin números (años, porcentajes, «2x1», «2da») ni signos: así «Carnes 20% 2030» y
+    «CARNES 25%» son la misma acción que se repite, con otro descuento. Si el nombre es solo números, el nombre entero.
+    Pura."""
+    t = normal(titulo)
+    palabras = [p for p in re.split(r"[^A-Z0-9]+", t) if p and not any(c.isdigit() for c in p)]
+    return " ".join(palabras) or t
+
+
+def cuantas_del_mes(eventos: list[dict], filas: list[dict], sin_categoria: list[dict]) -> dict:
+    """Cuántas acciones hubo de cada cosa (lo que la persona ve): las del Calendario (una acción que se repite, como «FyV
+    30%» cada martes, cuenta una vez), las de Clientes VIP, las campañas de la competencia (cada una una vez, aunque toque
+    dos secciones) y en cuántas secciones. Pura."""
+    nuestras = filas + sin_categoria
+    return {"calendario": sum(1 for f in nuestras if f["fuente"] == "calendario"),
+            "vip": sum(1 for f in nuestras if f["fuente"] == "vip"),
+            "competencia": len({e["id"] for e in eventos if e.get("fuente") == "competencia"}),
+            "secciones_competencia": sum(1 for f in filas if f["fuente"] == "competencia")}
+
+
+def del_anio_anterior(eventos_antes: list[dict], filas: list[dict], sin_categoria: list[dict]) -> list[dict]:
+    """Las acciones del Calendario del mismo mes del año anterior, agrupadas como las del mes, cada una con si este año se
+    repitió (una del Calendario con el mismo nombre sin números: clave_de_accion) y qué acciones nuestras hubo este año
+    en sus secciones. Para la etapa 3: «en noviembre 2025 hubo X y este año no». Pura."""
+    con, sin = grupos_de_acciones([e for e in eventos_antes if e.get("fuente") == "calendario"])
+    este_anio = {clave_de_accion(f["titulo"]) for f in filas + sin_categoria if f["fuente"] == "calendario"}
+    return [{"titulo": f["titulo"], "secciones": f["secciones"], "dias": f["dias"], "eventos": f["eventos"],
+             "desde": f["desde"], "hasta": f["hasta"], "descuento": f.get("descuento"),
+             "se_repitio": clave_de_accion(f["titulo"]) in este_anio,
+             "este_anio_en_sus_secciones": [g["titulo"] for g in filas
+                                            if g["lado"] == "nuestras" and set(g["secciones"]) & set(f["secciones"])]}
+            for f in con + sin]
 
 
 def fila_de_seccion(s: str, categorias: list[str], ahora: dict, antes: dict, dias: tuple[int, int],

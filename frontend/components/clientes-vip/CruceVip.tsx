@@ -57,7 +57,8 @@ function fresco(mes: string): Cruce | null {
   return g && Date.now() - g.cuando < VIGENCIA_MS ? g.datos : null;
 }
 
-function usePedidoDelCruce(mes: string, t: Traducir) {
+/** El pedido del cruce de un mes, con lo ya traído (también lo usa «¿Qué lo explica?», AccionesDelMes.tsx). */
+export function usePedidoDelCruce(mes: string, t: Traducir) {
   const [r, setR] = useState<Pedido | null>(null);
   const [vuelta, setVuelta] = useState(0);
   const guardado = vuelta === 0 ? fresco(mes) : null;

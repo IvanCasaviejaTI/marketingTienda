@@ -6,8 +6,9 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import {
-  LADOS, VEREDICTOS, conSigno, cuantasPorVeredicto, deDondeSale, enLista, filasALaVista, matizDelVeredicto, motivoSinCruce,
-  notasDeLaFila, numeroDeLaFila, plataConSigno, porLado, subtituloDeLaFila, totalDelMes, type CruceVip, type FilaDelCruce,
+  FRASES_A_LA_VISTA, LADOS, TIPOS_DE_FRASE, VEREDICTOS, conSigno, cuantasPorVeredicto, deDondeSale, enLista, etiquetaDeLaFrase,
+  filasALaVista, frasesDelCruce, matizDelVeredicto, motivoSinCruce, notasDeLaFila, numeroDeLaFila, plataConSigno, porLado,
+  subtituloDeLaFila, totalDelMes, type CruceVip, type FilaDelCruce, type FraseDelCruce,
 } from './cruce'
 import type { Traducir } from './filtro'
 
@@ -165,6 +166,44 @@ prueba('El mes dibuja el cruce, y la API lo pide al servidor', () => {
   const el = leer('components/clientes-vip/ElMes.tsx')
   assert.ok(el.includes('<CruceVip mes={cual} ocultas={ocultas} t={t} idioma={idioma} />'))
   assert.ok(leer('lib/api.ts').includes('api.get<CruceVip>("/ecosistema/cruce", { params: { mes }'))
+})
+
+// ---------------------------------------------------------------------------
+// La etapa 3 (#59): las frases en «¿Qué lo explica?» (inventadas)
+// ---------------------------------------------------------------------------
+
+function frase(tipo: FraseDelCruce['tipo'], x: Partial<FraseDelCruce> = {}): FraseDelCruce {
+  return { tipo, texto: `Una frase ${tipo}`, de_donde: 'De algún lado', seccion: null, acciones: [], veredicto: null, ...x }
+}
+
+prueba('las frases son las del servidor; con uno de antes, el motivo si no hay cruce', () => {
+  const frases = [frase('el_mes'), frase('seccion', { seccion: 'Frescos', veredicto: 'abajo' })]
+  assert.deepEqual(frasesDelCruce({ ...CRUCE, frases }), frases)
+  // Un servidor de antes (sin `frases`): con cruce, ninguna; sin cruce, el motivo que manda.
+  assert.deepEqual(frasesDelCruce({ ...CRUCE, frases: undefined }), [])
+  const sin = frasesDelCruce({ ...CRUCE, frases: undefined, disponible: false, motivo: 'Todavía no está cargada la venta VIP de marzo 2031.' })
+  assert.deepEqual(sin.map((f) => [f.tipo, f.texto, f.veredicto]), [['sin_datos', 'Todavía no está cargada la venta VIP de marzo 2031.', null]])
+  assert.deepEqual(frasesDelCruce(null), [])
+  assert.ok(FRASES_A_LA_VISTA >= 3 && FRASES_A_LA_VISTA <= 6)
+})
+
+prueba('el chip de cada frase dice qué es y lleva el color de su veredicto', () => {
+  assert.deepEqual(etiquetaDeLaFrase(frase('seccion', { seccion: 'Frescos', veredicto: 'abajo' })), { texto: 'Frescos', matiz: 'rojo' })
+  assert.deepEqual(etiquetaDeLaFrase(frase('accion', { veredicto: 'arriba' })), { texto: 'Acción', matiz: 'verde' })
+  assert.deepEqual(etiquetaDeLaFrase(frase('no_se_repitio', { veredicto: 'parejo' })), { texto: 'No se repitió', matiz: 'gris' })
+  assert.deepEqual(etiquetaDeLaFrase(frase('el_mes')), { texto: 'El mes', matiz: 'gris' })
+  // Cada tipo que manda el servidor tiene su nombre (no la clave).
+  for (const tipo of TIPOS_DE_FRASE) assert.ok(!etiquetaDeLaFrase(frase(tipo)).texto.includes('_'), tipo)
+})
+
+prueba('«¿Qué lo explica?» muestra las acciones del mes, y no con el filtro', () => {
+  const pagina = leer('app/(dashboard)/clientes-vip/que-lo-explica/page.tsx')
+  assert.ok(pagina.includes('acciones={<AccionesDelMes mes={g.mes} filtro={filtro} />}'))
+  assert.ok(leer('components/clientes-vip/Gestion.tsx').includes('{acciones}'))
+  const el = leer('components/clientes-vip/AccionesDelMes.tsx')
+  assert.ok(el.includes('usePedidoDelCruce(mes, t)') && el.includes('frasesDelCruce(d)'))
+  assert.ok(el.includes('<NoSeFiltra') && el.includes('esVacio(filtro)'))
+  assert.ok(el.includes('{f.de_donde}') && el.includes('{d.aproximacion}'))
 })
 
 console.log(`El cruce con lo que compraron los VIP: ${pasaron} pruebas en verde`)
