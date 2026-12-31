@@ -2,7 +2,10 @@
 
 ## Quién lee y qué necesita
 
-Ivan lo lee a la mañana en el celular, entre otras cosas. Es la jefatura:
+Ivan lo lee a la mañana en el celular, entre otras cosas, o en Outlook en
+la PC. No está metido en lo que hicimos (31/12/2026: «Como no estoy metido en
+el cambio que ellos están haciendo, no logro entender realmente cuál es el
+cambio»): todo se le cuenta desde cero. Es la jefatura:
 quiere el panorama, aprobar y que nada trabe al equipo
 (`recorrido-humano/criterios.md`). No programa ni conoce cómo trabaja el
 escuadrón. El resto del hilo quiere saber qué le cambia en su trabajo; quien
@@ -11,11 +14,17 @@ sirve a él, les sirve a los demás.
 
 ## Las cuatro preguntas de quien decide
 
-1. **¿Qué cambia?** → «✨ Qué cambia»: quién lo nota, dónde y qué ve ahora.
-2. **¿Por qué importa?** → «🤔 Por qué»: el caso real y qué le costaba a
-   alguien (tiempo, errores, confianza).
-3. **¿Qué tengo que decidir?** → el pie fijo (A PRUEBAS, A PRODUCCIÓN o NO) y, si hace falta, una
-   sola duda en «⚠️ Ojo».
+Cada una la contesta una de las cuatro partes (`SKILL.md`, *Las cuatro
+partes*), que van en todo lo que le pide algo a Ivan:
+
+1. **¿Qué cambia y dónde?** → el título (la frase madre), **Dónde** (la
+   pantalla y quién la usa) y **Qué cambia** (lo que esa persona va a ver
+   distinto).
+2. **¿Por qué importa?** → **Qué pasa hoy**: el caso real, con los pasos de
+   una persona, lo que ve y qué le costaba (tiempo, errores, confianza).
+3. **¿Qué tengo que decidir?** → **Qué te pedimos**: una pregunta de sí o
+   no y qué pasa con cada respuesta (la de publicar, con las palabras
+   clave; el pie fijo sigue igual). Si hace falta, una sola duda en «⚠️ Ojo».
 4. **¿Qué puede salir mal?** → «⚠️ Ojo» y lo no probado en «✅ Probado».
 
 «👀 Cómo verlo» le da cómo comprobarlo él mismo; «🛠️ En qué anduvo el
@@ -42,8 +51,8 @@ pedirle si necesita cambiar algo.»
 
 Lo abstracto se olvida y lo concreto queda: Chip y Dan Heath (*Made to
 Stick*) explican que las ideas que perduran son simples, inesperadas,
-concretas, creíbles, emotivas y vienen con una historia. El caso del «Por
-qué» tiene cuatro piezas: **quién** (un encargado de local, una diseñadora
+concretas, creíbles, emotivas y vienen con una historia. El caso de «Qué
+pasa hoy» tiene cuatro piezas: **quién** (un encargado de local, una diseñadora
 de agencia, alguien de promo y marca; nunca «el usuario»), **qué quiso
 hacer**, **qué le pasó** (con las palabras de la pantalla) y **qué le
 costaba**.
@@ -96,13 +105,18 @@ ve el local está pensado para el equipo ("desconfirmalo en la Planilla").»
 - **La decisión principal la pide el pie fijo** («Respondé **A PRODUCCIÓN**
   para publicarlo, **A PRUEBAS** si querés verlo antes en el entorno de
   pruebas, o **NO** para descartarlo»). No la repitas ni la cambies.
+- **«Qué te pedimos» dice qué pasa con cada palabra:** «¿Lo publicamos?
+  Con **A PRODUCCIÓN**, desde mañana el local escribe 2 y queda 2. Con
+  **NO**, sigue pudiendo confirmar 200 en vez de 2.» Así decide sabiendo qué
+  elige, no solo «publicar» o «descartar».
 - **Si Lucía o Tomás dejaron dudas para Ivan,** elegí la que importa y
   escribila en «⚠️ Ojo» como pregunta cerrada, con lo que queda si no
   contesta: «¿El cartel va en verde o en azul? Así como está, queda verde.»
   Las demás, al detalle.
-- **Nunca de sí o no:** en ese hilo, un «no» de Ivan descarta el PR y un
-  «sí» deja la duda (`conversacion-por-mail.md`). Tampoco
-  «¿qué te parece?»: abre una charla cuando hace falta una decisión.
+- **Otra pregunta de sí o no, con número:** «Respondé **1 sí** o **1 no**».
+  En el hilo de un informe, un «no» solo descarta el PR
+  (`conversacion-por-mail.md`). Nunca «¿qué te parece?» ni «contanos»:
+  abren una charla cuando hace falta una decisión.
 
 ## «Además encontramos»: el panorama en tres líneas
 

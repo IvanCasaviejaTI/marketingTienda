@@ -123,11 +123,18 @@ Las reglas:
 - **Preguntas cerradas, con opciones,** y para qué lo necesitás: «¿El aviso
   lo tienen que ver solo los locales o también la agencia?» sirve más que
   «¿Cómo lo ves?».
-- **En el hilo de un informe, nunca de sí o no a Ivan.** La rutina de día
-  toma su «A PRUEBAS» como subir el PR al entorno de pruebas, su «A
-  PRODUCCIÓN» como publicarlo y su «no» como descartarlo; un «sí» o un «ok»
-  no hacen nada y dejan la duda. Preguntá «¿verde o azul?», no «¿lo dejamos
-  verde?».
+- **En el hilo de un informe, el sí o no a Ivan va con número.** La rutina
+  de día toma su «A PRUEBAS» como subir el PR al entorno de pruebas, su «A
+  PRODUCCIÓN» como publicarlo y su «no» solo como descartarlo; un «sí» o un
+  «ok» no hacen nada y dejan la duda. Si la pregunta es de sí o no, numerala
+  y pedí la respuesta con el número: «¿Sumamos también a la agencia?
+  Respondé **1 sí** o **1 no**». Si son opciones, «¿verde o azul?».
+- **Cada respuesta se entiende sola** (Ivan, 31/12/2026). Nunca «como te
+  dijimos en el otro mail» ni «mirá ese mail»: lo que hace falta se vuelve a
+  contar, con las cuatro partes si le pedís algo (`SKILL.md`, *Las cuatro
+  partes*).
+- **Si Ivan dijo NO, no le pidas el motivo.** Contá qué queda roto, con un
+  ejemplo, y una sola pregunta de sí o no con número.
 - **Una pregunta por línea;** si son varias, numeradas y seguidas, sin nada
   en el medio (así `correo.py` no las renumera).
 - **Con lo que pasa si no contesta,** cuando hay algo razonable por defecto:
@@ -175,7 +182,7 @@ Lo anotamos con prioridad. Si entra esta noche, mañana a la mañana te llega el
 Sofía
 ```
 
-Discrepar con Ivan en el hilo de un informe, sin preguntas de sí o no:
+Discrepar con Ivan en el hilo de un informe, sin pedirle un «no» solo:
 
 ```markdown
 Entiendo el punto, Ivan: un cartel más es más para leer.

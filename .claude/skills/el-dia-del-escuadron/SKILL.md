@@ -276,7 +276,9 @@ No construye. Si `equipo/<hoy>` tiene algo respecto de `main`:
 1. Tomás mira que esté al día con `main` y que cada cosa tenga su VERDE en el acta.
 2. Se abre el PR contra `main`, «☀️ Lo del día · DD/MM: <lo principal>», con el detalle de Clara (una sección por
    cosa: qué cambia, para quién, cómo verlo, su VERDE).
-3. Clara le manda a Ivan el mail con el mismo asunto. Lleva cada cosa numerada y el pie de siempre: «**¿Qué
+3. Clara le manda a Ivan el mail con el mismo asunto. Lleva cada cosa numerada, con su título y las cuatro partes
+   (**Dónde**, **Qué pasa hoy**, **Qué cambia**, **Qué te pedimos**: biblioteca de Clara, *Las cuatro partes*), y
+   el pie de siempre: «**¿Qué
    hacemos?** Respondé **A PRUEBAS** para verlo primero en el entorno de pruebas, y después **A PRODUCCIÓN** para
    publicarlo (**NO** lo descarta). [Ver el detalle (PR #N)](https://github.com/IvanCasaviejaTI/marketingTienda/pull/N)».
 4. Se anota en `cuaderno/correo/informes.tsv` con el PR.
@@ -307,41 +309,54 @@ No construye.
 **El mail del cierre:**
 
 - **Asunto:** `🦉 El día · DD/MM`. Los viernes, `🦉 La semana · DD/MM`.
-- **Largo:** hasta unos 1.500 caracteres; con «La semana», hasta 2.500. Con el estilo de la biblioteca de Clara.
+- **Largo:** hasta unos 1.500 caracteres; con «La semana», hasta 2.500. «🗳️ Espera tu decisión» no cuenta: cada cosa
+  va completa. Con el estilo de la biblioteca de Clara.
 - **Molde:**
 
 ```markdown
 ### ✅ Lo que hicimos
-- <qué cambió o qué se supo, para quién, en una línea; quién> (lo que arrancamos solos, marcado «por iniciativa de <quién>»)
+- <dónde (la pantalla y quién la usa), qué le pasaba a esa persona y qué ve ahora, en una línea; quién> (lo que arrancamos solos, marcado «por iniciativa de <quién>»)
 
 ### 🔧 Lo que se rompió y cómo quedó
 - <función>: <qué le pasaba a la gente> → <arreglado / se arregla <cuándo>, por <quién>>
   (o «Nada: la prueba de las 7:15 dio todo en verde»)
 
 ### 🗳️ Espera tu decisión (de lo más viejo a lo más nuevo)
-- «<asunto del mail>», hace <n> días: respondé **A PRODUCCIÓN** (o **A PRUEBAS** / **NO**) a ese mail.
-- Pedido #<N> de <pantalla>, hace <n> días: respondé a su mail o tocá su tarjeta en la pizarra.
-- «🛠️ Cambia cómo trabajamos: <qué>», hace <n> días: ese lo mirás y lo publicás vos en GitHub.
-- Propuesta de <quién>, hace <n> días: <una línea> → está en tu «Te toca a vos» de la pizarra.
-- <si algo lleva 5 días hábiles>: «Si no nos decís nada, el <día> lo <archivamos / hacemos en su versión chica>».
+**1. <qué cambia y dónde, en pocas palabras>** (hace <n> días)
+**Dónde:** <la pantalla con palabras de todos los días y quién la usa>
+**Qué pasa hoy:** <un ejemplo: los pasos que hace una persona y lo que ve>
+**Qué cambia:** <lo que esa persona va a ver distinto>
+**Qué te pedimos:** <una pregunta de sí o no, qué pasa con cada respuesta y dónde se contesta (abajo)>
 
 ### ➡️ Lo que sigue
 - Esta noche: <…>
 - Mañana: <…>
 ```
 
-- **Dónde se decide cada cosa:** «☀️ Lo del día» y «🔧» de lo urgente no tienen tarjeta en la pizarra (la plataforma
-  la arma recién cuando Ivan contesta el mail): se deciden solo respondiendo a su mail. Los pedidos de la pizarra, por
-  mail o con su tarjeta. Las propuestas del equipo, con «Me parece bien» o «Quiero cambiar algo» en su «Te toca a
-  vos»: no se publican. Lo de «🛠️ Cambia cómo trabajamos», Ivan en GitHub.
+- **Cada cosa que espera se cuenta entera acá** (Ivan, 31/12/2026: «Estas explicaciones son muy vagas»): su título
+  y las cuatro partes, con los dos ejemplos «bien» de la biblioteca de Clara como vara. Nunca «mirá ese mail» ni
+  «contanos en ese mail»: Ivan tiene que entender qué decide sin abrir otro mail. Un tema por ítem.
+- **Dónde se decide cada cosa** (va en «Qué te pedimos»): «☀️ Lo del día», el mail de la noche y «🔧» de lo urgente
+  no tienen tarjeta en la pizarra (la plataforma la arma recién cuando Ivan contesta el mail): se deciden solo
+  respondiendo **A PRODUCCIÓN** (o **A PRUEBAS**) o **NO** a su mail, que se nombra por el asunto («las palabras
+  clave valen solo ahí»). Los pedidos de la pizarra, por mail o con su tarjeta. Las propuestas del equipo, con «Me parece bien» o
+  «Quiero cambiar algo» en su «Te toca a vos»: no se publican. Lo de «🛠️ Cambia cómo trabajamos», Ivan en GitHub.
+  Lo que no tiene PR ni tarjeta (algo que solo puede hacer Ivan, un tema para decidir) se contesta acá, con el
+  número: «Respondé **1 sí** o **1 no** a este mail».
+- **Si algo lleva 5 días hábiles,** «Qué te pedimos» dice qué pasa si no contesta, en concreto: «Si no contestás,
+  el lunes 4/1 lo archivamos y la prueba de cada mañana sigue sin las pantallas».
+- **Si Ivan dijo NO a algo,** no se le pide el motivo: el ítem dice qué queda roto (con el ejemplo) y le hace una sola
+  pregunta de sí o no, con número («¿Lo volvemos a proponer, solo con estos arreglos?»).
 - **Los viernes («La semana»)** suma los cuatro números de EQUIPO.md, «Cómo sabemos si funciona» (de
   `cuaderno/semanas/<AAAA-Wnn>.md`, que la retro dejó a las 16) y, si el cronograma ya está en `main`, cómo va cada
   proyecto (una línea, de `pedidos.py proyectos`).
 - **El pie, tal cual:** «Este mail es el resumen del día: desde acá no se publica ni se descarta nada. Para eso,
-  respondé al mail de cada cosa (los pedidos, también desde su tarjeta en la pizarra).»
+  respondé al mail de cada cosa (los pedidos, también desde su tarjeta en la pizarra). Las preguntas con número
+  («1 sí» o «1 no») sí se contestan acá.»
 - **Sin números de PR ni links a GitHub.** Lo que espera se nombra por el asunto de su mail o por su tarjeta. Si Ivan
   contesta una palabra clave al cierre, se le pregunta con palabras a qué se refiere.
-- **Nunca preguntas de sí o no:** se pide «contanos qué te parece».
+- **Preguntas de sí o no, con número** («1 sí» / «1 no»), y qué pasa con cada respuesta. Nunca «contanos qué te
+  parece»: abre una charla cuando hace falta una decisión.
 - Se anota en `informes.tsv` con el PR en `-`, y se sube el cuaderno.
 - **Lo que conteste Ivan** lo lee la vuelta siguiente, como cualquier mail. Lo que decide va a `cuaderno/DECISIONES.md`
   (fecha y sus palabras) y a la mesa de mañana.

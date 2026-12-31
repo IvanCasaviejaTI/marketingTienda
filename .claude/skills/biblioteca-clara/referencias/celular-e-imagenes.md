@@ -46,6 +46,14 @@ y Gmail. Es simple y va línea por línea. Probado el 25/11/2026:
   (`/tmp/...`) no sale la imagen: sale el texto `![...](/tmp/...)` crudo. El
   texto alternativo no puede llevar `]`, y la dirección no puede llevar
   espacios ni `)`.
+- **La plataforma mete las imágenes adentro del mail** (31/12/2026): cuando
+  el mail sale por ella, baja las del cuaderno (`raw.githubusercontent.com`
+  de este repo) y las de la plataforma (`core-tienda.vercel.app`, como el
+  logo) y las manda pegadas al mail, con el texto alternativo de siempre.
+  Una de otro lado no se baja: queda como dirección. Si una no se pudo bajar
+  (no existe todavía, tardó, pesa de más), el mail sale igual, con la
+  dirección y un link «Abrir la imagen: <texto alternativo>» abajo. Por eso
+  el cuaderno se sube **antes** de mandar el mail.
 - **El pie con el búho** («Respondé este mail (a todos) para hablar con
   nosotros») lo agrega el script: no lo repitas.
 - **La versión de texto plano es tu Markdown tal cual.** Otra razón para que
@@ -64,9 +72,13 @@ o en el celular. Lo que conviene saber:
   contáselo al coordinador para que lo vea el equipo de día (se arregla en
   `correo.py`, dándole a la imagen el ancho como atributo). No lo resuelvas
   sacando la imagen.
-- **Outlook suele bloquear las imágenes de afuera** (sobre todo el clásico)
-  hasta que la persona las habilita. Lo primero que ve es el texto
-  alternativo: tiene que contar el cambio solo.
+- **Outlook de escritorio bloquea las imágenes de afuera** hasta que la
+  persona las habilita (Ivan, 31/12/2026: «En el correo, a través de la
+  computadora, no se pueden ver las fotos, únicamente a través del
+  teléfono»). Las que vienen adentro del mail las muestra sin preguntar: por
+  eso la plataforma mete las del cuaderno y las suyas (arriba). Una imagen
+  de otro lado, en la PC no se ve: no la uses. El texto alternativo igual
+  tiene que contar el cambio solo, por si una no se pudo meter.
 - **Gmail muestra las imágenes, pero recorta los mails muy pesados** (más de
   unos 102 KB de HTML) con un «Ver mensaje completo». Un mail como el
   nuestro no llega ni cerca: no pegues bloques largos de texto copiado.
@@ -76,8 +88,8 @@ o en el celular. Lo que conviene saber:
 - **El asunto se corta pronto** en la lista del celular: por eso los 45
   caracteres del README, con lo que cambia al principio.
 - **La vista previa** (la línea gris debajo del asunto, en la bandeja y en
-  la notificación) es el principio del cuerpo: la primera frase de «Qué
-  cambia» tiene que alcanzar sola.
+  la notificación) es el principio del cuerpo: el título de la primera cosa
+  (la frase madre) tiene que alcanzar solo.
 
 ## Contar con imágenes
 
@@ -112,7 +124,17 @@ Knaflic, Edward Tufte), aplicado al antes y ahora:
    zoom y los mismos datos (los *small multiples* de Tufte: mismo marco,
    misma escala). Si cambian otras cosas, el ojo busca diferencias que no
    son el cambio: pedilas de nuevo.
-7. **Que no se vea nada que no debe:** ninguna contraseña, dirección de mail
+7. **Que la diferencia se vea a simple vista, o no va** (Ivan, 31/12/2026:
+   «ni siquiera se entienden los cambios del antes y el después, aun cuando
+   te mandan pantallazos, porque te mandan pantallazos que son idénticos»).
+   `evidencia.py` lo cuida solo: si las dos capturas son casi iguales, no
+   arma nada y avisa «casi iguales» (código 3); si cambia una parte chica,
+   recorta las dos a esa zona y la marca con el recuadro rojo. Si te pasan
+   un antes y ahora donde no ves la diferencia en el celular, no lo pongas:
+   contá el cambio con palabras en «Qué cambia». Un arreglo que no se ve en
+   pantalla (algo que ahora se guarda, un aviso que antes no salía nunca)
+   se cuenta, no se muestra.
+8. **Que no se vea nada que no debe:** ninguna contraseña, dirección de mail
    ni dato real. El repo y el cuaderno son públicos.
 
 ## El texto alternativo y el epígrafe
@@ -131,12 +153,15 @@ sin «imagen de»: qué se ve y qué cambió, con el texto clave de la pantalla.
 El skill del cuaderno muestra `![Antes y después](…)` solo como forma; el
 texto, como pide tu archivo, dice qué se ve.
 
-**El epígrafe** es para quien sí ve la imagen: corto, con la conclusión y
-debajo de la imagen (Google). Las franjas ANTES y AHORA ya rotulan, así que
-el epígrafe dice **qué mirar**. Muchas veces la frase de arriba ya lo hace
-(«ahora ve un cartel verde…») y no hace falta otro. Si hace falta, una línea
-en cursiva:
+**El epígrafe** es para quien sí ve la imagen: corto, debajo de la imagen
+(Google) y siempre con la misma forma, **«Antes: … / Ahora: …»**, en una
+línea en cursiva. Dice qué cambió en lo que se ve, con las palabras de la
+pantalla:
 
 ```markdown
-_Fijate arriba: el cartel verde ahora dice a quién pedirle un cambio._
+_Antes: escribía 2 sobre el 50 y quedaba 502. Ahora: escribe 2 y queda 2._
 ```
+
+Si `evidencia.py` armó la imagen con `--antes "…" --ahora "…"`, las franjas
+ya lo dicen; el epígrafe va igual (es lo que se lee si la imagen no carga
+del todo).

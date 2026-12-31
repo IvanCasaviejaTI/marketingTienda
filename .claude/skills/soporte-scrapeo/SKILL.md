@@ -503,7 +503,9 @@ El lunes salió <X de Y (Z %)>. Lo intentamos tres días y no quedó: <qué lo f
 - <una línea por vuelta: qué y qué dio>
 
 ### 🤝 Qué haría falta
-<Lo que lo destraba. Si es una decisión, como pregunta con palabras («¿preferís A o B?»), nunca de sí o no.>
+<Lo que lo destraba. Si le pedís algo a Ivan, con las cuatro partes de la biblioteca de Clara (Dónde, Qué pasa hoy,
+Qué cambia, Qué te pedimos): una pregunta de sí o no con número («Respondé 1 sí o 1 no») o, si son opciones,
+«¿preferís A o B?», y qué pasa con cada respuesta.>
 ```
 
 Asunto `🔧 <cadena> sigue parcial · DD/MM`; pie: «Si querés pedirnos algo, respondé este mail.»; en

@@ -720,31 +720,41 @@ mañana en que llega. El PR lleva el mismo título.
 ### El mail
 
 Ivan lo lee en el celular (25/11/2026: "hacelo bonito… que de celular se vean
-bien"). Hasta ~1500 caracteres sin contar las imágenes. Frases cortas, como
-se lo contarías en persona. Cada cosa explicada: qué pantalla, quién la usa,
-qué pasaba y qué pasa ahora. Los títulos de cada parte van con `###` y su
+bien") o en Outlook en la PC. Hasta ~1500 caracteres sin contar las imágenes.
+Frases cortas, como se lo contarías en persona. No está metido en lo que
+hicimos (31/12/2026: «Estas explicaciones son muy vagas. Como no estoy metido
+en el cambio que ellos están haciendo, no logro entender realmente cuál es el
+cambio»): cada cosa lleva su título y **las cuatro partes**, cada una en su
+línea y con su nombre en negrita: **Dónde** (la pantalla y quién la usa),
+**Qué pasa hoy** (un ejemplo con los pasos de una persona y lo que ve), **Qué
+cambia** (lo que esa persona va a ver distinto) y **Qué te pedimos** (una
+pregunta de sí o no y qué pasa con cada respuesta). El mail se entiende solo:
+nunca «mirá ese mail». Las reglas y dos ejemplos mal → bien están en la
+biblioteca de Clara (`.claude/skills/biblioteca-clara/SKILL.md`, *Las cuatro
+partes*). Los títulos de cada parte van con `###` y su
 emoji, tal cual el molde: en el mail se ven como títulos grandes y separan
 bien en una pantalla chica. Párrafos de 3 líneas como mucho; nada de tablas
 (en el celular se cortan).
 
-**Prohibido en el mail** (va en el detalle): códigos de hallazgo (H-0xx),
-emojis o colores de gravedad (🔴🟠🟡), nombres de los agentes, palabras del
-proceso (cuaderno, recorrido, zona, capas, «a ciegas», hallazgos), cuántas
-pantallas o capturas se miraron, nombres de archivos, de variables o de
-ramas, y links que no sean las imágenes o el del entorno de pruebas.
+**Prohibido en el mail** (va en el detalle): emojis o colores de gravedad
+(🔴🟠🟡), nombres de los agentes, palabras del proceso (cuaderno, recorrido,
+zona, capas, «a ciegas», hallazgos), la jerga de adentro («la copia», «la
+nube», «rutina», «entorno», «PATCH», «keepalive»), cuántas pantallas o
+capturas se miraron, nombres de archivos, de variables o de ramas, ids de
+commit, y links que no sean las imágenes o el del entorno de pruebas. Un
+código de hallazgo (H-0xx), si sirve, solo al final de la cosa y entre
+paréntesis.
 
 ```markdown
-### ✨ Qué cambia
-2 o 3 frases: quién lo va a notar, en qué pantalla y qué ve ahora. Ej.: «En
-"Mi pedido", el encargado del local ahora ve un cartel verde cuando su pedido
-ya está confirmado, y a quién pedirle si necesita cambiar algo.»
+### ✨ <Qué cambia y dónde, en pocas palabras: «En "Mi pedido", el local ve si ya confirmó»>
+**Dónde:** la pantalla y quién la usa, en una frase. Ej.: «"Mi pedido", la pantalla donde el encargado de cada local de Redexpres carga lo que necesita del mes.»
+**Qué pasa hoy:** el caso, con los pasos de una persona y lo que ve. Ej.: «Probando como un encargado de local, quisimos corregir 300 a 30 cenefas y no se podía: el pedido ya estaba confirmado, pero la pantalla no lo decía ni a quién pedirle.»
+**Qué cambia:** lo que esa persona va a ver distinto. Ej.: «Ahora ve un cartel verde que dice "Ya confirmaste el pedido" y a quién pedirle si necesita cambiar algo.»
 
-![Antes y ahora: el pedido confirmado en el celular del local](https://raw.githubusercontent.com/.../equipo-nocturno/cuaderno/cuaderno/recorridos/AAAA-MM-DD/...-antes-despues.jpg)
+![Antes y ahora en el celular del local: antes no decía nada; ahora, un cartel verde «Ya confirmaste el pedido»](https://raw.githubusercontent.com/.../equipo-nocturno/cuaderno/cuaderno/recorridos/AAAA-MM-DD/...-antes-despues.jpg)
+_Antes: no decía que el pedido estaba confirmado. Ahora: lo dice y dice a quién pedirle un cambio._
 
-### 🤔 Por qué
-La situación real, contada como un caso. Ej.: «Probando como un encargado de
-local, quisimos corregir 300 a 30 cenefas y no se podía: el pedido ya estaba
-confirmado, pero la pantalla no lo decía ni a quién pedirle.»
+**Qué te pedimos:** ¿lo publicamos? Con **A PRODUCCIÓN**, desde mañana <qué ve la persona>. Con **NO**, <qué le sigue pasando>.
 
 ### 👀 Cómo verlo
 Si querés verlo antes, respondé **A PRUEBAS** y en unos minutos está en el
@@ -769,6 +779,14 @@ con la agencia de punta a punta: anduvo bien.»
 - Hasta 3, una línea cada uno, con a quién le pasa y qué le pasa. Ej.: «El
   local no puede mandar una foto panorámica de la góndola: la rechaza.»
 ```
+
+El antes y ahora va **solo si la diferencia se ve** a simple vista: recortado
+a la zona que cambia, con el cambio marcado y el epígrafe «Antes: … / Ahora:
+…». `evidencia.py` (skill `cuaderno-de-hallazgos`) lo cuida solo: si las dos
+capturas son casi iguales no arma nada, y si cambia una parte chica recorta y
+marca. Sin imagen, el cambio se cuenta con palabras en «Qué cambia». Las
+imágenes del cuaderno la plataforma las mete adentro del mail, así se ven
+también en Outlook de la PC.
 
 Una noche sin cambios: `### 🌙 Esta noche no hubo cambios` y por qué en una
 frase, y después **En qué anduvo el equipo** y **Además encontramos**.

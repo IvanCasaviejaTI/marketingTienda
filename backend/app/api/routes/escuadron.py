@@ -25,7 +25,9 @@
 - POST /escuadron/{agente}/hablar: se le escribe a uno.
 - POST /escuadron/correo/enviar: el «buzón de salida» del Escuadrón (21/12/2026). Las rutinas (solo la
   cuenta de agente) le pasan un mail ya armado y sale con el proveedor de la plataforma
-  (app/services/email_service.py, enviar_mail): su dominio de envío venció y su nube no llega a un SMTP.
+  (app/services/email_service.py, enviar_mail): su dominio de envío venció y su nube no llega a un SMTP. Desde el
+  31/12/2026 las imágenes del HTML que son del repo o de la plataforma van adentro del mail, para que Outlook de
+  escritorio las muestre (app/services/imagenes_del_correo.py).
 - GET /escuadron/correo/recibidos, POST /escuadron/correo/recibidos/leer y GET /escuadron/correo/recibidos/{id}:
   el «buzón de entrada» (22/12/2026: «¿no podemos hacer todo por Gmail?»). Las rutinas (solo la cuenta de agente)
   leen por acá la casilla de Gmail del Escuadrón, que la plataforma lee por IMAP
@@ -88,7 +90,7 @@ from app.models.audit_log import AuditLog
 from app.models.user import User
 from app.services import (
     agentes, correo_gmail, decision_por_correo, email_service, escuadron, escuadron_archivo, escuadron_mundo,
-    escuadron_pizarra, escuadron_uso, guia, ia_cliente,
+    escuadron_pizarra, escuadron_uso, guia, ia_cliente, imagenes_del_correo,
 )
 
 logger = logging.getLogger(__name__)
@@ -708,7 +710,11 @@ async def enviar_correo(
     El tope del día (revisión del 21/12/2026): Gmail cuenta los destinatarios en una ventana de 24 horas y, si se
     pasa, deja la casilla sin mandar hasta un día, y de esa casilla salen también la contraseña olvidada y los
     avisos. El freno por hora vive en memoria y vuelve a cero con cada deploy; este se suma del AuditLog (los
-    destinatarios de las últimas 24 horas) y deja aire para lo demás: ESCUADRON_CORREO_TOPE_DIARIO."""
+    destinatarios de las últimas 24 horas) y deja aire para lo demás: ESCUADRON_CORREO_TOPE_DIARIO.
+
+    Las imágenes (31/12/2026; Ivan: «a través de la computadora, no se pueden ver las fotos»): las del HTML que son
+    de este repo en GitHub o de la plataforma se bajan y van adentro del mail (imagenes_del_correo.incrustar), con la
+    conexión a la base ya suelta. La que no se puede bajar queda con su dirección y un link: el mail sale igual."""
     if not email_service.email_configurado():
         raise HTTPException(status_code=503, detail=SIN_SERVICIO_DE_MAIL)
     if sum(len(a.contenido) for a in body.adjuntos) > _TOPE_BASE64:
@@ -750,9 +756,14 @@ async def enviar_correo(
             "plataforma sin la contraseña olvidada ni los avisos. No se mandó: se libera a medida que pasan las 24 "
             "horas de los anteriores."))
     try:
+        imagenes = await imagenes_del_correo.incrustar(body.html)
+    except Exception as exc:  # noqa: BLE001  (las imágenes nunca frenan un mail: sale como venía)
+        logger.warning("escuadron: no se pudieron meter las imágenes en el mail (%s)", type(exc).__name__)
+        imagenes = imagenes_del_correo.Resultado(body.html, [], 0)
+    try:
         id_ = await email_service.enviar_mail(
-            body.para, body.asunto, body.texto, body.html, nombre=body.nombre, cc=body.cc,
-            reply_to=body.reply_to, cabeceras=body.cabeceras, adjuntos=adjuntos)
+            body.para, body.asunto, body.texto, imagenes.html, nombre=body.nombre, cc=body.cc,
+            reply_to=body.reply_to, cabeceras=body.cabeceras, adjuntos=adjuntos, imagenes=imagenes.imagenes)
     except email_service.AdjuntosMuyPesados as exc:
         raise HTTPException(status_code=413, detail=str(exc)) from None
     except email_service.MailInvalido as exc:
@@ -768,6 +779,8 @@ async def enviar_correo(
     id_archivo = email_service.id_para_el_archivo(id_)
     detalles = {"destinatarios": destinatarios, "asunto": _sin_direcciones(body.asunto)[:80],
                 "adjuntos": len(adjuntos), "proveedor": cual}
+    if imagenes.imagenes or imagenes.como_link:
+        detalles["imagenes"] = imagenes.resumen
     # La huella del Message-ID entero y el PR del pie del informe («Ver el detalle (PR #N)»): cuando Ivan contesta este
     # mail con una palabra clave, su In-Reply-To dice a qué informe contesta (decision_por_correo.hilo_del_mail). El
     # PR, solo si el texto y el HTML (lo que lee Ivan) dicen el mismo (decision_por_correo.pr_del_mail_que_sale).

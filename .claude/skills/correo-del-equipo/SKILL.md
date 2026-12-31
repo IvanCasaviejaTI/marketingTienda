@@ -71,6 +71,16 @@ rutina; hacen falta para mandar **y para leer**):
   como «No es spam» y arme un filtro «Nunca enviar a spam» para el dominio de
   Tienda. Es solo el número: no se leen.
 - Arriba de cada mail va el logo del Escuadrón (lo pone el script).
+- **Las imágenes van adentro del mail** (31/12/2026; Ivan: «En el correo, a
+  través de la computadora, no se pueden ver las fotos, únicamente a través
+  del teléfono»). Outlook de escritorio bloquea las imágenes de afuera; las
+  que vienen adentro del mail las muestra. Por eso la plataforma, al mandar,
+  baja las imágenes del HTML que son de este repo en GitHub (el cuaderno) o
+  de la plataforma (el logo) y las pega al mail, con su texto alternativo.
+  Topes: 8 imágenes y 6 MB entre todas; una grande se achica. Una de otro
+  lado no se baja (en la PC no se va a ver: no la uses). Si una no se pudo
+  bajar, el mail sale igual, con la dirección y un link «Abrir la imagen»
+  abajo. Por eso el cuaderno se sube **antes** de mandar el mail.
 - Todo con `scripts/correo.py` (solo Python, sin instalar nada).
 
 ## Las direcciones no van al repo
@@ -423,7 +433,9 @@ negocio ni de clientes, ni direcciones de mail.
 ## El informe de cada noche
 
 El mail de Clara (formato en `docs/equipo-nocturno/README.md`, *Formato del
-informe*) con este pie, tal cual:
+informe*, y las cuatro partes de cada cosa en la biblioteca de Clara:
+**Dónde**, **Qué pasa hoy**, **Qué cambia**, **Qué te pedimos**) con este pie,
+tal cual:
 
 ```markdown
 ---
@@ -584,9 +596,18 @@ todo lo que sigue. Si `de_campanas` es true, *Las respuestas a las campañas*
      noche*). Lo mismo con A PRUEBAS: si el PR cambia, pierde la etiqueta y
      sale de pruebas.
 
-   **Nunca le hagas a Ivan una pregunta de sí o no en el hilo de un informe**:
-   un «no» suyo descarta el PR. Si hace falta preguntar algo, pedí que lo
-   conteste con palabras («¿cuál preferís, A o B?»).
+   **En el hilo de un informe, ninguna pregunta se contesta con un «no»
+   solo**: un «no» suyo descarta el PR. Una pregunta de sí o no lleva número
+   y se contesta con él («Respondé **1 sí** o **1 no**»); si son opciones,
+   «¿cuál preferís, A o B?». **Una respuesta «<n> sí» o «<n> no»** de Ivan
+   contesta la pregunta número n del mail al que responde (también en el
+   cierre del día): no es una palabra clave. Anotala en
+   `cuaderno/DECISIONES.md` con sus palabras, hacé lo que ese mail decía que
+   pasaba con esa respuesta (o llevalo a la reunión siguiente) y contestale
+   en el hilo qué sigue. Si no queda claro a qué pregunta contesta,
+   preguntale con palabras. **Si Ivan dijo NO a algo, no le pidas el
+   motivo:** si hace falta, contale qué queda roto y hacé una sola pregunta
+   de sí o no, con número.
 2. **Una pregunta.** La contesta quien corresponde (*Quién contesta*): lee
    el cerebro común y lo que haga falta (cuaderno, README, CONTEXTO, el
    código), le pregunta antes al compañero si no es de su oficio y contesta a
@@ -666,8 +687,8 @@ todo lo que sigue. Si `de_campanas` es true, *Las respuestas a las campañas*
        escribió (si quiere, que pegue lo clave en el mail);
      - si hay algo para decidir, que va en el plan como pregunta, con lo que
        recomendamos (acá no preguntes: el plan sale antes de que conteste). Y
-       nunca una pregunta de sí o no en el hilo de un informe: un «no» de Ivan
-       descarta el PR (punto 1);
+       en el hilo de un informe, nada que se conteste con un «no» solo: un
+       «no» de Ivan descarta el PR (punto 1);
      - y al final, según el caso:
        - si lo anotaste recién: «Quedó en la pizarra como pedido #N. En la
          próxima hora hábil te llega el plan, con lo que pensamos cada uno, en

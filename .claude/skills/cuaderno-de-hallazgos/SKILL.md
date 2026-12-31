@@ -155,9 +155,22 @@ Usá `scripts/evidencia.py` para que no pesen y para marcar el problema:
 E=.claude/skills/cuaderno-de-hallazgos/scripts/evidencia.py
 D=$S/cuaderno/cuaderno/recorridos/$(TZ=America/Montevideo date +%F)
 python $E $S/capturas/012-agencia-tablero.png --salida $D/H-012.jpg --marco 40,300,310,60
-python $E $S/capturas/antes.png $S/capturas/despues.png --salida $D/H-012-antes-despues.jpg
+python $E $S/capturas/antes.png $S/capturas/despues.png --salida $D/H-012-antes-despues.jpg \
+  --antes "confirmaba 200 en vez de 2" --ahora "queda 2"
 cp $S/recorrido/resumen.md $D/resumen.md
 ```
+
+**El antes y ahora tiene que mostrar el cambio** (Ivan, 31/12/2026: «te mandan pantallazos que son idénticos»).
+`evidencia.py` lo cuida con dos capturas del mismo tamaño:
+
+- **Si son casi iguales,** no arma nada, dice «casi iguales» y sale con el código 3. Ese antes y ahora no va al
+  mail: el cambio se cuenta con palabras (o se saca la captura de la pantalla donde sí se ve). No lo fuerces con
+  otras capturas iguales.
+- **Si cambia una parte chica,** recorta las dos a esa zona (con aire alrededor, para que se entienda dónde está) y
+  la marca con el recuadro rojo. `--sin-recorte` deja la pantalla entera (marcada igual); `--marco` marca lo que
+  digas vos.
+- **`--antes` y `--ahora`** escriben en las franjas qué cambió, en pocas palabras («ANTES: confirmaba 200 en vez de
+  2»). El epígrafe del mail repite lo mismo: «Antes: … / Ahora: …».
 
 Máximo ~15 capturas por noche: solo evidencia de hallazgos y el antes/después
 de la mejora. El barrido completo NO se sube (son cientos de imágenes).
@@ -177,5 +190,7 @@ https://raw.githubusercontent.com/<dueño>/<repo>/equipo-nocturno/cuaderno/cuade
 
 `<dueño>/<repo>` sale de `git remote get-url origin` (las dos últimas partes;
 hoy `IvanCasaviejaTI/marketingTienda`). Clara las pone en el informe como
-`![Antes y después](esa-dirección)`. Por eso el cuaderno se sube **antes**
-del commit del informe.
+`![<qué se ve y qué cambió>](esa-dirección)`. Por eso el cuaderno se sube
+**antes** del commit del informe y del mail: al mandarlo, la plataforma baja
+estas imágenes y las mete adentro del mail, así se ven también en Outlook de
+la PC (si todavía no están subidas, van como link).
