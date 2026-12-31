@@ -626,7 +626,9 @@ export default function PreciosPage() {
 
   // "Más barato": de lo que se ve, en la misma moneda que el más relevante y,
   // si la búsqueda dice un tamaño, de ese tamaño (H-168, ver lib/precios/masBarato.ts).
-  const cheapest = results ? masBarato(visible, lastQuery) : undefined;
+  // Con una parte sin revisar, «Más barato» podría ser justo lo que no se buscó
+  // (en la prueba ganaba el aceite de soja): sin revisar todo, no se destaca nada.
+  const cheapest = results && estadoFiltro === "revisado" ? masBarato(visible, lastQuery) : undefined;
   // Si se filtró por tamaño, el renglón lo dice: «Más barato en 1 kg».
   const tamanoDelMasBarato = etiquetaDelTamano(lastQuery);
   const hasResults = results !== null && results.length > 0;
@@ -975,7 +977,7 @@ export default function PreciosPage() {
               <Info size={14} className="shrink-0 mt-px text-slate-500 dark:text-slate-400" aria-hidden="true" />
               <span>
                 {estadoFiltro === "parcial" && filtroSinRevisar > 0
-                  ? t("precios.valentina.avisoLista", { sinRevisar: filtroSinRevisar, total: results?.length ?? 0 })
+                  ? t("precios.valentina.avisoLista", { sinRevisar: filtroSinRevisar, count: results?.length ?? 0 })
                   : t("precios.valentina.avisoListaSinFiltro")}
               </span>
             </p>

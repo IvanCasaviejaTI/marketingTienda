@@ -99,6 +99,26 @@ def test_un_solo_producto_que_falla_no_se_reintenta(monkeypatch):
     assert filtro == {"indices_mantener": [0], "conteo_por_marca": {}, "fallo_parcial": True, "sin_revisar": 1}
 
 
+def test_si_el_modelo_se_saltea_productos_cuentan_como_sin_revisar_no_como_descartados(monkeypatch):
+    # JSON válido pero incompleto: solo contestó por el 1 (girasol) y el 3 no es un dict.
+    async def incompleto(system, prompt, max_tokens=800, effort=None):
+        return json.dumps({"items": {"1": {"mantener": True, "marca": "Optimo"}, "3": "sí"}}), 10, 10
+
+    monkeypatch.setattr(precios_ia, "_ask_claude", incompleto)
+    filtro = _filtrar()
+    assert filtro["indices_mantener"] == [0, 1, 2, 3]  # la soja (2) y el sunflower (3) no se pierden callados
+    assert filtro["sin_revisar"] == 2 and filtro["fallo_parcial"] is True
+
+
+def test_items_vacio_es_todo_sin_revisar(monkeypatch):
+    async def vacio(system, prompt, max_tokens=800, effort=None):
+        return '{"items": {}}', 10, 10
+
+    monkeypatch.setattr(precios_ia, "_ask_claude", vacio)
+    filtro = _filtrar()
+    assert filtro["indices_mantener"] == [0, 1, 2, 3] and filtro["sin_revisar"] == 4
+
+
 def test_sin_resultados_no_hay_nada_sin_revisar():
     assert _filtrar([])["sin_revisar"] == 0
 

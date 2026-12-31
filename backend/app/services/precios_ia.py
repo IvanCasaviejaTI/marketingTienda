@@ -307,6 +307,7 @@ async def filtrar_relevancia_automatica(termino: str, items: list[dict], db=None
     fallo_parcial = False
     sin_revisar = 0  # filas (contando sucursales) que se muestran sin que Valentina las haya revisado
     tandas_fallidas = 0
+    entradas_faltantes = 0  # productos por los que una tanda que sí volvió no dijo nada
 
     # El merge de resultados y el logueo de uso quedan secuenciales acá --
     # AsyncSession no soporta uso concurrente desde varias corutinas a la vez
@@ -325,7 +326,16 @@ async def filtrar_relevancia_automatica(termino: str, items: list[dict], db=None
 
         for n, key in enumerate(tanda, start=1):
             entrada = resultado_items.get(str(n))
-            if not isinstance(entrada, dict) or entrada.get("mantener") is not True:
+            if not isinstance(entrada, dict):
+                # El modelo no contestó por este producto (JSON válido pero incompleto, o
+                # {"items": {}}): no es un «no corresponde», es «no lo revisé». Fail-open,
+                # y la pantalla lo cuenta como sin revisar en vez de perderlo callado.
+                fallo_parcial = True
+                entradas_faltantes += 1
+                mantener.add(key)
+                sin_revisar += len(grupos[key])
+                continue
+            if entrada.get("mantener") is not True:
                 continue
             mantener.add(key)
             marca = entrada.get("marca")
@@ -335,9 +345,10 @@ async def filtrar_relevancia_automatica(termino: str, items: list[dict], db=None
                 marca_display.setdefault(marca_key, marca)
                 conteo_por_marca_norm[marca_key] = conteo_por_marca_norm.get(marca_key, 0) + len(grupos[key])
 
-    if tandas_fallidas:
-        log.warning("precios_ia.filtrar_relevancia_automatica: '%s' quedó con %d de %d tandas sin revisar "
-                    "(%d precios sin filtrar)", termino, tandas_fallidas, len(tandas), sin_revisar)
+    if tandas_fallidas or entradas_faltantes:
+        log.warning("precios_ia.filtrar_relevancia_automatica: '%s' quedó con %d de %d tandas sin revisar y %d "
+                    "productos sin respuesta (%d precios sin filtrar)", termino, tandas_fallidas, len(tandas),
+                    entradas_faltantes, sin_revisar)
 
     conteo_por_marca = {marca_display[k]: v for k, v in conteo_por_marca_norm.items()}
     indices_mantener = sorted(idx for key in mantener for idx in grupos[key])

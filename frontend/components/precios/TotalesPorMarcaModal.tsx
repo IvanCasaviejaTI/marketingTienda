@@ -30,7 +30,18 @@ export default function TotalesPorMarcaModal({ conteoPorMarca, totalReal, filas,
   // (Ivan buscó «aceite de girasol» y le salió soja, 31/12/2026).
   const aviso = estado === "sin_filtrar"
     ? t("precios.valentina.sinFiltro")
-    : estado === "parcial" ? t("precios.valentina.falloParcial", { sinRevisar, total }) : null;
+    : estado === "parcial" ? t("precios.valentina.falloParcial", { sinRevisar, count: total }) : null;
+  // Los dos números, cada uno con su plural («1 producto distinto», «3 precios…»).
+  const numeros = {
+    productos: t("precios.valentina.productosDistintos", { count: filas }),
+    precios: t("precios.valentina.preciosContando", { count: total }),
+  };
+  const subtitulo = marcas.length === 0
+    ? "precios.valentina.modalSubtitleSinMarcas"
+    // Con una parte sin revisar, los números por marca son solo de lo revisado.
+    : estado === "parcial" ? "precios.valentina.modalSubtitleParcial" : "precios.valentina.modalSubtitle";
+  const titulo = estado === "sin_filtrar" ? "precios.valentina.modalTitleSinFiltro"
+    : estado === "parcial" ? "precios.valentina.modalTitleSinRevisar" : "precios.valentina.modalTitle";
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onContinuar}>
@@ -43,20 +54,21 @@ export default function TotalesPorMarcaModal({ conteoPorMarca, totalReal, filas,
         <div className="flex items-center gap-1.5 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
           <PackageCheck size={15} className="text-brand-500" />
           <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-            {t(estado === "revisado" ? "precios.valentina.modalTitle" : "precios.valentina.modalTitleSinRevisar")}
+            {t(titulo)}
           </p>
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-2">
-          <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
-            {t(marcas.length > 0 ? "precios.valentina.modalSubtitle" : "precios.valentina.modalSubtitleSinMarcas", { filas, total })}
-          </p>
+          {/* Primero lo que no se revisó: es lo que cambia cómo leer el resto. */}
           {aviso && (
             <p role="status" className="flex items-start gap-1.5 text-xs text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 rounded-lg px-3 py-2 mb-2">
               <Info size={14} className="shrink-0 mt-px text-slate-500 dark:text-slate-400" aria-hidden="true" />
               <span>{aviso}</span>
             </p>
           )}
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
+            {t(subtitulo, numeros)}
+          </p>
           {marcas.length === 0 && !aviso && (
             <p className="text-sm text-slate-400 text-center py-4">
               {t("precios.valentina.sinMarcas")}
