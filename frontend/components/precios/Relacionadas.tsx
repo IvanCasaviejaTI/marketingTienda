@@ -44,10 +44,15 @@
 // página, con sus pares, y lo que cuenta la pantalla (cuántos se ven, las
 // cadenas) se le piden al servidor, que busca, filtra y ordena (ver
 // lib/precios/paginas.ts). «Mi surtido» se pide además entera, para el panel.
+//
+// Debajo de los pares de cada producto, lo que propone la base viva de productos (Ivan, 31/12/2026: «una
+// plataforma viva e interconectada»): lo que Valentina encontró en Buscar precios para ese SKU (o confirmó una
+// persona), con de dónde salió, la foto, el precio, si está disponible y desde cuándo no cambia. Entra a la lista
+// solo si el dueño dice «Es el mismo»; «No es» no se vuelve a proponer (lib/precios/sugerencias.ts).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  ArrowDown, ArrowLeftRight, ArrowUp, Camera, ChevronDown, ExternalLink, Loader2, RefreshCw, RotateCcw, Search,
-  SlidersHorizontal, Trash2,
+  ArrowDown, ArrowLeftRight, ArrowUp, Camera, Check, ChevronDown, ExternalLink, Loader2, RefreshCw, RotateCcw, Search,
+  SlidersHorizontal, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
@@ -73,6 +78,10 @@ import {
 } from "@/lib/precios/canasta";
 import { diferenciaConTi, textoDiferencia } from "@/lib/precios/soloEste";
 import { linkDeTienda } from "@/lib/precios/productosTi";
+import {
+  conLasQueLlegaron, diaCompleto, origen, paraGuardar, relacionesParaPedir, sinSugerencia, type SugerenciaDeLaBase,
+  type SugerenciasPorRelacion,
+} from "@/lib/precios/sugerencias";
 import { preguntar } from "@/store/preguntas";
 import { CADENA_CONFIG, CadenaBadge, seBajaDesdeLaOficina } from "@/components/precios/cadenaConfig";
 import FotoCadena from "@/components/precios/FotoCadena";
@@ -890,6 +899,94 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar, marcada = false, surtido =
   );
 }
 
+/** Lo que la base viva de productos propone para una relación (Ivan, 31/12/2026: «una plataforma viva e
+ *  interconectada»; ver lib/precios/sugerencias.ts): lo que una búsqueda de Valentina atada a este SKU, o una
+ *  persona, dio por el mismo producto. Va aparte de los pares, con el borde punteado: no está en la lista hasta que
+ *  la persona dice «Es el mismo» (se guarda como lo que elige en «Buscar gemelos»); «No es» queda en la base y no
+ *  se vuelve a proponer. */
+function SugerenciasDeLaBase({ sugerencias, ocupada, onEsElMismo, onNoEs }: {
+  sugerencias: SugerenciaDeLaBase[];
+  /** La sugerencia que se está guardando (mientras tanto, las otras esperan). */
+  ocupada: string | null;
+  onEsElMismo: (s: SugerenciaDeLaBase) => void;
+  onNoEs: (s: SugerenciaDeLaBase) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-1.5">
+      <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400" title={t("precios.relacionados.base.ayuda")}>
+        {t("precios.relacionados.base.titulo", { count: sugerencias.length })}
+      </p>
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2.5">
+        {sugerencias.map((s) => {
+          const de = origen(s);
+          const desde = diaCompleto(s.precio_sin_cambios_desde);
+          return (
+            <div key={s.id} className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-900/60 p-2.5 flex flex-col gap-1.5 min-w-0">
+              <CadenaBadge tienda={s.tienda} />
+              <FotoCadena src={s.imagen} alt={s.nombre} className="w-full h-24" />
+              <a
+                href={/^https?:\/\//i.test(s.url) ? s.url : undefined}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs leading-snug text-slate-700 dark:text-slate-200 hover:text-brand-600 dark:hover:text-brand-400 line-clamp-2 min-h-[2rem]"
+                title={s.nombre}
+              >
+                {s.nombre}
+              </a>
+              <div className="flex items-center gap-1 flex-wrap">
+                {s.precio === null ? (
+                  <span className="text-xs text-slate-400">{t("precios.relacionados.base.sinPrecio")}</span>
+                ) : (
+                  <span className="text-sm font-bold text-slate-900 dark:text-slate-100">{fMoneyByCurrency(s.precio, s.moneda)}</span>
+                )}
+                {s.disponible === "si" && (
+                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-400">
+                    {t("precios.relacionados.base.disponible")}
+                  </span>
+                )}
+                {s.disponible === "no" && (
+                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded-full bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-400">
+                    {t("precios.relacionados.base.sinStock")}
+                  </span>
+                )}
+              </div>
+              {desde && (
+                <span className="text-[10.5px] text-slate-500 dark:text-slate-400">{t("precios.relacionados.base.sinCambiosDesde", { fecha: desde })}</span>
+              )}
+              <span className="text-[10.5px] text-slate-500 dark:text-slate-400" title={s.por_que ?? undefined}>
+                {t(de.clave, { fecha: de.fecha })}
+              </span>
+              <div className="flex items-center gap-1.5 mt-auto pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => onEsElMismo(s)}
+                  disabled={!!ocupada}
+                  className="flex-1 inline-flex items-center justify-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-50"
+                  title={t("precios.relacionados.base.esElMismoAyuda")}
+                >
+                  {ocupada === s.id ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} aria-hidden />}
+                  {t("precios.relacionados.base.esElMismo")}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNoEs(s)}
+                  disabled={!!ocupada}
+                  className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+                  title={t("precios.relacionados.base.noEsAyuda")}
+                >
+                  <X size={12} aria-hidden />
+                  {t("precios.relacionados.base.noEs")}
+                </button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 /** Lo que se le pidió al servidor: lo que contestó o que no pudo. */
 type Bloque = PaginaDeLaLista | "error";
 
@@ -1022,6 +1119,22 @@ export default function Relacionadas({
   const relaciones = aLaVista ? aLaVista.datos.relaciones.slice(aLaVista.desde, aLaVista.desde + POR_PAGINA) : [];
   // Los productos de cada relación, agrupados una sola vez por pedido.
   const porRelacion = useMemo(() => agruparPorRelacion(datos?.items ?? []), [datos]);
+
+  // Lo que propone la base viva de productos para las relaciones de la página (31/12/2026), solo a quien lo puede
+  // sumar (el dueño, con la lista activa). Se pide aparte y después de la página: si tarda o falla, la lista se ve
+  // igual y sin sugerencias. Lo de las páginas ya vistas queda (volver a una no espera).
+  const conSugerencias = propia && activa;
+  const [sugeridas, setSugeridas] = useState<SugerenciasPorRelacion>({});
+  const [sugerenciaOcupada, setSugerenciaOcupada] = useState<string | null>(null);
+  const relacionesDeLaBase = conSugerencias ? relacionesParaPedir(relaciones.map((r) => r.id)) : "";
+  useEffect(() => {
+    if (!relacionesDeLaBase) return;
+    let vivo = true;
+    relacionadosApi.sugerencias(lista.id, relacionesDeLaBase)
+      .then(({ data }) => { if (vivo) setSugeridas((antes) => conLasQueLlegaron(antes, relacionesDeLaBase, data.sugerencias)); })
+      .catch(() => { /* sin sugerencias: lo demás se ve igual */ });
+    return () => { vivo = false; };
+  }, [relacionesDeLaBase, lista.id, version]);
   const sueltos = datos?.sueltos ?? [];
   const deLaLista = datos?.cadenas ?? [];
   const cantidadRelaciones = datos?.cantidad_relaciones ?? lista.cantidad_relaciones;
@@ -1140,6 +1253,37 @@ export default function Relacionadas({
       onRecargar();
     } catch {
       toast.error(t("precios.listas.itemDeleteError"));
+    }
+  }
+
+  // «Es el mismo»: se guarda como lo que se elige en «Buscar gemelos» (con el precio de la sucursal de referencia
+  // de la lista) y se ve al toque; después se vuelve a pedir lo que se ve, con las cuentas al día.
+  async function esElMismo(rel: Relacion, s: SugerenciaDeLaBase) {
+    setSugerenciaOcupada(s.id);
+    try {
+      const { data } = await relacionadosApi.guardar({ ti_sku: rel.ti_sku, watchlist_id: lista.id, productos: [paraGuardar(s)] });
+      conRelacion(data.relacion, data.items);
+      setSugeridas((antes) => sinSugerencia(antes, rel.id, s.id));
+      toast.success(t("precios.relacionados.base.sumada", { codigo: rel.codigo }));
+      onRecargar();
+    } catch (e) {
+      toast.error(extractErrorDetail(e, t("precios.relacionados.base.errorSumar")));
+    } finally {
+      setSugerenciaOcupada(null);
+    }
+  }
+
+  // «No es»: queda en la base (no se vuelve a proponer y Buscar precios lo aprende).
+  async function noEs(rel: Relacion, s: SugerenciaDeLaBase) {
+    setSugerenciaOcupada(s.id);
+    try {
+      await relacionadosApi.noEs(rel.id, s.id);
+      setSugeridas((antes) => sinSugerencia(antes, rel.id, s.id));
+      toast.success(t("precios.relacionados.base.descartada"));
+    } catch (e) {
+      toast.error(extractErrorDetail(e, t("precios.relacionados.base.errorNoEs")));
+    } finally {
+      setSugerenciaOcupada(null);
     }
   }
 
@@ -1309,6 +1453,14 @@ export default function Relacionadas({
               ))}
             </div>
             {pares.length === 0 && <p className="text-xs text-slate-400">{t("precios.relacionados.sinPares")}</p>}
+            {conSugerencias && (sugeridas[String(rel.id)]?.length ?? 0) > 0 && (
+              <SugerenciasDeLaBase
+                sugerencias={sugeridas[String(rel.id)]}
+                ocupada={sugerenciaOcupada}
+                onEsElMismo={(s) => esElMismo(rel, s)}
+                onNoEs={(s) => noEs(rel, s)}
+              />
+            )}
           </div>
         );
       })}

@@ -33,13 +33,21 @@ mira solo si la persona tiene ai.precios; si no, queda el porcentaje.
   POST   /relacionados/pares              — «Buscar pares»: UN SKU por pedido a una lista relacionada
                                             (lo que ya se sabe se copia; lo demás, en vivo sin
                                             Valentina: app/services/pares_de_skus.py)
+  GET    /relacionados/lista/{id}/sugerencias?relaciones= — lo que la base viva propone como par de
+                                            esas relaciones (las de la página que se ve; solo el dueño):
+                                            app/services/relacionadas_de_la_base.py
+  POST   /relacionados/{id}/no-es         — «No es» en una sugerencia de la base viva: queda en la base
+                                            como veredicto de persona (Buscar precios lo aprende)
+
+Lo que una persona confirma (POST /relacionados) o rechaza (los «descartados», «No es», sacar un par que
+Valentina había dado por el mismo) va también a la base viva de productos, después de contestarle.
 """
 import asyncio
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel, Field, ValidationError, field_validator
 from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -58,6 +66,7 @@ from app.models.watchlist_item import WatchlistItem
 from app.models.watchlist_share import WatchlistShare
 from app.services import agentes, avisos_de_listas, carga_de_relaciones, fichas, productos_ti
 from app.services import pares_de_skus as pares
+from app.services import relacionadas_de_la_base as de_la_base
 from app.services import relacionados as rel_svc
 from app.services.ai_usage_service import resumir_usage
 
@@ -172,6 +181,11 @@ class GuardarRequest(BaseModel):
 
 class ParecidosRequest(BaseModel):
     tienda: str = Field(min_length=1, max_length=50)
+
+
+class NoEsRequest(BaseModel):
+    """«No es» en una sugerencia de la base viva: el id del producto en la base («<cadena>:<código>»)."""
+    producto_id: str = Field(min_length=3, max_length=300)
 
 
 class ParesProductosRequest(BaseModel):
@@ -399,6 +413,7 @@ async def foto(
 async def guardar(
     request: Request,
     payload: GuardarRequest,
+    background: BackgroundTasks,
     current_user: User = Depends(require_permission(PERMISO)),
     db: AsyncSession = Depends(get_db),
 ):
@@ -445,7 +460,15 @@ async def guardar(
             p.nombre, [e.model_dump() for e in payload.productos], [d.model_dump() for d in payload.descartados],
         ):
             await agentes.senal("precios", tipo, detalle, current_user.id)
-    return {"watchlist_id": lista.id, "lista_nombre": lista.nombre, **(await _respuesta(db, rel))}
+    respuesta = await _respuesta(db, rel)
+    # Y a la base viva de productos, para que Buscar precios lo sepa: lo que guardó es el mismo producto (también lo
+    # que ya estaba en la lista y sumó a la relación) y lo que destildó, no. Después de contestarle: nunca la demora.
+    if not payload.parecido:
+        pedidos = set(payload.item_ids)
+        de_la_lista = [{**it, "precio": it["precio_actual"]} for it in respuesta["items"] if it["id"] in pedidos]
+        background.add_task(de_la_base.aprender_de_lo_guardado, p.sku, p.nombre, [*productos, *de_la_lista],
+                            [d.model_dump() for d in payload.descartados])
+    return {"watchlist_id": lista.id, "lista_nombre": lista.nombre, **respuesta}
 
 
 @router.post("/cargar-archivo", status_code=201)
@@ -855,6 +878,84 @@ async def buscar_parecidos(
     _auditar(db, request, current_user, {"parecidos": rel.codigo, "tienda": payload.tienda, "termino": resultado["termino"]})
     await db.commit()
     return {"relacion_id": rel.id, "tienda": payload.tienda, **resultado}
+
+
+# ── Lo que propone la base viva (app/services/relacionadas_de_la_base.py) ────
+
+@router.get("/lista/{watchlist_id}/sugerencias")
+@limiter.limit("60/minute")
+async def sugerencias_de_la_base(
+    request: Request,
+    watchlist_id: int,
+    relaciones: str = Query("", max_length=2000),
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lo que la base viva de productos dio por el mismo producto que el de Tienda de cada una de esas
+    `relaciones` (ids separados por comas: las de la página que se ve), para que la persona lo confirme («Es el
+    mismo»: POST /relacionados) o no («No es»). Sin lo que la relación ya tiene ni lo que una persona dijo que no
+    es. Solo el dueño y con la lista activa (es quien lo puede sumar). Lee la base de datos una vez (las relaciones
+    y sus pares) y nunca escribe; si la base viva no contesta a tiempo, sin sugerencias."""
+    lista = await _lista_propia(db, watchlist_id, current_user.id)
+    try:
+        ids = list(dict.fromkeys(int(x) for x in relaciones.split(",") if x.strip()))[:de_la_base.TOPE_RELACIONES]
+    except ValueError:
+        raise HTTPException(status_code=422, detail="relaciones: los números de las relaciones, separados por comas.")
+    if not ids or lista.estado != "activa":
+        return {"sugerencias": {}}
+    rels = (await db.execute(
+        select(Relacion.id, Relacion.ti_sku, Relacion.ti_nombre)
+        .where(Relacion.watchlist_id == lista.id, Relacion.id.in_(ids))
+    )).all()
+    if not rels:
+        return {"sugerencias": {}}
+    pares: dict[int, list[dict]] = {}
+    for rid, tienda, sku, url in (await db.execute(
+        select(WatchlistItem.relacion_id, WatchlistItem.tienda, WatchlistItem.sku, WatchlistItem.url)
+        .where(WatchlistItem.relacion_id.in_([r.id for r in rels]))
+    )).all():
+        pares.setdefault(rid, []).append({"tienda": tienda, "sku": sku, "url": url})
+    # De la base de datos no hace falta nada más: se suelta la conexión antes de esperar a la base viva (se pide
+    # con cada página que se ve).
+    await db.close()
+    sugeridas = await de_la_base.sugerencias([
+        {"id": r.id, "ti_sku": r.ti_sku, "ti_nombre": r.ti_nombre, "pares": pares.get(r.id, [])} for r in rels
+    ])
+    return {"sugerencias": {str(rid): lista_ for rid, lista_ in sugeridas.items()}}
+
+
+@router.post("/{relacion_id}/no-es")
+@limiter.limit("60/minute")
+async def no_es_el_mismo(
+    request: Request,
+    relacion_id: int,
+    payload: NoEsRequest,
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    """«No es» en una sugerencia de la base viva: queda en la base como veredicto de persona (no es el mismo que
+    el de Tienda de esa relación), así no se vuelve a proponer y Buscar precios lo sabe. Si lo había dado por bueno
+    Valentina, se lo dice (agentes.senal), como al sacar un par suyo. Solo el dueño, con la lista activa."""
+    rel, lista = await _relacion(db, relacion_id, current_user.id, solo_dueno=True)
+    if lista.estado != "activa":
+        raise HTTPException(status_code=400, detail="La lista está finalizada.")
+    try:
+        propuesto = await de_la_base.no_es(rel.ti_sku, rel.ti_nombre, payload.producto_id)
+    except Exception as exc:
+        logger.warning("relacionados: «No es» de %s en %s — %s", payload.producto_id, rel.codigo, type(exc).__name__)
+        raise HTTPException(status_code=502, detail="La base de productos no contestó. Probá de nuevo en un rato.")
+    if propuesto is None:
+        raise HTTPException(status_code=404, detail="Ese producto ya no está en la base de productos.")
+    producto, veredicto = propuesto
+    _auditar(db, request, current_user, {"no_es": producto.id, "relacion": rel.codigo, "lista": lista.id})
+    await db.commit()
+    if veredicto is not None and veredicto.quien == "ia":
+        await agentes.senal("precios", "no_es_el_mismo", {
+            "ti": rel.ti_nombre, "tienda": producto.cadena, "producto": producto.nombre,
+            "valentina_dijo": rel_svc._lo_que_dijo(True, veredicto.por_que or None),
+            "accion": "dijo «No es» a lo que propuso la base de productos",
+        }, current_user.id)
+    return {"relacion_id": rel.id, "producto_id": producto.id}
 
 
 @router.delete("/{relacion_id}", status_code=204)

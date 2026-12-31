@@ -2789,6 +2789,14 @@ export const relacionadosApi = {
   // página solo deja ver directo las fotos de Tienda Inglesa (img-src).
   foto: (url: string) =>
     api.get<Blob>("/relacionados/foto", { params: { url }, responseType: "blob", timeout: 30_000 }),
+  // Lo que la base viva de productos propone como par de las relaciones de la página que se ve (31/12/2026;
+  // lib/precios/sugerencias.ts): `relaciones`, sus ids separados por comas. «Es el mismo» se guarda con `guardar`.
+  sugerencias: (watchlistId: number, relaciones: string) =>
+    api.get<{ sugerencias: import("./precios/sugerencias").SugerenciasPorRelacion }>(
+      `/relacionados/lista/${watchlistId}/sugerencias`, { params: { relaciones }, timeout: 15_000 }),
+  // «No es»: queda en la base que no es el mismo (no se vuelve a proponer y Buscar precios lo aprende).
+  noEs: (relacionId: number, productoId: string) =>
+    api.post<{ relacion_id: number; producto_id: string }>(`/relacionados/${relacionId}/no-es`, { producto_id: productoId }),
 };
 
 // ---------------------------------------------------------------------------
