@@ -44,7 +44,8 @@ su propio proceso (la memoria de uno se devuelve antes de arrancar el siguiente)
    de cada sección por cadena, semana a semana, y se pueda poner al día una sección a mitad de semana.
    Después de lo del mail (si no llega, el mail sale igual) y con su propio tope (TOPE_CATALOGO_MIN).
    No en una corrida de algunas cadenas ni con tope de páginas (como la subida: no reemplazan lo de
-   la semana). Hecho, se borran los JSONL; al final, el estado de la
+   la semana). Después, la base viva de productos (base_viva_semilla.py --jsonl, si hay permiso del Drive): lo de
+   la semana se fusiona con la base de Buscar precios. Hecho, se borran los JSONL; al final, el estado de la
    corrida, y se borra la carpeta de trabajo.
 
 Para que entrara en Render (512 MB compartidos con la API hasta el 14/12/2026; poco disco), los JSONL se escriben
@@ -115,6 +116,7 @@ TOPE_CONTROL_MIN = 20
 # El catálogo de la competencia: leer los JSONL otra vez (GDU, ~5 millones de filas: un par de minutos),
 # bajar el feed de Tienda para las secciones y guardar unos cientos de archivos chicos.
 TOPE_CATALOGO_MIN = 20
+TOPE_BASE_VIVA_MIN = 15   # la base viva de productos (base_viva_semilla.py --jsonl)
 # Lo mínimo que tiene que quedarle a la corrida para armar el catálogo (va último y sin apuro: lo del mail
 # ya quedó guardado; si no entra, esa semana Mi competencia sigue con el catálogo de la anterior).
 MINIMO_CATALOGO_S = 4 * 60
@@ -343,6 +345,14 @@ def entregar(c: Corrida, fecha: str, parcial: bool, almacen: alm.Almacen, cadena
             args += ["--carpeta-local", str(almacen.carpeta)]  # el mismo lugar que el resto, sin la clave
         paso("catalogo", args, "catalogo.log", "no se pudo armar el catálogo de la competencia",
              tope_s=min(TOPE_CATALOGO_MIN * 60, c.restan_s() - 60))
+        # La base viva de productos (base_viva_semilla.py): lo de la semana, con «Disponible» y «Precio sin cambios
+        # desde», se fusiona con la base del Drive (la que usa Buscar precios). Con los JSONL todavía en disco.
+        if de.hay_drive(c.env) and c.restan_s() > MINIMO_CATALOGO_S:
+            c.anotar(f"=== Base viva de productos {_hora()}")
+            paso("base_viva", ["scripts/base_viva_semilla.py", "--jsonl", str(t), "--fecha", fecha, "--secciones",
+                               "--subir", "--informe", str(t / "base_viva.json")], "base_viva.log",
+                 "no se pudo poner al día la base viva de productos",
+                 tope_s=min(TOPE_BASE_VIVA_MIN * 60, c.restan_s() - 60))
     for j in list(t.glob("*.jsonl")) + list(t.glob("*.jsonl.gz")):
         j.unlink(missing_ok=True)
     return {"pasos": pasos, "guardados": guardados}

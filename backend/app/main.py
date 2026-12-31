@@ -243,6 +243,13 @@ async def lifespan(app: FastAPI):
         precios_semana_task = asyncio.create_task(run_precios_semana_loop())
         logger.info("precios_semana: loop iniciado (los lunes a las %d, hora de Uruguay)", settings.PRECIOS_SEMANA_HORA)
 
+    # La base viva de productos de la competencia (31/12/2026): se baja del Drive en un hilo apenas arranca, para
+    # que la primera búsqueda de Buscar precios ya la tenga. Nunca hace esperar el arranque. Ver
+    # app/services/base_viva.py.
+    if mantenimiento:
+        from app.services.base_viva_drive import precalentar
+        precalentar()
+
     # Arrancar chequeo de anomalías de campañas de Medios (dashboard/canales/campaigns)
     campaign_alerts_task = None
     if mantenimiento and settings.CAMPAIGN_ALERTS_CHECK_INTERVAL_HOURS > 0:
@@ -284,6 +291,11 @@ async def lifespan(app: FastAPI):
     # está migrada. Ver el comentario ahí.
 
     yield
+
+    # Lo de la base viva que no llegó a guardarse en el Drive (se guarda de a tandas cada minuto).
+    if mantenimiento:
+        from app.services.base_viva_drive import guardar_al_apagar
+        await guardar_al_apagar()
 
     if despierto_task:
         despierto_task.cancel()
