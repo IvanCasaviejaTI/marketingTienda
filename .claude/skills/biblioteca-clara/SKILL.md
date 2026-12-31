@@ -298,6 +298,9 @@ Entera, cada vez: también en las noches sin cambios y en las respuestas.
 - [ ] Ninguna dirección de mail, clave ni contraseña (tampoco en el PR).
 - [ ] No escribiste el pie de las palabras clave: lo agrega el coordinador (y el pie de
       siempre, que copia a Ivan, lo agrega el script de correo).
+- [ ] Si el mail pide decidir algo, ya se miró que no esté publicado
+      (`correo-del-equipo`, «Antes de pedir una decisión…»). Si ya está en
+      `main`, no va el mail: una línea «ya está publicado» en el cierre.
 
 **Si es una respuesta en un hilo**
 

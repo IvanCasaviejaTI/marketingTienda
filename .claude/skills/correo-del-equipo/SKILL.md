@@ -453,6 +453,24 @@ Si el texto y el HTML no dicen el mismo PR, no guarda ninguno y su palabra
 clave no publica nada. El mail de un pedido construido («☀️ Pedido #N»,
 skill `pedidos-de-cambios`) y los del soporte del scrapeo llevan el mismo pie.
 
+**Antes de pedir una decisión, mirá que no esté ya publicado** (31/12/2026:
+el #325 entró a `main` a las 8:10 y a las 8:31 salió el #327 «Reemplaza a
+#325», con los mismos dos archivos, y un mail a Ivan para decidirlo). Antes
+de abrir un PR que reemplaza a otro o de mandar un mail que pide A
+PRODUCCIÓN, A PRUEBAS, NO o un «Para decidir»:
+
+```bash
+git fetch -q origin main
+gh pr view <N del original> --json state,mergedAt   # si reemplaza a otro: MERGED = ya está publicado
+ARCHIVOS=$(git diff --name-only "$(git merge-base origin/main HEAD)" HEAD)
+git diff --quiet origin/main HEAD -- $ARCHIVOS && echo "ya está en main"
+```
+
+Si el original dice `MERGED` o lo que lleva tu rama ya está igual en `main`,
+no abras el PR ni mandes el mail: en el cierre (o en el hilo, si alguien
+preguntó), una línea: «<qué>: ya está publicado desde el <día y hora>, no hay
+nada para decidir».
+
 Ivan decide sobre lo que vio en ese mail: el publicador no publica lo que
 llegó al PR **después de que salió el mail** que contesta. Si le subís un
 commit a un PR que Ivan todavía tiene que decidir (lo juntás con main, le
