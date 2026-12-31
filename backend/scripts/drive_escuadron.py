@@ -23,6 +23,11 @@ Por la API REST de Drive v3 con requests (sin dependencias nuevas; se importa re
 módulo se puede importar con la biblioteca estándar sola). Cada archivo se sube con la subida reanudable de Drive,
 leyendo de a TRAMO del disco: nunca un archivo entero en memoria, y si la red se corta sigue desde donde quedó.
 
+Desde el 31/12/2026 la biblioteca del Escuadrón (lo que estudia cada uno) vive acá también, en «Biblioteca del
+Escuadrón/» (app/services/biblioteca.py). Son archivos chicos (una lección, el índice): se crean y se reescriben de
+un saque, con los datos y lo de afuera (el nombre, las propiedades) en el mismo pedido (crear_archivo, reescribir), y
+se leen enteros (leer). Con `drive.file` la plataforma lee y reescribe lo que subió ella.
+
 El permiso se da una vez, con la cuenta del Escuadrón (backend/scripts/autorizar_drive.py). En el servidor
 viene de las variables de entorno de Render (nunca del repo):
 
@@ -39,6 +44,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import time
 from datetime import date, timedelta
 from pathlib import Path
@@ -50,6 +56,8 @@ API = "https://www.googleapis.com/drive/v3"
 SUBIDA = "https://www.googleapis.com/upload/drive/v3/files"
 CARPETA = "application/vnd.google-apps.folder"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+# Lo que se pide de cada archivo al listar (listar(campos=...)).
+CAMPOS = "id,name,mimeType,size,createdTime"
 RAIZ = "Precios de la competencia"
 SEMANAS = 12
 # Lo que se manda por pedido en la subida reanudable: Drive pide múltiplos de 256 KiB (salvo el último tramo).
@@ -170,6 +178,22 @@ def prohibidos(nombres: list[str]) -> list[str]:
     return [n for n in nombres if NOMBRE_PROHIBIDO.search(n)]
 
 
+def multipart(metadatos: dict, datos: bytes, tipo: str, separador: str | None = None) -> tuple[bytes, str]:
+    """El cuerpo de una subida «multipart» de Drive (lo de afuera en JSON y los datos, en un solo pedido) y su
+    Content-Type. El separador es al azar y nunca aparece en los datos. Pura (salvo el azar)."""
+    separador = separador or secrets.token_hex(16)
+    while separador.encode() in datos:
+        separador = secrets.token_hex(16)
+    cuerpo = b"".join([
+        f"--{separador}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n".encode(),
+        json.dumps(metadatos, ensure_ascii=False).encode("utf-8"),
+        f"\r\n--{separador}\r\nContent-Type: {tipo}\r\n\r\n".encode(),
+        datos,
+        f"\r\n--{separador}--\r\n".encode(),
+    ])
+    return cuerpo, f"multipart/related; boundary={separador}"
+
+
 # --------------------------------------------------------------------------- errores
 
 class ErrorDeDrive(Exception):
@@ -218,7 +242,8 @@ def error_sin_secretos(e: BaseException) -> str:
 # --------------------------------------------------------------------------- la API
 
 class Drive:
-    """Lo mínimo de la API de Drive v3 para los precios: carpetas, subir, compartir con el link, listar y borrar.
+    """Lo mínimo de la API de Drive v3 para los precios (carpetas, subir, compartir con el link, listar y borrar) y
+    para la biblioteca (leer, crear y reescribir archivos chicos).
     `sesion` es una requests.Session (en las pruebas, una de mentira); `dormir`, la pausa entre reintentos."""
 
     def __init__(self, client_id: str, client_secret: str, refresh_token: str, sesion=None, dormir=time.sleep,
@@ -299,12 +324,13 @@ class Drive:
 
     # ---- carpetas y archivos
 
-    def listar(self, q: str) -> list[dict]:
-        """Lo que encuentra la búsqueda, del más viejo al más nuevo (todas las páginas)."""
+    def listar(self, q: str, campos: str = CAMPOS) -> list[dict]:
+        """Lo que encuentra la búsqueda, del más viejo al más nuevo (todas las páginas). `campos`: lo que se pide de
+        cada archivo (la biblioteca pide también appProperties y modifiedTime)."""
         out: list[dict] = []
         pagina = None
         while True:
-            params = {"q": q, "fields": "nextPageToken,files(id,name,mimeType,size,createdTime)", "pageSize": 1000,
+            params = {"q": q, "fields": f"nextPageToken,files({campos})", "pageSize": 1000,
                       "spaces": "drive", "orderBy": "createdTime"}
             if pagina:
                 params["pageToken"] = pagina
@@ -333,6 +359,41 @@ class Drive:
         """Borra del todo (sin pasar por la papelera, que ocupa lugar 30 días); una carpeta, con lo de adentro.
         404: ya no estaba."""
         self.api("DELETE", f"files/{id_}", ok=(200, 204, 404))
+
+    # ---- archivos chicos (la biblioteca del Escuadrón: una lección, su índice)
+
+    def leer(self, id_: str, timeout=(10, 60)) -> bytes:
+        """Lo que tiene un archivo, entero (solo para los chicos). Si no está, ErrorDeDrive con 404."""
+        return self.api("GET", f"files/{id_}", params={"alt": "media"}, timeout=timeout).content
+
+    def crear_archivo(self, nombre: str, padre: str, datos: bytes, tipo: str,
+                      propiedades: dict | None = None) -> str:
+        """Un archivo chico nuevo con sus datos, en un solo pedido (nunca queda vacío a medias). `propiedades` van en
+        appProperties: no se ven al abrirlo y las lee solo la plataforma. Devuelve su id."""
+        meta = {"name": nombre, "parents": [padre], "mimeType": tipo}
+        if propiedades:
+            meta["appProperties"] = propiedades
+        cuerpo, contenido = multipart(meta, datos, tipo)
+        r = self.api("POST", SUBIDA, params={"uploadType": "multipart", "fields": "id"}, data=cuerpo,
+                     headers={"Content-Type": contenido})
+        return r.json()["id"]
+
+    def reescribir(self, id_: str, datos: bytes, tipo: str, nombre: str | None = None,
+                   propiedades: dict | None = None) -> None:
+        """Le cambia los datos a un archivo (y, si se dicen, el nombre y las propiedades), en un solo pedido: el id y
+        el link siguen siendo los mismos. Si no está, ErrorDeDrive con 404."""
+        meta: dict = {}
+        if nombre:
+            meta["name"] = nombre
+        if propiedades:
+            meta["appProperties"] = propiedades
+        if not meta:   # solo los datos (el índice): la subida simple
+            self.api("PATCH", f"{SUBIDA}/{id_}", params={"uploadType": "media", "fields": "id"}, data=datos,
+                     headers={"Content-Type": tipo})
+            return
+        cuerpo, contenido = multipart(meta, datos, tipo)
+        self.api("PATCH", f"{SUBIDA}/{id_}", params={"uploadType": "multipart", "fields": "id"}, data=cuerpo,
+                 headers={"Content-Type": contenido})
 
     def espacio(self, estricto: bool = False) -> dict | None:
         """Cuánto ocupa la casilla (Drive, Gmail y Fotos juntos), de cuánto y de qué cuenta es. None si Google no lo

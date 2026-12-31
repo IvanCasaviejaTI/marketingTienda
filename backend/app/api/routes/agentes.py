@@ -10,19 +10,23 @@ confidencial): routes/clientes_vip.py.
 
 «El Escuadrón que aprende» (Ivan, 30/12/2026): los ocho tienen además su
 memoria del oficio (ámbito `oficio`) y lo que dejan para estudiar
-(`para_estudiar`), y guardan lo que estudian en la biblioteca de la oficina:
+(`para_estudiar`), y guardan lo que estudian en su biblioteca, que desde el
+31/12/2026 vive solo en el Drive de las lechuzas (nada en la base):
 
 - POST /agentes/{agente}/lecciones y GET /agentes/{agente}/lecciones: una
   lección de la hora de estudio (o algo que buscó porque no lo sabía), con su
-  fuente, un resumen y cómo se aplica en Tienda Inglesa; se copia al Drive de
-  las lechuzas.
+  fuente, un resumen y cómo se aplica en Tienda Inglesa, en el Drive.
 - GET /agentes/{agente}/lo-que-sabe: lo que lee antes de trabajar (su memoria
   y lo último que estudió), en un texto corto.
 - GET /agentes/biblioteca/semana: quién ya estudió esta semana y a quién le
   toca.
-- POST /agentes/biblioteca/al-drive: sube al Drive las lecciones que falten.
+- POST /agentes/biblioteca/reindexar: vuelve a armar el índice del Drive con
+  los archivos de las lecciones (si se rompió o lo borraron).
 
-Ver app/services/biblioteca.py y .claude/skills/hora-de-estudio/SKILL.md.
+Si el Drive no contesta, las rutas de la biblioteca dicen 503 con «La
+biblioteca del Drive no contesta ahora» (lo-que-sabe no: sigue sin las
+lecciones y lo dice). Ver app/services/biblioteca.py y
+.claude/skills/hora-de-estudio/SKILL.md.
 """
 from __future__ import annotations
 
@@ -174,51 +178,66 @@ class LeccionNueva(BaseModel):
     tema_id: str | None = Field(None, pattern=r"^[a-z0-9][a-z0-9-]{1,59}$")
 
 
+def _sin_biblioteca(exc: biblioteca.SinBiblioteca, despues: str = "") -> HTTPException:
+    """503 con «La biblioteca del Drive no contesta ahora» y el motivo (sin secretos), para la rutina."""
+    motivo = f" ({exc.motivo})" if exc.motivo else ""
+    return HTTPException(status_code=503, detail=f"{biblioteca.NO_CONTESTA}{motivo}{' ' + despues if despues else ''}")
+
+
 @router.get("/biblioteca/semana")
 async def semana_de_estudio(desde: date | None = None, _: User = Depends(DEL_ESCUADRON),
                             db: AsyncSession = Depends(get_db)) -> dict:
     """De cada uno de los ocho: sus lecciones, si ya estudió esta semana (desde el lunes de Montevideo, o `desde`),
-    qué temas ya estudió y qué dejó para estudiar; y a quién le toca la próxima hora de estudio (`le_toca`)."""
+    qué temas ya estudió y qué dejó para estudiar; y a quién le toca la próxima hora de estudio (`le_toca`). Si el
+    Drive no contesta, 503: sin las lecciones no se sabe a quién le toca."""
     desde = desde or biblioteca.lunes_de(biblioteca.hoy_en_montevideo())
-    agentes_ = await biblioteca.semana(db, desde)
+    try:
+        agentes_ = await biblioteca.semana(db, desde)
+    except biblioteca.SinBiblioteca as exc:
+        raise _sin_biblioteca(exc) from None
     return {"desde": desde.isoformat(), "agentes": agentes_,
             "le_toca": [a["agente"] for a in biblioteca.turnos(agentes_)]}
 
 
-@router.post("/biblioteca/al-drive")
-async def biblioteca_al_drive(_: User = Depends(DEL_ESCUADRON), db: AsyncSession = Depends(get_db)) -> dict:
-    """Sube al Drive de las lechuzas las lecciones que todavía no están (como mucho biblioteca.TOPE_DRIVE por vez:
-    si dice «faltan», se vuelve a llamar)."""
-    filas = [biblioteca.como_para_el_drive(f) for f in await biblioteca.lecciones(db, limite=200)]
-    await db.commit()   # se suelta la conexión mientras espera al Drive
-    return await biblioteca.copiar_al_drive(filas)
+@router.post("/biblioteca/reindexar")
+async def reindexar_biblioteca(_: User = Depends(DEL_ESCUADRON)) -> dict:
+    """Vuelve a armar el índice de la biblioteca (indice.json, en el Drive) con los archivos de las lecciones. Para
+    cuando se rompió o alguien lo borró: los archivos mandan."""
+    try:
+        return await biblioteca.reindexar()
+    except biblioteca.SinBiblioteca as exc:
+        raise _sin_biblioteca(exc) from None
 
 
 @router.get("/{agente}/lecciones")
-async def sus_lecciones(agente: str, limite: int = Query(50, ge=1, le=200), _: User = Depends(DEL_ESCUADRON),
-                        db: AsyncSession = Depends(get_db)) -> list[dict]:
-    """Lo que estudió (de lo más nuevo a lo más viejo), con la fuente, el resumen y cómo se aplica."""
-    return [biblioteca.como_leccion(f) for f in await biblioteca.lecciones(db, _del_escuadron(agente), limite)]
+async def sus_lecciones(agente: str, limite: int = Query(50, ge=1, le=200), _: User = Depends(DEL_ESCUADRON)
+                        ) -> list[dict]:
+    """Lo que estudió (de lo más nuevo a lo más viejo), con la fuente, el resumen y cómo se aplica. Del Drive."""
+    agente = _del_escuadron(agente)
+    try:
+        return [biblioteca.como_leccion(f) for f in await biblioteca.lecciones(agente, limite)]
+    except biblioteca.SinBiblioteca as exc:
+        raise _sin_biblioteca(exc) from None
 
 
 @router.post("/{agente}/lecciones", status_code=201)
-async def guardar_leccion(agente: str, body: LeccionNueva, _: User = Depends(DEL_ESCUADRON),
-                          db: AsyncSession = Depends(get_db)) -> dict:
-    """Guarda una lección en la biblioteca de la oficina (la misma del mismo día y el mismo tema se pisa: se puede
-    reintentar) y la copia al Drive de las lechuzas, con las que le hayan quedado sin copiar. `drive` dice cómo le
-    fue: «al_dia», «faltan», «sigue», «sin_drive» o «fallo» (la lección queda en la oficina igual)."""
+async def guardar_leccion(agente: str, body: LeccionNueva, _: User = Depends(DEL_ESCUADRON)) -> dict:
+    """Guarda una lección en su biblioteca, en el Drive de las lechuzas (la misma del mismo día y el mismo tema se
+    pisa: se puede reintentar). `drive` dice dónde quedó: {"estado": "guardada", "archivos", "carpeta"}. Si el Drive
+    no contesta, 503 y la lección no queda en ningún lado: la rutina la vuelve a mandar."""
     agente = _del_escuadron(agente)
     try:
-        fila = await biblioteca.guardar_leccion(db, agente, body.model_dump())
+        fila, drive = await biblioteca.guardar_leccion(agente, body.model_dump())
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
-    para_el_drive = [biblioteca.como_para_el_drive(f) for f in await biblioteca.lecciones(db, agente, 20)]
-    await db.commit()
-    return {**biblioteca.como_leccion(fila), "drive": await biblioteca.copiar_al_drive(para_el_drive)}
+    except biblioteca.SinBiblioteca as exc:
+        raise _sin_biblioteca(exc, biblioteca.NO_SE_GUARDO) from None
+    return {**biblioteca.como_leccion(fila), "drive": drive}
 
 
 @router.get("/{agente}/lo-que-sabe")
 async def lo_que_sabe(agente: str, _: User = Depends(DEL_ESCUADRON), db: AsyncSession = Depends(get_db)) -> dict:
     """Lo que lee antes de trabajar: su memoria del oficio, lo que aprendió en sus tareas con la API (sin Clientes
-    VIP) y lo último que estudió. `texto` es eso mismo, corto, para pasárselo tal cual."""
+    VIP) y lo último que estudió (del Drive). `texto` es eso mismo, corto, para pasárselo tal cual. Si el Drive no
+    contesta, sigue sin las lecciones y lo dice (`aviso` y una línea en `texto`)."""
     return await biblioteca.lo_que_sabe(db, _del_escuadron(agente))

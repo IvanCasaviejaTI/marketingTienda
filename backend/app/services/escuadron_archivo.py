@@ -19,9 +19,13 @@ para todo, así que cada texto tiene tope):
   escuadron/correos/). Los de Clientes VIP nunca se guardan (correo.py no los
   sube y acá tampoco se importan).
 - «leccion» (30/12/2026, «El Escuadrón que aprende»): lo que estudió cada uno
-  en su hora de estudio o buscó porque no lo sabía, con su fuente. No viene de
-  GitHub: lo guardan las rutinas con la cuenta de agente
-  (POST /agentes/{agente}/lecciones, app/services/biblioteca.py).
+  en su hora de estudio o buscó porque no lo sabía, con su fuente. Desde el
+  31/12/2026 no está en esta tabla: vive solo en el Drive de las lechuzas
+  (app/services/biblioteca.py; Ivan: «No utilices Supabase, porque Supabase va
+  a desaparecer»). La lista las suma a lo de la base, por fecha (mezclar), y
+  si el Drive no contesta lo dice en `aviso` y muestra lo demás. Las filas
+  viejas de tipo «leccion» que hayan quedado en la base no se miran (se pasan
+  al Drive con backend/scripts/lecciones_al_drive.py).
 
 Los mails los ve solo el equipo de Tienda Inglesa: ni las agencias ni los
 locales (ve_correos).
@@ -32,7 +36,7 @@ tener tomada una conexión de la base mientras espera a GitHub. Si GitHub
 corta por el tope de pedidos, sigue la próxima vez desde donde quedó.
 
 Lo de armar cada cosa es puro (es_del_escuadron, autores_de, resumen_de,
-item_de_*), para probarlo sin red.
+item_de_*, mezclar), para probarlo sin red.
 """
 from __future__ import annotations
 
@@ -58,6 +62,9 @@ INFORMES = f"{escuadron.CUADERNO_CRUDO}/correo/informes.tsv"
 PREFIJO_COPIAS = "escuadron/correos/"
 
 TIPOS = ("pr", "commit", "correo", "leccion")
+# Lo que está en la tabla (las lecciones, en el Drive desde el 31/12/2026).
+TIPOS_DE_LA_BASE = ("pr", "commit", "correo")
+LECCION = "leccion"
 POR_PAGINA = 20
 LARGO_RESUMEN = 280
 MAX_TITULO = 300
@@ -285,12 +292,48 @@ def como_json(fila: Any, con_texto: bool = False) -> dict:
     return out
 
 
+def item_de_leccion(entrada: dict, con_texto: bool = False) -> dict:
+    """Una lección del Drive (una entrada del índice de la biblioteca) como una cosa del archivo, igual que las de
+    la base. Pura."""
+    texto = entrada.get("texto") or ""
+    out = {
+        "clave": entrada.get("clave") or "", "tipo": LECCION, "titulo": entrada.get("titulo") or "",
+        "fecha": entrada.get("fecha"), "url": entrada.get("url") or "",
+        "autores": [a for a in (entrada.get("autores") or "").split(",") if a],
+        "estado": entrada.get("estado") or "", "pr": None, "resumen": resumen_de(texto[:2_000]),
+    }
+    if con_texto:
+        out["texto"] = texto
+    return out
+
+
+def mezclar(de_la_base: list[tuple[int, datetime | None]], lecciones: list[dict], pagina: int,
+            por_pagina: int = POR_PAGINA) -> list[tuple[str, Any]]:
+    """Una página de lo de la base y las lecciones del Drive juntos, de lo más nuevo a lo más viejo (como ordena la
+    base: sin fecha primero; la misma fecha, el id más alto primero). `de_la_base`: (id, fecha) de los
+    `pagina * por_pagina` más nuevos de la base, que alcanzan para cualquier mezcla de esa página. Devuelve
+    [("base", id) | ("leccion", entrada)]. Pura."""
+    from app.services.biblioteca import momento
+
+    def cuando(fecha) -> float:
+        m = momento(fecha)
+        return m.timestamp() if m else math.inf
+
+    junto = [(cuando(f), 1, i, "base", i) for i, f in de_la_base]
+    junto += [(cuando(e.get("fecha")), 0, e.get("clave") or "", LECCION, e) for e in lecciones]
+    junto.sort(key=lambda x: x[:3], reverse=True)
+    desde = (max(1, pagina) - 1) * por_pagina
+    return [(x[3], x[4]) for x in junto[desde:desde + por_pagina]]
+
+
 # ---------------------------------------------------------------------------
 # Leer
 # ---------------------------------------------------------------------------
 
 def _visibles(Archivo, ve: bool) -> list:
-    return [] if ve else [Archivo.tipo != "correo"]
+    """Lo que esa persona puede ver de la base (las lecciones viejas que hayan quedado ahí, nadie: están en el
+    Drive)."""
+    return [Archivo.tipo != LECCION] + ([] if ve else [Archivo.tipo != "correo"])
 
 
 # El escape de la búsqueda: «!» y no la barra (que depende de cómo esté configurada la base).
@@ -303,7 +346,8 @@ def _escapar(q: str) -> str:
 
 
 async def total(db, ve: bool) -> int:
-    """Cuántas cosas hay en el archivo que esa persona puede ver."""
+    """Cuántas cosas hay en la base del archivo que esa persona puede ver (sin las lecciones, que están en el
+    Drive: biblioteca.cuantas_ahora)."""
     from sqlalchemy import func, select
 
     from app.models.escuadron_archivo import EscuadronArchivo as A
@@ -314,48 +358,80 @@ async def total(db, ve: bool) -> int:
 async def listar(db, *, tipo: str = "todo", q: str = "", pagina: int = 1, ve: bool = True, agente: str = "") -> dict:
     """Una página del archivo, de lo más nuevo a lo más viejo, con el resumen
     de cuántos hay de cada cosa. Con `agente`, solo lo suyo (la biblioteca de
-    cada uno: sus lecciones)."""
+    cada uno: sus lecciones). Las lecciones vienen del Drive (de memoria casi
+    siempre): en «Todo» y «Lecciones» se espera al Drive si hace falta, y si no
+    contesta, `aviso` lo dice y se muestra lo demás; en lo demás, solo se cuenta
+    lo que haya en memoria (para los números de los filtros)."""
     from sqlalchemy import func, or_, select
 
     from app.models.escuadron_archivo import EscuadronArchivo as A
+    from app.services import biblioteca
+
+    q = " ".join((q or "").split())
+    agente = agente if agente in escuadron.POR_CLAVE else ""
+    pagina = max(1, int(pagina))
+    con_lecciones = tipo in ("todo", LECCION)
+    aviso = None
+    try:
+        todas = await biblioteca.lecciones_del_drive(esperar=con_lecciones) or []
+    except biblioteca.SinBiblioteca:
+        todas, aviso = [], biblioteca.NO_CONTESTA
+    sus = biblioteca.filtrar(todas, agente=agente, q=q) if con_lecciones else []
 
     filtros = _visibles(A, ve)
-    if tipo in TIPOS:
+    if tipo in TIPOS_DE_LA_BASE:
         filtros.append(A.tipo == tipo)
-    if agente in escuadron.POR_CLAVE:
+    if agente:
         # «clara,bruno»: entre comas, para que «sofia» no encuentre otra cosa.
         filtros.append(func.concat(",", A.autores, ",").like(f"%,{agente},%"))
-    q = " ".join((q or "").split())
     if q:
         patron = f"%{_escapar(q)}%"
         filtros.append(or_(A.titulo.ilike(patron, escape=_ESCAPE), A.texto.ilike(patron, escape=_ESCAPE)))
-    pagina = max(1, int(pagina))
-    cuantos = int(await db.scalar(select(func.count(A.id)).where(*filtros)) or 0)
     # Del texto, solo el principio: alcanza para el resumen y no se trae todo.
     principio = func.substr(A.texto, 1, 2_000).label("principio")
-    filas = (await db.execute(
-        select(A.clave, A.tipo, A.titulo, A.fecha, A.url, A.autores, A.estado, A.pr, principio)
-        .where(*filtros).order_by(A.fecha.desc(), A.id.desc())
-        .offset((pagina - 1) * POR_PAGINA).limit(POR_PAGINA)
-    )).all()
+    columnas = (A.id, A.clave, A.tipo, A.titulo, A.fecha, A.url, A.autores, A.estado, A.pr, principio)
+    desde = (pagina - 1) * POR_PAGINA
+    if tipo == LECCION:
+        cuantos = 0
+        items = [item_de_leccion(e) for e in sus[desde:desde + POR_PAGINA]]
+    else:
+        cuantos = int(await db.scalar(select(func.count(A.id)).where(*filtros)) or 0)
+        orden = (A.fecha.desc(), A.id.desc())
+        if not sus:
+            filas = (await db.execute(
+                select(*columnas).where(*filtros).order_by(*orden).offset(desde).limit(POR_PAGINA))).all()
+            items = [como_json(_Fila(f, f.principio)) for f in filas]
+        else:
+            # Con lecciones: primero solo (id, fecha) de lo más nuevo de la base, se mezcla con las lecciones y se
+            # trae entero solo lo de la base que cae en esta página.
+            claves = (await db.execute(
+                select(A.id, A.fecha).where(*filtros).order_by(*orden).limit(desde + POR_PAGINA))).all()
+            esta = mezclar([(c.id, c.fecha) for c in claves], sus, pagina)
+            ids = [x for cual, x in esta if cual == "base"]
+            de_la_base = {f.id: f for f in (await db.execute(
+                select(*columnas).where(A.id.in_(ids)))).all()} if ids else {}
+            items = [item_de_leccion(x) if cual == LECCION else como_json(_Fila(de_la_base[x], de_la_base[x].principio))
+                     for cual, x in esta if cual == LECCION or x in de_la_base]
     por_tipo = (await db.execute(
         select(A.tipo, A.estado, func.count(A.id)).where(*_visibles(A, ve)).group_by(A.tipo, A.estado)
     )).all()
     conteo = {(t, e): n for t, e, n in por_tipo}
-    de_cada_uno = dict((await db.execute(
-        select(A.autores, func.count(A.id)).where(A.tipo == "leccion").group_by(A.autores)
-    )).all())
+    de_cada_uno: dict[str, int] = {}
+    for e in todas:
+        de_cada_uno[e.get("autores") or ""] = de_cada_uno.get(e.get("autores") or "", 0) + 1
     return {
-        "items": [como_json(_Fila(f, f.principio)) for f in filas],
-        "total": cuantos, "pagina": pagina, "por_pagina": POR_PAGINA, "al_dia": al_dia(),
+        "items": items,
+        "total": cuantos + len(sus), "pagina": pagina, "por_pagina": POR_PAGINA, "al_dia": al_dia(),
+        # Si el Drive no contestó: «La biblioteca del Drive no contesta ahora» (la pantalla lo muestra arriba).
+        "aviso": aviso,
         "resumen": {
             "prs": sum(n for (t, _e), n in conteo.items() if t == "pr"),
             "publicados": conteo.get(("pr", "publicado"), 0),
             "correos": sum(n for (t, _e), n in conteo.items() if t == "correo"),
             "cambios": sum(n for (t, _e), n in conteo.items() if t == "commit"),
-            "lecciones": sum(n for (t, _e), n in conteo.items() if t == "leccion"),
+            "lecciones": len(todas),
             # La biblioteca de cada uno, en el orden del equipo (también los que todavía no estudiaron).
-            "lecciones_por_agente": [{"clave": i.clave, "nombre": i.nombre, "n": int(de_cada_uno.get(i.clave, 0))}
+            "lecciones_por_agente": [{"clave": i.clave, "nombre": i.nombre, "n": de_cada_uno.get(i.clave, 0)}
                                      for i in escuadron.INTEGRANTES],
         },
     }
@@ -374,13 +450,19 @@ class _Fila:
 
 async def item(db, clave: str, ve: bool) -> dict | None:
     """Una cosa del archivo, con su texto entero. De un PR, además, sus
-    cambios y sus mails. None si no está o esa persona no lo puede ver."""
+    cambios y sus mails. None si no está o esa persona no lo puede ver. Una
+    lección («leccion:…»), del Drive: biblioteca.SinBiblioteca si no contesta."""
     from sqlalchemy import select
 
     from app.models.escuadron_archivo import EscuadronArchivo as A
 
+    if clave.startswith(f"{LECCION}:"):
+        from app.services import biblioteca
+
+        entrada = next((e for e in await biblioteca.lecciones_del_drive() or [] if e.get("clave") == clave), None)
+        return item_de_leccion(entrada, con_texto=True) if entrada else None
     fila = (await db.execute(select(A).where(A.clave == clave))).scalars().first()
-    if fila is None or (fila.tipo == "correo" and not ve):
+    if fila is None or fila.tipo == LECCION or (fila.tipo == "correo" and not ve):
         return None
     out = como_json(fila, con_texto=True)
     if fila.tipo == "pr" and fila.pr is not None:

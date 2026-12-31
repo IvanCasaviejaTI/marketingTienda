@@ -10,11 +10,18 @@ subidas reanudables tramo por tramo y cada pedido. Para probar lo que sale mal:
     vencer      cuántos de los próximos pedidos a la API contestan 401 (el permiso de una hora venció)
     sin_permiso el permiso duradero no anda (invalid_grant)
     pagina      cuántos archivos devuelve cada página de una búsqueda
+    caido       la red no llega a Google (cada pedido a la API se corta)
+    latencia    cuántos segundos tarda cada pedido (para medir la biblioteca con un Drive lento)
+
+La biblioteca del Escuadrón (31/12/2026) usa además los archivos chicos: crear y reescribir con «multipart» (lo de
+afuera y los datos en un pedido, con sus appProperties), reescribir solo los datos con «media» y leer con alt=media.
 """
 from __future__ import annotations
 
+import json as jsonlib
 import re
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -24,10 +31,11 @@ SUBIDAS = "https://subida.falsa/"
 
 
 class Respuesta:
-    def __init__(self, status_code: int, cuerpo=None, headers: dict | None = None):
+    def __init__(self, status_code: int, cuerpo=None, headers: dict | None = None, content: bytes = b""):
         self.status_code = status_code
         self._cuerpo = cuerpo
         self.headers = headers or {}
+        self.content = content
 
     def json(self):
         if self._cuerpo is None:
@@ -43,8 +51,23 @@ def _sin_escape(texto: str) -> str:
     return re.sub(r"\\(.)", r"\1", texto)
 
 
+def partes_multipart(cuerpo: bytes, contenido: str) -> tuple[dict, bytes, str]:
+    """Lo de afuera, los datos y su tipo de una subida «multipart» (como la arma drive_escuadron.multipart)."""
+    separador = re.search(r"boundary=(\S+)", contenido)[1].encode()
+    trozos = cuerpo.split(b"--" + separador)
+    assert trozos[0] == b"" and trozos[-1] == b"--\r\n" and len(trozos) == 4, "multipart mal armado"
+    partes = []
+    for t in trozos[1:3]:
+        assert t.startswith(b"\r\n") and t.endswith(b"\r\n")
+        cabeza, _, datos = t[2:-2].partition(b"\r\n\r\n")
+        partes.append((cabeza.decode(), datos))
+    assert partes[0][0].startswith("Content-Type: application/json")
+    return jsonlib.loads(partes[0][1]), partes[1][1], partes[1][0].removeprefix("Content-Type: ")
+
+
 class DriveFalso:
-    def __init__(self, cortes: dict | None = None, lleno_en: str | None = None, pagina: int = 1000):
+    def __init__(self, cortes: dict | None = None, lleno_en: str | None = None, pagina: int = 1000,
+                 latencia: float = 0.0):
         self.archivos: dict[str, dict] = {}
         self.subidas: dict[str, dict] = {}
         self.pedidos: list[tuple[str, str]] = []
@@ -55,6 +78,8 @@ class DriveFalso:
         self.ocupado = 0
         self.vencer = 0
         self.sin_permiso = False
+        self.caido = False
+        self.latencia = latencia
         self.tokens = 0
         self._n = 0
         self._puts = 0
@@ -65,10 +90,12 @@ class DriveFalso:
         self._n += 1
         return f"id{self._n}"
 
-    def crear(self, nombre: str, padre: str = "root", carpeta: bool = False, datos: bytes = b"") -> str:
+    def crear(self, nombre: str, padre: str = "root", carpeta: bool = False, datos: bytes = b"",
+              tipo: str | None = None, propiedades: dict | None = None) -> str:
         id_ = self.nuevo_id()
         self.archivos[id_] = {"id": id_, "name": nombre, "parents": [padre], "permisos": [], "orden": self._n,
-                              "mimeType": de.CARPETA if carpeta else de.XLSX, "datos": datos}
+                              "mimeType": de.CARPETA if carpeta else (tipo or de.XLSX), "datos": datos,
+                              "appProperties": dict(propiedades or {}), "version": 1}
         return id_
 
     def hijos(self, padre: str, carpeta: bool | None = None) -> list[dict]:
@@ -83,6 +110,10 @@ class DriveFalso:
     def request(self, method, url, params=None, json=None, data=None, headers=None, timeout=None):
         params = params or {}
         self.pedidos.append((method, url.split("?")[0]))
+        if self.latencia:
+            time.sleep(self.latencia)
+        if self.caido and url != de.TOKEN_URL:
+            raise ConnectionError("no hay red")
         if url == de.TOKEN_URL:
             if self.sin_permiso:
                 return Respuesta(400, {"error": "invalid_grant", "error_description": "Token has been expired"})
@@ -97,6 +128,29 @@ class DriveFalso:
         if self.ocupado:
             self.ocupado -= 1
             return _error(503, "backendError")
+        if url == de.SUBIDA and method == "POST" and params.get("uploadType") == "multipart":
+            meta, datos, tipo = partes_multipart(data, headers["Content-Type"])
+            assert meta["mimeType"] == tipo
+            id_ = self.crear(meta["name"], meta["parents"][0], datos=datos, tipo=tipo,
+                             propiedades=meta.get("appProperties"))
+            return Respuesta(200, {"id": id_})
+        m = re.fullmatch(re.escape(de.SUBIDA) + r"/([^/?]+)", url)
+        if m and method == "PATCH":
+            assert params.get("uploadType") in ("multipart", "media")
+            if m[1] not in self.archivos:
+                return _error(404, "notFound")
+            if params["uploadType"] == "media":   # solo los datos
+                meta, datos, tipo = {}, bytes(data), headers["Content-Type"]
+                assert not tipo.startswith("multipart/")
+            else:
+                meta, datos, tipo = partes_multipart(data, headers["Content-Type"])
+                assert meta, "un multipart sin nada afuera va como media"
+            f = self.archivos[m[1]]
+            f.update(datos=datos, mimeType=tipo, version=f["version"] + 1)
+            if meta.get("name"):
+                f["name"] = meta["name"]
+            f["appProperties"].update(meta.get("appProperties") or {})
+            return Respuesta(200, {"id": m[1]})
         if url == de.SUBIDA and method == "POST":
             assert params.get("uploadType") == "resumable"
             if json["name"] == self.lleno_en:
@@ -120,6 +174,10 @@ class DriveFalso:
             self.archivos[m[1]]["permisos"].append(dict(json))
             return Respuesta(200, {"id": "anyoneWithLink"})
         m = re.fullmatch(r"files/([^/]+)", ruta)
+        if m and method == "GET" and params.get("alt") == "media":
+            if m[1] not in self.archivos:
+                return _error(404, "notFound")
+            return Respuesta(200, None, content=self.archivos[m[1]]["datos"])
         if m and method == "DELETE":
             if m[1] not in self.archivos:
                 return _error(404, "notFound")
@@ -139,7 +197,13 @@ class DriveFalso:
                           key=lambda f: f["orden"])
         desde = int(params.get("pageToken") or 0)
         pagina = hallados[desde:desde + self.pagina]
-        cuerpo = {"files": [{"id": f["id"], "name": f["name"], "mimeType": f["mimeType"]} for f in pagina]}
+        campos = re.search(r"files\(([^)]*)\)", params.get("fields", ""))[1].split(",")
+        cuerpo = {"files": [{"id": f["id"], "name": f["name"], "mimeType": f["mimeType"],
+                             **({"appProperties": f["appProperties"]} if "appProperties" in campos
+                                and f["appProperties"] else {}),
+                             **({"modifiedTime": f"2026-12-31T12:00:{f['version']:02d}Z"} if "modifiedTime" in campos
+                                else {})}
+                            for f in pagina]}
         if desde + self.pagina < len(hallados):
             cuerpo["nextPageToken"] = str(desde + self.pagina)
         return Respuesta(200, cuerpo)

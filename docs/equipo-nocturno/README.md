@@ -50,8 +50,9 @@ mismo criterio: [CRITERIO.md](CRITERIO.md).
 tiene su hora de estudio con material público (los centros de ayuda de
 Google, documentación oficial, guías y estudios; nunca un curso con una
 cuenta) y guarda la lección, con su fuente y cómo se aplica en Tienda
-Inglesa, en la biblioteca de la oficina («El archivo», filtro «Lecciones»,
-por integrante) y en el Drive de las lechuzas. Cada uno tiene además su
+Inglesa, en su biblioteca, que vive solo en el Drive de las lechuzas (desde
+el 31/12/2026: nada en la base) y se ve en la oficina («El archivo», filtro
+«Lecciones», por integrante). Cada uno tiene además su
 memoria en la plataforma (lo que aprendió de las correcciones de Ivan y de
 lo que pasa en la plataforma), que las rutinas le pasan antes de trabajar, y
 cuando no sabe algo lo busca y dice de dónde salió. Skill

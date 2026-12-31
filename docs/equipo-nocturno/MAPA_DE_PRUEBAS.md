@@ -4991,30 +4991,32 @@ Noche: viernes.
 - **API:** `GET /api/v1/escuadron/archivo` · `GET /api/v1/escuadron/archivo/item` · `GET /api/v1/escuadron/pizarra/terminados`
 - **Quién:** Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente
 - **Permiso:** escuadron.oficina (los mails, solo el equipo de Tienda)
-- **Qué hace:** Todo lo que hizo el Escuadrón (PR, commits, mails y, desde el 30/12/2026, lo que estudió cada uno con su fuente) con filtros y búsqueda, la biblioteca de cada uno (Lecciones, por integrante; también desde «Lo que estudió» en su chat) y lo que salió de la pizarra.
+- **Qué hace:** Todo lo que hizo el Escuadrón (PR, commits, mails y, desde el 30/12/2026, lo que estudió cada uno con su fuente) con filtros y búsqueda, la biblioteca de cada uno (Lecciones, por integrante; también desde «Lo que estudió» en su chat) y lo que salió de la pizarra. Las lecciones vienen del Drive de las lechuzas (desde el 31/12/2026, solo ahí), de memoria casi siempre.
 - **Camino feliz:** Filtrar por PR, buscar «RRSS» y abrir el último PR. En «Lecciones», tocar a Valentina y abrir su última lección: se ve de dónde salió.
 - **Casos borde:**
   - Buscar algo que no existe.
   - Muchos PR: la lista pagina.
+  - «Todo» con lecciones del Drive y PR de la base: van mezclados por fecha, sin repetirse entre páginas.
 - **Cómo intentar romperla:**
-  - Búsqueda de 101 (422); pagina=1001 (422); GitHub caído la primera vez; un PR con <script> (no se ejecuta); clave inexistente (404).
+  - Búsqueda de 101 (422); pagina=1001 (422); GitHub caído la primera vez; un PR con <script> (no se ejecuta); clave inexistente (404); el Drive sin contestar (la lista dice «La biblioteca del Drive no contesta ahora» y muestra lo demás; una lección abierta, 503).
 
 ### La hora de estudio: lecciones y memoria de cada uno (las rutinas)
 
 `escuadron.hora-de-estudio` · crítica baja · api · sin IA · solo en la copia
 
-- **API:** `GET /api/v1/agentes/{agente}/lecciones` · `POST /api/v1/agentes/{agente}/lecciones` · `GET /api/v1/agentes/{agente}/lo-que-sabe` · `GET /api/v1/agentes/biblioteca/semana` · `POST /api/v1/agentes/biblioteca/al-drive`
+- **API:** `GET /api/v1/agentes/{agente}/lecciones` · `POST /api/v1/agentes/{agente}/lecciones` · `GET /api/v1/agentes/{agente}/lo-que-sabe` · `GET /api/v1/agentes/biblioteca/semana` · `POST /api/v1/agentes/biblioteca/reindexar`
 - **Quién:** Las rutinas del Escuadrón con la cuenta de agente (la hora de estudio del fin de semana; la mañana, el día y la noche leen lo que sabe cada uno)
 - **Permiso:** escuadron.contar o platform.admin
-- **Qué hace:** Cada integrante guarda lo que estudió (o buscó porque no lo sabía) con su fuente, un resumen y cómo se aplica en Tienda Inglesa; queda en el archivo de la oficina y con copia en el Drive de las lechuzas. Las rutinas leen lo que sabe cada uno (su memoria del oficio y lo último que estudió) antes de trabajar, y la hora de estudio sabe a quién le toca.
+- **Qué hace:** Cada integrante guarda lo que estudió (o buscó porque no lo sabía) con su fuente, un resumen y cómo se aplica en Tienda Inglesa; queda solo en el Drive de las lechuzas (un archivo por lección y un índice; desde el 31/12/2026, nada en la base) y se ve en la oficina. Las rutinas leen lo que sabe cada uno (su memoria del oficio y lo último que estudió) antes de trabajar, y la hora de estudio sabe a quién le toca.
 - **Camino feliz:** En la copia: guardar una lección de Ramiro con una fuente https, verla en GET lecciones y en la biblioteca de la oficina, y que lo-que-sabe la nombre.
 - **Casos borde:**
   - La misma lección dos veces el mismo día: se pisa, no se duplica.
-  - Sin el permiso del Drive: la lección queda en la oficina y drive dice «sin_drive».
+  - Sin el permiso del Drive o con el Drive caído: 503 «La biblioteca del Drive no contesta ahora» y la lección no queda (la rutina la vuelve a mandar); lo-que-sabe sigue sin las lecciones y lo dice.
+  - El índice roto o borrado: guardar lo arma de nuevo con los archivos; POST reindexar también.
   - Una lección que nombra Clientes VIP: no se guarda (422).
 - **Cómo intentar romperla:**
-  - Una fuente http, una IP o «localhost» (422); sin fuentes (422); un agente que no es de los ocho (404); un resumen de 3 letras (422); el Drive caído o lento (la lección queda igual: «fallo» o «sigue»).
-- **Datos:** crea Filas del archivo del Escuadrón (tipo leccion) y notas de la memoria (ámbitos oficio y para_estudiar). · se limpia: En la copia se borra la base entera; en producción no se prueba.
+  - Una fuente http, una IP o «localhost» (422); sin fuentes (422); un agente que no es de los ocho (404); un resumen de 3 letras (422); el Drive caído o lento (503, nunca un 500; reintentar no la duplica).
+- **Datos:** crea Lecciones en el Drive del Escuadrón (Biblioteca del Escuadrón/) y notas de la memoria (ámbitos oficio y para_estudiar). · se limpia: En la copia se borra la base entera; en producción no se prueba.
 
 ### Tus pedidos (sin la oficina) y pedirle un cambio a Clara
 

@@ -431,7 +431,14 @@ export default function ArchivoDelEscuadron({ onCerrar, terminados: enTerminados
                     <button type="button" onClick={() => traer(1)} className="btn-secondary min-h-[36px] text-sm">{t('escuadron.reintentar', 'Probar de nuevo')}</button>
                   </div>
                 )}
-                {!error && !cargando && items.length === 0 && (
+                {/* Las lecciones viven en el Drive de las lechuzas (31/12/2026): si no contestó, se dice y se ve lo demás. */}
+                {!error && !cargando && pagina?.aviso && (
+                  <div role="status" className="m-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900/50 dark:bg-amber-950/40 dark:text-amber-200">
+                    <span>{pagina.aviso}</span>
+                    <button type="button" onClick={() => traer(1)} className="btn-secondary min-h-[36px] text-sm">{t('escuadron.reintentar', 'Probar de nuevo')}</button>
+                  </div>
+                )}
+                {!error && !cargando && !pagina?.aviso && items.length === 0 && (
                   <p className="px-3 py-8 text-center text-sm text-slate-600 dark:text-slate-400">
                     {q
                       ? t('escuadron.archivoNadaConEso', 'No encontré nada con «{{q}}».', { q })
