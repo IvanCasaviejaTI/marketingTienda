@@ -1,6 +1,6 @@
-quien=tomas
-vuelta=3e459053
-que=Separar el Excel de #325 (plan del día, 1)
-desde=2026-12-31T11:07Z
-latido=2026-12-31T11:07Z
-solto=
+quien=
+vuelta=
+que=
+desde=
+latido=
+solto=tomas 2026-12-31T11:32Z
