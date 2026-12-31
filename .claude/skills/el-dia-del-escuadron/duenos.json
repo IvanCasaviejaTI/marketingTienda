@@ -89,7 +89,9 @@
   "medios": ["connection"],
   "precios": ["precios"],
   "listas": ["listas"],
-  "productos-ti": ["fichas"]
+  "productos-ti": ["fichas"],
+  "tareas": ["tareas"],
+  "rrss": ["rrss"]
  },
  "notas": {
   "clientes-vip": "Confidencial: no va a la mesa, ni al acta, ni al uso de la gente (el servidor no lo devuelve). Las etapas 4 a 6 las terminan Claude e Ivan (lo_construye: Claude con Ivan). Hasta entonces Valentina la mira en su rutina y no la toca; después es suya y Finanzas y Cuentas pasan a Sofía.",
