@@ -56,6 +56,7 @@ FOTO_GRANDE = "large"
 VIGENCIA_SEG = 6 * 3600        # el feed se renueva cada ~6 horas
 ESPERA_TRAS_FALLO_SEG = 15 * 60  # si falló la renovación, no reintentar en cada búsqueda
 MINIMO_PRODUCTOS = 10_000      # menos que esto: el feed vino roto, se sigue con el anterior
+ESPERA_REINTENTO_SEG = 2       # si no se pudo conectar al feed, un solo reintento tras esta espera
 POR_PAGINA = 15
 TOPE_SKUS = 1000               # SKUs pegados en una sola búsqueda
 TOPE_ZIP = 200                 # fotos por ZIP
@@ -273,10 +274,28 @@ def leer_catalogo(lineas: Iterable[str], ahora: datetime | None = None) -> Catal
     )
 
 
+def _pedir_feed() -> requests.Response:
+    """Pide el feed y, si no se pudo conectar, reintenta una sola vez.
+
+    Solo se reintenta el ConnectTimeout: un corte de red pasajero al abrir la
+    conexión. Lo demás (403, conexión rechazada, lectura vencida) no se arregla
+    pidiendo de nuevo enseguida y alargaría la espera con el catálogo trabado.
+    Si el segundo intento también falla, su error sube como cualquier otro.
+    """
+    try:
+        return requests.get(FEED_URL, stream=True, timeout=(10, 60), headers=_CABECERAS)
+    except requests.ConnectTimeout:
+        log.warning(
+            "productos_ti: no se pudo conectar (intento 1 de 2), reintento en %s s", ESPERA_REINTENTO_SEG
+        )
+        time.sleep(ESPERA_REINTENTO_SEG)
+    return requests.get(FEED_URL, stream=True, timeout=(10, 60), headers=_CABECERAS)
+
+
 def descargar_catalogo() -> Catalogo:
     """Baja el feed de a pedazos (no se arma el texto entero de 40 MB en memoria)."""
     try:
-        with requests.get(FEED_URL, stream=True, timeout=(10, 60), headers=_CABECERAS) as r:
+        with _pedir_feed() as r:
             r.raise_for_status()
             r.raw.decode_content = True
             # Sin esto urllib3 cierra la respuesta apenas lee el último byte y
