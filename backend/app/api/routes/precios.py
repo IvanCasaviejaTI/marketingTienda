@@ -370,11 +370,13 @@ async def buscar_vivo_stream(
                     items_filtrados = [it for i, it in enumerate(items_totales) if i in indices]
                     conteo_por_marca = filtro["conteo_por_marca"]
                     fallo_parcial = filtro["fallo_parcial"]
+                    sin_revisar = filtro.get("sin_revisar", 0)
                 except Exception as exc:
                     logger.error("buscar_vivo_stream: fallo el filtro de Valentina para '%s' — %s", q, exc, exc_info=True)
                     items_filtrados = items_totales
                     conteo_por_marca = {}
                     fallo_parcial = True
+                    sin_revisar = len(items_totales)  # nada pasó por el filtro: la pantalla lo dice
                 # Valentina como soporte: anota las que no respondieron, cierra las
                 # que volvieron a andar y, si hace falta, lo dice en su chat.
                 # Nunca rompe la búsqueda.
@@ -397,6 +399,8 @@ async def buscar_vivo_stream(
                     "items_filtrados": items_filtrados,
                     "conteo_por_marca": conteo_por_marca,
                     "fallo_parcial": fallo_parcial,
+                    # Cuántos precios (contando cada sucursal) se muestran sin revisar.
+                    "sin_revisar": sin_revisar,
                     "no_respondieron": _no_respondieron(fallas),
                     "conversacion_id": soporte.get("conversacion_id"),
                     # «mensaje_tina»: el nombre de antes de Valentina (lo lee el front).

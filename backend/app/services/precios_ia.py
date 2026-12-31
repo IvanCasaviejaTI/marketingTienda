@@ -261,11 +261,13 @@ async def filtrar_relevancia_automatica(termino: str, items: list[dict], db=None
     adapters no traigan un campo de marca propio.
 
     Devuelve {"indices_mantener": [...], "conteo_por_marca": {"James": 8, ...}, "fallo_parcial":
-    bool}. Los índices son 0-based sobre `items`. Si una tanda falla (red, JSON raro), esa tanda
-    se deja SIN FILTRAR (fail-open, "fallo_parcial"=True) — más vale mostrar de más por un fallo
-    transitorio de la IA que romper la búsqueda entera."""
+    bool, "sin_revisar": int}. Los índices son 0-based sobre `items`. Si una tanda falla (red, JSON
+    raro), se parte en dos y se reintenta una vez; lo que falla otra vez se deja SIN FILTRAR
+    (fail-open, "fallo_parcial"=True) — más vale mostrar de más por un fallo transitorio de la IA
+    que romper la búsqueda entera. "sin_revisar" cuenta esas filas (cada sucursal es una) para que
+    la pantalla diga cuántas no se revisaron en vez de presentarlas como filtradas."""
     if not items:
-        return {"indices_mantener": [], "conteo_por_marca": {}, "fallo_parcial": False}
+        return {"indices_mantener": [], "conteo_por_marca": {}, "fallo_parcial": False, "sin_revisar": 0}
 
     grupos: dict[tuple[str, str], list[int]] = {}
     marca_conocida: dict[tuple[str, str], str | None] = {}
@@ -277,14 +279,34 @@ async def filtrar_relevancia_automatica(termino: str, items: list[dict], db=None
     claves = list(grupos.keys())
     tandas = list(_en_tandas(claves, _AUTO_FILTRO_MAX_POR_TANDA))
     sem = asyncio.Semaphore(_TANDA_CONCURRENCY)
-    resultados_tandas = await asyncio.gather(
+    resultados_tandas = list(await asyncio.gather(
         *[_procesar_tanda_relevancia(termino, tanda, marca_conocida, sem) for tanda in tandas]
-    )
+    ))
+
+    # Una tanda que falla casi siempre es un JSON cortado o raro de una tanda grande
+    # (Ivan buscó «aceite de girasol» y le salió soja: esa tanda había vuelto sin
+    # filtrar). Antes de dejarla pasar sin revisar, se parte en dos mitades y se
+    # pregunta UNA vez más: tandas más chicas, respuestas más cortas. Lo que falla
+    # también en el reintento queda fail-open, como siempre.
+    mitades: list[list[tuple[str, str]]] = []
+    for i in reversed(range(len(tandas))):
+        if resultados_tandas[i][0] is None and len(tandas[i]) > 1:
+            tanda = tandas.pop(i)
+            resultados_tandas.pop(i)
+            medio = len(tanda) // 2
+            mitades += [tanda[:medio], tanda[medio:]]
+    if mitades:
+        tandas += mitades
+        resultados_tandas += await asyncio.gather(
+            *[_procesar_tanda_relevancia(termino, tanda, marca_conocida, sem) for tanda in mitades]
+        )
 
     mantener: set[tuple[str, str]] = set()
     conteo_por_marca_norm: dict[str, int] = {}
     marca_display: dict[str, str] = {}
     fallo_parcial = False
+    sin_revisar = 0  # filas (contando sucursales) que se muestran sin que Valentina las haya revisado
+    tandas_fallidas = 0
 
     # El merge de resultados y el logueo de uso quedan secuenciales acá --
     # AsyncSession no soporta uso concurrente desde varias corutinas a la vez
@@ -293,8 +315,10 @@ async def filtrar_relevancia_automatica(termino: str, items: list[dict], db=None
     for tanda, (resultado_items, in_tok, out_tok) in zip(tandas, resultados_tandas):
         if resultado_items is None:
             fallo_parcial = True
+            tandas_fallidas += 1
             for key in tanda:
                 mantener.add(key)
+                sin_revisar += len(grupos[key])
             continue
 
         await _log_uso(db, user_id, _ASK_CLAUDE_META, in_tok, out_tok)
@@ -311,12 +335,17 @@ async def filtrar_relevancia_automatica(termino: str, items: list[dict], db=None
                 marca_display.setdefault(marca_key, marca)
                 conteo_por_marca_norm[marca_key] = conteo_por_marca_norm.get(marca_key, 0) + len(grupos[key])
 
+    if tandas_fallidas:
+        log.warning("precios_ia.filtrar_relevancia_automatica: '%s' quedó con %d de %d tandas sin revisar "
+                    "(%d precios sin filtrar)", termino, tandas_fallidas, len(tandas), sin_revisar)
+
     conteo_por_marca = {marca_display[k]: v for k, v in conteo_por_marca_norm.items()}
     indices_mantener = sorted(idx for key in mantener for idx in grupos[key])
     return {
         "indices_mantener": indices_mantener,
         "conteo_por_marca": conteo_por_marca,
         "fallo_parcial": fallo_parcial,
+        "sin_revisar": sin_revisar,
     }
 
 
@@ -349,6 +378,12 @@ async def _procesar_tanda_relevancia(
         'búsqueda. Si el término NO menciona una marca específica (ej. solo "notebook"), no '
         'rechaces por marca — dejá pasar todas las marcas que sean genuinamente el producto '
         'buscado.\n\n'
+        'Mirá también la variedad. Si lo buscado dice una variedad, sabor, tipo o versión '
+        '(aceite de girasol, yogur de frutilla, leche descremada), un producto de otra '
+        'variedad NO corresponde (un aceite de soja no es aceite de girasol), aunque cada '
+        'sitio lo escriba distinto ("Aceite Girasol", "sunflower", "de girasol"). Si lo '
+        'buscado es amplio (solo "aceite"), dejá pasar todas las variedades. No rechaces por '
+        'tamaño ni presentación (litro, 900 ml, botella, pack).\n\n'
         'Devolvé SOLO un JSON con esta forma exacta: {"items": {"1": {"mantener": true, '
         '"marca": "James"}, "2": {"mantener": false, "marca": null}, ...}} — una entrada '
         'por cada número de la lista, en el mismo orden. "marca" es el fabricante tal como '
@@ -356,8 +391,11 @@ async def _procesar_tanda_relevancia(
         'inferir ninguna marca del nombre).'
     )
     try:
+        # effort="low": sin techo de razonamiento, la familia 5 puede gastar todo max_tokens pensando
+        # y devolver vacío o un JSON cortado (medido en debate_service._ask_claude); la tanda entera
+        # quedaba entonces sin filtrar.
         async with sem:
-            content, in_tok, out_tok = await _ask_claude(VALENTINA_CORTA, prompt, max_tokens=3000)
+            content, in_tok, out_tok = await _ask_claude(VALENTINA_CORTA, prompt, max_tokens=4000, effort="low")
         parsed = json.loads(_strip_json_fence(content))
         resultado_items = parsed.get("items")
         if not isinstance(resultado_items, dict):
