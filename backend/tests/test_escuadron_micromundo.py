@@ -802,6 +802,10 @@ def _con_biblioteca(monkeypatch, app_kwargs=None, *, usuario=ANA, toca=False):
 
     async def item(db, clave, ve):
         llamadas["item"].append((clave, ve))
+        if clave.startswith("leccion:caido"):      # una lección, con el Drive sin contestar (31/12/2026)
+            from app.services import biblioteca
+
+            raise biblioteca.SinBiblioteca("ConnectionError")
         return None if clave == "pr:404" else {"clave": clave}
 
     async def al_dia(forzar=False):
@@ -829,6 +833,9 @@ def test_la_biblioteca_con_sus_filtros_y_quien_ve_los_mails(monkeypatch):
     assert llamadas["listar"][-1] == {"tipo": "leccion", "q": "", "pagina": 1, "ve": True, "agente": "valentina"}
     assert app.cliente.get("/escuadron/archivo/item", params={"clave": "pr:190"}).json() == {"clave": "pr:190"}
     assert app.cliente.get("/escuadron/archivo/item", params={"clave": "pr:404"}).status_code == 404
+    # Las lecciones viven en el Drive: si no contesta, 503 con lo que pasa (nunca un 500).
+    caido = app.cliente.get("/escuadron/archivo/item", params={"clave": "leccion:caido:2026-12-31:x"})
+    assert caido.status_code == 503 and caido.json()["detail"].startswith("La biblioteca del Drive no contesta ahora")
     for malo in ({"tipo": "vip"}, {"pagina": 0}, {"q": "x" * 101}, {"agente": "dona_tina"}, {"agente": "x" * 21}):
         assert app.cliente.get("/escuadron/archivo", params=malo).status_code == 422, malo
     # Un local de Redexpres con la oficina: entra, pero sin los mails (ni contados).

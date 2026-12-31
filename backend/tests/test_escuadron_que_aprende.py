@@ -5,9 +5,12 @@ uno. Sin base y sin red (lo que necesita Postgres está en test_biblioteca_db.py
   público, que nunca entre Clientes VIP y que el texto se arme y se vuelva a leer igual;
 - lo que lee cada uno antes de trabajar: corto, con su memoria y lo último que estudió, con la fuente;
 - a quién le toca la hora de estudio (Valentina, Ramiro y Lucía primero);
-- la copia en el Drive de las lechuzas (con la API de Drive falsa): una carpeta por integrante, lo que ya está no se
-  sube de nuevo, y si el Drive no está o falla, la lección queda igual;
-- las rutas de las rutinas (la cuenta de agente) y la memoria del oficio de los ocho;
+- la biblioteca, solo en el Drive de las lechuzas (31/12/2026; con la API de Drive falsa): un archivo por lección
+  en la carpeta de cada uno y el índice para listarlas, la misma lección se pisa, se lee una vez y después de
+  memoria, el índice roto o borrado se arma de nuevo con los archivos, y si el Drive no contesta se dice (nunca un
+  500);
+- en la oficina: las lecciones del Drive junto con lo de la base, por fecha;
+- las rutas de las rutinas (la cuenta de agente, 503 si el Drive no contesta) y la memoria del oficio de los ocho;
 - el skill: el script de la hora de estudio (revisa lo mismo que la plataforma) y el temario de cada uno;
 - que las rutinas de la mañana, el día y la noche lean lo que sabe cada uno antes de trabajar.
 """
@@ -18,7 +21,7 @@ import importlib.util
 import json
 import re
 import sys
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -174,71 +177,332 @@ def test_lo_de_las_tareas_con_la_api_entra_y_clientes_vip_no():
 
 
 # ---------------------------------------------------------------------------
-# La copia en el Drive de las lechuzas
+# La biblioteca en el Drive de las lechuzas (31/12/2026: solo ahí, nada en la base)
 # ---------------------------------------------------------------------------
 
-def _para_el_drive(agente, tema, dia="2026-12-29"):
-    fila = b.fila_de_leccion(agente, {**LECCION, "tema": tema, "tema_id": None}, AHORA)
+@pytest.fixture
+def estante(monkeypatch):
+    """La biblioteca con la API de Drive falsa: el servidor tiene el permiso y se conecta a ella."""
+    de = b.drive_modulo()
+    b.olvidar_estante()
+    drive, api, _ = drive_de_prueba(tramo=256 * 1024)
+    monkeypatch.setattr(de, "hay_drive", lambda env=None: True)
+    monkeypatch.setattr(de.Drive, "conectar", classmethod(lambda cls, *a, **k: drive))
+    yield drive, api
+    b.olvidar_estante()
+
+
+def _fila(agente, tema, dia="2026-12-29", ahora=AHORA, **extra):
+    fila = b.fila_de_leccion(agente, {**LECCION, "tema": tema, "tema_id": None, **extra}, ahora)
     fila["clave"] = fila["clave"].replace("2026-12-29", dia)
-    return b.como_para_el_drive(fila)
+    return fila
+
+
+def _indice(api) -> dict:
+    raiz = api.buscar(b.RAIZ_DRIVE)
+    return json.loads(api.buscar(b.INDICE, raiz["id"])["datos"])
+
+
+def _lecturas_del_indice(api) -> int:
+    indice = api.buscar(b.INDICE, api.buscar(b.RAIZ_DRIVE)["id"])
+    return sum(1 for m, u in api.pedidos if m == "GET" and u.endswith(f"/files/{indice['id']}"))
 
 
 def test_el_nombre_en_el_drive_y_nada_que_suene_a_clientes():
     # Lo que no puede ir en un nombre de archivo (la barra, los dos puntos) se va.
-    assert b.nombre_en_drive(_para_el_drive("ramiro", "WCAG 2.2: foco / teclado")) == "2026-12-29 · WCAG 2.2 foco teclado.md"
-    con_clientes = b.nombre_en_drive(_para_el_drive("lucia", "Fidelidad de los clientes en redes"))
+    assert b.nombre_en_drive(_fila("ramiro", "WCAG 2.2: foco / teclado")) == "2026-12-29 · WCAG 2.2 foco teclado.md"
+    con_clientes = b.nombre_en_drive(_fila("lucia", "Fidelidad de los clientes en redes"))
     assert re.fullmatch(r"2026-12-29 · lección [0-9a-f]{8}\.md", con_clientes)
-    contenido = b.contenido_en_drive(_para_el_drive("ramiro", "WCAG 2.2"))
+    contenido = b.contenido_en_drive(_fila("ramiro", "WCAG 2.2"))
     assert contenido.startswith("# WCAG 2.2\n\nRamiro · Hora de estudio · 29/12/2026\n\n") and FUENTE["url"] in contenido
 
 
-def test_al_drive_una_carpeta_por_integrante_y_lo_que_ya_esta_no_se_sube_de_nuevo():
-    drive, api, _ = drive_de_prueba(tramo=256 * 1024)
-    lecciones = [_para_el_drive("ramiro", "Foco"), _para_el_drive("ramiro", "Contraste"),
-                 _para_el_drive("valentina", "IPC del INE")]
-    r = b.al_drive(drive, lecciones)
-    assert (r["estado"], r["subidas"], r["ya_estaban"], r["faltan"]) == ("al_dia", 3, 0, 0)
+def test_el_archivo_de_la_leccion_alcanza_para_volver_a_armarla():
+    fila = _fila("valentina", "IPC del INE", origen="investigacion")
+    archivo = {"id": "x1", "name": b.nombre_en_drive(fila), "appProperties": b.propiedades_de(fila),
+               "modifiedTime": "2026-12-31T12:00:00Z"}
+    e = b.entrada_de_archivo(archivo, b.contenido_en_drive(fila).encode("utf-8"))
+    assert (e["clave"], e["titulo"], e["texto"], e["url"], e["autores"], e["estado"]) == (
+        fila["clave"], fila["titulo"], fila["texto"], fila["url"], "valentina", "investigacion")
+    assert e["fecha"] == "2026-12-29T18:00:00+00:00" and e["archivo"] == "x1"
+    # Lo que no es una lección de la biblioteca (o no tiene su clave) no entra.
+    assert b.entrada_de_archivo({"id": "x2", "appProperties": {}}, b"# Otra cosa") is None
+    assert b.entrada_de_archivo({"id": "x3", "appProperties": {"biblioteca": "leccion", "clave": "pr:1"}}, b"") is None
+    # Las propiedades de Drive tienen tope: 124 bytes cada una (clave y valor).
+    larga = _fila("valentina", "x" * 200)
+    assert all(len(k.encode()) + len(v.encode()) <= 124 for k, v in b.propiedades_de(larga).items())
+
+
+def test_el_indice_se_lee_se_ordena_y_se_filtra():
+    assert b.leer_indice(None) == b.leer_indice(b"") == b.indice_vacio()
+    for roto in (b"{no es json", b"[]", b'{"lecciones": 3}'):
+        with pytest.raises(ValueError):
+            b.leer_indice(roto)
+    vieja = b.entrada_de(_fila("ramiro", "Foco", ahora=AHORA - timedelta(days=3)), "a1", "n1")
+    nueva = b.entrada_de(_fila("valentina", "IPC", ahora=AHORA), "a2", "n2")
+    indice = b.con_lecciones(b.indice_vacio(), [vieja, nueva], AHORA)
+    assert [e["clave"] for e in indice["lecciones"]] == [nueva["clave"], vieja["clave"]]
+    # Ida y vuelta; lo que no es una lección se deja afuera.
+    crudo = json.loads(b.indice_en_bytes(indice))
+    crudo["lecciones"].append({"clave": "pr:12", "titulo": "otra cosa"})
+    assert b.leer_indice(json.dumps(crudo).encode())["lecciones"] == indice["lecciones"]
+    # La misma clave se pisa.
+    corregida = {**vieja, "titulo": "Foco (corregida)"}
+    assert [e["titulo"] for e in b.con_lecciones(indice, [corregida])["lecciones"]] == ["IPC", "Foco (corregida)"]
+    # Filtrar: de quién y qué dice (sin mayúsculas, en el tema o en el texto).
+    assert b.filtrar(indice["lecciones"], agente="ramiro") == [vieja]
+    assert b.filtrar(indice["lecciones"], q="  PIZARRA,   el pie ") == [nueva, vieja]
+    assert b.filtrar(indice["lecciones"], q="no aparece en ninguna") == []
+    assert b.filtrar(indice["lecciones"], agente="clara", q="pizarra") == []
+
+
+def test_la_semana_sale_del_indice(monkeypatch):
+    lunes = date(2026, 12, 28)
+    estudio = b.entrada_de(_fila("ramiro", "Foco", ahora=datetime(2026, 12, 29, 15, tzinfo=timezone.utc)))
+    vieja = b.entrada_de(_fila("ramiro", "Contraste", dia="2026-12-20",
+                               ahora=datetime(2026, 12, 20, 15, tzinfo=timezone.utc)))
+    investigo = b.entrada_de(_fila("valentina", "IPC", origen="investigacion"))
+    pendiente = SimpleNamespace(id=41, agente="ramiro", tema="Contraste de gráficos", texto="No supe.", fuente="")
+    semana = {a["agente"]: a for a in b.semana_de([estudio, vieja, investigo], [pendiente], lunes)}
+    assert (semana["ramiro"]["lecciones"], semana["ramiro"]["estudios_semana"]) == (2, 1)
+    assert semana["ramiro"]["ultima"] == "2026-12-29" and semana["ramiro"]["para_estudiar"][0]["id"] == 41
+    assert (semana["valentina"]["lecciones"], semana["valentina"]["estudios_semana"]) == (1, 0)
+    assert semana["clara"] == {"agente": "clara", "nombre": "Clara", "lecciones": 0, "estudios_semana": 0,
+                               "ultima": None, "temas": [], "para_estudiar": []}
+    assert [a["agente"] for a in b.turnos(list(semana.values()))][:2] == ["valentina", "lucia"]
+
+
+def test_guardar_escribe_la_leccion_y_el_indice_y_la_misma_se_pisa(estante):
+    drive, api = estante
+    foco = _fila("ramiro", "Foco")
+    r = b.guardar_en(drive, [foco])
+    assert (r["estado"], r["guardadas"], r["archivos"]) == ("guardada", 1, ["2026-12-29 · Foco.md"])
     raiz = api.buscar(b.RAIZ_DRIVE)
-    ramiro, valentina = api.buscar("Ramiro", raiz["id"]), api.buscar("Valentina", raiz["id"])
-    assert sorted(f["name"] for f in api.hijos(ramiro["id"], carpeta=False)) == [
-        "2026-12-29 · Contraste.md", "2026-12-29 · Foco.md"]
-    subido = api.hijos(valentina["id"], carpeta=False)[0]
-    assert subido["datos"].decode("utf-8").startswith("# IPC del INE\n\nValentina · Hora de estudio")
-    assert r["carpeta"].endswith(raiz["id"])
-    # La carpeta no se comparte con nadie: la ve solo la casilla del Escuadrón.
+    ramiro = api.buscar("Ramiro", raiz["id"])
+    archivo = api.hijos(ramiro["id"], carpeta=False)[0]
+    assert archivo["mimeType"] == b.MARKDOWN and r["carpeta"].endswith(raiz["id"])
+    assert archivo["datos"].decode("utf-8").startswith("# Foco\n\nRamiro · Hora de estudio · 29/12/2026\n\n")
+    assert archivo["appProperties"] == {"biblioteca": "leccion", "clave": foco["clave"], "estado": "estudio",
+                                        "fecha": "2026-12-29T18:00:00+00:00"}
+    # El índice, en la raíz: la lección entera y el id de su archivo.
+    (en_el_indice,) = _indice(api)["lecciones"]
+    assert (en_el_indice["clave"], en_el_indice["archivo"], en_el_indice["texto"]) == (
+        foco["clave"], archivo["id"], foco["texto"])
+    # Nada se comparte con nadie: la ve solo la casilla del Escuadrón.
     assert not raiz["permisos"] and not ramiro["permisos"]
-    # La segunda vez no sube nada: ya estaban.
-    otra = b.al_drive(drive, lecciones)
-    assert (otra["subidas"], otra["ya_estaban"]) == (0, 3) and len(api.hijos(ramiro["id"], carpeta=False)) == 2
-    # Con tope, lo que no entra queda para la próxima.
-    nuevas = [_para_el_drive("clara", f"Tema {i}") for i in range(4)]
-    parcial = b.al_drive(drive, nuevas, tope=3)
-    assert (parcial["estado"], parcial["subidas"], parcial["faltan"]) == ("faltan", 3, 1)
-    assert b.al_drive(drive, nuevas, tope=3)["subidas"] == 1
+    # La rutina se corta y la vuelve a mandar corregida: el mismo archivo (el mismo link), una sola en el índice.
+    corregida = _fila("ramiro", "Foco", resumen="La versión corregida: el foco nunca queda tapado por el pie fijo.")
+    b.guardar_en(drive, [corregida])
+    assert [f["id"] for f in api.hijos(ramiro["id"], carpeta=False)] == [archivo["id"]]
+    assert "La versión corregida" in archivo["datos"].decode("utf-8")
+    assert [e["clave"] for e in _indice(api)["lecciones"]] == [foco["clave"]]
+    # Con el mismo tema_id y otro título: el mismo archivo, con el nombre nuevo.
+    con_id = b.fila_de_leccion("ramiro", LECCION, AHORA)
+    b.guardar_en(drive, [con_id])
+    b.guardar_en(drive, [b.fila_de_leccion("ramiro", {**LECCION, "tema": "WCAG 2.2: el foco, otra vez"}, AHORA)])
+    nombres = sorted(f["name"] for f in api.hijos(ramiro["id"], carpeta=False))
+    assert nombres == ["2026-12-29 · Foco.md", "2026-12-29 · WCAG 2.2 el foco, otra vez.md"]
+    # Otra de Valentina, más nueva: va primero en el índice.
+    b.guardar_en(drive, [_fila("valentina", "IPC del INE", ahora=AHORA + timedelta(hours=1))])
+    assert [e["autores"] for e in _indice(api)["lecciones"]] == ["valentina", "ramiro", "ramiro"]
+    assert len(api.hijos(raiz["id"], carpeta=True)) == 2
 
 
-def test_sin_el_drive_o_si_falla_la_leccion_queda_igual(monkeypatch):
-    de = b.drive_modulo()
-    monkeypatch.setattr(de, "hay_drive", lambda env=None: False)
-    assert asyncio.run(b.copiar_al_drive([_para_el_drive("ramiro", "Foco")]))["estado"] == "sin_drive"
-    monkeypatch.setattr(de, "hay_drive", lambda env=None: True)
-    assert asyncio.run(b.copiar_al_drive([]))["estado"] == "al_dia"
-    api = DriveFalso()
-    api.sin_permiso = True
-    monkeypatch.setattr(de.Drive, "conectar", classmethod(lambda cls, *a, **k: drive_de_prueba(api)[0]))
-    r = asyncio.run(b.copiar_al_drive([_para_el_drive("ramiro", "Foco")]))
-    assert r["estado"] == "fallo" and r["detalle"].startswith("SinPermiso")
-    # Nunca el secreto ni el permiso duradero (en drive_de_prueba son «secreto» y «permiso»).
-    assert "secreto" not in r["detalle"] and "permiso" not in r["detalle"].replace("SinPermiso", "")
-    # Si tarda, «sigue» (la copia termina de fondo) y no hace esperar más.
-    import time
+def test_la_copia_de_antes_se_aprovecha_y_otra_leccion_no_se_pisa(estante):
+    drive, api = estante
+    raiz = api.crear(b.RAIZ_DRIVE, carpeta=True)
+    clara = api.crear("Clara", raiz, carpeta=True)
+    # La copia que dejó el PR #320 (sin propiedades) y otra lección distinta con el mismo nombre.
+    vieja = api.crear("2026-12-29 · Lenguaje claro.md", clara, datos=b"# Lenguaje claro\n\nviejo", tipo=b.MARKDOWN)
+    b.guardar_en(drive, [_fila("clara", "Lenguaje claro")])
+    assert [f["id"] for f in api.hijos(clara, carpeta=False)] == [vieja]
+    assert api.archivos[vieja]["appProperties"]["clave"].startswith("leccion:clara:2026-12-29:")
+    otra = _fila("clara", "Lenguaje claro")
+    otra["clave"] = "leccion:clara:2026-12-29:otro-tema"
+    b.guardar_en(drive, [otra])
+    assert len(api.hijos(clara, carpeta=False)) == 2 and len(_indice(api)["lecciones"]) == 2
 
-    def lento(cls, *a, **k):
-        time.sleep(0.5)
-        return drive_de_prueba()[0]
 
-    monkeypatch.setattr(de.Drive, "conectar", classmethod(lento))
-    assert asyncio.run(b.copiar_al_drive([_para_el_drive("ramiro", "Foco")], plazo=0.05))["estado"] == "sigue"
+def test_se_lee_una_vez_y_despues_de_memoria(estante):
+    drive, api = estante
+    b.guardar_en(drive, [_fila("ramiro", "Foco")])
+    b.olvidar_estante()          # como un servidor recién prendido
+    drive._token = None
+    antes = len(api.pedidos)
+
+    async def prueba():
+        # Diez pedidos juntos: el Drive se lee una sola vez.
+        listas = await asyncio.gather(*(b.lecciones_del_drive() for _ in range(10)))
+        assert all(len(l) == 1 for l in listas)
+        pedidos = len(api.pedidos) - antes
+        # Después, de memoria: ni un pedido más.
+        for _ in range(50):
+            await b.lecciones_del_drive()
+        assert len(api.pedidos) - antes == pedidos
+        # Pasado CACHE_S: la de memoria al toque y, de fondo, se lee de nuevo.
+        b._estante["leido"] -= b.CACHE_S + 1
+        assert len(await b.lecciones_del_drive()) == 1
+        await b._estante["tarea"]
+        assert _lecturas_del_indice(api) == 2
+        return pedidos
+
+    # El permiso, la carpeta, el índice y lo que tiene: 4 pedidos la primera vez.
+    assert asyncio.run(prueba()) == 4
+    # Lo que se guarda queda en memoria sin volver a leer el índice.
+    b.guardar_en(drive, [_fila("valentina", "IPC")])
+    leidas = _lecturas_del_indice(api)
+    assert len(asyncio.run(b.lecciones_del_drive())) == 2 and _lecturas_del_indice(api) == leidas
+    assert asyncio.run(b.cuantas_ahora()) == 2
+
+
+def test_una_lectura_vieja_no_pisa_lo_que_se_acaba_de_guardar(estante, monkeypatch):
+    drive, api = estante
+    b.guardar_en(drive, [_fila("ramiro", "Foco")])
+    original = b._bajar
+    vueltas = []
+
+    def bajar_y_mientras_tanto_guardar(d, crear=False):
+        sale = original(d, crear)
+        if not vueltas:            # la lectura bajó el índice viejo y, antes de terminar, alguien guarda otra
+            vueltas.append(1)
+            b.guardar_en(drive, [_fila("valentina", "IPC")])
+        return sale
+
+    monkeypatch.setattr(b, "_bajar", bajar_y_mientras_tanto_guardar)
+    assert len(b._leer_del_drive()["lecciones"]) == 1      # lo que bajó esa lectura
+    assert len(b._estante["indice"]["lecciones"]) == 2     # pero en memoria queda lo guardado
+
+
+def test_si_el_drive_no_contesta_se_dice_y_nunca_un_500(estante, monkeypatch):
+    drive, api = estante
+    b.guardar_en(drive, [_fila("ramiro", "Foco")])
+    b.olvidar_estante()
+    api.caido = True
+    with pytest.raises(b.SinBiblioteca) as e:
+        asyncio.run(b.lecciones_del_drive())
+    assert str(e.value).startswith(b.NO_CONTESTA)
+    # Sin esperar (para contar en la oficina), nada y sin error.
+    assert asyncio.run(b.lecciones_del_drive(esperar=False)) is None and asyncio.run(b.cuantas_ahora()) == 0
+    # Guardar tampoco: la lección no queda en ningún lado, y el motivo nunca dice un secreto.
+    with pytest.raises(b.SinBiblioteca) as e:
+        asyncio.run(b.guardar_leccion("ramiro", LECCION))
+    assert e.value.motivo == "ConnectionError" and "secreto" not in str(e.value) and "permiso" not in str(e.value)
+    # Acaba de no contestar: el siguiente no lo espera (se dice al toque) y se prueba de nuevo de fondo.
+    de_fondo, original = [], b._leer_de_fondo
+    monkeypatch.setattr(b, "_leer_de_fondo", lambda: de_fondo.append(1))
+    pedidos = len(api.pedidos)
+    with pytest.raises(b.SinBiblioteca, match="hace un rato"):
+        asyncio.run(b.lecciones_del_drive())
+    assert len(api.pedidos) == pedidos and de_fondo == [1]
+    monkeypatch.setattr(b, "_leer_de_fondo", original)
+    # Cuando vuelve, la lectura de fondo lo deja en memoria. Si después no contesta, se muestra lo de antes.
+    api.caido = False
+    b._leer_del_drive()
+    assert len(asyncio.run(b.lecciones_del_drive())) == 1
+    api.caido = True
+    b._estante["leido"] -= b.VIEJO_S + 1
+    assert len(asyncio.run(b.lecciones_del_drive())) == 1
+    # Sin el permiso del Drive en el servidor.
+    b.olvidar_estante()
+    monkeypatch.setattr(b.drive_modulo(), "hay_drive", lambda env=None: False)
+    with pytest.raises(b.SinBiblioteca, match="permiso del Drive"):
+        asyncio.run(b.lecciones_del_drive())
+    with pytest.raises(b.SinBiblioteca, match="permiso del Drive"):
+        asyncio.run(b.guardar_leccion("ramiro", LECCION))
+
+
+def test_si_el_drive_tarda_no_hace_esperar_de_mas(estante, monkeypatch):
+    drive, api = estante
+    api.latencia = 0.3
+    monkeypatch.setattr(b, "PLAZO_LECTURA_S", 0.05)
+    with pytest.raises(b.SinBiblioteca, match="tardó"):
+        asyncio.run(b.lecciones_del_drive())
+
+
+def test_el_indice_roto_o_borrado_se_arma_de_nuevo_con_los_archivos(estante):
+    drive, api = estante
+    foco, ipc = _fila("ramiro", "Foco"), _fila("valentina", "IPC del INE", origen="investigacion")
+    b.guardar_en(drive, [foco, ipc])
+    indice = api.buscar(b.INDICE, api.buscar(b.RAIZ_DRIVE)["id"])
+    # Roto: leer dice que no contesta (y no inventa una biblioteca vacía)...
+    indice["datos"] = b"{esto no es json"
+    b.olvidar_estante()
+    with pytest.raises(b.SinBiblioteca, match="roto"):
+        asyncio.run(b.lecciones_del_drive())
+    # ...y guardar lo arma de nuevo con los archivos antes de sumar la nueva.
+    b.guardar_en(drive, [_fila("clara", "Lenguaje claro")])
+    assert {e["autores"] for e in _indice(api)["lecciones"]} == {"ramiro", "valentina", "clara"}
+    # Borrado: reindexar lo vuelve a armar, con todo lo de cada lección.
+    api._borrar(api.buscar(b.INDICE, api.buscar(b.RAIZ_DRIVE)["id"])["id"])
+    r = asyncio.run(b.reindexar())
+    assert (r["estado"], r["lecciones"]) == ("reindexada", 3)
+    por_clave = {e["clave"]: e for e in _indice(api)["lecciones"]}
+    assert (por_clave[ipc["clave"]]["texto"], por_clave[ipc["clave"]]["estado"]) == (ipc["texto"], "investigacion")
+    assert por_clave[foco["clave"]]["url"] == FUENTE["url"]
+    assert len(asyncio.run(b.lecciones("ramiro"))) == 1
+
+
+def test_lo_que_sabe_sigue_aunque_el_drive_no_conteste():
+    hoy = date(2026, 12, 30)
+    texto = b.texto_lo_que_sabe("Ramiro", [_nota("Foco", "Probar el foco.")], [], [], 0, hoy, sin_biblioteca=True)
+    assert "La biblioteca del Drive no contesta ahora" in texto and "Todavía no tiene nada anotado" not in texto
+    solo = b.texto_lo_que_sabe("Ramiro", [], [], [], 0, hoy, sin_biblioteca=True)
+    assert "no contesta" in solo and "Todavía no tiene nada anotado" not in solo
+
+
+def test_el_script_que_pasa_las_lecciones_de_la_base_al_drive(estante, capsys):
+    spec = importlib.util.spec_from_file_location("lecciones_al_drive", RAIZ / "backend" / "scripts" / "lecciones_al_drive.py")
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    drive, api = estante
+    # Las filas viejas de la base: las que no son de una lección o de alguien del Escuadrón no se pasan.
+    buena = {**_fila("ramiro", "Foco"), "autores": "", "estado": ""}
+    buenas, malas = script.separar([buena, {"clave": "pr:12", "autores": "bruno"},
+                                    {"clave": "leccion:dona:2026-12-30:x", "autores": "dona"}], b)
+    assert [f["autores"] for f in buenas] == ["ramiro"] and buenas[0]["estado"] == "estudio" and len(malas) == 2
+    # Lo pasado con el mismo código que el servidor: se ve como cualquier otra lección.
+    b.guardar_en(drive, buenas)
+    assert [e["clave"] for e in asyncio.run(b.lecciones("ramiro"))] == [buena["clave"]]
+    # Borrar de la base va solo después de copiar; medir solo lee.
+    assert asyncio.run(script.main(["--borrar-de-la-base"])) == 2
+    pedidos = len(api.pedidos)
+    assert script.medir(drive, b, veces=2) == 0
+    assert "El índice: 1 lecciones" in capsys.readouterr().out
+    assert all(m == "GET" or u == de_drive().TOKEN_URL for m, u in api.pedidos[pedidos:])
+
+
+def de_drive():
+    return b.drive_modulo()
+
+
+# ---------------------------------------------------------------------------
+# En la oficina: las lecciones del Drive junto con lo de la base
+# ---------------------------------------------------------------------------
+
+def test_la_leccion_en_el_archivo_y_la_mezcla_con_lo_de_la_base():
+    from app.services import escuadron_archivo as ea
+
+    fila = _fila("ramiro", "Foco")
+    item = ea.item_de_leccion(b.entrada_de(fila, "a1", "n1"), con_texto=True)
+    assert (item["tipo"], item["autores"], item["estado"], item["pr"], item["url"]) == (
+        "leccion", ["ramiro"], "estudio", None, FUENTE["url"])
+    assert item["fecha"] == "2026-12-29T18:00:00+00:00" and item["texto"] == fila["texto"]
+    assert item["resumen"].startswith("Con WCAG 2.2") and "texto" not in ea.item_de_leccion(b.entrada_de(fila))
+
+    def hora(h):
+        return datetime(2026, 12, 29, h, tzinfo=timezone.utc)
+
+    base = [(9, hora(20)), (8, hora(18)), (7, hora(18)), (6, hora(10)), (5, hora(9))]
+    lecciones = [b.entrada_de(_fila("ramiro", f"L{h}", ahora=hora(h))) for h in (19, 11, 8)]
+    una = ea.mezclar(base[:2], lecciones, 1, por_pagina=2)
+    assert [(c, x if c == "base" else x["titulo"]) for c, x in una] == [("base", 9), ("leccion", "L19")]
+    dos = ea.mezclar(base[:4], lecciones, 2, por_pagina=2)
+    assert [(c, x if c == "base" else x["titulo"]) for c, x in dos] == [("base", 8), ("base", 7)]
+    todo = ea.mezclar(base, lecciones, 1, por_pagina=20)
+    assert [x if c == "base" else x["titulo"] for c, x in todo] == [9, "L19", 8, 7, "L11", 6, 5, "L8"]
+    # Sin fecha primero (como la base); una página más allá del final, vacía.
+    assert ea.mezclar([(3, None)], lecciones, 1, por_pagina=1) == [("base", 3)]
+    assert ea.mezclar(base, lecciones, 5, por_pagina=2) == []
 
 
 # ---------------------------------------------------------------------------
@@ -259,43 +523,51 @@ def cliente(monkeypatch):
     from app.core.database import get_db
     from app.core.deps import get_current_user
 
-    estado = {"usuario": _usuario("escuadron.contar"), "guardadas": [], "drive": [], "commits": 0}
+    estado = {"usuario": _usuario("escuadron.contar"), "guardadas": [], "caido": False}
 
     class Base:
         async def execute(self, _consulta):
             return SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: []), rowcount=0)
 
         async def commit(self):
-            estado["commits"] += 1
+            pass
 
     async def base():
         yield Base()
 
-    async def guardar(db, agente, cuerpo, ahora=None):
+    def si_anda():
+        if estado["caido"]:
+            raise b.SinBiblioteca("ConnectionError")
+
+    async def guardar(agente, cuerpo, ahora=None):
         fila = b.fila_de_leccion(agente, cuerpo, AHORA)
-        estado["guardadas"].append(fila)
-        return fila
+        si_anda()
+        estado["guardadas"] = [f for f in estado["guardadas"] if f["clave"] != fila["clave"]] + [fila]
+        return fila, {"estado": "guardada", "guardadas": 1, "archivos": [b.nombre_en_drive(fila)],
+                      "carpeta": "https://drive.google.com/drive/folders/raiz"}
 
-    async def lecciones(db, agente=None, limite=50):
-        return [SimpleNamespace(**f) for f in estado["guardadas"] if agente in (None, f["autores"])][:limite]
-
-    async def copiar(filas, plazo=b.PLAZO_DRIVE_S):
-        estado["drive"].append([f["clave"] for f in filas])
-        return {"estado": "al_dia", "subidas": len(filas), "ya_estaban": 0, "faltan": 0}
+    async def lecciones(agente=None, limite=50):
+        si_anda()
+        return [b.entrada_de(f) for f in estado["guardadas"] if agente in (None, f["autores"])][:limite]
 
     async def lo_que_sabe(db, agente, hoy=None):
         return {"agente": agente, "texto": f"LO QUE SABE {agente.upper()}"}
 
     async def semana(db, desde):
+        si_anda()
         estado["desde"] = desde
         return [{"agente": c, "nombre": i.nombre, "estudios_semana": int(c == "valentina")}
                 for c, i in escuadron.POR_CLAVE.items()]
 
+    async def reindexar():
+        si_anda()
+        return {"estado": "reindexada", "lecciones": len(estado["guardadas"])}
+
     monkeypatch.setattr(b, "guardar_leccion", guardar)
     monkeypatch.setattr(b, "lecciones", lecciones)
-    monkeypatch.setattr(b, "copiar_al_drive", copiar)
     monkeypatch.setattr(b, "lo_que_sabe", lo_que_sabe)
     monkeypatch.setattr(b, "semana", semana)
+    monkeypatch.setattr(b, "reindexar", reindexar)
     app = FastAPI()
     app.include_router(rutas.router)
     app.dependency_overrides[get_db] = base
@@ -303,16 +575,33 @@ def cliente(monkeypatch):
     return TestClient(app), estado
 
 
-def test_la_rutina_guarda_una_leccion_y_se_copia_al_drive(cliente):
+def test_la_rutina_guarda_una_leccion_en_el_drive(cliente):
     c, estado = cliente
     r = c.post("/agentes/ramiro/lecciones", json=LECCION)
     assert r.status_code == 201, r.text
     datos = r.json()
     assert datos["clave"] == "leccion:ramiro:2026-12-29:ramiro-wcag-22-novedades" and datos["sitio"] == "w3.org"
-    assert datos["drive"]["estado"] == "al_dia" and estado["drive"] == [[datos["clave"]]]
-    assert estado["commits"] == 1          # se guarda antes de ir al Drive
+    assert datos["drive"]["estado"] == "guardada" and datos["drive"]["archivos"][0].endswith(".md")
+    # Reintentar el mismo día: se pisa.
+    assert c.post("/agentes/ramiro/lecciones", json=LECCION).status_code == 201 and len(estado["guardadas"]) == 1
     assert c.get("/agentes/ramiro/lecciones").json()[0]["tema"] == LECCION["tema"]
     assert c.get("/agentes/valentina/lecciones").json() == []
+
+
+def test_si_el_drive_no_contesta_las_rutas_dicen_503(cliente):
+    c, estado = cliente
+    estado["caido"] = True
+    for metodo, ruta, cuerpo in (("post", "/agentes/ramiro/lecciones", LECCION), ("get", "/agentes/ramiro/lecciones", None),
+                                 ("get", "/agentes/biblioteca/semana", None), ("post", "/agentes/biblioteca/reindexar", None)):
+        r = getattr(c, metodo)(ruta, **({"json": cuerpo} if cuerpo else {}))
+        assert r.status_code == 503, ruta
+        assert r.json()["detail"].startswith("La biblioteca del Drive no contesta ahora") and "(ConnectionError)" in r.json()["detail"]
+    # Guardar dice que se puede volver a mandar sin duplicarla.
+    assert "se pisa, no se duplica" in c.post("/agentes/ramiro/lecciones", json=LECCION).json()["detail"]
+    assert estado["guardadas"] == []
+    # Lo que no sirve sigue siendo 422 (se revisa antes de ir al Drive).
+    assert c.post("/agentes/ramiro/lecciones", json={**LECCION, "fuentes": [{"titulo": "x", "url": "http://a.com/b"}]}
+                  ).status_code == 422
 
 
 @pytest.mark.parametrize("cambio, codigo", [
@@ -327,7 +616,7 @@ def test_la_rutina_guarda_una_leccion_y_se_copia_al_drive(cliente):
 def test_lo_que_no_se_guarda(cliente, cambio, codigo):
     c, estado = cliente
     assert c.post("/agentes/ramiro/lecciones", json={**LECCION, **cambio}).status_code == codigo
-    assert estado["guardadas"] == [] and estado["drive"] == []
+    assert estado["guardadas"] == []
 
 
 def test_lo_que_sabe_y_a_quien_le_toca(cliente):
@@ -335,13 +624,16 @@ def test_lo_que_sabe_y_a_quien_le_toca(cliente):
     assert c.get("/agentes/martina/lo-que-sabe").json()["texto"] == "LO QUE SABE MARTINA"
     assert c.get("/agentes/dona_tina/lo-que-sabe").status_code == 404
     assert c.post("/agentes/dona_tina/lecciones", json=LECCION).status_code == 404
+    assert c.get("/agentes/dona_tina/lecciones").status_code == 404
     semana = c.get("/agentes/biblioteca/semana", params={"desde": "2026-12-28"}).json()
     assert semana["desde"] == "2026-12-28" and semana["le_toca"][0] == "ramiro"   # Valentina ya estudió
     assert "valentina" not in semana["le_toca"] and len(semana["le_toca"]) == 7
     # Sin `desde`, el lunes de esta semana en Montevideo.
     c.get("/agentes/biblioteca/semana")
     assert estado["desde"].weekday() == 0
-    assert c.post("/agentes/biblioteca/al-drive").json()["estado"] == "al_dia"
+    assert c.post("/agentes/biblioteca/reindexar").json()["estado"] == "reindexada"
+    # La ruta de antes (subir al Drive lo que faltaba de la base) ya no existe.
+    assert c.post("/agentes/biblioteca/al-drive").status_code in (404, 405)
 
 
 def test_la_memoria_del_oficio_la_tienen_los_ocho(cliente):
@@ -359,7 +651,7 @@ def test_sin_ser_agente_ni_admin_no_se_entra(cliente):
     c, estado = cliente
     estado["usuario"] = _usuario("calendario.view", "escuadron.oficina")
     for metodo, ruta in (("get", "/agentes/ramiro/lecciones"), ("get", "/agentes/ramiro/lo-que-sabe"),
-                         ("get", "/agentes/biblioteca/semana"), ("post", "/agentes/biblioteca/al-drive")):
+                         ("get", "/agentes/biblioteca/semana"), ("post", "/agentes/biblioteca/reindexar")):
         assert getattr(c, metodo)(ruta).status_code == 403, ruta
     assert c.post("/agentes/ramiro/lecciones", json=LECCION).status_code == 403
     assert estado["guardadas"] == []

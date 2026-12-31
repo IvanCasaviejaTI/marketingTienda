@@ -14,7 +14,9 @@
 - GET /escuadron/archivo y /escuadron/archivo/item: la biblioteca (el
   archivo del Escuadrón: sus PR, sus cambios, sus mails y, desde el 30/12/2026,
   lo que estudió cada uno, con su fuente; los mails, solo el equipo de Tienda
-  Inglesa). Con `agente`, lo de uno solo (su biblioteca). Ver
+  Inglesa). Con `agente`, lo de uno solo (su biblioteca). Lo que estudió cada
+  uno vive en el Drive de las lechuzas (31/12/2026): si no contesta, la lista
+  lo dice en `aviso` y una lección abierta da 503. Ver
   app/services/escuadron_archivo.py y app/services/biblioteca.py.
 - GET /escuadron/pizarra (con `vista=abierta`, la de la pantalla: sin lo
   terminado) y /escuadron/pizarra/terminados (lo terminado, en la biblioteca).
@@ -89,8 +91,8 @@ from app.core.rate_limit import ip_de_quien_pide, limiter
 from app.models.audit_log import AuditLog
 from app.models.user import User
 from app.services import (
-    agentes, correo_gmail, decision_por_correo, email_service, escuadron, escuadron_archivo, escuadron_mundo,
-    escuadron_pizarra, escuadron_uso, guia, ia_cliente, imagenes_del_correo,
+    agentes, biblioteca, correo_gmail, decision_por_correo, email_service, escuadron, escuadron_archivo,
+    escuadron_mundo, escuadron_pizarra, escuadron_uso, guia, ia_cliente, imagenes_del_correo,
 )
 
 logger = logging.getLogger(__name__)
@@ -335,7 +337,9 @@ async def oficina(
                         for i in escuadron.INTEGRANTES],
         "ahora": ahora.isoformat(),
         "almuerzo": escuadron.es_almuerzo(ahora),
-        "archivo_total": await escuadron_archivo.total(db, escuadron_archivo.ve_correos(current_user)),
+        # Lo de la base y las lecciones del Drive (de memoria: la oficina pregunta cada minuto y nunca espera al Drive).
+        "archivo_total": (await escuadron_archivo.total(db, escuadron_archivo.ve_correos(current_user))
+                          + await biblioteca.cuantas_ahora()),
         "chat": await _el_chat(db, current_user),
     }
 
@@ -1018,8 +1022,11 @@ async def archivo_item(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Una cosa de la biblioteca con su texto entero (de un PR, con sus
-    cambios y sus mails)."""
-    encontrado = await escuadron_archivo.item(db, clave, escuadron_archivo.ve_correos(current_user))
+    cambios y sus mails). Una lección, del Drive: si no contesta, 503."""
+    try:
+        encontrado = await escuadron_archivo.item(db, clave, escuadron_archivo.ve_correos(current_user))
+    except biblioteca.SinBiblioteca:
+        raise HTTPException(status_code=503, detail=biblioteca.NO_CONTESTA) from None
     if encontrado is None:
         raise HTTPException(status_code=404, detail=NO_ESTA_EN_EL_ARCHIVO)
     return encontrado

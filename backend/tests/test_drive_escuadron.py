@@ -207,3 +207,39 @@ def test_sin_permiso_no_se_conecta(tmp_path, monkeypatch):
         monkeypatch.delenv(v, raising=False)
     with pytest.raises(de.SinConectar, match="autorizar_drive.py"):
         de.Drive.conectar(tmp_path / "no-esta.json")
+
+
+# ── los archivos chicos (la biblioteca del Escuadrón, 31/12/2026) ─────────────
+
+def test_el_cuerpo_multipart_lleva_lo_de_afuera_y_los_datos_y_un_separador_que_no_esta_en_los_datos():
+    from drive_falso import partes_multipart
+
+    cuerpo, contenido = de.multipart({"name": "Lección ñ.md"}, b"--abc\r\n# hola", "text/markdown", separador="abc")
+    assert contenido.startswith("multipart/related; boundary=") and not contenido.endswith("=abc")   # estaba en los datos
+    meta, datos, tipo = partes_multipart(cuerpo, contenido)
+    assert (meta, datos, tipo) == ({"name": "Lección ñ.md"}, b"--abc\r\n# hola", "text/markdown")
+
+
+def test_crear_leer_y_reescribir_un_archivo_chico():
+    drive, api, _ = drive_de_prueba()
+    carpeta, _ = drive.carpeta("Biblioteca del Escuadrón")
+    id_ = drive.crear_archivo("indice.json", carpeta, b'{"lecciones": []}', "application/json",
+                              {"biblioteca": "indice"})
+    assert drive.leer(id_) == b'{"lecciones": []}'
+    assert api.archivos[id_]["appProperties"] == {"biblioteca": "indice"}
+    # Reescribir: el mismo id (el mismo link), otros datos y, si se dice, otro nombre.
+    drive.reescribir(id_, b'{"lecciones": [1]}', "application/json", nombre="indice.json")
+    assert drive.leer(id_) == b'{"lecciones": [1]}' and len(api.hijos(carpeta)) == 1
+    # Solo los datos (el índice): la subida simple, y las propiedades quedan.
+    drive.reescribir(id_, b'{"lecciones": [1, 2]}', "application/json")
+    assert drive.leer(id_) == b'{"lecciones": [1, 2]}' and api.archivos[id_]["appProperties"] == {"biblioteca": "indice"}
+    # Lo que se pide al listar: las propiedades, solo si se piden.
+    assert "appProperties" not in drive.listar(de.consulta(padre=carpeta))[0]
+    assert drive.listar(de.consulta(padre=carpeta), campos="id,name,appProperties")[0]["appProperties"] == {
+        "biblioteca": "indice"}
+    # Si no está: ErrorDeDrive con 404 (la biblioteca lo vuelve a buscar).
+    api._borrar(id_)
+    for hacer in (lambda: drive.leer(id_), lambda: drive.reescribir(id_, b"x", "text/markdown")):
+        with pytest.raises(de.ErrorDeDrive) as e:
+            hacer()
+        assert e.value.estado == 404

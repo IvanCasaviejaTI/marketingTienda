@@ -269,7 +269,8 @@ Dos cosas viven en la plataforma y no en el cuaderno (30/12/2026, skill `hora-de
   que estudió) y lo que dejó para estudiar. Cada rutina se la pasa a cada uno antes de trabajar
   (`estudio.py lo-que-sabe`).
 - **La biblioteca de lo aprendido:** cada lección de la hora de estudio, o lo que alguien buscó porque no lo sabía,
-  con su fuente, en «El archivo» de la oficina («Lecciones», por integrante) y con copia en el Drive de las lechuzas.
+  con su fuente. Vive solo en el Drive de las lechuzas (desde el 31/12/2026, nada en la base) y se ve en «El archivo»
+  de la oficina («Lecciones», por integrante).
 
 ## Las rutinas
 

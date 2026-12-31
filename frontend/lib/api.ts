@@ -3426,6 +3426,9 @@ export interface PaginaDelArchivo {
   por_pagina: number;
   /** Cuándo se puso al día con GitHub y el correo por última vez. */
   al_dia: string | null;
+  /** Las lecciones viven en el Drive de las lechuzas (31/12/2026): si no contestó, lo dice
+   *  («La biblioteca del Drive no contesta ahora…») y la página trae lo demás. */
+  aviso?: string | null;
   resumen: {
     prs: number;
     publicados: number;

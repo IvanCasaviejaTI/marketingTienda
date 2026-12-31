@@ -1,6 +1,6 @@
 ---
 name: hora-de-estudio
-description: El Escuadrón que aprende (Ivan, 30/12/2026). La hora de estudio semanal de cada integrante (Valentina, precios y economía del consumo; Ramiro, calidad y accesibilidad; Lucía, marketing y redes; el resto, según su rol) con material público, sin cuentas ni cursos; cómo elige el tema, cómo estudia, cómo cita y cómo guarda la lección en la biblioteca de la oficina (y su copia en el Drive). También la memoria de cada uno (lo que aprende de las correcciones de Ivan y de lo que pasa en la plataforma), qué leer antes de trabajar y qué hacer cuando no se sabe algo. Usalo en la rutina «la hora de estudio» y, en la mañana, el día y la noche, para «lo que sabe cada uno» y para investigar.
+description: El Escuadrón que aprende (Ivan, 30/12/2026). La hora de estudio semanal de cada integrante (Valentina, precios y economía del consumo; Ramiro, calidad y accesibilidad; Lucía, marketing y redes; el resto, según su rol) con material público, sin cuentas ni cursos; cómo elige el tema, cómo estudia, cómo cita y cómo guarda la lección en su biblioteca, que vive en el Drive de las lechuzas (y se ve en la oficina). También la memoria de cada uno (lo que aprende de las correcciones de Ivan y de lo que pasa en la plataforma), qué leer antes de trabajar y qué hacer cuando no se sabe algo. Usalo en la rutina «la hora de estudio» y, en la mañana, el día y la noche, para «lo que sabe cada uno» y para investigar.
 ---
 
 # La hora de estudio y la memoria de cada uno
@@ -8,9 +8,10 @@ description: El Escuadrón que aprende (Ivan, 30/12/2026). La hora de estudio se
 Ivan aprobó «El Escuadrón que aprende» el 30/12/2026. Son cuatro cosas:
 
 - **La hora de estudio:** una vez por semana, cada uno estudia algo de su oficio.
-- **La biblioteca:** cada lección queda en el archivo de la oficina (filtro «Lecciones», por integrante), con su fuente,
-  un resumen y cómo se aplica en Tienda Inglesa, y con una copia en el Drive de las lechuzas
-  («Biblioteca del Escuadrón/<Nombre>/»).
+- **La biblioteca:** cada lección, con su fuente, un resumen y cómo se aplica en Tienda Inglesa, vive en el Drive de
+  las lechuzas: un archivo por lección en «Biblioteca del Escuadrón/<Nombre>/», y un índice para listarlas rápido.
+  En la oficina se ve en El archivo → «Lecciones», por integrante. Desde el 31/12/2026 está **solo en el Drive**
+  (Ivan: «No utilices Supabase, porque Supabase va a desaparecer»): la base no guarda ninguna.
 - **La memoria:** lo que cada uno aprende de las correcciones de Ivan y de lo que pasa en la plataforma, para usarlo la
   vez siguiente.
 - **Investigar:** cuando no saben algo, lo buscan y dicen de dónde salió.
@@ -88,10 +89,11 @@ En `$S/leccion.json`:
 
 - `tema_id` va solo si el tema es del temario: así no se repite.
 - `python3 $E revisar $S/leccion.json` la mira sin mandarla. Arreglá lo que diga.
-- `python3 $E guardar <clave> --archivo $S/leccion.json` la guarda en la biblioteca, la copia al Drive y deja
-  «Estudié: …» en su escritorio de la oficina. Si se repite el mismo día con el mismo tema, se pisa (no se duplica).
-  `Copia en el Drive: sin_drive` o `fallo` no es un problema: la lección quedó en la oficina y la copia se sube la
-  próxima vez.
+- `python3 $E guardar <clave> --archivo $S/leccion.json` la guarda en su biblioteca del Drive y deja «Estudié: …» en
+  su escritorio de la oficina. Si se repite el mismo día con el mismo tema, se pisa (no se duplica).
+- **Si dice «La biblioteca del Drive no contesta ahora»,** la lección no quedó en ningún lado: `$S/leccion.json`
+  sigue ahí. Esperá unos minutos y volvé a correr `guardar` (se pisa, no se duplica). Si en esta vuelta no se pudo,
+  contalo en su libreta («Lo que estoy siguiendo») y la próxima vuelta la guarda.
 
 ### 4. La memoria
 
@@ -146,9 +148,10 @@ Antes de lanzar a alguien, la sesión le trae lo que sabe y se lo pasa junto con
 python3 $E lo-que-sabe <clave> > $S/sabe-<clave>.txt
 ```
 
-Es un texto corto: lo que tiene presente, lo que aprendió en sus tareas con la API y lo último que estudió, con la
-fuente. Si la plataforma no contesta, el script lo dice y sale bien: se sigue sin eso. Una vez por vuelta y por
-persona alcanza.
+Es un texto corto: lo que tiene presente, lo que aprendió en sus tareas con la API y lo último que estudió (de su
+biblioteca del Drive), con la fuente. Si la plataforma no contesta, el script lo dice y sale bien: se sigue sin eso.
+Si el que no contesta es el Drive, el texto trae igual su memoria y avisa que va sin lo último que estudió. Una vez
+por vuelta y por persona alcanza.
 
 ## Cuando no sabés algo (en cualquier rutina)
 

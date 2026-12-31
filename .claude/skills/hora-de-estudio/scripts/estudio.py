@@ -10,7 +10,7 @@ Usa la cuenta de agente de las rutinas: las credenciales las pone la rutina, no 
     python3 estudio.py lo-que-sabe ramiro                     # lo que lee antes de trabajar (si falla, lo dice y sale 0)
     python3 estudio.py empezar ramiro --tema "WCAG 2.2"       # que se lo vea estudiando en la oficina
     python3 estudio.py revisar leccion.json                   # mira la lección sin mandarla (sin red)
-    python3 estudio.py guardar ramiro --archivo leccion.json  # a la biblioteca de la oficina y al Drive
+    python3 estudio.py guardar ramiro --archivo leccion.json  # a su biblioteca, en el Drive de las lechuzas
     python3 estudio.py anotar ramiro --tema "..." --texto "..." --fuente "mail de Ivan del 30/12"
     python3 estudio.py para-estudiar ramiro --tema "..." --por-que "no supe contestar si…"
     python3 estudio.py estudiado ramiro 41                    # saca un tema de «para estudiar» (ya lo estudió)
@@ -243,12 +243,13 @@ def guardar(agente: str, ruta: str, entregar: bool) -> int:
         print("La lección todavía no está para guardar:\n- " + "\n- ".join(problemas))
         return MAL
     _entrar()
+    # Si el Drive no contesta, la plataforma dice 503 («La biblioteca del Drive no contesta ahora»): _pedir lo
+    # reintenta y, si sigue, sale con eso. La lección no quedó: se vuelve a correr guardar (se pisa, no se duplica).
     r = _pedir("POST", f"/agentes/{agente}/lecciones", leccion, timeout=120)
     drive = r.get("drive") or {}
-    print(f"Guardada en la biblioteca de la oficina: «{r.get('tema')}» ({r.get('clave')}).")
-    print(f"Copia en el Drive: {drive.get('estado', '?')}"
-          + (f" — {drive['detalle']}" if drive.get("detalle") else "")
-          + (f" (subidas {drive.get('subidas', 0)}, ya estaban {drive.get('ya_estaban', 0)})" if "subidas" in drive else ""))
+    print(f"Guardada en su biblioteca del Drive: «{r.get('tema')}» ({r.get('clave')}).")
+    if drive.get("archivos"):
+        print(f"Archivo: Biblioteca del Escuadrón/…/{drive['archivos'][0]}")
     # Lo que estudió queda en su escritorio de la oficina, con el link a su biblioteca. Una investigación no: pasa en
     # medio de otro trabajo y no se le pisa lo que está haciendo.
     if entregar and leccion.get("origen", "estudio") == "estudio":
