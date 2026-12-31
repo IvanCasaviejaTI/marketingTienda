@@ -3,6 +3,7 @@ import type { Ga4FunnelResponse } from "@/types";
 import type { EstadoColocacion, EstadoVisibleColocacion } from "@/lib/colocacion/estados";
 import type { Columna, ComentarioDeTarjeta, DetalleEntregas, Metricas, ResumenEntrega, Tarjeta, TipoDecision, TipoPieza } from "@/lib/calendario/entregas";
 import type { TipoDeTarea } from "@/lib/calendario/tipos-de-tarea";
+import type { NomenclaturaDeArchivo, TablaDeNomenclatura } from "@/lib/calendario/nomenclatura";
 import type { ObservacionIA, RevisionIA } from "@/lib/calendario/revision-ia";
 import type { MiAgenda } from "@/lib/calendario/mi-agenda";
 import type { ControlPrevio } from "@/lib/calendario/control-previo";
@@ -2982,6 +2983,10 @@ export const calendarioApi = {
   misTareas: () => api.get<any[]>("/calendario/mis-tareas", ESPERA),
   /** El catálogo de tipos de tarea (Banners, Cenefas…) con sus opciones y medidas. */
   tiposDeTarea: () => api.get<TipoDeTarea[]>("/calendario/tipos-de-tarea", ESPERA),
+  /** La nomenclatura de lo que entrega la agencia (31/12/2026): los códigos de
+   *  cada material y cada pieza con su medida y formato, y ejemplos. Sale del
+   *  catálogo; la usan la guía del tablero y el formulario de entrega. */
+  nomenclatura: () => api.get<TablaDeNomenclatura>("/calendario/nomenclatura", ESPERA),
   /** En qué mundo está una acción (para abrir su ficha desde un aviso). */
   /** Los tres tableros a los que va una pieza (17/11/2026). */
   tableros: (mundo: string) =>
@@ -3158,8 +3163,12 @@ export const colocacionApi = {
 };
 
 /** Cómo quedó un archivo al mandarlo (02/12/2026): el nombre que le puso la
- *  plataforma, el SKU, la pieza del pedido y si coincide con alguna medida. */
-export type ArchivoEnviado = { nombre: string; sku: string | null; pieza: string | null; coincide: boolean | null };
+ *  plataforma, el SKU, la pieza del pedido y si coincide con alguna medida.
+ *  Con la nomenclatura (31/12/2026), su código y su control. */
+export type ArchivoEnviado = {
+  nombre: string; sku: string | null; pieza: string | null; coincide: boolean | null
+  codigo?: string | null; nomenclatura?: NomenclaturaDeArchivo | null
+};
 
 // ---------------------------------------------------------------------------
 // Entregas por fases (ver backend/app/api/routes/entregas.py)

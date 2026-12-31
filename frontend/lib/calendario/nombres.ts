@@ -314,10 +314,12 @@ export function revisarEnvio(
 
 /** Cómo se rotula un archivo al revisarlo: el nombre sin la carpeta ni la
  *  extensión y, si el nombre no trae su SKU, « · SKU 580735»: «Header (mobile)
- *  640x260 · SKU 580735». Pura. */
+ *  640x260 · SKU 580735». Desde el 31/12/2026 el SKU también puede venir
+ *  pegado, como lo pone la nomenclatura («…_SKU580735»). Pura. */
 export function rotuloDeArchivo(nombre: string, sku: string | null): string {
   const base = partirExtension(partirRuta(nombre)[1])[0] || nombre
-  return sku && !base.toLowerCase().includes(`sku ${sku}`) ? `${base} · SKU ${sku}` : base
+  const loTrae = sku != null && new RegExp(`(^|[^a-z0-9])sku ?${sku}([^0-9]|$)`).test(base.toLowerCase())
+  return sku && !loTrae ? `${base} · SKU ${sku}` : base
 }
 
 /** El nombre con el que se baja la vista previa (1600 px) de una imagen de un

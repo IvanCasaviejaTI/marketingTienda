@@ -105,7 +105,7 @@ from app.models.entregas import (
 from app.models.revision_ia import CalendarioRevisionIA
 from app.models.user import User
 from app.services import entregas as reglas
-from app.services import materiales, nombres_de_archivos, revision_ia, sin_accion, tipos_de_tarea
+from app.services import materiales, nombres_de_archivos, nomenclatura, revision_ia, sin_accion, tipos_de_tarea
 from app.services.espacio import MB, entra, exigir_lugar, hay_lugar
 from app.services.entregas import (
     MAX_BYTES_IMAGEN, MAX_BYTES_MINIATURA, MAX_IMAGENES, MAX_MARCAS, NoPuedeDecidir, FaseExistente,
@@ -715,6 +715,10 @@ async def ver_entregas(
             out["notaInterna"] = d.nota_interna
         return out
 
+    # Lo que la tarjeta le pone a los nombres (31/12/2026): para el control de
+    # cada archivo guardado y para el formulario de entrega.
+    contexto = _contexto_de_nomenclatura(tarea, barra)
+
     def imagen_json(im: CalendarioVersionImagen) -> dict:
         # `archivo`: de qué archivo del envío es (02/12/2026; null en las de antes).
         out = {"id": im.id, "orden": im.orden, "purgada": im.purgada_at is not None, "archivo": im.archivo_id}
@@ -739,7 +743,7 @@ async def ver_entregas(
             # Cada archivo del envío con el nombre que le puso la plataforma
             # (02/12/2026): lo ven el equipo y la agencia de la tarjeta, con
             # las mismas reglas que las imágenes. Vacía en los de antes.
-            "archivos": [_archivo_json(a) for a in archivos.get(v.id, [])],
+            "archivos": [_archivo_json(a, contexto) for a in archivos.get(v.id, [])],
             # El ZIP que vino con la ronda, si vino: {nombre, tamano, guardado,
             # fecha, nombreOriginal, renombrado}. `guardado` en false: no había
             # lugar (el tope de los ZIP o la base) y no se guardó.
@@ -784,6 +788,11 @@ async def ver_entregas(
             # La base del nombre de un archivo que no es de ninguna pieza
             # («Banners», «Cenefas A4»: 02/12/2026, ver _base_de_los_nombres).
             "nombreBase": _base_de_los_nombres(tarea, barra),
+            # La nomenclatura (31/12/2026): el material de la tarjeta, la
+            # acción y el mes que llevan los nombres («BANNER-…_Ciberlunes_
+            # 2026-11»). La tabla de códigos se pide aparte (GET
+            # /calendario/nomenclatura).
+            "nomenclatura": contexto,
             "quienLaHace": quien_la_hace(tarea, nombres),
         },
         "accion": {
@@ -1378,20 +1387,60 @@ def _base_de_los_nombres(tarea: CalendarioTarea, barra: CalendarioBarra) -> str:
     )
 
 
-def _nombre_del_zip(tarea: CalendarioTarea, barra: CalendarioBarra) -> str:
+def _nombre_del_zip(tarea: CalendarioTarea, barra: CalendarioBarra, contexto: dict | None = None) -> str:
     """«Ciberlunes - Banners - 02-12-2026.zip»: la acción y el tipo (sin lo
-    tildado; sin tipo o con «Otro», el título) y el día del envío en Montevideo."""
+    tildado; sin tipo o con «Otro», el título) y el día del envío en Montevideo.
+    Con la nomenclatura (31/12/2026, `contexto`): «BANNER_Ciberlunes_2026-11_
+    envio-02-12-2026.zip»."""
+    if contexto is not None:
+        return nomenclatura.nombre_del_zip(contexto, alcance.hoy_en_uruguay())
     base = tipos_de_tarea.base_del_zip(tarea.tipo, tarea.titulo, sin_accion.nombre_para_texto(barra))
     return nombres_de_archivos.nombre_del_zip(base, alcance.hoy_en_uruguay())
 
 
-def _archivo_json(a: CalendarioVersionArchivo) -> dict:
-    return {
+# La nomenclatura de lo que entrega la agencia (31/12/2026). Ivan: «el nombre
+# de cada banner tendría que ser slider / la acción / 2026 octubre (…) así la
+# plataforma puede medir si están bien los tamaños, los pesos, los formatos».
+# Cada archivo se llama «BANNER-HEADER-WEB_Ciberlunes_2026-11.jpg» (ver
+# app/services/nomenclatura.py): con el nombre se sabe qué pieza es y se mira
+# si mide lo que tiene que medir y si va en su formato. Un archivo cuyo nombre
+# no dice qué pieza es no se manda así: la agencia elige la pieza en «¿Qué
+# pieza es?» y la plataforma le pone el nombre. Corre cuando la pantalla manda
+# la lista `archivos` (la de hoy siempre la manda); una pantalla de antes, sin
+# la lista, nombra como antes («Header (web) 1920x416.png»).
+
+def _contexto_de_nomenclatura(tarea: CalendarioTarea, barra: CalendarioBarra) -> dict:
+    """Lo que la tarjeta le pone al nombre: el material, la acción y su mes
+    (sin acción, el título y el mes de hoy en Montevideo)."""
+    accion = sin_accion.nombre_para_texto(barra)
+    return nomenclatura.contexto_de(tarea.tipo, tarea.titulo, accion, barra.desde if accion else None,
+                                    alcance.hoy_en_uruguay())
+
+
+def _sku_o_del_nombre(nombre: str, sku: str | None, con_nomenclatura: bool) -> str | None:
+    """El SKU escrito; si no se escribió y el nombre sigue la nomenclatura
+    («…_SKU580735»), el del nombre."""
+    if (sku or "").strip() or not con_nomenclatura:
+        return sku
+    leido = nomenclatura.leer_nombre(nombre, nomenclatura.indice())
+    return leido.get("sku") if leido["ok"] else sku
+
+
+def _archivo_json(a: CalendarioVersionArchivo, contexto: dict | None = None) -> dict:
+    out = {
         "id": a.id, "nombre": a.nombre, "original": a.nombre_original, "origen": a.origen, "clase": a.clase,
         "ancho": a.ancho, "alto": a.alto, "pieza": a.pieza, "coincide": a.coincide, "sku": a.sku,
         # La ficha (31/12/2026): lo que pesa el original y su tipo; null en los de antes.
         "peso": a.peso, "tipo": a.tipo_mime,
     }
+    # El control de la nomenclatura (31/12/2026): si el nombre con que llegó la
+    # seguía, si mide lo que pide su pieza y si va en su formato, con el porqué
+    # en palabras. Null en lo que se nombró antes de la nomenclatura.
+    if contexto is not None:
+        out["nomenclatura"] = nomenclatura.de_lo_guardado(
+            a.nombre, a.nombre_original, a.ancho, a.alto, contexto, nomenclatura.indice(),
+        ) if a.clase in nombres_de_archivos.CLASES else None
+    return out
 
 
 async def _leer_cabeceras(cabeceras: list[UploadFile], cuantas: int) -> list[bytes | None]:
@@ -1448,8 +1497,16 @@ def _fila_de_archivo(version_id: str, tarea_id: str, orden: int, archivo: dict, 
 
 
 def _nombrados_json(nombrados: list[dict]) -> list[dict]:
-    """Lo que vuelve al que mandó: cómo quedó cada archivo."""
-    return [{"nombre": n["nombre"], "sku": n["sku"], "pieza": n["pieza"], "coincide": n["coincide"]} for n in nombrados]
+    """Lo que vuelve al que mandó: cómo quedó cada archivo. Con la
+    nomenclatura (31/12/2026), además su código y el control de cada uno
+    ({ok, codigo, pieza, problema, seguia, renombrado})."""
+    salida = []
+    for n in nombrados:
+        fila = {"nombre": n["nombre"], "sku": n["sku"], "pieza": n["pieza"], "coincide": n["coincide"]}
+        if "nomenclatura" in n:
+            fila["codigo"], fila["nomenclatura"] = n["codigo"], n["nomenclatura"]
+        salida.append(fila)
+    return salida
 
 
 async def _hay_lugar_para_el_zip(db: AsyncSession, peso: int, bytes_imagenes: int) -> bool:
@@ -1746,7 +1803,7 @@ async def entregar(
     if not imagenes and not (link or "").strip() and zip_datos is None:
         raise HTTPException(status_code=422, detail="Subí al menos una imagen o pegá el link al original")
     if len(imagenes) > MAX_IMAGENES:
-        raise HTTPException(status_code=422, detail=f"Son demasiadas imágenes: hasta {MAX_IMAGENES} por envío")
+        raise HTTPException(status_code=422, detail=reglas.DEMASIADAS_SUELTAS)
     if len(miniaturas) != len(imagenes):
         raise HTTPException(status_code=422, detail="Falta la miniatura de alguna imagen: volvé a elegirlas")
     try:
@@ -1779,6 +1836,9 @@ async def entregar(
     por_indice = {f["indice"]: f for f in filas or [] if f["indice"] is not None}
     # Las sueltas: las imágenes que viajan y no salieron del ZIP.
     sueltas = [i for i in range(len(imagenes)) if (por_parte.get(i) or {}).get("indice") is None]
+    # La nomenclatura (31/12/2026): con la lista de la pantalla de hoy.
+    con_nomenclatura = filas is not None
+    contexto = _contexto_de_nomenclatura(tarea, barra) if con_nomenclatura else None
     pide_sku = reglas.requiere_sku(tarea, entrega)
     if pide_sku:
         # Antes de leer nada pesado: un envío sin el SKU de cada archivo no sale.
@@ -1787,11 +1847,25 @@ async def entregar(
         if not imagenes and zip_datos is None:
             raise HTTPException(status_code=422, detail=reglas.SKU_SOLO_LINK)
         sin_sku = reglas.mensaje_de_sku(
-            [(_nombre_de_suelta(i, por_parte.get(i), imagenes[i]), (por_parte.get(i) or {}).get("sku")) for i in sueltas]
-            + [(e.nombre, (por_indice.get(e.indice) or {}).get("sku")) for e in del_zip_a_nombrar]
+            [(nombre, _sku_o_del_nombre(nombre, (por_parte.get(i) or {}).get("sku"), con_nomenclatura))
+             for i in sueltas for nombre in [_nombre_de_suelta(i, por_parte.get(i), imagenes[i])]]
+            + [(e.nombre, _sku_o_del_nombre(e.nombre, (por_indice.get(e.indice) or {}).get("sku"), con_nomenclatura))
+               for e in del_zip_a_nombrar]
         )
         if sin_sku:
             raise HTTPException(status_code=422, detail=sin_sku)
+    if contexto is not None:
+        # También antes de lo pesado: lo que no dice qué pieza es (ni por su
+        # nombre ni porque se eligió) no se manda así.
+        sin_pieza = nomenclatura.les_falta_la_pieza(
+            [{"origen": "suelta", "nombre": _nombre_de_suelta(i, por_parte.get(i), imagenes[i]),
+              "pieza": (por_parte.get(i) or {}).get("pieza")} for i in sueltas]
+            + [{"origen": "zip", "nombre": e.nombre, "pieza": (por_indice.get(e.indice) or {}).get("pieza")}
+               for e in del_zip_a_nombrar],
+            nomenclatura.indice(), contexto["material"],
+        )
+        if sin_pieza:
+            raise HTTPException(status_code=422, detail=nomenclatura.falta_la_pieza(sin_pieza))
 
     leidas = []
     for i, (grande, mini) in enumerate(zip(imagenes, miniaturas), 1):
@@ -1822,13 +1896,19 @@ async def entregar(
          "peso": e.tamano, "tipo": tipos_zip.get(e.indice) or reglas.tipo_por_extension(e.nombre)}
         for e in del_zip_a_nombrar
     ]
-    nombrados = nombres_de_archivos.nombres_del_envio(
-        envio, tipos_de_tarea.piezas_del_pedido(tarea.tipo, list(tarea.opciones or [])),
-        _base_de_los_nombres(tarea, barra), pide_sku,
-        # Lo del ZIP que no se nombra (las fuentes, un .psd) queda como vino:
-        # nadie más puede llevar su nombre.
-        ocupados=[e.nombre for e in inventario or [] if e.indice not in {x.indice for x in del_zip_a_nombrar}],
-    )
+    # Lo del ZIP que no se nombra (las fuentes, un .psd) queda como vino:
+    # nadie más puede llevar su nombre.
+    quedan_como_vinieron = [e.nombre for e in inventario or [] if e.indice not in {x.indice for x in del_zip_a_nombrar}]
+    piezas_pedidas = tipos_de_tarea.piezas_del_pedido(tarea.tipo, list(tarea.opciones or []))
+    if contexto is not None:
+        nombrados = nomenclatura.nombres_con_nomenclatura(
+            envio, piezas_pedidas, _base_de_los_nombres(tarea, barra), pide_sku, nomenclatura.indice(), contexto,
+            ocupados=quedan_como_vinieron,
+        )
+    else:
+        nombrados = nombres_de_archivos.nombres_del_envio(
+            envio, piezas_pedidas, _base_de_los_nombres(tarea, barra), pide_sku, ocupados=quedan_como_vinieron,
+        )
     # El ZIP, con los nombres nuevos adentro antes de guardarlo: lo que baja
     # «Bajar el ZIP» y lo que mira la IA. Los lugares en el índice no cambian.
     # Si tiene contraseña o un formato raro, se guarda como vino (y la tarjeta
@@ -1837,7 +1917,7 @@ async def entregar(
     # había nada que cambiar (solo PDF sin SKU, nada que se pudiera medir):
     # la tarjeta no dice que vienen nombrados por pieza si no es así.
     zip_renombrado: bool | None = None
-    nombre_del_zip = _nombre_del_zip(tarea, barra) if zip_datos is not None else None
+    nombre_del_zip = _nombre_del_zip(tarea, barra, contexto) if zip_datos is not None else None
     nuevo_de_indice: dict[int, str] = {}
     if zip_datos is not None:
         cambios = {a["indice"]: n["nombre"] for a, n in zip(envio, nombrados)
@@ -2097,16 +2177,26 @@ async def sumar_archivos(
     if len(miniaturas) != len(imagenes):
         raise HTTPException(status_code=422, detail="Falta la miniatura de alguna imagen: volvé a elegirlas")
     por_parte = {f["parte"]: f for f in filas or []}
+    # La nomenclatura (31/12/2026), como al entregar: con la lista de la pantalla de hoy.
+    contexto = _contexto_de_nomenclatura(tarea, barra) if filas is not None else None
     pide_sku = reglas.requiere_sku(tarea, entrega)
     if pide_sku:
         if filas is None:
             raise HTTPException(status_code=422, detail=reglas.SKU_RECARGAR)
         sin_sku = reglas.mensaje_de_sku(
-            [(_nombre_de_suelta(i, por_parte.get(i), im), (por_parte.get(i) or {}).get("sku"))
-             for i, im in enumerate(imagenes)]
+            [(nombre, _sku_o_del_nombre(nombre, (por_parte.get(i) or {}).get("sku"), True))
+             for i, im in enumerate(imagenes) for nombre in [_nombre_de_suelta(i, por_parte.get(i), im)]]
         )
         if sin_sku:
             raise HTTPException(status_code=422, detail=sin_sku)
+    if contexto is not None:
+        sin_pieza = nomenclatura.les_falta_la_pieza(
+            [{"origen": "suelta", "nombre": _nombre_de_suelta(i, por_parte.get(i), im),
+              "pieza": (por_parte.get(i) or {}).get("pieza")} for i, im in enumerate(imagenes)],
+            nomenclatura.indice(), contexto["material"],
+        )
+        if sin_pieza:
+            raise HTTPException(status_code=422, detail=nomenclatura.falta_la_pieza(sin_pieza))
     ya = (await db.execute(
         select(func.count(), func.max(CalendarioVersionImagen.orden))
         .where(CalendarioVersionImagen.version_id == version.id)
@@ -2141,11 +2231,17 @@ async def sumar_archivos(
     del_cabeceras = await _leer_cabeceras(cabeceras or [], len(imagenes))
     envio = [_suelta_para_nombrar(i, por_parte.get(i), imagenes[i], leidas[i][0], del_cabeceras[i])
              for i in range(len(imagenes))]
-    nombrados = nombres_de_archivos.nombres_del_envio(
-        envio, tipos_de_tarea.piezas_del_pedido(tarea.tipo, list(tarea.opciones or [])),
-        _base_de_los_nombres(tarea, barra), pide_sku,
-        ocupados=[a.nombre for a in ya_estan], cubiertas=[a.pieza for a in ya_estan if a.pieza],
-    )
+    piezas_pedidas = tipos_de_tarea.piezas_del_pedido(tarea.tipo, list(tarea.opciones or []))
+    if contexto is not None:
+        nombrados = nomenclatura.nombres_con_nomenclatura(
+            envio, piezas_pedidas, _base_de_los_nombres(tarea, barra), pide_sku, nomenclatura.indice(), contexto,
+            ocupados=[a.nombre for a in ya_estan], cubiertas=[a.pieza for a in ya_estan if a.pieza],
+        )
+    else:
+        nombrados = nombres_de_archivos.nombres_del_envio(
+            envio, piezas_pedidas, _base_de_los_nombres(tarea, barra), pide_sku,
+            ocupados=[a.nombre for a in ya_estan], cubiertas=[a.pieza for a in ya_estan if a.pieza],
+        )
     primer_archivo = (ya_estan[-1].orden + 1) if ya_estan else 0
     nuevos_archivos = [_fila_de_archivo(version.id, tarea.id, primer_archivo + i, a, n)
                        for i, (a, n) in enumerate(zip(envio, nombrados))]

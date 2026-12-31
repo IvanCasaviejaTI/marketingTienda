@@ -9,6 +9,8 @@ import {
   datosDelOriginal, fechaDelEnvio, prepararImagen, type DetalleEntregas, type ImagenLista, type Version,
 } from '@/lib/calendario/entregas'
 import { revisarEnvio } from '@/lib/calendario/nombres'
+import { revisarConNomenclatura } from '@/lib/calendario/nomenclatura'
+import { useNomenclatura } from '@/store/nomenclatura'
 import { piezasQueFaltan } from '@/lib/calendario/piezas'
 import { ComoSeVanALlamar, type FilaDeNombre } from './ComoSeVanALlamar'
 import { Aviso, Boton, CAJA, CAMPO, TEXTO, TEXTO_SUAVE } from './ui'
@@ -36,6 +38,9 @@ function detalleDeError(e: unknown): string | null {
  * Desde el 02/12/2026 lo que se suma también se nombra («Header (web)
  * 1920x416.png»), sin repetir los nombres que ya tiene el envío, y si la
  * tarjeta pide el SKU (Destacados), cada imagen lo lleva: sin él no se suma.
+ *
+ * Desde el 31/12/2026, con la nomenclatura, como al mandar a aprobar
+ * (FormularioEntrega): la que no dice qué pieza es no se suma así.
  */
 export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
   detalle: DetalleEntregas
@@ -71,24 +76,39 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
     medidas: im.ancho > 0 && im.alto > 0 ? { ancho: im.ancho, alto: im.alto } : null,
     ext: im.ext ?? null, sku: im.sku ?? '', pieza: im.pieza ?? null,
   }))
-  const revision = nombreBase != null
-    ? revisarEnvio(paraNombrar, detalle.tarea.piezas ?? [], nombreBase, pideSku, yaEstan.map(a => a.nombre),
-      yaEstan.flatMap(a => (a.pieza ? [a.pieza] : [])))
+  const ocupados = yaEstan.map(a => a.nombre)
+  const cubiertas = yaEstan.flatMap(a => (a.pieza ? [a.pieza] : []))
+  // Con la nomenclatura (31/12/2026), si el servidor la manda.
+  const contextoNom = detalle.tarea.nomenclatura ?? null
+  const { tabla: tablaNom, error: errorNom } = useNomenclatura()
+  const revisionNom = contextoNom && tablaNom && nombreBase != null
+    ? revisarConNomenclatura(paraNombrar, detalle.tarea.piezas ?? [], nombreBase, pideSku, tablaNom, contextoNom, ocupados,
+      cubiertas)
     : null
-  const filasDeNombres: FilaDeNombre[] = revision
+  const esperandoNom = !!contextoNom && !tablaNom && !errorNom
+  const revision = !revisionNom && nombreBase != null
+    ? revisarEnvio(paraNombrar, detalle.tarea.piezas ?? [], nombreBase, pideSku, ocupados, cubiertas)
+    : null
+  const nombrados = revisionNom?.nombrados ?? revision?.nombrados ?? null
+  const contados = revisionNom ?? revision
+  const filasDeNombres: FilaDeNombre[] = nombrados
     ? paraNombrar.map((a, k) => ({
-      clave: a.clave, original: a.nombre, nombrado: revision.nombrados[k], sku: a.sku, pieza: a.pieza,
-      candidatas: revision.candidatas[k],
+      clave: a.clave, original: a.nombre, nombrado: nombrados[k], sku: a.sku, pieza: a.pieza,
+      candidatas: revision?.candidatas[k] ?? [],
     }))
     : []
   const nombreDe = new Map(filasDeNombres.map(f => [f.clave, f.nombrado.nombre]))
   const motivo: string | null =
-    revision && revision.skuMalos > 0
-      ? (revision.skuMalos === 1 ? t('calendario.entrega.skuMaloUno') : t('calendario.entrega.skuMaloVarios', { n: revision.skuMalos }))
-      : revision && revision.faltanSku > 0
-        ? (revision.faltanSku === 1 ? t('calendario.entrega.faltaSkuUno') : t('calendario.entrega.faltaSkuVarios', { n: revision.faltanSku }))
-        : revision && revision.sinElegir.length > 0 ? t('calendario.entrega.elegiPieza', { medidas: revision.sinElegir.join(', ') })
-          : null
+    contados && contados.skuMalos > 0
+      ? (contados.skuMalos === 1 ? t('calendario.entrega.skuMaloUno') : t('calendario.entrega.skuMaloVarios', { n: contados.skuMalos }))
+      : contados && contados.faltanSku > 0
+        ? (contados.faltanSku === 1 ? t('calendario.entrega.faltaSkuUno') : t('calendario.entrega.faltaSkuVarios', { n: contados.faltanSku }))
+        : revisionNom && revisionNom.faltanPieza > 0
+          ? (revisionNom.faltanPieza === 1 ? t('calendario.entrega.faltaPiezaUno')
+            : t('calendario.entrega.faltaPiezaVarios', { n: revisionNom.faltanPieza }))
+          : esperandoNom && paraNombrar.length > 0 ? t('calendario.entrega.revisandoNombres')
+            : revision && revision.sinElegir.length > 0 ? t('calendario.entrega.elegiPieza', { medidas: revision.sinElegir.join(', ') })
+              : null
   const cambiar = (clave: string, cambios: Partial<ParaSumar>) =>
     setImagenes(prev => prev.map(im => (im.vista === clave ? { ...im, ...cambios } : im)))
 
@@ -215,6 +235,7 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
       <ComoSeVanALlamar
         filas={filasDeNombres} pideSku={pideSku} ocupado={subiendo !== null}
         onSku={(clave, sku) => cambiar(clave, { sku })} onPieza={(clave, pieza) => cambiar(clave, { pieza })}
+        opciones={revisionNom?.opciones}
       />
       <label className="block">
         <span className="etiqueta-campo">Nota (opcional)</span>

@@ -19,6 +19,7 @@
 
 import { medidasDeImagen, primeras, type Pieza } from './piezas'
 import { extensionDe, extensionPorBytes } from './nombres'
+import type { ContextoDeNomenclatura, NomenclaturaDeArchivo } from './nomenclatura'
 import type { Adjunto } from './adjuntos'
 
 export type TipoPieza = 'cenefa' | 'mailing' | 'banner' | 'redes' | 'otro'
@@ -122,6 +123,11 @@ export type ArchivoDeVersion = {
    *  servidor de antes no los manda). */
   peso?: number | null
   tipo?: string | null
+  /** El control de la nomenclatura (31/12/2026): si el nombre con que llegó
+   *  la seguía, si mide lo que pide su pieza y si va en su formato, con el
+   *  porqué en palabras. Null en lo nombrado antes; un servidor de antes no
+   *  lo manda. */
+  nomenclatura?: NomenclaturaDeArchivo | null
 }
 
 /** El ZIP que vino con la ronda, tal cual lo mandó la agencia (19/11/2026):
@@ -207,6 +213,10 @@ export type DetalleEntregas = {
      *  («Banners», «Cenefas A4»; 02/12/2026, ver nombres.ts). Un servidor de
      *  antes no lo manda: entonces no se muestran los nombres. */
     nombreBase?: string
+    /** La nomenclatura (31/12/2026): el material de la tarjeta, la acción y el
+     *  mes que llevan los nombres. Un servidor de antes no lo manda: entonces
+     *  se nombra como antes. */
+    nomenclatura?: ContextoDeNomenclatura
     quienLaHace?: QuienLaHace
   }
   accion: AccionDeTarjeta & { seccion: string }

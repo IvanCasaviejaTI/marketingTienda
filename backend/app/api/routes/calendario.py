@@ -99,7 +99,7 @@ from app.services.calendario_copia import (
     nombre_para_la_copia, tareas_por_responsable,
 )
 from app.services.colocacion import ORIGENES_DEL_LOCAL
-from app.services import agencias, controles_redexpres, entregas as reglas_entregas, sin_accion, tipos_de_tarea
+from app.services import agencias, controles_redexpres, entregas as reglas_entregas, nomenclatura, sin_accion, tipos_de_tarea
 from app.services.entregas import resumenes_de_entregas
 
 logger = logging.getLogger(__name__)
@@ -1822,6 +1822,18 @@ async def listar_tipos_de_tarea(
     (app/services/tipos_de_tarea.py): la pantalla lo pide acá y no guarda una
     copia, así cambiar una medida de banner es cambiarla allá."""
     return tipos_de_tarea.para_la_pantalla()
+
+
+@router.get("/nomenclatura")
+async def ver_nomenclatura(
+    current_user: User = Depends(require_nucleo()),
+):
+    """La nomenclatura de lo que entrega la agencia (31/12/2026): el patrón,
+    los códigos de cada material y cada pieza con su medida y su formato, y
+    ejemplos. Sale del catálogo (app/services/nomenclatura.py): la guía del
+    tablero («Nomenclatura») y el control al subir usan esto mismo, así nunca
+    dicen cosas distintas. La ven el equipo y las agencias."""
+    return nomenclatura.para_la_pantalla()
 
 
 @router.get("/tableros")

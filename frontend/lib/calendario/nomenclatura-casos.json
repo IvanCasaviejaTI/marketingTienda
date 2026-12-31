@@ -1,0 +1,1169 @@
+{
+  "_": "La nomenclatura de lo que entrega la agencia (31/12/2026). Los mismos casos los leen lib/calendario/nomenclatura.test.ts y backend/tests/test_nomenclatura.py: si una de las dos implementaciones (nomenclatura.ts y nomenclatura.py) cambia, falla la prueba de la otra. `tabla` es un recorte de la del catálogo: test_nomenclatura.py controla que cada material y cada pieza de acá sean iguales a los de la tabla de verdad. Las medidas van como [ancho, alto] del ORIGINAL.",
+  "tabla": {
+    "patron": "<MATERIAL>-<PIEZA>[-WEB|-MOBILE]_<ACCION>_<AAAA-MM>[_SKU<sku>][_<detalle>].<ext>",
+    "materiales": [
+      {"codigo": "BANNER", "nombre": "Banners", "tipo": "banners", "claves": ["BAN", "BANNER", "BANNERS"], "conPiezas": true, "mundos": null},
+      {
+        "codigo": "DESTACADO",
+        "nombre": "Destacados",
+        "tipo": "destacados",
+        "claves": ["DEST", "DESTACADO", "DESTACADOS"],
+        "conPiezas": false,
+        "mundos": null
+      },
+      {
+        "codigo": "EMM",
+        "nombre": "Email marketing (EMM)",
+        "tipo": "emm",
+        "claves": ["EMAIL", "EMAILING", "EMAILMARKETINGEMM", "EMM", "EMMS"],
+        "conPiezas": true,
+        "mundos": null
+      },
+      {
+        "codigo": "RRSS",
+        "nombre": "Redes sociales",
+        "tipo": "redes",
+        "claves": ["REDES", "REDESSOCIALES", "RRSS", "RRSSS", "RS"],
+        "conPiezas": true,
+        "mundos": null
+      },
+      {
+        "codigo": "WHATSAPP",
+        "nombre": "Envío WhatsApp",
+        "tipo": "whatsapp",
+        "claves": ["ENVIOWHATSAPP", "WHATSAPP", "WHATSAPPS", "WPP", "WSP"],
+        "conPiezas": false,
+        "mundos": null
+      },
+      {"codigo": "CENEFA", "nombre": "Cenefas", "tipo": "cenefas", "claves": ["CENEFA", "CENEFAS"], "conPiezas": true, "mundos": null},
+      {"codigo": "PANTALLA", "nombre": "Pantallas", "tipo": "pantallas", "claves": ["PANTALLA", "PANTALLAS"], "conPiezas": true, "mundos": null},
+      {"codigo": "OTRO", "nombre": "Otro", "tipo": "otro", "claves": ["OTRO", "OTROS"], "conPiezas": false, "mundos": null},
+      {"codigo": "KV", "nombre": "Key visual (KV) o placa de prueba", "tipo": null, "claves": ["KV", "KEYVISUAL"], "conPiezas": false, "mundos": null}
+    ],
+    "piezas": [
+      {
+        "codigo": "BANNER-HEADER-WEB",
+        "material": "BANNER",
+        "pieza": "HEADER",
+        "variante": "web",
+        "nombre": "Header (web)",
+        "claves": ["HEADER", "HEADERS"],
+        "ancho": 1920,
+        "alto": 416,
+        "proporcion": false,
+        "altoMin": null,
+        "altoMax": null,
+        "orientacion": null,
+        "formatos": ["jpg", "png", "webp"],
+        "medida": "1920×416 px"
+      },
+      {
+        "codigo": "BANNER-HEADER-MOBILE",
+        "material": "BANNER",
+        "pieza": "HEADER",
+        "variante": "mobile",
+        "nombre": "Header (mobile)",
+        "claves": ["HEADER", "HEADERS"],
+        "ancho": 640,
+        "alto": 260,
+        "proporcion": false,
+        "altoMin": null,
+        "altoMax": null,
+        "orientacion": null,
+        "formatos": ["jpg", "png", "webp"],
+        "medida": "640×260 px"
+      },
+      {
+        "codigo": "BANNER-SLIDER-WEB",
+        "material": "BANNER",
+        "pieza": "SLIDER",
+        "variante": "web",
+        "nombre": "Slider fila (normal) (web)",
+        "claves": ["SLIDER", "SLIDERFILANORMAL", "SLIDERS"],
+        "ancho": 1200,
+        "alto": 179,
+        "proporcion": false,
+        "altoMin": null,
+        "altoMax": null,
+        "orientacion": null,
+        "formatos": ["jpg", "png", "webp"],
+        "medida": "1200×179 px"
+      },
+      {
+        "codigo": "BANNER-SLIDER-MOBILE",
+        "material": "BANNER",
+        "pieza": "SLIDER",
+        "variante": "mobile",
+        "nombre": "Slider fila (normal) (mobile)",
+        "claves": ["SLIDER", "SLIDERFILANORMAL", "SLIDERS"],
+        "ancho": 640,
+        "alto": 260,
+        "proporcion": false,
+        "altoMin": null,
+        "altoMax": null,
+        "orientacion": null,
+        "formatos": ["jpg", "png", "webp"],
+        "medida": "640×260 px"
+      },
+      {
+        "codigo": "BANNER-CHECKOUT",
+        "material": "BANNER",
+        "pieza": "CHECKOUT",
+        "variante": null,
+        "nombre": "Checkout",
+        "claves": ["CHECKOUT", "CHECKOUTS"],
+        "ancho": 412,
+        "alto": 157,
+        "proporcion": false,
+        "altoMin": null,
+        "altoMax": null,
+        "orientacion": null,
+        "formatos": ["jpg", "png", "webp"],
+        "medida": "412×157 px"
+      },
+      {
+        "codigo": "BANNER-OTRO",
+        "material": "BANNER",
+        "pieza": "OTRO",
+        "variante": null,
+        "nombre": "Banners: otra pieza",
+        "claves": ["OTRA", "OTRAS", "OTRO", "OTROS"],
+        "ancho": null,
+        "alto": null,
+        "proporcion": false,
+        "altoMin": null,
+        "altoMax": null,
+        "orientacion": null,
+        "formatos": ["jpg", "png", "webp"],
+        "medida": "la que se escribió en el pedido"
+      },
+      {
+        "codigo": "DESTACADO",
+        "material": "DESTACADO",
+        "pieza": null,
+        "variante": null,
+        "nombre": "Destacados",
+        "claves": [],
+        "ancho": null,
+        "alto": null,
+        "proporcion": false,
+        "altoMin": null,
+        "altoMax": null,
+        "orientacion": null,
+        "formatos": [],
+        "medida": null
+      },
+      {
+        "codigo": "EMM-UNICA",
+        "material": "EMM",
+        "pieza": "UNICA",
+        "variante": null,
+        "nombre": "Email marketing (EMM) Una sola imagen",
+        "claves": ["UNASOLAIMAGEN", "UNICA", "UNICAS"],
+        "ancho": 600,
+        "alto": null,
+        "proporcion": false,
+        "altoMin": null,
+        "altoMax": 1600,
+        "orientacion": null,
+        "formatos": ["jpg", "png", "webp"],
+        "medida": "600 px de ancho fijo · alto máx. 1600 px"
+      },
+      {
+        "codigo": "EMM-BLOQUE",
+        "material": "EMM",
+        "pieza": "BLOQUE",
+        "variante": null,
+        "nombre": "Email marketing (EMM) En bloques",
+        "claves": ["BLOQUE", "BLOQUES", "ENBLOQUES"],
+        "ancho": 600,
+        "alto": null,
+        "proporcion": false,
+        "altoMin": 227,
+        "altoMax": 283,
+        "orientacion": null,
+        "formatos": ["jpg", "png", "webp"],
+        "medida": "bloques de 600 × 227–283 px · banner interno 570 px · entran 5 bloques altos o 7 bajos"
+      },
+      {
+        "codigo": "RRSS-1X1",
+        "material": "RRSS",
+        "pieza": "1X1",
+        "variante": null,
+        "nombre": "Redes 1:1",
+        "claves": ["11", "1X1", "1X1S"],
+        "ancho": 1,
+        "alto": 1,
+        "proporcion": true,
+        "altoMin": null,
+        "altoMax": null,
+        "orientacion": null,
+        "formatos": [],
+        "medida": "proporción 1:1"
+      },
+      {
+        "codigo": "RRSS-4X5",
+        "material": "RRSS",
+        "pieza": "4X5",
+        "variante": null,
+        "nombre": "Redes 4:5",
+        "claves": ["45", "4X5", "4X5S"],
+        "ancho": 4,
+        "alto": 5,
+        "proporcion": true,
+        "altoMin": null,
+        "altoMax": null,
+        "orientacion": null,
+        "formatos": [],
+        "medida": "proporción 4:5"
+      },
+      {
+        "codigo": "RRSS-9X16",
+        "material": "RRSS",
+        "pieza": "9X16",
+        "variante": null,
+        "nombre": "Redes 9:16",
+        "claves": ["916", "9X16", "9X16S"],
+        "ancho": 9,
+        "alto": 16,
+        "proporcion": true,
+        "altoMin": null,
+        "altoMax": null,
+        "orientacion": null,
+        "formatos": [],
+        "medida": "proporción 9:16"
+      },
+      {
+        "codigo": "WHATSAPP",
+        "material": "WHATSAPP",
+        "pieza": null,
+        "variante": null,
+        "nombre": "Envío WhatsApp",
+        "claves": [],
+        "ancho": 1080,
+        "alto": 1350,
+        "proporcion": false,
+        "altoMin": null,
+        "altoMax": null,
+        "orientacion": null,
+        "formatos": ["jpg", "png", "webp"],
+        "medida": "1080×1350 px"
+      },
+      {
+        "codigo": "CENEFA-A4",
+        "material": "CENEFA",
+        "pieza": "A4",
+        "variante": null,
+        "nombre": "Cenefas A4",
+        "claves": ["A4", "A4S"],
+        "ancho": null,
+        "alto": null,
+        "proporcion": false,
+        "altoMin": null,
+        "altoMax": null,
+        "orientacion": null,
+        "formatos": ["pdf"],
+        "medida": "1 por hoja · 210×297 mm"
+      },
+      {
+        "codigo": "CENEFA-OTRO",
+        "material": "CENEFA",
+        "pieza": "OTRO",
+        "variante": null,
+        "nombre": "Cenefas: otra pieza",
+        "claves": ["OTRA", "OTRAS", "OTRO", "OTROS"],
+        "ancho": null,
+        "alto": null,
+        "proporcion": false,
+        "altoMin": null,
+        "altoMax": null,
+        "orientacion": null,
+        "formatos": ["pdf"],
+        "medida": "la que se escribió en el pedido"
+      },
+      {
+        "codigo": "PANTALLA-HORIZONTAL",
+        "material": "PANTALLA",
+        "pieza": "HORIZONTAL",
+        "variante": null,
+        "nombre": "Pantallas Horizontal",
+        "claves": ["HORIZONTAL", "HORIZONTALS"],
+        "ancho": null,
+        "alto": null,
+        "proporcion": false,
+        "altoMin": null,
+        "altoMax": null,
+        "orientacion": "horizontal",
+        "formatos": [],
+        "medida": "horizontal"
+      },
+      {
+        "codigo": "PANTALLA-VERTICAL",
+        "material": "PANTALLA",
+        "pieza": "VERTICAL",
+        "variante": null,
+        "nombre": "Pantallas Vertical",
+        "claves": ["VERTICAL", "VERTICALS"],
+        "ancho": null,
+        "alto": null,
+        "proporcion": false,
+        "altoMin": null,
+        "altoMax": null,
+        "orientacion": "vertical",
+        "formatos": [],
+        "medida": "vertical"
+      },
+      {
+        "codigo": "OTRO",
+        "material": "OTRO",
+        "pieza": null,
+        "variante": null,
+        "nombre": "Otro",
+        "claves": [],
+        "ancho": null,
+        "alto": null,
+        "proporcion": false,
+        "altoMin": null,
+        "altoMax": null,
+        "orientacion": null,
+        "formatos": [],
+        "medida": null
+      },
+      {
+        "codigo": "KV",
+        "material": "KV",
+        "pieza": null,
+        "variante": null,
+        "nombre": "Key visual (KV) o placa de prueba",
+        "claves": [],
+        "ancho": null,
+        "alto": null,
+        "proporcion": false,
+        "altoMin": null,
+        "altoMax": null,
+        "orientacion": null,
+        "formatos": [],
+        "medida": "la que lleve"
+      }
+    ]
+  },
+  "pedidos": {
+    "banners": [
+      {"nombre": "Header (web)", "ancho": 1920, "alto": 416, "proporcion": false},
+      {"nombre": "Header (mobile)", "ancho": 640, "alto": 260, "proporcion": false},
+      {"nombre": "Checkout", "ancho": 412, "alto": 157, "proporcion": false}
+    ],
+    "mobile": [
+      {"nombre": "Header (web)", "ancho": 1920, "alto": 416, "proporcion": false},
+      {"nombre": "Header (mobile)", "ancho": 640, "alto": 260, "proporcion": false},
+      {"nombre": "Slider fila (normal) (web)", "ancho": 1200, "alto": 179, "proporcion": false},
+      {"nombre": "Slider fila (normal) (mobile)", "ancho": 640, "alto": 260, "proporcion": false}
+    ],
+    "redes": [{"nombre": "Redes 4:5", "ancho": 4, "alto": 5, "proporcion": true}],
+    "ninguna": []
+  },
+  "contextos": {
+    "banners": {"material": "BANNER", "accion": "Ciberlunes", "mes": "2026-11"},
+    "destacados": {"material": "DESTACADO", "accion": "Navidad", "mes": "2026-12"},
+    "cenefas": {"material": "CENEFA", "accion": "Dia-del-Nino", "mes": "2026-08"},
+    "redes": {"material": "RRSS", "accion": "Navidad", "mes": "2026-12"},
+    "sinTipo": {"material": null, "accion": "Placa-redes-Ano-Nuevo", "mes": "2026-12"}
+  },
+  "leer": [
+    {
+      "nombre": "BANNER-HEADER-WEB_Ciberlunes_2026-11.jpg",
+      "esperado": {"ok": true, "codigo": "BANNER-HEADER-WEB", "accion": "Ciberlunes", "mes": "2026-11", "sku": null, "detalle": null}
+    },
+    {
+      "nombre": "Banners/banner header mobile CIBERLUNES 2026-11.png",
+      "esperado": {"ok": true, "codigo": "BANNER-HEADER-MOBILE", "accion": "CIBERLUNES", "mes": "2026-11", "sku": null, "detalle": null}
+    },
+    {
+      "nombre": "banner_slider-web_Ciber Lunes_2026_10_final.jpg",
+      "esperado": {"ok": true, "codigo": "BANNER-SLIDER-WEB", "accion": "Ciber-Lunes", "mes": "2026-10", "sku": null, "detalle": "final"}
+    },
+    {
+      "nombre": "BANNER-SLIDER-MOBILE_Ciberlunes_2026 octubre.png",
+      "esperado": {"ok": true, "codigo": "BANNER-SLIDER-MOBILE", "accion": "Ciberlunes", "mes": "2026-10", "sku": null, "detalle": null}
+    },
+    {"nombre": "BANNER-SLIDER-MOBILE_Ciberlunes_oct-2026.png", "esperado": {"ok": false, "error": "falta el año y el mes al final (_2026-12)"}},
+    {
+      "nombre": "Banners-Header-Web-Navidad-2026-Dic.webp",
+      "esperado": {"ok": true, "codigo": "BANNER-HEADER-WEB", "accion": "Navidad", "mes": "2026-12", "sku": null, "detalle": null}
+    },
+    {
+      "nombre": "BAN-CHECKOUT_Navidad_2026-12.jpg",
+      "esperado": {"ok": true, "codigo": "BANNER-CHECKOUT", "accion": "Navidad", "mes": "2026-12", "sku": null, "detalle": null}
+    },
+    {
+      "nombre": "BANNER-CHECKOUT-WEB_Navidad_2026-12.jpg",
+      "esperado": {"ok": true, "codigo": "BANNER-CHECKOUT", "accion": "Navidad", "mes": "2026-12", "sku": null, "detalle": null}
+    },
+    {"nombre": "BANNER-CHECKOUT-MOBILE_Navidad_2026-12.jpg", "esperado": {"ok": false, "error": "BANNER-CHECKOUT no tiene versión MOBILE"}},
+    {"nombre": "BANNER-HEADER_Navidad_2026-12.jpg", "esperado": {"ok": false, "error": "falta -WEB o -MOBILE: BANNER-HEADER tiene las dos medidas"}},
+    {"nombre": "BANNER_Navidad_2026-12.jpg", "esperado": {"ok": false, "error": "después de BANNER falta la pieza (HEADER, SLIDER, CHECKOUT…)"}},
+    {
+      "nombre": "BANNER-OTRA_Navidad_2026-12.jpg",
+      "esperado": {"ok": true, "codigo": "BANNER-OTRO", "accion": "Navidad", "mes": "2026-12", "sku": null, "detalle": null}
+    },
+    {"nombre": "BANNER-HEADER-WEB.jpg", "esperado": {"ok": false, "error": "después de la pieza va la acción y el mes (_Navidad_2026-12)"}},
+    {"nombre": "BANNER-HEADER-WEB_Navidad.jpg", "esperado": {"ok": false, "error": "falta el año y el mes al final (_2026-12)"}},
+    {"nombre": "BANNER-HEADER-WEB_2026-12.jpg", "esperado": {"ok": false, "error": "falta la acción antes del mes (_Navidad_2026-12)"}},
+    {"nombre": "BANNER-HEADER-WEB_Navidad_2026-13.jpg", "esperado": {"ok": false, "error": "falta el año y el mes al final (_2026-12)"}},
+    {
+      "nombre": "BANNER-HEADER-WEB_Navidad-2026_2026-12.jpg",
+      "esperado": {"ok": true, "codigo": "BANNER-HEADER-WEB", "accion": "Navidad-2026", "mes": "2026-12", "sku": null, "detalle": null}
+    },
+    {
+      "nombre": "BANNER-HEADER-WEB_Promo 2026 5 dias_2026-12_tapa.jpg",
+      "esperado": {"ok": true, "codigo": "BANNER-HEADER-WEB", "accion": "Promo-2026-5-dias", "mes": "2026-12", "sku": null, "detalle": "tapa"}
+    },
+    {
+      "nombre": "DESTACADO_Navidad_2026-12_SKU580735.png",
+      "esperado": {"ok": true, "codigo": "DESTACADO", "accion": "Navidad", "mes": "2026-12", "sku": "580735", "detalle": null}
+    },
+    {
+      "nombre": "destacados navidad 2026 12 sku 580735 frente.png",
+      "esperado": {"ok": true, "codigo": "DESTACADO", "accion": "navidad", "mes": "2026-12", "sku": "580735", "detalle": "frente"}
+    },
+    {
+      "nombre": "DEST_Navidad_2026-12_063009.png",
+      "esperado": {"ok": true, "codigo": "DESTACADO", "accion": "Navidad", "mes": "2026-12", "sku": "063009", "detalle": null}
+    },
+    {
+      "nombre": "DESTACADO_Navidad_2026-12_123.png",
+      "esperado": {"ok": true, "codigo": "DESTACADO", "accion": "Navidad", "mes": "2026-12", "sku": null, "detalle": "123"}
+    },
+    {
+      "nombre": "RRSS-4X5_Día del Padre_2026-06.jpg",
+      "esperado": {"ok": true, "codigo": "RRSS-4X5", "accion": "Dia-del-Padre", "mes": "2026-06", "sku": null, "detalle": null}
+    },
+    {
+      "nombre": "redes 9x16 navidad 2026-12.mp4",
+      "esperado": {"ok": true, "codigo": "RRSS-9X16", "accion": "navidad", "mes": "2026-12", "sku": null, "detalle": null}
+    },
+    {"nombre": "RRSS-4X5-MOBILE_Navidad_2026-12.jpg", "esperado": {"ok": false, "error": "RRSS-4X5 no tiene versión MOBILE"}},
+    {
+      "nombre": "EMM-BLOQUE_Ciberlunes_2026-11_3.jpg",
+      "esperado": {"ok": true, "codigo": "EMM-BLOQUE", "accion": "Ciberlunes", "mes": "2026-11", "sku": null, "detalle": "3"}
+    },
+    {
+      "nombre": "emailing unica ciberlunes 2026-11.png",
+      "esperado": {"ok": true, "codigo": "EMM-UNICA", "accion": "ciberlunes", "mes": "2026-11", "sku": null, "detalle": null}
+    },
+    {
+      "nombre": "CENEFA-A4_Día del Niño_2026-08_carnes.pdf",
+      "esperado": {"ok": true, "codigo": "CENEFA-A4", "accion": "Dia-del-Nino", "mes": "2026-08", "sku": null, "detalle": "carnes"}
+    },
+    {
+      "nombre": "WPP_Navidad_2026-12.webp",
+      "esperado": {"ok": true, "codigo": "WHATSAPP", "accion": "Navidad", "mes": "2026-12", "sku": null, "detalle": null}
+    },
+    {
+      "nombre": "KV_Navidad_2026-12.jpg",
+      "esperado": {"ok": true, "codigo": "KV", "accion": "Navidad", "mes": "2026-12", "sku": null, "detalle": null}
+    },
+    {
+      "nombre": "kv-navidad-2026-12-opcion-B.png",
+      "esperado": {"ok": true, "codigo": "KV", "accion": "navidad", "mes": "2026-12", "sku": null, "detalle": "opcion-B"}
+    },
+    {
+      "nombre": "OTRO_Placa redes_2026-12.png",
+      "esperado": {"ok": true, "codigo": "OTRO", "accion": "Placa-redes", "mes": "2026-12", "sku": null, "detalle": null}
+    },
+    {
+      "nombre": "PANTALLA-VERTICAL_Verano_2027-01.mp4",
+      "esperado": {"ok": true, "codigo": "PANTALLA-VERTICAL", "accion": "Verano", "mes": "2027-01", "sku": null, "detalle": null}
+    },
+    {"nombre": "Artboard 1 copy 3.png", "esperado": {"ok": false, "error": "no empieza con el material (BANNER, DESTACADO, EMM…)"}},
+    {"nombre": "header_mob FINAL.jpg", "esperado": {"ok": false, "error": "no empieza con el material (BANNER, DESTACADO, EMM…)"}},
+    {"nombre": "IMG_2041.JPG", "esperado": {"ok": false, "error": "no empieza con el material (BANNER, DESTACADO, EMM…)"}},
+    {"nombre": "", "esperado": {"ok": false, "error": "no tiene nombre"}},
+    {"nombre": "....png", "esperado": {"ok": false, "error": "no tiene nombre"}},
+    {"nombre": "CARTEL_Navidad_2026-12.pdf", "esperado": {"ok": false, "error": "no empieza con el material (BANNER, DESTACADO, EMM…)"}}
+  ],
+  "slug": [
+    {"texto": "Ciberlunes", "largo": 40, "esperado": "Ciberlunes"},
+    {"texto": "Día del Niño", "largo": 40, "esperado": "Dia-del-Nino"},
+    {"texto": "Navidad: semana 1/2", "largo": 40, "esperado": "Navidad-semana-1-2"},
+    {"texto": "  __Black   Friday__ ", "largo": 40, "esperado": "Black-Friday"},
+    {"texto": "Ñandú & Pingüino 100%", "largo": 40, "esperado": "Nandu-Pinguino-100"},
+    {"texto": "", "largo": 40, "esperado": ""},
+    {"texto": "🎄🎄", "largo": 40, "esperado": ""},
+    {"texto": "Una acción con un nombre larguísimo que no termina nunca", "largo": 40, "esperado": "Una-accion-con-un-nombre-larguisimo-que"},
+    {"texto": "final v3 (bueno)", "largo": 30, "esperado": "final-v3-bueno"}
+  ],
+  "nombres": [
+    {
+      "codigo": "BANNER-HEADER-WEB",
+      "accion": "Ciberlunes",
+      "mes": "2026-11",
+      "sku": null,
+      "detalle": null,
+      "ext": "jpg",
+      "esperado": "BANNER-HEADER-WEB_Ciberlunes_2026-11.jpg"
+    },
+    {
+      "codigo": "DESTACADO",
+      "accion": "Navidad",
+      "mes": "2026-12",
+      "sku": "580735",
+      "detalle": null,
+      "ext": "png",
+      "esperado": "DESTACADO_Navidad_2026-12_SKU580735.png"
+    },
+    {
+      "codigo": "CENEFA-A4",
+      "accion": "Día del Niño",
+      "mes": "2026-08",
+      "sku": null,
+      "detalle": "carnes rojas",
+      "ext": "pdf",
+      "esperado": "CENEFA-A4_Dia-del-Nino_2026-08_carnes-rojas.pdf"
+    },
+    {"codigo": "KV", "accion": "", "mes": "2026-12", "sku": null, "detalle": null, "ext": "jpg", "esperado": "KV_Sin-accion_2026-12.jpg"},
+    {
+      "codigo": "EMM-BLOQUE",
+      "accion": "Ciber_Lunes",
+      "mes": "2026-11",
+      "sku": null,
+      "detalle": "3",
+      "ext": null,
+      "esperado": "EMM-BLOQUE_Ciber-Lunes_2026-11_3"
+    }
+  ],
+  "repetidos": [
+    {
+      "nombres": ["BANNER-HEADER-WEB_X_2026-11.jpg", "banner-header-web_x_2026-11.jpg", "BANNER-HEADER-WEB_X_2026-11.jpg"],
+      "ocupados": [],
+      "esperado": ["BANNER-HEADER-WEB_X_2026-11.jpg", "banner-header-web_x_2026-11_2.jpg", "BANNER-HEADER-WEB_X_2026-11_3.jpg"]
+    },
+    {
+      "nombres": ["Banners/KV_X_2026-11.png", "KV_X_2026-11.png"],
+      "ocupados": ["Banners/KV_X_2026-11.png"],
+      "esperado": ["Banners/KV_X_2026-11_2.png", "KV_X_2026-11.png"]
+    },
+    {
+      "nombres": ["DESTACADO_X_2026-12_SKU580735"],
+      "ocupados": ["DESTACADO_X_2026-12_SKU580735", "DESTACADO_X_2026-12_SKU580735_2"],
+      "esperado": ["DESTACADO_X_2026-12_SKU580735_3"]
+    }
+  ],
+  "medidas": [
+    {"codigo": "BANNER-HEADER-WEB", "medidas": [1920, 416], "ext": "jpg", "coincide": true, "problemas": []},
+    {"codigo": "BANNER-HEADER-WEB", "medidas": [3840, 832], "ext": "png", "coincide": true, "problemas": []},
+    {
+      "codigo": "BANNER-HEADER-WEB",
+      "medidas": [1900, 400],
+      "ext": "jpg",
+      "coincide": false,
+      "problemas": ["Mide 1900×400 y BANNER-HEADER-WEB va en 1920×416."]
+    },
+    {
+      "codigo": "BANNER-HEADER-WEB",
+      "medidas": [1920, 416],
+      "ext": "pdf",
+      "coincide": true,
+      "problemas": ["Es PDF y BANNER-HEADER-WEB va en JPG, PNG o WebP."]
+    },
+    {
+      "codigo": "BANNER-HEADER-MOBILE",
+      "medidas": [1920, 416],
+      "ext": "jpeg",
+      "coincide": false,
+      "problemas": ["Mide 1920×416 y BANNER-HEADER-MOBILE va en 640×260."]
+    },
+    {"codigo": "BANNER-CHECKOUT", "medidas": null, "ext": "jpg", "coincide": null, "problemas": []},
+    {"codigo": "RRSS-4X5", "medidas": [1080, 1350], "ext": "mp4", "coincide": true, "problemas": []},
+    {"codigo": "RRSS-4X5", "medidas": [1080, 1080], "ext": "jpg", "coincide": false, "problemas": ["Mide 1080×1080 y RRSS-4X5 va en proporción 4:5."]},
+    {"codigo": "EMM-UNICA", "medidas": [600, 1500], "ext": "png", "coincide": true, "problemas": []},
+    {"codigo": "EMM-UNICA", "medidas": [600, 1700], "ext": "png", "coincide": false, "problemas": ["Mide 1700 px de alto y EMM-UNICA va hasta 1600."]},
+    {"codigo": "EMM-UNICA", "medidas": [640, 1500], "ext": "png", "coincide": false, "problemas": ["Mide 640 px de ancho y EMM-UNICA va en 600."]},
+    {"codigo": "EMM-BLOQUE", "medidas": [600, 250], "ext": "jpg", "coincide": true, "problemas": []},
+    {
+      "codigo": "EMM-BLOQUE",
+      "medidas": [600, 300],
+      "ext": "jpg",
+      "coincide": false,
+      "problemas": ["Mide 300 px de alto y EMM-BLOQUE va de 227 a 283."]
+    },
+    {"codigo": "PANTALLA-HORIZONTAL", "medidas": [1920, 1080], "ext": "mp4", "coincide": true, "problemas": []},
+    {
+      "codigo": "PANTALLA-HORIZONTAL",
+      "medidas": [1080, 1920],
+      "ext": "jpg",
+      "coincide": false,
+      "problemas": ["Es vertical y PANTALLA-HORIZONTAL va horizontal."]
+    },
+    {
+      "codigo": "PANTALLA-VERTICAL",
+      "medidas": [1000, 1000],
+      "ext": "jpg",
+      "coincide": false,
+      "problemas": ["Es cuadrada y PANTALLA-VERTICAL va vertical."]
+    },
+    {"codigo": "CENEFA-A4", "medidas": null, "ext": "pdf", "coincide": null, "problemas": []},
+    {"codigo": "CENEFA-A4", "medidas": [2480, 3508], "ext": "jpg", "coincide": null, "problemas": ["Es JPG y CENEFA-A4 va en PDF."]},
+    {"codigo": "WHATSAPP", "medidas": [1080, 1350], "ext": "webp", "coincide": true, "problemas": []},
+    {"codigo": "KV", "medidas": [123, 456], "ext": "gif", "coincide": null, "problemas": []}
+  ],
+  "envios": [
+    {
+      "caso": "Banners: los que siguen la nomenclatura quedan con la acción y el mes de la tarjeta; el que no, pide la pieza",
+      "piezas": "banners",
+      "base": "Banners",
+      "pideSku": false,
+      "contexto": "banners",
+      "archivos": [
+        {"origen": "suelta", "nombre": "banner header web ciberlunes 2026 octubre.png", "medidas": [1920, 416], "ext": "png"},
+        {"origen": "zip", "nombre": "Banners/BANNER-HEADER-MOBILE_Ciber_2026-11_v2.jpeg", "medidas": [640, 260], "ext": "jpg"},
+        {"origen": "zip", "nombre": "BANNER-CHECKOUT_Ciberlunes_2026-11.jpg", "medidas": [400, 150], "ext": "jpg"},
+        {"origen": "zip", "nombre": "Artboard 1.png", "medidas": [412, 157], "ext": "png"}
+      ],
+      "esperado": [
+        {
+          "nombre": "BANNER-HEADER-WEB_Ciberlunes_2026-11.png",
+          "pieza": "Header (web)",
+          "coincide": true,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "BANNER-HEADER-WEB",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {"ok": true, "codigo": "BANNER-HEADER-WEB", "pieza": "Header (web)", "problema": null, "seguia": true, "renombrado": true}
+        },
+        {
+          "nombre": "Banners/BANNER-HEADER-MOBILE_Ciberlunes_2026-11_v2.jpg",
+          "pieza": "Header (mobile)",
+          "coincide": true,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "BANNER-HEADER-MOBILE",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {"ok": true, "codigo": "BANNER-HEADER-MOBILE", "pieza": "Header (mobile)", "problema": null, "seguia": true, "renombrado": true}
+        },
+        {
+          "nombre": "BANNER-CHECKOUT_Ciberlunes_2026-11.jpg",
+          "pieza": "Checkout",
+          "coincide": false,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "BANNER-CHECKOUT",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {
+            "ok": false,
+            "codigo": "BANNER-CHECKOUT",
+            "pieza": "Checkout",
+            "problema": "Mide 400×150 y BANNER-CHECKOUT va en 412×157.",
+            "seguia": true,
+            "renombrado": false
+          }
+        },
+        {
+          "nombre": "Artboard 1.png",
+          "pieza": null,
+          "coincide": null,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": null,
+          "faltaPieza": true,
+          "sugerida": "BANNER-CHECKOUT",
+          "nomenclatura": {
+            "ok": false,
+            "codigo": null,
+            "pieza": null,
+            "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
+            "seguia": false,
+            "renombrado": false
+          }
+        }
+      ],
+      "ocupados": ["fuentes/Gotham.otf"]
+    },
+    {
+      "caso": "Elegir la pieza renombra; lo elegido manda sobre lo que sugiere la medida, y la medida avisa",
+      "piezas": "mobile",
+      "base": "Banners",
+      "pideSku": false,
+      "contexto": "banners",
+      "archivos": [
+        {"origen": "suelta", "nombre": "slider mob.jpg", "medidas": [640, 260], "ext": "jpg", "pieza": "BANNER-SLIDER-MOBILE"},
+        {"origen": "suelta", "nombre": "header mob.jpg", "medidas": [640, 260], "ext": "jpg"},
+        {"origen": "suelta", "nombre": "header B.jpg", "medidas": [1900, 400], "ext": "jpg", "pieza": "banner-header-web"},
+        {"origen": "suelta", "nombre": "de antes.jpg", "medidas": [1200, 179], "ext": "jpg", "pieza": "Slider fila (normal) (web)"}
+      ],
+      "esperado": [
+        {
+          "nombre": "BANNER-SLIDER-MOBILE_Ciberlunes_2026-11.jpg",
+          "pieza": "Slider fila (normal) (mobile)",
+          "coincide": true,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "BANNER-SLIDER-MOBILE",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {
+            "ok": false,
+            "codigo": "BANNER-SLIDER-MOBILE",
+            "pieza": "Slider fila (normal) (mobile)",
+            "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
+            "seguia": false,
+            "renombrado": true
+          }
+        },
+        {
+          "nombre": "header mob.jpg",
+          "pieza": null,
+          "coincide": null,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": null,
+          "faltaPieza": true,
+          "sugerida": "BANNER-HEADER-MOBILE",
+          "nomenclatura": {
+            "ok": false,
+            "codigo": null,
+            "pieza": null,
+            "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
+            "seguia": false,
+            "renombrado": false
+          }
+        },
+        {
+          "nombre": "BANNER-HEADER-WEB_Ciberlunes_2026-11.jpg",
+          "pieza": "Header (web)",
+          "coincide": false,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "BANNER-HEADER-WEB",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {
+            "ok": false,
+            "codigo": "BANNER-HEADER-WEB",
+            "pieza": "Header (web)",
+            "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…). Mide 1900×400 y BANNER-HEADER-WEB va en 1920×416.",
+            "seguia": false,
+            "renombrado": true
+          }
+        },
+        {
+          "nombre": "BANNER-SLIDER-WEB_Ciberlunes_2026-11.jpg",
+          "pieza": "Slider fila (normal) (web)",
+          "coincide": true,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "BANNER-SLIDER-WEB",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {
+            "ok": false,
+            "codigo": "BANNER-SLIDER-WEB",
+            "pieza": "Slider fila (normal) (web)",
+            "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
+            "seguia": false,
+            "renombrado": true
+          }
+        }
+      ]
+    },
+    {
+      "caso": "Dos del mismo código: la segunda lleva _2; la que ya está igual en el ZIP no se toca",
+      "piezas": "banners",
+      "base": "Banners",
+      "pideSku": false,
+      "contexto": "banners",
+      "archivos": [
+        {"origen": "zip", "nombre": "nuevo.jpg", "medidas": [1920, 416], "ext": "jpg", "pieza": "BANNER-HEADER-WEB"},
+        {"origen": "zip", "nombre": "BANNER-HEADER-WEB_Ciberlunes_2026-11.jpg", "medidas": [1920, 416], "ext": "jpg"},
+        {"origen": "suelta", "nombre": "BANNER-HEADER-WEB_Ciberlunes_2026-11.jpg", "medidas": [1920, 416], "ext": "jpg"}
+      ],
+      "esperado": [
+        {
+          "nombre": "BANNER-HEADER-WEB_Ciberlunes_2026-11_2.jpg",
+          "pieza": "Header (web)",
+          "coincide": true,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "BANNER-HEADER-WEB",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {
+            "ok": false,
+            "codigo": "BANNER-HEADER-WEB",
+            "pieza": "Header (web)",
+            "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
+            "seguia": false,
+            "renombrado": true
+          }
+        },
+        {
+          "nombre": "BANNER-HEADER-WEB_Ciberlunes_2026-11.jpg",
+          "pieza": "Header (web)",
+          "coincide": true,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "BANNER-HEADER-WEB",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {"ok": true, "codigo": "BANNER-HEADER-WEB", "pieza": "Header (web)", "problema": null, "seguia": true, "renombrado": false}
+        },
+        {
+          "nombre": "BANNER-HEADER-WEB_Ciberlunes_2026-11_3.jpg",
+          "pieza": "Header (web)",
+          "coincide": true,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "BANNER-HEADER-WEB",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {"ok": true, "codigo": "BANNER-HEADER-WEB", "pieza": "Header (web)", "problema": null, "seguia": true, "renombrado": true}
+        }
+      ]
+    },
+    {
+      "caso": "Destacados: el SKU del nombre vale si no se escribió; el escrito manda; sin ninguno, falta",
+      "piezas": "ninguna",
+      "base": "Destacados",
+      "pideSku": true,
+      "contexto": "destacados",
+      "archivos": [
+        {"origen": "suelta", "nombre": "DESTACADO_Navidad_2026-12_SKU580735.png", "medidas": [600, 600], "ext": "png"},
+        {"origen": "suelta", "nombre": "DESTACADO_Navidad_2026-12_SKU580735.png", "medidas": [600, 600], "ext": "png", "sku": "17780"},
+        {"origen": "zip", "nombre": "DESTACADO_Navidad_2026-12.png", "medidas": [600, 600], "ext": "png"},
+        {"origen": "zip", "nombre": "producto.png", "medidas": [600, 600], "ext": "png", "sku": "58O735", "pieza": "DESTACADO"},
+        {"origen": "zip", "nombre": "Videos/spot FINAL.MOV", "sku": "504891", "pieza": "DESTACADO"}
+      ],
+      "esperado": [
+        {
+          "nombre": "DESTACADO_Navidad_2026-12_SKU580735.png",
+          "pieza": "Destacados",
+          "coincide": null,
+          "sku": "580735",
+          "faltaSku": false,
+          "codigo": "DESTACADO",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {"ok": true, "codigo": "DESTACADO", "pieza": "Destacados", "problema": null, "seguia": true, "renombrado": false}
+        },
+        {
+          "nombre": "DESTACADO_Navidad_2026-12_SKU17780.png",
+          "pieza": "Destacados",
+          "coincide": null,
+          "sku": "17780",
+          "faltaSku": false,
+          "codigo": "DESTACADO",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {"ok": true, "codigo": "DESTACADO", "pieza": "Destacados", "problema": null, "seguia": true, "renombrado": true}
+        },
+        {
+          "nombre": "DESTACADO_Navidad_2026-12.png",
+          "pieza": "Destacados",
+          "coincide": null,
+          "sku": null,
+          "faltaSku": true,
+          "codigo": "DESTACADO",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {"ok": true, "codigo": "DESTACADO", "pieza": "Destacados", "problema": null, "seguia": true, "renombrado": false}
+        },
+        {
+          "nombre": "DESTACADO_Navidad_2026-12_2.png",
+          "pieza": "Destacados",
+          "coincide": null,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "DESTACADO",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {
+            "ok": false,
+            "codigo": "DESTACADO",
+            "pieza": "Destacados",
+            "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
+            "seguia": false,
+            "renombrado": true
+          }
+        },
+        {
+          "nombre": "Videos/DESTACADO_Navidad_2026-12_SKU504891.mov",
+          "pieza": "Destacados",
+          "coincide": null,
+          "sku": "504891",
+          "faltaSku": false,
+          "codigo": "DESTACADO",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {
+            "ok": false,
+            "codigo": "DESTACADO",
+            "pieza": "Destacados",
+            "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
+            "seguia": false,
+            "renombrado": true
+          }
+        }
+      ]
+    },
+    {
+      "caso": "Cenefas: el PDF con su detalle; una imagen va avisada (va en PDF); lo de otra tarjeta, también",
+      "piezas": "ninguna",
+      "base": "Cenefas",
+      "pideSku": false,
+      "contexto": "cenefas",
+      "archivos": [
+        {"origen": "zip", "nombre": "CENEFA-A4_Dia del Nino_2026-08_carnes.pdf"},
+        {"origen": "zip", "nombre": "CENEFA-A4_Dia del Nino_2026-08.jpg", "medidas": [2480, 3508], "ext": "jpg"},
+        {"origen": "zip", "nombre": "RRSS-1X1_Dia del Nino_2026-08.jpg", "medidas": [1080, 1080], "ext": "jpg"},
+        {"origen": "zip", "nombre": "KV_Dia del Nino_2026-08.jpg", "medidas": [1080, 1080], "ext": "jpg"}
+      ],
+      "esperado": [
+        {
+          "nombre": "CENEFA-A4_Dia-del-Nino_2026-08_carnes.pdf",
+          "pieza": "Cenefas A4",
+          "coincide": null,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "CENEFA-A4",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {"ok": true, "codigo": "CENEFA-A4", "pieza": "Cenefas A4", "problema": null, "seguia": true, "renombrado": true}
+        },
+        {
+          "nombre": "CENEFA-A4_Dia-del-Nino_2026-08.jpg",
+          "pieza": "Cenefas A4",
+          "coincide": null,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "CENEFA-A4",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {"ok": false, "codigo": "CENEFA-A4", "pieza": "Cenefas A4", "problema": "Es JPG y CENEFA-A4 va en PDF.", "seguia": true, "renombrado": true}
+        },
+        {
+          "nombre": "RRSS-1X1_Dia-del-Nino_2026-08.jpg",
+          "pieza": "Redes 1:1",
+          "coincide": true,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "RRSS-1X1",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {
+            "ok": false,
+            "codigo": "RRSS-1X1",
+            "pieza": "Redes 1:1",
+            "problema": "Es de Redes sociales y esta tarjeta es de Cenefas.",
+            "seguia": true,
+            "renombrado": true
+          }
+        },
+        {
+          "nombre": "KV_Dia-del-Nino_2026-08.jpg",
+          "pieza": "Key visual (KV) o placa de prueba",
+          "coincide": null,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "KV",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {"ok": true, "codigo": "KV", "pieza": "Key visual (KV) o placa de prueba", "problema": null, "seguia": true, "renombrado": true}
+        }
+      ]
+    },
+    {
+      "caso": "Redes: la proporción y un video; sin tipo, cualquier material vale",
+      "piezas": "redes",
+      "base": "Redes sociales",
+      "pideSku": false,
+      "contexto": "redes",
+      "archivos": [
+        {"origen": "suelta", "nombre": "RRSS-4X5_Navidad_2026-12.jpg", "medidas": [1080, 1350], "ext": "jpg"},
+        {"origen": "zip", "nombre": "RRSS-9X16_Navidad_2026-12.mp4"},
+        {"origen": "suelta", "nombre": "post.jpg", "medidas": [1080, 1350], "ext": "jpg"}
+      ],
+      "esperado": [
+        {
+          "nombre": "RRSS-4X5_Navidad_2026-12.jpg",
+          "pieza": "Redes 4:5",
+          "coincide": true,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "RRSS-4X5",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {"ok": true, "codigo": "RRSS-4X5", "pieza": "Redes 4:5", "problema": null, "seguia": true, "renombrado": false}
+        },
+        {
+          "nombre": "RRSS-9X16_Navidad_2026-12.mp4",
+          "pieza": "Redes 9:16",
+          "coincide": null,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "RRSS-9X16",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {"ok": true, "codigo": "RRSS-9X16", "pieza": "Redes 9:16", "problema": null, "seguia": true, "renombrado": false}
+        },
+        {
+          "nombre": "post.jpg",
+          "pieza": null,
+          "coincide": null,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": null,
+          "faltaPieza": true,
+          "sugerida": "RRSS-4X5",
+          "nomenclatura": {
+            "ok": false,
+            "codigo": null,
+            "pieza": null,
+            "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
+            "seguia": false,
+            "renombrado": false
+          }
+        }
+      ]
+    },
+    {
+      "caso": "Una tarjeta sin tipo: la acción es el título y no se avisa el material",
+      "piezas": "ninguna",
+      "base": "Placa redes Año Nuevo",
+      "pideSku": false,
+      "contexto": "sinTipo",
+      "archivos": [
+        {"origen": "suelta", "nombre": "RRSS-1X1_Ano Nuevo_2026-12.jpg", "medidas": [1080, 1080], "ext": "jpg"},
+        {"origen": "suelta", "nombre": "placa.jpg", "medidas": [1080, 1080], "ext": "jpg", "pieza": "OTRO"}
+      ],
+      "esperado": [
+        {
+          "nombre": "RRSS-1X1_Placa-redes-Ano-Nuevo_2026-12.jpg",
+          "pieza": "Redes 1:1",
+          "coincide": true,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "RRSS-1X1",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {"ok": true, "codigo": "RRSS-1X1", "pieza": "Redes 1:1", "problema": null, "seguia": true, "renombrado": true}
+        },
+        {
+          "nombre": "OTRO_Placa-redes-Ano-Nuevo_2026-12.jpg",
+          "pieza": "Otro",
+          "coincide": null,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "OTRO",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {
+            "ok": false,
+            "codigo": "OTRO",
+            "pieza": "Otro",
+            "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
+            "seguia": false,
+            "renombrado": true
+          }
+        }
+      ]
+    },
+    {
+      "caso": "Sumar archivos: no repite los nombres del envío",
+      "piezas": "banners",
+      "base": "Banners",
+      "pideSku": false,
+      "contexto": "banners",
+      "archivos": [{"origen": "suelta", "nombre": "BANNER-HEADER-WEB_Ciberlunes_2026-11.png", "medidas": [1920, 416], "ext": "png"}],
+      "esperado": [
+        {
+          "nombre": "BANNER-HEADER-WEB_Ciberlunes_2026-11_2.png",
+          "pieza": "Header (web)",
+          "coincide": true,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "BANNER-HEADER-WEB",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {"ok": true, "codigo": "BANNER-HEADER-WEB", "pieza": "Header (web)", "problema": null, "seguia": true, "renombrado": true}
+        }
+      ],
+      "ocupados": ["BANNER-HEADER-WEB_Ciberlunes_2026-11.png"],
+      "cubiertas": ["Header (web)"]
+    }
+  ],
+  "guardados": [
+    {
+      "nombre": "BANNER-HEADER-WEB_Ciberlunes_2026-11.png",
+      "original": "BANNER-HEADER-WEB_Ciberlunes_2026-11.png",
+      "ancho": 1920,
+      "alto": 416,
+      "contexto": "banners",
+      "esperado": {"ok": true, "codigo": "BANNER-HEADER-WEB", "pieza": "Header (web)", "problema": null, "seguia": true, "renombrado": false}
+    },
+    {
+      "nombre": "BANNER-HEADER-WEB_Ciberlunes_2026-11.png",
+      "original": "header FINAL.png",
+      "ancho": 1920,
+      "alto": 416,
+      "contexto": "banners",
+      "esperado": {
+        "ok": false,
+        "codigo": "BANNER-HEADER-WEB",
+        "pieza": "Header (web)",
+        "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
+        "seguia": false,
+        "renombrado": true
+      }
+    },
+    {
+      "nombre": "Banners/BANNER-CHECKOUT_Ciberlunes_2026-11_2.jpg",
+      "original": "Banners/check.jpg",
+      "ancho": 400,
+      "alto": 150,
+      "contexto": "banners",
+      "esperado": {
+        "ok": false,
+        "codigo": "BANNER-CHECKOUT",
+        "pieza": "Checkout",
+        "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…). Mide 400×150 y BANNER-CHECKOUT va en 412×157.",
+        "seguia": false,
+        "renombrado": true
+      }
+    },
+    {
+      "nombre": "RRSS-1X1_Ciberlunes_2026-11.jpg",
+      "original": "RRSS-1X1_Ciberlunes_2026-11.jpg",
+      "ancho": 1080,
+      "alto": 1080,
+      "contexto": "banners",
+      "esperado": {
+        "ok": false,
+        "codigo": "RRSS-1X1",
+        "pieza": "Redes 1:1",
+        "problema": "Es de Redes sociales y esta tarjeta es de Banners.",
+        "seguia": true,
+        "renombrado": false
+      }
+    },
+    {
+      "nombre": "CENEFA-A4_Dia-del-Nino_2026-08.pdf",
+      "original": "cenefa.pdf",
+      "ancho": null,
+      "alto": null,
+      "contexto": "cenefas",
+      "esperado": {
+        "ok": false,
+        "codigo": "CENEFA-A4",
+        "pieza": "Cenefas A4",
+        "problema": "No seguía la nomenclatura: después de CENEFA falta la pieza (A4, OTRO…).",
+        "seguia": false,
+        "renombrado": true
+      }
+    },
+    {"nombre": "Header (web) 1920x416.png", "original": "Artboard 1.png", "ancho": 1920, "alto": 416, "contexto": "banners", "esperado": null}
+  ]
+}
