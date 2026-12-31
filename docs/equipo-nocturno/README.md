@@ -588,7 +588,11 @@ set -a; . $S/cuentas.env; set +a; python scripts/cuentas_de_prueba.py
 
 # 3. El servidor, con la IA simulada: Don Tino y la revisión de piezas
 #    contestan con reglas, sin clave y sin gastar (sirve para pantallas y
-#    permisos, no para juzgar lo que diría Claude).
+#    permisos, no para juzgar lo que diría Claude). Sin las variables del
+#    almacenamiento de precios que trae la nube (PRECIOS_S3_*, AWS_*): con
+#    ellas la copia lee y podría escribir el almacenamiento real (31/12/2026).
+env -u PRECIOS_S3_ENDPOINT -u PRECIOS_S3_KEY_ID -u PRECIOS_S3_SECRET -u PRECIOS_S3_REGION -u PRECIOS_S3_BUCKET \
+  -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \
 APP_ENV=development APP_ALLOWED_ORIGINS=http://localhost:3000 MANTENIMIENTO_AL_ARRANCAR=false \
 SYNC_INTERVAL_HOURS=0 WATCHLIST_CHECK_INTERVAL_HOURS=0 CAMPAIGN_ALERTS_CHECK_INTERVAL_HOURS=0 \
 COTIZACION_AUTO_UPDATE=false CENEFAS_CURADURIA=false MANTENER_DESPIERTO_MIN=0 \
