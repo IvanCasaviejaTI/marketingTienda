@@ -80,3 +80,6 @@ fecha	rutina	bolsa	quien	que	minutos	subagentes	opus
 2026-12-30	dia	rutina	sofia	Pizarra: nada para mover	3	0	0
 2026-12-30	dia	rutina	sesion	lo del día: nada en equipo/2026-12-30	3	0	0
 2026-12-31	noche	afuera	bruno	Noche 31/12: H-215/H-216 (PR #325), H-220 y romper precios/listas/productos-ti/competencia	45	7	1
+2026-12-31	manana	rutina	ramiro	Prueba en producción sin navegador: 37/1/70; el rojo es el catálogo (fila 63), no se repite	15	0	0
+2026-12-31	manana	rutina	sofia	Reunión: 7 en la primera vuelta, 3 consultas, plan de 4 atacado por Clara, VA de Tomás con un freno, acta de Clara	20	15	0
+2026-12-31	manana	afuera	bruno	Lo urgente: el catálogo reintenta una vez si no conecta (PR #326, VERDE de Ramiro, mail 🔧)	35	4	2
