@@ -838,7 +838,10 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
       // entra todo sin desplazar (25/11/2026). Comparando, todo el alto que
       // le deja su columna (ver EnSuLugar).
       claseImagen={comparar ? COMPARANDO
-        : imagenesDelEnvio.length > 1 ? 'max-h-[34vh] lg:max-h-[calc(100%_-_7.5rem)]' : 'max-h-[34vh] lg:max-h-[calc(100%_-_3rem)]'}
+        // Imagen por imagen, en el teléfono un poco más baja: arriba van los dos botones.
+        : imagenesDelEnvio.length > 1
+          ? `${porImagen ? 'max-h-[28vh]' : 'max-h-[34vh]'} lg:max-h-[calc(100%_-_7.5rem)]`
+          : `${porImagen ? 'max-h-[28vh]' : 'max-h-[34vh]'} lg:max-h-[calc(100%_-_3rem)]`}
       etiqueta={`${t('calendario.revisar.imagenDe', { envio: esteEnvio, n: ordenActiva + 1 })}${rotulo ? `: ${rotulo}` : ''}`}
       ronda={ronda}
       sinFondo
@@ -1106,8 +1109,10 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
 
           {/* Comparando, en la notebook lo dice la barra de abajo («¿Algo
               para cambiar? Tocá la imagen.») y el lugar es de las imágenes. */}
+          {/* Imagen por imagen, en el teléfono no va: los botones de arriba ya
+              lo dicen y el lugar fijo es poco (la lista tiene que verse). */}
           {!sinImagenes && (
-            <p className={`text-sm ${TEXTO_SUAVE} ${comparando ? 'lg:hidden' : ''}`}>
+            <p className={`text-sm ${TEXTO_SUAVE} ${comparando ? 'lg:hidden' : ''} ${porImagen ? 'hidden lg:block' : ''}`}>
               {porImagen && bloqueadaActiva
                 ? 'Viene aprobada de antes: para marcar algo, «Reabrir».'
                 : porImagen

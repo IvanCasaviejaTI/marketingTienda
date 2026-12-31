@@ -854,14 +854,26 @@ Acá se escriben sin el prefijo.
   - Abajo, la **barra de acciones**, blanca y siempre a la vista: **«Pedir cambios»** (rojo; con marcas
     o comentario) y **«Avanzar»** o **«Aprobar y terminar»** (azul), con la otra salida chica ("¿Ya
     está todo? Aprobar y terminar").
-- **Endpoints:** `POST /calendario/versiones/{id}/decision`, `GET /calendario/versiones/{id}/revision-ia`
+  - **Imagen por imagen** (31/12/2026, 0142): si el envío trae archivos anotados, cada imagen va
+    «Aprobar esta» (verde) o «Pedir cambios en esta» (rojo), arriba de la pieza y en la lista «Imagen por
+    imagen» del panel (con «Qué cambiar en esta imagen» en las que tienen cambios); tocar la imagen la deja
+    «Con cambios». Teclas A, C, H (historia) y flechas. La barra de abajo cambia: la cuenta («2 aprobadas ·
+    2 con cambios») y un solo botón, **«Avanzar»** (con alguna con cambios manda `cambios`; sin cambios y
+    faltando piezas, `avanzar`) o **«Aprobar y terminar»**. Sin tocar ninguna, mandar aprueba todo; si se
+    revisó alguna, pregunta por las que quedaron sin revisar. Lo que viene aprobado de un envío anterior
+    (arrastrado) llega «Aprobada antes», bloqueado, con «Reabrir». El reloj («Historia») abre
+    `HistorialDePieza` (en secuencia o lado a lado). A la agencia: «De los 4 que mandaste, 2 quedaron
+    aprobados y 2 necesitan cambios…» (aviso y arriba de la tarjeta, `ResumenDeLaRevision`) y, al volver a
+    mandar, «Qué va en este envío» (`ReemplazosDelEnvio`).
+- **Endpoints:** `POST /calendario/versiones/{id}/decision` (desde el 31/12/2026, con `veredictos`), `GET /calendario/archivos/{id}/historial` (la historia de una pieza), `GET /calendario/versiones/{id}/revision-ia`
   (se reintenta mientras está pendiente; trae `hallazgos`, la lista única), `PATCH
   /calendario/versiones/{id}/revision-ia/{obs}` (descartar).
 - **Toasts:** "Listo: volvió a la agencia con tus marcas.", "Listo: le diste el OK. Sigue con lo que
   falta.", "Listo: quedó aprobada.", "Aprobaste tu parte: ahora la revisa el siguiente de la cadena.";
   error "No se pudo guardar la decisión…"; marca sin texto: "Escribí qué hay que cambiar en la marca N.";
   ya decidido: 409 "Eso ya no es lo que está esperando revisión: recargá".
-- **Código:** `entregas/Revisor.tsx`, `ParaRevisar.tsx`, `CompararCon.tsx`, `ImagenConMarcas.tsx`,
+- **Código:** `entregas/Revisor.tsx`, `PorImagen.tsx`, `HistorialDePieza.tsx`, `ReemplazosDelEnvio.tsx`,
+  `lib/calendario/veredictos.ts`, servidor `services/veredictos.py`, `ParaRevisar.tsx`, `CompararCon.tsx`, `ImagenConMarcas.tsx`,
   `lib/calendario/para-revisar.ts` (`listaParaElRevisor`), `revision-ia.ts`, `comparar.ts`
   (`conQueComparar`); servidor `entregas.py` (`decidir`; `medidas_de_imagen`, que lee el tamaño del
   principio de cada imagen al armar el detalle), `revision_ia.py` (`hallazgos`), `api/routes/revision_ia.py`.
