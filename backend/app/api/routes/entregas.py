@@ -1148,10 +1148,13 @@ async def _guardar_comentario(
     # transacción now() es la misma para todos, y se leen en el orden en que
     # se adjuntaron (ver adjuntos.de_los_comentarios).
     ahora = datetime.now(timezone.utc)
+    # Al Drive, con la referencia en `datos` (o los bytes si el Drive no anda): adjuntos.para_la_columna.
+    en_la_columna = await reglas_adjuntos.para_la_columna(leidos) if leidos else []
     for orden_del_archivo, (nombre, tipo, contenido) in enumerate(leidos):
         adjunto = CalendarioAdjunto(
             id=reglas_adjuntos.nuevo_id(), tarea_id=tarea.id, comentario_id=comentario.id, nombre=nombre,
-            tipo_mime=tipo, tamano=len(contenido), datos=contenido, subido_por_id=current_user.id,
+            tipo_mime=tipo, tamano=len(contenido), datos=en_la_columna[orden_del_archivo],
+            subido_por_id=current_user.id,
             created_at=ahora + timedelta(microseconds=orden_del_archivo),
         )
         db.add(adjunto)

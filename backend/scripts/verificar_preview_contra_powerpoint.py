@@ -640,8 +640,10 @@ def revisar(fila: dict, pp: PowerPoint,
     celdas = get_format(formato)["slots"]
     productos = productos_de_prueba(definicion, celdas)
 
+    # El PPTX original puede estar en el Drive (app/services/almacen.py).
+    from app.services import almacen
     pptx_bytes, faltantes = render_template_to_pptx(
-        definicion, productos, formato, None, fila.get("source_pptx")
+        definicion, productos, formato, None, almacen.leer_sincronico(fila.get("source_pptx"))
     )
     seguro = re.sub(r"[^A-Za-z0-9_-]+", "_", nombre)[:60]
     ruta_pptx = carpeta / f"{seguro}.pptx"
@@ -860,6 +862,8 @@ def main() -> int:
     args = ap.parse_args()
 
     filas = asyncio.run(_traer(args.plantilla))
+    from app.services import almacen
+    almacen.preparar_para_un_script()
     if not filas:
         print("No hay plantillas que revisar.")
         return 1

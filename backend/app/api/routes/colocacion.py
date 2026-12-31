@@ -62,7 +62,7 @@ from app.models.colocacion import ColocacionFoto, ColocacionLocal, ColocacionPed
 from app.models.local_asignacion import LocalAsignacion
 from app.models.notificacion import Notificacion
 from app.models.user import User
-from app.services import colocacion as reglas, sin_accion
+from app.services import almacen, colocacion as reglas, sin_accion
 from app.services.calendario_avisos import hoy_en_uruguay
 from app.services.espacio import MENSAJE_SIN_LUGAR, hay_lugar
 
@@ -835,16 +835,31 @@ async def subir_foto(
     except reglas.ImagenInvalida as exc:
         raise HTTPException(status_code=422, detail=str(exc))
 
+    # La foto grande va al Drive y la base guarda dónde está (almacen, 31/12/2026); la miniatura queda en la base:
+    # el tablero pide la de cada local (60) de una. Sube antes de tomar el local, como la foto que llega: sin
+    # conexión tomada mientras tanto. Si después no se guarda (409, 507), se saca del Drive.
+    guardada = await almacen.guardar(almacen.COLOCACION, f"local-{local_id}-{imagen.ancho}x{imagen.alto}", datos,
+                                     imagen.tipo)
+
+    async def no_va(codigo: int, detalle: str) -> HTTPException:
+        await almacen.borrar(guardada)
+        return HTTPException(status_code=codigo, detail=detalle)
+
     # Ahora sí, bloqueado: dos fotos del mismo local llegando juntas se
     # ordenan y la cuenta de "hasta 3" no se pasa. El estado se vuelve a
     # mirar: pudieron aprobarla mientras subía.
     local, pedido, barra = await _local_con_pedido(db, local_id, bloquear=True)
     if not reglas.puede_subir(local.estado):
-        raise HTTPException(status_code=409, detail=_YA_APROBADA)
+        raise await no_va(409, _YA_APROBADA)
 
     # Las devueltas se van cuando llega la nueva: ya cumplieron (el local vio
-    # qué le devolvieron) y así no se acumulan.
+    # qué le devolvieron) y así no se acumulan. Las del Drive, de ahí también.
+    devueltas_en_el_drive: list = []
     if local.estado == reglas.DEVUELTA:
+        devueltas_en_el_drive = list((await db.execute(select(ColocacionFoto.datos).where(
+            ColocacionFoto.local_id == local.id, ColocacionFoto.devuelta == True,  # noqa: E712
+            almacen.solo_referencias(ColocacionFoto.datos),
+        ))).scalars().all())
         await db.execute(delete(ColocacionFoto).where(
             ColocacionFoto.local_id == local.id, ColocacionFoto.devuelta == True,  # noqa: E712
         ))
@@ -852,30 +867,27 @@ async def subir_foto(
         select(func.count(ColocacionFoto.id)).where(ColocacionFoto.local_id == local.id)
     )).scalar_one()
     if activas >= reglas.MAX_FOTOS_POR_LOCAL:
-        raise HTTPException(
-            status_code=409,
-            detail=f"Ya subiste {reglas.MAX_FOTOS_POR_LOCAL} fotos para este pedido: sacá una para subir otra",
+        raise await no_va(
+            409, f"Ya subiste {reglas.MAX_FOTOS_POR_LOCAL} fotos para este pedido: sacá una para subir otra",
         )
     peso = len(datos) + len(mini)
     ocupado = (await db.execute(select(func.coalesce(func.sum(ColocacionFoto.peso), 0)))).scalar_one()
     if not reglas.entra_en_el_tope(ocupado, peso, settings.COLOCACION_TOPE_MB):
         logger.error("colocacion: se llegó al tope de %d MB de fotos", settings.COLOCACION_TOPE_MB)
-        raise HTTPException(
-            status_code=507,
-            detail="No hay más lugar para fotos en este momento. Avisale a marketing.",
-        )
-    if not await hay_lugar(db, peso):
-        raise HTTPException(status_code=507, detail=MENSAJE_SIN_LUGAR)
+        raise await no_va(507, "No hay más lugar para fotos en este momento. Avisale a marketing.")
+    if not await hay_lugar(db, len(guardada) + len(mini)):
+        raise await no_va(507, MENSAJE_SIN_LUGAR)
 
     db.add(ColocacionFoto(
         local_id=local.id, subida_por_id=current_user.id, tipo=imagen.tipo, tipo_miniatura=tipo_mini,
-        ancho=imagen.ancho, alto=imagen.alto, peso=peso, devuelta=False, datos=datos, miniatura=mini,
+        ancho=imagen.ancho, alto=imagen.alto, peso=peso, devuelta=False, datos=guardada, miniatura=mini,
     ))
     local.estado = reglas.ENVIADA
     local.enviada_at = datetime.now(timezone.utc)
     await db.flush()
     await _avisar_si_mandaron_todos(db, pedido, barra)
     await db.commit()
+    await almacen.borrar(*devueltas_en_el_drive)
     hoy = hoy_en_uruguay()
     return _mi_pedido_json(local, pedido, barra, (await _fotos_de(db, [local.id])).get(local.id, []), hoy)
 
@@ -896,6 +908,9 @@ async def sacar_foto(
     local, pedido, barra = await _local_propio(db, local_id, current_user, bloquear=True)
     if local.estado == reglas.APROBADA:
         raise HTTPException(status_code=409, detail="Esta foto ya está aprobada: no se puede sacar")
+    en_el_drive = (await db.execute(select(ColocacionFoto.datos).where(
+        ColocacionFoto.id == foto_id, almacen.solo_referencias(ColocacionFoto.datos),
+    ))).scalar_one_or_none()
     await db.execute(delete(ColocacionFoto).where(ColocacionFoto.id == foto_id))
     quedan = (await db.execute(
         select(func.count(ColocacionFoto.id)).where(
@@ -905,6 +920,7 @@ async def sacar_foto(
     if quedan == 0:
         local.estado = reglas.estado_al_sacar_la_ultima(local.estado, local.comentario)
     await db.commit()
+    await almacen.borrar(en_el_drive)
     hoy = hoy_en_uruguay()
     return _mi_pedido_json(local, pedido, barra, (await _fotos_de(db, [local.id])).get(local.id, []), hoy)
 
@@ -956,6 +972,8 @@ async def ver_foto(
     if not puede:
         raise HTTPException(status_code=404, detail="Esa foto ya no está")
     datos, media = (await db.execute(select(columna, tipo).where(ColocacionFoto.id == foto_id))).one()
+    # La grande, del Drive (la referencia) o de la base; la miniatura, siempre de la base: almacen.
+    datos = await almacen.leer_para_servir(datos)
     return Response(
         content=datos,
         media_type=media,

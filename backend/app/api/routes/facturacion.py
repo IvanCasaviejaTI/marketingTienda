@@ -20,7 +20,7 @@ from app.models.facturacion_cuenta import FacturacionCuenta
 from app.models.facturacion_documento import FacturacionDocumento
 from app.models.facturacion_movimiento import FacturacionMovimiento
 from app.models.user import User
-from app.services import agentes
+from app.services import agentes, almacen
 from app.services.ai_usage_service import resumir_usage
 from app.services.facturacion import cuentas as cuentas_service
 from app.services.facturacion import documentos as documentos_service
@@ -212,7 +212,9 @@ async def get_documento_archivo(
 ):
     documento = await _get_documento_or_404(db, documento_id)
     # «nosniff» lo pone para toda respuesta security_headers (app/main.py): el navegador no adivina otro tipo.
-    return Response(content=documento.file_bytes, media_type=documentos_service.tipo_para_servir(documento))
+    # El archivo está en el Drive (la columna guarda la referencia) o, si es de antes, en la base: almacen.leer.
+    contenido = await almacen.leer_para_servir(documento.file_bytes)
+    return Response(content=contenido, media_type=documentos_service.tipo_para_servir(documento))
 
 
 class ConfirmarDocumentoRequest(BaseModel):

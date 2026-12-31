@@ -28,6 +28,7 @@ from app.core.mundos import MUNDO_POR_DEFECTO, exigir_mundo
 from app.models.cenefa_job import CenefaJob
 from app.models.cenefa_template_v2 import CenefaTemplateV2
 from app.models.user import User
+from app.services import almacen
 from sqlalchemy.orm import defer
 from sqlalchemy.orm.attributes import flag_modified
 from starlette.background import BackgroundTask
@@ -78,6 +79,14 @@ _SIN_ARCHIVOS = (defer(CenefaJob.staged_source_pptx, raiseload=True),
                  defer(CenefaJob.result_bytes, raiseload=True))
 
 _STATIC_DIR = pathlib.Path(__file__).parent.parent.parent / "static" / "cenefa_templates"
+
+_PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+
+def _tiene_hoja(definicion) -> bool:
+    """Si la plantilla ya tiene el papel medido (lo mismo que mira asegurar_hoja antes de abrir el PPTX). Pura."""
+    hoja = definicion.get("hoja") if isinstance(definicion, dict) else None
+    return bool(isinstance(hoja, dict) and hoja.get("ancho_cm") and hoja.get("alto_cm"))
 
 # Cache en memoria de las definiciones builtin (se parsean una sola vez al arrancar)
 _builtin_definitions_cache: list | None = None
@@ -418,6 +427,10 @@ async def create_template(
             source_pptx = _b64.b64decode(source_pptx_b64)
         except Exception:
             source_pptx = None
+    if source_pptx:
+        # Al Drive; la columna guarda dónde está (o el PPTX, si el Drive no anda): almacen, 31/12/2026.
+        source_pptx = await almacen.guardar(
+            almacen.CENEFAS_PLANTILLAS, f"{payload['name'].strip()}.pptx", source_pptx, _PPTX)
 
     tmpl = CenefaTemplateV2(
         created_by=current_user.id,
@@ -452,10 +465,18 @@ async def get_template(
     # lo que devuelve esta ruta: si la plantilla llegara sin hoja, el preview
     # caería al papel del formato declarado -- y justo las 4 apaisadas tienen
     # el formato mal detectado, así que dibujaría media hoja.
+    #
+    # El PPTX se trae (del Drive o de la base: almacen) solo si a la plantilla
+    # le falta la hoja: abrir una plantilla que ya la tiene no lo baja.
     from app.services.cenefas.pptx_importer import asegurar_hoja
-    if asegurar_hoja(tmpl.definition, tmpl.source_pptx):
-        flag_modified(tmpl, "definition")
-        await db.flush()
+    if tmpl.source_pptx and not _tiene_hoja(tmpl.definition):
+        try:
+            pptx = await almacen.leer(tmpl.source_pptx)
+        except almacen.ArchivoNoDisponible:
+            pptx = None  # la próxima vez que alguien la abra
+        if asegurar_hoja(tmpl.definition, pptx):
+            flag_modified(tmpl, "definition")
+            await db.flush()
     return {
         "id":         str(tmpl.id),
         "name":       tmpl.name,
@@ -497,8 +518,8 @@ async def download_template_pptx(
     ))
     nombre = re.sub(r"[^A-Za-z0-9 _.-]+", "_", tmpl.name or "").strip(" ._") or "plantilla"
     return Response(
-        content=tmpl.source_pptx,
-        media_type="application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        content=await almacen.leer_para_servir(tmpl.source_pptx),
+        media_type=_PPTX,
         headers={"Content-Disposition": f'attachment; filename="{nombre}.pptx"'},
     )
 
@@ -530,18 +551,28 @@ async def update_template(
     # el diseño de una plantilla ya guardada sin perder su identidad
     # (id/name/formats/category quedan a criterio del caller).
     source_pptx_b64 = payload.pop("source_pptx_b64", None)
+    reemplazado = None
     if source_pptx_b64:
         try:
-            tmpl.source_pptx = _b64.b64decode(source_pptx_b64)
+            nuevo = _b64.b64decode(source_pptx_b64)
         except Exception:
-            pass
+            nuevo = None
+        if nuevo:
+            # Al Drive (almacen); el de antes se saca de ahí cuando quede guardado el nuevo.
+            reemplazado = tmpl.source_pptx
+            tmpl.source_pptx = await almacen.guardar(
+                almacen.CENEFAS_PLANTILLAS, f"{payload['name'].strip()}.pptx", nuevo, _PPTX)
 
     tmpl.name       = payload["name"].strip()
     tmpl.definition = payload
     tmpl.formats    = payload.get("formats", tmpl.formats)
     if cambia_categoria:
         tmpl.category = payload.get("category")
-    return {"id": str(tmpl.id), "name": tmpl.name}
+    respuesta = {"id": str(tmpl.id), "name": tmpl.name}
+    if almacen.es_referencia(reemplazado):
+        await db.commit()
+        await almacen.borrar(reemplazado)
+    return respuesta
 
 
 @router.patch("/templates/{template_id}/rename")
@@ -575,7 +606,12 @@ async def delete_template(
     # corrutina que nunca corre: el delete nunca se registra en la unit-of-
     # work, el commit del get_db() de abajo no tiene nada pendiente que
     # confirmar, y el endpoint devuelve 204 sin haber borrado la fila.
+    en_el_drive = tmpl.source_pptx if almacen.es_referencia(tmpl.source_pptx) else None
     await db.delete(tmpl)
+    if en_el_drive is not None:
+        # Del Drive, recién con la fila borrada (almacen).
+        await db.commit()
+        await almacen.borrar(en_el_drive)
 
 
 # ---------------------------------------------------------------------------
@@ -1172,7 +1208,10 @@ async def download_job_result(
     if not job.result_path:
         raise HTTPException(status_code=404, detail="Resultado no disponible")
 
-    result_bytes = await get_job_result(job.id)
+    try:
+        result_bytes = await get_job_result(job.id)
+    except almacen.ArchivoNoDisponible as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
     if not result_bytes:
         # No debería pasar en un job nuevo (result_bytes queda persistido en
         # Postgres, no se borra al descargar -- "Descargar de nuevo" pega acá
@@ -1901,7 +1940,10 @@ async def _escribir_zip_del_lote(jobs: list[CenefaJob], ruta: str) -> int:
     with zipfile.ZipFile(ruta, "w", zipfile.ZIP_DEFLATED) as zf:
         usados: set[str] = set()
         for job in jobs:
-            contenido = await get_job_result(job.id)
+            try:
+                contenido = await get_job_result(job.id)
+            except almacen.ArchivoNoDisponible as exc:
+                raise HTTPException(status_code=503, detail=str(exc)) from exc
             if contenido is None:
                 continue
             excel = _nombre_archivo(pathlib.PurePath(job.excel_nombre or "excel").stem)
