@@ -20,6 +20,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as EventoDePuntero, type ReactNode } from "react";
 import { AlertTriangle, ExternalLink, Loader2 } from "lucide-react";
 import { ecosistemaApi } from "@/lib/api";
+import AvisoDeHistoria from "@/components/ui/AvisoDeHistoria";
 import { extractErrorDetail } from "@/lib/errors";
 import { mesEn, type Traducir } from "@/lib/clientes-vip/filtro";
 import { numero } from "@/lib/clientes-vip/tipos";
@@ -452,6 +453,7 @@ function ListaDeUnaFuente({ fuente, d, elegido, t, idioma }: {
           {numero(lista.length)}{fuente === "competencia" && lista.length > 1 ? ` · ${t("clientesVip.elMes.lista.porFuerza")}` : ""}
         </span>
       </div>
+      {info.aviso && <AvisoDeHistoria texto={info.aviso} className="mx-4 mt-3" />}
       {info.estado === "error" ? (
         <p role="alert" className="flex items-start gap-2 px-4 py-4 text-sm text-amber-800 dark:text-amber-300">
           <AlertTriangle size={15} aria-hidden className="mt-0.5 shrink-0" /> {info.error}

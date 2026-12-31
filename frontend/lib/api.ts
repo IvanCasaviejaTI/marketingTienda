@@ -2499,6 +2499,8 @@ export interface ProductosDelAviso {
   paginas: number;
   por_pagina: number;
   productos: ProductoDelAviso[];
+  /** Si parte del aviso está en el Drive del Escuadrón y no contestó (backend/app/services/historia.py). */
+  aviso_historia?: string | null;
 }
 
 export interface Notificacion {
@@ -2804,6 +2806,8 @@ export interface AiUsageSummary {
   by_feature: ({ feature: string } & AiUsageByKey)[];
   by_user: ({ user_id: number | null; user_email: string | null } & AiUsageByKey)[];
   daily: ({ date: string } & AiUsageByKey)[];
+  /** Si lo viejo está en el Drive del Escuadrón y no contestó (backend/app/services/historia.py); si no, null. */
+  aviso_historia?: string | null;
 }
 
 export interface UserStats {

@@ -13,7 +13,9 @@ import secrets
 import string
 from datetime import date, datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from app.schemas.auth import _validate_password_strength, nombre_de_cuenta
 from sqlalchemy import case, delete, or_, select, desc, func, text, update
@@ -35,7 +37,7 @@ from app.core import alcance, externos
 from app.core.mundos import MUNDOS, mundos_de, mundos_iniciales, mundos_que_no_puede_dar
 from app.core.tableros import tablero_de
 from app.models.user import User
-from app.services import agencias
+from app.services import agencias, historia_lectores
 from app.services.espacio import MB, tamano_de_la_base
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -1417,22 +1419,29 @@ async def user_stats(
 # Auditoría
 # ---------------------------------------------------------------------------
 
+# Lo que dice la pantalla si lo viejo está en el Drive y el Drive no contestó (app/services/historia.py): va en un
+# encabezado porque la respuesta es una lista. URL-encoded (el texto tiene tildes); main.py lo deja leer a la web.
+ENCABEZADO_HISTORIA = "X-Historia-Aviso"
+
+
 @router.get("/audit-log")
 async def list_audit_log(
+    response: Response,
     limit: int = 50,
     offset: int = 0,
     user_id: int | None = None,
     _: User = Depends(_require_admin_panel),
     db: AsyncSession = Depends(get_db),
 ):
+    """De la base; al pasar de página más allá de lo que hay en la base, sigue con lo que se fue al Drive (más de
+    180 días, historia.py) en el mismo orden."""
     limit = max(1, min(limit, 200))
-    query = select(AuditLog).order_by(desc(AuditLog.created_at)).offset(offset).limit(limit)
-    if user_id is not None:
-        query = query.where(AuditLog.user_id == user_id)
-    result = await db.execute(query)
-    entries = result.scalars().all()
+    offset = max(0, offset)
+    entries, aviso = await historia_lectores.auditoria(db, limit, offset, user_id)
+    if aviso:
+        response.headers[ENCABEZADO_HISTORIA] = quote(aviso)
 
-    user_ids = {e.user_id for e in entries if e.user_id}
+    user_ids = {e["user_id"] for e in entries if e["user_id"]}
     users_map: dict[int, User] = {}
     if user_ids:
         users_result = await db.execute(select(User).where(User.id.in_(user_ids)))
@@ -1441,15 +1450,15 @@ async def list_audit_log(
 
     return [
         {
-            "id": e.id,
-            "user_id": e.user_id,
-            "user_email": users_map[e.user_id].email if e.user_id and e.user_id in users_map else None,
-            "action": e.action,
-            "resource": e.resource,
-            "resource_id": e.resource_id,
-            "details": e.details,
-            "ip_address": e.ip_address,
-            "created_at": e.created_at.isoformat() if e.created_at else None,
+            "id": e["id"],
+            "user_id": e["user_id"],
+            "user_email": users_map[e["user_id"]].email if e["user_id"] and e["user_id"] in users_map else None,
+            "action": e["action"],
+            "resource": e["resource"],
+            "resource_id": e["resource_id"],
+            "details": e["details"],
+            "ip_address": e["ip_address"],
+            "created_at": e["created_at"].isoformat() if e["created_at"] else None,
         }
         for e in entries
     ]
@@ -1509,10 +1518,11 @@ async def ai_usage_summary(
         )).all()
     ]
 
+    # Todas las personas (son pocas): los 10 que más gastaron se eligen al final, con lo del Drive sumado.
     user_rows = (await db.execute(
         select(AIUsageLog.user_id, func.sum(AIUsageLog.estimated_cost_usd))
         .where(*filters).group_by(AIUsageLog.user_id)
-        .order_by(desc(func.sum(AIUsageLog.estimated_cost_usd))).limit(10)
+        .order_by(desc(func.sum(AIUsageLog.estimated_cost_usd)))
     )).all()
     user_ids = {uid for uid, _ in user_rows if uid is not None}
     users_map: dict[int, User] = {}
@@ -1533,7 +1543,9 @@ async def ai_usage_summary(
         )).all()
     ]
 
-    return {
+    # Un período que empieza antes de los 100 días suma lo que se fue al Drive (historia.py).
+    del_drive, aviso = await historia_lectores.uso_del_drive(db, date_from, date_to, user_id)
+    resumen = historia_lectores.mezclar_uso({
         "date_from": str(date_from),
         "date_to": str(date_to),
         "total_cost_usd": float(total_cost),
@@ -1543,7 +1555,17 @@ async def ai_usage_summary(
         "by_feature": by_feature,
         "by_user": by_user,
         "daily": daily,
-    }
+    }, del_drive)
+    if del_drive and del_drive["persona"]:
+        faltan = {u["user_id"] for u in resumen["by_user"] if u["user_id"] is not None and u["user_id"] not in users_map}
+        if faltan:
+            for u in (await db.execute(select(User).where(User.id.in_(faltan)))).scalars().all():
+                users_map[u.id] = u
+        for u in resumen["by_user"]:
+            u["user_email"] = users_map[u["user_id"]].email if u["user_id"] in users_map else None
+    # Si lo viejo está en el Drive y el Drive no contestó (si no, null).
+    resumen["aviso_historia"] = aviso
+    return resumen
 
 
 # ---------------------------------------------------------------------------

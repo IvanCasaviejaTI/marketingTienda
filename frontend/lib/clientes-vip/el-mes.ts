@@ -87,6 +87,8 @@ export type InfoDeFuente = {
   dias_leidos?: number; historial?: boolean
   /** Los precios: cuántas listas ve y si hubo catálogo para las secciones. */
   listas?: number; con_catalogo?: boolean
+  /** Un mes viejo con parte en el Drive del Escuadrón que no contestó (backend/app/services/historia.py). */
+  aviso?: string
 }
 
 /** Lo que devuelve GET /ecosistema/mes. `fuentes` trae solo las que la persona ve. */

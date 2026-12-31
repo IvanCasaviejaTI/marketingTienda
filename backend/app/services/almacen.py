@@ -75,7 +75,16 @@ CENEFAS_PLANTILLAS = "Cenefas/Plantillas"
 CENEFAS_RESULTADOS = "Cenefas/Resultados"
 CALENDARIO_ADJUNTOS = "Calendario/Adjuntos"
 COLOCACION = "Colocación"
-AREAS = (FACTURACION, FOTOS_DE_CADENAS, CENEFAS_PLANTILLAS, CENEFAS_RESULTADOS, CALENDARIO_ADJUNTOS, COLOCACION)
+# La historia de las tablas que solo crecen (etapa 2a, app/services/historia.py): un archivo por tabla y por mes, con
+# su índice en las propiedades del archivo. Son archivos fijos (ORIGEN_FIJO): el barrido de huérfanos no los ve.
+HISTORIA_NOTIFICACIONES = "Historia/Notificaciones"
+HISTORIA_PRECIOS = "Historia/Precios de las listas"
+HISTORIA_USO_DE_IA = "Historia/Uso de IA"
+HISTORIA_AUDITORIA = "Historia/Auditoría"
+HISTORIA_SALUD = "Historia/Salud"
+AREAS_HISTORIA = (HISTORIA_NOTIFICACIONES, HISTORIA_PRECIOS, HISTORIA_USO_DE_IA, HISTORIA_AUDITORIA, HISTORIA_SALUD)
+AREAS = (FACTURACION, FOTOS_DE_CADENAS, CENEFAS_PLANTILLAS, CENEFAS_RESULTADOS, CALENDARIO_ADJUNTOS, COLOCACION,
+         *AREAS_HISTORIA)
 # Clientes VIP nunca va al Drive (Ivan: «Clientes VIP será de Salesforce»).
 AREA_PROHIBIDA = re.compile(r"vip|client|ticket|c[eé]dula|fidelidad", re.I)
 
@@ -214,6 +223,24 @@ def separar(clave: str) -> tuple[str, str]:
     return carpeta, nombre
 
 
+# Drive: cada propiedad (clave y valor juntos) hasta 124 bytes, y hasta 30 por archivo.
+TOPE_PROPIEDAD = 124
+TOPE_PROPIEDADES = 30
+
+
+def propiedades_del_archivo(clave: str, origen: str = ORIGEN, extra: dict | None = None) -> dict[str, str]:
+    """Las appProperties de un archivo del almacén: su clave, su origen y las de `extra` (la historia guarda ahí su
+    índice; no pueden pisar la clave ni el origen). ValueError si alguna no entra en lo que acepta Drive. Pura."""
+    props = {str(k): str(v) for k, v in (extra or {}).items() if v is not None}
+    props.update(clave=clave, origen=origen)
+    if len(props) > TOPE_PROPIEDADES:
+        raise ValueError("Demasiadas propiedades para un archivo del Drive")
+    for k, v in props.items():
+        if len(k.encode("utf-8")) + len(v.encode("utf-8")) > TOPE_PROPIEDAD:
+            raise ValueError(f"La propiedad {k!r} no entra en el Drive")
+    return props
+
+
 # --------------------------------------------------------------------------- la memoria
 
 class Memoria:
@@ -289,13 +316,14 @@ class EnMemoria:
             falla, self.falla = self.falla, None
             raise falla
 
-    def subir(self, clave: str, datos: bytes, tipo: str, origen: str = ORIGEN) -> str:
+    def subir(self, clave: str, datos: bytes, tipo: str, origen: str = ORIGEN, propiedades: dict | None = None) -> str:
+        props = propiedades_del_archivo(clave, origen, propiedades)
         self._pedido("subir")
         with self._lock:
             self._n += 1
             id_ = f"m{self._n}"
             self.archivos[id_] = {"id": id_, "clave": clave, "datos": bytes(datos), "tipo": tipo, "origen": origen,
-                                  "creado": datetime.now(timezone.utc).isoformat()}
+                                  "creado": datetime.now(timezone.utc).isoformat(), "props": props}
         return id_
 
     def bajar(self, id_: str) -> bytes:
@@ -323,6 +351,23 @@ class EnMemoria:
         self._pedido("buscar")
         return [{"id": f["id"], "n": len(f["datos"]), "creado": f["creado"]}
                 for f in self.archivos.values() if f["clave"] == clave]
+
+    def listar_por(self, clave: str, valor: str) -> list[dict]:
+        self._pedido("listar")
+        return [{"id": f["id"], "nombre": separar(f["clave"])[1], "n": len(f["datos"]), "creado": f["creado"],
+                 "props": dict(f.get("props") or {})}
+                for f in list(self.archivos.values()) if (f.get("props") or {}).get(clave) == valor]
+
+    def marcar(self, id_: str, propiedades: dict) -> None:
+        self._pedido("marcar")
+        if id_ not in self.archivos:
+            raise ArchivoNoDisponible(YA_NO_ESTA)
+        props = self.archivos[id_].setdefault("props", {})
+        for k, v in propiedades.items():
+            if v is None:
+                props.pop(k, None)
+            else:
+                props[k] = str(v)
 
 
 def drive_modulo():
@@ -371,10 +416,10 @@ class EnDrive:
                 padre = self._carpetas[clave]
             return padre
 
-    def subir(self, clave: str, datos: bytes, tipo: str, origen: str = ORIGEN) -> str:
+    def subir(self, clave: str, datos: bytes, tipo: str, origen: str = ORIGEN, propiedades: dict | None = None) -> str:
+        propiedades = propiedades_del_archivo(clave, origen, propiedades)
         carpeta, nombre = separar(clave)
         padre = self.carpeta(carpeta)
-        propiedades = {"clave": clave, "origen": origen}
         d = self.drive()
         if len(datos) <= UN_PEDIDO_HASTA:
             limite = "ct" + secrets.token_hex(16)
@@ -433,6 +478,21 @@ class EnDrive:
         return [{"id": f["id"], "n": int(f.get("size") or 0), "creado": f.get("createdTime")}
                 for f in self.drive().listar(q)]
 
+    def listar_por(self, clave: str, valor: str) -> list[dict]:
+        """Los archivos con esa propiedad (la historia: su índice), del más viejo al más nuevo, con sus propiedades.
+        Un solo pedido hasta mil archivos."""
+        de = drive_modulo()
+        q = f"appProperties has {{ key='{de.comillas(clave)}' and value='{de.comillas(valor)}' }} and trashed = false"
+        return [{"id": f["id"], "nombre": f.get("name"), "n": int(f.get("size") or 0), "creado": f.get("createdTime"),
+                 "props": dict(f.get("appProperties") or {})}
+                for f in self.drive().listar(q, campos="id,name,size,createdTime,appProperties")]
+
+    def marcar(self, id_: str, propiedades: dict) -> None:
+        """Cambia propiedades del archivo (None las saca); las demás quedan como estaban."""
+        self.drive().api("PATCH", f"files/{id_}", params={"fields": "id"},
+                         json={"appProperties": {k: (None if v is None else str(v)) for k, v in propiedades.items()}},
+                         timeout=TIMEOUT_LECTURA)
+
 
 # --------------------------------------------------------------------------- el almacén
 
@@ -454,6 +514,27 @@ class Almacen:
             id_ = self.donde.subir(clave, datos, tipo or "application/octet-stream")
         self.memoria.guardar(id_, bytes(datos))
         return armar_referencia(id_, clave, datos)
+
+    # ---- la historia (app/services/historia.py): archivos fijos con su índice en las propiedades
+
+    def subir_con_propiedades(self, clave: str, datos: bytes, tipo: str, propiedades: dict) -> Referencia:
+        """Sube un archivo fijo (ORIGEN_FIJO: el barrido de huérfanos no lo ve) con más appProperties, sin borrar
+        nada: el que llama comprueba y borra lo viejo después. Devuelve su referencia."""
+        if AREA_PROHIBIDA.search(clave.split("/", 1)[0]):
+            raise ValueError("Nada de clientes va al Drive")
+        with self._turnos:
+            id_ = self.donde.subir(clave, datos, tipo or "application/octet-stream", origen=ORIGEN_FIJO,
+                                   propiedades=propiedades)
+        self.memoria.guardar(id_, bytes(datos))
+        return Referencia(id_, clave, len(datos), huella(datos))
+
+    def listar_por(self, clave: str, valor: str) -> list[dict]:
+        with self._turnos:
+            return self.donde.listar_por(clave, valor)
+
+    def marcar(self, id_: str, propiedades: dict) -> None:
+        with self._turnos:
+            self.donde.marcar(id_, propiedades)
 
     def copiar(self, clave: str, datos: bytes, tipo: str) -> tuple[bytes, bool]:
         """Para la copia de lo que ya estaba en la base: si ya hay un archivo con esa clave y ese tamaño (una

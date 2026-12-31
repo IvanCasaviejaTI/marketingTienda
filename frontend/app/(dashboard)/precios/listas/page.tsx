@@ -37,6 +37,7 @@ import {
   CheckCircle2, LogOut, Download, Pencil, X, Check, Link2, Search, Sparkles, Upload, ArrowDown, ArrowUp, ArrowDownUp, ArrowLeftRight, RotateCcw,
 } from "lucide-react";
 import { toast } from "sonner";
+import { avisoDelEncabezado } from "@/components/ui/AvisoDeHistoria";
 import { useTranslation } from "react-i18next";
 
 // «relacionadas» (03/12/2026): las listas de productos de Tienda Inglesa con
@@ -522,7 +523,10 @@ export default function ListasMonitoreoPage() {
   async function exportarHistorial(lista: ListaLiviana) {
     setExportando(lista.id);
     try {
-      const { data } = await watchlistApi.historial(lista.id);
+      const { data, headers } = await watchlistApi.historial(lista.id);
+      // Lo de antes de las 12 semanas está en el Drive del Escuadrón: si no contestó, el Excel lleva lo de la base.
+      const aviso = avisoDelEncabezado(headers as Record<string, unknown>);
+      if (aviso) toast.warning(aviso);
       const rows = data.map((h) => ({
         [t("precios.listas.historialCols.producto")]: h.producto,
         [t("precios.listas.historialCols.tienda")]: h.tienda,
