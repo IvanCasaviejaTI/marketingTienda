@@ -79,6 +79,13 @@ AREAS = (FACTURACION, FOTOS_DE_CADENAS, CENEFAS_PLANTILLAS, CENEFAS_RESULTADOS, 
 # Clientes VIP nunca va al Drive (Ivan: «Clientes VIP será de Salesforce»).
 AREA_PROHIBIDA = re.compile(r"vip|client|ticket|c[eé]dula|fidelidad", re.I)
 
+# Lo que sube el almacén lleva en appProperties su «origen». ORIGEN, lo de las filas de la base: el barrido de
+# huérfanos de scripts/archivos_al_drive.py lista solo eso y borra lo que ninguna fila nombra. ORIGEN_FIJO, un archivo
+# de clave fija que se reemplaza entero en cada corrida y que ninguna fila nombra (la historia de los precios de cada
+# cadena, scripts/historia_precios.py): el barrido nunca lo ve. Ver Almacen.leer_fijo y Almacen.reemplazar_fijo.
+ORIGEN = "core-tienda"
+ORIGEN_FIJO = "core-tienda-fijo"
+
 # --------------------------------------------------------------------------- la referencia
 
 MAGICO = b"\x00ct-almacen/1\x00"
@@ -282,12 +289,12 @@ class EnMemoria:
             falla, self.falla = self.falla, None
             raise falla
 
-    def subir(self, clave: str, datos: bytes, tipo: str) -> str:
+    def subir(self, clave: str, datos: bytes, tipo: str, origen: str = ORIGEN) -> str:
         self._pedido("subir")
         with self._lock:
             self._n += 1
             id_ = f"m{self._n}"
-            self.archivos[id_] = {"id": id_, "clave": clave, "datos": bytes(datos), "tipo": tipo,
+            self.archivos[id_] = {"id": id_, "clave": clave, "datos": bytes(datos), "tipo": tipo, "origen": origen,
                                   "creado": datetime.now(timezone.utc).isoformat()}
         return id_
 
@@ -309,7 +316,13 @@ class EnMemoria:
     def todos(self) -> list[dict]:
         self._pedido("listar")
         return [{"id": f["id"], "nombre": separar(f["clave"])[1], "n": len(f["datos"]), "creado": f["creado"]}
-                for f in self.archivos.values()]
+                for f in self.archivos.values() if f.get("origen", ORIGEN) == ORIGEN]
+
+    def con_clave(self, clave: str) -> list[dict]:
+        """Todos los que tienen esa clave, del más viejo al más nuevo (como los lista el Drive)."""
+        self._pedido("buscar")
+        return [{"id": f["id"], "n": len(f["datos"]), "creado": f["creado"]}
+                for f in self.archivos.values() if f["clave"] == clave]
 
 
 def drive_modulo():
@@ -358,10 +371,10 @@ class EnDrive:
                 padre = self._carpetas[clave]
             return padre
 
-    def subir(self, clave: str, datos: bytes, tipo: str) -> str:
+    def subir(self, clave: str, datos: bytes, tipo: str, origen: str = ORIGEN) -> str:
         carpeta, nombre = separar(clave)
         padre = self.carpeta(carpeta)
-        propiedades = {"clave": clave, "origen": "core-tienda"}
+        propiedades = {"clave": clave, "origen": origen}
         d = self.drive()
         if len(datos) <= UN_PEDIDO_HASTA:
             limite = "ct" + secrets.token_hex(16)
@@ -413,6 +426,13 @@ class EnDrive:
         return [{"id": f["id"], "nombre": f.get("name"), "n": int(f.get("size") or 0), "creado": f.get("createdTime")}
                 for f in self.drive().listar(q)]
 
+    def con_clave(self, clave: str) -> list[dict]:
+        """Todos los que tienen esa clave, del más viejo al más nuevo (listar ordena por createdTime)."""
+        de = drive_modulo()
+        q = f"appProperties has {{ key='clave' and value='{de.comillas(clave)}' }} and trashed = false"
+        return [{"id": f["id"], "n": int(f.get("size") or 0), "creado": f.get("createdTime")}
+                for f in self.drive().listar(q)]
+
 
 # --------------------------------------------------------------------------- el almacén
 
@@ -443,6 +463,40 @@ class Almacen:
         if hay and hay["n"] == len(datos):
             return armar_referencia(hay["id"], clave, datos), False
         return self.guardar(clave.split("/", 1)[0], None, datos, tipo, clave=clave), True
+
+    # ---- los archivos fijos: una clave que no cambia y un archivo que se reemplaza entero (ORIGEN_FIJO)
+
+    def leer_fijo(self, clave: str) -> bytes | None:
+        """El archivo de esa clave (el más nuevo, si quedaron dos de un reemplazo que se cortó) o None si no hay
+        ninguno. Si el Drive no contesta o llega roto, tira: el que llama no tiene que confundir «no hay» con «no
+        se pudo leer» (la historia de los precios no se vuelve a empezar porque el Drive no anduvo un rato)."""
+        with self._turnos:
+            hay = self.donde.con_clave(clave)
+        if not hay:
+            return None
+        ultimo = hay[-1]
+        with self._turnos:
+            datos = bytes(self.donde.bajar(ultimo["id"]))
+        if ultimo.get("n") and len(datos) != ultimo["n"]:
+            raise ArchivoNoDisponible(ROTO)
+        return datos
+
+    def reemplazar_fijo(self, clave: str, datos: bytes, tipo: str = "application/octet-stream") -> str:
+        """Sube el archivo de esa clave y recién después borra los anteriores: si la subida falla, queda el de
+        antes. Devuelve el id nuevo. Si un borrado falla queda uno de más, que leer_fijo saltea (lee el más nuevo)
+        y el próximo reemplazo borra."""
+        if AREA_PROHIBIDA.search(clave.split("/", 1)[0]):
+            raise ValueError("Nada de clientes va al Drive")
+        with self._turnos:
+            antes = self.donde.con_clave(clave)
+            id_ = self.donde.subir(clave, datos, tipo or "application/octet-stream", origen=ORIGEN_FIJO)
+        for viejo in antes:
+            try:
+                with self._turnos:
+                    self.donde.borrar(viejo["id"])
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("almacen: no se pudo borrar el %s anterior (%s)", clave, _motivo(exc))
+        return id_
 
     def leer(self, ref: Referencia) -> bytes:
         datos = self.memoria.traer(ref.id)

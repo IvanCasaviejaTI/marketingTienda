@@ -26,6 +26,7 @@ import time
 from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from pathlib import Path
 
 import requests
@@ -465,6 +466,57 @@ def tasas_gdu(cache_dir: Path) -> TasasGdu | None:
     return tasas_gdu_y_fuente(cache_dir)[0]
 
 
+# ── Desde cuándo tiene ese precio ─────────────────────────────────────────────
+# Cada precio de la API trae, por producto y lista (sucursal), cuándo se dio de alta (dateCreated) y cuándo
+# se tocó por última vez (lastUpdatedDate). GDU no dice el stock de cada sucursal, y el 31/12/2026 se vio
+# que la mitad de lo que tiene precio en cada sucursal no aparece en su web, y que el 55 % de eso tiene el
+# precio de la carga masiva de fines de marzo de 2026 (lastUpdatedDate del 27 y 28/03). Ivan: «Precio sin
+# cambios desde <fecha>» en cada fila, donde no se sabe el stock. Va la fecha de Montevideo (la API da UTC).
+
+_UY = timedelta(hours=-3)  # Uruguay no tiene horario de verano desde 2015
+_INSTANTE = re.compile(r"^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$")
+_FECHAS_UY: dict[str, str] = {}  # (fecha, hora y huso) → fecha de Montevideo: son ~5 millones de precios
+
+
+def fecha_uy(valor) -> str | None:
+    """«AAAA-MM-DD» de Montevideo de un instante de la API («2026-03-28T01:49:48.0042113+00:00» →
+    «2026-03-27»), o None si no es una fecha (o es una de relleno, de antes de 2000). Pura."""
+    if not isinstance(valor, str):
+        return None
+    if valor.endswith("+00:00") and len(valor) >= 22:  # lo de siempre, sin la expresión regular (~5 millones)
+        hecho = _FECHAS_UY.get(valor[:13] + "+00:00")
+        if hecho is not None:
+            return hecho
+    m = _INSTANTE.match(valor.strip())
+    if not m:
+        return None
+    dia, hora, minuto, huso = m.groups()
+    huso = "+00:00" if huso in (None, "Z") else huso
+    # Con un huso de horas enteras (el de la API: UTC), la fecha de Montevideo depende solo del día y la hora.
+    clave = f"{dia}T{hora}{huso}" if huso.endswith(":00") else None
+    if clave is not None and (hecho := _FECHAS_UY.get(clave)) is not None:
+        return hecho
+    try:
+        t = datetime.fromisoformat(f"{dia}T{hora}:{minuto}")
+    except ValueError:
+        return None
+    if t.year < 2000:  # de relleno («0001-01-01»): ni se hace la cuenta (se pasaría del rango de las fechas)
+        return None
+    signo = 1 if huso[0] == "+" else -1
+    t = t - signo * timedelta(hours=int(huso[1:3]), minutes=int(huso[4:6])) + _UY
+    fecha = t.date().isoformat()
+    if clave is not None and fecha is not None and len(_FECHAS_UY) < 200_000:
+        _FECHAS_UY[clave] = fecha
+    return fecha
+
+
+def precio_desde(rec: dict) -> str | None:
+    """Desde cuándo tiene ese precio una lista (sucursal): la última vez que GDU lo tocó o, si nunca, cuando
+    lo dio de alta. Ojo: GDU puede tocar un precio sin cambiarlo (una carga que lo vuelve a mandar igual):
+    entonces la fecha es más nueva que el último cambio de verdad, nunca más vieja."""
+    return fecha_uy(rec.get("lastUpdatedDate")) or fecha_uy(rec.get("dateCreated"))
+
+
 def _parse_prices(
     price_records:     list[dict],
     names:             dict[str, str],
@@ -540,4 +592,5 @@ def _parse_prices(
             categoria       = categorias.get(pid),
             sucursal_id     = pl_id,
             sucursal_nombre = meta["nombre"],
+            precio_desde    = precio_desde(rec),
         ))

@@ -65,10 +65,10 @@ class _Storage:
                 "&X-Amz-SignedHeaders=host&X-Amz-Signature=prueba")
 
 
-def _fila(cadena, sucursal, sku, nombre, precio):
+def _fila(cadena, sucursal, sku, nombre, precio, desde=None):
     return {"cadena": cadena, "sucursal_id": sucursal, "sucursal": sucursal, "sku": sku, "barcode": "77" + sku,
             "nombre": nombre, "marca": "M", "categoria": "Almacén", "precio": precio, "precio_lista": None,
-            "moneda": "UYU", "url": f"https://x/p/{sku}?sc=9"}
+            "moneda": "UYU", "precio_desde": desde, "url": f"https://x/p/{sku}?sc=9"}
 
 
 def _armar(tmp_path: Path, monkeypatch) -> dict[str, bytes]:
@@ -76,12 +76,14 @@ def _armar(tmp_path: Path, monkeypatch) -> dict[str, bytes]:
     datos = tmp_path / "datos"
     datos.mkdir()
     filas = [
-        _fila("Devoto", "Devoto Carrasco", "1", "Arroz 5 kg", 389),
-        _fila("Devoto", "Devoto Carrasco", "2", "Aceite & vinagre <1 L>", 120.5),
-        _fila("Devoto", "Devoto Pocitos", "1", "Arroz 5 kg", 389),
+        # «Precio sin cambios desde» (31/12/2026): la parte 1 de Devoto con fechas y la 2 sin ninguna, para que la
+        # página compruebe que el formato (xl/styles.xml) es el mismo en las dos aunque una no use el de fecha.
+        _fila("Devoto", "Devoto Carrasco", "1", "Arroz 5 kg", 389, "2026-03-28"),
+        _fila("Devoto", "Devoto Carrasco", "2", "Aceite & vinagre <1 L>", 120.5, "2026-12-07"),
+        _fila("Devoto", "Devoto Pocitos", "1", "Arroz 5 kg", 389, "<2026-12-07"),
         _fila("Devoto", "Devoto Punta del Este", "1", "Arroz 5 kg", 399),
         _fila("Devoto", "Devoto Punta del Este", "3", "Ñandú", 10),
-        _fila("Geant", "Géant Nuevocentro", "1", "Arroz 5 kg", 379),
+        _fila("Geant", "Géant Nuevocentro", "1", "Arroz 5 kg", 379, "2026-11-09"),
     ]
     (datos / "GDU.jsonl").write_text("\n".join(json.dumps(f, ensure_ascii=False) for f in filas) + "\n",
                                      encoding="utf-8")

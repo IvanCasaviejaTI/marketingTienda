@@ -447,7 +447,7 @@ def test_el_excel_de_super_en_casa_una_fila_por_articulo_y_local(tmp_path):
     hoja = load_workbook(tmp_path / "excel" / "Precios Super en Casa 2026-12-14.xlsx")["Precios"]
     valores = [[c.value for c in fila] for fila in hoja.iter_rows(min_row=2)]
     assert {v[0] for v in valores} == {"Super Liro 1 (Montevideo)", "La Veneciana 3 (Montevideo)"}
-    assert {v[10] for v in valores} == {ls.url_superencasa(2049, 1, "000000018323171"),
+    assert {v[11] for v in valores} == {ls.url_superencasa(2049, 1, "000000018323171"),
                                         ls.url_superencasa(6504, 4, "000000018323171")}
     assert {v[9] for v in valores} == {"Sin dato"}  # los locales no cargan stockOnline
 

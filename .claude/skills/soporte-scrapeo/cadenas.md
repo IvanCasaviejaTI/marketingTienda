@@ -26,6 +26,16 @@ de cada bajada, con sitios falsos, están en `tests/test_cobertura_scrapeo.py`,
 `tests/test_las_22_cadenas.py` (las siete del 09/12/2026) y `tests/test_super_en_casa_y_sodimac.py`,
 con respuestas guardadas de cada sitio en `tests/data/`.
 
+**«Precio sin cambios desde» (31/12/2026, `precio_desde` de cada fila).** Primero manda «Disponible»; solo donde
+la cadena no publica el stock va la fecha (`historia_precios.py`). GDU: el `lastUpdatedDate` de su API de precios
+(`gdu_rest.precio_desde`, en hora de Montevideo; GDU puede volver a cargar un precio igual y entonces la fecha es
+la de esa carga). LOi, Sodimac y Super en Casa no traen nada del precio (LOi: `product_modify_date` es de cualquier
+cambio del producto; Super en Casa: solo `fechaHastaOferta`; Sodimac: ninguna fecha): sale de nuestra historia, un
+archivo por cadena en el Drive del Escuadrón (`Core Tienda/Precios/Historia/<cadena>.json.gz`, archivos fijos del
+almacén), que se lee al empezar la cadena y se guarda solo si terminó bien y sin `--limite-paginas` (`--historia`:
+«auto» en el servidor; en la PC de la oficina, `HISTORIA=drive` para Super en Casa). En `resumen.json`, esas tres
+dicen `historia_precios` (desde cuándo, vistos, cambiaron, nuevos y si se guardó). Las demás cadenas van sin fecha.
+
 ## GDU: Disco, Devoto y Géant
 
 - **Código:** `bajar_gdu`; `app/services/scraper/gdu_rest.py` (también lo usa la búsqueda de Precios).

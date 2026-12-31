@@ -28,6 +28,10 @@ principio de la línea). resumen_semana.json cuenta lo del adjunto y, en
 «sucursales», cuántas trae cada cadena (el mail lo dice). Medido con un GDU del
 tamaño del total (4,4 millones de filas, 29/12/2026): 69 s y 149 MB de pico.
 
+«Precio sin cambios desde» (Ivan, 31/12/2026), al lado de «Sin stock en», solo donde la cadena no publica el
+stock (GDU, LOi, Sodimac, Super en Casa: historia_precios.py): de todas sus sucursales, la fecha más nueva,
+o sea desde cuándo el precio no se movió en ninguna.
+
     python scripts/scrapeo_liviano.py --dir /tmp/scrapeo_total [--excel salida.xlsx] [--todo]
 """
 from __future__ import annotations
@@ -41,7 +45,7 @@ import shutil
 import sys
 import tempfile
 from collections import Counter
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -52,6 +56,7 @@ from openpyxl.cell import WriteOnlyCell  # noqa: E402
 from openpyxl.styles import Alignment, Font, PatternFill  # noqa: E402
 from openpyxl.utils import get_column_letter  # noqa: E402
 
+import historia_precios  # noqa: E402  (vive al lado; solo biblioteca estándar al importarse)
 import jsonl_scrapeo  # noqa: E402  (vive al lado; solo biblioteca estándar)
 from scrapeo_excel import (  # noqa: E402  (vive al lado)
     AZUL, GRIS, MIRA_LA_COBERTURA, NOTA_ACTIVOS, NOTAS, _alcance, _hoja_cobertura, _limpiar,
@@ -78,13 +83,20 @@ COLUMNAS = [
     ("Cadena", 12), ("SKU", 14), ("Código de barras", 17), ("Producto", 60), ("Marca", 18),
     ("Categoría", 24), ("Moneda", 8), ("Precio más común", 13), ("Precio mínimo", 12),
     ("Precio máximo", 12), ("Precio promedio", 12), ("Sucursales", 10), ("Disponible en", 11),
-    ("Sin stock en", 11), ("Link", 46),
+    ("Sin stock en", 11), ("Precio sin cambios desde", 14), ("Link", 46),
 ]
+_COL_DESDE = 14
 # «Disponible en» y «Sin stock en» (30/12/2026): en cuántas de sus sucursales se puede comprar hoy y en
 # cuántas no (el «disponible» de scrapeo_total). Vacías si la cadena no lo dice (GDU).
 NOTA_DISPONIBLE = ("«Disponible en» y «Sin stock en»: en cuántas de esas sucursales se puede comprar hoy y en "
                    "cuántas no (su precio puede ser uno viejo). Vacías si la cadena no lo publica: GDU no dice el "
                    "stock de cada sucursal.")
+NOTA_PRECIO_DESDE = ("«Precio sin cambios desde»: primero mirá «Disponible en» y «Sin stock en». Donde la cadena no "
+                     "publica el stock (GDU, LOi, Sodimac, Super en Casa), dice desde cuándo el precio no se movió en "
+                     "ninguna de sus sucursales: en GDU, la fecha en que GDU lo tocó por última vez (lastUpdatedDate de "
+                     "su lista de precios); en las otras, la de nuestros scrapeos («antes del <fecha>»: no cambió desde "
+                     "que lo miramos). Un precio quieto hace meses puede ser uno congelado. Vacía donde la cadena "
+                     "publica el stock.")
 
 
 def _numero(v):
@@ -104,7 +116,8 @@ def agrupar(registros) -> dict:
     dos filas, nunca un promedio de pesos con dólares.
 
     También cuenta en cuántas de esas sucursales se puede comprar («disponible»
-    si) y en cuántas no («no»); las «sin dato» no cuentan en ninguna."""
+    si) y en cuántas no («no»); las «sin dato» no cuentan en ninguna. Y, de los
+    precio_desde de sus sucursales, el más nuevo (historia_precios.el_mas_nuevo)."""
     productos: dict = {}
     for reg in registros:
         precio = _numero(reg.get("precio"))
@@ -118,7 +131,7 @@ def agrupar(registros) -> dict:
                 "cadena": reg.get("cadena"), "sku": reg.get("sku"), "barcode": reg.get("barcode"),
                 "nombre": reg.get("nombre"), "marca": reg.get("marca"), "categoria": reg.get("categoria"),
                 "moneda": moneda, "url": (reg.get("url") or "").split("?sc=")[0] or None,
-                "precios": Counter(), "disponible": 0, "sin_stock": 0,
+                "precios": Counter(), "disponible": 0, "sin_stock": 0, "desde": None,
             }
         cuantas = max(1, int(reg.get("sucursales") or 1))
         p["precios"][precio] += cuantas
@@ -127,6 +140,9 @@ def agrupar(registros) -> dict:
             p["disponible"] += cuantas
         elif disponible == "no":
             p["sin_stock"] += cuantas
+        desde = reg.get("precio_desde")
+        if desde and desde != p["desde"]:
+            p["desde"] = historia_precios.el_mas_nuevo((p["desde"], desde))
     return productos
 
 
@@ -140,7 +156,7 @@ def fila(p: dict) -> list:
     con_dato = p.get("disponible", 0) + p.get("sin_stock", 0)
     disponible, sin_stock = (p.get("disponible", 0), p.get("sin_stock", 0)) if con_dato else (None, None)
     return [p["cadena"], p["sku"], p["barcode"], p["nombre"], p["marca"], p["categoria"], p["moneda"],
-            comun, min(precios), max(precios), promedio, sucursales, disponible, sin_stock, p["url"]]
+            comun, min(precios), max(precios), promedio, sucursales, disponible, sin_stock, p.get("desde"), p["url"]]
 
 
 def resumen_de(productos: dict, resumen_corrida: dict, presentes: set) -> dict:
@@ -338,7 +354,10 @@ def armar(carpeta: Path, destino: Path, recorte: dict | None = ADJUNTO) -> dict:
         for c in resumen["cadenas"]:
             with gzip.open(filas_de[c["cadena"]], "rt", encoding="utf-8") as f:
                 for linea in f:
-                    ws.append(json.loads(linea))
+                    valores = json.loads(linea)
+                    if valores[_COL_DESDE]:
+                        valores[_COL_DESDE] = _celda_desde(ws, valores[_COL_DESDE])
+                    ws.append(valores)
         por_cadena = {c["cadena"]: [None] * c["productos"] for c in resumen["cadenas"]}
         _hoja_cobertura(wb, [c["cadena"] for c in resumen["cadenas"]], por_cadena, resumen_corrida,
                         resumen["fallaron"])
@@ -352,6 +371,16 @@ def armar(carpeta: Path, destino: Path, recorte: dict | None = ADJUNTO) -> dict:
     (carpeta / "resumen_semana.json").write_text(json.dumps(resumen, ensure_ascii=False, indent=1), encoding="utf-8")
     log.info("Excel liviano: %s (%.1f MB, %s productos)", destino, resumen["excel_mb"], f"{total:,}")
     return resumen
+
+
+def _celda_desde(ws, valor):
+    """La celda «Precio sin cambios desde»: la fecha, con formato de fecha, o el texto «antes del 04/01/2027»."""
+    celda = historia_precios.texto_excel(valor)
+    if not isinstance(celda, date):
+        return celda
+    c = WriteOnlyCell(ws, value=celda)
+    c.number_format = "DD/MM/YYYY"
+    return c
 
 
 def _encabezado(ws) -> None:
@@ -401,6 +430,7 @@ def _hoja_resumen(wb, resumen: dict) -> None:
     else:
         ws.append(["El detalle por sucursal está en el Excel completo del scrapeo; este es el liviano, para el mail."])
     ws.append([NOTA_DISPONIBLE])
+    ws.append([NOTA_PRECIO_DESDE])
     ws.append([NOTA_ACTIVOS])
     ws.append([MIRA_LA_COBERTURA])
 
