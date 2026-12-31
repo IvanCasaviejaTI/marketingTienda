@@ -171,9 +171,16 @@ def palabras_de_busqueda(consulta: str | None) -> list[str]:
     return palabras
 
 
+def palabras_de(nombre: str | None, marca: str | None) -> list[str]:
+    """Las palabras de un producto para buscarlo: las de su nombre, normalizadas como clase_de, y las de su marca que
+    el nombre no dice. Pura."""
+    palabras = clase_de(nombre).split()
+    return palabras + [m for m in clase_de(marca).split() if m not in palabras]
+
+
 def texto_de(producto: ProductoBase) -> list[str]:
-    """Las palabras de un producto para buscarlo: su nombre y su marca, normalizados como clase_de. Pura."""
-    return clase_de(f"{producto.nombre} {producto.marca or ''}").split()
+    """palabras_de un ProductoBase. Pura."""
+    return palabras_de(producto.nombre, producto.marca)
 
 
 def coincide(palabras: list[str], texto: list[str]) -> bool:
@@ -208,6 +215,21 @@ def cadenas_de(cadenas: list[str] | None) -> set[str] | None:
     return salida
 
 
+_TAMANO = re.compile(r"(?<![\w.,])(\d+(?:[.,]\d+)?)\s*(kgs?|kilos?|grs?|g|lts?|l|litros?|ml|cc|cm3|un|unid|unidades|"
+                     r"pulgadas|pulg|\")(?![a-z0-9])", re.I)
+
+
+def tamano_de(nombre: str | None) -> str | None:
+    """El tamaño que dice el nombre, normalizado («Aceite Optimo 900ML» → «900 ml»; «Yerba 1 Kilo» → «1 kg»;
+    «TV 50"» → «50 pulgadas»), o None. El último que aparezca (en «Pack 6 x 1,5 L», «1.5 l»). Pura."""
+    hallados = list(_TAMANO.finditer(sin_tildes(nombre)))
+    if not hallados:
+        return None
+    numero, unidad = hallados[-1].group(1).replace(",", "."), hallados[-1].group(2).lower()
+    unidad = "pulgadas" if unidad == '"' else _UNIDADES.get(unidad, unidad)
+    return f"{numero} {unidad}"
+
+
 def id_de(cadena: str, codigo: str) -> str:
     """«<cadena>:<codigo>». Pura."""
     return f"{cadena}:{codigo}"
@@ -231,13 +253,23 @@ def dia_uy(cuando: datetime | None) -> date | None:
     return cuando.astimezone(_UY).date()
 
 
-def _fecha(valor) -> date | None:
+_DMA = re.compile(r"(\d{1,2})/(\d{1,2})/(\d{4})")
+
+
+def fecha_desde(valor) -> date | None:
+    """La fecha de un «precio sin cambios desde» en cualquiera de sus formas: date o datetime (el día de
+    Montevideo), «AAAA-MM-DD», «<AAAA-MM-DD» o «antes del DD/MM/AAAA» (historia_precios: no se sabe desde cuándo,
+    pero ese día ya lo tenía; acá cuenta como ese día). None si no es una fecha. Pura."""
     if valor is None or isinstance(valor, date) and not isinstance(valor, datetime):
         return valor
     if isinstance(valor, datetime):
-        return dia_uy(valor)
+        return dia_uy(valor) if valor.tzinfo else valor.date()
+    texto = str(valor).strip().lstrip("<").strip()
+    m = _DMA.search(texto)
     try:
-        return date.fromisoformat(str(valor)[:10])
+        if m:
+            return date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
+        return date.fromisoformat(texto[:10])
     except ValueError:
         return None
 
@@ -257,12 +289,12 @@ def desde_record(r, visto_en: datetime | None = None, seccion_ti: str | None = N
     disponible = getattr(r, "disponible", None)
     return ProductoBase(
         id=id_de(cadena, codigo), cadena=cadena, codigo=codigo, nombre=nombre,
-        marca=(getattr(r, "marca", None) or None), link=link,
+        marca=(getattr(r, "marca", None) or None), tamano=tamano_de(nombre), link=link,
         foto_url=foto if isinstance(foto, str) and foto.startswith("http") else None,
         precio=getattr(r, "precio", None), precio_lista=getattr(r, "precio_lista", None),
         moneda=getattr(r, "moneda", None) or "UYU", visto_en=visto_en or ahora(),
         disponible=disponible if disponible in DISPONIBLES else SIN_DATO,
-        precio_sin_cambios_desde=_fecha(getattr(r, "precio_desde", None)),
+        precio_sin_cambios_desde=fecha_desde(getattr(r, "precio_desde", None)),
         seccion_ti=seccion_ti, barcode=(getattr(r, "barcode", None) or None),
     )
 
@@ -282,17 +314,20 @@ def fusionar(viejo: ProductoBase | None, nuevo: ProductoBase) -> ProductoBase:
     """
     if viejo is None:
         return nuevo
-    mas_nuevo = (nuevo.visto_en or datetime.min.replace(tzinfo=timezone.utc)) >= (
-        viejo.visto_en or datetime.min.replace(tzinfo=timezone.utc))
-    base = nuevo if mas_nuevo else viejo
-    otro = viejo if mas_nuevo else nuevo
+    minimo = datetime.min.replace(tzinfo=timezone.utc)
+    t_nuevo, t_viejo = nuevo.visto_en or minimo, viejo.visto_en or minimo
+    mas_nuevo = t_nuevo >= t_viejo
+    base, otro = (nuevo, viejo) if mas_nuevo else (viejo, nuevo)
+    if base.precio is None and otro.precio is not None:   # se vio sin precio: el precio sigue siendo el otro
+        base = replace(base, precio=otro.precio, precio_lista=otro.precio_lista, moneda=otro.moneda)
     desde = base.precio_sin_cambios_desde
-    if mas_nuevo and desde is None:
-        if (nuevo.precio is not None and viejo.precio is not None and nuevo.moneda == viejo.moneda
-                and abs(nuevo.precio - viejo.precio) < _MISMO_PRECIO):
-            desde = viejo.precio_sin_cambios_desde or dia_uy(viejo.visto_en)
-        elif nuevo.precio is not None:
-            desde = dia_uy(nuevo.visto_en)
+    if desde is None:
+        if t_nuevo > t_viejo and nuevo.precio is not None:
+            mismo = (viejo.precio is not None and nuevo.moneda == viejo.moneda
+                     and abs(nuevo.precio - viejo.precio) < _MISMO_PRECIO)
+            desde = (viejo.precio_sin_cambios_desde or dia_uy(viejo.visto_en)) if mismo else dia_uy(nuevo.visto_en)
+        else:   # lo mismo de nuevo, uno más viejo o sin precio: no se sabe nada nuevo
+            desde = otro.precio_sin_cambios_desde
     return replace(
         base,
         nombre=nuevo.nombre or viejo.nombre,
@@ -302,7 +337,6 @@ def fusionar(viejo: ProductoBase | None, nuevo: ProductoBase) -> ProductoBase:
         foto_url=nuevo.foto_url or viejo.foto_url,
         seccion_ti=nuevo.seccion_ti or viejo.seccion_ti,
         barcode=nuevo.barcode or viejo.barcode,
-        precio=base.precio if base.precio is not None else otro.precio,
         precio_sin_cambios_desde=desde,
         link_muerto=(viejo.link_muerto and not mas_nuevo) or (nuevo.link_muerto and mas_nuevo),
     )
