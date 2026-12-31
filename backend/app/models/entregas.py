@@ -307,6 +307,55 @@ class CalendarioVersionArchivo(Base):
     # los de antes del 31/12/2026: la tarjeta muestra «—».
     peso: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
     tipo_mime: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    # La historia de cada pieza (0142, Ivan, 31/12/2026: «la agencia puede
+    # sustituir los que estaban mal, pero manteniendo siempre el histórico»).
+    # `anterior_id`: el archivo del envío anterior que este sigue: el que
+    # reemplaza o, si es arrastrado, el mismo de antes. NULL en el primero de
+    # cada pieza y en los de antes del 31/12/2026.
+    anterior_id: Mapped[str | None] = mapped_column(
+        ForeignKey("calendario_version_archivos.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    # Arrastrado (0142): no se volvió a mandar, viene aprobado de un envío
+    # anterior («Lo que estaba bien se sigue arrastrando en los siguientes
+    # envíos»). No tiene imágenes propias: son las del original (siguiendo
+    # `anterior_id` hasta el que no es arrastrado). Ver app/services/veredictos.py.
+    arrastrado: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+
+
+class CalendarioVeredicto(Base):
+    """Lo que se dijo de UN archivo de un envío al revisarlo (0142).
+
+    Ivan (31/12/2026): «Aprobar por imagen y no tanto por tarea entregada: ir
+    dejándolas como aprobadas o en verde, y después hacer clic en avanzar o en
+    pedir cambios, y que a la agencia le llegue lo que estaba bien y lo que
+    estaba mal». 'aprobada' o 'cambios', con el comentario para ese archivo
+    (lo ve la agencia; las marcas van aparte, sobre sus imágenes).
+
+    Una fila por archivo y por decisión: con una cadena de aprobadores cada uno
+    deja las suyas, y lo que vale es la última (`id` más alto). La de un
+    archivo arrastrado nace con el envío nuevo y sin decisión (`decision_id`
+    NULL): «venía aprobada». Un envío revisado de la forma de antes (sin
+    veredictos) no tiene filas acá."""
+
+    __tablename__ = "calendario_veredictos"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    version_id: Mapped[str] = mapped_column(
+        ForeignKey("calendario_versiones.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    archivo_id: Mapped[str] = mapped_column(
+        ForeignKey("calendario_version_archivos.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    decision_id: Mapped[int | None] = mapped_column(
+        ForeignKey("calendario_decisiones.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    # 'aprobada' | 'cambios'
+    veredicto: Mapped[str] = mapped_column(String(10), nullable=False)
+    comentario: Mapped[str | None] = mapped_column(Text, nullable=True)
+    decidido_por_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
 class CalendarioVersionZip(Base):

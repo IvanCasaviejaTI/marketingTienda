@@ -12,7 +12,8 @@ tablero de tarjetas estilo Trello (0070).
                                                   encontró en la pieza, como lo vería quien aprueba
   POST   /calendario/tareas/{id}/versiones    — entregar una ronda (multipart: imágenes y/o un link, y un ZIP)
   POST   /calendario/tareas/{id}/mover        — arrastrar la tarjeta a otra columna del tablero
-  POST   /calendario/versiones/{id}/decision  — aprobar o pedir cambios
+  POST   /calendario/versiones/{id}/decision  — aprobar o pedir cambios (desde el 31/12/2026, imagen por imagen)
+  GET    /calendario/archivos/{id}/historial  — la historia de una pieza: cada vez que se mandó y qué se dijo
   GET    /calendario/versiones/{id}/zip       — el ZIP original de la ronda, tal cual lo mandó la agencia
   GET    /calendario/entregas/imagenes/{id}   — una imagen (?tam=mini|grande)
   GET    /calendario/entregas?mundo=&rev=     — el tablero del mundo (5 columnas)
@@ -70,6 +71,7 @@ import asyncio
 import hashlib
 import json
 import logging
+from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Literal
@@ -100,12 +102,13 @@ from app.core.rate_limit import limiter
 from app.models.calendario import CalendarioBarra, CalendarioRevision, CalendarioRevisionMundo, CalendarioTarea
 from app.models.entregas import (
     CalendarioComentario, CalendarioDecision, CalendarioEntrega, CalendarioFase, CalendarioMarca, CalendarioVersion,
-    CalendarioVersionArchivo, CalendarioVersionImagen, CalendarioVersionZip,
+    CalendarioVersionArchivo, CalendarioVersionImagen, CalendarioVersionZip, CalendarioVeredicto,
 )
 from app.models.revision_ia import CalendarioRevisionIA
 from app.models.user import User
 from app.services import entregas as reglas
 from app.services import materiales, nombres_de_archivos, nomenclatura, revision_ia, sin_accion, tipos_de_tarea
+from app.services import veredictos as por_imagen
 from app.services.espacio import MB, entra, exigir_lugar, hay_lugar
 from app.services.entregas import (
     MAX_BYTES_IMAGEN, MAX_BYTES_MINIATURA, MAX_IMAGENES, MAX_MARCAS, NoPuedeDecidir, FaseExistente,
@@ -641,6 +644,8 @@ async def ver_entregas(
     marcas: dict[str, list[CalendarioMarca]] = {}
     zips: dict[str, dict] = {}
     archivos: dict[str, list[CalendarioVersionArchivo]] = {}
+    # El último veredicto de cada archivo (31/12/2026, imagen por imagen).
+    veredicto_de: dict[str, CalendarioVeredicto] = {}
     if ids_v:
         for im, cabecera in (await db.execute(
             select(CalendarioVersionImagen,
@@ -670,6 +675,10 @@ async def ver_entregas(
             .order_by(CalendarioVersionArchivo.orden)
         )).scalars():
             archivos.setdefault(a.version_id, []).append(a)
+        for f in (await db.execute(
+            select(CalendarioVeredicto).where(CalendarioVeredicto.version_id.in_(ids_v)).order_by(CalendarioVeredicto.id)
+        )).scalars():
+            veredicto_de[f.archivo_id] = f
         for d in (await db.execute(
             select(CalendarioDecision).where(CalendarioDecision.version_id.in_(ids_v))
             .order_by(CalendarioDecision.id)
@@ -697,6 +706,7 @@ async def ver_entregas(
     personas += [d.aprobador_id for ds in decisiones.values() for d in ds]
     personas += [d.decidido_por_id for ds in decisiones.values() for d in ds]
     personas += [m.autor_id for ms in marcas.values() for m in ms]
+    personas += [f.decidido_por_id for f in veredicto_de.values()]
     if externo:
         nombres = await nombres_para_externo(
             db, current_user, personas, await ids_de_aprobadores_de(db, current_user, barra.mundo),
@@ -728,6 +738,37 @@ async def ver_entregas(
             out["ancho"], out["alto"] = medida
         return out
 
+    # Lo arrastrado (31/12/2026) no tiene imágenes propias: son las del
+    # archivo que de verdad se subió (veredictos.origen).
+    todos_los_archivos = [a for lista in archivos.values() for a in lista]
+    anterior_de = {a.id: a.anterior_id for a in todos_los_archivos}
+    es_arrastrado = {a.id: a.arrastrado for a in todos_los_archivos}
+    imagenes_de_archivo: dict[str, list[CalendarioVersionImagen]] = {}
+    for lista in imagenes.values():
+        for im in lista:
+            if im.archivo_id:
+                imagenes_de_archivo.setdefault(im.archivo_id, []).append(im)
+
+    def archivo_json(a: CalendarioVersionArchivo) -> dict:
+        # Imagen por imagen (31/12/2026): cómo quedó en este envío
+        # («aprobada», «cambios» o null: sin revisar, o revisado como antes),
+        # lo que se le escribió (lo ve la agencia) y quién; `veniaAprobada`:
+        # es arrastrado y nadie lo volvió a mirar. `anterior`: el archivo de
+        # antes que reemplaza (o, arrastrado, el mismo de antes).
+        f = veredicto_de.get(a.id)
+        return {
+            **_archivo_json(a, contexto), "anterior": a.anterior_id, "arrastrado": a.arrastrado,
+            "veredicto": f.veredicto if f else None, "comentarioVeredicto": f.comentario if f else None,
+            "veredictoPor": f.decidido_por_id if f else None,
+            "veredictoEl": f.created_at.isoformat() if f and f.created_at else None,
+            "veniaAprobada": bool(f and f.decision_id is None),
+        }
+
+    def arrastrado_json(a: CalendarioVersionArchivo) -> dict:
+        original = por_imagen.origen(a.id, anterior_de, es_arrastrado)
+        return {**archivo_json(a),
+                "imagenes": [{**imagen_json(im), "archivo": a.id} for im in imagenes_de_archivo.get(original, [])]}
+
     def version_json(v: CalendarioVersion) -> dict:
         return {
             "id": v.id, "faseId": v.fase_id, "ronda": v.ronda, "estado": v.estado,
@@ -743,7 +784,11 @@ async def ver_entregas(
             # Cada archivo del envío con el nombre que le puso la plataforma
             # (02/12/2026): lo ven el equipo y la agencia de la tarjeta, con
             # las mismas reglas que las imágenes. Vacía en los de antes.
-            "archivos": [_archivo_json(a, contexto) for a in archivos.get(v.id, [])],
+            # Con el control de la nomenclatura de cada uno (31/12/2026).
+            "archivos": [archivo_json(a) for a in archivos.get(v.id, []) if not a.arrastrado],
+            # Lo que viene aprobado de antes (31/12/2026), con las imágenes de
+            # su original: no se volvió a mandar. Vacía en los de antes.
+            "arrastrados": [arrastrado_json(a) for a in archivos.get(v.id, []) if a.arrastrado],
             # El ZIP que vino con la ronda, si vino: {nombre, tamano, guardado,
             # fecha, nombreOriginal, renombrado}. `guardado` en false: no había
             # lugar (el tope de los ZIP o la base) y no se guardó.
@@ -869,6 +914,103 @@ async def ver_entregas(
             current_user.id, tarea.creado_por_id, gestiona=_puede_gestionar_tareas(current_user),
             pide=puede_pedir_piezas(current_user),
         ),
+    }
+
+
+@router.get("/archivos/{archivo_id}/historial")
+async def historial_del_archivo(
+    archivo_id: str,
+    current_user: User = Depends(require_nucleo()),
+    db: AsyncSession = Depends(get_db),
+):
+    """La historia de una pieza (0142, Ivan, 31/12/2026: «con el botoncito de
+    un reloj, dentro de esa imagen, veo el histórico de esa imagen»): cada vez
+    que se mandó, del primero al último, con la fecha, quién lo mandó, cómo
+    quedó cada vez («Aprobada», «Con cambios», quién y cuándo), sus marcas y
+    lo que se le escribió. Lo arrastrado aparece como «siguió aprobada» (no se
+    volvió a mandar) y lo que la agencia reemplazó antes de que lo revisaran,
+    también: nada se borra.
+
+    Mismas reglas que la tarjeta (`ver_entregas`): una cuenta externa, solo de
+    sus tarjetas (de otra, el 404 de algo que no existe), y de las personas
+    solo con nombre las de su empresa y quienes aprueban."""
+    archivo = await db.get(CalendarioVersionArchivo, archivo_id)
+    if archivo is None:
+        raise HTTPException(status_code=404, detail="Ese archivo ya no existe")
+    tarea, barra = await _tarea_y_barra(db, archivo.tarea_id, current_user)
+    if not _puede_ver(current_user, barra.mundo, tarea):
+        raise HTTPException(status_code=403, detail="No podés ver esta tarea")
+    filas = (await db.execute(
+        select(CalendarioVersionArchivo, CalendarioVersion)
+        .join(CalendarioVersion, CalendarioVersion.id == CalendarioVersionArchivo.version_id)
+        .where(CalendarioVersionArchivo.tarea_id == tarea.id)
+        .order_by(CalendarioVersion.created_at, CalendarioVersion.ronda, CalendarioVersionArchivo.orden)
+    )).all()
+    anterior_de = {a.id: a.anterior_id for a, _ in filas}
+    es_arrastrado = {a.id: a.arrastrado for a, _ in filas}
+    de_la_pieza = set(por_imagen.linaje(archivo_id, anterior_de))
+    entradas = [(a, v) for a, v in filas if a.id in de_la_pieza]
+    original_de = {a.id: por_imagen.origen(a.id, anterior_de, es_arrastrado) for a, _ in entradas}
+
+    imagenes_de: dict[str, list[CalendarioVersionImagen]] = {}
+    for im in (await db.execute(
+        select(CalendarioVersionImagen).where(CalendarioVersionImagen.archivo_id.in_(list(set(original_de.values()))))
+        .order_by(CalendarioVersionImagen.orden)
+    )).scalars():
+        imagenes_de.setdefault(im.archivo_id, []).append(im)
+    veredictos_de: dict[str, list[CalendarioVeredicto]] = {}
+    for f in (await db.execute(
+        select(CalendarioVeredicto).where(CalendarioVeredicto.archivo_id.in_(list(de_la_pieza))).order_by(CalendarioVeredicto.id)
+    )).scalars():
+        veredictos_de.setdefault(f.archivo_id, []).append(f)
+    ids_imagenes = {im.id for lista in imagenes_de.values() for im in lista}
+    marcas_de: dict[tuple[str, str], list[CalendarioMarca]] = {}
+    if ids_imagenes:
+        for m in (await db.execute(
+            select(CalendarioMarca).where(
+                CalendarioMarca.version_id.in_(list({v.id for _, v in entradas})), CalendarioMarca.imagen_id.in_(list(ids_imagenes)),
+            ).order_by(CalendarioMarca.numero)
+        )).scalars():
+            marcas_de.setdefault((m.version_id, m.imagen_id), []).append(m)
+
+    personas = [v.subida_por_id for _, v in entradas]
+    personas += [f.decidido_por_id for lista in veredictos_de.values() for f in lista]
+    personas += [m.autor_id for lista in marcas_de.values() for m in lista]
+    if externos.es_externo(current_user):
+        nombres = await nombres_para_externo(
+            db, current_user, personas, await ids_de_aprobadores_de(db, current_user, barra.mundo),
+        )
+    else:
+        nombres = await _nombres(db, personas)
+
+    contexto = _contexto_de_nomenclatura(tarea, barra)
+
+    def entrada(a: CalendarioVersionArchivo, v: CalendarioVersion) -> dict:
+        imagenes = imagenes_de.get(original_de[a.id], [])
+        return {
+            "archivo": {**_archivo_json(a, contexto), "anterior": a.anterior_id, "arrastrado": a.arrastrado},
+            "envio": {"id": v.id, "faseId": v.fase_id, "ronda": v.ronda, "estado": v.estado,
+                      "fecha": v.created_at.isoformat() if v.created_at else None, "subidaPor": v.subida_por_id},
+            "imagenes": [{"id": im.id, "orden": im.orden, "purgada": im.purgada_at is not None} for im in imagenes],
+            "veredictos": [
+                {"veredicto": f.veredicto, "comentario": f.comentario, "por": f.decidido_por_id,
+                 "fecha": f.created_at.isoformat() if f.created_at else None,
+                 # Sin decisión: es el de lo arrastrado («venía aprobada»).
+                 "venia": f.decision_id is None}
+                for f in veredictos_de.get(a.id, [])
+            ],
+            "marcas": [
+                {"id": m.id, "numero": m.numero, "imagenId": m.imagen_id, "x": m.x, "y": m.y, "texto": m.texto,
+                 "corregida": m.corregida}
+                for im in imagenes for m in marcas_de.get((v.id, im.id), [])
+            ],
+            "esEste": a.id == archivo_id,
+        }
+
+    return {
+        "archivo": archivo_id, "pieza": archivo.pieza,
+        "entradas": [entrada(a, v) for a, v in entradas],
+        "personas": {str(k): n for k, n in nombres.items()},
     }
 
 
@@ -1509,6 +1651,110 @@ def _nombrados_json(nombrados: list[dict]) -> list[dict]:
     return salida
 
 
+# ---------------------------------------------------------------------------
+# Imagen por imagen (0142, 31/12/2026)
+# ---------------------------------------------------------------------------
+# Ivan: «Aprobar por imagen y no tanto por tarea entregada (…) Lo que estaba
+# bien se sigue arrastrando en los siguientes envíos, y la agencia puede
+# sustituir los que estaban mal, pero manteniendo siempre el histórico». Las
+# reglas puras están en app/services/veredictos.py; acá, lo que lee la base.
+
+async def _conjunto_del_envio(db: AsyncSession, version_id: str) -> list[CalendarioVersionArchivo]:
+    """Los archivos de un envío, en su orden: lo que mandó y, al final, lo que
+    viene aprobado de antes (los arrastrados)."""
+    return list((await db.execute(
+        select(CalendarioVersionArchivo).where(CalendarioVersionArchivo.version_id == version_id)
+        .order_by(CalendarioVersionArchivo.orden)
+    )).scalars())
+
+
+async def _origenes(db: AsyncSession, tarea_id: str, arrastrados: list[CalendarioVersionArchivo]) -> dict[str, str]:
+    """{arrastrado: el archivo que de verdad se subió}, siguiendo la cadena
+    (veredictos.origen). Los archivos de una tarjeta son pocos: se leen todos."""
+    if not arrastrados:
+        return {}
+    filas = (await db.execute(
+        select(CalendarioVersionArchivo.id, CalendarioVersionArchivo.anterior_id, CalendarioVersionArchivo.arrastrado)
+        .where(CalendarioVersionArchivo.tarea_id == tarea_id)
+    )).all()
+    anterior = {i: a for i, a, _ in filas}
+    arrastrado = {i: bool(x) for i, _, x in filas}
+    return {a.id: por_imagen.origen(a.id, anterior, arrastrado) for a in arrastrados}
+
+
+async def _imagenes_del_conjunto(
+    db: AsyncSession, version_id: str, conjunto: list[CalendarioVersionArchivo],
+) -> dict[str, str | None]:
+    """{imagen: archivo del conjunto} de todas las imágenes que se ven al
+    revisar un envío: las suyas (con su archivo; None en las de antes del
+    02/12/2026) y las de cada arrastrado, que son las de su original."""
+    salida: dict[str, str | None] = {
+        i: a for i, a in (await db.execute(
+            select(CalendarioVersionImagen.id, CalendarioVersionImagen.archivo_id)
+            .where(CalendarioVersionImagen.version_id == version_id)
+        )).all()
+    }
+    arrastrados = [a for a in conjunto if a.arrastrado]
+    if arrastrados:
+        de_origen: dict[str, str] = {}
+        for arrastrado, original in (await _origenes(db, arrastrados[0].tarea_id, arrastrados)).items():
+            de_origen.setdefault(original, arrastrado)
+        for i, archivo in (await db.execute(
+            select(CalendarioVersionImagen.id, CalendarioVersionImagen.archivo_id)
+            .where(CalendarioVersionImagen.archivo_id.in_(list(de_origen)))
+        )).all():
+            salida[i] = de_origen[archivo]
+    return salida
+
+
+def _resumen_de_veredictos(conjunto: list[CalendarioVersionArchivo],
+                           por_archivo: dict[str, tuple[str, str | None]]) -> por_imagen.Resumen:
+    return por_imagen.resumen([(a.id, a.arrastrado) for a in conjunto], {k: v for k, (v, _) in por_archivo.items()})
+
+
+async def _base_para_arrastrar(
+    db: AsyncSession, fase_id: str, antes_de: int | None = None,
+) -> tuple[list[CalendarioVersionArchivo], dict[str, CalendarioVeredicto]]:
+    """El último envío decidido de la fase («con cambios» u «OK para avanzar»;
+    los que la agencia reemplazó antes de que los revisaran no cuentan): sus
+    archivos y el último veredicto de cada uno. Si se revisó de la forma de
+    antes (sin veredictos), el diccionario va vacío: no se arrastra nada, pero
+    lo nuevo igual se empareja con lo de antes, para la historia."""
+    consulta = select(CalendarioVersion).where(
+        CalendarioVersion.fase_id == fase_id, CalendarioVersion.estado.in_(("cambios", reglas.AVANZAR)),
+    )
+    if antes_de is not None:
+        consulta = consulta.where(CalendarioVersion.ronda < antes_de)
+    base = (await db.execute(consulta.order_by(CalendarioVersion.ronda.desc()).limit(1))).scalar_one_or_none()
+    if base is None:
+        return [], {}
+    ultimo: dict[str, CalendarioVeredicto] = {}
+    for f in (await db.execute(
+        select(CalendarioVeredicto).where(CalendarioVeredicto.version_id == base.id).order_by(CalendarioVeredicto.id)
+    )).scalars():
+        ultimo[f.archivo_id] = f
+    return await _conjunto_del_envio(db, base.id), ultimo
+
+
+def _clave_de(a: CalendarioVersionArchivo):
+    return por_imagen.clave(a.pieza, a.sku, a.ancho, a.alto, a.clase)
+
+
+def _de_antes(archivos: list[CalendarioVersionArchivo], ultimo: dict[str, CalendarioVeredicto]) -> list[por_imagen.DeAntes]:
+    return [por_imagen.DeAntes(a.id, _clave_de(a), ultimo[a.id].veredicto if a.id in ultimo else None) for a in archivos]
+
+
+def _arrastrado(version_id: str, tarea_id: str, orden: int, b: CalendarioVersionArchivo) -> CalendarioVersionArchivo:
+    """El archivo aprobado `b`, otra vez en el envío nuevo, sin volver a
+    subirlo: los mismos datos y apuntando a él (sus imágenes son las de él)."""
+    return CalendarioVersionArchivo(
+        id=reglas.nuevo_id("ar"), version_id=version_id, tarea_id=tarea_id, orden=orden, origen=b.origen,
+        indice_zip=None, clase=b.clase, nombre=b.nombre, nombre_original=b.nombre_original, ancho=b.ancho, alto=b.alto,
+        pieza=b.pieza, coincide=b.coincide, sku=b.sku, peso=b.peso, tipo_mime=b.tipo_mime,
+        anterior_id=b.id, arrastrado=True,
+    )
+
+
 async def _hay_lugar_para_el_zip(db: AsyncSession, peso: int, bytes_imagenes: int) -> bool:
     """Si el ZIP original de una ronda (`peso` bytes) se puede guardar: entra
     en el tope propio de los ZIP (ZIP_TOPE_MB, contando lo que ya ocupan los
@@ -1963,6 +2209,34 @@ async def entregar(
     # El ZIP original se guarda al final, solo si entra en el tope de los ZIP
     # y en la base: ver _guardar_el_zip.
 
+    # Imagen por imagen (31/12/2026): cada archivo nuevo se empareja con lo del
+    # último envío decidido (lo que reemplaza: la historia de esa pieza),
+    # primero con lo que eligió la agencia en la pantalla (`reemplaza`); y lo
+    # aprobado que no volvió a venir pasa solo a este envío, sin subirlo de
+    # nuevo. Si ese envío se revisó como antes (sin veredictos), no se arrastra
+    # nada: la agencia manda todo, como siempre.
+    base_archivos, base_veredictos = await _base_para_arrastrar(db, fase.id)
+    de_antes = _de_antes(base_archivos, base_veredictos)
+    elegidos: dict[int, str] = {}
+    for lugar, a in enumerate(envio):
+        fila = por_parte.get(a["parte"]) if a["origen"] == "suelta" else por_indice.get(a["indice"])
+        if (fila or {}).get("reemplaza"):
+            elegidos[lugar] = fila["reemplaza"]
+    reemplaza_a = por_imagen.emparejar(
+        [por_imagen.clave(n["pieza"], n["sku"], *((a.get("medidas") if n["clase"] == "imagen" else None) or (None, None)),
+                          n["clase"]) for a, n in zip(envio, nombrados)],
+        de_antes, elegidos,
+    )
+    por_id_de_antes = {b.id: b for b in base_archivos}
+    arrastrar = [por_id_de_antes[i] for i in por_imagen.para_arrastrar(de_antes, reemplaza_a.values())] \
+        if base_veredictos else []
+    if arrastrar and piezas_que_faltan:
+        # Lo arrastrado ya está: no falta (la pantalla mide solo lo que se manda).
+        cubiertas = {b.pieza for b in arrastrar if b.pieza}
+        piezas_que_faltan = [p for p in piezas_que_faltan if p not in cubiertas]
+        if not piezas_que_faltan:
+            por_que_faltan = None
+
     ronda = (ultima.ronda if ultima else 0) + 1
     if reemplaza is not None:
         reemplaza.estado = reglas.REEMPLAZADA
@@ -1991,13 +2265,24 @@ async def entregar(
     archivo_de_indice: dict[int, str] = {}
     for orden, (a, n) in enumerate(zip(envio, nombrados)):
         fila = _fila_de_archivo(versionId, tarea_id, orden, a, n)
+        # Lo que reemplaza de antes (31/12/2026): la historia de esa pieza.
+        fila.anterior_id = reemplaza_a.get(orden)
         db.add(fila)
         if a["origen"] == "suelta":
             archivo_de_parte[a["parte"]] = fila.id
         else:
             archivo_de_indice[a["indice"]] = fila.id
-    if envio:
+    # Lo aprobado que no volvió a venir, al final del envío y ya aprobado
+    # («venía aprobada»: el veredicto sin decisión, con quién lo aprobó).
+    arrastrados = [_arrastrado(versionId, tarea_id, len(envio) + k, b) for k, b in enumerate(arrastrar)]
+    db.add_all(arrastrados)
+    if envio or arrastrados:
         await db.flush()
+    for nuevo, b in zip(arrastrados, arrastrar):
+        db.add(CalendarioVeredicto(
+            version_id=versionId, archivo_id=nuevo.id, decision_id=None, veredicto=por_imagen.APROBADA,
+            decidido_por_id=base_veredictos[b.id].decidido_por_id,
+        ))
 
     def archivo_de_imagen(orden: int) -> str | None:
         """De qué archivo es la imagen `orden` de la ronda: las que viajaron,
@@ -2088,6 +2373,8 @@ async def entregar(
         "id": versionId, "rev": _rev_para(current_user, rev), "ronda": ronda, "entrega": resumen, "avisados": avisados,
         # La que reemplazó, si esperaba revisión (25/11/2026): su número.
         "reemplazo": reemplaza.ronda if reemplaza is not None else None,
+        # Lo aprobado de antes que pasó solo a este envío (31/12/2026).
+        "arrastrados": len(arrastrados),
         # Cómo quedó cada archivo (02/12/2026): el nombre, el SKU, la pieza y
         # si es de alguna medida del pedido.
         "archivos": _nombrados_json(nombrados),
@@ -2245,6 +2532,15 @@ async def sumar_archivos(
     primer_archivo = (ya_estan[-1].orden + 1) if ya_estan else 0
     nuevos_archivos = [_fila_de_archivo(version.id, tarea.id, primer_archivo + i, a, n)
                        for i, (a, n) in enumerate(zip(envio, nombrados))]
+    # Lo sumado también puede ser el reemplazo de algo que tenía cambios en el
+    # último envío decidido (31/12/2026): queda en la historia de esa pieza.
+    # Lo que ya sigue a algo de antes (otro reemplazo, lo arrastrado) no cuenta.
+    base_archivos, base_veredictos = await _base_para_arrastrar(db, version.fase_id, antes_de=version.ronda)
+    ya_siguen = {a.anterior_id for a in ya_estan if a.anterior_id}
+    de_antes = [b for b in _de_antes(base_archivos, base_veredictos) if b.id not in ya_siguen]
+    elegidos = {parte: f["reemplaza"] for parte, f in por_parte.items() if f.get("reemplaza")}
+    for lugar, base_id in por_imagen.emparejar([_clave_de(f) for f in nuevos_archivos], de_antes, elegidos).items():
+        nuevos_archivos[lugar].anterior_id = base_id
     db.add_all(nuevos_archivos)
     await db.flush()
     orden = (ultimo_orden if ultimo_orden is not None else -1) + 1
@@ -2318,6 +2614,15 @@ class MarcaNueva(BaseModel):
         return v
 
 
+class VeredictoNuevo(BaseModel):
+    """Lo que se dice de UN archivo del envío (31/12/2026, ver app/services/veredictos.py)."""
+    archivoId: str = Field(..., pattern=_ID)
+    # 'aprobada' o 'cambios': lo controla veredictos.controlar, con un mensaje para la persona.
+    veredicto: str = Field(..., max_length=20)
+    # Lo que tiene que cambiar en ESE archivo (lo lee la agencia, con sus marcas).
+    comentario: str | None = Field(None, max_length=por_imagen.LARGO_COMENTARIO)
+
+
 class DecisionNueva(BaseModel):
     # 'aprobada', 'cambios' o 'avanzar' (reglas.DECISIONES). Es un texto y no un Literal
     # a propósito: así el 422 de «aprobado con cambios» (que ya no existe,
@@ -2329,6 +2634,12 @@ class DecisionNueva(BaseModel):
     marcas: list[MarcaNueva] = Field(default_factory=list, max_length=MAX_MARCAS)
     # Solo para el equipo: la agencia nunca la ve (0069).
     notaInterna: str | None = Field(None, max_length=5000)
+    # Imagen por imagen (0142, Ivan, 31/12/2026: «aprobar por imagen y no tanto
+    # por tarea entregada»): uno por cada archivo del envío, también los que
+    # vienen aprobados de antes. Sin la lista (una pantalla de antes, o
+    # arrastrar la tarjeta en el tablero) se decide sobre todo el envío, como
+    # siempre, y no queda nada para arrastrar.
+    veredictos: list[VeredictoNuevo] | None = Field(None, max_length=por_imagen.MAX_VEREDICTOS)
 
 
 @router.post("/versiones/{version_id}/decision")
@@ -2370,6 +2681,7 @@ async def decidir(
     resultado, avisados = await _aplicar_decision(
         db, current_user, tarea, barra, entrega, version, decision,
         comentario=payload.comentario, marcas=payload.marcas, nota_interna=payload.notaInterna,
+        veredictos=payload.veredictos,
     )
     # Quien decide ya hizo lo que pedía su «Te toca revisarla»: sus avisos de
     # esta tarjeta quedan leídos (H-111).
@@ -2464,6 +2776,7 @@ async def _aplicar_decision(
     db: AsyncSession, current_user: User, tarea: CalendarioTarea, barra: CalendarioBarra,
     entrega: CalendarioEntrega, version: CalendarioVersion, decision: str, *,
     comentario: str | None, marcas: list, nota_interna: str | None,
+    veredictos: list[VeredictoNuevo] | None = None,
 ) -> tuple[str, int]:
     """Aprobar o pedir cambios sobre la versión que espera, con la tarea y la
     entrega ya bloqueadas. Es lo mismo desde el revisor (POST /decision) que
@@ -2471,7 +2784,13 @@ async def _aplicar_decision(
     cadena son una sola. No hace commit. Devuelve (resultado de la versión, a
     cuántos se avisó). `decision` ya viene validada (reglas.validar_decision):
     'aprobada', 'cambios' o 'avanzar' (el OK a la ronda para que la agencia
-    siga con lo que falta, 25/11/2026: no aprueba la fase)."""
+    siga con lo que falta, 25/11/2026: no aprueba la fase).
+
+    Con `veredictos` (31/12/2026), imagen por imagen: cada archivo del envío
+    (también lo arrastrado) va «Aprobada» o «Con cambios», con su comentario;
+    las marcas, solo en los que tienen cambios; y la decisión tiene que ser la
+    que sale de ellos (ver veredictos.controlar). Quedan anotados con la
+    decisión, y a la agencia le llega qué quedó aprobado y qué no."""
     comentario = (comentario or "").strip() or None
     nota_interna = (nota_interna or "").strip() or None
     if decision in ("aprobada", reglas.AVANZAR) and marcas:
@@ -2483,8 +2802,10 @@ async def _aplicar_decision(
             status_code=422,
             detail=f"Con marcas, elegí «Pedir cambios»: «{boton}» las perdería",
         )
-    if decision == "cambios" and not marcas and not comentario:
+    if decision == "cambios" and not marcas and not comentario and veredictos is None:
         # La nota interna no cuenta: quien entrega no la ve, y no sabría qué cambiar.
+        # Imagen por imagen, lo controla veredictos.controlar (cada una con cambios
+        # dice qué: su marca, su comentario o el general).
         raise HTTPException(status_code=422, detail="Decí qué hay que cambiar: poné una marca sobre la imagen o un comentario")
 
     aprobadores = list(entrega.aprobadores or [])
@@ -2497,13 +2818,31 @@ async def _aplicar_decision(
     except NoPuedeDecidir as exc:
         raise HTTPException(status_code=exc.codigo, detail=str(exc))
 
-    ids_imagenes = {
-        i for (i,) in (await db.execute(
-            select(CalendarioVersionImagen.id).where(CalendarioVersionImagen.version_id == version.id)
-        )).all()
-    }
+    # Las imágenes que se ven al revisar: las del envío y las de lo que viene
+    # aprobado de antes (31/12/2026), cada una con su archivo.
+    conjunto = await _conjunto_del_envio(db, version.id)
+    imagen_a_archivo = await _imagenes_del_conjunto(db, version.id, conjunto)
+    ids_imagenes = set(imagen_a_archivo)
     if any(m.imagenId not in ids_imagenes for m in marcas):
         raise HTTPException(status_code=422, detail="Una marca está sobre una imagen que no es de este envío")
+    por_archivo: dict[str, tuple[str, str | None]] | None = None
+    if veredictos is not None:
+        if not conjunto:
+            # Un envío de antes del 02/12/2026, o solo un link: no hay archivos que revisar de a uno.
+            raise HTTPException(status_code=422, detail="Este envío no trae archivos para revisar uno por uno: recargá")
+        por_archivo = {}
+        for v in veredictos:
+            if v.archivoId in por_archivo:
+                raise HTTPException(status_code=422, detail="Una imagen viene dos veces: recargá")
+            por_archivo[v.archivoId] = (v.veredicto, (v.comentario or "").strip() or None)
+        try:
+            por_imagen.controlar(
+                decision, por_archivo, [a.id for a in conjunto],
+                Counter(imagen_a_archivo.get(m.imagenId) for m in marcas), comentario is not None,
+                nombres={a.id: a.nombre for a in conjunto},
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
     if decision == reglas.AVANZAR and not comentario and reglas.vinieron_todas(
         len(tipos_de_tarea.piezas_del_pedido(tarea.tipo, list(tarea.opciones or []))), len(ids_imagenes),
         version.faltan,
@@ -2512,10 +2851,20 @@ async def _aplicar_decision(
         raise HTTPException(status_code=422, detail=_AVANZAR_CON_TODO)
 
     ahora = datetime.now(timezone.utc)
-    db.add(CalendarioDecision(
+    nueva = CalendarioDecision(
         version_id=version.id, aprobador_id=aprobador, decidido_por_id=current_user.id, orden=orden,
         decision=decision, comentario=comentario, nota_interna=nota_interna,
-    ))
+    )
+    db.add(nueva)
+    if por_archivo is not None:
+        # Cada veredicto, con la decisión (hace falta su número) y en el orden del envío.
+        await db.flush()
+        for a in conjunto:
+            veredicto, de_este = por_archivo[a.id]
+            db.add(CalendarioVeredicto(
+                version_id=version.id, archivo_id=a.id, decision_id=nueva.id, veredicto=veredicto,
+                comentario=de_este, decidido_por_id=current_user.id,
+            ))
     hay = (await db.execute(
         select(func.coalesce(func.max(CalendarioMarca.numero), 0)).where(CalendarioMarca.version_id == version.id)
     )).scalar_one()
@@ -2576,13 +2925,26 @@ async def _aplicar_decision(
                 mando, tarea.titulo, barra.nombre, aprobo_antes=quien,
             ), f"revisar-{siguiente}")
     elif resultado == "cambios":
+        # Imagen por imagen (31/12/2026): lo que quedó aprobado y lo que no
+        # («de los 4 que mandaste, 2 quedaron aprobados y 2 necesitan cambios»).
+        if por_archivo is None:
+            mensaje = reglas.mensaje_de_cambios(quien, tarea.titulo, len(marcas))
+        else:
+            mensaje = por_imagen.mensaje_de_veredictos(quien, tarea.titulo, _resumen_de_veredictos(conjunto, por_archivo))
         for uid in quienes_la_hacen:
-            await avisar(uid, reglas.mensaje_de_cambios(quien, tarea.titulo, len(marcas)), "cambios")
+            await avisar(uid, mensaje, "cambios")
     elif resultado == reglas.AVANZAR:
         # El OK para avanzar (25/11/2026): a quien la hace, que siga con lo
         # que falta. La fase no se aprobó: nada para quien la pidió.
+        if por_archivo is None:
+            mensaje = reglas.mensaje_de_avanzar(quien, tarea.titulo, comentario)
+        else:
+            mensaje = por_imagen.mensaje_de_veredictos(
+                quien, tarea.titulo, _resumen_de_veredictos(conjunto, por_archivo),
+                sigue="Seguí con lo que falta." + (f" Dice: «{comentario}»" if comentario else ""),
+            )
         for uid in quienes_la_hacen:
-            await avisar(uid, reglas.mensaje_de_avanzar(quien, tarea.titulo, comentario), "avanzar")
+            await avisar(uid, mensaje, "avanzar")
     else:
         terminada = entrega.momento == "aprobada"
         siguiente_fase = None

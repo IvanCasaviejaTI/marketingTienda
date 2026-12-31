@@ -706,6 +706,10 @@ def mensaje_de_sku(archivos: Iterable[tuple[str, str | None]]) -> str | None:
     return falta_el_sku(faltan) if faltan else None
 
 
+# El id de un archivo de un envío («ar-…»), como los demás ids de la plataforma.
+_ID_DE_ARCHIVO = re.compile(r"[A-Za-z0-9_-]{1,64}")
+
+
 def archivos_validos(texto: str | None, partes: int, indices: Iterable[int] = ()) -> list[dict] | None:
     """La lista `archivos` del formulario de envío (JSON), controlada: un
     renglón por cada imagen que viaja (`parte`: su lugar en `imagenes`) y por
@@ -717,7 +721,10 @@ def archivos_validos(texto: str | None, partes: int, indices: Iterable[int] = ()
     nada, van en None. Desde el 31/12/2026 (la ficha de cada archivo), de las
     sueltas también lo que pesa el original (`peso`, en bytes) y su tipo
     (`tipo`, «image/svg+xml»): un tipo que no tiene esa forma va en None (un
-    navegador que no lo sabe manda «»), no frena el envío.
+    navegador que no lo sabe manda «»), no frena el envío. Y desde el mismo
+    día (0142, imagen por imagen), `reemplaza`: el id del archivo del envío
+    anterior que este viene a reemplazar, si la agencia lo eligió (la ruta lo
+    controla contra lo de antes: uno que no es de ahí se ignora).
 
     `partes`: cuántas imágenes viajan. `indices`: los lugares del ZIP que son
     imagen, PDF o video. None si no vino (una pantalla de antes). ValueError
@@ -764,6 +771,9 @@ def archivos_validos(texto: str | None, partes: int, indices: Iterable[int] = ()
         peso = fila.get("peso")
         if peso is not None and not entero(peso, 0, MAX_PESO_ORIGINAL):
             raise ValueError(ARCHIVOS_MAL)
+        reemplaza = fila.get("reemplaza")
+        if reemplaza is not None and not (isinstance(reemplaza, str) and _ID_DE_ARCHIVO.fullmatch(reemplaza)):
+            raise ValueError(ARCHIVOS_MAL)
         if parte is not None:
             vistas_partes.add(parte)
         if indice is not None:
@@ -772,7 +782,7 @@ def archivos_validos(texto: str | None, partes: int, indices: Iterable[int] = ()
             "parte": parte, "indice": indice, "nombre": limpio(fila.get("nombre")),
             "medidas": (ancho, alto) if ancho is not None else None,
             "sku": fila.get("sku"), "pieza": limpio(fila.get("pieza")),
-            "peso": peso, "tipo": tipo_mime_valido(fila.get("tipo")),
+            "peso": peso, "tipo": tipo_mime_valido(fila.get("tipo")), "reemplaza": reemplaza,
         })
     return salida
 
