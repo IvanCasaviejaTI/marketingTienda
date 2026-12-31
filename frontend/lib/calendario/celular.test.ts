@@ -4,7 +4,7 @@
  *     npm run test:calendario
  */
 import {
-  agendaPorDia, bordesDelScroll, diaConNombre, guardar, leerGuardado, topesDelCelular, vistaDelCelular, zoomDelCelular,
+  agendaPorDia, bordesDelScroll, corrimientoParaVer, diaConNombre, guardar, leerGuardado, topesDelCelular, vistaDelCelular, zoomDelCelular,
 } from './celular'
 
 let fallos = 0
@@ -44,6 +44,15 @@ igual('en el medio: las dos', bordesDelScroll(200, 300, 900), { izquierda: true,
 igual('al final: solo a la izquierda', bordesDelScroll(600, 300, 900), { izquierda: true, derecha: false })
 igual('medio píxel antes del final cuenta como el final', bordesDelScroll(598.5, 300, 900), { izquierda: true, derecha: false })
 igual('dos píxeles de más no es desbordar', bordesDelScroll(0, 300, 302), { izquierda: false, derecha: false })
+
+console.log('\nun aviso que aparece abajo, arriba de la barra')
+// 390×844: la barra de abajo empieza en 774; la caja que se desliza, en 57.
+igual('se ve entero: no se mueve', corrimientoParaVer(600, 700, 57, 774), 0)
+igual('justo al borde con el aire: no se mueve', corrimientoParaVer(700, 762, 57, 774), 0)
+igual('tapado por la barra (QA 31/12): baja lo justo', corrimientoParaVer(760, 820, 57, 774), 58)
+igual('con el teclado abierto, el borde es el teclado', corrimientoParaVer(500, 560, 57, 450), 122)
+igual('nunca tanto que se vaya el borde de arriba', corrimientoParaVer(100, 900, 57, 774), 31)
+igual('ya arriba de todo: no se mueve', corrimientoParaVer(60, 900, 57, 774), 0)
 
 console.log('\nel ancho de un día en el celular')
 // 390 px: la sección mide 364 y la columna de categorías 84 → 280 para los días.

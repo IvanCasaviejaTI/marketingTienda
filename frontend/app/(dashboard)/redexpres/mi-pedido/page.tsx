@@ -16,6 +16,7 @@ import { esMesPasado, estadoDelPedido, mesParaAbrir } from "@/lib/redexpres/esta
 import { estadoDelGuardado } from "@/lib/redexpres/guardado";
 import { claveDeGuardado, crearCola } from "@/lib/redexpres/cola";
 import { CLAVE_PENDIENTE, leerPendiente, queReponer, type Pendiente } from "@/lib/redexpres/pendiente";
+import { llevarSobreLaBarra } from "@/lib/scroll";
 
 // Un guardado que tarda más que esto se da por fallado («No se guardó ·
 // Reintentar»): si no, trababa a los que venían atrás en la fila.
@@ -123,6 +124,9 @@ export default function MiPedidoPage() {
   // Escribió más que el tope: qué escribió, en qué casilla, y queda dicho
   // debajo de ella hasta la próxima tecla (el aviso que se iba solo no alcanzaba).
   const [tope, setTope] = useState<{ col: string; escrito: string; max: number } | null>(null);
+  // El renglón debajo de la casilla del tope: al aparecer (o crecer con «Guardando…») se corre arriba de la
+  // barra de abajo del teléfono, que lo tapaba si la casilla estaba cerca del borde (QA 31/12, a 390 px).
+  const avisoDelTope = useRef<HTMLParagraphElement>(null);
   // Para el aviso del navegador al cerrar: solo si lo último no se pudo guardar.
   const falloRef = useRef(fallo);
   useEffect(() => { falloRef.current = fallo; }, [fallo]);
@@ -521,12 +525,17 @@ export default function MiPedidoPage() {
       </span>
     ) : null;
     return (
-      <p aria-live="polite" className={clsx("text-xs font-medium", (contenido || pasoElTope) && "mt-1 space-y-1")}>
+      <p ref={pasoElTope ? avisoDelTope : undefined} aria-live="polite" className={clsx("text-xs font-medium", (contenido || pasoElTope) && "mt-1 space-y-1")}>
         {pasoElTope}
         {contenido}
       </p>
     );
   }
+  useEffect(() => {
+    if (!tope) return;
+    const cuadro = requestAnimationFrame(() => llevarSobreLaBarra(avisoDelTope.current));
+    return () => cancelAnimationFrame(cuadro);
+  }, [tope, guardado]);
   // Si mientras pregunta vuelve a escribir, la pregunta se va: se confirma
   // recién cuando lo escrito ya está guardado.
   useEffect(() => { if (hasEdits) setPreguntando(false); }, [hasEdits]);

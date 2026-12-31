@@ -6,14 +6,15 @@
 // de una cadena se puede poner al día a mitad de semana (en segundo plano: solo
 // esos productos, con el código o el link que guardó el lunes). El servidor:
 // backend/app/services/catalogo_competencia.py.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { ChevronLeft, ChevronRight, ExternalLink, RefreshCw, Search } from 'lucide-react'
 import { miCompetenciaApi } from '@/lib/api'
+import { useBordesDelScroll } from '@/hooks/useBordesDelScroll'
 import { extractErrorDetail } from '@/lib/errors'
 import {
-  cuandoDicho, diaCorto, haciaDonde, precioDicho, seccionDicha, seccionesParaElegir, signoDeMoneda, variacionDicha,
+  cuandoDicho, diaCorto, haciaDonde, precioDicho, seccionDicha, seccionesParaElegir, semanasDeLaMasNueva, signoDeMoneda, variacionDicha,
   type CadenaDeLaSeccion, type OrdenDeProductos, type PreciosDeLaSeccion, type ProductosDeLaSeccion, type SemanaDeCadena,
 } from '@/lib/mi-competencia'
 
@@ -205,6 +206,53 @@ function CeldaDeSemana({ s }: { s: SemanaDeCadena | null }) {
   )
 }
 
+/**
+ * Lo que se desliza de costado: en el borde del lado que tiene más, el
+ * desvanecido y la flechita de Campañas (H-051), para que en el celular se
+ * sepa que hay más columnas. Si todo entra, no se ve nada.
+ */
+function Deslizable({ children, className = '' }: { children: (corrida: boolean) => ReactNode; className?: string }) {
+  const ref = useRef<HTMLDivElement>(null)
+  const bordes = useBordesDelScroll(ref)
+  return (
+    <div className={`relative ${className}`}>
+      <div ref={ref} className="overflow-x-auto">{children(bordes.izquierda)}</div>
+      {bordes.derecha && (
+        <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 z-20 flex w-8 items-start justify-end bg-gradient-to-l from-white/90 to-transparent pr-1 pt-2 dark:from-slate-900/90">
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/75 text-white shadow-sm dark:bg-white/85 dark:text-slate-900">
+            <ChevronRight size={16} />
+          </span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+/** Lo de «A mitad de semana» de una cadena: cuándo se puso al día y el botón (o «Solo los lunes»). */
+function AMitadDeSemana({ c, puede, enCurso, onPonerAlDia }: {
+  c: CadenaDeLaSeccion
+  puede: boolean
+  enCurso: boolean
+  onPonerAlDia: (c: CadenaDeLaSeccion) => void
+}) {
+  const { t } = useTranslation()
+  return (
+    <>
+      {c.al_dia && (
+        <span className="block">{t('preciosSeccion.puestoAlDia', 'Al día el {{cuando}}', { cuando: cuandoDicho(c.al_dia.hecho) })}</span>
+      )}
+      {!c.se_pone_al_dia ? (
+        <span className="block">{t('preciosSeccion.soloLunes', 'Solo los lunes')}</span>
+      ) : puede ? (
+        <button type="button" onClick={() => onPonerAlDia(c)} disabled={enCurso}
+          className="min-h-[36px] font-medium text-brand-700 hover:underline disabled:cursor-not-allowed disabled:opacity-50 dark:text-brand-300">
+          {t('preciosSeccion.ponerAlDia', 'Poner al día')}
+        </button>
+      ) : null}
+    </>
+  )
+}
+
 function TablaDeCadenas({ datos, elegida, enCurso, onElegir, onPonerAlDia }: {
   datos: PreciosDeLaSeccion
   elegida: string | null
@@ -213,63 +261,70 @@ function TablaDeCadenas({ datos, elegida, enCurso, onElegir, onPonerAlDia }: {
   onPonerAlDia: (c: CadenaDeLaSeccion) => void
 }) {
   const { t } = useTranslation()
+  // La semana más nueva primero, como en los productos de abajo: en el celular
+  // es la que se ve sin deslizar (antes quedaba a la derecha, escondida).
+  const columnas = semanasDeLaMasNueva(datos.semanas)
+  // La columna de la cadena queda fija al deslizar; con la sombra se ve que lo de atrás corre.
+  const fija = (corrida: boolean) => `sticky left-0 z-10 ${corrida ? 'shadow-[6px_0_6px_-6px_rgb(15_23_42/0.25)] dark:shadow-[6px_0_6px_-6px_rgb(0_0_0/0.7)]' : ''}`
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
-      <table className="w-full min-w-[40rem] text-sm">
+    <Deslizable className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
+      {(corrida) => (
+      <table className="w-full text-sm lg:min-w-[40rem]">
         <thead>
           <tr className="border-b border-slate-200 text-left text-xs font-medium text-slate-600 dark:border-slate-700 dark:text-slate-400">
-            <th scope="col" className="px-3 py-2">{t('preciosSeccion.cadena', 'Cadena')}</th>
+            <th scope="col" className={`${fija(corrida)} bg-white px-3 py-2 dark:bg-slate-900`}>{t('preciosSeccion.cadena', 'Cadena')}</th>
             <th scope="col" className="px-3 py-2 text-right">{t('preciosSeccion.productos', 'Productos')}</th>
-            {datos.semanas.map((f) => (
-              <th key={f} scope="col" className="px-3 py-2 text-right">{diaCorto(f)}</th>
+            {columnas.map(({ fecha }) => (
+              <th key={fecha} scope="col" className="whitespace-nowrap px-3 py-2 text-right">{diaCorto(fecha)}</th>
             ))}
-            <th scope="col" className="px-3 py-2">{t('preciosSeccion.aMitadDeSemana', 'A mitad de semana')}</th>
+            <th scope="col" className="hidden px-3 py-2 lg:table-cell">{t('preciosSeccion.aMitadDeSemana', 'A mitad de semana')}</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
           {datos.cadenas.map((c) => {
             const ultima = c.semanas[c.semanas.length - 1]
             const abierta = elegida === c.cadena
+            // La celda fija no puede ser transparente (se vería lo que corre por debajo):
+            // el mismo color de la fila, pintado sobre el blanco de la tarjeta.
+            const fondo = abierta
+              ? 'bg-white bg-gradient-to-r from-brand-50/60 to-brand-50/60 dark:bg-slate-900 dark:from-brand-500/10 dark:to-brand-500/10'
+              : 'bg-white group-hover:bg-slate-50 dark:bg-slate-900 dark:group-hover:bg-gradient-to-r dark:group-hover:from-slate-800/60 dark:group-hover:to-slate-800/60'
             return (
-              <tr key={c.cadena} className={abierta ? 'bg-brand-50/60 dark:bg-brand-500/10' : 'hover:bg-slate-50 dark:hover:bg-slate-800/60'}>
-                <th scope="row" className="px-3 py-2 text-left font-normal">
+              <tr key={c.cadena} className={abierta ? 'bg-brand-50/60 dark:bg-brand-500/10' : 'group hover:bg-slate-50 dark:hover:bg-slate-800/60'}>
+                <th scope="row" className={`${fija(corrida)} ${fondo} min-w-[7.5rem] px-3 py-2 text-left font-normal`}>
                   <button type="button" onClick={() => onElegir(c.cadena)} aria-expanded={abierta}
                     className="min-h-[44px] text-left sm:min-h-0">
                     <span className="font-medium text-slate-900 underline-offset-2 hover:underline dark:text-slate-100">{c.cadena}</span>
                     {c.es_tuya && <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] text-slate-700 dark:bg-slate-800 dark:text-slate-300">{t('preciosSeccion.tuya', 'tuya')}</span>}
                     {c.sucursal && <span className="block text-xs text-slate-500 dark:text-slate-400">{c.sucursal}</span>}
                   </button>
+                  {/* En el celular y la tablet, «Poner al día» va acá, en la columna fija:
+                      al final de la fila quedaba fuera de la pantalla (QA 31/12, a 390 px). */}
+                  <div className="text-xs text-slate-600 dark:text-slate-400 lg:hidden">
+                    <AMitadDeSemana c={c} puede={datos.puede_poner_al_dia} enCurso={enCurso} onPonerAlDia={onPonerAlDia} />
+                  </div>
                 </th>
                 <td className="px-3 py-2 text-right tabular-nums text-slate-800 dark:text-slate-200">
                   {ultima ? ultima.productos.toLocaleString('es-UY') : '—'}
                   {ultima && ultima.sin_stock > 0 && (
-                    <span className="block text-xs text-slate-500 dark:text-slate-400">
+                    <span className="block whitespace-nowrap text-xs text-slate-500 dark:text-slate-400">
                       {t('preciosSeccion.sinStock', '{{n}} sin stock', { n: ultima.sin_stock.toLocaleString('es-UY') })}
                     </span>
                   )}
                 </td>
-                {c.semanas.map((s, i) => (
-                  <td key={datos.semanas[i]} className="px-3 py-2 text-right"><CeldaDeSemana s={s} /></td>
+                {columnas.map(({ fecha, i }) => (
+                  <td key={fecha} className="px-3 py-2 text-right"><CeldaDeSemana s={c.semanas[i] ?? null} /></td>
                 ))}
-                <td className="px-3 py-2 text-xs text-slate-600 dark:text-slate-400">
-                  {c.al_dia && (
-                    <span className="block">{t('preciosSeccion.puestoAlDia', 'Al día el {{cuando}}', { cuando: cuandoDicho(c.al_dia.hecho) })}</span>
-                  )}
-                  {!c.se_pone_al_dia ? (
-                    <span>{t('preciosSeccion.soloLunes', 'Solo los lunes')}</span>
-                  ) : datos.puede_poner_al_dia ? (
-                    <button type="button" onClick={() => onPonerAlDia(c)} disabled={enCurso}
-                      className="min-h-[36px] font-medium text-brand-700 hover:underline disabled:cursor-not-allowed disabled:opacity-50 dark:text-brand-300">
-                      {t('preciosSeccion.ponerAlDia', 'Poner al día')}
-                    </button>
-                  ) : null}
+                <td className="hidden px-3 py-2 text-xs text-slate-600 dark:text-slate-400 lg:table-cell">
+                  <AMitadDeSemana c={c} puede={datos.puede_poner_al_dia} enCurso={enCurso} onPonerAlDia={onPonerAlDia} />
                 </td>
               </tr>
             )
           })}
         </tbody>
       </table>
-    </div>
+      )}
+    </Deslizable>
   )
 }
 
@@ -340,7 +395,8 @@ function ProductosDeLaCadena({ seccion, cadena, onCerrar }: {
       ) : datos.productos.length === 0 ? (
         <p className="text-sm text-slate-700 dark:text-slate-300">{t('preciosSeccion.ningunProducto', 'Ningún producto así.')}</p>
       ) : (
-        <div className="overflow-x-auto">
+        <Deslizable>
+          {() => (
           <table className="w-full min-w-[44rem] text-sm">
             <thead>
               <tr className="border-b border-slate-200 text-left text-xs font-medium text-slate-600 dark:border-slate-700 dark:text-slate-400">
@@ -393,7 +449,8 @@ function ProductosDeLaCadena({ seccion, cadena, onCerrar }: {
               })}
             </tbody>
           </table>
-        </div>
+          )}
+        </Deslizable>
       )}
 
       {datos && datos.paginas > 1 && (
