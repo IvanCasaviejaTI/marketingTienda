@@ -5569,7 +5569,8 @@ def test_imagen_por_imagen_con_cadena_y_reemplazo_elegido(monkeypatch):
         # La agencia manda un Checkout nuevo y dice que reemplaza al aprobado.
         checkout_nuevo = _jpeg_de_verdad(412, 157, "red")
         r = await _mandar_archivos(a1, tarea_id, v2, sueltas=[(checkout_nuevo, checkout_nuevo)], archivos=[
-            {"parte": 0, "nombre": "checkout nuevo.jpg", "ancho": 412, "alto": 157, "reemplaza": checkout}])
+            {"parte": 0, "nombre": "checkout nuevo.jpg", "ancho": 412, "alto": 157, "pieza": "BANNER-CHECKOUT",
+             "reemplaza": checkout}])
         assert r.status_code == 201 and r.json()["arrastrados"] == 1, r.text
         envio2 = (await _detalle(lucia, tarea_id))["fases"][0]["versiones"][1]
         assert [(a["pieza"], a["anterior"], a["veredicto"]) for a in envio2["archivos"]] == [("Checkout", checkout, None)]
