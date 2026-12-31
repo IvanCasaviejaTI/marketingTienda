@@ -1798,7 +1798,7 @@ Noche: lunes.
 
 `packaging.archivos-y-entregas` · crítica media · funcion · sin IA · solo en la copia
 
-- **API:** `GET /api/v1/packaging/solicitudes/{id}/ficha` · `POST /api/v1/packaging/solicitudes/{id}/archivos` · `DELETE /api/v1/packaging/archivos/{id}` · `GET /api/v1/packaging/archivos/{id}/enlace` · `POST /api/v1/packaging/solicitudes/{id}/entregas` · `POST /api/v1/packaging/entregas/{id}/revision`
+- **API:** `GET /api/v1/packaging/solicitudes/{id}/ficha` · `POST /api/v1/packaging/solicitudes/{id}/archivos` · `DELETE /api/v1/packaging/archivos/{id}` · `GET /api/v1/packaging/archivos/{id}/enlace` · `GET /api/v1/packaging/descarga` · `POST /api/v1/packaging/solicitudes/{id}/entregas` · `POST /api/v1/packaging/entregas/{id}/revision`
 - **Quién:** El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12)
 - **Permiso:** Ver la ficha, bajar y entregar: packaging.tablero.view; adjuntar al pedido: quien lo pidió (packaging.pedido.create) o packaging.tablero.manage; comentar (sin aprobación) y aprobar o rechazar entregas: packaging.tablero.manage
 - **Qué hace:** Adjuntar archivos al troquel y a la información legal del pedido (no obligatorio; los ve todo el tablero) y, en la ficha, que cada área suba su entrega (archivos y comentario). Hasta que quien coordina la aprueba, la ven solo quien la subió y quien coordina; aprobada, todo el tablero. Lo que manda quien coordina es un comentario («Comentar»): no se aprueba, lo ve todo el tablero y les avisa en la campanita a los del pedido. Los archivos van al Storage (bucket privado packaging-archivos) y se bajan con un link firmado de 10 minutos.
@@ -4911,7 +4911,7 @@ Noche: viernes.
 
 `escuadron.correo` · crítica alta · api · sin IA · en producción solo se mira; lo que escribe, en la copia
 
-- **API:** `POST /api/v1/escuadron/correo/enviar`
+- **API:** `POST /api/v1/escuadron/correo/enviar` · `POST /api/v1/escuadron/correo/copia`
 - **Quién:** Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente
 - **Permiso:** Solo la cuenta de agente de las rutinas
 - **Qué hace:** Las rutinas le pasan un mail armado y sale por Gmail. Tope de 250 destinatarios en 24 h y 120 por hora.
