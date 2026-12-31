@@ -49,6 +49,9 @@ LARGO_COMENTARIO = 2000
 # Uno por archivo del conjunto: un ZIP entra con hasta 60 (materiales) y el
 # envío anota hasta 100 (reglas.MAX_FILAS_DE_ARCHIVOS), más lo arrastrado.
 MAX_VEREDICTOS = 200
+# Lo que manda la pantalla en `reemplaza` cuando la agencia dijo que un
+# archivo nuevo no reemplaza a ninguno de antes: así no se empareja solo.
+NINGUNO = "-"
 # Una cadena de archivos más larga que esto es un error en la base (un ciclo):
 # se corta en vez de colgarse.
 _MAX_ESLABONES = 1000
@@ -172,17 +175,21 @@ def emparejar(nuevos: list[tuple | None], base: list[DeAntes], elegidos: Mapping
        y no un duplicado). Con varias de la misma pieza (tres cenefas A4), por
        el orden del envío.
 
-    Cada archivo de antes se reemplaza una sola vez. Pura."""
+    Cada archivo de antes se reemplaza una sola vez. `NINGUNO` en `elegidos`:
+    la agencia dijo que ese no reemplaza a nada (no se empareja solo). Pura."""
     usados: set[str] = set()
     salida: dict[int, str] = {}
+    salteados: set[int] = set()
     de_antes = {b.id for b in base}
     for lugar, elegido in (elegidos or {}).items():
-        if 0 <= lugar < len(nuevos) and elegido in de_antes and elegido not in usados:
+        if elegido == NINGUNO:
+            salteados.add(lugar)
+        elif 0 <= lugar < len(nuevos) and elegido in de_antes and elegido not in usados:
             salida[lugar] = elegido
             usados.add(elegido)
     orden = (CAMBIOS, None, APROBADA)
     for lugar, k in enumerate(nuevos):
-        if lugar in salida or k is None:
+        if lugar in salida or lugar in salteados or k is None:
             continue
         for veredicto in orden:
             cand = next((b for b in base if b.id not in usados and b.clave == k and b.veredicto == veredicto), None)

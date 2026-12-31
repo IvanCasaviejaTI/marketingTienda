@@ -111,6 +111,8 @@ def test_primero_lo_que_eligio_la_agencia_y_con_varias_iguales_por_orden():
     # Lo elegido que no es de antes se ignora; y cada una de antes se reemplaza una vez.
     assert v.emparejar([("pieza", "cenefa a4", "")], base, {0: "ar-otro"}) == {0: A}
     assert v.emparejar([None, ("pieza", "otra", "")], base) == {}
+    # Dijo que la nueva no reemplaza a ninguna: no se empareja sola.
+    assert v.emparejar([("pieza", "cenefa a4", ""), ("pieza", "cenefa a4", "")], base, {0: v.NINGUNO}) == {1: A}
     tres = [("pieza", "cenefa a4", "")] * 4
     assert v.emparejar(tres, base) == {0: A, 1: B, 2: C}
 

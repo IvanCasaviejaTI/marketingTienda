@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useImperativeHandle, useRef, useState, useSyncExternalStore, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ExternalLink, ListChecks, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, ExternalLink, ListChecks, Lock, PenLine, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { entregasApi } from '@/lib/api'
 import { conQueComparar, mismaMedida, type Eleccion } from '@/lib/calendario/comparar'
@@ -23,8 +23,16 @@ import { rotuloDeArchivo } from '@/lib/calendario/nombres'
 import {
   marcaDesdeObservacion, textoConArchivo, tieneLugar, type ObservacionIA, type RevisionIA,
 } from '@/lib/calendario/revision-ia'
+import {
+  archivosConHistoria, comoQueda, conCambiosSinDecirQue, conjuntoDelEnvio, cuentas, decisionDelEnvio, estadosIniciales,
+  marcasPorArchivo, preguntarPorSinRevisar, textoAlMandarPorImagen, textoDeLaCuenta, veredictosParaMandar,
+  type ArchivoDelConjunto, type Estados,
+} from '@/lib/calendario/veredictos'
+import type { Veredicto } from '@/lib/calendario/entregas'
 import { BotonCompararCon, ListaParaComparar, type PartesDelEnvio } from './CompararCon'
 import { FichaDeArchivo } from './FichaDeArchivo'
+import { HistorialDePieza } from './HistorialDePieza'
+import { BotonesDeVeredicto, EstadoDeImagen, ListaPorImagen, nombreDeArchivo } from './PorImagen'
 import { ImagenConMarcas, Miniatura, type Pin } from './ImagenConMarcas'
 import { ParaRevisar, PiezasQueNoVinieron, cuantasParaRevisar, type FilaParaRevisar } from './ParaRevisar'
 import {
@@ -72,6 +80,11 @@ function useEsNotebook(): boolean {
     () => window.matchMedia(NOTEBOOK).matches,
     () => false,
   )
+}
+
+/** La clave de una marca nueva (solo en la pantalla). */
+function nuevaClave(): string {
+  return `n${Date.now()}${Math.random().toString(36).slice(2, 6)}`
 }
 
 function detalleDeError(e: unknown): string | null {
@@ -150,7 +163,29 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
   const [eligiendo, setEligiendo] = useState(false)
   const botonCompararCon = useRef<HTMLButtonElement>(null)
   const idListaComparar = useId()
-  const [activa, setActiva] = useState(version.imagenes[0]?.id ?? '')
+  // Imagen por imagen (31/12/2026, Ivan: «aprobar por imagen y no tanto por
+  // tarea entregada»): el conjunto del envío (lo que mandó y, al final, lo que
+  // viene aprobado de antes, con las imágenes de su original) y lo que se va
+  // diciendo de cada archivo. Un envío de antes (sin archivos anotados, o solo
+  // un link) se revisa como siempre: sin esto.
+  const conjunto = conjuntoDelEnvio(version)
+  const imagenesDelEnvio = conjunto.imagenes
+  const porImagen = conjunto.archivos.length > 0
+  const [estados, setEstados] = useState<Estados>(() => estadosIniciales(conjunto.archivos))
+  // Las que se revisaron a mano (para preguntar por las que no, antes de mandar).
+  const [tocadas, setTocadas] = useState<string[]>([])
+  const [historiaDe, setHistoriaDe] = useState<string | null>(null)
+  const [preguntandoSinRevisar, setPreguntandoSinRevisar] = useState<TipoDecision | null>(null)
+  const idPreguntaSinRevisar = useId()
+  const versionDeLosEstados = useRef(version.id)
+  useEffect(() => {
+    if (versionDeLosEstados.current === version.id) return
+    versionDeLosEstados.current = version.id
+    setEstados(estadosIniciales(conjuntoDelEnvio(version).archivos))
+    setTocadas([])
+    setPreguntandoSinRevisar(null)
+  }, [version])
+  const [activa, setActiva] = useState(imagenesDelEnvio[0]?.id ?? '')
   const [nuevas, setNuevas] = useState<Nueva[]>([])
   const [elegido, setElegido] = useState<string | null>(null)
   const [comentario, setComentario] = useState('')
@@ -169,7 +204,14 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
   const [abrioMateriales, setAbrioMateriales] = useState(false)
   const [sinAbrirPara, setSinAbrirPara] = useState<TipoDecision | null>(null)
   const idPreguntaLink = useId()
-  useEffect(() => { setAbrioMateriales(false); setSinAbrirPara(null) }, [version.id])
+  // Otro envío (la agencia volvió a mandar): se vuelve a preguntar.
+  const versionDelLink = useRef(version.id)
+  useEffect(() => {
+    if (versionDelLink.current === version.id) return
+    versionDelLink.current = version.id
+    setAbrioMateriales(false)
+    setSinAbrirPara(null)
+  }, [version.id])
   // El comentario para la agencia: «Avanzar» con todo entregado lleva acá (H-036).
   const campoComentario = useRef<HTMLTextAreaElement>(null)
   // Lo que encontró la IA. Solo se pide si el servidor dice que esta persona
@@ -321,8 +363,8 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
   // persona; si no, la anterior de su misma medida (un triple con el triple,
   // aunque después hayan llegado los genéricos); si no hay, el envío
   // anterior. Las medidas vienen con la tarjeta: no se pide nada.
-  const actual = version.imagenes.find(i => i.id === activa) ?? null
-  const comparacion = conQueComparar(activa, version.imagenes, candidatos, loDeAntes?.id ?? null, elecciones[activa] ?? null)
+  const actual = imagenesDelEnvio.find(i => i.id === activa) ?? null
+  const comparacion = conQueComparar(activa, imagenesDelEnvio, candidatos, loDeAntes?.id ?? null, elecciones[activa] ?? null)
   const anterior: Version | null = candidatos.find(v => v.id === comparacion.envio) ?? null
   const imagenAnterior = comparacion.imagen
   const deLaMismaMedida = !!actual && !!anterior
@@ -356,14 +398,16 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
   const ordenActiva = actual?.orden ?? 0
   // De qué archivo es la imagen que se mira (02/12/2026): su nombre y su SKU,
   // «Header (mobile) 640x260 · SKU 580735». Los envíos de antes no tienen.
-  const archivoActivo = actual?.archivo ? (version.archivos ?? []).find(a => a.id === actual.archivo) ?? null : null
+  const archivoActivo: ArchivoDelConjunto | null = actual?.archivo
+    ? conjunto.archivos.find(a => a.id === actual.archivo) ?? null : null
   const rotulo = archivoActivo ? rotuloDeArchivo(archivoActivo.nombre, archivoActivo.sku) : null
-  const numeroActiva = version.imagenes.findIndex(i => i.id === activa) + 1
+  const numeroActiva = imagenesDelEnvio.findIndex(i => i.id === activa) + 1
   // Las imágenes entre las que se cambia: el lugar de la imagen toma el alto
   // de la más alta (25/11/2026). Comparando, las de los dos envíos, así las
   // dos columnas (o las dos pestañas, en el teléfono) quedan del mismo alto.
   const vivasDe = (v: Version | null) => (v?.imagenes ?? []).filter(i => !i.purgada).map(i => i.id)
-  const ronda = comparar ? [...vivasDe(version), ...vivasDe(anterior)] : vivasDe(version)
+  const vivasDelEnvio = imagenesDelEnvio.filter(i => !i.purgada).map(i => i.id)
+  const ronda = comparar ? [...vivasDelEnvio, ...vivasDe(anterior)] : vivasDelEnvio
   const siguienteNumero = Math.max(0, ...version.marcas.map(m => m.numero)) + 1
   const numeroDe = (i: number) => siguienteNumero + i
   const pinesNuevos: Pin[] = nuevas.flatMap((n, i) => (n.imagenId === activa
@@ -401,7 +445,8 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
     : []
   const pinesActuales = [...pinesDe(version.marcas, activa), ...pinesNuevos, ...pinIA]
   const hayMarcas = nuevas.length > 0
-  const hayAlgo = hayMarcas || comentario.trim() !== '' || notaInterna.trim() !== ''
+  // Imagen por imagen, también lo que se dijo de cada una (31/12/2026).
+  const hayAlgo = hayMarcas || comentario.trim() !== '' || notaInterna.trim() !== '' || tocadas.length > 0
   // Para pedir cambios hace falta algo que quien la hace VEA: una marca o el
   // comentario. La nota interna no cuenta (el servidor la rechaza igual:
   // quien la hace no sabría qué cambiar).
@@ -418,8 +463,9 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
   // Lo que falta, para la pregunta antes de aprobar (H-023).
   const faltanSiAprueba = faltanAlAprobar('aprobada', enLaFase?.faltan)
   // El botón grande (25/11/2026): Avanzar, salvo que ya estén todas las piezas.
+  // Lo arrastrado ya está: cuenta como pieza que vino (31/12/2026).
   const grande = botonGrandeAlRevisar(
-    detalle.tarea.piezas?.length ?? 0, version.imagenes.length, version.faltan, detalle.limites.imagenes,
+    detalle.tarea.piezas?.length ?? 0, imagenesDelEnvio.length, version.faltan, detalle.limites.imagenes,
   )
   const esUltimaFase = detalle.fases[detalle.fases.length - 1]?.id === version.faseId
   const turno = detalle.resumen.aprobadorDeTurno
@@ -427,6 +473,67 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
   const textoAprobar = textoDeAprobar(
     esUltimaFase, lugarEnLaCadena === -1 ? 0 : detalle.aprobadores.length - lugarEnLaCadena - 1,
   )
+
+  // Imagen por imagen: cuántas marcas tiene cada archivo, cómo va la cuenta y
+  // qué manda el botón grande (con alguna con cambios, «Avanzar» = 'cambios').
+  const marcasDeArchivo = marcasPorArchivo(nuevas, conjunto)
+  const cuenta = cuentas(conjunto.archivos, estados, marcasDeArchivo)
+  const decisionPrincipal = decisionDelEnvio(cuenta, grande)
+  const conHistoria = archivosConHistoria(detalle.fases)
+  const comoActivo = archivoActivo ? comoQueda(archivoActivo.id, estados, marcasDeArchivo) : null
+  const bloqueadaActiva = !!(archivoActivo && estados[archivoActivo.id]?.bloqueada)
+  /** Si la imagen es de algo que viene aprobado de antes (no se marca sin «Reabrir»). */
+  function esBloqueada(imagenId: string): boolean {
+    const archivo = imagenesDelEnvio.find(i => i.id === imagenId)?.archivo
+    return !!(archivo && estados[archivo]?.bloqueada)
+  }
+  function avisarBloqueada() {
+    toast.error('Viene aprobada de antes. Para marcar algo, «Reabrir».')
+  }
+  /** Lo que se dice de un archivo (null: sin revisar). Reabre lo bloqueado. */
+  function decir(id: string, veredicto: Veredicto | null) {
+    setEstados(prev => ({ ...prev, [id]: { comentario: prev[id]?.comentario ?? '', veredicto, bloqueada: false } }))
+    setTocadas(prev => (prev.includes(id) ? prev : [...prev, id]))
+  }
+  function aprobarArchivo(id: string) {
+    if (estados[id]?.bloqueada) return
+    if ((marcasDeArchivo[id] ?? 0) > 0) { toast.error('Tiene marcas tuyas: borralas para aprobarla.'); return }
+    decir(id, estados[id]?.veredicto === 'aprobada' ? null : 'aprobada')
+  }
+  const porEnfocarComentario = useRef<string | null>(null)
+  function cambiosEnArchivo(id: string) {
+    if (estados[id]?.bloqueada) return
+    if (estados[id]?.veredicto === 'cambios' && !(marcasDeArchivo[id] ?? 0)) { decir(id, null); return }
+    decir(id, 'cambios')
+    // En la notebook, el cursor va a qué cambiar en ella (en el teléfono no:
+    // se abriría el teclado y taparía la pieza; ahí se toca la imagen).
+    if (esNotebook) porEnfocarComentario.current = id
+  }
+  function comentarArchivo(id: string, texto: string) {
+    setEstados(prev => ({ ...prev, [id]: { veredicto: prev[id]?.veredicto ?? null, bloqueada: false, comentario: texto } }))
+  }
+  function aprobarSinRevisar() {
+    const sinRevisar = conjunto.archivos.filter(a => comoQueda(a.id, estados, marcasDeArchivo) === 'sin-revisar')
+    setEstados(prev => {
+      const nuevo = { ...prev }
+      for (const a of sinRevisar) nuevo[a.id] = { comentario: prev[a.id]?.comentario ?? '', veredicto: 'aprobada', bloqueada: false }
+      return nuevo
+    })
+    setTocadas(prev => [...new Set([...prev, ...sinRevisar.map(a => a.id)])])
+  }
+  function elegirArchivo(a: ArchivoDelConjunto) {
+    const imagen = imagenesDelEnvio.find(i => i.archivo === a.id && !i.purgada)
+    if (imagen) { setActiva(imagen.id); setLadoMovil('nueva') }
+  }
+  useEffect(() => {
+    const id = porEnfocarComentario.current
+    if (!id) return
+    porEnfocarComentario.current = null
+    const campo = document.querySelector<HTMLTextAreaElement>(`textarea[data-comentario-archivo="${id}"]`)
+    if (!campo) return
+    campo.focus({ preventScroll: true })
+    campo.scrollIntoView({ block: 'nearest' })
+  }, [estados])
 
   function hayLugarParaOtraMarca(): boolean {
     if (nuevas.length + version.marcas.length >= detalle.limites.marcas) {
@@ -436,10 +543,10 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
     return true
   }
 
-  const nuevaClave = () => `n${Date.now()}${Math.random().toString(36).slice(2, 6)}`
-
   function poner(x: number, y: number) {
+    if (porImagen && esBloqueada(activa)) { avisarBloqueada(); return }
     if (!hayLugarParaOtraMarca()) return
+    if (archivoActivo) setTocadas(prev => (prev.includes(archivoActivo.id) ? prev : [...prev, archivoActivo.id]))
     const clave = nuevaClave()
     porEnfocar.current = clave
     setNuevas(prev => [...prev, { clave, imagenId: activa, x, y, texto: '' }])
@@ -488,6 +595,7 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
     } else {
       const antes = pedidoAntes.find(m => m.id === h.id)
       const imagenId = antes ? mismaImagenQue(antes) : activa
+      if (porImagen && esBloqueada(imagenId)) { avisarBloqueada(); return }
       setNuevas(prev => [...prev, { clave, imagenId, x: antes?.x ?? 0.5, y: antes?.y ?? 0.5, texto: h.texto, desde: h.id }])
       setActiva(imagenId)
     }
@@ -550,12 +658,19 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
           imagenId: n.imagenId, x: n.x, y: n.y, texto: n.texto.trim(), observacionIA: n.observacionIA ?? null,
         })),
         notaInterna: notaInterna.trim() || null,
+        // Imagen por imagen: uno por archivo (lo sin revisar va aprobado: se
+        // preguntó antes, o no se tocó nada y mandar es aprobar todo).
+        ...(porImagen ? { veredictos: veredictosParaMandar(conjunto.archivos, estados, marcasDeArchivo) } : {}),
       })
       // Lo que se mandó ya no es un borrador (H-095).
       olvidarLoGuardado()
       // Con marcas o solo con el comentario, y a quién vuelve (H-097: decía
       // «con tus marcas» aunque no hubiera ninguna).
-      const texto = decision === 'cambios'
+      const texto = porImagen && decision === 'cambios'
+        ? textoAlMandarPorImagen({ ...cuenta, aprobadas: cuenta.aprobadas + cuenta.sinRevisar, sinRevisar: 0 }, quienLoMando)
+        : porImagen && decision === 'avanzar'
+          ? 'Listo: quedaron aprobadas. La agencia sigue con lo que falta.'
+          : decision === 'cambios'
         ? textoAlPedirCambios(nuevas.length, quienLoMando)
         : decision === 'avanzar'
           ? 'Listo: le diste el OK. Sigue con lo que falta.'
@@ -609,6 +724,61 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
     void decidir(decision)
   }
 
+  /** El botón grande de la revisión imagen por imagen: antes de mandar, que
+   *  cada una con cambios diga qué, y preguntar por las que quedaron sin
+   *  revisar (si se revisó alguna a mano). */
+  function mandar(decision: TipoDecision, yaPregunto = false) {
+    if (enviando) return
+    const sinDecir = conCambiosSinDecirQue(conjunto.archivos, estados, marcasDeArchivo, comentario)
+    if (sinDecir.length > 0) {
+      const a = conjunto.archivos.find(x => x.id === sinDecir[0])
+      if (a) elegirArchivo(a)
+      toast.error(`Decí qué cambiar en «${a ? nombreDeArchivo(a) : 'la imagen'}»: tocala donde va el cambio o escribilo.`)
+      return
+    }
+    if (!yaPregunto && preguntarPorSinRevisar(cuenta, tocadas.length + nuevas.length)) {
+      setPreguntandoSinRevisar(decision)
+      return
+    }
+    elegir(decision)
+  }
+
+  // Teclas (imagen por imagen): A aprueba la que se mira, C le pide cambios,
+  // H abre su historia, y las flechas pasan de una a otra. No mientras se
+  // escribe, ni con algo abierto encima.
+  const atajos = useRef({ aprobar: () => {}, cambios: () => {}, historia: () => {}, mover: (_paso: number) => {} })
+  useEffect(() => {
+    atajos.current = {
+      aprobar: () => { if (archivoActivo) aprobarArchivo(archivoActivo.id) },
+      cambios: () => { if (archivoActivo) cambiosEnArchivo(archivoActivo.id) },
+      historia: () => { if (archivoActivo && conHistoria.has(archivoActivo.id)) setHistoriaDe(archivoActivo.id) },
+      mover: (paso: number) => {
+        const i = vivasDelEnvio.indexOf(activa)
+        const siguiente = vivasDelEnvio[i + paso]
+        if (siguiente) setActiva(siguiente)
+      },
+    }
+  })
+  useEffect(() => {
+    if (!porImagen) return
+    const tecla = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
+      const donde = e.target as HTMLElement | null
+      if (donde?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return
+      if (document.querySelector('[data-encima-de-la-tarjeta]')) return
+      const k = e.key.toLowerCase()
+      if (k === 'arrowright') atajos.current.mover(1)
+      else if (k === 'arrowleft') atajos.current.mover(-1)
+      else if (k === 'a') atajos.current.aprobar()
+      else if (k === 'c') atajos.current.cambios()
+      else if (k === 'h') atajos.current.historia()
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', tecla)
+    return () => window.removeEventListener('keydown', tecla)
+  }, [porImagen])
+
   function cancelar() {
     if (hayAlgo && !confirmandoSalir) { setConfirmandoSalir(true); return }
     // Salir sin mandar es descartar lo de esta revisión. Lo que se ofrecía
@@ -629,7 +799,9 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
       // La lista de «Comparar con» se cierra sola con su propio Esc.
       if (eligiendo) return
       if (confirmandoSalir) { setConfirmandoSalir(false); return }
-      if (confirmandoAprobar || sinAbrirPara) { setConfirmandoAprobar(false); setSinAbrirPara(null); return }
+      if (confirmandoAprobar || sinAbrirPara || preguntandoSinRevisar) {
+        setConfirmandoAprobar(false); setSinAbrirPara(null); setPreguntandoSinRevisar(null); return
+      }
     }
     if (confirmandoSalir) { salirSinMandar.current?.focus(); return }
     cancelar()
@@ -638,7 +810,7 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
 
   // Un envío puede venir solo con un link (16/11/2026: "imágenes y/o un
   // link"): no hay dónde marcar, se revisa en el link y se escribe qué cambiar.
-  const sinImagenes = version.imagenes.length === 0
+  const sinImagenes = imagenesDelEnvio.length === 0
   const imagenNueva = sinImagenes ? (
     <div className={`flex flex-col items-center gap-3 border-dashed px-5 py-8 text-center ${CAJA}`}>
       <p className="max-w-sm text-sm text-slate-700 dark:text-slate-200">{t('calendario.revisar.soloLink')}</p>
@@ -666,7 +838,7 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
       // entra todo sin desplazar (25/11/2026). Comparando, todo el alto que
       // le deja su columna (ver EnSuLugar).
       claseImagen={comparar ? COMPARANDO
-        : version.imagenes.length > 1 ? 'max-h-[34vh] lg:max-h-[calc(100%_-_7.5rem)]' : 'max-h-[34vh] lg:max-h-[calc(100%_-_3rem)]'}
+        : imagenesDelEnvio.length > 1 ? 'max-h-[34vh] lg:max-h-[calc(100%_-_7.5rem)]' : 'max-h-[34vh] lg:max-h-[calc(100%_-_3rem)]'}
       etiqueta={`${t('calendario.revisar.imagenDe', { envio: esteEnvio, n: ordenActiva + 1 })}${rotulo ? `: ${rotulo}` : ''}`}
       ronda={ronda}
       sinFondo
@@ -686,27 +858,42 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
   // La tira de miniaturas de este envío: cambia la imagen de ahora. Al
   // comparar va adentro de la columna «Ahora» (24/11/2026: abajo de las dos
   // parecía de lo anterior).
-  const tiraNueva = version.imagenes.length > 1 ? (
+  const tiraNueva = imagenesDelEnvio.length > 1 ? (
     <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label={t('calendario.revisar.imagenesDe', { envio: esteEnvio })}>
-      {version.imagenes.map((im, i) => {
+      {imagenesDelEnvio.map((im, i) => {
         const cuantas = nuevas.filter(n => n.imagenId === im.id).length
         // Qué pieza es (H-114): al pasar el mouse y para el lector de
         // pantalla; la que se mira, además, arriba con su nombre.
-        const que = rotuloDeMiniatura(im, version.archivos)
+        const que = rotuloDeMiniatura(im, conjunto.archivos)
+        // Cómo va (31/12/2026): un tilde verde si está aprobada, el lápiz rojo
+        // si tiene cambios sin marcas (con marcas, su número), siempre con la
+        // palabra para el lector de pantalla.
+        const como = im.archivo && porImagen ? comoQueda(im.archivo, estados, marcasDeArchivo) : null
+        const bloqueada = !!(im.archivo && estados[im.archivo]?.bloqueada)
+        const palabra = como === 'aprobada' ? (bloqueada ? 'aprobada antes' : 'aprobada') : como === 'cambios' ? 'con cambios' : como ? 'sin revisar' : null
         return (
           <button
             key={im.id}
             type="button"
             role="tab"
             aria-selected={im.id === activa}
-            aria-label={`Imagen ${i + 1}${que ? `: ${que}` : ''}`}
-            title={que ?? undefined}
+            aria-label={`Imagen ${i + 1}${que ? `: ${que}` : ''}${palabra ? `, ${palabra}` : ''}`}
+            title={que ? `${que}${palabra ? ` · ${palabra}` : ''}` : undefined}
             onClick={() => setActiva(im.id)}
             className={`relative shrink-0 rounded-sm p-0.5 transition ${im.id === activa ? 'ring-2 ring-brand-600 dark:ring-brand-400' : 'opacity-70 hover:opacity-100'}`}
           >
             <Miniatura imagenId={im.id} etiqueta={`Imagen ${i + 1}`} className={comparar ? 'h-12 w-12' : 'h-12 w-12 lg:h-16 lg:w-16'} />
-            {cuantas > 0 && (
+            {cuantas > 0 ? (
               <NumeroDeMarca numero={cuantas} className="absolute -right-1.5 -top-1.5 !h-5 !min-w-[1.25rem] ring-2 ring-white dark:ring-neutral-800" />
+            ) : como === 'cambios' ? (
+              <span aria-hidden className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-sm bg-red-600 text-white ring-2 ring-neutral-800">
+                <PenLine className="h-3 w-3" />
+              </span>
+            ) : null}
+            {como === 'aprobada' && (
+              <span aria-hidden className="absolute -bottom-1.5 -left-1.5 flex h-5 w-5 items-center justify-center rounded-sm bg-green-700 text-white ring-2 ring-neutral-800">
+                {bloqueada ? <Lock className="h-3 w-3" /> : <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+              </span>
             )}
           </button>
         )
@@ -842,6 +1029,27 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
           ref={columnaImagen}
           className={`${VISOR} space-y-3 px-4 pb-4 pt-3 sm:px-6 lg:col-start-1 lg:row-start-2 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain ${comparando ? 'lg:flex lg:flex-col' : ''} ${sinImagenes ? '' : 'sticky top-0 z-10 lg:static'}`}
         >
+          {/* Imagen por imagen (31/12/2026): cómo va la que se mira y los dos
+              botones, a mano en el teléfono (este bloque queda fijo arriba). */}
+          {porImagen && archivoActivo && comoActivo && !sinImagenes && (
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 lg:shrink-0">
+              <p className="flex min-w-0 items-baseline gap-2 text-sm">
+                <EstadoDeImagen como={comoActivo} bloqueada={bloqueadaActiva} className="text-sm" />
+                {bloqueadaActiva && <span className={`hidden text-xs sm:inline ${TEXTO_SUAVE}`}>No se volvió a mandar</span>}
+              </p>
+              <BotonesDeVeredicto
+                como={comoActivo}
+                bloqueada={bloqueadaActiva}
+                conMarcas={(marcasDeArchivo[archivoActivo.id] ?? 0) > 0}
+                deshabilitado={!!enviando}
+                conHistoria={conHistoria.has(archivoActivo.id)}
+                onAprobar={() => aprobarArchivo(archivoActivo.id)}
+                onCambios={() => cambiosEnArchivo(archivoActivo.id)}
+                onReabrir={() => decir(archivoActivo.id, null)}
+                onHistoria={() => setHistoriaDe(archivoActivo.id)}
+              />
+            </div>
+          )}
           {comparando ? (
             <>
               {/* En el teléfono no entran dos lado a lado: pestañas. */}
@@ -882,7 +1090,7 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
                 <figure className={`space-y-2 lg:flex lg:min-h-0 lg:flex-col ${ladoMovil === 'nueva' ? '' : 'hidden sm:block'}`}>
                   <figcaption className="text-xs font-semibold text-brand-300">
                     {t('calendario.revisar.ahora', { cuando: diaDeAhora })}
-                    {version.imagenes.length > 1 ? ` · ${t('calendario.revisar.imagenN', { n: numeroActiva })}` : ''}
+                    {imagenesDelEnvio.length > 1 ? ` · ${t('calendario.revisar.imagenN', { n: numeroActiva })}` : ''}
                   </figcaption>
                   <div className="lg:min-h-0 lg:flex-1">{imagenNueva}</div>
                   {tiraNueva ?? (tiraAnterior && <div aria-hidden className="hidden h-14 shrink-0 lg:block" />)}
@@ -900,7 +1108,11 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
               para cambiar? Tocá la imagen.») y el lugar es de las imágenes. */}
           {!sinImagenes && (
             <p className={`text-sm ${TEXTO_SUAVE} ${comparando ? 'lg:hidden' : ''}`}>
-              Tocá la imagen donde hay que cambiar algo: queda una marca numerada.
+              {porImagen && bloqueadaActiva
+                ? 'Viene aprobada de antes: para marcar algo, «Reabrir».'
+                : porImagen
+                  ? 'Tocá la imagen donde hay que cambiar algo: queda una marca y la imagen pasa a «Con cambios».'
+                  : 'Tocá la imagen donde hay que cambiar algo: queda una marca numerada.'}
             </p>
           )}
         </div>
@@ -942,6 +1154,25 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
               <Aviso>
                 Le tocaba a {nombre(respaldoDe)}. Decidís vos como respaldo: queda anotado.
               </Aviso>
+            )}
+
+            {porImagen && (
+              <ListaPorImagen
+                conjunto={conjunto}
+                estados={estados}
+                marcas={marcasDeArchivo}
+                activo={archivoActivo?.id ?? null}
+                cuenta={cuenta}
+                deshabilitado={!!enviando}
+                conHistoria={a => conHistoria.has(a.id)}
+                onElegir={elegirArchivo}
+                onAprobar={aprobarArchivo}
+                onCambios={cambiosEnArchivo}
+                onReabrir={id => decir(id, null)}
+                onComentario={comentarArchivo}
+                onHistoria={setHistoriaDe}
+                onAprobarSinRevisar={aprobarSinRevisar}
+              />
             )}
 
             <ParaRevisar
@@ -1035,7 +1266,7 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
 
             {/* Un solo comentario para la agencia. */}
             <label className="block">
-              <span className="etiqueta-campo">Comentario para la agencia (opcional)</span>
+              <span className="etiqueta-campo">{porImagen ? 'Comentario para todo el envío (opcional)' : 'Comentario para la agencia (opcional)'}</span>
               <textarea
                 ref={campoComentario}
                 value={comentario}
@@ -1084,7 +1315,8 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
         {confirmandoSalir ? (
           <div className="flex flex-wrap items-center gap-2 py-1">
             <p className="flex-1 text-sm font-semibold text-slate-800 dark:text-slate-100">
-              Tenés {hayMarcas ? (nuevas.length === 1 ? '1 marca' : `${nuevas.length} marcas`) : 'un comentario'} sin mandar. ¿Salir igual?
+              Tenés {hayMarcas ? (nuevas.length === 1 ? '1 marca' : `${nuevas.length} marcas`)
+                : comentario.trim() || notaInterna.trim() ? 'un comentario' : 'lo que revisaste imagen por imagen'} sin mandar. ¿Salir igual?
             </p>
             {/* Sin rojo (26/11/2026): el rojo es de las marcas y de «Pedir cambios». */}
             <Boton onClick={() => setConfirmandoSalir(false)}>Seguir revisando</Boton>
@@ -1124,6 +1356,32 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
               {t(sinAbrirPara === 'avanzar' ? 'calendario.revisar.avanzarSinVer' : 'calendario.revisar.aprobarSinVer')}
             </Boton>
           </div>
+        ) : preguntandoSinRevisar ? (
+          // Imagen por imagen: quedaron algunas sin revisar. El foco va a
+          // «Seguir revisando»: un Enter de más no aprueba nada.
+          <div className="flex flex-wrap items-center gap-2 py-1">
+            <p id={idPreguntaSinRevisar} className="flex-1 text-sm font-semibold text-slate-800 dark:text-slate-100">
+              {cuenta.sinRevisar === 1 ? 'Queda 1 imagen sin revisar.' : `Quedan ${cuenta.sinRevisar} imágenes sin revisar.`}
+              {' '}¿Las aprobás y mandás todo?
+            </p>
+            <Boton autoFocus aria-describedby={idPreguntaSinRevisar} onClick={() => setPreguntandoSinRevisar(null)}>
+              {t('calendario.revisar.seguirRevisando')}
+            </Boton>
+            <Boton
+              variante="primario"
+              aria-describedby={idPreguntaSinRevisar}
+              onMouseDown={e => { if (e.detail > 1) e.preventDefault() }}
+              onClick={e => {
+                if (e.detail > 1) return
+                const decision = preguntandoSinRevisar
+                setPreguntandoSinRevisar(null)
+                aprobarSinRevisar()
+                mandar(decision, true)
+              }}
+            >
+              {cuenta.sinRevisar === 1 ? 'Aprobarla y mandar' : 'Aprobarlas y mandar'}
+            </Boton>
+          </div>
         ) : confirmandoAprobar && faltanSiAprueba && !hayMarcas ? (
           // Faltan piezas del pedido: antes de aprobar, se pregunta (H-023).
           // El foco va a «Seguir revisando»: un Enter de más no aprueba.
@@ -1152,6 +1410,54 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
               {t('calendario.revisar.aprobarIgual')}
             </Boton>
           </div>
+        ) : porImagen ? (
+          // Imagen por imagen (31/12/2026): un solo botón manda todo junto.
+          // Con alguna con cambios, «Avanzar» (la pieza vuelve a la agencia
+          // con lo aprobado y lo que no); sin cambios, «Aprobar y terminar» si
+          // ya vino todo y «Avanzar» si falta algo, con la otra salida chica.
+          <>
+            <div className="mb-2 flex items-start gap-2">
+              <p className="flex-1 text-xs text-slate-600 dark:text-slate-400" aria-live="polite">
+                <span className="font-semibold text-slate-800 dark:text-slate-100">{textoDeLaCuenta(cuenta)}.</span>{' '}
+                {cuenta.cambios > 0
+                  ? '«Avanzar» le manda a la agencia lo aprobado y lo que tiene que cambiar.'
+                  : decisionPrincipal === 'aprobada'
+                    ? 'Ya están todas las piezas del pedido. ¿Algo para cambiar? Pedí cambios en esa imagen.'
+                    : '«Avanzar»: lo aprobado queda y la agencia sigue con lo que falta.'}
+              </p>
+              <Boton variante="sutil" onClick={cancelar} disabled={!!enviando} className="-my-2 shrink-0 sm:hidden">
+                Cancelar
+              </Boton>
+            </div>
+            <div className="flex items-start gap-2">
+              <Boton onClick={cancelar} disabled={!!enviando} className="hidden sm:inline-flex">
+                Cancelar
+              </Boton>
+              <div className="flex flex-1 flex-col gap-1 sm:ml-auto sm:flex-none">
+                <Boton
+                  variante="primario"
+                  onClick={() => mandar(decisionPrincipal)}
+                  cargando={enviando === decisionPrincipal}
+                  disabled={!!enviando}
+                  className="text-center"
+                >
+                  {decisionPrincipal === 'aprobada' ? textoAprobar : 'Avanzar'}
+                </Boton>
+                {cuenta.cambios === 0 && (
+                  <Boton
+                    variante="link"
+                    onClick={() => mandar(decisionPrincipal === 'aprobada' ? 'avanzar' : 'aprobada')}
+                    disabled={!!enviando}
+                    cargando={!!enviando && enviando !== decisionPrincipal}
+                    className="gap-1 self-end font-normal"
+                  >
+                    <span className="text-slate-600 dark:text-slate-400">{decisionPrincipal === 'aprobada' ? '¿Falta algo?' : '¿Ya está todo?'}</span>
+                    <span className="font-semibold underline">{decisionPrincipal === 'aprobada' ? 'Avanzar' : textoAprobar}</span>
+                  </Boton>
+                )}
+              </div>
+            </div>
+          </>
         ) : (
           <>
             <div className="mb-2 flex items-start gap-2">
@@ -1228,6 +1534,7 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
           </>
         )}
       </div>
+      {historiaDe && <HistorialDePieza archivoId={historiaDe} onCerrar={() => setHistoriaDe(null)} />}
     </div>
   )
 }

@@ -3244,7 +3244,7 @@
    "clave": "tablero.revisar",
    "area": "tablero",
    "tipo": "funcion",
-   "pantalla": "Revisar y decidir (aprobar o pedir cambios)",
+   "pantalla": "Revisar y decidir (imagen por imagen: aprobar o pedir cambios en cada una)",
    "ruta": null,
    "api": [
     "POST /api/v1/calendario/versiones/{id}/decision",
@@ -3253,14 +3253,16 @@
    ],
    "quien": "El equipo de Tienda y las agencias externas (Publicis, Another Monday, Diseñadores)",
    "permiso": "El aprobador de turno (o calendario.tareas como respaldo); una agencia nunca",
-   "que_hace": "El visor, lo que encontró la IA, las marcas, el comentario para la agencia y la nota interna (que la agencia nunca ve).",
-   "camino_feliz": "En la copia: descartar una observación, marcar, «Pedir cambios», entregar de nuevo y Aprobar.",
+   "que_hace": "El visor, lo que encontró la IA, las marcas, el comentario para la agencia y la nota interna (que la agencia nunca ve). Desde el 31/12/2026, imagen por imagen: cada archivo «Aprobada» o «Con cambios» y un solo botón que manda todo; lo aprobado pasa solo al envío siguiente.",
+   "camino_feliz": "En la copia: aprobar dos imágenes, marcar y pedir cambios en las otras, «Avanzar»; entregar solo las que tenían cambios (las aprobadas tienen que venir solas) y aprobar todo.",
    "casos_borde": [
     "La nota interna: la agencia nunca la ve (mirarlo con la agencia de prueba).",
-    "Dos aprobadores decidiendo a la vez."
+    "Dos aprobadores decidiendo a la vez.",
+    "Mandar con imágenes sin revisar: pregunta antes; sin tocar ninguna, aprueba todo como siempre.",
+    "Lo que viene aprobado de antes no se marca sin «Reabrir»."
    ],
    "como_romperla": [
-    "Decidir mientras la agencia vuelve a mandar (409); dos aprobadores a la vez; decisión inventada (422); una agencia (403); quien subió aprueba lo suyo (403); buscar la nota interna en lo que ve la agencia."
+    "Decidir mientras la agencia vuelve a mandar (409); dos aprobadores a la vez; decisión inventada (422); una agencia (403); quien subió aprueba lo suyo (403); buscar la nota interna en lo que ve la agencia. Una marca sobre una imagen aprobada (422); un veredicto de otro envío (422); «Avanzar» con imágenes con cambios (422)."
    ],
    "usa_ia": true,
    "critica": "alta",
@@ -3271,6 +3273,37 @@
    "donde": "solo_copia",
    "humo": [],
    "umbral_ms": 90000,
+   "ia_rotacion": null
+  },
+  {
+   "clave": "tablero.historia-de-pieza",
+   "area": "tablero",
+   "tipo": "funcion",
+   "pantalla": "La historia de una pieza (el reloj de cada imagen)",
+   "ruta": null,
+   "api": [
+    "GET /api/v1/calendario/archivos/{id}/historial"
+   ],
+   "quien": "El equipo de Tienda y las agencias externas (Publicis, Another Monday, Diseñadores)",
+   "permiso": "Quien ve la tarjeta",
+   "que_hace": "Cada vez que se mandó esa pieza, con la fecha, quién la mandó, cómo quedó, sus marcas y lo que se le escribió; en secuencia o lado a lado.",
+   "camino_feliz": "Abrir una tarjeta con una pieza reemplazada y tocar «Historia».",
+   "casos_borde": [
+    "Una pieza que siguió aprobada varias veces (sin volver a mandarse).",
+    "Un envío que la agencia reemplazó antes de que lo revisaran."
+   ],
+   "como_romperla": [
+    "La historia de un archivo de otra agencia (404); un id inventado (404)."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Nada.",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": 15000,
    "ia_rotacion": null
   },
   {
