@@ -285,7 +285,10 @@ def test_contactos_busca_con_lo_que_anota_el_registro_de_cada_area(eq):
     assert eq.lo_que_anota_el_registro("convertidor", duenos)[0] == "cenefas.diccionario"
     assert eq.lo_que_anota_el_registro("calendario", duenos) == ["calendario"]
     # Un área que todavía no deja rastro lo dice (no un [] que parece «nadie la usa»).
-    assert eq.lo_que_anota_el_registro("rrss", duenos) is None and eq.lo_que_anota_el_registro("tablero", duenos) is None
+    assert eq.lo_que_anota_el_registro("redexpres", duenos) is None and eq.lo_que_anota_el_registro("tablero", duenos) is None
+    # Validación de RRSS y Mis tareas anotan desde #299 (rrss.*, tareas.*).
+    assert eq.lo_que_anota_el_registro("rrss", duenos) == ["rrss"]
+    assert eq.lo_que_anota_el_registro("tareas", duenos) == ["tareas"]
     # Una acción del registro tal cual, también.
     assert eq.lo_que_anota_el_registro("watchlist", duenos) == ["watchlist"]
     for prefijos in [v for k, v in duenos["registro"].items() if not k.startswith("_")]:
