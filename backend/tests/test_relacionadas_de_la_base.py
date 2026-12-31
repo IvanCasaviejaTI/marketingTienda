@@ -256,6 +256,58 @@ def test_lo_que_tarda_con_una_base_grande(falsa):
     assert ms_sugerencias < 1000 and ms_aprender < 500
 
 
+# ── Con la base de verdad de la parte 1 (en memoria, sin Drive) ──────────────
+
+@pytest.fixture
+def de_verdad():
+    from app.services import base_viva_drive as bvd
+
+    base = bv.usar(bvd.BaseEnDrive(bvd.FijosEnMemoria(), guardar_cada_s=None, cargar_en_hilo=False))
+    yield base
+    bv.usar(None)
+
+
+def test_con_la_base_de_verdad_propone_aprende_y_no_vuelve_a_proponer(de_verdad):
+    """Lo mismo que con la falsa, con BaseEnDrive (la de producción, con sus archivos en memoria)."""
+    tata, dorado, disco = _p("Ta-Ta", "6087"), _p("ElDorado", "27540"), _p("Disco", "744", disponible=bv.SI)
+    asyncio.run(bv.agregar_o_actualizar([tata, dorado, disco]))
+    asyncio.run(bv.guardar_veredictos([_v(tata), _v(dorado, fecha=HOY), _v(disco, quien=bv.PERSONA, fecha=LUNES)]))
+    s = _sugeridas([_rel([{"tienda": "Ta-Ta", "sku": "6087", "url": None}])])
+    assert [x["id"] for x in s[1]] == ["Disco:744", "ElDorado:27540"]
+    assert s[1][0]["disponible"] == "si" and s[1][0]["como"] == "a_mano"
+    # «No es» en El Dorado y lo guardado en Disco: El Dorado no vuelve; Disco ya está en la relación.
+    p, v = asyncio.run(rdb.no_es(SKU, TI_NOMBRE, "ElDorado:27540"))
+    assert p.id == "ElDorado:27540" and v.quien == bv.IA
+    asyncio.run(rdb.aprender_de_lo_guardado(SKU, TI_NOMBRE, [{"tienda": "Disco", "sku": "744", "url": disco.link,
+                                                              "nombre": disco.nombre}]))
+    pares = [{"tienda": "Ta-Ta", "sku": "6087", "url": None}, {"tienda": "Disco", "sku": "744", "url": disco.link}]
+    assert _sugeridas([_rel(pares)]) == {}
+    assert _sugeridas([_rel()]).get(1, [])[0]["id"] in {"Ta-Ta:6087", "Disco:744"}
+    ids = {p.id for p, _ in asyncio.run(bv.confirmados_para(SKU))}
+    assert "ElDorado:27540" not in ids and {"Ta-Ta:6087", "Disco:744"} <= ids
+    # Un producto que la base no tenía entra con lo que trae.
+    asyncio.run(rdb.aprender_de_lo_guardado(SKU, TI_NOMBRE, [TATA | {"tienda": "Devoto", "sku": "1"}]))
+    assert "Devoto:1" in asyncio.run(bv.obtener(["Devoto:1"]))
+
+
+def test_lo_que_tarda_con_la_base_de_verdad(de_verdad):
+    productos = [_p(("Ta-Ta", "Disco", "ElDorado", "FarmaShop", "Geant")[(i // 2000) % 5], str(i), f"Producto {i}")
+                 for i in range(55_000)]
+    asyncio.run(bv.agregar_o_actualizar(productos))
+    asyncio.run(bv.guardar_veredictos([Veredicto(productos[i].id, "x", True, "", AYER, bv.IA, f"sku{i % 2000}")
+                                       for i in range(10_000)]))
+    pagina = [_rel(rid=n, sku=f"sku{n}", nombre=f"Producto de Tienda {n}") for n in range(10)]
+    inicio = time.perf_counter()
+    s = _sugeridas(pagina)
+    ms_sugerencias = (time.perf_counter() - inicio) * 1000
+    assert len(s) == 10 and all(len(x) == 5 for x in s.values())
+    inicio = time.perf_counter()
+    asyncio.run(rdb.aprender_de_lo_guardado("sku1", "Producto de Tienda 1", [TATA], [DORADO]))
+    ms_aprender = (time.perf_counter() - inicio) * 1000
+    print(f"\ncon la base de verdad: sugerencias de una página {ms_sugerencias:.0f} ms; aprender {ms_aprender:.0f} ms")
+    assert ms_sugerencias < 1000 and ms_aprender < 500
+
+
 # ── La API, con una base de verdad ───────────────────────────────────────────
 
 from test_relacionados import URL, Cliente, TATA_COCA, con_base, correr   # noqa: E402
