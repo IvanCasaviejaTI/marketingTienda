@@ -320,6 +320,11 @@ class CalendarioVersionArchivo(Base):
     # envíos»). No tiene imágenes propias: son las del original (siguiendo
     # `anterior_id` hasta el que no es arrastrado). Ver app/services/veredictos.py.
     arrastrado: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default="false")
+    # El ORIGINAL de una suelta (0143, lo aprobado al Drive, 31/12/2026): el navegador lo manda al entregar y va
+    # al Drive del almacén; acá queda la referencia (app/services/almacen.py) o, si el Drive no anduvo, los bytes
+    # (con el tope de los ZIP). NULL en las del ZIP (su original es el ZIP), en las de antes y si no llegó.
+    # `deferred`: listar archivos no lo trae.
+    original: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True, deferred=True)
 
 
 class CalendarioVeredicto(Base):

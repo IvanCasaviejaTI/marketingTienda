@@ -134,24 +134,28 @@ después de contestar).
 
 ## Qué falta (31/12/2026)
 
-En esta rama están el diseño (este archivo) y el borrador del servicio y del modelo
-(`backend/app/services/aprobados_drive.py`, `backend/app/models/aprobados_drive.py`), **sin enganchar**: nada los
-importa todavía, así que no cambian nada en producción. Falta:
+Ya está en esta rama:
 
-1. La migración 0143 y la columna `original` en el modelo; registrar los modelos en `app/models/__init__.py`.
+- El diseño (este archivo).
+- La migración **0143**, la columna `original` en el modelo y los modelos nuevos registrados.
+- El barrido de huérfanos conoce los originales (`CON_REFERENCIAS` de `scripts/archivos_al_drive.py`).
+- El servicio `backend/app/services/aprobados_drive.py`. Todavía no lo usa ninguna ruta, así que no cambia nada.
+- `tests/test_aprobados_drive.py`: 13 pruebas puras y con el Drive de mentira. Cubren la subcarpeta, el nombre de la carpeta, el « (2)», qué se guarda con cada decisión, qué pasa a anteriores, crear, compartir y reusar la carpeta, copiar, mover a «Versiones anteriores», lo que no se pudo mover, la carpeta que borraron a mano y sacar del ZIP.
+
+Falta:
+
+1. Probar la 0143 contra un Postgres (en el CI o con el de prueba local).
 2. El almacén: áreas `Entregas/Originales` y `Entregas/ZIP`, `guardar_ruta` (subir desde un temporal, con la huella
    ya calculada), `en_hilo` público. Mirar antes `almacen_drive.py` del PR #339 (etapa 3) para no duplicar.
 3. Las rutas: `originales` en `entregar` y `sumar_archivos`; el ZIP al Drive; `_hay_lugar_para_el_zip` contando solo
    bytes de verdad; «Bajar el ZIP» con referencia; `anotar` en `_aplicar_decision` y la pasada en segundo plano en
    `decidir` y `mover`; las dos rutas del botón; la vuelta en el lifespan.
-4. `CON_REFERENCIAS` y los nombrados del barrido de huérfanos (ver arriba: sin esto se borran originales).
+4. (Hecho: `CON_REFERENCIAS`.)
 5. El script `scripts/aprobados_al_drive.py`.
 6. La pantalla: `original` en `ImagenLista` y en el borrador (IndexedDB), `originales` en el formulario y en «Sumar
    archivos» (con el tope de 25 MB y el del pedido), el componente del botón en la acción y en la tarjeta,
    `aprobadosApi`.
-7. Pruebas: puras (`tests/test_aprobados_drive.py`: subcarpeta, nombre de carpeta, « (2)», qué se archiva, qué pasa
-   a anteriores, esperas), con el Drive de mentira (`AprobadosEnMemoria`: crea y reusa la carpeta, copia, sube del
-   ZIP, mueve a anteriores, reintenta, `sin-original`), de API como `test_tablero_agencia_api.py` (entregar con
+7. Pruebas: las de la pasada con la base (reintenta, `sin-original`, lo anotado en la decisión), de API como `test_tablero_agencia_api.py` (entregar con
    originales, aprobar imagen por imagen y de la forma de antes, el botón, la agencia sin link) y de la pantalla
    (`lib/calendario/aprobados.test.ts` en `test:calendario`), type-check y lint.
 8. Capturas a 1440 y 390 del botón (front local con la API simulada, en 127.0.0.1) en la rama

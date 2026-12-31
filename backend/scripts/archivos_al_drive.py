@@ -78,7 +78,11 @@ TABLAS = (
           "'local-' || local_id", "tipo"),
 )
 # Donde también puede haber referencias (para los huérfanos): las de TABLAS y los resultados de las cenefas.
-CON_REFERENCIAS = [(t.tabla, t.columna) for t in TABLAS] + [("cenefa_jobs", "result_bytes")]
+# Desde la 0143 (lo aprobado al Drive), también los originales de las entregas: el de cada suelta y el ZIP. Sin
+# estas dos, el barrido los daría por huérfanos y los borraría.
+CON_REFERENCIAS = [(t.tabla, t.columna) for t in TABLAS] + [
+    ("cenefa_jobs", "result_bytes"), ("calendario_version_archivos", "original"), ("calendario_version_zips", "datos"),
+]
 POR_NOMBRE = {t.corto: t for t in TABLAS}
 MB = 1024 * 1024
 

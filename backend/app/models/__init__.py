@@ -39,6 +39,7 @@ from app.models.calendario import (
     CalendarioAviso, CalendarioBarra, CalendarioPieza, CalendarioPosicionesRM, CalendarioRevision, CalendarioRevisionMundo,
 )
 from app.models.calendario_productos import CalendarioProductos
+from app.models.aprobados_drive import CalendarioAprobadoDrive, CalendarioCarpetaDrive
 from app.models.colocacion import ColocacionFoto, ColocacionLocal, ColocacionPedido
 from app.models.entregas import (
     CalendarioComentario, CalendarioDecision, CalendarioEntrega, CalendarioFase, CalendarioMarca, CalendarioVersion,
@@ -82,7 +83,7 @@ __all__ = [
     "CalendarioTarea",
     "ColocacionPedido", "ColocacionLocal", "ColocacionFoto",
     "CalendarioEntrega", "CalendarioFase", "CalendarioVersion", "CalendarioVersionImagen", "CalendarioVersionZip", "CalendarioMarca",
-    "CalendarioVersionArchivo", "CalendarioVeredicto",
+    "CalendarioVersionArchivo", "CalendarioVeredicto", "CalendarioAprobadoDrive", "CalendarioCarpetaDrive",
     "CalendarioDecision", "CalendarioRevisionIA", "CalendarioComentario", "CalendarioAdjunto",
     "AgendaExterna",
     "VipCarga", "VipCliente", "VipClienteMes", "VipInforme", "VipMesDimension", "AgenteMemoria", "AgenteSenal", "EscuadronEstado", "EscuadronArchivo", "PizarraEscuadron", "PerfilComercial", "VipDetalle", "VipClienteValentina", "VipGestionGuardada", "VipDia", "VipDiaCategoria",

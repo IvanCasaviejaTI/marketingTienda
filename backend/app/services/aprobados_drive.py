@@ -1,4 +1,4 @@
-"""BORRADOR, todavía sin enganchar (nada lo importa): ver docs/APROBADOS_AL_DRIVE.md, «Qué falta».
+"""Todavía sin enganchar a las rutas: ver docs/APROBADOS_AL_DRIVE.md, «Qué falta».
 
 Lo aprobado, al Drive: cada archivo que se aprueba queda en «Materiales aprobados/<Acción> <año>/<Subcarpeta>/».
 
