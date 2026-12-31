@@ -312,7 +312,9 @@ sin `→`, terminá en segundos: no gastes. Mirarlo es barato:
      en el archivo del pedido cambiá `en_construccion:` por `hecho: <fecha>`. Subí el cuaderno y soltá el candado
      (`equipo.py candado soltar`).
    - **El mail a Ivan:** Clara, con el skill `correo-del-equipo` («El informe de cada noche», el mismo
-     formato y el mismo pie con A PRUEBAS, A PRODUCCIÓN y NO), asunto `☀️ Pedido #N · <título corto>`.
+     formato y el mismo pie con A PRUEBAS, A PRODUCCIÓN y NO), asunto `☀️ Pedido #N · <título corto>`. Antes,
+     mirá que no esté ya publicado («Antes de pedir una decisión…», en ese mismo skill): si ya está en `main`,
+     no hay mail ni PR nuevo, y el pedido va a `hecho`.
      Anotalo en `cuaderno/correo/informes.tsv` (así la rutina del correo sabe de qué PR habla cuando Ivan
      contesta) y subí el cuaderno. Sale por la plataforma, como todo mail. El pie va
      tal cual, con el link «Ver el detalle (PR #N)» de **un solo PR**, el mismo en el texto y en el HTML: es lo que

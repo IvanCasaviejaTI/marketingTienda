@@ -273,7 +273,9 @@ dice y no da a nadie.
 
 No construye. Si `equipo/<hoy>` tiene algo respecto de `main`:
 
-1. Tomás mira que esté al día con `main` y que cada cosa tenga su VERDE en el acta.
+1. Tomás mira que esté al día con `main`, que cada cosa tenga su VERDE en el acta y que no esté ya publicada
+   (`correo-del-equipo`, «Antes de pedir una decisión, mirá que no esté ya publicado»): lo que ya está en `main` no
+   va ni al PR ni al mail; en el cierre, una línea «ya está publicado».
 2. Se abre el PR contra `main`, «☀️ Lo del día · DD/MM: <lo principal>», con el detalle de Clara (una sección por
    cosa: qué cambia, para quién, cómo verlo, su VERDE).
 3. Clara le manda a Ivan el mail con el mismo asunto. Lleva cada cosa numerada, con su título y las cuatro partes
@@ -289,7 +291,10 @@ qué regla cambia, por qué y qué podría pasar si sale mal. Un PR del Escuadr�
 el publicador aunque Ivan conteste A PRODUCCIÓN: lo mira y lo publica él en GitHub, como los workflows. (El
 publicador mira quién abrió el PR y quién subió cada cosa a la rama; lo de las reglas solo lo saca por la pizarra o
 el mail cuando lo arma Ivan con Claude desde la cuenta dueña del repo.) Si «Lo del día» tocara uno de esos archivos,
-el publicador tampoco lo publicaría entero: por eso se separa antes.
+el publicador tampoco lo publicaría entero: por eso se separa antes. **Antes de abrir un PR que reemplaza a otro,**
+mirá que el original no esté ya publicado (`gh pr view <N> --json state`: `MERGED`) y que lo tuyo no esté ya en
+`main` (`correo-del-equipo`, «Antes de pedir una decisión…»): si ya está, no se abre nada (31/12/2026: el #327
+«Reemplaza a #325» salió 20 minutos después de que el #325 se publicó, con los mismos archivos).
 
 Después de las 17, `equipo/<hoy>` no se toca más: lo que sigue va a la rama de la noche o a la de mañana. La retro de
 los viernes va antes, a las 16 (sección 9).
