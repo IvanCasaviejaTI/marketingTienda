@@ -4954,14 +4954,14 @@ def test_la_entrega_les_pone_nombre_a_los_archivos(monkeypatch):
         assert mandados == [
             {"nombre": checkout, "sku": None, "pieza": "Checkout", "coincide": True, "codigo": "BANNER-CHECKOUT",
              "nomenclatura": {"ok": True, "codigo": "BANNER-CHECKOUT", "pieza": "Checkout", "problema": None,
-                              "seguia": True, "renombrado": True}},
+                              "seguia": True, "renombrado": True, "avisoDePeso": None}},
             {"nombre": header, "sku": None, "pieza": "Header (web)", "coincide": True, "codigo": "BANNER-HEADER-WEB",
              "nomenclatura": {"ok": False, "codigo": "BANNER-HEADER-WEB", "pieza": "Header (web)",
-                              "problema": _NO_SEGUIA, "seguia": False, "renombrado": True}},
+                              "problema": _NO_SEGUIA, "seguia": False, "renombrado": True, "avisoDePeso": None}},
             {"nombre": mobile, "sku": None, "pieza": "Header (mobile)", "coincide": True,
              "codigo": "BANNER-HEADER-MOBILE",
              "nomenclatura": {"ok": True, "codigo": "BANNER-HEADER-MOBILE", "pieza": "Header (mobile)",
-                              "problema": None, "seguia": True, "renombrado": True}},
+                              "problema": None, "seguia": True, "renombrado": True, "avisoDePeso": None}},
         ]
         assert {k: r.json()["zip"][k] for k in ("nombre", "nombreOriginal", "renombrado", "sumadas")} == {
             "nombre": _del_zip(d), "nombreOriginal": "Archivo final (3).zip", "renombrado": True, "sumadas": 2}
@@ -5228,7 +5228,7 @@ def test_sumar_archivos_tambien_pide_el_sku_y_no_repite_nombres(monkeypatch):
             "nombre": f"DESTACADO_{acc}_{mes}_SKU580735_2.png", "sku": "580735", "pieza": "Destacados",
             "coincide": None, "codigo": "DESTACADO",
             "nomenclatura": {"ok": False, "codigo": "DESTACADO", "pieza": "Destacados", "problema": _NO_SEGUIA,
-                             "seguia": False, "renombrado": True}}]
+                             "seguia": False, "renombrado": True, "avisoDePeso": None}}]
         v = (await _detalle(lider, tarea_id))["fases"][0]["versiones"][0]
         assert [a["nombre"] for a in v["archivos"]] == [
             f"DESTACADO_{acc}_{mes}_SKU580735.png", f"DESTACADO_{acc}_{mes}_SKU580735_2.png"]
@@ -5263,10 +5263,11 @@ def test_pide_sku_lo_marca_el_equipo():
     correr(prueba)
 
 
-def test_una_imagen_que_no_mide_lo_que_dice_su_nombre_avisa_y_no_frena(monkeypatch):
-    """El nombre dice que es el Header web y mide 728x90: sale igual (mandar
-    por partes o un boceto es lo normal), avisado a la agencia y a quien
-    revisa, con el porqué en palabras."""
+def test_una_imagen_que_no_mide_ni_pesa_lo_que_debe_avisa_y_no_frena(monkeypatch):
+    """El nombre dice que es el Header web, mide 728x90 y el original pesa
+    1,4 MB: sale igual (mandar por partes o un boceto es lo normal; el peso no
+    tiene tope, Ivan 31/12/2026), avisado a la agencia y a quien revisa, con el
+    porqué en palabras."""
     _espiar_la_ia(monkeypatch)
 
     async def prueba(d):
@@ -5275,17 +5276,21 @@ def test_una_imagen_que_no_mide_lo_que_dice_su_nombre_avisa_y_no_frena(monkeypat
         r = await _mandar_archivos(
             Cliente(d.http, d.a1), tarea_id, f"ve-728-{d.sufijo}",
             sueltas=[(_jpeg_de_verdad(728, 90), _jpeg_de_verdad(728, 90)[:4096])],
-            archivos=[{"parte": 0, "nombre": "BANNER-HEADER-WEB_Ciberlunes_2026-11.jpg", "ancho": 728, "alto": 90}],
+            archivos=[{"parte": 0, "nombre": "BANNER-HEADER-WEB_Ciberlunes_2026-11.jpg", "ancho": 728, "alto": 90,
+                       "peso": 1_468_006}],
         )
         assert r.status_code == 201, r.text
-        problema = "Mide 728×90 y BANNER-HEADER-WEB va en 1920×416."
+        de_peso = "Pesa 1,4 MB; para un banner web lo recomendable es menos de 500 KB. Se puede mandar igual."
+        problema = f"Mide 728×90 y BANNER-HEADER-WEB va en 1920×416. {de_peso}"
         assert r.json()["archivos"] == [{
             "nombre": f"BANNER-HEADER-WEB_{acc}_{mes}.jpg", "sku": None, "pieza": "Header (web)", "coincide": False,
             "codigo": "BANNER-HEADER-WEB",
             "nomenclatura": {"ok": False, "codigo": "BANNER-HEADER-WEB", "pieza": "Header (web)", "problema": problema,
-                             "seguia": True, "renombrado": True}}]
+                             "seguia": True, "renombrado": True, "avisoDePeso": de_peso}}]
+        # Quien revisa ve lo mismo (el peso del original quedó guardado con el archivo).
         v = (await _detalle(Cliente(d.http, d.lider), tarea_id))["fases"][0]["versiones"][0]
         assert v["archivos"][0]["coincide"] is False and v["archivos"][0]["nomenclatura"]["problema"] == problema
+        assert v["archivos"][0]["nomenclatura"]["avisoDePeso"] == de_peso and v["archivos"][0]["peso"] == 1_468_006
     correr(prueba)
 
 

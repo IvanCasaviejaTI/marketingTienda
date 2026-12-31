@@ -74,7 +74,7 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
   const paraNombrar = imagenes.map(im => ({
     clave: im.vista, origen: 'suelta' as const, nombre: im.nombre,
     medidas: im.ancho > 0 && im.alto > 0 ? { ancho: im.ancho, alto: im.alto } : null,
-    ext: im.ext ?? null, sku: im.sku ?? '', pieza: im.pieza ?? null,
+    ext: im.ext ?? null, sku: im.sku ?? '', pieza: im.pieza ?? null, peso: im.peso ?? null,
   }))
   const ocupados = yaEstan.map(a => a.nombre)
   const cubiertas = yaEstan.flatMap(a => (a.pieza ? [a.pieza] : []))

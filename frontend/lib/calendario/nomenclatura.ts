@@ -50,6 +50,10 @@ export type PiezaDeNomenclatura = {
   formatos: string[]
   /** Para leer: «1920×416 px», «proporción 4:5». */
   medida: string | null
+  /** Desde cuántos bytes del original se avisa que pesa de más (31/12/2026,
+   *  nunca frena); null: no se avisa (lo impreso). Y para qué es: «un banner web». */
+  pesoAviso: number | null
+  pesoAvisoPara: string | null
 }
 
 export type EjemploDeNomenclatura = { nombre: string; codigo: string; explica: string }
@@ -75,6 +79,8 @@ export type NomenclaturaDeArchivo = {
   seguia: boolean
   /** Si la plataforma le cambió el nombre. */
   renombrado: boolean
+  /** Si el original pesa de más para su pieza, el aviso en palabras (no frena). */
+  avisoDePeso: string | null
 }
 
 export type NombreLeido =
@@ -308,6 +314,25 @@ export function problemaDeMedida(pieza: PiezaDeNomenclatura, medidas: Medidas | 
   return revisado ? [true, null] : [null, null]
 }
 
+/** «820 KB», «1,4 MB»: con una coma y redondeando para arriba desde la mitad
+ *  (igual que el servidor). Pura. */
+export function pesoLegible(n: number): string {
+  if (n >= 1024 * 1024) {
+    const valor = Math.floor((n / (1024 * 1024)) * 10 + 0.5) / 10
+    return `${valor.toFixed(1).replace('.', ',').replace(/,0$/, '')} MB`
+  }
+  return `${Math.floor(n / 1024 + 0.5)} KB`
+}
+
+/** Si el original pesa de más para su pieza: «Pesa 1,4 MB; para un banner web
+ *  lo recomendable es menos de 500 KB. Se puede mandar igual.» Nunca frena
+ *  (Ivan, 31/12/2026). Como problema_de_peso del servidor. Pura. */
+export function problemaDePeso(pieza: PiezaDeNomenclatura, peso: number | null | undefined): string | null {
+  const umbral = pieza.pesoAviso
+  if (!umbral || peso == null || peso < umbral) return null
+  return `Pesa ${pesoLegible(peso)}; para ${pieza.pesoAvisoPara} lo recomendable es menos de ${pesoLegible(umbral)}. Se puede mandar igual.`
+}
+
 /** Si va en un formato que la pieza no acepta: el porqué. Pura. */
 export function problemaDeFormato(pieza: PiezaDeNomenclatura, ext: string | null | undefined): string | null {
   const e = (ext ?? '').toLowerCase() === 'jpeg' ? 'jpg' : (ext ?? '').toLowerCase()
@@ -332,11 +357,13 @@ export const errorDe = (leido: NombreLeido): string | null => ('error' in leido 
 export function revisarArchivo(
   pieza: PiezaDeNomenclatura, medidas: Medidas | null, ext: string | null | undefined,
   contexto: ContextoDeNomenclatura, tabla: TablaDeNomenclatura, errorDelNombre: string | null = null,
+  peso: number | null = null,
 ): [boolean | null, string[]] {
   const problemas: string[] = []
   if (errorDelNombre) problemas.push(noSeguia(errorDelNombre))
   const [coincide, deMedida] = problemaDeMedida(pieza, medidas)
-  for (const p of [deMedida, problemaDeFormato(pieza, ext), problemaDeMaterial(pieza, contexto, indiceDe(tabla))]) {
+  for (const p of [deMedida, problemaDeFormato(pieza, ext), problemaDePeso(pieza, peso),
+    problemaDeMaterial(pieza, contexto, indiceDe(tabla))]) {
     if (p) problemas.push(p)
   }
   return [coincide, problemas]
@@ -411,12 +438,14 @@ export function nombresConNomenclatura(
       s.sugerida = n.pieza ? porNombre.get(n.pieza) ?? null : null
       s.nomenclatura = {
         ok: false, codigo: null, pieza: null, problema: noSeguia(errorDe(leido) ?? ''), seguia: false, renombrado: false,
+        avisoDePeso: null,
       }
       return s
     }
     const ext = a.ext || extensionDe(original) || null
     const medidas = n.clase === 'imagen' && a.medidas ? a.medidas : null
-    const [coincide, problemas] = revisarArchivo(pieza, medidas, ext, contexto, tabla, errorDe(leido))
+    const peso = a.peso ?? null
+    const [coincide, problemas] = revisarArchivo(pieza, medidas, ext, contexto, tabla, errorDe(leido), peso)
     s.nombre = carpeta + nombreConNomenclatura(pieza.codigo, contexto.accion, contexto.mes, s.sku, 'detalle' in leido ? leido.detalle : null, ext)
     s.pieza = pieza.nombre
     s.coincide = coincide
@@ -424,7 +453,7 @@ export function nombresConNomenclatura(
     s.avisos = s.errorDelNombre ? problemas.slice(1) : problemas
     s.nomenclatura = {
       ok: problemas.length === 0, codigo: pieza.codigo, pieza: pieza.nombre, problema: problemas.join(' ') || null,
-      seguia: leido.ok, renombrado: false,
+      seguia: leido.ok, renombrado: false, avisoDePeso: problemaDePeso(pieza, peso),
     }
     return s
   })

@@ -90,7 +90,38 @@ def test_un_envio_entero(caso):
 @pytest.mark.parametrize("caso", CASOS["guardados"], ids=lambda c: f"{c['nombre']} <- {c['original']}")
 def test_el_control_de_lo_guardado(caso):
     assert n.de_lo_guardado(caso["nombre"], caso["original"], caso["ancho"], caso["alto"],
-                            CASOS["contextos"][caso["contexto"]], IND) == caso["esperado"]
+                            CASOS["contextos"][caso["contexto"]], IND, peso=caso.get("peso")) == caso["esperado"]
+
+
+@pytest.mark.parametrize("caso", CASOS["pesoLegible"], ids=lambda c: str(c["bytes"]))
+def test_el_peso_para_leer(caso):
+    assert n.peso_legible(caso["bytes"]) == caso["esperado"]
+
+
+@pytest.mark.parametrize("caso", CASOS["pesos"], ids=lambda c: f"{c['codigo']} {c['peso']}")
+def test_el_aviso_de_peso(caso):
+    assert n.problema_de_peso(IND.por_codigo[caso["codigo"]], caso["peso"]) == caso["esperado"]
+
+
+def test_los_umbrales_de_peso_son_los_que_pidio_ivan():
+    """Ivan (31/12/2026): sin tope, pero avisar cuando pesa mucho. Banners web
+    (y Destacados) desde 500 KB, la versión mobile desde 300 KB, las imágenes
+    de mail desde 1 MB, redes y WhatsApp desde 5 MB; lo impreso no avisa."""
+    kb = {p["codigo"]: (p["pesoAviso"] // 1024 if p["pesoAviso"] else None) for p in n.tabla()["piezas"]}
+    for codigo in ("BANNER-HEADER-WEB", "BANNER-SLIDER-WEB", "BANNER-CARRITO", "BANNER-CHECKOUT", "DESTACADO",
+                   "BANNER-DOBLE-WEB", "BANNER-OTRO"):
+        assert kb[codigo] == 500, codigo
+    for codigo in ("BANNER-HEADER-MOBILE", "BANNER-SLIDER-MOBILE", "BANNER-SLIDER-FINO-MOBILE", "BANNER-DOBLE-MOBILE"):
+        assert kb[codigo] == 300, codigo
+    assert kb["EMM-UNICA"] == kb["EMM-BLOQUE"] == kb["MAILING-DIGITAL"] == 1024
+    assert all(kb[c] == 5 * 1024 for c in ("RRSS-1X1", "RRSS-4X5", "RRSS-9X16", "RRSS-16X9", "WHATSAPP"))
+    for codigo, valor in kb.items():
+        if codigo.split("-")[0] in ("CENEFA", "POP", "ESCRIBANA") or codigo == "MAILING-IMPRESO":
+            assert valor is None, codigo
+    # Todas las versiones mobile tienen el suyo, más bajo que el de web.
+    for p in n.tabla()["piezas"]:
+        if p["variante"] == "mobile":
+            assert kb[p["codigo"]] == 300 and p["pesoAvisoPara"] == "un banner mobile"
 
 
 def test_los_pedidos_de_los_casos_son_los_del_catalogo():
@@ -174,7 +205,7 @@ def test_la_guia_se_arma_de_la_tabla():
     assert [e["nombre"] for e in guia["ejemplos"]] == [
         "BANNER-HEADER-WEB_Ciberlunes_2026-11.jpg", "BANNER-SLIDER-MOBILE_Ciberlunes_2026-11.png",
         "DESTACADO_Navidad_2026-12_SKU580735.png", "CENEFA-A4_Navidad_2026-12_carnes.pdf"]
-    assert guia["ejemplos"][0]["explica"] == "Banners: Header (web) · 1920×416 px · en JPG, PNG o WebP"
+    assert guia["ejemplos"][0]["explica"] == "Banners: Header (web) · 1920×416 px · en JPG, PNG o WebP · menos de 500 KB"
     for e in guia["ejemplos"]:
         assert n.leer_nombre(e["nombre"], n.indice())["codigo"] == e["codigo"]
 

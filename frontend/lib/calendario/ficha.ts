@@ -32,7 +32,7 @@ export const SIN_DATO = '—'
 
 /** Lo que mira la ficha de un archivo. */
 export type ArchivoParaFicha = Pick<ArchivoDeVersion, 'original' | 'clase' | 'ancho' | 'alto' | 'pieza' | 'coincide'>
-  & Partial<Pick<ArchivoDeVersion, 'peso' | 'tipo'>>
+  & Partial<Pick<ArchivoDeVersion, 'peso' | 'tipo' | 'nomenclatura'>>
 
 /** Cada formato conocido por su tipo, con las extensiones que le corresponden. */
 const FORMATOS: Record<string, { nombre: string; extensiones: string[] }> = {

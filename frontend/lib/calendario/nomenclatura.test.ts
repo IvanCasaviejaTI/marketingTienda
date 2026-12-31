@@ -9,7 +9,8 @@
 import { readFileSync } from 'fs'
 import type { ArchivoParaNombrar } from './nombres'
 import {
-  leerNombre, nombreConNomenclatura, nombresConNomenclatura, opcionesDePieza, problemaDeFormato, problemaDeMedida,
+  leerNombre, nombreConNomenclatura, nombresConNomenclatura, opcionesDePieza, pesoLegible, problemaDeFormato, problemaDeMedida,
+  problemaDePeso,
   revisarConNomenclatura, sinRepetirConNumero, slug, type ContextoDeNomenclatura, type NombreLeido,
   type NomenclaturaDeArchivo, type TablaDeNomenclatura,
 } from './nomenclatura'
@@ -32,6 +33,8 @@ type Casos = {
   nombres: { codigo: string; accion: string; mes: string; sku: string | null; detalle: string | null; ext: string | null; esperado: string }[]
   repetidos: { nombres: string[]; ocupados: string[]; esperado: string[] }[]
   medidas: { codigo: string; medidas: [number, number] | null; ext: string; coincide: boolean | null; problemas: string[] }[]
+  pesoLegible: { bytes: number; esperado: string }[]
+  pesos: { codigo: string; peso: number | null; esperado: string | null }[]
   envios: {
     caso: string; piezas: string; base: string; pideSku: boolean; contexto: string; ocupados?: string[]; cubiertas?: string[]
     archivos: (Omit<ArchivoParaNombrar, 'medidas'> & { medidas?: [number, number] | null })[]
@@ -62,6 +65,12 @@ for (const c of casos.medidas) {
   const [coincide, problema] = problemaDeMedida(pieza, c.medidas ? { ancho: c.medidas[0], alto: c.medidas[1] } : null)
   igual(`${c.codigo} ${JSON.stringify(c.medidas)} ${c.ext}`, { coincide, problemas: [problema, problemaDeFormato(pieza, c.ext)].filter(Boolean) },
     { coincide: c.coincide, problemas: c.problemas })
+}
+
+console.log('El peso para leer y el aviso de peso (31/12/2026: avisa, nunca frena)')
+for (const c of casos.pesoLegible) igual(String(c.bytes), pesoLegible(c.bytes), c.esperado)
+for (const c of casos.pesos) {
+  igual(`${c.codigo} ${c.peso}`, problemaDePeso(tabla.piezas.find(p => p.codigo === c.codigo)!, c.peso), c.esperado)
 }
 
 console.log('Un envío entero')

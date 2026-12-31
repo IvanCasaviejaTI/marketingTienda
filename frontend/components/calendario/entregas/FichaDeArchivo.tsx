@@ -62,6 +62,10 @@ export function FichaDeArchivo({ archivo, piezas, grande = false, className = ''
         </p>
       )}
       {contra?.nota && <p className={`${letra} ${TEXTO_SUAVE}`}>{contra.nota}</p>}
+      {/* Si el original pesa de más para su pieza (31/12/2026, la nomenclatura): avisa, no frena. */}
+      {archivo.nomenclatura?.avisoDePeso && (
+        <p className={`${letra} font-medium text-amber-800 dark:text-amber-300`}>{archivo.nomenclatura.avisoDePeso}</p>
+      )}
     </div>
   )
 }

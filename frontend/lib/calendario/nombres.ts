@@ -170,6 +170,8 @@ export type ArchivoParaNombrar = {
   ext?: string | null
   sku?: string | null
   pieza?: string | null
+  /** Lo que pesa el original, si se sabe (31/12/2026: para el aviso de peso de la nomenclatura). */
+  peso?: number | null
 }
 
 export type ArchivoNombrado = {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { BookOpen, Loader2, X } from 'lucide-react'
 import { useNomenclatura } from '@/store/nomenclatura'
 import {
-  KV, formatosParaLeer, type MaterialDeNomenclatura, type PiezaDeNomenclatura, type TablaDeNomenclatura,
+  KV, formatosParaLeer, pesoLegible, type MaterialDeNomenclatura, type PiezaDeNomenclatura, type TablaDeNomenclatura,
 } from '@/lib/calendario/nomenclatura'
 import { Aviso, Boton, LINEA, TEXTO, TEXTO_SUAVE, claseDeBoton } from './ui'
 
@@ -107,7 +107,20 @@ function VentanaNomenclatura({ onCerrar }: { onCerrar: () => void }) {
 
 /** «1920×416 px · JPG, PNG o WebP»: lo que se controla de una pieza. */
 function queSeControla(p: PiezaDeNomenclatura): string {
-  return [p.medida, p.formatos.length > 0 ? formatosParaLeer(p.formatos) : null].filter(Boolean).join(' · ')
+  return [
+    p.medida, p.formatos.length > 0 ? formatosParaLeer(p.formatos) : null,
+    p.pesoAviso ? `menos de ${pesoLegible(p.pesoAviso)}` : null,
+  ].filter(Boolean).join(' · ')
+}
+
+/** «un banner web, 500 KB; un banner mobile, 300 KB…»: desde cuánto avisa
+ *  cada clase de pieza que pesa de más, sacado de la tabla (31/12/2026). */
+function avisosDePeso(tabla: TablaDeNomenclatura): string[] {
+  const vistos = new Map<string, number>()
+  for (const p of tabla.piezas) {
+    if (p.pesoAviso && p.pesoAvisoPara && !vistos.has(p.pesoAvisoPara)) vistos.set(p.pesoAvisoPara, p.pesoAviso)
+  }
+  return [...vistos].map(([para, umbral]) => `${para}, ${pesoLegible(umbral)}`)
 }
 
 /** El ejemplo del patrón, con cada parte de su color. */
@@ -208,6 +221,12 @@ export function GuiaNomenclatura({ tabla }: { tabla: TablaDeNomenclatura }) {
           La plataforma te avisa antes de mandar. Se puede mandar igual (un boceto, una parte) y queda anotado para
           quien revisa.
         </Aviso>
+        {avisosDePeso(tabla).length > 0 && (
+          <Aviso titulo="Si pesa mucho">
+            Te avisa y se puede mandar igual. Lo recomendable es menos de: {avisosDePeso(tabla).join('; ')}. Lo
+            impreso (cenefas, POP) no tiene tope.
+          </Aviso>
+        )}
       </section>
 
       <section aria-labelledby="nom-codigos">

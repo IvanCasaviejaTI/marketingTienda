@@ -23,8 +23,8 @@ acción: «primero un key visual o una placa genérica para probar»).
 Al leer un nombre se perdona lo que no cambia el sentido: mayúsculas, tildes,
 espacios, guiones o guiones bajos de más, y el mes escrito con letras
 («2026 octubre»). Con el nombre se sabe qué pieza es, y con eso la plataforma
-mira si mide lo que tiene que medir y si va en el formato que pide el
-catálogo. Un archivo cuyo nombre no dice qué pieza es no se manda así: la
+mira si mide lo que tiene que medir, si va en el formato que pide el
+catálogo y si el original pesa de más (avisa, nunca frena: Ivan, 31/12/2026). Un archivo cuyo nombre no dice qué pieza es no se manda así: la
 agencia elige la pieza y la plataforma le pone el nombre. Con el nombre bien,
 lo que se guarda es el nombre de la nomenclatura armado de nuevo, con la
 acción y el mes de la tarjeta (así todos quedan iguales).
@@ -119,14 +119,24 @@ def formatos_para_leer(formatos: Sequence[str]) -> str:
 def _pieza(material: str, pieza: str | None, variante: str | None, nombre: str, *, claves: Iterable[str] = (),
            ancho: int | None = None, alto: int | None = None, proporcion: bool = False,
            alto_min: int | None = None, alto_max: int | None = None, orientacion: str | None = None,
-           formatos: Sequence[str] = (), medida: str | None = None) -> dict:
+           formatos: Sequence[str] = (), medida: str | None = None, aviso: tuple[int, str] | None = None) -> dict:
     partes = [material] + ([pieza] if pieza else []) + ([variante.upper()] if variante else [])
     return {
         "codigo": "-".join(partes), "material": material, "pieza": pieza, "variante": variante, "nombre": nombre,
         "claves": sorted(set(claves)), "ancho": ancho, "alto": alto, "proporcion": proporcion,
         "altoMin": alto_min, "altoMax": alto_max, "orientacion": orientacion, "formatos": list(formatos),
-        "medida": medida,
+        "medida": medida, "pesoAviso": aviso[0] * 1024 if aviso else None, "pesoAvisoPara": aviso[1] if aviso else None,
     }
+
+
+def _aviso(regla: Mapping | None, variante: str | None = None) -> tuple[int, str] | None:
+    """(kb, para qué) del aviso de peso de un tipo u opción; la versión mobile
+    de un banner tiene el suyo."""
+    if not regla:
+        return None
+    if variante == "mobile" and regla.get("mobile_kb"):
+        return regla["mobile_kb"], regla["mobile_para"]
+    return regla["kb"], regla["para"]
 
 
 def _claves_de_pieza(codigo: str, nombre: str) -> list[str]:
@@ -143,8 +153,9 @@ def tabla() -> dict:
     pieza: {codigo («BANNER-HEADER-WEB»), material, pieza («HEADER»), variante
     ('web', 'mobile' o None), nombre (el de piezas_del_pedido: «Header (web)»,
     «Redes 4:5»; las demás, «Cenefas A4»), claves, ancho, alto, proporcion,
-    altoMin, altoMax, orientacion, formatos, medida (para leer)}. Pura (y
-    se arma una sola vez)."""
+    altoMin, altoMax, orientacion, formatos, medida (para leer), pesoAviso
+    (desde cuántos bytes del original se avisa que pesa de más; None, nunca) y
+    pesoAvisoPara («un banner web»)}. Pura (y se arma una sola vez)."""
     materiales: list[dict] = []
     piezas: list[dict] = []
     for t in tipos.TIPOS_DE_TAREA:
@@ -160,36 +171,39 @@ def tabla() -> dict:
             piezas.append(_pieza(
                 mat, None, None, t["nombre"], ancho=px[0] if px else None, alto=px[1] if px else None,
                 formatos=formatos, medida=f"{_px(*px)} px" if px else t.get("medida"),
+                aviso=_aviso(t.get("aviso_de_peso")),
             ))
             continue
         for o in t["opciones"]:
             cod, claves = o["codigo"], _claves_de_pieza(o["codigo"], o["nombre"])
+            regla_de_peso = o.get("aviso_de_peso") or t.get("aviso_de_peso")
             if o.get("web") and o.get("mobile"):
                 for variante in ("web", "mobile"):
                     ancho, alto = o[variante]
                     piezas.append(_pieza(mat, cod, variante, f"{o['nombre']} ({variante})", claves=claves,
-                                         ancho=ancho, alto=alto, formatos=formatos, medida=f"{_px(ancho, alto)} px"))
+                                         ancho=ancho, alto=alto, formatos=formatos, medida=f"{_px(ancho, alto)} px",
+                                         aviso=_aviso(regla_de_peso, variante)))
             elif o.get("web"):
                 ancho, alto = o["web"]
                 piezas.append(_pieza(mat, cod, None, o["nombre"], claves=claves, ancho=ancho, alto=alto,
-                                     formatos=formatos, medida=f"{_px(ancho, alto)} px"))
+                                     formatos=formatos, medida=f"{_px(ancho, alto)} px", aviso=_aviso(regla_de_peso)))
             elif o.get("proporcion"):
                 ancho, alto = o["proporcion"]
                 piezas.append(_pieza(mat, cod, None, f"{t.get('corto', t['nombre'])} {o['nombre']}", claves=claves,
                                      ancho=ancho, alto=alto, proporcion=True, formatos=formatos,
-                                     medida=f"proporción {ancho}:{alto}"))
+                                     medida=f"proporción {ancho}:{alto}", aviso=_aviso(regla_de_peso)))
             else:
                 regla = o.get("regla") or {}
                 piezas.append(_pieza(
                     mat, cod, None, f"{t['nombre']} {o['nombre']}", claves=claves, ancho=regla.get("ancho"),
                     alto_min=regla.get("alto_min"), alto_max=regla.get("alto_max"),
                     orientacion=regla.get("orientacion"), formatos=formatos,
-                    medida=o.get("medida") or (regla.get("orientacion") or None),
+                    medida=o.get("medida") or (regla.get("orientacion") or None), aviso=_aviso(regla_de_peso),
                 ))
         if t["otras"]:
             piezas.append(_pieza(mat, PIEZA_OTRA, None, f"{t['nombre']}: otra pieza",
                                  claves=["OTRO", "OTRA", "OTROS", "OTRAS"], formatos=formatos,
-                                 medida="la que se escribió en el pedido"))
+                                 medida="la que se escribió en el pedido", aviso=_aviso(t.get("aviso_de_peso"))))
     materiales.append({"codigo": KV, "nombre": NOMBRE_KV, "tipo": None, "claves": [KV, "KEYVISUAL"],
                        "conPiezas": False, "mundos": None})
     piezas.append(_pieza(KV, None, None, NOMBRE_KV, medida="la que lleve"))
@@ -413,6 +427,27 @@ def problema_de_formato(pieza: Mapping, ext: str | None) -> str | None:
     return f"Es {_FORMATOS_PARA_LEER.get(ext, ext.upper())} y {pieza['codigo']} va en {formatos_para_leer(formatos)}."
 
 
+def peso_legible(n: int) -> str:
+    """«820 KB», «1,4 MB»: con una coma y redondeando para arriba desde la mitad
+    (igual que la pantalla). Pura."""
+    if n >= 1024 * 1024:
+        valor = int(n / (1024 * 1024) * 10 + 0.5) / 10
+        return f"{valor:.1f}".replace(".", ",").removesuffix(",0") + " MB"
+    return f"{int(n / 1024 + 0.5)} KB"
+
+
+def problema_de_peso(pieza: Mapping, peso: int | None) -> str | None:
+    """Si el original pesa de más para su pieza: «Pesa 1,4 MB; para un banner
+    web lo recomendable es menos de 500 KB. Se puede mandar igual.» Nunca
+    frena (Ivan, 31/12/2026). None si no pesa de más, si no se sabe el peso o
+    si la pieza no tiene aviso (lo impreso). Pura."""
+    umbral = pieza.get("pesoAviso")
+    if not umbral or peso is None or peso < umbral:
+        return None
+    return (f"Pesa {peso_legible(peso)}; para {pieza['pesoAvisoPara']} lo recomendable es menos de "
+            f"{peso_legible(umbral)}. Se puede mandar igual.")
+
+
 def problema_de_material(pieza: Mapping, contexto: Mapping, ind: Indice) -> str | None:
     """Si es de otro material que la tarjeta (un RRSS en una de Banners). El
     KV y lo genérico valen en cualquiera. Pura."""
@@ -429,15 +464,17 @@ def no_seguia(error: str) -> str:
 
 
 def revisar_archivo(pieza: Mapping, medidas: tuple[int, int] | None, ext: str | None, contexto: Mapping,
-                    ind: Indice, *, error_del_nombre: str | None = None) -> tuple[bool | None, list[str]]:
+                    ind: Indice, *, error_del_nombre: str | None = None,
+                    peso: int | None = None) -> tuple[bool | None, list[str]]:
     """(coincide, problemas) de un archivo que ya se sabe qué pieza es:
     primero si el nombre no seguía la nomenclatura, después la medida, el
-    formato y el material. Pura."""
+    formato, el peso del original y el material. Pura."""
     problemas: list[str] = []
     if error_del_nombre:
         problemas.append(no_seguia(error_del_nombre))
     coincide, de_medida = problema_de_medida(pieza, medidas)
-    for p in (de_medida, problema_de_formato(pieza, ext), problema_de_material(pieza, contexto, ind)):
+    for p in (de_medida, problema_de_formato(pieza, ext), problema_de_peso(pieza, peso),
+              problema_de_material(pieza, contexto, ind)):
         if p:
             problemas.append(p)
     return coincide, problemas
@@ -538,8 +575,9 @@ def nombres_con_nomenclatura(
     de la pieza: «Header (web)»), coincide (si mide lo que pide la pieza),
     sku, falta_sku, sku_malo, clase} más {codigo, falta_pieza, sugerida (el
     código de la pieza que dice la medida, para la que no lo dice),
-    nomenclatura: {ok, codigo, pieza, problema, seguia, renombrado} (None en
-    lo que no se nombra)}. Pura."""
+    nomenclatura: {ok, codigo, pieza, problema, seguia, renombrado,
+    avisoDePeso} (None en lo que no se nombra)}. `peso` de cada archivo: lo
+    que pesa el original, si se sabe. Pura."""
     material = contexto.get("material")
     dichos = [_lo_que_dice(a, ind, material) for a in archivos]
     # Al reparto por la medida (para sugerir y para el SKU) va lo que ya se
@@ -566,18 +604,19 @@ def nombres_con_nomenclatura(
             s["falta_pieza"] = True
             s["sugerida"] = por_nombre.get(n["pieza"]) if n["pieza"] else None
             s["nomenclatura"] = {"ok": False, "codigo": None, "pieza": None, "problema": no_seguia(leido["error"]),
-                                 "seguia": False, "renombrado": False}
+                                 "seguia": False, "renombrado": False, "avisoDePeso": None}
             continue
         ext = a.get("ext") or nombres.extension_de(original) or None
         medidas = tuple(a["medidas"]) if n["clase"] == "imagen" and a.get("medidas") else None
+        peso = a.get("peso")
         coincide, problemas = revisar_archivo(pieza, medidas, ext, contexto, ind,
-                                              error_del_nombre=None if leido["ok"] else leido["error"])
+                                              error_del_nombre=None if leido["ok"] else leido["error"], peso=peso)
         s["nombre"] = carpeta + nombre_con_nomenclatura(pieza["codigo"], contexto["accion"], contexto["mes"],
                                                         s["sku"], leido.get("detalle") if leido["ok"] else None, ext)
         s["pieza"], s["coincide"], s["codigo"] = pieza["nombre"], coincide, pieza["codigo"]
         s["nomenclatura"] = {"ok": not problemas, "codigo": pieza["codigo"], "pieza": pieza["nombre"],
                              "problema": " ".join(problemas) or None, "seguia": bool(leido["ok"]),
-                             "renombrado": None}
+                             "renombrado": None, "avisoDePeso": problema_de_peso(pieza, peso)}
 
     # Únicos. Lo del ZIP que queda como vino (y lo que no se pudo nombrar) no
     # se toca y nadie más lleva su nombre; el resto, en su orden, con «_2».
@@ -596,7 +635,7 @@ def nombres_con_nomenclatura(
 
 
 def de_lo_guardado(nombre: str | None, original: str | None, ancho: int | None, alto: int | None,
-                   contexto: Mapping, ind: Indice) -> dict | None:
+                   contexto: Mapping, ind: Indice, peso: int | None = None) -> dict | None:
     """El control de un archivo ya entregado, para quien revisa: lo mismo que
     se le dijo a la agencia al mandarlo, armado de lo que quedó anotado (el
     nombre que le puso la plataforma, con el que llegó y su medida). None si
@@ -610,10 +649,10 @@ def de_lo_guardado(nombre: str | None, original: str | None, ancho: int | None, 
     ext = nombres.extension_de(archivo) or None
     medidas = (ancho, alto) if ancho and alto else None
     _, problemas = revisar_archivo(pieza, medidas, ext, contexto, ind,
-                                   error_del_nombre=None if leido["ok"] else leido["error"])
+                                   error_del_nombre=None if leido["ok"] else leido["error"], peso=peso)
     return {"ok": not problemas, "codigo": pieza["codigo"], "pieza": pieza["nombre"],
             "problema": " ".join(problemas) or None, "seguia": bool(leido["ok"]),
-            "renombrado": archivo != _partir(original or "")[1]}
+            "renombrado": archivo != _partir(original or "")[1], "avisoDePeso": problema_de_peso(pieza, peso)}
 
 
 # ---------------------------------------------------------------------------
@@ -637,6 +676,8 @@ def _explicacion(pieza: Mapping, ind: Indice, sku: str | None, detalle: str | No
         partes.append(pieza["medida"])
     if pieza.get("formatos"):
         partes.append(f"en {formatos_para_leer(pieza['formatos'])}")
+    if pieza.get("pesoAviso"):
+        partes.append(f"menos de {peso_legible(pieza['pesoAviso'])}")
     if sku:
         partes.append("con el SKU del producto")
     if detalle:
