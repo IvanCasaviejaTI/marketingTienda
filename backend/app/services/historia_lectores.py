@@ -186,7 +186,7 @@ async def auditoria(db: AsyncSession, limit: int, offset: int, user_id: int | No
                     "auditoria", convertir=auditoria_de,
                     elegir=(lambda f: f.get("user_id") == user_id) if user_id is not None else None,
                     clave=f"persona:{user_id}" if user_id is not None else "todo",
-                    aviso_desde=min((a.desde for a in ind.values() if a.desde), default=None))
+                    aviso_desde=borde)
                 return pagina_mezclada(recientes, viejas, lectura.filas, cuantas_recientes, offset, limit), lectura.aviso
     return await de_la_base(desde=offset, cuantas=limit), None
 
