@@ -60,6 +60,7 @@ REVISAR_CADA_S = 15 * 60.0
 REINTENTAR_CARGA_S = 5 * 60.0
 BAJAR_A_LA_VEZ = 4
 VERSION = 1
+VERSION_LINEAS = 2     # el archivo de una cadena, de a líneas (codificar_crudas)
 
 # Las columnas de una fila de producto, en el archivo y en la memoria (la tupla).
 COLUMNAS = ("codigo", "nombre", "marca", "tamano", "link", "foto", "precio", "lista", "moneda", "visto",
@@ -149,23 +150,61 @@ def _fila_valida(f) -> tuple | None:
 
 
 def codificar_cadena(cadena: str, filas: Iterable[tuple], texto: str | None = None) -> bytes:
-    """El archivo de una cadena: JSON comprimido, una lista por producto y, si se da, el texto para buscar (una línea
-    por fila: Tabla.texto), para no normalizar los nombres al cargar. Puro."""
-    cuerpo = {"v": VERSION, "cadena": cadena, "columnas": list(COLUMNAS), "filas": [list(f) for f in filas]}
-    if texto is not None:
-        cuerpo["texto"] = texto
-    return gzip.compress(json.dumps(cuerpo, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 6)
+    """El archivo de una cadena (codificar_crudas, a partir de las tuplas). Puro."""
+    return codificar_crudas(cadena, [_cruda(f) for f in filas], texto)
+
+
+def _cruda(f) -> str:
+    return json.dumps(list(f), ensure_ascii=False, separators=(",", ":"))
+
+
+def _tupla(cruda: str) -> tuple:
+    f = json.loads(cruda)
+    for i in (F_MARCA, F_TAMANO, F_MONEDA, F_VISTO, F_DISPONIBLE, F_DESDE, F_SECCION):
+        f[i] = _compartido(f[i])
+    return tuple(f)
+
+
+def codificar_crudas(cadena: str, crudas: list[str], texto: str | None = None) -> bytes:
+    """El archivo de una cadena, comprimido y de a líneas: la cabecera (JSON), una línea por producto (su fila en
+    JSON) y, si se da, el texto para buscar (una línea por producto: Tabla.texto). Así cargar no arma ninguna tupla
+    ni normaliza ningún nombre: cada línea queda tal cual en memoria. Puro."""
+    cabeza = json.dumps({"v": VERSION_LINEAS, "cadena": cadena, "columnas": list(COLUMNAS), "n": len(crudas),
+                         "texto": texto is not None}, ensure_ascii=False, separators=(",", ":"))
+    partes = [cabeza, *crudas]
+    cuerpo = "\n".join(partes) + "\n" + (texto or "")
+    return gzip.compress(cuerpo.encode("utf-8"), 6)
+
+
+_CODIGO_DE_CRUDA = re.compile(r'^\["((?:[^"\\]|\\.)*)",')
 
 
 def decodificar_tabla(datos: bytes) -> "Tabla":
     """La Tabla de un archivo de cadena (con su texto, si viene y cuadra). ValueError si no es uno."""
-    cuerpo = json.loads(gzip.decompress(datos).decode("utf-8"))
-    if not isinstance(cuerpo, dict) or cuerpo.get("columnas") != list(COLUMNAS) or not cuerpo.get("cadena"):
+    contenido = gzip.decompress(datos).decode("utf-8")
+    primera, _, resto = contenido.partition("\n")
+    cabeza = json.loads(primera)
+    if not isinstance(cabeza, dict) or cabeza.get("columnas") != list(COLUMNAS) or not cabeza.get("cadena"):
         raise ValueError("no es un archivo de la base viva")
-    crudas = cuerpo.get("filas") or []
-    filas = [f for f in map(_fila_valida, crudas) if f is not None]
-    texto = cuerpo.get("texto") if len(filas) == len(crudas) and isinstance(cuerpo.get("texto"), str) else None
-    return Tabla(str(cuerpo["cadena"]), filas, texto)
+    if "filas" in cabeza:   # el formato de antes: un solo JSON
+        crudas = cabeza.get("filas") or []
+        filas = [f for f in map(_fila_valida, crudas) if f is not None]
+        texto = cabeza.get("texto") if len(filas) == len(crudas) and isinstance(cabeza.get("texto"), str) else None
+        return Tabla(str(cabeza["cadena"]), filas, texto)
+    n = int(cabeza.get("n") or 0)
+    lineas = resto.split("\n")
+    crudas = lineas[:n]
+    if len(crudas) != n:
+        raise ValueError("archivo cortado")
+    codigos = []
+    for c in crudas:
+        m = _CODIGO_DE_CRUDA.match(c)
+        if not m:
+            raise ValueError("fila rota")
+        codigo = m.group(1)
+        codigos.append(json.loads(f'"{codigo}"') if "\\" in codigo else codigo)
+    texto = lineas[n:2 * n] if cabeza.get("texto") else None
+    return Tabla.de_crudas(str(cabeza["cadena"]), crudas, codigos, texto)
 
 
 def decodificar_cadena(datos: bytes) -> tuple[str, list[tuple]]:
@@ -227,11 +266,16 @@ class Tabla:
     normaliza 250.000 nombres) y, si cambia un nombre, se rearma con las líneas que ya tenía: solo las nuevas se
     normalizan."""
 
-    __slots__ = ("cadena", "filas", "codigos", "_texto", "_inicios", "_nuevas")
+    __slots__ = ("cadena", "_crudas", "_muertos", "codigos", "_texto", "_inicios", "_nuevas")
+
+    # Cada producto se guarda como su fila en JSON (un str: unos 250 bytes) y se arma la tupla recién cuando se usa
+    # (buscar devuelve hasta 500): con 400.000 productos, unos 110 MB menos que una tupla por producto. Si el link
+    # está muerto va aparte (_muertos), para que buscar no tenga que leer la fila.
 
     def __init__(self, cadena: str, filas: list[tuple] | None = None, texto: str | None = None):
         self.cadena = cadena
-        self.filas: list[tuple] = []
+        self._crudas: list[str] = []
+        self._muertos = bytearray()
         self.codigos: dict[str, int] = {}
         self._texto: str | None = None
         self._inicios: array | None = None
@@ -241,31 +285,60 @@ class Tabla:
         if lineas is not None and len(lineas) == len(filas) and all(ln.startswith(" ") for ln in lineas):
             for f in filas:
                 if f[F_CODIGO] not in self.codigos:
-                    self.codigos[f[F_CODIGO]] = len(self.filas)
-                    self.filas.append(f)
-            if len(self.filas) == len(filas):
+                    self.codigos[f[F_CODIGO]] = len(self._crudas)
+                    self._crudas.append(_cruda(f))
+                    self._muertos.append(1 if f[F_MUERTO] else 0)
+            if len(self._crudas) == len(filas):
                 self._armar(lineas)
                 return
-            self.filas, self.codigos = [], {}
+            self._crudas, self._muertos, self.codigos = [], bytearray(), {}
         for f in filas:
             self.poner(f)
 
+    @classmethod
+    def de_crudas(cls, cadena: str, crudas: list[str], codigos: list[str], lineas: list[str] | None) -> "Tabla":
+        """La tabla de un archivo (decodificar_tabla): cada fila queda en memoria tal cual vino, sin armarla."""
+        t = cls(cadena)
+        if len(set(codigos)) != len(codigos):   # un archivo con códigos repetidos: por el camino largo
+            return cls(cadena, [_tupla(c) for c in crudas])
+        t._crudas = crudas
+        t._muertos = bytearray(1 if c.endswith(",1]") else 0 for c in crudas)
+        t.codigos = {c: i for i, c in enumerate(codigos)}
+        if lineas is not None and len(lineas) == len(crudas) and all(ln.startswith(" ") for ln in lineas):
+            t._armar(lineas)
+        else:
+            t._nuevas = {i: linea_de(_tupla(c)) for i, c in enumerate(crudas)}
+        return t
+
     def __len__(self) -> int:
-        return len(self.filas)
+        return len(self._crudas)
+
+    @property
+    def filas(self) -> list[tuple]:
+        """Todas las filas como tuplas (arma todas: para escribir o fusionar una cadena entera, no para buscar)."""
+        return [_tupla(c) for c in self._crudas]
+
+    def crudas(self) -> list[str]:
+        return list(self._crudas)
+
+    def fila_i(self, i: int) -> tuple:
+        return _tupla(self._crudas[i])
 
     def fila(self, codigo: str) -> tuple | None:
         i = self.codigos.get(codigo)
-        return None if i is None else self.filas[i]
+        return None if i is None else _tupla(self._crudas[i])
 
     def poner(self, f: tuple) -> None:
         i = self.codigos.get(f[F_CODIGO])
         if i is None:
-            i = self.codigos[f[F_CODIGO]] = len(self.filas)
-            self.filas.append(f)
+            i = self.codigos[f[F_CODIGO]] = len(self._crudas)
+            self._crudas.append(_cruda(f))
+            self._muertos.append(1 if f[F_MUERTO] else 0)
             self._nuevas[i] = linea_de(f)
         else:
-            viejo = self.filas[i]
-            self.filas[i] = f
+            viejo = _tupla(self._crudas[i])
+            self._crudas[i] = _cruda(f)
+            self._muertos[i] = 1 if f[F_MUERTO] else 0
             if viejo[F_NOMBRE] != f[F_NOMBRE] or viejo[F_MARCA] != f[F_MARCA]:
                 self._nuevas[i] = linea_de(f)
 
@@ -288,7 +361,7 @@ class Tabla:
     def texto(self) -> str:
         """El texto para buscar, al día (una línea por fila, cada una terminada en salto de línea)."""
         if self._texto is None or self._nuevas:
-            self._armar([self._linea(i) for i in range(len(self.filas))])
+            self._armar([self._linea(i) for i in range(len(self._crudas))])
         return self._texto
 
     def preparar(self) -> None:
@@ -304,7 +377,7 @@ class Tabla:
     def buscar(self, palabras: list[str]) -> list[tuple[float, int]]:
         """(parecido, fila) de los productos que tienen todas las palabras (base_viva.coincide): las filas de cada
         palabra con una expresión regular sobre el texto entero, cruzadas entre sí."""
-        if not palabras or not self.filas:
+        if not palabras or not self._crudas:
             return []
         texto = self.texto()
         candidatas: set[int] | None = None
@@ -315,7 +388,7 @@ class Tabla:
                 return []
         salida = []
         for i in candidatas:
-            if self.filas[i][F_MUERTO]:
+            if self._muertos[i]:
                 continue
             tokens = self._linea(i).split()
             enteras = sum(1 for p in palabras if p in tokens)
@@ -637,12 +710,12 @@ class BaseEnDrive:
         with self._lock:
             if clave.startswith(PREFIJO_PRODUCTOS):
                 t = next((t for c, t in self.tablas.items() if clave_cadena(c) == clave), None)
-                cadena, filas, texto = (t.cadena, list(t.filas), t.texto()) if t else ("?", [], None)
+                cadena, crudas, texto = (t.cadena, t.crudas(), t.texto()) if t else ("?", [], None)
             else:
                 n = int(clave[len(PREFIJO_VEREDICTOS):].split(".")[0])
                 items = [(k, v) for k, v in self._vs.items() if tanda_de(k[1]) == n]
         if clave.startswith(PREFIJO_PRODUCTOS):
-            return codificar_cadena(cadena, filas, texto), GZ
+            return codificar_crudas(cadena, crudas, texto), GZ
         return codificar_veredictos(items), GZ
 
     def _archivo_indice(self) -> bytes:
@@ -709,9 +782,10 @@ class BaseEnDrive:
             hallados = []
             for cadena, t in self.tablas.items():
                 if quienes is None or cadena in quienes:
-                    hallados += [(-parecido, cadena, t.filas[i]) for parecido, i in t.buscar(palabras)]
-        hallados.sort(key=lambda x: (x[0], x[1], x[2][F_CODIGO]))
-        return [producto_de(c, f) for _, c, f in hallados[:max(0, limite)]]
+                    hallados += [(-parecido, cadena, i, t) for parecido, i in t.buscar(palabras)]
+        hallados.sort(key=lambda x: (x[0], x[1], x[2]))
+        with self._lock:
+            return [producto_de(c, t.fila_i(i)) for _, c, i, t in hallados[:max(0, limite)]]
 
     def _fila_de_id(self, id_: str) -> tuple[str, tuple] | None:
         cadena, _, codigo = id_.partition(":")
