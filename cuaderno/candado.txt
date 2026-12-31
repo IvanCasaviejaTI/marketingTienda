@@ -1,6 +1,6 @@
-quien=
-vuelta=
-que=
-desde=
-latido=
-solto=tomas 2026-12-30T12:39Z
+quien=bruno
+vuelta=a3735b58
+que=Catálogo: un segundo intento ante ConnectTimeout (urgente, 2)
+desde=2026-12-31T09:52Z
+latido=2026-12-31T09:52Z
+solto=
