@@ -110,6 +110,11 @@ def test_un_precio_que_no_es_en_pesos_queda_vacio_y_se_avisa():
     assert productos == [["1", "Uno", None, 100.0], ["2", "Dos", None, 90.0], ["3", "Tres", None, None], ["4", "Cuatro", None, None],
                          ["5", "Cinco", 80.0, 99.0]]
     assert avisos == ["3 filas tenían un precio que no se pudo leer: quedó vacío."]
+    libro = openpyxl.Workbook()
+    libro.active.append(TITULOS)
+    libro.active.append([1, "Uno", 10, 99])
+    libro.active["C2"].number_format = '"U$D" #,##0'
+    assert cp.leer_excel(_guardar(libro))[0] == [["1", "Uno", None, 99.0]]
     uno = cp.leer_excel(_excel([TITULOS, [1, "Uno", "2x1", 99]]))[1]
     assert uno == ["1 fila tenía un precio que no se pudo leer: quedó vacío."]
 
