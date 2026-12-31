@@ -1,5 +1,5 @@
 empezo=2026-12-31T05:01Z
 latido=2026-12-31T05:10Z
-trabajado_min=32
+trabajado_min=9
 quien=bruno
 haciendo=Bruno construye H-215/H-216; Ramiro y Martina rompen precios, listas, productos-ti y competencia
