@@ -1,6 +1,6 @@
-quien=
-vuelta=
-que=
-desde=
-latido=
-solto=lucia 2026-12-31T12:29Z
+quien=valentina
+vuelta=06098d1d
+que=Buscar precios: el filtro de la IA mira la variedad (plan del día, 5)
+desde=2026-12-31T12:29Z
+latido=2026-12-31T12:29Z
+solto=
