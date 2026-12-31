@@ -116,6 +116,28 @@ function renovarSesion(): Promise<string | null> {
   return renovando;
 }
 
+/**
+ * Renueva la sesión ya si el token guardado vence en menos de `margen`
+ * segundos (o ya venció). Para lo que sale con keepalive al cerrar la pestaña
+ * (Mi pedido, H-208): ese pedido no puede renovar ni reintentar, y con el
+ * token vencido el último cambio se perdía. Se llama al escribir, así cuando
+ * la persona se va el token ya es nuevo. Si no hay token o no se lee, nada.
+ */
+export function renovarSiVencePronto(margen = 120): void {
+  const parte = getAccessToken()?.split(".")[1];
+  if (!parte) return;
+  let exp: unknown;
+  try {
+    exp = JSON.parse(atob(parte.replace(/-/g, "+").replace(/_/g, "/"))).exp;
+  } catch {
+    return;
+  }
+  if (typeof exp === "number" && exp - Date.now() / 1000 < margen) {
+    // Si no se puede renovar, el próximo guardado común lo resuelve como siempre.
+    renovarSesion().catch(() => undefined);
+  }
+}
+
 // El backend exige este header en cualquier request que escriba/borre datos
 // (POST/PUT/PATCH/DELETE) — una cookie sola puede viajar en un request
 // cross-site forjado por otro sitio (CSRF), pero nadie fuera de nuestro
@@ -2851,8 +2873,21 @@ export const redexpresApi = {
     api.get<{ estructura: { grupos: any[] }; puede_editar: boolean }>(`/redexpres/estructura/${year}/${month}`),
   putEstructura: (year: number, month: number, estructura: { grupos: any[] }) =>
     api.put(`/redexpres/estructura/${year}/${month}`, { estructura }),
-  updateRow: (year: number, month: number, local_nombre: string, data: Partial<PlanillaRow>) =>
-    api.patch<PlanillaRow>(`/redexpres/planilla/${year}/${month}/${encodeURIComponent(local_nombre)}`, data),
+  // `timeout` lo pasa Mi pedido: un guardado colgado ya no traba los que vienen
+  // atrás en la fila (la Planilla lo llama sin él, como siempre).
+  updateRow: (year: number, month: number, local_nombre: string, data: Partial<PlanillaRow>, opciones?: { timeout?: number }) =>
+    api.patch<PlanillaRow>(`/redexpres/planilla/${year}/${month}/${encodeURIComponent(local_nombre)}`, data, opciones),
+  // El mismo guardado, para cuando el local cierra o recarga la pestaña (H-208):
+  // con `keepalive` el navegador lo termina de mandar aunque la página ya no
+  // esté. Va con fetch porque axios no lo permite; nadie lee la respuesta.
+  updateRowAlSalir: (year: number, month: number, local_nombre: string, data: Partial<PlanillaRow>) =>
+    fetch(`${BASE_URL}/redexpres/planilla/${year}/${month}/${encodeURIComponent(local_nombre)}`, {
+      method: "PATCH",
+      keepalive: true,
+      credentials: "include",
+      headers: { "Content-Type": "application/json", ...authHeader() },
+      body: JSON.stringify(data),
+    }).catch(() => undefined),
   confirmar: (year: number, month: number, local_nombre: string) =>
     api.post(`/redexpres/planilla/${year}/${month}/${encodeURIComponent(local_nombre)}/confirmar`),
   desconfirmar: (year: number, month: number, local_nombre: string) =>

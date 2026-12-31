@@ -875,6 +875,8 @@
       "noSeGuardo": "Não foi salvo",
       "reintentar": "Tentar novamente",
       "revisaLaCantidad": "Não foi salvo: verifique a quantidade",
+      "pasoElTope": "Você digitou {{escrito}} e o máximo é {{max}}: ficou em {{max}}.",
+      "noSeGuardoEnOtroMes": "O que você digitou por último em {{mes}} não foi salvo. Volte a esse mês e confira.",
       "title": "Meu pedido",
       "subtitle": "Informe as quantidades de material que sua loja vai precisar este mês.",
       "noLocalAssigned": "Você ainda não tem uma loja atribuída. Peça para a Valentina te atribuir uma.",

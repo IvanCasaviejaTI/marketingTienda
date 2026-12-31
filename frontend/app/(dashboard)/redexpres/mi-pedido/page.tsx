@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useId, useState, useRef, useMemo } from "react";
-import { redexpresApi, PlanillaRow } from "@/lib/api";
+import { redexpresApi, PlanillaRow, renovarSiVencePronto } from "@/lib/api";
 import { AlertTriangle, CalendarX, CheckCircle2, Clock, Lock, RefreshCw, Store } from "lucide-react";
 import { toast } from "sonner";
 import { clsx } from "clsx";
@@ -11,9 +11,39 @@ import SelectorMes from "@/components/redexpres/SelectorMes";
 import EditorPlanilla from "@/components/redexpres/EditorPlanilla";
 import { useEstructura, valorDeColumna, payloadDeEdicion } from "@/lib/redexpres/estructura";
 import { conEdicion, sinLoGuardado, type Ediciones } from "@/lib/redexpres/ediciones";
-import { contadorDeLargo, largoMaximo, limpiarCantidad, teclaEnCantidad } from "@/lib/redexpres/cantidades";
+import { cambioEnCantidad, contadorDeLargo, largoMaximo, limpiarCantidad, marcarTodo, teclaEnCantidad, topeSuperado } from "@/lib/redexpres/cantidades";
 import { esMesPasado, estadoDelPedido, mesParaAbrir } from "@/lib/redexpres/estado";
 import { estadoDelGuardado } from "@/lib/redexpres/guardado";
+import { claveDeGuardado, crearCola } from "@/lib/redexpres/cola";
+import { CLAVE_PENDIENTE, leerPendiente, queReponer, type Pendiente } from "@/lib/redexpres/pendiente";
+
+// Un guardado que tarda más que esto se da por fallado («No se guardó ·
+// Reintentar»): si no, trababa a los que venían atrás en la fila.
+const ESPERA_MAXIMA_GUARDADO_MS = 20_000;
+
+// Lo pendiente de cada pedido, anotado en la pestaña al irse (ver pendiente.ts).
+// sessionStorage puede no estar (modo privado de algunos navegadores): sin él,
+// queda solo el envío con keepalive, como antes.
+function clavePendiente(year: number, month: number, local: string) {
+  return `${CLAVE_PENDIENTE}:${claveDeGuardado(year, month, local)}`;
+}
+function anotarPendiente(p: Omit<Pendiente, "cuando">) {
+  const anotado: Pendiente = { ...p, ediciones: { ...p.ediciones }, cuando: Date.now() };
+  try { sessionStorage.setItem(clavePendiente(p.year, p.month, p.local), JSON.stringify(anotado)); } catch { /* sin lugar */ }
+}
+function borrarPendiente(year: number, month: number, local: string) {
+  try { sessionStorage.removeItem(clavePendiente(year, month, local)); } catch { /* nada */ }
+}
+/** Lo anotado de ese pedido que el servidor (la fila recién leída) todavía no tiene. */
+function pendienteParaReponer(year: number, month: number, fila: PlanillaRow): Record<string, string> | null {
+  let anotado: Pendiente | null = null;
+  try { anotado = leerPendiente(sessionStorage.getItem(clavePendiente(year, month, fila.local_nombre))); } catch { return null; }
+  const { reponer, borrar } = queReponer(
+    anotado, { year, month, local: fila.local_nombre }, Date.now(), (col) => valorDeColumna(fila, col),
+  );
+  if (borrar) borrarPendiente(year, month, fila.local_nombre);
+  return reponer;
+}
 
 // Misma lógica de datos/guardado que planilla/page.tsx (la de Valentina),
 // pero con una sola fila — la del local asignado al usuario logueado — en
@@ -66,11 +96,36 @@ export default function MiPedidoPage() {
     setEdits(next);
   }
   const pendingSaves = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  // H-209: los guardados de un pedido salen en fila. Si uno tardaba y el
+  // siguiente llegaba antes, quedaba el valor viejo diciendo «Guardado».
+  const cola = useRef(crearCola()).current;
+  // Qué pedido se está mirando. Una respuesta que vuelve cuando ya se pasó a
+  // otro mes o local no toca la pantalla (sería la de otro pedido).
+  const vistaRef = useRef<{ year: number; month: number; local: string } | null>(null);
+  // H-208: el último guardado programado, con su mes y sus columnas, para
+  // mandarlo ya si el local cambia de mes, de local o se va de la pantalla
+  // antes de los 800 ms (antes se perdía sin aviso).
+  const ultimoGuardado = useRef<{
+    local: string; year: number; month: number; esTexto: (key: string) => boolean; guardar: () => void;
+  } | null>(null);
+  function guardarYa() {
+    const ultimo = ultimoGuardado.current;
+    if (!ultimo || !editsRef.current[ultimo.local]) return;
+    clearTimeout(pendingSaves.current[ultimo.local]);
+    delete pendingSaves.current[ultimo.local];
+    ultimo.guardar();
+  }
   // H-057: el local escribía y no veía ningún «Guardado», y si fallaba la red
   // nada lo decía. Debajo de la última casilla que tocó se ve cómo va.
   const [ultimaCasilla, setUltimaCasilla] = useState<string | null>(null);
   const [fallo, setFallo] = useState<null | "red" | "cantidades">(null);
   const [guardoAlgo, setGuardoAlgo] = useState(false);
+  // Escribió más que el tope: qué escribió, en qué casilla, y queda dicho
+  // debajo de ella hasta la próxima tecla (el aviso que se iba solo no alcanzaba).
+  const [tope, setTope] = useState<{ col: string; escrito: string; max: number } | null>(null);
+  // Para el aviso del navegador al cerrar: solo si lo último no se pudo guardar.
+  const falloRef = useRef(fallo);
+  useEffect(() => { falloRef.current = fallo; }, [fallo]);
 
   // Local "activo": para sucursales es la propia (fija), para superadmin es
   // la que elija en el selector (arranca vacío = pantalla general sin datos).
@@ -116,9 +171,65 @@ export default function MiPedidoPage() {
 
   useEffect(() => {
     setPreguntando(false);
+    vistaRef.current = selectedMes && activeLocal
+      ? { year: selectedMes.year, month: selectedMes.month, local: activeLocal }
+      : null;
     if (selectedMes && activeLocal) loadPlanilla(selectedMes.year, selectedMes.month, activeLocal);
     else setRows([]);
+    // Al cambiar de mes o de local (o al salir de la pantalla), lo escrito
+    // que esperaba sus 800 ms se manda ya, al pedido en el que se escribió.
+    return () => {
+      guardarYa();
+      vistaRef.current = null;
+    };
   }, [selectedMes, activeLocal]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // H-208: si cierra o recarga la pestaña, lo pendiente sale con keepalive
+  // (el navegador lo termina de mandar aunque la página ya no esté) y queda
+  // anotado en la pestaña: si recarga, la página nueva lo vuelve a poner si
+  // el servidor todavía no lo tiene. Si solo la pasa a segundo plano (el
+  // celular), el guardado de siempre, ya.
+  useEffect(() => {
+    function alOcultar() {
+      if (document.visibilityState === "hidden") guardarYa();
+    }
+    function alSalir() {
+      const ultimo = ultimoGuardado.current;
+      const rowEdits = ultimo ? editsRef.current[ultimo.local] : undefined;
+      if (!ultimo || !rowEdits || Object.keys(rowEdits).length === 0) return;
+      anotarPendiente({ year: ultimo.year, month: ultimo.month, local: ultimo.local, ediciones: rowEdits });
+      redexpresApi.updateRowAlSalir(
+        ultimo.year, ultimo.month, ultimo.local, payloadDeEdicion(rowEdits, ultimo.esTexto) as any
+      );
+    }
+    // Volvió con «atrás» y el navegador le devolvió la página como estaba:
+    // lo anotado ya no hace falta y lo pendiente se guarda como siempre.
+    function alVolver(e: PageTransitionEvent) {
+      if (!e.persisted) return;
+      const ultimo = ultimoGuardado.current;
+      if (ultimo) borrarPendiente(ultimo.year, ultimo.month, ultimo.local);
+      guardarYa();
+    }
+    // Lo último no se pudo guardar (sin red): el navegador pregunta antes de
+    // cerrar o recargar. Mientras solo está en camino no pregunta: eso sale
+    // con keepalive y queda anotado.
+    function antesDeCerrar(e: BeforeUnloadEvent) {
+      const ultimo = ultimoGuardado.current;
+      if (falloRef.current !== "red" || !ultimo || !editsRef.current[ultimo.local]) return;
+      e.preventDefault();
+      e.returnValue = "";
+    }
+    document.addEventListener("visibilitychange", alOcultar);
+    window.addEventListener("pagehide", alSalir);
+    window.addEventListener("pageshow", alVolver);
+    window.addEventListener("beforeunload", antesDeCerrar);
+    return () => {
+      document.removeEventListener("visibilitychange", alOcultar);
+      window.removeEventListener("pagehide", alSalir);
+      window.removeEventListener("pageshow", alVolver);
+      window.removeEventListener("beforeunload", antesDeCerrar);
+    };
+  }, []);
 
   async function loadPlanilla(year: number, month: number, local: string) {
     setLoading(true);
@@ -126,58 +237,115 @@ export default function MiPedidoPage() {
     setUltimaCasilla(null);
     setFallo(null);
     setGuardoAlgo(false);
+    setSavingRow(null);
+    setTope(null);
+    const esLaVista = () => {
+      const v = vistaRef.current;
+      return !!v && v.year === year && v.month === month && v.local === local;
+    };
     try {
+      // Se lee recién cuando volvieron los guardados de este pedido: si no,
+      // al volver a un mes se veía el número de antes del último guardado.
+      await cola.esperar(claveDeGuardado(year, month, local));
       const { data } = await redexpresApi.getMiPlanilla(year, month, isSuperuser ? local : undefined);
+      // Si mientras esperaba ya pasó a otro mes o local, esta no es la suya.
+      if (!esLaVista()) return;
       setRows(data);
+      // H-208: lo que escribió antes de recargar (o lo que no se pudo guardar
+      // al cambiar de mes) y el servidor todavía no tiene, vuelve a la casilla
+      // y se guarda como siempre.
+      const fila = data[0];
+      if (fila) {
+        const reponer = pendienteParaReponer(year, month, fila);
+        if (reponer && fila.can_edit && !fila.confirmado) {
+          ponerEdits({ [fila.local_nombre]: reponer });
+          setUltimaCasilla(Object.keys(reponer)[0]);
+          setFallo(null);
+          scheduleRowSave(fila.local_nombre);
+        }
+      }
     } catch {
       toast.error(t("redexpres.errorCargarPlanilla"));
     } finally {
-      setLoading(false);
+      if (esLaVista()) setLoading(false);
     }
   }
 
   function scheduleRowSave(localNombre: string) {
     if (pendingSaves.current[localNombre]) clearTimeout(pendingSaves.current[localNombre]);
     pendingSaves.current[localNombre] = setTimeout(() => flushRowSave(localNombre), 800);
+    if (selectedMes) {
+      ultimoGuardado.current = {
+        local: localNombre, year: selectedMes.year, month: selectedMes.month, esTexto,
+        guardar: () => flushRowSave(localNombre),
+      };
+    }
   }
 
   async function flushRowSave(localNombre: string) {
-    if (!selectedMes) return;
+    if (!selectedMes || !activeLocal) return;
     const rowEdits = editsRef.current[localNombre];
     if (!rowEdits || Object.keys(rowEdits).length === 0) return;
 
-    setSavingRow(localNombre);
+    // Lo que se manda y a qué pedido, copiado ahora (H-208): al cambiar de
+    // mes `editsRef` se vacía y `selectedMes` ya es otro cuando esto vuelve.
+    const enviadas = { ...rowEdits };
+    const payload = payloadDeEdicion(enviadas, esTexto);
+    const { year, month } = selectedMes;
+    const local = activeLocal;
+    const esLaVista = () => {
+      const v = vistaRef.current;
+      return !!v && v.year === year && v.month === month && v.local === local;
+    };
+
+    if (esLaVista()) setSavingRow(localNombre);
     try {
-      const payload = payloadDeEdicion(rowEdits, esTexto);
-      const { data: updated } = await redexpresApi.updateRow(
-        selectedMes.year, selectedMes.month, localNombre, payload as any
+      // En fila con los otros guardados de este pedido (H-209).
+      const { data: updated } = await cola.encolar(claveDeGuardado(year, month, local), () =>
+        redexpresApi.updateRow(year, month, localNombre, payload as any, { timeout: ESPERA_MAXIMA_GUARDADO_MS })
       );
+      // Ya está en el servidor: lo anotado al irse (si quedó algo) sobra.
+      borrarPendiente(year, month, localNombre);
+      if (!esLaVista()) return;
       setRows((prev) => prev.map((r) => r.local_nombre === localNombre ? updated : r));
       // Sale de pendientes solo lo que se mandó: lo que se siguió escribiendo
       // mientras se guardaba queda para el próximo guardado.
-      ponerEdits(sinLoGuardado(editsRef.current, localNombre, rowEdits));
+      ponerEdits(sinLoGuardado(editsRef.current, localNombre, enviadas));
       setFallo(null);
       setGuardoAlgo(true);
     } catch (e: any) {
+      // Los avisos salen igual; la pantalla se toca solo si sigue en este pedido.
       // 409: el pedido se confirmó mientras tanto (otra pestaña, o marketing).
       // Se dice por qué y se recarga, así se ve bloqueado y sin lo que no entró.
       if (e?.response?.status === 409) {
         toast.error(e.response.data?.detail || t("redexpres.errorGuardarLocal", { local: localNombre }));
-        if (activeLocal) loadPlanilla(selectedMes.year, selectedMes.month, activeLocal);
+        if (esLaVista()) loadPlanilla(year, month, local);
       } else if (e?.response?.status === 422) {
         // El servidor no aceptó alguna cantidad: lo mandado se descarta y la
         // casilla vuelve a lo guardado, así no queda mostrando algo que no entró.
-        ponerEdits(sinLoGuardado(editsRef.current, localNombre, rowEdits));
         toast.error(t("redexpres.revisaCantidades"), { id: "cantidades" });
-        setFallo("cantidades");
+        if (esLaVista()) {
+          ponerEdits(sinLoGuardado(editsRef.current, localNombre, enviadas));
+          setFallo("cantidades");
+        }
       } else {
-        // Sin red (o el servidor no contestó): lo escrito sigue pendiente y
-        // debajo de la casilla aparece «Reintentar».
-        toast.error(t("redexpres.errorGuardarLocal", { local: localNombre }));
-        setFallo("red");
+        // Sin red, o el servidor no contestó a tiempo. Queda anotado en la
+        // pestaña: si recarga, o vuelve a este mes en los próximos minutos,
+        // lo que el servidor no tiene vuelve a la casilla y se reintenta.
+        anotarPendiente({ year, month, local: localNombre, ediciones: enviadas });
+        if (esLaVista()) {
+          // Lo escrito sigue pendiente y debajo de la casilla aparece «Reintentar».
+          toast.error(t("redexpres.errorGuardarLocal", { local: localNombre }));
+          setFallo("red");
+        } else {
+          // Ya está mirando otro mes (o salió de la pantalla): lo que escribió
+          // no se ve más, así que el aviso dice de qué mes es.
+          const nombres = t("redexpres.months", { returnObjects: true }) as string[];
+          toast.error(t("redexpres.miPedido.noSeGuardoEnOtroMes", { mes: `${nombres[month]} ${year}` }), { duration: 15_000 });
+        }
       }
     } finally {
-      setSavingRow(null);
+      if (esLaVista()) setSavingRow(null);
     }
   }
 
@@ -195,15 +363,67 @@ export default function MiPedidoPage() {
   }
   function soltarCasilla() { casillaCortada.current = null; }
 
-  function handleCellChange(localNombre: string, colKey: string, value: string) {
+  // Al entrar a una casilla de cantidad, el número queda marcado y lo que se
+  // escriba lo reemplaza: tocar una casilla con 50 y escribir 2 daba 502, que
+  // se cortaba en el tope (200), y el local podía confirmar 200 creyendo que
+  // eran 2. Un segundo toque, ya adentro, pone el cursor donde se tocó.
+  const entrando = useRef<{ casilla: HTMLInputElement; valor: string } | null>(null);
+  function alEntrarACantidad(e: React.FocusEvent<HTMLInputElement>) {
+    const casilla = e.currentTarget;
+    entrando.current = { casilla, valor: casilla.value };
+    marcarTodo(casilla);
+    // Safari (en la Mac y en el iPhone) y Chrome en Android ponen el cursor
+    // donde se tocó después del foco: se vuelve a marcar enseguida.
+    setTimeout(() => volverAMarcar(casilla), 0);
+    // Pasado el toque o el clic que la abrió, uno nuevo ya pone el cursor.
+    setTimeout(() => { if (entrando.current?.casilla === casilla) entrando.current = null; }, 500);
+  }
+  function volverAMarcar(casilla: HTMLInputElement) {
+    const e = entrando.current;
+    // Solo si todavía no escribió: si no, marcaría lo recién tecleado.
+    if (e?.casilla === casilla && document.activeElement === casilla && casilla.value === e.valor) marcarTodo(casilla);
+  }
+  function alSoltarEnCantidad(e: React.MouseEvent<HTMLInputElement>) {
+    // El clic (o el toque) que entró a la casilla no la desmarca al soltar.
+    if (entrando.current?.casilla !== e.currentTarget) return;
+    if (e.type === "mouseup") e.preventDefault();
+    volverAMarcar(e.currentTarget);
+  }
+  function alTeclearEnCantidad(e: React.KeyboardEvent<HTMLInputElement>) {
+    entrando.current = null;
+    // El teclado de Android no dice qué tecla fue («Unidentified»): eso lo
+    // mira handleCellChange con lo que quedó escrito, y la racha sigue.
+    if (e.key === "Unidentified" || e.key === "Process") return;
+    bloquearTeclaNoCantidad(e);
+  }
+  function alSalirDeCantidad() {
+    entrando.current = null;
+    soltarCasilla();
+  }
+
+  function handleCellChange(localNombre: string, colKey: string, value: string, casilla?: EventTarget) {
     // Las cantidades son enteros desde 0 y sin pasar el tope (H-085): se
     // corrige al escribir y se avisa una sola vez (mismo id, no se apilan).
     if (!esTexto(colKey) && colKey !== "otros") {
-      const { valor, aviso } = limpiarCantidad(value, COL_MAX[colKey]);
+      // Con el teclado de Android el «.» no se ve al tocar la tecla: la racha
+      // de decimales se sigue acá, con lo que quedó escrito.
+      const anterior = editsRef.current[localNombre]?.[colKey] ?? (miRow ? valorDeColumna(miRow, colKey) : "");
+      const racha = cambioEnCantidad(!!casilla && casillaCortada.current === casilla, anterior, value);
+      casillaCortada.current = racha.cortado && casilla ? casilla : null;
+      if (racha.ignorar) return;
+      const max = COL_MAX[colKey];
+      const { valor, aviso } = limpiarCantidad(value, max);
+      // Pasó el tope: debajo de la casilla queda qué escribió y en cuánto quedó.
+      const escrito = topeSuperado(value, max);
+      setTope(escrito !== null ? { col: colKey, escrito, max } : null);
       value = valor;
-      if (aviso === "maximo") toast.warning(t("redexpres.limiteMaximo", { max: COL_MAX[colKey] }), { id: "cantidades" });
-      else if (aviso) toast.warning(t("redexpres.soloEnteros"), { id: "cantidades" });
+      if (aviso && aviso !== "maximo") toast.warning(t("redexpres.soloEnteros"), { id: "cantidades" });
+    } else {
+      setTope(null);
     }
+    // Si la sesión está por vencer se renueva ahora: lo que sale al cerrar la
+    // pestaña no puede renovarla, y con el pase vencido se perdía.
+    renovarSiVencePronto();
     ponerEdits(conEdicion(editsRef.current, localNombre, colKey, value));
     setUltimaCasilla(colKey);
     setFallo(null);
@@ -292,8 +512,17 @@ export default function MiPedidoPage() {
           </button>
         </span>
       );
+    // Escribió más que el tope: se dice qué escribió y en cuánto quedó, para
+    // que un 502 no termine confirmado como 200 sin que nadie lo note.
+    const pasoElTope = tope && tope.col === colKey && isEditable ? (
+      <span className="flex items-start gap-1 text-amber-800 dark:text-amber-300">
+        <AlertTriangle size={12} className="mt-0.5 shrink-0" aria-hidden />
+        {t("redexpres.miPedido.pasoElTope", { escrito: tope.escrito, max: tope.max })}
+      </span>
+    ) : null;
     return (
-      <p aria-live="polite" className={clsx("text-xs font-medium", contenido && "mt-1")}>
+      <p aria-live="polite" className={clsx("text-xs font-medium", (contenido || pasoElTope) && "mt-1 space-y-1")}>
+        {pasoElTope}
         {contenido}
       </p>
     );
@@ -441,20 +670,26 @@ export default function MiPedidoPage() {
                         <label className="block text-[11px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                           {col.label}
                         </label>
+                        {/* Las cantidades van en una casilla de texto con teclado
+                            numérico (no type=number): en el iPhone una casilla
+                            numérica no deja marcar su contenido, y la rueda del
+                            mouse le cambiaba el número sin querer. Lo que no es
+                            un entero lo limpia limpiarCantidad, como antes. */}
                         <input
-                          type={col.isText ? "text" : "number"}
+                          type="text"
                           inputMode={col.isText ? undefined : "numeric"}
-                          step={col.isText ? undefined : 1}
-                          onKeyDown={col.isText ? undefined : bloquearTeclaNoCantidad}
-                          onBlur={col.isText ? undefined : soltarCasilla}
+                          autoComplete={col.isText ? undefined : "off"}
+                          onKeyDown={col.isText ? undefined : alTeclearEnCantidad}
+                          onFocus={col.isText ? undefined : alEntrarACantidad}
+                          onBlur={col.isText ? undefined : alSalirDeCantidad}
                           onMouseDown={col.isText ? undefined : soltarCasilla}
+                          onMouseUp={col.isText ? undefined : alSoltarEnCantidad}
+                          onClick={col.isText ? undefined : alSoltarEnCantidad}
                           onPaste={col.isText ? undefined : soltarCasilla}
-                          min={0}
-                          max={col.max}
                           maxLength={col.isText ? largoMaximo(col.key) : undefined}
                           value={getCellValue(miRow, col.key)}
                           disabled={!isEditable}
-                          onChange={(e) => handleCellChange(miRow.local_nombre, col.key, e.target.value)}
+                          onChange={(e) => handleCellChange(miRow.local_nombre, col.key, e.target.value, e.currentTarget)}
                           className="input text-sm w-full disabled:bg-transparent dark:disabled:bg-transparent disabled:border-dashed disabled:border-slate-300 dark:disabled:border-slate-600 disabled:text-slate-700 dark:disabled:text-slate-200 disabled:cursor-not-allowed"
                           placeholder="—"
                         />

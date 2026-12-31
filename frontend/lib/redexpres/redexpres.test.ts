@@ -9,13 +9,21 @@
  *
  * Y qué ve el local debajo de la casilla al guardar (lib/redexpres/guardado.ts).
  *
+ * Y que los guardados de un mismo pedido salgan en fila (lib/redexpres/cola.ts),
+ * y qué se repone en Mi pedido después de recargar (lib/redexpres/pendiente.ts).
+ *
+ * Y que al entrar a una casilla de cantidad su número quede marcado, y qué
+ * se le dice al local cuando escribe más que el tope.
+ *
  *     npm run test:redexpres
  */
 import { conEdicion, sinLoGuardado, type Ediciones } from './ediciones'
 import { esMesPasado, estadoDelPedido, mesExiste, mesParaAbrir } from './estado'
-import { contadorDeLargo, largoMaximo, limpiarCantidad, teclaEnCantidad } from './cantidades'
+import { cambioEnCantidad, contadorDeLargo, largoMaximo, limpiarCantidad, marcarTodo, teclaEnCantidad, topeSuperado } from './cantidades'
 import { filtrarLocales, normalizarParaBuscar } from './buscar'
 import { estadoDelGuardado } from './guardado'
+import { claveDeGuardado, crearCola } from './cola'
+import { leerPendiente, queReponer, VIGENCIA_PENDIENTE_MS, type Pendiente } from './pendiente'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -82,6 +90,84 @@ igual('"4.", flecha izquierda y 1: el 1 vale', teclaEnCantidad(teclaEnCantidad(t
 igual('"5.", Inicio y 1: el 1 vale', teclaEnCantidad(teclaEnCantidad(true, 'Home').cortado, '1').bloquear, false)
 igual('después del "." un "-" sigue bloqueado y la racha sigue', teclaEnCantidad(true, '-'), { bloquear: true, avisar: true, cortado: true })
 
+console.log('Cantidades con el teclado de Android (la tecla no se sabe, se mira lo escrito)')
+igual('"2" → "2.": empieza la racha (el "." lo limpia limpiarCantidad)', cambioEnCantidad(false, '2', '2.'), { ignorar: false, cortado: true })
+igual('con la racha, "2" → "25": el 5 se ignora ("2.5" queda "2", no "25")', cambioEnCantidad(true, '2', '25'), { ignorar: true, cortado: true })
+igual('con la racha, borrar ("2" → ""): vale y corta la racha', cambioEnCantidad(true, '2', ''), { ignorar: false, cortado: false })
+igual('con la racha, escribir al principio ("2" → "12"): vale y corta', cambioEnCantidad(true, '2', '12'), { ignorar: false, cortado: false })
+igual('sin racha, "2" → "25" vale', cambioEnCantidad(false, '2', '25'), { ignorar: false, cortado: false })
+igual('pegar "3,5": empieza la racha', cambioEnCantidad(false, '', '3,5'), { ignorar: false, cortado: true })
+
+console.log('Escribir más que el tope (casilla con 50, tocar y escribir 2)')
+igual('"502" con tope 200: se dice que escribió 502', topeSuperado('502', 200), '502')
+igual('"200" con tope 200: no pasa el tope', topeSuperado('200', 200), null)
+igual('"2" con tope 200: nada que decir', topeSuperado('2', 200), null)
+igual('sin tope: nada que decir', topeSuperado('99999', undefined), null)
+igual('"-502.5" con tope 200: dice 502 (sin signo ni decimales)', topeSuperado('-502.5', 200), '502')
+igual('"0502" con tope 200: dice 502, sin el cero de adelante', topeSuperado('0502', 200), '502')
+igual('"" con tope 200: nada que decir', topeSuperado('', 200), null)
+
+console.log('Al entrar a la casilla, su número queda marcado')
+{
+  const llamadas: string[] = []
+  marcarTodo({
+    value: '50',
+    setSelectionRange: (a: number, b: number) => { llamadas.push(`rango ${a}-${b}`) },
+    select: () => { llamadas.push('select') },
+  })
+  igual('casilla de texto: marca del 0 al final con setSelectionRange (el que anda en el iPhone)', llamadas, ['rango 0-2'])
+}
+{
+  const llamadas: string[] = []
+  marcarTodo({
+    value: '50',
+    setSelectionRange: () => { throw new Error('InvalidStateError: type=number') },
+    select: () => { llamadas.push('select') },
+  })
+  igual('si la casilla no deja (type=number en Chrome): select()', llamadas, ['select'])
+}
+{
+  const llamadas: string[] = []
+  marcarTodo({ value: '', select: () => { llamadas.push('select') } })
+  igual('sin setSelectionRange: select()', llamadas, ['select'])
+}
+{
+  // Lo que pasa en la casilla: marcada, la tecla reemplaza; sin marcar, se suma al final.
+  const escribir = (valor: string, inicio: number, fin: number, tecla: string) => valor.slice(0, inicio) + tecla + valor.slice(fin)
+  let rango: [number, number] = [2, 2]
+  marcarTodo({ value: '50', setSelectionRange: (a: number, b: number) => { rango = [a, b] }, select: () => undefined })
+  igual('casilla con 50, marcada, se escribe 2: queda 2 (no 502)', limpiarCantidad(escribir('50', rango[0], rango[1], '2'), 200).valor, '2')
+}
+
+console.log('Lo que se repone en Mi pedido después de recargar (H-208)')
+{
+  const ahora = 1_800_000_000_000
+  const enero = { year: 2027, month: 1, local: 'Pocitos' }
+  const anotado: Pendiente = { ...enero, ediciones: { cenefas: '18', afiches: '3' }, cuando: ahora - 5_000 }
+  const servidor: Record<string, string> = { cenefas: '6', afiches: '3' }
+  const enServidor = (col: string) => servidor[col] ?? ''
+
+  igual('se lee lo anotado', leerPendiente(JSON.stringify(anotado)), anotado)
+  igual('nada anotado: null', leerPendiente(null), null)
+  igual('anotado roto: null', leerPendiente('{no es json'), null)
+  igual('anotado sin el local: null', leerPendiente(JSON.stringify({ ...anotado, local: 3 })), null)
+  igual('un valor que no es texto se descarta', leerPendiente(JSON.stringify({ ...anotado, ediciones: { cenefas: '18', raro: 5 } }))?.ediciones, { cenefas: '18' })
+
+  igual('recargó con 18 sin guardar y el servidor tiene 6: vuelve el 18 (el 3 ya está)',
+    queReponer(anotado, enero, ahora, enServidor), { reponer: { cenefas: '18' }, borrar: true })
+  igual('el servidor ya tiene todo: nada que reponer, se borra',
+    queReponer(anotado, enero, ahora, (col) => anotado.ediciones[col]), { reponer: null, borrar: true })
+  igual('es de otro mes: no se repone ni se borra',
+    queReponer(anotado, { ...enero, month: 2 }, ahora, enServidor), { reponer: null, borrar: false })
+  igual('es de otro local: no se repone ni se borra',
+    queReponer(anotado, { ...enero, local: 'Centro' }, ahora, enServidor), { reponer: null, borrar: false })
+  igual('pasaron más de 5 minutos: no se repone (lo pudo cambiar marketing) y se borra',
+    queReponer({ ...anotado, cuando: ahora - VIGENCIA_PENDIENTE_MS - 1 }, enero, ahora, enServidor), { reponer: null, borrar: true })
+  igual('nada anotado: nada que hacer', queReponer(null, enero, ahora, enServidor), { reponer: null, borrar: false })
+  igual('borró la casilla (vacía) y el servidor tiene 6: vuelve vacía',
+    queReponer({ ...anotado, ediciones: { cenefas: '' } }, enero, ahora, enServidor), { reponer: { cenefas: '' }, borrar: true })
+}
+
 console.log('Estado del pedido')
 const dic26 = { year: 2026, month: 12 }
 const dic27 = { year: 2027, month: 12 }
@@ -142,8 +228,65 @@ igual('40 letras: aparece el contador', contadorDeLargo('a'.repeat(40), 50), { t
 igual('49 letras: todavía no está al tope', contadorDeLargo('a'.repeat(49), 50), { texto: '49/50', alTope: false })
 igual('50 letras: al tope, en ámbar', contadorDeLargo('a'.repeat(50), 50), { texto: '50/50', alTope: true })
 
-if (fallos) {
-  console.log(`\n${fallos} prueba(s) fallaron`)
-  process.exit(1)
+// La cola es asíncrona: el resumen espera a que terminen sus pruebas.
+const demora = (ms: number) => new Promise<void>((r) => setTimeout(r, ms))
+
+async function pruebasDeLaCola() {
+  console.log('Los guardados de un pedido salen en fila (H-208/H-209)')
+  igual('la clave es año-mes-local', claveDeGuardado(2027, 2, 'Pocitos'), '2027-2-Pocitos')
+
+  {
+    const cola = crearCola()
+    const orden: string[] = []
+    const a = cola.encolar('2027-2-Pocitos', async () => { await demora(40); orden.push('6'); return 6 })
+    const b = cola.encolar('2027-2-Pocitos', async () => { orden.push('18'); return 18 })
+    igual('cada tarea devuelve lo suyo', await Promise.all([a, b]), [6, 18])
+    igual('misma clave: el 18 sale después del 6 aunque el 6 tarde', orden, ['6', '18'])
+  }
+
+  {
+    const cola = crearCola()
+    const orden: string[] = []
+    const a = cola.encolar('2027-2-Pocitos', async () => { await demora(40); orden.push('Pocitos') })
+    const b = cola.encolar('2027-2-Centro', async () => { orden.push('Centro') })
+    await Promise.all([a, b])
+    igual('claves distintas: no se esperan', orden, ['Centro', 'Pocitos'])
+  }
+
+  {
+    const cola = crearCola()
+    const orden: string[] = []
+    const a = cola.encolar('k', async () => { await demora(10); throw new Error('sin red') })
+    const b = cola.encolar('k', async () => { orden.push('siguiente'); return 'ok' })
+    let fallo = ''
+    try { await a } catch (err) { fallo = (err as Error).message }
+    igual('el que falla devuelve su error', fallo, 'sin red')
+    igual('un fallo no traba al siguiente', await b, 'ok')
+    igual('el siguiente corrió', orden, ['siguiente'])
+  }
+
+  {
+    const cola = crearCola()
+    const orden: string[] = []
+    cola.encolar('k', async () => { await demora(20); orden.push('1') })
+    cola.encolar('k', async () => { await demora(10); throw new Error('x') }).catch(() => undefined)
+    cola.encolar('k', async () => { orden.push('3') })
+    await cola.esperar('k')
+    orden.push('esperar')
+    igual('esperar resuelve cuando terminó todo, aunque haya un error', orden, ['1', '3', 'esperar'])
+    let vacia = false
+    await cola.esperar('otra').then(() => { vacia = true })
+    igual('esperar una clave sin nada resuelve enseguida', vacia, true)
+  }
 }
-console.log('\nTodo bien')
+
+pruebasDeLaCola().then(() => {
+  if (fallos) {
+    console.log(`\n${fallos} prueba(s) fallaron`)
+    process.exit(1)
+  }
+  console.log('\nTodo bien')
+}, (err) => {
+  console.log('FALLA las pruebas de la cola se cortaron:', err)
+  process.exit(1)
+})
