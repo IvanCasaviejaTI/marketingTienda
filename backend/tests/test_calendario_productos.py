@@ -77,6 +77,9 @@ def test_encuentra_las_columnas(fila, donde):
 
 @pytest.mark.parametrize("celda, precio", [
     (199, 199.0), ("$ 1.299,50", 1299.5), ("1.299", 1299.0), ("99,90", 99.9), ("99.90", 99.9), ("1,299.50", 1299.5), ("2x1", None), ("UYU 118 c/u", 118.0),
+    # Solo pesos (H-215): un descuento, un número negativo o un precio en dólares no se inventan como pesos.
+    ("20% OFF", None), ("20%", None), ("-50", None), ("U$S 10", None), ("USD 5", None), ("€ 3", None), ("$U 99", 99.0),
+    ("$ 99.-", 99.0), ("99,-", 99.0), ("$1.299", 1299.0), ("120 pesos", 120.0),
     ("", None), (None, None), ("consultar", None), (0, None), (-5, None), (True, None), (float("nan"), None),
 ])
 def test_los_precios(celda, precio):
@@ -87,6 +90,83 @@ def test_los_precios(celda, precio):
                                         (None, ""), ("Total", ""), (float("inf"), ""), (True, "")])
 def test_los_sku(celda, sku):
     assert cp.leer_sku(celda) == sku
+
+
+def _guardar(libro) -> bytes:
+    salida = io.BytesIO()
+    libro.save(salida)
+    return salida.getvalue()
+
+
+def test_un_precio_que_no_es_en_pesos_queda_vacio_y_se_avisa():
+    """H-215: una celda con formato de porcentaje (20 % es 0,2) o de dólares no es un precio en pesos."""
+    libro = openpyxl.Workbook()
+    hoja = libro.active
+    for fila in (TITULOS, [1, "Uno", 0.2, 100], [2, "Dos", 10, 90], [3, "Tres", "20% OFF", "-50"], [4, "Cuatro", "-", "—"], [5, "Cinco", 80, 99]):
+        hoja.append(fila)
+    hoja["C2"].number_format = "0%"
+    hoja["C3"].number_format = '"US$" #,##0.00'
+    productos, avisos = cp.leer_excel(_guardar(libro))
+    assert productos == [["1", "Uno", None, 100.0], ["2", "Dos", None, 90.0], ["3", "Tres", None, None], ["4", "Cuatro", None, None],
+                         ["5", "Cinco", 80.0, 99.0]]
+    assert avisos == ["3 filas tenían un precio que no se pudo leer: quedó vacío."]
+    uno = cp.leer_excel(_excel([TITULOS, [1, "Uno", "2x1", 99]]))[1]
+    assert uno == ["1 fila tenía un precio que no se pudo leer: quedó vacío."]
+
+
+def test_las_filas_ocultas_no_se_cargan():
+    """H-216: un Excel filtrado trae las filas que el filtro esconde; no entran, y si un SKU se repite gana la que se ve."""
+    libro = openpyxl.Workbook()
+    hoja = libro.active
+    for fila in (TITULOS, [10, "Se ve", 1, 2], [11, "Oculta", 1, 2], [None], [12, "Oculta repetida", 5, 6], [12, "Visible", 7, 8], [13, "Oculta", 1, 2]):
+        hoja.append(fila)
+    for r in (3, 5, 7):
+        hoja.row_dimensions[r].hidden = True
+    productos, avisos = cp.leer_excel(_guardar(libro))
+    assert productos == [["10", "Se ve", 1.0, 2.0], ["12", "Visible", 7.0, 8.0]]
+    assert avisos == ["3 filas ocultas (o filtradas) no se cargaron."]
+    hoja.row_dimensions[5].hidden = hoja.row_dimensions[7].hidden = False
+    assert cp.leer_excel(_guardar(libro))[1] == ["Un SKU estaba repetido: quedó una vez.", "1 fila oculta (o filtrada) no se cargó."]
+
+
+def test_si_todas_las_filas_estan_ocultas_pide_sacar_el_filtro():
+    libro = openpyxl.Workbook()
+    hoja = libro.active
+    for fila in (TITULOS, [10, "Uno", 1, 2], [11, "Dos", 1, 2]):
+        hoja.append(fila)
+    hoja.row_dimensions[2].hidden = hoja.row_dimensions[3].hidden = True
+    with pytest.raises(cp.ExcelInvalido, match="Sacá el filtro"):
+        cp.leer_excel(_guardar(libro))
+
+
+def test_una_hoja_oculta_no_gana():
+    """H-216: una hoja oculta con una lista vieja antes de la buena: se lee la que se ve y se avisa."""
+    libro = openpyxl.Workbook()
+    libro.remove(libro.active)
+    vieja, nueva = libro.create_sheet("Vieja"), libro.create_sheet("Nueva")
+    vieja.append(TITULOS), vieja.append([111, "Vieja", 1, 2])
+    nueva.append(TITULOS), nueva.append([222, "Nueva", 3, 4])
+    vieja.sheet_state = "hidden"
+    productos, avisos = cp.leer_excel(_guardar(libro))
+    assert productos == [["222", "Nueva", 3.0, 4.0]] and avisos == ["1 hoja oculta no se leyó."]
+    nueva.delete_rows(1, 2)
+    nueva.append(["Nada", "por acá"])
+    with pytest.raises(cp.ExcelInvalido, match="hay 1 hoja oculta"):
+        cp.leer_excel(_guardar(libro))
+
+
+def test_filas_ocultas_lee_el_xml_de_la_hoja():
+    libro = openpyxl.Workbook()
+    hoja = libro.active
+    for k in range(1, 8):
+        hoja.append([k])
+    for r in (2, 6):
+        hoja.row_dimensions[r].hidden = True
+    abierto = openpyxl.load_workbook(io.BytesIO(_guardar(libro)), read_only=True)
+    try:
+        assert cp.filas_ocultas(abierto.worksheets[0]) == {2, 6}
+    finally:
+        abierto.close()
 
 
 def test_si_falta_una_columna_se_guarda_y_lo_dice():

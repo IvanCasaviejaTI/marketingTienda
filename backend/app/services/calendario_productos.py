@@ -17,6 +17,7 @@ import re
 import unicodedata
 import zipfile
 from datetime import date
+from xml.etree.ElementTree import iterparse
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -108,14 +109,21 @@ def leer_sku(v) -> str:
     return s if len(s) <= 40 and any(c.isdigit() for c in s) else ""
 
 
+# Solo pesos (H-215, 31/12/2026): un «20% OFF», un «-50» o un «U$S 10» no son un precio en pesos y antes se guardaban como
+# $ 20, $ 50 y $ 10. Se acepta «$», «$U» o «UYU» adelante, el número y, atrás, «c/u», «pesos», «.-» o «,-»; nada más.
+_PRECIO = re.compile(r"(?:\$\s*U?|UYU)?\s*(\d[\d.,]*?)\s*(?:c/u|pesos|\.-|,-)?", re.IGNORECASE)
+_OTRA_MONEDA = ("%", "US$", "U$S", "USD", "€", "EUR")      # formatos de celda que dicen que el número no es en pesos
+
+
 def leer_precio(v) -> float | None:
-    """El precio de una celda: un número, o un texto como «$ 1.299,50», «1.299» o «99,90». None si no es un precio. Pura."""
+    """El precio en pesos de una celda: un número, o un texto como «$ 1.299,50», «1.299», «99,90» o «UYU 118 c/u». None si
+    no es un precio en pesos (un «20%», un «-50», un «U$S 10» o un «2x1»). Pura."""
     if v is None or isinstance(v, bool):
         return None
     if isinstance(v, (int, float)):
         x = float(v)
     else:
-        m = re.fullmatch(r"\D*(\d[\d.,]*)\D*", str(v))      # «2x1» no es un precio
+        m = _PRECIO.fullmatch(str(v).strip())
         if not m:
             return None
         s = m.group(1).rstrip(".,")
@@ -132,17 +140,66 @@ def leer_precio(v) -> float | None:
     return round(x, 2) if math.isfinite(x) and 0 < x < 10_000_000 else None
 
 
-def _productos_de(filas) -> tuple[list[list], list[str]] | None:
-    """(productos, avisos) de las filas de una hoja, o None si no tiene una columna de SKU. Pura."""
+def _precio_de_celda(c) -> float | None:
+    """El precio de una celda de openpyxl (o de un valor suelto): un número con formato de porcentaje o de otra moneda
+    («20 %» se guarda como 0,2; «US$ 10» como 10) no es un precio en pesos. Pura."""
+    v, formato = getattr(c, "value", c), str(getattr(c, "number_format", None) or "").upper()
+    if isinstance(v, (int, float)) and not isinstance(v, bool) and any(m in formato for m in _OTRA_MONEDA):
+        return None
+    return leer_precio(v)
+
+
+def _sin_leer(c) -> bool:
+    """Si la celda tenía algo escrito como precio y no se pudo leer («-» y «—» son «no hay»). Pura."""
+    v = getattr(c, "value", c)
+    if v is None or (isinstance(v, str) and v.strip() in ("", "-", "—")):
+        return False
+    return _precio_de_celda(c) is None
+
+
+def filas_ocultas(hoja) -> set[int]:
+    """Los números de las filas ocultas (o escondidas por un filtro) de una hoja de un libro abierto en solo lectura. Se lee
+    el XML de la hoja de a una fila y se va soltando, así no se carga la hoja entera (H-216, 31/12/2026)."""
+    ocultas: set[int] = set()
+    n = 0
+    datos = None
+    with hoja._get_source() as fuente:  # noqa: SLF001 — openpyxl no expone las filas ocultas en solo lectura
+        for evento, e in iterparse(fuente, events=("start", "end")):
+            nombre = e.tag.rsplit("}", 1)[-1]
+            if evento == "start":
+                if nombre == "sheetData":
+                    datos = e
+                continue
+            if nombre == "row":
+                r = e.get("r")
+                n = int(r) if r and r.isdigit() else n + 1
+                if e.get("hidden") in ("1", "true"):
+                    ocultas.add(n)
+                e.clear()
+                if datos is not None:
+                    datos.clear()
+            elif nombre == "sheetData":
+                break
+    return ocultas
+
+
+def _plural(n: int, uno: str, varios: str) -> str:
+    return uno if n == 1 else varios.format(n=n)
+
+
+def _productos_de(filas, ocultas: set[int] | frozenset = frozenset()) -> tuple[list[list], list[str]] | None:
+    """(productos, avisos) de las filas de una hoja, o None si no tiene una columna de SKU. Las filas son de celdas de
+    openpyxl (para ver el formato del número) o de valores sueltos; `ocultas` son los números de fila (desde 1) que no se
+    ven en Excel y no se cargan. Pura."""
     donde: dict[str, int] = {}
     productos: list[list] = []
     vistos: set[str] = set()
-    repetidos = sin_sku = 0
+    repetidos = sin_sku = escondidas = sin_precio = 0
     for n, fila in enumerate(filas):
         if not donde:
             if n >= FILAS_DE_TITULOS:
                 return None
-            donde = columnas(fila)
+            donde = columnas([getattr(c, "value", c) for c in fila])
             continue
         if n > MAX_FILAS:
             raise ExcelInvalido(f"El Excel tiene más de {MAX_FILAS} filas: dejá solo los productos de la acción.")
@@ -150,30 +207,44 @@ def _productos_de(filas) -> tuple[list[list], list[str]] | None:
         def celda(campo: str):
             k = donde.get(campo)
             return fila[k] if k is not None and k < len(fila) else None
-        sku = leer_sku(celda("sku"))
+
+        def valor(campo: str):
+            return getattr(celda(campo), "value", celda(campo))
+        sku = leer_sku(valor("sku"))
         if not sku:
-            sin_sku += any(c not in (None, "") for c in fila)
+            sin_sku += any(getattr(c, "value", c) not in (None, "") for c in fila)
+            continue
+        if n + 1 in ocultas:            # antes de anotar el SKU: si se repite, gana la fila que se ve
+            escondidas += 1
             continue
         if sku in vistos:
             repetidos += 1
             continue
         vistos.add(sku)
-        texto = " ".join(str(celda("descripcion") if celda("descripcion") is not None else "").split())[:MAX_DESCRIPCION]
-        productos.append([sku, texto, leer_precio(celda("oferta")), leer_precio(celda("regular"))])
+        texto = " ".join(str(valor("descripcion") if valor("descripcion") is not None else "").split())[:MAX_DESCRIPCION]
+        productos.append([sku, texto, _precio_de_celda(celda("oferta")), _precio_de_celda(celda("regular"))])
+        sin_precio += _sin_leer(celda("oferta")) or _sin_leer(celda("regular"))
         if len(productos) > MAX_PRODUCTOS:
             raise ExcelInvalido(f"El Excel tiene más de {MAX_PRODUCTOS} productos: dejá solo los de la acción.")
     if not donde:
         return None
+    if not productos and escondidas:
+        raise ExcelInvalido("Todas las filas con SKU están ocultas (o filtradas). Sacá el filtro en Excel, guardalo y "
+                            "subilo de nuevo.")
     avisos = []
     faltan = [CAMPOS[c] for c in CAMPOS if c not in donde]
     if faltan:
         avisos.append("El Excel no trae " + " ni ".join(faltan) + ".")
     if repetidos:
-        avisos.append("Un SKU estaba repetido: quedó una vez." if repetidos == 1
-                      else f"{repetidos} filas tenían un SKU repetido: cada producto quedó una vez.")
+        avisos.append(_plural(repetidos, "Un SKU estaba repetido: quedó una vez.",
+                              "{n} filas tenían un SKU repetido: cada producto quedó una vez."))
     if sin_sku:
-        avisos.append("Una fila no tenía SKU y no se cargó." if sin_sku == 1
-                      else f"{sin_sku} filas no tenían SKU y no se cargaron.")
+        avisos.append(_plural(sin_sku, "Una fila no tenía SKU y no se cargó.", "{n} filas no tenían SKU y no se cargaron."))
+    if sin_precio:
+        avisos.append(_plural(sin_precio, "1 fila tenía un precio que no se pudo leer: quedó vacío.",
+                              "{n} filas tenían un precio que no se pudo leer: quedó vacío."))
+    if escondidas:
+        avisos.append(_plural(escondidas, "1 fila oculta (o filtrada) no se cargó.", "{n} filas ocultas (o filtradas) no se cargaron."))
     return productos, avisos
 
 
@@ -192,23 +263,30 @@ def leer_excel(datos: bytes) -> tuple[list[list], list[str]]:
         raise
     except Exception as exc:  # noqa: BLE001 — cualquier archivo que no sea un Excel de verdad
         raise ExcelInvalido("No se pudo abrir. Tiene que ser un Excel (.xlsx) sin contraseña.") from exc
+    # Una hoja oculta suele ser una lista vieja: no se lee, y se avisa (H-216, 31/12/2026).
+    hojas_ocultas = sum(h.sheet_state != "visible" for h in libro.worksheets)
+    de_las_ocultas = _plural(hojas_ocultas, "1 hoja oculta no se leyó.", "{n} hojas ocultas no se leyeron.")
     try:
         for hoja in libro.worksheets:
+            if hoja.sheet_state != "visible":
+                continue
             hoja.reset_dimensions()      # algunos programas anotan mal el tamaño de la hoja y se leía solo la columna A
-            r = _productos_de(hoja.iter_rows(values_only=True))
+            r = _productos_de(hoja.iter_rows(), filas_ocultas(hoja))
             if r is None:
                 continue
             if not r[0]:
                 raise ExcelInvalido("La hoja tiene los títulos pero ningún producto con SKU.")
-            return r
+            return (r[0], [*r[1], de_las_ocultas]) if hojas_ocultas else r
     except ExcelInvalido:
         raise
     except Exception as exc:  # noqa: BLE001 — una hoja rota por adentro
         raise ExcelInvalido("No se pudo leer el Excel. Abrilo, guardalo de nuevo como .xlsx y probá otra vez.") from exc
     finally:
         libro.close()
-    raise ExcelInvalido("No encontré la columna SKU. La primera fila tiene que decir: SKU, Descripción, Precio de oferta y "
-                        "Precio regular.")
+    oculta = (_plural(hojas_ocultas, " (hay 1 hoja oculta", " (hay {n} hojas ocultas") + ": si la lista está ahí, mostrala en "
+              "Excel)" if hojas_ocultas else "")
+    raise ExcelInvalido(f"No encontré la columna SKU en las hojas que se ven{oculta}. La primera fila tiene que decir: SKU, "
+                        "Descripción, Precio de oferta y Precio regular.")
 
 
 async def skus_de_las_acciones(db: AsyncSession, desde: date, hasta: date, mundo: str = "tienda_inglesa") -> dict[str, dict]:
