@@ -148,18 +148,30 @@ def _fila_valida(f) -> tuple | None:
     return tuple(f)
 
 
-def codificar_cadena(cadena: str, filas: Iterable[tuple]) -> bytes:
-    """El archivo de una cadena: JSON comprimido, una lista por producto. Puro."""
+def codificar_cadena(cadena: str, filas: Iterable[tuple], texto: str | None = None) -> bytes:
+    """El archivo de una cadena: JSON comprimido, una lista por producto y, si se da, el texto para buscar (una línea
+    por fila: Tabla.texto), para no normalizar los nombres al cargar. Puro."""
     cuerpo = {"v": VERSION, "cadena": cadena, "columnas": list(COLUMNAS), "filas": [list(f) for f in filas]}
+    if texto is not None:
+        cuerpo["texto"] = texto
     return gzip.compress(json.dumps(cuerpo, ensure_ascii=False, separators=(",", ":")).encode("utf-8"), 6)
+
+
+def decodificar_tabla(datos: bytes) -> "Tabla":
+    """La Tabla de un archivo de cadena (con su texto, si viene y cuadra). ValueError si no es uno."""
+    cuerpo = json.loads(gzip.decompress(datos).decode("utf-8"))
+    if not isinstance(cuerpo, dict) or cuerpo.get("columnas") != list(COLUMNAS) or not cuerpo.get("cadena"):
+        raise ValueError("no es un archivo de la base viva")
+    crudas = cuerpo.get("filas") or []
+    filas = [f for f in map(_fila_valida, crudas) if f is not None]
+    texto = cuerpo.get("texto") if len(filas) == len(crudas) and isinstance(cuerpo.get("texto"), str) else None
+    return Tabla(str(cuerpo["cadena"]), filas, texto)
 
 
 def decodificar_cadena(datos: bytes) -> tuple[str, list[tuple]]:
     """(cadena, filas) de un archivo de cadena. ValueError si no es uno. Puro."""
-    cuerpo = json.loads(gzip.decompress(datos).decode("utf-8"))
-    if not isinstance(cuerpo, dict) or cuerpo.get("columnas") != list(COLUMNAS) or not cuerpo.get("cadena"):
-        raise ValueError("no es un archivo de la base viva")
-    return str(cuerpo["cadena"]), [f for f in map(_fila_valida, cuerpo.get("filas") or []) if f is not None]
+    t = decodificar_tabla(datos)
+    return t.cadena, t.filas
 
 
 def _ver_de(v: Veredicto) -> tuple:
@@ -203,20 +215,39 @@ def gana_valor(nuevo: tuple, viejo: tuple | None) -> bool:
 
 # --------------------------------------------------------------------------- una cadena en memoria
 
+def linea_de(f: tuple) -> str:
+    """La línea de un producto en el texto para buscar: sus palabras (base_viva.palabras_de), cada una con un espacio
+    adelante, así buscar una palabra es buscar « palabra» (un literal: el re salta rápido). Pura."""
+    return "".join(" " + p for p in bv.palabras_de(f[F_NOMBRE], f[F_MARCA]))
+
+
 class Tabla:
     """Los productos de una cadena: una tupla por producto, código → fila, y el texto para buscar (las palabras
-    normalizadas de cada producto, una línea por fila, en un solo str; se rearma solo si cambió un nombre)."""
+    normalizadas de cada producto, una línea por fila, en un solo str). Ese texto viaja en el archivo (así cargar no
+    normaliza 250.000 nombres) y, si cambia un nombre, se rearma con las líneas que ya tenía: solo las nuevas se
+    normalizan."""
 
-    __slots__ = ("cadena", "filas", "codigos", "_texto", "_inicios", "_sucio")
+    __slots__ = ("cadena", "filas", "codigos", "_texto", "_inicios", "_nuevas")
 
-    def __init__(self, cadena: str, filas: list[tuple] | None = None):
+    def __init__(self, cadena: str, filas: list[tuple] | None = None, texto: str | None = None):
         self.cadena = cadena
         self.filas: list[tuple] = []
         self.codigos: dict[str, int] = {}
         self._texto: str | None = None
         self._inicios: array | None = None
-        self._sucio = True
-        for f in filas or ():
+        self._nuevas: dict[int, str] = {}        # fila → su línea, si cambió desde que se armó el texto
+        filas = list(filas or ())
+        lineas = texto.split("\n")[:-1] if texto else None
+        if lineas is not None and len(lineas) == len(filas) and all(ln.startswith(" ") for ln in lineas):
+            for f in filas:
+                if f[F_CODIGO] not in self.codigos:
+                    self.codigos[f[F_CODIGO]] = len(self.filas)
+                    self.filas.append(f)
+            if len(self.filas) == len(filas):
+                self._armar(lineas)
+                return
+            self.filas, self.codigos = [], {}
+        for f in filas:
             self.poner(f)
 
     def __len__(self) -> int:
@@ -229,55 +260,66 @@ class Tabla:
     def poner(self, f: tuple) -> None:
         i = self.codigos.get(f[F_CODIGO])
         if i is None:
-            self.codigos[f[F_CODIGO]] = len(self.filas)
+            i = self.codigos[f[F_CODIGO]] = len(self.filas)
             self.filas.append(f)
-            self._sucio = True
+            self._nuevas[i] = linea_de(f)
         else:
             viejo = self.filas[i]
             self.filas[i] = f
             if viejo[F_NOMBRE] != f[F_NOMBRE] or viejo[F_MARCA] != f[F_MARCA]:
-                self._sucio = True
+                self._nuevas[i] = linea_de(f)
 
-    def _indice(self) -> tuple[str, array]:
-        if self._sucio or self._texto is None:
-            lineas = [" ".join(bv.palabras_de(f[F_NOMBRE], f[F_MARCA])) for f in self.filas]
-            inicios = array("l")
-            pos = 0
-            for linea in lineas:
-                inicios.append(pos)
-                pos += len(linea) + 1
-            self._texto = "\n".join(lineas) + "\n"
-            self._inicios = inicios
-            self._sucio = False
-        return self._texto, self._inicios
+    def _linea(self, i: int) -> str:
+        if i in self._nuevas:
+            return self._nuevas[i]
+        fin = self._texto.find("\n", self._inicios[i])
+        return self._texto[self._inicios[i]:fin]
+
+    def _armar(self, lineas: list[str]) -> None:
+        inicios = array("l")
+        pos = 0
+        for linea in lineas:
+            inicios.append(pos)
+            pos += len(linea) + 1
+        self._texto = "\n".join(lineas) + "\n"
+        self._inicios = inicios
+        self._nuevas = {}
+
+    def texto(self) -> str:
+        """El texto para buscar, al día (una línea por fila, cada una terminada en salto de línea)."""
+        if self._texto is None or self._nuevas:
+            self._armar([self._linea(i) for i in range(len(self.filas))])
+        return self._texto
 
     def preparar(self) -> None:
-        self._indice()
+        self.texto()
+
+    def _filas_con(self, palabra: str, texto: str) -> set[int]:
+        fin = r"(?=[ \n])" if palabra[0].isdigit() else ""
+        patron = re.compile(re.escape(" " + palabra) + fin)   # empieza con un literal: el re salta rápido
+        inicios = self._inicios
+        return {bisect.bisect_right(inicios, m.start()) - 1
+                for m in patron.finditer(texto)}
 
     def buscar(self, palabras: list[str]) -> list[tuple[float, int]]:
-        """(parecido, fila) de los productos que tienen todas las palabras (base_viva.coincide). Busca la palabra más
-        larga con una expresión regular sobre el texto entero y mira las demás solo en esas líneas."""
+        """(parecido, fila) de los productos que tienen todas las palabras (base_viva.coincide): las filas de cada
+        palabra con una expresión regular sobre el texto entero, cruzadas entre sí."""
         if not palabras or not self.filas:
             return []
-        texto, inicios = self._indice()
-        letras = [p for p in palabras if not p[0].isdigit()]
-        guia = max(letras or palabras, key=len)
-        fin = r"(?=[ \n])" if guia[0].isdigit() else ""
-        patron = re.compile(r"(?:^| )" + re.escape(guia) + fin, re.M)
-        vistas: set[int] = set()
+        texto = self.texto()
+        candidatas: set[int] | None = None
+        for p in sorted(set(palabras), key=len, reverse=True):
+            filas = self._filas_con(p, texto)
+            candidatas = filas if candidatas is None else candidatas & filas
+            if not candidatas:
+                return []
         salida = []
-        for m in patron.finditer(texto):
-            i = bisect.bisect_right(inicios, m.start() + (1 if texto[m.start()] == " " else 0)) - 1
-            if i in vistas:
-                continue
-            vistas.add(i)
+        for i in candidatas:
             if self.filas[i][F_MUERTO]:
                 continue
-            fin_linea = texto.find("\n", inicios[i])
-            tokens = texto[inicios[i]:fin_linea].split()
-            if bv.coincide(palabras, tokens):
-                enteras = sum(1 for p in palabras if p in tokens)
-                salida.append((enteras * 10 - len(tokens) * 0.1, i))
+            tokens = self._linea(i).split()
+            enteras = sum(1 for p in palabras if p in tokens)
+            salida.append((enteras * 10 - len(tokens) * 0.1, i))
         return salida
 
 
@@ -479,8 +521,8 @@ class BaseEnDrive:
                     if clave == CLAVE_INDICE:
                         indice = json.loads(contenido.decode("utf-8"))
                     elif clave.startswith(PREFIJO_PRODUCTOS):
-                        cadena, filas = decodificar_cadena(contenido)
-                        tablas[cadena] = Tabla(cadena, filas)
+                        tabla = decodificar_tabla(contenido)
+                        tablas[tabla.cadena] = tabla
                     else:
                         vs += decodificar_veredictos(contenido)
                 except (ValueError, OSError, UnicodeDecodeError) as exc:
@@ -595,12 +637,12 @@ class BaseEnDrive:
         with self._lock:
             if clave.startswith(PREFIJO_PRODUCTOS):
                 t = next((t for c, t in self.tablas.items() if clave_cadena(c) == clave), None)
-                cadena, filas = (t.cadena, list(t.filas)) if t else ("?", [])
+                cadena, filas, texto = (t.cadena, list(t.filas), t.texto()) if t else ("?", [], None)
             else:
                 n = int(clave[len(PREFIJO_VEREDICTOS):].split(".")[0])
                 items = [(k, v) for k, v in self._vs.items() if tanda_de(k[1]) == n]
         if clave.startswith(PREFIJO_PRODUCTOS):
-            return codificar_cadena(cadena, filas), GZ
+            return codificar_cadena(cadena, filas, texto), GZ
         return codificar_veredictos(items), GZ
 
     def _archivo_indice(self) -> bytes:
