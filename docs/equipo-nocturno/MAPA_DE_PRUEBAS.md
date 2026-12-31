@@ -1591,16 +1591,19 @@ Noche: lunes.
 
 `tablero.entregar` · crítica alta · funcion · usa IA · solo en la copia
 
-- **API:** `POST /api/v1/calendario/tareas/{id}/versiones`
+- **API:** `POST /api/v1/calendario/tareas/{id}/versiones` · `GET /api/v1/calendario/nomenclatura`
 - **Quién:** El equipo de Tienda y las agencias externas (Publicis, Another Monday, Diseñadores)
 - **Permiso:** Solo quien la hace
-- **Qué hace:** Hasta 4 imágenes (2 MB cada una), un ZIP de hasta 40 MB y/o un link, con la nota. La tarjeta pasa a Esperando y la IA revisa la pieza en segundo plano.
+- **Qué hace:** Hasta 10 imágenes sueltas (2 MB cada una; con más, pide el ZIP), un ZIP de hasta 40 MB y/o un link, con la nota. Cada archivo sigue la nomenclatura (BANNER-HEADER-WEB_<acción>_<AAAA-MM>): el que no dice qué pieza es no sale hasta elegirla, la plataforma lo renombra y avisa si no mide lo que dice o va en otro formato. La tarjeta pasa a Esperando y la IA revisa la pieza en segundo plano.
 - **Camino feliz:** En la copia: una imagen chica con la medida pedida → Mandar a aprobar → Esperando feedback.
 - **Casos borde:**
   - Una imagen de más de 2 MB o un ZIP de más de 40 MB: lo rechaza con el motivo.
   - Entregar dos veces seguidas (doble clic): una sola versión.
+  - Un archivo con un nombre cualquiera («Artboard 1.png»): no sale hasta elegir la pieza en «¿Qué pieza es?»; con la pieza elegida queda «BANNER-…_<acción>_<mes>» y así está en el ZIP guardado.
+  - Un nombre con la nomenclatura que no mide lo que dice (BANNER-HEADER-WEB de 728×90): sale, avisado en palabras.
+  - La guía «Nomenclatura» del tablero (GET /calendario/nomenclatura) la abren la agencia y el equipo.
 - **Cómo intentar romperla:**
-  - 5 imágenes (422); un ZIP bomba; un PDF de 11 páginas; un .exe renombrado; un ZIP con «../»; doble clic (yaExistia); cortar la red a mitad; fotos de 12 MP desde el celular.
+  - 11 imágenes sueltas (422: pide el ZIP); un ZIP bomba; un PDF de 11 páginas; un .exe renombrado; un ZIP con «../»; doble clic (yaExistia); cortar la red a mitad; fotos de 12 MP desde el celular.
   - Cada envío paga una revisión de IA y deja imágenes para siempre: nunca en producción.
 - **Datos:** crea Versión, imágenes, ZIP y revisión de IA. · se limpia: No se borra: darla por hecha la archiva.
 
