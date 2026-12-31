@@ -875,6 +875,8 @@
       "noSeGuardo": "Not saved",
       "reintentar": "Retry",
       "revisaLaCantidad": "Not saved: check the quantity",
+      "pasoElTope": "You typed {{escrito}} and the maximum is {{max}}: it was set to {{max}}.",
+      "noSeGuardoEnOtroMes": "What you last typed in {{mes}} was not saved. Go back to that month and check it.",
       "title": "My order",
       "subtitle": "Enter the quantities of material your store needs this month.",
       "noLocalAssigned": "You don't have a store assigned yet. Ask Valentina to assign you one.",

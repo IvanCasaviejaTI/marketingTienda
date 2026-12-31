@@ -36,6 +36,45 @@ export function limpiarCantidad(valor: string, max?: number): { valor: string; a
   return { valor: limpio, aviso }
 }
 
+/**
+ * Lo que la persona escribió, si pasa el tope: «502» con tope 200 da «502»
+ * (y la casilla queda en 200). null si no lo pasa o no hay tope. Es para
+ * decirle debajo de la casilla qué escribió y en cuánto quedó (antes solo
+ * salía un aviso que se iba solo, y podía confirmar 200 creyendo que eran 2).
+ * Pura.
+ */
+export function topeSuperado(valor: string, max?: number): string | null {
+  if (max === undefined) return null
+  const escrito = limpiarCantidad(valor).valor.replace(/^0+(?=\d)/, '')
+  return escrito !== '' && parseInt(escrito, 10) > max ? escrito : null
+}
+
+/** Lo mínimo de una casilla para marcarle el contenido (en las pruebas, una de mentira). */
+export interface CasillaMarcable {
+  value: string
+  setSelectionRange?(inicio: number, fin: number): void
+  select(): void
+}
+
+/**
+ * Deja marcado todo lo escrito en la casilla, así la próxima tecla lo
+ * reemplaza (tocar una casilla con 50 y escribir 2 daba 502). En el iPhone
+ * `select()` no marca nada: va `setSelectionRange`, que anda en las casillas
+ * de texto de todos los navegadores. Si no se puede (una casilla
+ * type=number en Chrome lo rechaza), `select()`. Pura salvo por la casilla.
+ */
+export function marcarTodo(casilla: CasillaMarcable): void {
+  if (casilla.setSelectionRange) {
+    try {
+      casilla.setSelectionRange(0, casilla.value.length)
+      return
+    } catch {
+      // Sigue con select().
+    }
+  }
+  casilla.select()
+}
+
 /** Teclas que en una casilla de cantidad no tienen sentido (Safari en iOS manda "" con un «-» a medio escribir). */
 export const TECLAS_NO_CANTIDAD = new Set(['-', '+', 'e', 'E', '.', ','])
 
@@ -52,6 +91,20 @@ export function teclaEnCantidad(cortado: boolean, tecla: string): { bloquear: bo
   if (TECLAS_NO_CANTIDAD.has(tecla)) return { bloquear: true, avisar: true, cortado }
   if (/^[0-9]$/.test(tecla)) return { bloquear: cortado, avisar: false, cortado }
   return { bloquear: false, avisar: false, cortado: false }
+}
+
+/**
+ * Lo mismo que teclaEnCantidad, pero mirando lo que quedó escrito: hay
+ * teclados (el de Android) que no dicen qué tecla se tocó, y el «.» llega
+ * recién con el texto. Si lo escrito trae «.» o «,», empieza la racha; con la
+ * racha, los dígitos que se agregan al final se ignoran (si no, «2.5» quedaba
+ * «25»). Cualquier otro cambio (borrar, escribir en el medio) la corta. Pura.
+ */
+export function cambioEnCantidad(cortado: boolean, anterior: string, escrito: string): { ignorar: boolean; cortado: boolean } {
+  if (/[.,]/.test(escrito)) return { ignorar: false, cortado: true }
+  const agregado = escrito.startsWith(anterior) ? escrito.slice(anterior.length) : ''
+  if (cortado && /^[0-9]+$/.test(agregado)) return { ignorar: true, cortado: true }
+  return { ignorar: false, cortado: false }
 }
 
 /**

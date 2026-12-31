@@ -875,6 +875,8 @@
       "noSeGuardo": "No se guardó",
       "reintentar": "Reintentar",
       "revisaLaCantidad": "No se guardó: revisá la cantidad",
+      "pasoElTope": "Escribiste {{escrito}} y el máximo es {{max}}: quedó en {{max}}.",
+      "noSeGuardoEnOtroMes": "No se guardó lo último que escribiste en {{mes}}. Volvé a ese mes y revisalo.",
       "title": "Mi pedido",
       "subtitle": "Cargá las cantidades de material que vas a necesitar este mes para tu sucursal.",
       "noLocalAssigned": "Todavía no tenés una sucursal asignada. Hablá con Valentina para que te la asigne.",
