@@ -519,7 +519,7 @@ def test_el_historial_es_de_cada_uno_y_tiene_tope():
 def test_buscar_precios_dice_quien_no_respondio_y_valentina_lo_anota(monkeypatch):
     from app.services import precios_ia
 
-    async def sin_ia_filtro(termino, items, db=None, user_id=None):
+    async def sin_ia_filtro(termino, items, db=None, user_id=None, **_k):
         return {"indices_mantener": list(range(len(items))), "conteo_por_marca": {}, "fallo_parcial": False}
 
     async def sin_sinonimos(*_a, **_k):

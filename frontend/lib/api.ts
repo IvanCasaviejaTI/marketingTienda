@@ -2027,6 +2027,14 @@ export interface ProductoVivo {
   relevancia:      number;
   moneda:          string | null;
   tienda_real:     string | null;
+  /** Si se puede comprar hoy: «si», «no» o «sin dato». */
+  disponible?:     string | null;
+  /** La base viva (31/12/2026, lib/precios/deLaBase.ts): «base» si ya se conocía, «nuevo» si apareció ahora;
+   *  cuándo se vio el precio, desde qué día no cambia y el producto en la base. */
+  origen?:         "base" | "nuevo" | null;
+  precio_visto?:   string | null;
+  precio_desde?:   string | null;
+  id_base?:        string | null;
 }
 
 export interface BuscarVivoResponse {

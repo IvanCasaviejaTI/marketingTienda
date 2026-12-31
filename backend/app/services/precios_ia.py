@@ -239,7 +239,27 @@ def _norm_marca(marca: str) -> str:
     return re.sub(r"[\s\-_]+", " ", _normalizar(marca)).strip()
 
 
-async def filtrar_relevancia_automatica(termino: str, items: list[dict], db=None, user_id=None) -> dict:
+def _anotar_decisiones(decisiones: dict, tandas: list, resultados_tandas: list, marca_conocida: dict) -> None:
+    """Lo que Valentina decidió de cada producto que de verdad revisó, por (tienda, nombre): {"mantener": bool,
+    "marca": str | None}. Las tandas que fallaron y los productos por los que no contestó no se anotan (no se
+    revisaron). Lo usa Buscar precios para guardar los veredictos en la base viva (buscar_con_la_base, 31/12/2026)."""
+    for tanda, (resultado_items, _in, _out) in zip(tandas, resultados_tandas):
+        if resultado_items is None:
+            continue
+        for n, key in enumerate(tanda, start=1):
+            entrada = resultado_items.get(str(n))
+            if not isinstance(entrada, dict):
+                continue
+            marca = entrada.get("marca")
+            decisiones[key] = {
+                "mantener": entrada.get("mantener") is True,
+                "marca": marca.strip() if isinstance(marca, str) and marca.strip() else marca_conocida.get(key),
+            }
+
+
+# `decisiones`: si se pasa un dict, se llena con lo que Valentina decidió de cada producto (_anotar_decisiones).
+async def filtrar_relevancia_automatica(termino: str, items: list[dict], db=None, user_id=None, *,
+                                        decisiones: dict | None = None) -> dict:
     """Reemplazo AUTOMÁTICO (corre siempre, sin que el usuario le pida nada a Valentina) del
     filtro rígido por palabras: trata el término buscado como el pedido implícito ("mostrame
     solo lo que de verdad es esto"), con el mismo criterio real de _afinar_seleccion — no si el
@@ -313,6 +333,8 @@ async def filtrar_relevancia_automatica(termino: str, items: list[dict], db=None
     # AsyncSession no soporta uso concurrente desde varias corutinas a la vez
     # (mismo criterio que documentos.py::crear_documentos_y_extraer), así que
     # solo la llamada a Claude en sí se paraleliza arriba.
+    if decisiones is not None:
+        _anotar_decisiones(decisiones, tandas, resultados_tandas, marca_conocida)
     for tanda, (resultado_items, in_tok, out_tok) in zip(tandas, resultados_tandas):
         if resultado_items is None:
             fallo_parcial = True
