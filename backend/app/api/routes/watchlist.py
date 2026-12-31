@@ -37,7 +37,7 @@ from collections.abc import AsyncIterator
 from datetime import date, datetime
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select, update, exists
@@ -710,6 +710,7 @@ async def agregar_item(
 @router.delete("/watchlist/items/{item_id}", status_code=204)
 async def eliminar_item(
     item_id: int,
+    background: BackgroundTasks,
     current_user: User = Depends(require_permission("precios.listas")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -723,14 +724,20 @@ async def eliminar_item(
         raise HTTPException(status_code=404, detail="Producto no encontrado en tus listas")
 
     # Sacar de una relación un gemelo que Valentina había dado por el mismo:
-    # se lo dice, para que lo revise en su rutina (agentes.senal).
+    # se lo dice, para que lo revise en su rutina (agentes.senal), y queda en
+    # la base viva de productos que no es el mismo (Buscar precios lo aprende y
+    # Relacionadas no lo vuelve a proponer), después de contestar.
     senal = None
     if item.relacion_id and item.como in ("ia", "revisar"):
         from app.models.relacion import Relacion
+        from app.services import relacionadas_de_la_base
         from app.services import relacionados as rel_svc
 
         rel = await db.get(Relacion, item.relacion_id)
         senal = rel_svc.senal_al_sacar(rel.ti_nombre if rel else None, item)
+        if rel is not None:
+            background.add_task(relacionadas_de_la_base.aprender_de_lo_sacado, rel.ti_sku, rel.ti_nombre,
+                                {"tienda": item.tienda, "sku": item.sku, "url": item.url, "nombre": item.nombre})
 
     await db.delete(item)
     await db.commit()
