@@ -60,7 +60,13 @@ Que se note qué viste (hecho), qué deducís (inferencia) y qué te parece
 3. **Juntas**, con `evidencia.py antes.png despues.png --salida ...` (arma
    «ANTES» y «AHORA»). Si lo que cambió quedó en el mismo lugar, marcalo con
    `--marco` (el recuadro sale en las dos); como mucho tres marcas, nombradas
-   en el texto en el mismo orden.
+   en el texto en el mismo orden. Sin `--marco`, si cambia una parte chica,
+   `evidencia.py` recorta las dos a esa zona y la marca solo; con `--antes`
+   y `--ahora` escribe en las franjas qué cambió. **Que la diferencia se
+   vea, o no va** (Ivan, 31/12/2026: «te mandan pantallazos que son
+   idénticos»): si `evidencia.py` dice «casi iguales» (código 3), no hay
+   antes/después y el cambio se cuenta con palabras; si en el celular no ves
+   la diferencia en un segundo, recortá más.
 4. **Una línea por cambio, con la persona y la medida:** «el título ocupaba 8
    renglones; ahora 1 y la primera tarjeta se ve sin bajar»; «contraste de
    2,5:1 a 7,4:1»; «de 3 toques a 1»; «de 4 estilos de encabezado a 1»;

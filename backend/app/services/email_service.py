@@ -365,6 +365,34 @@ class _Mail:
     responder_a: list[str]
     cabeceras: dict[str, str]
     adjuntos: list[Adjunto]
+    imagenes: tuple = ()
+
+
+# Las imágenes adentro del mail (31/12/2026; app/services/imagenes_del_correo.py): solo estas, y con estos topes.
+SUBTIPOS_DE_IMAGEN = {"png", "jpeg", "gif"}
+MAX_IMAGENES_EN_LINEA = 8
+TOPE_IMAGENES_BYTES = 6 * 1_000_000
+_CID = re.compile(r"[A-Za-z0-9._-]{1,120}@[A-Za-z0-9.-]{1,120}")
+
+
+def _imagenes_validas(imagenes, html: str | None) -> tuple:
+    """Las imágenes que van adentro del mail, ya armadas (imagenes_del_correo.ImagenEnLinea): solo con HTML, hasta
+    MAX_IMAGENES_EN_LINEA y TOPE_IMAGENES_BYTES entre todas, PNG, JPG o GIF, con un Content-ID simple que el HTML
+    nombra («cid:…»)."""
+    imagenes = tuple(imagenes or ())
+    if not imagenes:
+        return ()
+    if not html:
+        raise MailInvalido("Las imágenes adentro del mail van solo con HTML.")
+    if len(imagenes) > MAX_IMAGENES_EN_LINEA:
+        raise MailInvalido(f"Van hasta {MAX_IMAGENES_EN_LINEA} imágenes adentro del mail.")
+    if sum(len(i.contenido) for i in imagenes) > TOPE_IMAGENES_BYTES:
+        raise MailInvalido(f"Las imágenes adentro del mail pasan los {TOPE_IMAGENES_BYTES // 1_000_000} MB.")
+    for i in imagenes:
+        if (i.subtipo not in SUBTIPOS_DE_IMAGEN or not _CID.fullmatch(i.cid) or f"cid:{i.cid}" not in html
+                or not i.contenido or not i.nombre or _NOMBRE_DE_ARCHIVO_MALO.search(i.nombre)):
+            raise MailInvalido("Una imagen adentro del mail no sirve así (PNG, JPG o GIF, nombrada en el HTML).")
+    return imagenes
 
 
 def _armar_mail_general(m: _Mail, message_id: str) -> EmailMessage:
@@ -383,6 +411,12 @@ def _armar_mail_general(m: _Mail, message_id: str) -> EmailMessage:
     msg.set_content(m.texto)
     if m.html:
         msg.add_alternative(m.html, subtype="html")
+        # Las imágenes van con el HTML (multipart/related): Outlook de escritorio muestra lo que viene adentro del
+        # mail sin pedir permiso, y las de afuera las bloquea (Ivan, 31/12/2026).
+        parte_html = msg.get_payload()[1]
+        for i in m.imagenes:
+            parte_html.add_related(i.contenido, maintype="image", subtype=i.subtipo, cid=f"<{i.cid}>",
+                                   disposition="inline", filename=i.nombre)
     for a in m.adjuntos:
         tipo, subtipo = ADJUNTOS_PERMITIDOS["." + a.nombre.rsplit(".", 1)[-1].lower()]
         msg.add_attachment(a.contenido, maintype=tipo, subtype=subtipo, filename=a.nombre)
@@ -406,11 +440,14 @@ async def _general_por_sendgrid(m: _Mail) -> str:
         payload["reply_to_list"] = [{"email": d} for d in m.responder_a]
     if m.cabeceras:
         payload["headers"] = m.cabeceras
-    if m.adjuntos:
+    if m.adjuntos or m.imagenes:
         payload["attachments"] = [
             {"content": base64.b64encode(a.contenido).decode(), "filename": a.nombre, "disposition": "attachment",
              "type": "/".join(ADJUNTOS_PERMITIDOS["." + a.nombre.rsplit(".", 1)[-1].lower()])}
-            for a in m.adjuntos]
+            for a in m.adjuntos] + [
+            {"content": base64.b64encode(i.contenido).decode(), "filename": i.nombre, "disposition": "inline",
+             "type": f"image/{i.subtipo}", "content_id": i.cid}
+            for i in m.imagenes]
     async with httpx.AsyncClient(timeout=60) as client:
         resp = await client.post(
             "https://api.sendgrid.com/v3/mail/send",
@@ -424,13 +461,15 @@ async def _general_por_sendgrid(m: _Mail) -> str:
 
 async def enviar_mail(para: list[str], asunto: str, texto: str, html: str | None = None, *,
                       nombre: str | None = None, cc: list[str] | None = None, reply_to: list[str] | None = None,
-                      cabeceras: dict[str, str] | None = None, adjuntos: list[Adjunto] | None = None) -> str:
+                      cabeceras: dict[str, str] | None = None, adjuntos: list[Adjunto] | None = None,
+                      imagenes: list | None = None) -> str:
     """Manda un mail ya armado con el proveedor configurado y devuelve su id: el Message-ID que se le puso (SMTP:
     «<uuid@dominio del remitente>») o el de SendGrid.
 
     Sale SIEMPRE de la dirección configurada (`remitente`): de quien pide, solo `nombre`, el nombre que se ve
     («Clara · Escuadrón Lechuza»). `cabeceras`: solo In-Reply-To y References. `adjuntos`: solo
-    ADJUNTOS_PERMITIDOS, hasta TOPE_ADJUNTOS_BYTES entre todos.
+    ADJUNTOS_PERMITIDOS, hasta TOPE_ADJUNTOS_BYTES entre todos. `imagenes`: las que van adentro del mail, junto
+    al HTML que las nombra con «cid:» (imagenes_del_correo.incrustar; ver _imagenes_validas).
 
     MailInvalido (ValueError) si el mail no sirve así (AdjuntosMuyPesados si pesa de más); RuntimeError si no
     hay proveedor (SIN_PROVEEDOR) o el proveedor no lo aceptó."""
@@ -456,6 +495,7 @@ async def enviar_mail(para: list[str], asunto: str, texto: str, html: str | None
     visible = _nombre_visible(nombre)
     hilo = _cabeceras_del_hilo(cabeceras)
     archivos = _adjuntos_validos(adjuntos)
+    en_linea = _imagenes_validas(imagenes, html)
 
     cual = proveedor()
     if cual is None:
@@ -467,13 +507,15 @@ async def enviar_mail(para: list[str], asunto: str, texto: str, html: str | None
             or NOMBRE_DE_LA_PLATAFORMA
     usuario, dominio = direccion.rsplit("@", 1)
     m = _Mail(de=Address(display_name=visible, username=usuario, domain=dominio), para=para, cc=cc, asunto=asunto,
-              texto=texto, html=html or None, responder_a=responder_a, cabeceras=hilo, adjuntos=archivos)
+              texto=texto, html=html or None, responder_a=responder_a, cabeceras=hilo, adjuntos=archivos,
+              imagenes=en_linea)
     if cual == "sendgrid":
         return await _general_por_sendgrid(m)
     message_id = f"<{uuid.uuid4()}@{dominio}>"
     msg = _armar_mail_general(m, message_id)
     # Con adjuntos grandes, el envío entero (sendall) tiene que entrar en el tiempo de espera: unos 4 s por MB.
-    pesado = sum(len(a.contenido) for a in archivos) + len(texto) + len(html or "")
+    pesado = (sum(len(a.contenido) for a in archivos) + sum(len(i.contenido) for i in en_linea) + len(texto)
+              + len(html or ""))
     # smtplib bloquea: va en un hilo para no frenar al resto del backend.
     await asyncio.to_thread(_enviar_por_smtp, msg, 15 + pesado / 250_000)
     return message_id

@@ -121,7 +121,9 @@ hace solo si el acta lo pidió, y solo para esa área.
 - **El PR** va contra `main`, con el título del mail y el detalle de Clara como descripción.
 - **El informe de Clara.** Sigue el formato del README y el skill `correo-del-equipo`.
   - Se manda con `correo.py enviar … --nombre Clara` a `IVAN_CORREO`.
-  - Cada mejora va numerada («### ✨ 1. …»), con qué cambia, por qué, cómo verlo y su imagen del antes y ahora.
+  - Cada mejora va numerada («### ✨ 1. …»), con las cuatro partes (**Dónde**, **Qué pasa hoy**, **Qué cambia**,
+    **Qué te pedimos**: biblioteca de Clara), cómo verlo y su antes y ahora, solo si la diferencia se ve
+    (`evidencia.py` frena los que son casi iguales).
   - Lo que quedó a medias va en «### ⏸️ Quedó a medias».
   - Lleva una línea con lo que encontró la sesión de romper.
   - El pie, tal cual: «**¿Qué hacemos?** Respondé **A PRUEBAS** para verlo primero en el entorno de pruebas, y

@@ -35,10 +35,12 @@ hacerle trabajar al lector lo que podés trabajar vos.
   explicó para el mail de oficina en *Harvard Business Review* (2016): el
   BLUF contesta «¿en qué me afecta este mail?».
 
-Acá: el asunto es el titular; la primera frase de «Qué cambia» es la
-conclusión (es lo que se ve en la notificación del celular); el «Por qué» es
-la situación y la complicación de Minto, contadas como caso; en un hilo, la
-primera línea contesta. El orden militar sí, el tono de cuartel no.
+Acá: el asunto es el titular; el título de cada cosa (la frase madre) es la
+conclusión (es lo que se ve en la notificación del celular); «Dónde» y «Qué
+pasa hoy» son la situación y la complicación de Minto, contadas como caso;
+«Qué cambia» es la resolución y «Qué te pedimos», la decisión (`SKILL.md`,
+*Las cuatro partes*); en un hilo, la primera línea contesta. El orden
+militar sí, el tono de cuartel no.
 
 ## Frases
 

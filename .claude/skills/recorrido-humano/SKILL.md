@@ -112,6 +112,13 @@ Abrí la captura grande de lo que te llame la atención. Opciones:
 `--rutas /calendario,/entregas` para repetir solo algunas (por ejemplo,
 antes y después de una mejora).
 
+**El antes y después, en la pantalla donde se ve el cambio:** la misma
+cuenta, la misma vista y los mismos datos, con la pantalla en el estado en
+que el cambio se nota (el cartel abierto, el número cargado). Se juntan con
+`evidencia.py` (skill `cuaderno-de-hallazgos`), que frena los pares casi
+iguales (código 3) y recorta y marca lo que cambia. Si el cambio no se ve en
+ninguna pantalla, no hay antes y después: se cuenta con palabras.
+
 El barrido sabe a qué pantallas puede llegar la agencia y el local
 (`PERMITIDAS` en el script). Si una pantalla nueva es para ellos, sumala ahí
 en el mismo PR.

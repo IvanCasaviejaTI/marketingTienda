@@ -105,8 +105,9 @@ Si el plan tiene algo urgente (roto en producción y la gente lo usa), empezalo 
    en segundo plano. Con otro código, no construyas: queda para el día.
 2. `equipo.py estado <n> tomado --quien <dueño> --detalle "la mañana"`.
 3. Lo lleva su dueño, con el plan de Tomás, lo que construye Bruno (y Lucía, si se ve) y el VERDE de Ramiro.
-4. Rama `dia/<hoy>-<tema>` y PR propio contra `main`. Clara le manda a Ivan «🔧 <qué se arregló> · DD/MM», con el pie
-   de las palabras clave y el link al PR, y se anota en `cuaderno/correo/informes.tsv`.
+4. Rama `dia/<hoy>-<tema>` y PR propio contra `main`. Clara le manda a Ivan «🔧 <qué se arregló> · DD/MM», con las
+   cuatro partes (**Dónde**, **Qué pasa hoy**, **Qué cambia**, **Qué te pedimos**: biblioteca de Clara), el pie de las
+   palabras clave y el link al PR, y se anota en `cuaderno/correo/informes.tsv`.
 5. **Al terminar, siempre:** `equipo.py candado soltar` y el estado:
    - salió: `equipo.py estado <n> hecho --quien <dueño> --detalle "PR #<N>, mail 🔧"`;
    - no llegó en 1 hora: `equipo.py estado <n> pendiente --quien <dueño> --detalle "sigue en dia/<hoy>-<tema>: <hasta

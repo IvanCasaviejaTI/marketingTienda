@@ -83,6 +83,21 @@ def _escuadron_sin_red(monkeypatch):
     yield contado
 
 
+@pytest.fixture(autouse=True)
+def _imagenes_del_correo_sin_red(monkeypatch):
+    """Las imágenes de los mails del Escuadrón (31/12/2026) nunca se bajan de internet en las pruebas: la bajada
+    falla y la imagen queda como link. Las pruebas que las meten en el mail ponen su propia bajada."""
+    from app.services import imagenes_del_correo
+
+    async def sin_red(*_a, **_k):
+        raise imagenes_del_correo.NoSeBaja("sin internet en las pruebas")
+
+    monkeypatch.setattr(imagenes_del_correo, "_bajar", sin_red)
+    imagenes_del_correo.olvidar()      # lo guardado de una prueba no pasa a la siguiente
+    yield
+    imagenes_del_correo.olvidar()
+
+
 @pytest.fixture
 def en_la_oficina(_escuadron_sin_red):
     """Lo que el servidor contó en la oficina del Escuadrón durante la prueba."""
