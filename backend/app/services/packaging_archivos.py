@@ -15,6 +15,10 @@ fácil los 10 MB de las tareas):
   propio, PACKAGING_ARCHIVOS_TOPE_MB (app/core/config.py).
 - **Cómo se baja:** con un link firmado que dura ENLACE_SEGUNDOS, que pide la pantalla con la sesión
   (GET /packaging/archivos/{id}/enlace). El bucket no es público.
+- **Desde el 31/12/2026** (Ivan: «Supabase va a desaparecer»), si el servidor tiene el permiso del Drive del
+  Escuadrón, van al Drive («Core Tienda/Packaging/», privado: AlmacenEnDrive) y el link firmado es de la API
+  (GET /packaging/descarga, firmar_bajada), que los baja del Drive. Lo de antes que todavía no se copió sale del
+  Storage como siempre.
 
 Qué se acepta: PDF, Illustrator (AI), EPS, Photoshop (PSD), InDesign (INDD), imágenes (JPG, PNG, TIFF, WEBP, GIF),
 Word, Excel y comprimidos (ZIP, RAR, 7Z), hasta MAX_BYTES por archivo y MAX_POR_SUBIDA por vez.
@@ -29,7 +33,11 @@ Lo puro (`validar`, `validar_manual`, `es_tienda_inglesa`, `etapa_inicial`, `ve_
 from __future__ import annotations
 
 import asyncio
+import base64
+import hashlib
+import hmac
 import itertools
+import json
 import logging
 import os
 import re
@@ -332,17 +340,104 @@ class Almacen:
         return list(self.s3.list_objects_v2(Bucket=self.bucket, Prefix=prefijo).get("Contents") or [])
 
 
-_almacen: Almacen | None = None
+# --------------------------------------------------------------------------- en el Drive (31/12/2026)
+
+def firmar_bajada(clave: str, nombre: str, segundos: int = ENLACE_SEGUNDOS, ahora: float | None = None,
+                  secreto: str | None = None) -> str:
+    """El permiso para bajar un archivo del Drive por GET /packaging/descarga, como el link firmado del Storage: dice
+    qué archivo, con qué nombre y hasta cuándo, firmado con la clave del servidor. Sin sesión (lo abre una pestaña
+    nueva), pero nadie lo puede armar ni cambiar. Pura (salvo la hora)."""
+    cuerpo = base64.urlsafe_b64encode(json.dumps(
+        {"c": clave, "n": nombre, "e": int((time.time() if ahora is None else ahora) + segundos)},
+        ensure_ascii=False, separators=(",", ":")).encode("utf-8")).rstrip(b"=").decode()
+    return f"{cuerpo}.{_firma(cuerpo, secreto)}"
 
 
-def almacen() -> Almacen | None:
-    """El bucket de Packaging, o None si el servidor no tiene la clave del Storage (PRECIOS_S3_*): entonces no se
-    pueden subir ni bajar archivos y se dice. Un solo cliente para todo el proceso."""
+def leer_bajada(permiso: str, ahora: float | None = None, secreto: str | None = None) -> tuple[str, str] | None:
+    """(clave, nombre) de un permiso de firmar_bajada si está bien firmado y no venció; si no, None. Pura."""
+    cuerpo, _, firma = (permiso or "").partition(".")
+    if not cuerpo or not firma or not hmac.compare_digest(firma, _firma(cuerpo, secreto)):
+        return None
+    try:
+        d = json.loads(base64.urlsafe_b64decode(cuerpo + "=" * (-len(cuerpo) % 4)).decode("utf-8"))
+        clave, nombre, vence = str(d["c"]), str(d["n"]), int(d["e"])
+    except (ValueError, KeyError, TypeError, UnicodeDecodeError):
+        return None
+    if vence < (time.time() if ahora is None else ahora):
+        return None
+    return clave, nombre
+
+
+def _firma(cuerpo: str, secreto: str | None) -> str:
+    clave = hashlib.sha256(b"packaging-descarga:" + (secreto or settings.APP_SECRET_KEY).encode("utf-8")).digest()
+    return base64.urlsafe_b64encode(hmac.new(clave, cuerpo.encode(), hashlib.sha256).digest()).rstrip(b"=").decode()
+
+
+def tipo_de_la_clave(clave: str) -> str:
+    """El tipo del archivo por su extensión (los de TIPOS); si no, binario. Pura."""
+    return (TIPOS.get(adjuntos.extension(clave)) or ("application/octet-stream",))[0]
+
+
+class AlmacenEnDrive:
+    """Desde el 31/12/2026 (Ivan: «Supabase va a desaparecer»), los archivos de Packaging en el Drive del Escuadrón
+    («Core Tienda/Packaging/», privado; scripts/almacen_drive.py). Lo mismo que Almacen, salvo el link: el Drive no da
+    links firmados, así que `enlace` da uno de la API (GET /packaging/descarga, firmado y de ENLACE_SEGUNDOS) que baja
+    el archivo del Drive. Lo que todavía no se copió del Storage (scripts/storage_al_drive.py) sigue con el link
+    firmado de allá."""
+
+    def __init__(self, balde, base: str | None = None):
+        self.balde = balde
+        self.base = base
+        self._manuales: tuple[float, dict[str, dict]] | None = None
+
+    def subir(self, clave: str, archivo: BinaryIO, tipo: str) -> None:
+        archivo.seek(0)
+        self.balde.guardar(clave, archivo.read(), tipo)
+
+    def leer(self, clave: str) -> bytes | None:
+        return self.balde.leer(clave)
+
+    def enlace(self, clave: str, segundos: int = ENLACE_SEGUNDOS, nombre: str | None = None) -> str:
+        partes = [self.balde.primero, self.balde.respaldo] if hasattr(self.balde, "respaldo") else [self.balde]
+        for parte in partes:
+            if parte.existe(clave) is not None:
+                if not parte.hay_drive:
+                    return parte.firmar(clave, segundos)
+                break
+        permiso = firmar_bajada(clave, nombre or clave.rsplit("/", 1)[-1], segundos)
+        return f"{self.base or _base_publica()}{settings.API_V1_PREFIX}/packaging/descarga?t={permiso}"
+
+    def borrar(self, clave: str) -> None:
+        self.balde.borrar(clave)
+
+    def listar(self, prefijo: str) -> list[dict]:
+        return [{"Key": o.clave, "Size": o.n or 0, "LastModified": o.modificado} for o in self.balde.listar(prefijo)]
+
+
+def _base_publica() -> str:
+    """La dirección pública de la API (RENDER_EXTERNAL_URL o URL_PUBLICA), sin la barra del final."""
+    from app.services import despierto  # noqa: PLC0415
+
+    return (despierto.direccion_publica(settings.URL_PUBLICA) or "").rstrip("/")
+
+
+_almacen: Almacen | AlmacenEnDrive | None = None
+
+
+def almacen() -> Almacen | AlmacenEnDrive | None:
+    """Dónde van los archivos de Packaging: el Drive del Escuadrón si el servidor tiene su permiso (con el Storage de
+    respaldo para leer mientras esté su clave); si no, el bucket del Storage; o None si no hay ninguno (entonces no se
+    pueden subir ni bajar archivos y se dice). Uno solo para todo el proceso."""
     global _almacen
     if _almacen is None:
         from app.services import precios_semana  # noqa: PLC0415
 
         modulo = precios_semana.almacen_modulo()
+        import almacen_drive  # noqa: PLC0415  (scripts/, al lado de almacen_precios)
+
+        if almacen_drive.hay_drive():
+            _almacen = AlmacenEnDrive(almacen_drive.abrir_balde(BUCKET))
+            return _almacen
         if not modulo.hay_clave():
             return None
         bucket = os.environ.get("PACKAGING_S3_BUCKET") or BUCKET

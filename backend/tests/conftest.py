@@ -113,3 +113,20 @@ def _archivos_sin_drive():
     almacen.usar(None)
     yield
     almacen.olvidar()
+
+
+@pytest.fixture(autouse=True)
+def _baldes_sin_drive():
+    """Lo mismo para los baldes del Storage que pasaron al Drive (scripts/almacen_drive.py, etapa 3): ninguna prueba
+    usa el Drive de verdad aunque la PC tenga el permiso en las variables de entorno. Las que lo prueban ponen su
+    balde de mentira (almacen_drive.usar) y prenden el Drive a mano."""
+    scripts = str(pathlib.Path(__file__).resolve().parent.parent / "scripts")
+    if scripts not in sys.path:
+        sys.path.append(scripts)
+    import almacen_drive
+
+    almacen_drive.olvidar()
+    almacen_drive.sin_drive(True)
+    yield
+    almacen_drive.olvidar()
+    almacen_drive.sin_drive(True)

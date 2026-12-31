@@ -1,5 +1,7 @@
-"""Dónde guarda la plataforma lo que deja la corrida de los precios de la semana: el Storage (S3 de
-Supabase) o, si el servidor no tiene la clave, una carpeta temporal («sin Storage»).
+"""Dónde guarda la plataforma lo que deja la corrida de los precios de la semana: desde el 31/12/2026 el Drive del
+Escuadrón («Core Tienda/Precios de la semana/», almacen_drive.py; Ivan: «Supabase va a desaparecer»), antes el
+Storage (S3 de Supabase) o, si el servidor no tiene ninguno, una carpeta temporal («sin Storage»). Mientras el
+servidor tenga también la clave del Storage, lo que todavía no se copió (scripts/storage_al_drive.py) se lee de allá.
 
 Lo usan la corrida del servidor (precios_en_la_plataforma.py) y la API (app/services/
 precios_semana.py). La base de datos no se toca: está casi llena.
@@ -196,12 +198,39 @@ def _no_existe(e: Exception) -> bool:
     return codigo in ("NoSuchKey", "404", "NotFound", "NoSuchBucket") or type(e).__name__ in ("NoSuchKey", "NoSuchBucket")
 
 
+class AlmacenDrive(Almacen):
+    """El Drive del Escuadrón, «Core Tienda/Precios de la semana/» (almacen_drive.py, etapa 3 de
+    docs/ARCHIVOS_AL_DRIVE.md). Con la clave del Storage, lo que todavía no se copió se sigue leyendo de allá."""
+    hay_storage = True
+
+    def __init__(self, balde):
+        self.balde = balde
+
+    def leer(self, clave):
+        return self.balde.leer(clave)
+
+    def guardar(self, clave, datos):
+        self.balde.guardar(clave, datos, TIPOS.get(Path(clave).suffix, "application/octet-stream"))
+
+    def listar(self, prefijo=PREFIJO):
+        return [o.clave for o in self.balde.listar(prefijo)]
+
+    def borrar(self, clave):
+        self.balde.borrar(clave)
+
+
 def carpeta_local() -> Path:
     return Path(os.environ.get("PRECIOS_CARPETA_LOCAL") or Path(tempfile.gettempdir()) / "precios-plataforma")
 
 
 def abrir() -> Almacen:
-    """El Storage si está la clave (PRECIOS_S3_*); si no, la carpeta temporal."""
+    """Desde el 31/12/2026, el Drive del Escuadrón si el servidor tiene su permiso (DRIVE_ESCUADRON_*; Ivan:
+    «Supabase va a desaparecer»), con el Storage de respaldo para leer mientras esté su clave. Si no, el Storage si
+    está la clave (PRECIOS_S3_*); si no, la carpeta temporal."""
+    import almacen_drive  # noqa: PLC0415  (vive al lado; solo biblioteca estándar)
+
+    if almacen_drive.hay_drive():
+        return AlmacenDrive(almacen_drive.abrir_balde(BUCKET))
     if hay_clave():
         return AlmacenS3()
     return AlmacenLocal(carpeta_local())

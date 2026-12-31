@@ -10,9 +10,10 @@ FarmaShop y Botiga le contestan 403 a esas IP (desde el servidor contestan bien)
   (PRECIOS_SEMANA_TOPE_MIN), se corta ese proceso y no la API. Una corrida por vez, y nunca junto con la de las campañas (las dos son pesadas: la
   que llega segunda espera).
 - Usa los mismos scripts que la nube (scrapeo_total, scrapeo_liviano, scrapeo_por_sucursal,
-  subir_precios, veredicto_scrapeo y archivos_del_mail). Los Excel por cadena van al bucket de
-  siempre; lo demás (el resumen, el veredicto, los links, el bloque del mail y el Excel liviano), a
-  uno propio (scripts/almacen_precios.py), con la clave de los precios (PRECIOS_S3_*). La base no
+  subir_precios, veredicto_scrapeo y archivos_del_mail). Los Excel por cadena van al Drive del
+  Escuadrón (subir_precios.py); lo demás (el resumen, el veredicto, los links, el bloque del mail y el
+  Excel liviano), a scripts/almacen_precios.py: desde el 31/12/2026 el Drive del Escuadrón, «Core
+  Tienda/Precios de la semana/» (antes, un bucket del Storage con la clave PRECIOS_S3_*). La base no
   se toca.
 - Valentina lo baja con su cuenta (permiso `precios_semana.leer`, rutas en
   app/api/routes/precios_semana.py) y a las 7 manda el mail a pricing.

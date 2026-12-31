@@ -30,6 +30,9 @@
   (app/services/email_service.py, enviar_mail): su dominio de envío venció y su nube no llega a un SMTP. Desde el
   31/12/2026 las imágenes del HTML que son del repo o de la plataforma van adentro del mail, para que Outlook de
   escritorio las muestre (app/services/imagenes_del_correo.py).
+- POST /escuadron/correo/copia (31/12/2026): la copia de un mail ya mandado para la biblioteca (sin direcciones,
+  nunca Clientes VIP), al Drive del Escuadrón. Antes correo.py la subía al Storage con su clave. Solo la cuenta de
+  agente.
 - GET /escuadron/correo/recibidos, POST /escuadron/correo/recibidos/leer y GET /escuadron/correo/recibidos/{id}:
   el «buzón de entrada» (22/12/2026: «¿no podemos hacer todo por Gmail?»). Las rutinas (solo la cuenta de agente)
   leen por acá la casilla de Gmail del Escuadrón, que la plataforma lee por IMAP
@@ -813,6 +816,45 @@ async def enviar_correo(
         with contextlib.suppress(Exception):
             await db.rollback()
     return {"id": id_archivo, "message_id": id_ if id_.startswith("<") else None, "proveedor": cual}
+
+
+class CopiaDelCorreo(BaseModel):
+    """La copia de un mail ya mandado, para el archivo del Escuadrón (31/12/2026): sin direcciones."""
+    id: str = Field(..., min_length=1, max_length=80)
+    asunto: str = Field(..., min_length=1, max_length=email_service.MAX_ASUNTO)
+    texto: str = Field(..., max_length=email_service.MAX_TEXTO_BYTES)
+    firma: str | None = Field(None, max_length=email_service.MAX_NOMBRE)
+    pr: int | None = Field(None, ge=1)
+
+
+@router.post("/correo/copia", status_code=201)
+@limiter.limit("120/hour")
+async def guardar_copia_del_correo(
+    request: Request,
+    body: CopiaDelCorreo,
+    current_user: User = Depends(solo_las_rutinas),
+) -> dict:
+    """La copia de un mail que ya salió, para la biblioteca de la oficina (escuadron_archivo la importa). Hasta el
+    31/12/2026 correo.py la subía directo al Storage con su clave (PRECIOS_S3_*); ahora la manda acá y queda en el
+    Drive del Escuadrón (scripts/almacen_drive.py), así las rutinas ya no necesitan la clave del Storage. Nunca lo de
+    Clientes VIP (422). Solo la cuenta de agente. 503 si el servidor no tiene dónde guardarla."""
+    from app.services import precios_semana  # noqa: PLC0415
+
+    try:
+        clave, datos = escuadron_archivo.copia_para_guardar(body.id, body.asunto, body.texto, body.firma, body.pr,
+                                                            datetime.now(timezone.utc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=f"{exc} No se guardó.") from None
+    almacen = precios_semana.almacen()
+    if not almacen.hay_storage:
+        raise HTTPException(status_code=503, detail="El servidor no tiene dónde guardar la copia (ni el Drive del "
+                                                    "Escuadrón ni el Storage). No se guardó.")
+    try:
+        await asyncio.to_thread(almacen.guardar, clave, datos)
+    except Exception as exc:  # noqa: BLE001  (el texto de un error puede traer una dirección: solo el tipo)
+        logger.warning("escuadron: la copia del mail no se guardó (%s)", type(exc).__name__)
+        raise HTTPException(status_code=502, detail="La copia no se pudo guardar. No se guardó.") from None
+    return {"clave": clave, "guardada": True}
 
 
 # ---------------------------------------------------------------------------

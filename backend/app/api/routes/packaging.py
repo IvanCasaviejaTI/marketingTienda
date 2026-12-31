@@ -10,6 +10,7 @@ cada área.
   POST   /packaging/solicitudes/{id}/archivos      — adjuntar al troquel o a los legales (multipart)
   DELETE /packaging/archivos/{id}                  — sacar un archivo del pedido
   GET    /packaging/archivos/{id}/enlace           — el link firmado para bajarlo (dura 10 minutos)
+  GET    /packaging/descarga?t=                    — bajar con ese link, si el archivo está en el Drive (31/12/2026)
   POST   /packaging/solicitudes/{id}/entregas      — un área entrega (o quien coordina comenta): texto y/o archivos (multipart)
   POST   /packaging/entregas/{id}/revision         — quien coordina aprueba o rechaza la entrega de un área, con un motivo
   GET    /packaging/manuales                       — qué manuales de marca hay cargados (todo Packaging)
@@ -31,13 +32,15 @@ Ivan (31/12/2026): «en vez de entregar sería comentar» y «si yo en el coment
 como aprobado?». Lo que manda quien coordina es un comentario, no una entrega: no se aprueba ni aprueba nada, lo ven
 todos los del tablero y les avisa a los del pedido en la campanita (app/services/packaging_comentarios.py).
 
-Los archivos van al Storage de Supabase, no a la base: ver app/services/packaging_archivos.py.
+Los archivos van al Drive del Escuadrón desde el 31/12/2026 (antes, al Storage de Supabase), no a la base: ver
+app/services/packaging_archivos.py.
 """
 import asyncio
 from datetime import datetime, timezone
 from typing import Literal, get_args
+from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Request, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -589,6 +592,31 @@ async def enlace_para_bajar(
     except Exception as exc:  # noqa: BLE001  (el error del Storage puede traer su dirección: no se muestra)
         raise HTTPException(status_code=502, detail="No se pudo preparar la descarga. Probá de nuevo en un rato.") from exc
     return {"url": url, "nombre": archivo.nombre, "vence_en": archivos_svc.ENLACE_SEGUNDOS}
+
+
+@router.get("/descarga")
+@limiter.limit("60/minute")
+async def descargar(request: Request, t: str = Query(..., max_length=4000)):
+    """Baja un archivo del Drive con el link firmado que dio /archivos/{id}/enlace o /manuales/{tipo}/enlace (31/12/2026:
+    el Drive no da links firmados como el Storage). Sin sesión, como aquel: lo abre una pestaña nueva; el link dice qué
+    archivo y vence a los archivos_svc.ENLACE_SEGUNDOS."""
+    permiso = archivos_svc.leer_bajada(t)
+    if permiso is None:
+        raise HTTPException(status_code=404, detail="El link venció o no es válido: volvé a tocar el archivo.")
+    clave, nombre = permiso
+    alm = archivos_svc.exigir_almacen()
+    try:
+        datos = await asyncio.to_thread(alm.leer, clave) if hasattr(alm, "leer") else None
+    except Exception as exc:  # noqa: BLE001  (el texto del error puede traer una dirección: no se muestra)
+        raise HTTPException(status_code=502, detail="No se pudo traer el archivo. Probá de nuevo en un rato.") from exc
+    if datos is None:
+        raise HTTPException(status_code=404, detail="Ese archivo ya no está.")
+    # Siempre como descarga, con su nombre: la API no muestra archivos adentro de la pestaña (su CSP es
+    # «default-src 'none'», app/main.py) y así un archivo subido nunca corre en la dirección de la API.
+    return Response(content=datos, media_type=archivos_svc.tipo_de_la_clave(clave), headers={
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(nombre, safe='')}",
+        "Cache-Control": "private, max-age=300",
+    })
 
 
 @router.post("/solicitudes/{solicitud_id}/entregas", status_code=201)

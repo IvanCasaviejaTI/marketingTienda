@@ -16,8 +16,9 @@ probar cada rincón de la aplicación y tener la seguridad de qué anda y qué n
   poco.
 - `anotar` devuelve qué cambió (lo que empezó a fallar, lo que sigue fallando y lo que volvió a andar): la rutina
   avisa solo de eso, una vez.
-- La captura de una falla va al Storage privado (bucket «salud-plataforma», con la clave de los precios PRECIOS_S3_*),
-  nunca a la base ni al repo (tiene datos reales). Se guardan las últimas 3 por clave y nada de más de 30 días. Sin
+- La captura de una falla va al Drive del Escuadrón (privado, «Core Tienda/Salud de la plataforma/», desde el
+  31/12/2026; antes, al Storage privado, bucket «salud-plataforma», con la clave de los precios PRECIOS_S3_*), nunca a
+  la base ni al repo (tiene datos reales); las de Clientes VIP, nunca al Drive. Se guardan las últimas 3 por clave y nada de más de 30 días. Sin
   la clave del Storage, en el servidor desplegado no se guardan («sin_storage»); en una PC, en una carpeta temporal.
   Cuando una función vuelve a andar se borran sus capturas, y al terminar cada corrida se borra todo lo de más de 30
   días (aunque nadie haya vuelto a guardar una captura de esa función).
@@ -305,12 +306,39 @@ class _Carpeta:
         self._ruta(clave).unlink(missing_ok=True)
 
 
+class _EnDrive:
+    """Desde el 31/12/2026, las capturas en el Drive del Escuadrón («Core Tienda/Salud de la plataforma/», privado;
+    scripts/almacen_drive.py), con el Storage de respaldo para leer lo que todavía no se copió. Las de las pantallas
+    de Clientes VIP no van al Drive: con el Storage quedan allá; sin él, no se guardan (el resultado vale igual)."""
+    hay_storage = True
+
+    def __init__(self, balde):
+        self.balde = balde
+
+    def guardar(self, clave: str, datos: bytes) -> None:
+        self.balde.guardar(clave, datos, "image/jpeg")
+
+    def leer(self, clave: str) -> bytes | None:
+        return self.balde.leer(clave)
+
+    def listar(self, prefijo: str) -> list[str]:
+        return [o.clave for o in self.balde.listar(prefijo)]
+
+    def borrar(self, clave: str) -> None:
+        self.balde.borrar(clave)
+
+
 def almacen():
-    """El Storage privado de las capturas, o None si no se puede guardar (servidor desplegado sin la clave)."""
+    """Dónde van las capturas: el Drive del Escuadrón si el servidor tiene su permiso; si no, el Storage privado; o
+    None si no se puede guardar (servidor desplegado sin ninguno)."""
     from app.core.config import settings  # noqa: PLC0415
     from app.services import precios_semana  # noqa: PLC0415
 
     modulo = precios_semana.almacen_modulo()
+    import almacen_drive  # noqa: PLC0415  (scripts/, al lado de almacen_precios)
+
+    if almacen_drive.hay_drive():
+        return _EnDrive(almacen_drive.abrir_balde(BUCKET))
     if modulo.hay_clave():
         return modulo.AlmacenS3(bucket=os.environ.get("SALUD_S3_BUCKET") or BUCKET)
     if settings.es_servidor_desplegado:

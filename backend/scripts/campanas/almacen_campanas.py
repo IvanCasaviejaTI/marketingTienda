@@ -1,5 +1,7 @@
-"""Dónde guarda la plataforma las campañas de la competencia: el Storage (S3 de Supabase) o, si el
-servidor no tiene la clave, una carpeta temporal («sin historial»).
+"""Dónde guarda la plataforma las campañas de la competencia: desde el 31/12/2026 el Drive del Escuadrón
+(«Core Tienda/Campañas de la competencia/», scripts/almacen_drive.py; Ivan: «Supabase va a desaparecer»), antes el
+Storage (S3 de Supabase) o, si el servidor no tiene ninguno, una carpeta temporal («sin historial»). Mientras el
+servidor tenga también la clave del Storage, lo que todavía no se copió (scripts/storage_al_drive.py) se lee de allá.
 
 Lo usan la corrida del servidor (corrida_en_la_plataforma.py) y la API (app/services/
 campanas_competencia.py). La base de datos no se toca: está casi llena (Ivan, 07/12/2026).
@@ -26,6 +28,7 @@ import datetime as dt
 import json
 import os
 import re
+import sys
 import tempfile
 from pathlib import Path
 
@@ -177,12 +180,51 @@ def _no_existe(e: Exception) -> bool:
     return codigo in ("NoSuchKey", "404", "NotFound", "NoSuchBucket") or type(e).__name__ in ("NoSuchKey", "NoSuchBucket")
 
 
+class AlmacenDrive(Almacen):
+    """El Drive del Escuadrón, «Core Tienda/Campañas de la competencia/» (scripts/almacen_drive.py, etapa 3 de
+    docs/ARCHIVOS_AL_DRIVE.md). Con la clave del Storage, lo que todavía no se copió se sigue leyendo de allá."""
+    hay_historial = True
+
+    def __init__(self, balde):
+        self.balde = balde
+
+    def leer(self, clave):
+        return self.balde.leer(clave)
+
+    def guardar(self, clave, datos):
+        self.balde.guardar(clave, datos, TIPOS.get(Path(clave).suffix, "application/octet-stream"))
+
+    def listar(self, prefijo=PREFIJO):
+        return [(o.clave, o.modificado) for o in self.balde.listar(prefijo)]
+
+    def borrar(self, clave):
+        self.balde.borrar(clave)
+
+    def existe(self, clave):
+        return self.balde.existe(clave) is not None
+
+
 def carpeta_local() -> Path:
     return Path(os.environ.get("CAMPANAS_CARPETA_LOCAL") or Path(tempfile.gettempdir()) / "campanas-plataforma")
 
 
+def _almacen_drive():
+    """scripts/almacen_drive.py (en la carpeta de arriba)."""
+    arriba = str(Path(__file__).resolve().parents[1])
+    if arriba not in sys.path:
+        sys.path.append(arriba)
+    import almacen_drive  # noqa: PLC0415
+
+    return almacen_drive
+
+
 def abrir() -> Almacen:
-    """El Storage si está la clave (PRECIOS_S3_*); si no, la carpeta temporal, sin historial."""
+    """Desde el 31/12/2026, el Drive del Escuadrón si el servidor tiene su permiso (DRIVE_ESCUADRON_*; Ivan:
+    «Supabase va a desaparecer»), con el Storage de respaldo para leer mientras esté su clave. Si no, el Storage si
+    está la clave (PRECIOS_S3_*); si no, la carpeta temporal, sin historial."""
+    ad = _almacen_drive()
+    if ad.hay_drive():
+        return AlmacenDrive(ad.abrir_balde(hc.BUCKET))
     if hc.hay_clave():
         return AlmacenS3()
     return AlmacenLocal(carpeta_local())

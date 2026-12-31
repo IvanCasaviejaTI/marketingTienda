@@ -118,9 +118,11 @@ solo valen si las escribe Ivan.
 
 Desde el 14/12/2026 (Ivan: «se guardan los correos»), cada mail que sale con
 `enviar` o `responder` deja una copia en la biblioteca de la oficina del
-Escuadrón, si la rutina tiene la clave del Storage (`PRECIOS_S3_*`; sin ella,
-no pasa nada). La copia va al bucket privado de la plataforma
-(`escuadron/correos/AAAA-MM-DD/<id>.json`) con el id, la fecha, quién firma
+Escuadrón. Desde el 31/12/2026 va por la plataforma (`POST
+/escuadron/correo/copia`, con las mismas `VIP_*` con las que se manda) y queda
+en el Drive del Escuadrón; la clave del Storage (`PRECIOS_S3_*`) ya no hace
+falta (solo se usa si un servidor de antes no la toma). La copia
+(`escuadron/correos/AAAA-MM-DD/<id>.json`) lleva el id, la fecha, quién firma
 (`--nombre`), el asunto, el texto tal como salió y el PR que cita: **ninguna
 dirección**. En la oficina la ve solo el equipo de Tienda Inglesa.
 
