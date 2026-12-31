@@ -409,3 +409,34 @@ def test_sin_base_la_busqueda_sigue_como_siempre(monkeypatch):
     fin = eventos[-1]
     assert fin["done"] and len(llamadas) == 1 and len(llamadas[0]) == 4   # la IA revisó todo, como antes
     assert len(fin["items_filtrados"]) == 3 and fin["base"]["guardado"] is False
+
+
+def test_con_la_base_de_verdad_en_memoria(monkeypatch):
+    """La misma búsqueda con la base de verdad (base_viva_drive.BaseEnDrive), en memoria y sin Drive."""
+    from app.services import base_viva_drive as bvd
+
+    base = bv.usar(bvd.BaseEnDrive(bvd.FijosEnMemoria(), guardar_cada_s=None, cargar_en_hilo=False))
+    try:
+        dimm = bv.id_de("DIMM", bv.codigo_de_link(DIMM_LINK))
+        correr(base.agregar_o_actualizar([
+            _p("Ta-Ta", "1", "Aceite Girasol Optimo 900 ml", 100.0, marca="Optimo"),
+            _p("DIMM", bv.codigo_de_link(DIMM_LINK), "Aceite Girasol Optimo 900 ml", 120.0, link=DIMM_LINK),
+            _p("ElDorado", "7", "Aceite Girasol Uruguay 1 l", 110.0, link=DORADO_LINK),
+        ]))
+        correr(base.guardar_veredictos([Veredicto("Ta-Ta:1", CLASE, True), Veredicto(dimm, CLASE, True)]))
+        cliente, llamadas = _cliente(monkeypatch)
+        eventos = _buscar(cliente)
+        assert {it["id_base"] for it in eventos[0]["items"]} == {"Ta-Ta:1", dimm}
+        assert llamadas == [["Aceite de Soja Optimo 900 ml", "Aceite Girasol Condesa 900 ml"]]
+        fin = eventos[-1]
+        assert fin["base"]["guardado"] and fin["base"]["links_muertos"] == 1
+        assert "ElDorado:7" not in {it.get("id_base") for it in fin["items_filtrados"]}
+        assert correr(base.obtener(["ElDorado:7"]))["ElDorado:7"].link_muerto
+
+        ls._cache.clear()
+        llamadas.clear()
+        otra = _buscar(cliente)
+        assert llamadas == [] and len(otra[0]["items"]) == 3      # el Condesa ya es conocido
+    finally:
+        bv.usar(None)
+        ls._cache.clear()
