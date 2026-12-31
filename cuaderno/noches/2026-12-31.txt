@@ -1,5 +1,5 @@
 empezo=2026-12-31T05:01Z
-latido=2026-12-31T05:10Z
-trabajado_min=9
-quien=bruno
-haciendo=Bruno construye H-215/H-216; Ramiro y Martina rompen precios, listas, productos-ti y competencia
+latido=2026-12-31T05:28Z
+trabajado_min=32
+quien=ramiro
+haciendo=Ramiro prueba H-215/H-216; hallazgos de la sesión de romper anotados (H-220 a H-223)

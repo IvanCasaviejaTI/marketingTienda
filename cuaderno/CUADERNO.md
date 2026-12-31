@@ -253,7 +253,7 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Cómo repetirlo:** cuenta del equipo, Tienda Inglesa → Buscar precios → «arroz saman 1kg» → Enter → Continuar.
 - **Evidencia:** ![H-168](recorridos/2026-12-17/H-168.jpg)
 - **Idea de arreglo:** que «Más barato» compare solo el mismo tamaño que se buscó (o diga «por kilo»), y que el número de arriba sea el de lo que se muestra.
-- **Visto:** 17/12 (Sofía) · 17/12 (Martina a ciegas, «el arroz Saman de 1 kg más barato», lograda con dificultad en 23 pasos: tomó el «Más barato» de 500 g como dato, la lista le mostraba solo 5 filas de kansushi y «Filtrar por producto» con «arroz saman» le trajo primero galletitas y aceite). Sube de importancia: dos pruebas independientes
+- **Visto:** 17/12 (Sofía) · 17/12 (Martina a ciegas, «el arroz Saman de 1 kg más barato», lograda con dificultad en 23 pasos: tomó el «Más barato» de 500 g como dato, la lista le mostraba solo 5 filas de kansushi y «Filtrar por producto» con «arroz saman» le trajo primero galletitas y aceite). Sube de importancia: dos pruebas independientes · 31/12 noche (Martina a ciegas, copia: buscó «aceite de girasol 900 ml» y el verde dijo «Más barato en 900 ml: Aceite de Soja … $59»; «Encontramos 4637» y después «Todas (489)»; sigue aunque `lib/precios/masBarato.ts` ya compara tamaño: falta el tipo de producto) ![H-168 girasol](recorridos/2026-12-31/H-168-girasol.jpg)
 
 ### H-169 · Buscar precios: el chat de Valentina se abre solo y tapa la columna «Ver» y «Ver gráfico»
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo · **Dónde:** Buscar precios `/precios`, notebook 1366
@@ -729,6 +729,37 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Sospecha (código, 26/11):** ni `backend/migrations/env.py` ni las migraciones ponen `lock_timeout` ni `statement_timeout`. Si una migración espera un bloqueo de una tabla en uso, se queda esperando sin límite.
 - **Cómo confirmarlo:** Tomás lo revisa contra su biblioteca (`biblioteca-tomas/referencias/datos-y-migraciones.md`) antes de la próxima migración grande.
 - **Fuente:** al escribir las bibliotecas (25/11); confirmado en el código el 26/11.
+
+### H-220 · La copia de la noche leía el almacenamiento real de precios y campañas
+- **Gravedad:** 🟠 Traba · **Quién:** el Escuadrón (la copia de la noche) · **Dueño:** Tomás · **Área:** entorno · **Dónde:** receta «La plataforma andando» del README del Equipo nocturno, paso 3
+- **Qué pasa:** el entorno de la nube trae las variables del almacenamiento de precios (`PRECIOS_S3_*`, `AWS_*`) y el servidor de la copia las heredaba: leía las campañas del 08 al 30/12 y el resumen de precios del 28/12 de verdad, y un PUT válido a campañas o archivos desde la copia habría escrito ahí.
+- **Por qué importa:** romper en la copia podía ensuciar los archivos que usan Valentina y pricing.
+- **Evidencia:** Ramiro, 31/12, por API en la copia (sus PUT dieron 400/413/500 antes de guardar: no se escribió nada). Nombres de las variables en el proceso, sin valores.
+- **Arreglo:** la receta levanta el servidor con `env -u` de esas variables (PR de la noche del 31/12). Comprobado: el servidor reiniciado no las tiene.
+- **Visto:** 31/12 noche (Ramiro)
+- **Estado:** En PR (noche 31/12).
+### H-221 · Campañas del día: un día mal armado da error 500 en vez de decir qué está mal
+- **Gravedad:** 🟡 Desprolijo · **Quién:** Valentina (su rutina de campañas) · **Dueña:** Valentina · **Área:** competencia · **Dónde:** PUT `/campanas/dia` (`campanas.py:147` → `campanas_del_dia.py`, `excel_desde_datos` ~1490)
+- **Qué pasa:** con `cadenas: {"disco": "ok"}` (texto en vez de objeto), un carácter de control en `promo`, `cadena` como lista o `clave` como objeto, contesta 500 (AttributeError / IllegalCharacterError). No guarda nada.
+- **Por qué importa:** si la rutina manda algo raro, el error no dice qué corregir y ensucia el registro.
+- **Cómo repetirlo:** copia, `PUT /api/v1/campanas/dia?fecha=2020-01-01` con esos cuerpos.
+- **Idea de arreglo:** validar la forma con el esquema y limpiar caracteres de control antes de armar el Excel; 400/422 con el campo.
+- **Visto:** 31/12 noche (Ramiro, copia)
+- **Estado:** Abierto.
+### H-222 · Listas: dos pedidos a la vez con el mismo nombre crean dos listas iguales
+- **Gravedad:** 🟡 Desprolijo · **Quién:** pricing y comerciales · **Dueña:** Valentina · **Área:** listas · **Dónde:** POST `/relacionados` (`nueva_lista`) y `/relacionados/pares` (`lista`)
+- **Qué pasa:** con dos pestañas, guardar a la vez crea dos listas con el mismo nombre. En una sola pestaña no pasa: el botón se bloquea mientras guarda.
+- **Idea de arreglo:** único por dueño y nombre, o buscar la existente dentro de la misma transacción.
+- **Visto:** 31/12 noche (Ramiro, copia)
+- **Estado:** Abierto.
+### H-223 · Listas de monitoreo en el celular: los nombres salen cortados y la estrellita para seguir un precio no se ve
+- **Gravedad:** 🟠 Traba · **Quién:** pricing y comerciales, en el celular · **Dueña:** Valentina (con Lucía) · **Área:** listas · **Dónde:** Buscar precios y Listas de monitoreo, iPhone 13
+- **Qué ve una persona:** «Aceite De Gir…» en todos los renglones: no distingue cuál es cuál; la estrellita para agregar a la lista está dentro de «Ver gráfico» (se enteró por el texto de la lista vacía) y algunos renglones tienen otro ícono. El menú del celular es una ventanita y «Listas de monitoreo» queda tapada por la flecha de bajar. Pidió seguir «todas las semanas» y la lista dice que chequea «todos los días», sin opción. La mascota tapa el «+» de lista nueva.
+- **Por qué importa:** armar una lista desde el celular cuesta mucho y se puede seguir el producto equivocado.
+- **Evidencia:** ![H-223](recorridos/2026-12-31/H-223.jpg)
+- **Cómo repetirlo:** copia, celular, «Quiero dejar armada una lista para seguir el precio de 2 productos todas las semanas».
+- **Visto:** 31/12 noche (Martina a ciegas: lograda con dificultad)
+- **Estado:** Abierto.
 
 ## Hechos
 
