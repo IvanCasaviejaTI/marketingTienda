@@ -370,3 +370,12 @@ def test_semilla_de_los_jsonl_del_lunes(tmp_path, monkeypatch):
     yerba = hay["Ta-Ta"][0]
     assert (yerba.disponible, yerba.precio_lista, yerba.barcode, yerba.tamano) == (bv.NO, 270.0, "779", "1 kg")
     assert yerba.visto_en == datetime(2027, 1, 4, 3, 0, tzinfo=timezone.utc)
+
+
+def test_archivo_de_a_lineas_con_codigos_raros_y_texto():
+    t = bvd.Tabla("DIMM", [bvd.fila_de(_p("DIMM", 'a"b\c', "Mate de calabaza")),
+                           bvd.fila_de(_p("DIMM", "u:12ab", "Termo Stanley 1 L", link_muerto=True))])
+    vuelta = bvd.decodificar_tabla(bvd.codificar_crudas("DIMM", t.crudas(), t.texto()))
+    assert vuelta.filas == t.filas and vuelta.texto() == t.texto()
+    assert vuelta.fila('a"b\c')[bvd.F_NOMBRE] == "Mate de calabaza"
+    assert vuelta.buscar(["termo"]) == [] and len(vuelta.buscar(["mate"])) == 1   # el muerto no aparece
