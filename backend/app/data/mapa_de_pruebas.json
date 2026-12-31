@@ -3549,6 +3549,7 @@
     "POST /api/v1/packaging/solicitudes/{id}/archivos",
     "DELETE /api/v1/packaging/archivos/{id}",
     "GET /api/v1/packaging/archivos/{id}/enlace",
+    "GET /api/v1/packaging/descarga",
     "POST /api/v1/packaging/solicitudes/{id}/entregas",
     "POST /api/v1/packaging/entregas/{id}/revision"
    ],
@@ -9897,7 +9898,8 @@
    "pantalla": "Buzón de salida del correo (las rutinas)",
    "ruta": null,
    "api": [
-    "POST /api/v1/escuadron/correo/enviar"
+    "POST /api/v1/escuadron/correo/enviar",
+    "POST /api/v1/escuadron/correo/copia"
    ],
    "quien": "Ivan, quienes entran a la oficina y quienes le piden cambios al Escuadrón; las rutinas con la cuenta de agente",
    "permiso": "Solo la cuenta de agente de las rutinas",
