@@ -91,3 +91,12 @@ def test_el_aviso_de_mi_pedido_le_llega_al_local(origen):
     assert not _notif_visible(_usuario(), _aviso(origen), es_sucursal=False)
     # Y no alcanza con la casilla de las Listas.
     assert not _notif_visible(_usuario("precios.listas"), _aviso(origen))
+
+
+def test_el_comentario_de_packaging_llega_con_el_tablero_de_packaging():
+    """31/12/2026: «Fulano comentó en el pedido…» abre la ficha en el tablero de
+    Packaging. Sin su regla caía en la de las Listas y a Packaging no le llegaba."""
+    from app.services.packaging_comentarios import ORIGEN
+    assert _notif_visible(_usuario("packaging.tablero.view"), _aviso(ORIGEN))
+    assert not _notif_visible(_usuario("packaging.pedido.view", "packaging.pedido.create"), _aviso(ORIGEN))
+    assert not _notif_visible(_usuario("precios.listas"), _aviso(ORIGEN))

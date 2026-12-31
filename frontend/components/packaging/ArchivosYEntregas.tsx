@@ -9,9 +9,9 @@ import { pesoLegible } from '@/lib/calendario/zip'
 import { BotonAdjuntar, IconoDe } from '@/components/calendario/Adjuntos'
 import { Aviso, Boton, Iniciales, Indicador, LINEA, TEXTO, TEXTO_SUAVE, claseDeBoton, type TonoDeIndicador } from '@/components/calendario/entregas/ui'
 import {
-  ACEPTA_ARCHIVOS_PACKAGING, AYUDA_ARCHIVOS_PACKAGING, ESTADO_ENTREGA_LABEL, columnaPackaging,
-  fechaYHoraPackaging, sumarArchivosPackaging, type ArchivoPackaging, type CampoConArchivos, type EntregaPackaging,
-  type EstadoEntregaPackaging, type PackagingEstado,
+  ACEPTA_ARCHIVOS_PACKAGING, AYUDA_ARCHIVOS_PACKAGING, ESTADO_ENTREGA_LABEL, avisoAlMandar, columnaPackaging,
+  esComentarioPackaging, estadoAMostrar, fechaYHoraPackaging, seRevisa, sumarArchivosPackaging, textosDelEnvio,
+  type ArchivoPackaging, type CampoConArchivos, type EntregaPackaging, type EstadoRevisableEntrega, type PackagingEstado,
 } from '@/lib/packaging'
 
 /**
@@ -26,6 +26,8 @@ import {
  *   bajar; quien puede, adjunta más o saca alguno.
  * - `EntregasDelPedido`: en la ficha, lo que entrega cada área (comentario y
  *   archivos) y el historial, con lo que aprueba o rechaza quien coordina.
+ *   Lo que manda quien coordina es un comentario (Ivan, 31/12/2026: «en vez
+ *   de entregar sería comentar»): «Comentar», sin «Aprobada» en el historial.
  *
  * Los archivos están en el Storage (no en la base) y se bajan con un link
  * firmado que pide la pantalla con la sesión: `bajarArchivoPackaging`.
@@ -247,7 +249,7 @@ export function ArchivosDelCampo({ solicitudId, campo, archivos, puedoAdjuntar, 
   )
 }
 
-const TONO_DE_ENTREGA: Record<EstadoEntregaPackaging, TonoDeIndicador> = {
+const TONO_DE_ENTREGA: Record<EstadoRevisableEntrega, TonoDeIndicador> = {
   pendiente: 'ambar',
   aprobada: 'verde',
   rechazada: 'rojo',
@@ -259,6 +261,10 @@ const CAJA_DE_TEXTO = 'mt-1.5 block w-full rounded-lg border border-slate-300 bg
  * Lo que entrega cada área y el historial. Una entrega pendiente la ven solo
  * quien la subió y quien coordina; aprobada, todos los que entran al tablero
  * (lo filtra el servidor: acá llega solo lo que se puede ver).
+ *
+ * Quien coordina (`puedoRevisar`) no entrega: comenta. Su comentario no se
+ * aprueba ni aprueba nada, lo ven todos y les avisa a los del pedido
+ * (backend/app/services/packaging_comentarios.py).
  */
 export function EntregasDelPedido({ solicitudId, estado, entregas, puedoRevisar, usuarioId, onCambio }: {
   solicitudId: number
@@ -272,12 +278,13 @@ export function EntregasDelPedido({ solicitudId, estado, entregas, puedoRevisar,
   onCambio: () => void
 }) {
   const etapa = estado
+  const textos = textosDelEnvio(puedoRevisar)
   const [comentario, setComentario] = useState('')
   const [archivos, setArchivos] = useState<File[]>([])
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function entregar(e: FormEvent<HTMLFormElement>) {
+  async function mandar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
     if (!comentario.trim() && archivos.length === 0) {
       setError('Escribí un comentario o adjuntá al menos un archivo.')
@@ -287,14 +294,12 @@ export function EntregasDelPedido({ solicitudId, estado, entregas, puedoRevisar,
     setError(null)
     try {
       const { data } = await packagingApi.entregar(solicitudId, { etapa, comentario, archivos })
-      toast.success(data.estado === 'aprobada'
-        ? 'Listo: la entrega quedó aprobada y la ven todos.'
-        : 'Listo: le llegó a quien coordina Packaging. La ven los demás cuando la apruebe.')
+      toast.success(avisoAlMandar(data.estado, data.avisados))
       setComentario('')
       setArchivos([])
       onCambio()
     } catch (err) {
-      setError(extractErrorDetail(err, 'No se pudo entregar. Probá de nuevo.'))
+      setError(extractErrorDetail(err, textos.error))
     } finally {
       setEnviando(false)
     }
@@ -302,7 +307,7 @@ export function EntregasDelPedido({ solicitudId, estado, entregas, puedoRevisar,
 
   return (
     <div className="space-y-5">
-      <form onSubmit={entregar} noValidate>
+      <form onSubmit={mandar} noValidate>
         <fieldset disabled={enviando} className="min-w-0 space-y-3">
           {/* Va en la columna de la derecha (como los comentarios de Trello): uno abajo del otro. */}
           <div className="grid gap-y-3">
@@ -310,19 +315,15 @@ export function EntregasDelPedido({ solicitudId, estado, entregas, puedoRevisar,
               Comentario
               <textarea className={CAJA_DE_TEXTO} rows={2} maxLength={5000} value={comentario}
                 onChange={e => { setComentario(e.target.value); setError(null) }}
-                placeholder="Qué mandás, qué cambió o qué falta." />
+                placeholder={textos.placeholder} />
             </label>
           </div>
           <ElegirArchivosPackaging valor={archivos} onCambiar={a => { setArchivos(a); setError(null) }} />
           {error && <Aviso tono="peligro" role="alert">{error}</Aviso>}
           <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
-            <p className={`min-w-0 flex-1 text-xs ${TEXTO_SUAVE}`}>
-              {puedoRevisar
-                ? 'Lo que entregás vos queda aprobado y lo ven todos.'
-                : 'Lo ven quien coordina Packaging y vos; cuando lo aprueba, lo ven todos.'}
-            </p>
+            <p className={`min-w-0 flex-1 text-xs ${TEXTO_SUAVE}`}>{textos.ayuda}</p>
             <Boton type="submit" variante="primario" cargando={enviando} icono={<Send className="h-4 w-4" aria-hidden />} className="rounded-lg">
-              {enviando ? 'Entregando…' : 'Entregar'}
+              {enviando ? textos.enviando : textos.boton}
             </Boton>
           </div>
         </fieldset>
@@ -332,7 +333,9 @@ export function EntregasDelPedido({ solicitudId, estado, entregas, puedoRevisar,
         <h4 className={`text-sm font-semibold ${TEXTO}`}>Historial</h4>
         {entregas.length === 0 ? (
           <p className={`mt-1 text-sm ${TEXTO_SUAVE}`}>
-            Todavía no hay entregas{puedoRevisar ? '.' : ' que puedas ver: las de las otras áreas aparecen cuando quien coordina las aprueba.'}
+            {puedoRevisar
+              ? 'Todavía no hay comentarios ni entregas.'
+              : 'Todavía no hay comentarios ni entregas que puedas ver: las de las otras áreas aparecen cuando quien coordina las aprueba.'}
           </p>
         ) : (
           <ol className="mt-2 space-y-3">
@@ -360,6 +363,9 @@ function RenglonDeEntrega({ entrega, puedoRevisar, esMia, onCambio }: {
   const etapa = columnaPackaging(entrega.etapa)
   const cuando = fechaYHoraPackaging(entrega.fecha)
   const revisada = fechaYHoraPackaging(entrega.revisado_at)
+  // Un comentario de quien coordina no lleva estado: ni «Aprobada» ni quién la revisó (Ivan, 31/12/2026).
+  const estadoVisible = estadoAMostrar(entrega)
+  const deQuien = entrega.subido_por ?? 'alguien'
 
   async function revisar(estado: 'aprobada' | 'rechazada') {
     if (estado === 'rechazada' && !motivo.trim()) {
@@ -396,29 +402,32 @@ function RenglonDeEntrega({ entrega, puedoRevisar, esMia, onCambio }: {
               {etapa.titulo} ({etapa.grupo})
             </span>
           </p>
-          <p className="mt-0.5">
-            <Indicador tono={TONO_DE_ENTREGA[entrega.estado]} hueco={entrega.estado === 'pendiente'}>
-              {ESTADO_ENTREGA_LABEL[entrega.estado]}
-            </Indicador>
-            {entrega.estado !== 'pendiente' && entrega.revisado_por && (
-              <span className={`ml-2 text-xs ${TEXTO_SUAVE}`}>por {entrega.revisado_por}{revisada ? `, ${revisada}` : ''}</span>
-            )}
-          </p>
+          {estadoVisible && (
+            <p className="mt-0.5">
+              <Indicador tono={TONO_DE_ENTREGA[estadoVisible]} hueco={estadoVisible === 'pendiente'}>
+                {ESTADO_ENTREGA_LABEL[estadoVisible]}
+              </Indicador>
+              {estadoVisible !== 'pendiente' && entrega.revisado_por && (
+                <span className={`ml-2 text-xs ${TEXTO_SUAVE}`}>por {entrega.revisado_por}{revisada ? `, ${revisada}` : ''}</span>
+              )}
+            </p>
+          )}
         </div>
       </div>
       {entrega.comentario && (
         <p className={`mt-2 whitespace-pre-wrap break-words text-sm ${TEXTO}`}>{entrega.comentario}</p>
       )}
-      {entrega.estado === 'rechazada' && entrega.motivo && (
+      {estadoVisible === 'rechazada' && entrega.motivo && (
         <Aviso tono="peligro" titulo="Por qué se rechazó" className="mt-2">{entrega.motivo}</Aviso>
       )}
       {entrega.archivos.length > 0 && (
         <div className="mt-2">
-          <ListaDeArchivos archivos={entrega.archivos} etiqueta={`Archivos de la entrega de ${entrega.subido_por ?? 'alguien'}`} />
+          <ListaDeArchivos archivos={entrega.archivos}
+            etiqueta={esComentarioPackaging(entrega) ? `Archivos del comentario de ${deQuien}` : `Archivos de la entrega de ${deQuien}`} />
         </div>
       )}
 
-      {puedoRevisar && entrega.estado !== 'aprobada' && (
+      {seRevisa(entrega, puedoRevisar) && (
         <div className="mt-3 space-y-2">
           {rechazando && (
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">

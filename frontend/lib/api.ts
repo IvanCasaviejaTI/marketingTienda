@@ -3942,13 +3942,14 @@ export const packagingApi = {
   /** El link firmado para bajarlo (dura 10 minutos): el Storage no es público. */
   enlace: (archivoId: string) =>
     api.get<{ url: string; nombre: string; vence_en: number }>(`/packaging/archivos/${encodeURIComponent(archivoId)}/enlace`, ESPERA),
-  /** Un área entrega lo suyo: comentario y/o archivos, en una etapa. */
+  /** Un área entrega lo suyo (o quien coordina comenta, 31/12/2026): texto y/o archivos, en una etapa.
+   *  `avisados`: a cuántos del pedido les llegó el aviso del comentario (0 en una entrega). */
   entregar: (id: number, datos: { etapa: SolicitudPackaging["estado"]; comentario: string; archivos: File[] }) => {
     const form = new FormData();
     form.append("etapa", datos.etapa);
     if (datos.comentario.trim()) form.append("comentario", datos.comentario.trim());
     for (const a of datos.archivos) form.append("archivos", a, a.name);
-    return api.post<EntregaPackaging>(`/packaging/solicitudes/${id}/entregas`, form, {
+    return api.post<EntregaPackaging & { avisados?: number }>(`/packaging/solicitudes/${id}/entregas`, form, {
       timeout: esperaDeEntrega(pesoDelFormulario(form)),
       headers: { "Content-Type": "multipart/form-data" },
     });

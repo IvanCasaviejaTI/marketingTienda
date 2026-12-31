@@ -57,6 +57,7 @@ from app.services.colocacion import ORIGEN_COMPLETA, ORIGENES_DEL_LOCAL
 from app.services.redexpres_avisos import ORIGENES as ORIGENES_DE_MI_PEDIDO
 from app.services.sugerencias import ORIGEN as ORIGEN_SUGERENCIA
 from app.services.sugerencias import ORIGEN_NUEVA as ORIGEN_SUGERENCIA_NUEVA, PERMISO as PERMISO_SUGERENCIAS
+from app.services.packaging_comentarios import ORIGEN as ORIGEN_PACKAGING_COMENTARIO
 from app.models.watchlist import Watchlist
 from app.models.watchlist_item import WatchlistItem
 from app.models.watchlist_share import WatchlistShare
@@ -899,6 +900,11 @@ def _notif_visible(user: User, n: Notificacion, es_sucursal: bool = False) -> bo
     # permiso, deja de verlos.
     if n.origen_tipo == ORIGEN_SUGERENCIA_NUEVA:
         return PERMISO_SUGERENCIAS in perms
+    # «Fulano comentó en el pedido…» de Packaging (31/12/2026): abre la ficha en
+    # el tablero, así que llega con el tablero. Sin esta regla caía en la de las
+    # Listas y a Packaging no le llegaba.
+    if n.origen_tipo == ORIGEN_PACKAGING_COMENTARIO:
+        return "packaging.tablero.view" in perms
     return "precios.listas" in perms
 
 

@@ -2,9 +2,11 @@
  * Pruebas del tablero y el formulario de Packaging (06/12/2026), y de lo del
  * 29/12/2026: la marca aparte (y cuándo aparece el manual premium), la etapa
  * en la que arranca un pedido y los archivos que se pueden subir. Y del
- * 30/12/2026: cuándo se muestra el manual de marca del pedido.
+ * 30/12/2026: cuándo se muestra el manual de marca del pedido. Y del
+ * 31/12/2026: lo de quien coordina es un comentario, sin «Aprobada».
  */
 import {
+  avisoAlMandar, destinoDelAvisoDePackaging, esComentarioPackaging, estadoAMostrar, seRevisa, textosDelEnvio,
   AREAS_PACKAGING, COLUMNAS_PACKAGING, ETAPA_INICIAL, MAX_ARCHIVOS_POR_SUBIDA, MAX_BYTES_ARCHIVO_PACKAGING, aQuienLeToca,
   columnaPackaging, conMarca, datosDe, datosVacios, esTiendaInglesa, etapaInicial, etapaSiguiente, faltaEnElPedido,
   fechaCortaPackaging, fechaYHoraPackaging, grillaDelTablero, manualesDisponibles, marcaYTrabajo, pedidoParaMandar,
@@ -142,6 +144,31 @@ console.log('\nlas entregas para aprobar')
 igual('ninguna, nada', textoEntregasPendientes(0), null)
 igual('una', textoEntregasPendientes(1), '1 entrega para aprobar')
 igual('varias', textoEntregasPendientes(3), '3 entregas para aprobar')
+
+// Ivan (31/12/2026): «en vez de entregar sería comentar» y «si yo en el
+// comentario pido cambios, ¿por qué me aparece como aprobado?».
+console.log('\nlos comentarios de quien coordina')
+igual('quien coordina comenta', textosDelEnvio(true).boton, 'Comentar')
+igual('y lo ven todos los del pedido', textosDelEnvio(true).ayuda, 'Lo ven todos los del pedido.')
+ok('la ayuda de quien coordina no dice «aprobado»', !/aprob/i.test(Object.values(textosDelEnvio(true)).join(' ')))
+igual('un área sigue entregando', textosDelEnvio(false).boton, 'Entregar')
+ok('y su entrega espera la aprobación', textosDelEnvio(false).ayuda.includes('cuando lo aprueba'))
+igual('un comentario no muestra estado', estadoAMostrar({ estado: 'comentario' }), null)
+igual('una entrega aprobada sí', estadoAMostrar({ estado: 'aprobada' }), 'aprobada')
+igual('una pendiente también', estadoAMostrar({ estado: 'pendiente' }), 'pendiente')
+ok('es un comentario', esComentarioPackaging({ estado: 'comentario' }) && !esComentarioPackaging({ estado: 'aprobada' }))
+ok('un comentario no se aprueba ni se rechaza', !seRevisa({ estado: 'comentario' }, true))
+ok('una entrega pendiente sí, a quien coordina', seRevisa({ estado: 'pendiente' }, true) && !seRevisa({ estado: 'pendiente' }, false))
+ok('una rechazada se puede aprobar igual', seRevisa({ estado: 'rechazada' }, true))
+ok('una aprobada ya no', !seRevisa({ estado: 'aprobada' }, true))
+igual('al comentar, sin nadie a quien avisar', avisoAlMandar('comentario', 0), 'Listo: comentaste en el pedido.')
+igual('al comentar, con avisos', avisoAlMandar('comentario', 2), 'Listo: comentaste en el pedido. Les avisamos a 2 personas del pedido.')
+igual('a una sola persona', avisoAlMandar('comentario', 1), 'Listo: comentaste en el pedido. Les avisamos a 1 persona del pedido.')
+ok('nunca dice «aprobada», ni con un servidor de antes', !/aprob/i.test(avisoAlMandar('aprobada')))
+ok('una entrega le llega a quien coordina', avisoAlMandar('pendiente').includes('le llegó a quien coordina'))
+igual('el aviso abre la ficha del pedido', destinoDelAvisoDePackaging('12:40'), '/packaging/tablero?pedido=12')
+igual('una referencia rara no navega a cualquier lado', destinoDelAvisoDePackaging('../admin'), '/packaging/tablero')
+igual('sin referencia, el tablero', destinoDelAvisoDePackaging(null), '/packaging/tablero')
 
 console.log('\nel menú del pedido: qué ve cada uno')
 igual('quien coordina: abrir, mover, asignar, copiar y borrar (al final)', opcionesDelMenuDelPedido(true),

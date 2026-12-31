@@ -1,6 +1,6 @@
 """Packaging sin base ni red: lo que pide un pedido, la marca y el manual premium, la etapa en la que arranca, los
-archivos que se aceptan y quién ve las entregas de cada área (0103 y 0132, 29/12/2026). Las rutas con una base de
-verdad están en test_packaging_archivos_api.py."""
+archivos que se aceptan y quién ve las entregas de cada área (0103 y 0132, 29/12/2026), y los comentarios de quien
+coordina, que no se aprueban (31/12/2026). Las rutas con una base de verdad están en test_packaging_archivos_api.py."""
 import io
 
 import pytest
@@ -11,6 +11,7 @@ from app.api.routes.packaging import (
 )
 from app.models.role import ALL_PERMISSIONS, DEFAULT_ROLES, SOLO_A_MANO
 from app.services import packaging_archivos as pa
+from app.services import packaging_comentarios as pc
 
 PDF = b"%PDF-1.7\n" + b"0" * 200
 PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 200
@@ -109,6 +110,7 @@ def test_una_entrega_pendiente_la_ven_solo_quien_la_subio_y_quien_coordina():
         assert not pa.ve_la_entrega(estado, 7, 9, coordina=False)   # otra persona del tablero
         assert not pa.ve_la_entrega(estado, None, 9, coordina=False)
     assert pa.ve_la_entrega("aprobada", 7, 9, coordina=False)      # aprobada, todos
+    assert pa.ve_la_entrega("comentario", 7, 9, coordina=False)    # un comentario de quien coordina, todos
 
 
 def test_los_archivos_del_pedido_los_suben_quien_lo_pidio_y_quien_coordina():
@@ -234,3 +236,62 @@ def test_los_manuales_que_hay_salen_de_lo_que_lista_el_storage():
     ]
     assert pa.manuales_de(objetos) == {"premium": {"tamano": 3_355_443, "fecha": cuando.isoformat()}}
     assert pa.manuales_de([]) == {}
+
+
+# ── Los comentarios de quien coordina (31/12/2026) ───────────────────────────
+# Ivan: «si yo en el comentario pido cambios, ¿por qué me aparece como aprobado?».
+
+def test_lo_de_quien_coordina_es_un_comentario_y_lo_de_un_area_una_entrega():
+    assert pc.estado_al_subir(coordina=True) == "comentario"
+    assert pc.estado_al_subir(coordina=False) == "pendiente"
+
+
+def test_un_comentario_se_reconoce_tambien_si_es_de_antes():
+    assert pc.es_comentario("comentario", 4, None)
+    # Antes del 31/12 lo de quien coordina quedaba «aprobado» por ella misma: es un comentario.
+    assert pc.es_comentario("aprobada", 4, 4)
+    # Una entrega de un área que aprobó quien coordina sigue siendo una entrega aprobada.
+    assert not pc.es_comentario("aprobada", 7, 4)
+    for estado in ("pendiente", "rechazada"):
+        assert not pc.es_comentario(estado, 7, None)
+        assert not pc.es_comentario(estado, 7, 7)
+    # Sin quién la subió (le borraron la cuenta) no se adivina.
+    assert not pc.es_comentario("aprobada", None, None)
+
+
+def test_el_aviso_va_a_los_del_pedido_sin_repetir_y_nunca_a_quien_comento():
+    # quien lo pidió (3), quien lo tiene (5) y los que ya comentaron o entregaron (7, 4 y 5 otra vez)
+    assert pc.a_quien_avisar(4, 3, 5, [7, 4, None, 5]) == [3, 5, 7]
+    assert pc.a_quien_avisar(4, None, None, [4]) == []
+    assert pc.a_quien_avisar(4, 4, 4, []) == []
+
+
+def test_el_aviso_dice_quien_comento_en_que_pedido_y_el_principio_del_texto():
+    assert pc.mensaje_del_aviso("Ivan", "VDS", "Galletitas 200 g", "Cambiar  el verde\npor el del manual", []) == (
+        "Ivan comentó en el pedido «VDS · Galletitas 200 g»: Cambiar el verde por el del manual"
+    )
+    largo = pc.mensaje_del_aviso("Ivan", None, "Galletitas", "a" * 400, [])
+    assert largo.startswith("Ivan comentó en el pedido «Galletitas»: ") and largo.endswith("…")
+    assert len(largo.split(": ", 1)[1]) == pc.LARGO_EN_EL_AVISO
+    # Solo archivos: cuáles.
+    assert pc.mensaje_del_aviso("Ivan", "TI", "Yerba", None, ["Frente v2.pdf"]) == (
+        "Ivan comentó en el pedido «TI · Yerba»: Adjuntó «Frente v2.pdf»."
+    )
+    assert pc.mensaje_del_aviso(None, "TI", "Yerba", "", ["a.pdf", "b.pdf"]).endswith(": Adjuntó 2 archivos.")
+    assert pc.mensaje_del_aviso(None, "TI", "Yerba", "ok", []).startswith("Alguien comentó")
+    # Nunca dice «aprob».
+    assert "aprob" not in pc.mensaje_del_aviso("Ivan", "TI", "Yerba", "ok", []).lower()
+
+
+def test_el_aviso_abre_la_ficha_del_pedido_y_sale_solo_en_la_campanita():
+    from types import SimpleNamespace
+
+    from app.services import avisos_por_mail
+
+    assert pc.referencia(12, 40) == "12:40"
+    assert pc.destino_del_aviso("12:40") == "/packaging/tablero?pedido=12"
+    assert pc.destino_del_aviso("../admin") == "/packaging/tablero"
+    assert pc.destino_del_aviso(None) == "/packaging/tablero"
+    assert not avisos_por_mail.va_por_mail(pc.ORIGEN, "12:40")
+    aviso = SimpleNamespace(origen_tipo=pc.ORIGEN, origen_ref="12:40", watchlist_item_id=None, created_at=None)
+    assert avisos_por_mail.destino(aviso) == "/packaging/tablero?pedido=12"
