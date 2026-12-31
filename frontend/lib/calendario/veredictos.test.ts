@@ -9,9 +9,9 @@
  */
 import {
   NINGUNO, archivosConHistoria, claveDePieza, comoQueda, comoQuedoLaEntrada, conCambiosSinDecirQue, conjuntoDelEnvio, cuentas, decisionDelEnvio,
-  estadosIniciales, fraseDelResumen, loQueQuedoDeLaRevision, marcasPorArchivo, paraCompararDeEntrada, paraVolverAMandar,
+  estadosConLoGuardado, estadosIniciales, fraseDelResumen, loQueQuedoDeLaRevision, marcasPorArchivo, paraCompararDeEntrada, paraVolverAMandar,
   preguntarPorSinRevisar, reemplazosSugeridos, resumenDeVeredictos, textoAlMandarPorImagen, textoDeLaCuenta,
-  vecesQueSeMando, veredictosParaMandar, type EntradaDelHistorial,
+  vecesQueSeMando, veredictosParaElBorrador, veredictosParaMandar, type EntradaDelHistorial,
 } from './veredictos'
 import type { ArchivoDeVersion, DetalleEntregas, Version } from './entregas'
 
@@ -163,6 +163,27 @@ igual('cuántas veces se mandó', vecesQueSeMando(historia), 2)
 
 igual('quiénes tienen reloj: los que siguen a otro y los que otro sigue', [...archivosConHistoria([{ versiones: [version(), conArrastrados] }])].sort(),
   ['ar-1', 'ar-3', 'ar-5', 'ar-6'])
+
+console.log('\nal recargar no se pierde lo dicho de cada imagen')
+{
+  const c = conjuntoDelEnvio(conArrastrados)
+  const iniciales2 = estadosIniciales(c.archivos)
+  const dichos = {
+    ...iniciales2,
+    'ar-5': { veredicto: 'cambios' as const, comentario: 'El logo más grande', bloqueada: false },
+    'ar-6': { veredicto: null, comentario: '', bloqueada: false },
+  }
+  const paraGuardar = veredictosParaElBorrador(dichos, ['ar-5', 'ar-6'])
+  igual('se guarda lo tocado a mano (también la reabierta)', paraGuardar, {
+    'ar-5': { veredicto: 'cambios', comentario: 'El logo más grande' }, 'ar-6': { veredicto: null, comentario: '' } })
+  igual('lo que llegó así (arrastrado, sin tocar) no se guarda', veredictosParaElBorrador(iniciales2, ['ar-6']), {})
+  const vuelta = estadosConLoGuardado(estadosIniciales(c.archivos), { ...paraGuardar, 'ar-viejo': { veredicto: 'aprobada', comentario: '' } }, c.archivos)
+  igual('al recargar vuelve igual: la 5 con cambios y su comentario, la 6 reabierta', [vuelta.estados['ar-5'], vuelta.estados['ar-6']], [
+    { veredicto: 'cambios', comentario: 'El logo más grande', bloqueada: false }, { veredicto: null, comentario: '', bloqueada: false }])
+  igual('y vuelven como tocadas (solo las que siguen en el envío)', vuelta.tocadas, ['ar-5', 'ar-6'])
+  igual('mandar lo recuperado es lo mismo que antes de recargar', veredictosParaMandar(c.archivos, vuelta.estados, {}),
+    veredictosParaMandar(c.archivos, dichos, {}))
+}
 
 if (fallos) { console.log(`\n${fallos} fallaron`); process.exit(1) }
 console.log('\nveredictos: todo bien')

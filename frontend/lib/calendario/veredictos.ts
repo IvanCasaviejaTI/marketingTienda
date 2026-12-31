@@ -385,6 +385,38 @@ export function vecesQueSeMando(entradas: readonly EntradaDelHistorial[]): numbe
   return entradas.filter(e => !e.archivo.arrastrado).length
 }
 
+/** Lo que va al borrador de la revisión (31/12/2026: al recargar no se
+ *  pierde): lo dicho de cada imagen que se tocó a mano, con su comentario.
+ *  Lo que llegó así (arrastrado, o del anterior de la cadena) no hace falta. */
+export function veredictosParaElBorrador(
+  estados: Estados, tocadas: readonly string[],
+): Record<string, { veredicto: Veredicto | null; comentario: string }> {
+  const salida: Record<string, { veredicto: Veredicto | null; comentario: string }> = {}
+  for (const id of tocadas) {
+    const e = estados[id]
+    if (e && !e.bloqueada) salida[id] = { veredicto: e.veredicto, comentario: e.comentario }
+  }
+  return salida
+}
+
+/** Lo guardado, de vuelta en la revisión: solo de los archivos que siguen en
+ *  el envío; cada uno, desbloqueado (si se había reabierto, sigue reabierto).
+ *  Devuelve los estados y cuáles quedan como tocados. */
+export function estadosConLoGuardado(
+  estados: Estados, guardados: Record<string, { veredicto: Veredicto | null; comentario: string }>,
+  archivos: readonly { id: string }[],
+): { estados: Estados; tocadas: string[] } {
+  const nuevos: Estados = { ...estados }
+  const tocadas: string[] = []
+  for (const a of archivos) {
+    const g = guardados[a.id]
+    if (!g) continue
+    nuevos[a.id] = { veredicto: g.veredicto, comentario: g.comentario, bloqueada: false }
+    tocadas.push(a.id)
+  }
+  return { estados: nuevos, tocadas }
+}
+
 /** Los archivos que tienen historia (los que siguen a otro, o que otro sigue):
  *  a esos se les muestra el reloj. */
 export function archivosConHistoria(fases: readonly { versiones: readonly Pick<Version, 'archivos' | 'arrastrados'>[] }[]): Set<string> {

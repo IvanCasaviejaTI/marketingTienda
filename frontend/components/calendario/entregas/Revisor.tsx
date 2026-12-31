@@ -24,8 +24,9 @@ import {
   marcaDesdeObservacion, textoConArchivo, tieneLugar, type ObservacionIA, type RevisionIA,
 } from '@/lib/calendario/revision-ia'
 import {
-  archivosConHistoria, comoQueda, conCambiosSinDecirQue, conjuntoDelEnvio, cuentas, decisionDelEnvio, estadosIniciales,
-  marcasPorArchivo, preguntarPorSinRevisar, textoAlMandarPorImagen, textoDeLaCuenta, veredictosParaMandar,
+  archivosConHistoria, comoQueda, conCambiosSinDecirQue, conjuntoDelEnvio, cuentas, decisionDelEnvio, estadosConLoGuardado,
+  estadosIniciales, marcasPorArchivo, preguntarPorSinRevisar, textoAlMandarPorImagen, textoDeLaCuenta, veredictosParaElBorrador,
+  veredictosParaMandar,
   type ArchivoDelConjunto, type Estados,
 } from '@/lib/calendario/veredictos'
 import type { Veredicto } from '@/lib/calendario/entregas'
@@ -250,6 +251,15 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
         setNuevas(prev => (prev.length > 0 ? prev : marcas))
         setComentario(prev => (prev.trim() ? prev : recuperada.comentario))
         setNotaInterna(prev => (prev.trim() ? prev : recuperada.notaInterna))
+        // Imagen por imagen (31/12/2026): lo que se había dicho de cada una
+        // (solo de los archivos que siguen en el envío).
+        const guardados = recuperada.veredictos
+        if (Object.keys(guardados).length > 0) {
+          const archivos = conjuntoDelEnvio(v).archivos
+          setEstados(prev => estadosConLoGuardado(prev, guardados, archivos).estados)
+          const vuelven = estadosConLoGuardado({}, guardados, archivos).tocadas
+          setTocadas(prev => [...new Set([...prev, ...vuelven])])
+        }
         toast.success(`Volvió lo que tenías sin mandar: ${resumenDeLoGuardado(recuperada)}.`)
       } else if (recuperada) {
         setOfrecido(recuperada)
@@ -261,17 +271,22 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
     return () => { vivo = false }
   }, [claveBorrador])
   // Se guarda solo, un rato después del último cambio.
+  // Imagen por imagen (31/12/2026), también lo dicho de cada una.
   useEffect(() => {
     if (!claveBorrador || !buscado || ofrecido) return
     const reloj = window.setTimeout(() => {
-      void guardarRevision(claveBorrador, { versionId: version.id, marcas: nuevas, comentario, notaInterna })
+      void guardarRevision(claveBorrador, {
+        versionId: version.id, marcas: nuevas, comentario, notaInterna, veredictos: veredictosParaElBorrador(estados, tocadas),
+      })
     }, 400)
     return () => window.clearTimeout(reloj)
-  }, [claveBorrador, buscado, ofrecido, version.id, nuevas, comentario, notaInterna])
+  }, [claveBorrador, buscado, ofrecido, version.id, nuevas, comentario, notaInterna, estados, tocadas])
   /** Guardar ya, sin esperar (antes de pedir que traiga lo último). */
   function guardarAhora() {
     if (!claveBorrador || ofrecido) return
-    void guardarRevision(claveBorrador, { versionId: version.id, marcas: nuevas, comentario, notaInterna })
+    void guardarRevision(claveBorrador, {
+      versionId: version.id, marcas: nuevas, comentario, notaInterna, veredictos: veredictosParaElBorrador(estados, tocadas),
+    })
   }
   /** Lo que se había decidido no mandar, o ya se mandó: que no vuelva. */
   function olvidarLoGuardado() {
@@ -511,6 +526,7 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
   }
   function comentarArchivo(id: string, texto: string) {
     setEstados(prev => ({ ...prev, [id]: { veredicto: prev[id]?.veredicto ?? null, bloqueada: false, comentario: texto } }))
+    setTocadas(prev => (prev.includes(id) ? prev : [...prev, id]))
   }
   function aprobarSinRevisar() {
     const sinRevisar = conjunto.archivos.filter(a => comoQueda(a.id, estados, marcasDeArchivo) === 'sin-revisar')
