@@ -62,7 +62,7 @@ cuida que nunca le quite lugar al resto.
 from datetime import datetime
 
 from sqlalchemy import (
-    Boolean, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint, func,
+    BigInteger, Boolean, DateTime, Float, ForeignKey, Integer, LargeBinary, String, Text, UniqueConstraint, func,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
@@ -296,6 +296,17 @@ class CalendarioVersionArchivo(Base):
     # El SKU del producto (Destacados), solo números, con los ceros de adelante.
     sku: Mapped[str | None] = mapped_column(String(16), nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    # Lo que pesa el ORIGINAL, en bytes, y su tipo («image/png»,
+    # «image/svg+xml», «application/pdf») (0141, Ivan, 31/12/2026: «tenemos que
+    # ver la información del archivo: si es JPG, PNG, SVG, cuánto mide, cuánto
+    # pesa (…) muchas veces eso llega mal»). De una suelta, el peso lo dice el
+    # navegador (el servidor recibe la imagen achicada, no el original) y el
+    # tipo sale de su cabecera si es JPG, PNG o WebP; si no, el que dice el
+    # navegador y, si tampoco, el de la extensión. Del ZIP, el peso que declara
+    # su índice y el tipo real (si se pudo leer) o el de la extensión. NULL en
+    # los de antes del 31/12/2026: la tarjeta muestra «—».
+    peso: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    tipo_mime: Mapped[str | None] = mapped_column(String(100), nullable=True)
 
 
 class CalendarioVersionZip(Base):

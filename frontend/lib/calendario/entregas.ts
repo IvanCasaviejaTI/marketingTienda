@@ -117,6 +117,11 @@ export type ArchivoDeVersion = {
   pieza: string | null
   coincide: boolean | null
   sku: string | null
+  /** La ficha (31/12/2026, ver ficha.ts): lo que pesa el ORIGINAL, en bytes,
+   *  y su tipo («image/png», «image/svg+xml»). Null en los de antes (y un
+   *  servidor de antes no los manda). */
+  peso?: number | null
+  tipo?: string | null
 }
 
 /** El ZIP que vino con la ronda, tal cual lo mandó la agencia (19/11/2026):
@@ -906,10 +911,24 @@ function aJpeg(img: HTMLImageElement, lado: number, calidad: number): Promise<Bl
  *  con eso se ve si falta alguna pieza del pedido, ver piezas.ts). Desde el
  *  02/12/2026, para el nombre de cada archivo (nombres.ts): `cabecera`, el
  *  principio del archivo original (el servidor no recibe el original y mide
- *  con esto; null si no es JPG, PNG ni WebP) y `ext`, su extensión. */
+ *  con esto; null si no es JPG, PNG ni WebP) y `ext`, su extensión. Desde el
+ *  31/12/2026, para la ficha de cada archivo (ficha.ts): `peso`, lo que pesa
+ *  el original en bytes, y `tipo`, el que le da el navegador («image/svg+xml»). */
 export type ImagenLista = {
   grande: Blob; mini: Blob; vista: string; nombre: string; ancho: number; alto: number
   cabecera?: Blob | null; ext?: string
+  peso?: number; tipo?: string
+}
+
+/** Lo que va de cada suelta en `archivos` para la ficha (31/12/2026): lo que
+ *  pesa el original y su tipo. El servidor no recibe el original (sube
+ *  achicada): el peso lo sabe solo el navegador. El tipo real lo saca el
+ *  servidor de la cabecera cuando puede; este es para cuando no (un SVG). */
+export function datosDelOriginal(im: Pick<ImagenLista, 'peso' | 'tipo'>): { peso?: number; tipo?: string } {
+  return {
+    ...(typeof im.peso === 'number' && Number.isInteger(im.peso) && im.peso >= 0 ? { peso: im.peso } : {}),
+    ...(im.tipo ? { tipo: im.tipo.slice(0, 100) } : {}),
+  }
 }
 
 /** Lo que se prueba leer del principio del original para saber su tamaño:
@@ -952,5 +971,6 @@ export async function prepararImagen(archivo: File): Promise<ImagenLista> {
   return {
     grande, mini, vista: URL.createObjectURL(mini), nombre: archivo.name, ancho: img.naturalWidth, alto: img.naturalHeight,
     cabecera: leida?.cabecera ?? null, ext: extensionDelOriginal(archivo, leida?.ext ?? null),
+    peso: archivo.size, tipo: archivo.type,
   }
 }

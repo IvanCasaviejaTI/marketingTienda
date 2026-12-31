@@ -301,18 +301,40 @@ def _lista(*filas) -> str:
 
 def test_la_lista_de_archivos_que_manda_la_pantalla():
     filas = reglas.archivos_validos(_lista(
-        {"parte": 0, "nombre": "Artboard 1.png", "ancho": 1920, "alto": 416, "sku": "580735"},
+        {"parte": 0, "nombre": "Artboard 1.png", "ancho": 1920, "alto": 416, "sku": "580735",
+         "peso": 1_234_567, "tipo": "image/png"},
         {"parte": 1, "indice": 3, "sku": "580736", "pieza": "Header (mobile)"},
         {"indice": 5, "sku": "580737"},
     ), 2, [3, 5, 7])
     assert filas == [
-        {"parte": 0, "indice": None, "nombre": "Artboard 1.png", "medidas": (1920, 416), "sku": "580735", "pieza": None},
-        {"parte": 1, "indice": 3, "nombre": None, "medidas": None, "sku": "580736", "pieza": "Header (mobile)"},
-        {"parte": None, "indice": 5, "nombre": None, "medidas": None, "sku": "580737", "pieza": None},
+        {"parte": 0, "indice": None, "nombre": "Artboard 1.png", "medidas": (1920, 416), "sku": "580735", "pieza": None,
+         "peso": 1_234_567, "tipo": "image/png"},
+        {"parte": 1, "indice": 3, "nombre": None, "medidas": None, "sku": "580736", "pieza": "Header (mobile)",
+         "peso": None, "tipo": None},
+        {"parte": None, "indice": 5, "nombre": None, "medidas": None, "sku": "580737", "pieza": None,
+         "peso": None, "tipo": None},
     ]
     # No vino (una pantalla de antes): None.
     assert reglas.archivos_validos(None, 2) is None and reglas.archivos_validos("  ", 2) is None
     assert reglas.archivos_validos("[]", 0) == []
+
+
+def test_el_peso_y_el_tipo_del_original_para_la_ficha():
+    """31/12/2026, la ficha de cada archivo (Ivan: «si es JPG, PNG, SVG,
+    cuánto mide, cuánto pesa»): el tipo que dice el navegador va en
+    minúsculas; uno vacío o sin la forma de un tipo, en None (no frena el
+    envío). Sin tipo legible, el de la extensión; uno desconocido, None."""
+    filas = reglas.archivos_validos(_lista(
+        {"parte": 0, "peso": 0, "tipo": " Image/SVG+XML "},
+        {"parte": 1, "peso": 52_000, "tipo": ""},
+        {"indice": 3, "tipo": "no es un tipo"},
+    ), 2, [3])
+    assert [(f["peso"], f["tipo"]) for f in filas] == [(0, "image/svg+xml"), (52_000, None), (None, None)]
+    assert reglas.tipo_por_extension("Banners/folleto.PDF") == "application/pdf"
+    assert reglas.tipo_por_extension("logo.svg") == "image/svg+xml"
+    assert reglas.tipo_por_extension("spot.mov") == "video/quicktime"
+    assert reglas.tipo_por_extension("foto.jpeg") == "image/jpeg"
+    assert reglas.tipo_por_extension("fuente.otf") is None and reglas.tipo_por_extension(None) is None
 
 
 def test_el_nombre_y_la_pieza_llegan_sin_caracteres_de_control():
@@ -352,6 +374,13 @@ def test_el_nombre_y_la_pieza_llegan_sin_caracteres_de_control():
     _lista({"parte": 0, "sku": "1" * 33}),
     _lista({"parte": 0, "sku": 580735}),
     _lista({"parte": 0, "pieza": "x" * 121}),
+    _lista({"parte": 0, "tipo": "image/" + "x" * 95}),     # el tipo, hasta 100 letras
+    _lista({"parte": 0, "tipo": 5}),
+    _lista({"parte": 0, "peso": -1}),                       # el peso del original: un entero de 0 en adelante
+    _lista({"parte": 0, "peso": 1.5}),
+    _lista({"parte": 0, "peso": "1200"}),
+    _lista({"parte": 0, "peso": True}),
+    _lista({"parte": 0, "peso": reglas.MAX_PESO_ORIGINAL + 1}),
     _lista(*({"indice": 3} for _ in range(101))),          # demasiados renglones
 ])
 def test_una_lista_de_archivos_con_otra_forma_no_va(malo):

@@ -50,6 +50,12 @@ igual('una sin SKU ni pieza: sin nada de eso', conTodo && [conTodo.imagenes[0].s
   [undefined, null, null])
 igual('de qué entrega es, con qué versión y cuándo', conTodo && [conTodo.fase, conTodo.ronda, conTodo.versionId, conTodo.guardado],
   ['fa-1', 0, 've-1', AHORA])
+// 31/12/2026: y lo que pesa el original y su tipo, para la ficha de cada archivo.
+const conFicha = armarBorrador({
+  ...vacio, imagenes: [{ ...imagen('logo.svg'), peso: 3100, tipo: 'image/svg+xml' }],
+}, entrega, AHORA)
+igual('el peso y el tipo del original vuelven', conFicha && [conFicha.imagenes[0].peso, conFicha.imagenes[0].tipo],
+  [3100, 'image/svg+xml'])
 
 console.log('Cuándo vuelve')
 const guardado = { fase: 'fa-1', ronda: 0, versionId: 've-1', guardado: AHORA }

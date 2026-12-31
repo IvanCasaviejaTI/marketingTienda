@@ -21,10 +21,12 @@ export const VIDA_DEL_BORRADOR_MS = 24 * 60 * 60 * 1000
  *  página que la armó: al volver se arma otra. Desde el 02/12/2026 también lo
  *  que hace falta para su nombre: el principio del original (`cabecera`), su
  *  extensión, el SKU escrito y la pieza elegida en «¿Qué pieza es?» (los
- *  borradores de antes no los traen). */
+ *  borradores de antes no los traen). Desde el 31/12/2026, lo que pesa el
+ *  original y su tipo, para la ficha de cada archivo (ficha.ts). */
 export type ImagenGuardada = {
   grande: Blob; mini: Blob; nombre: string; ancho: number; alto: number
   cabecera?: Blob | null; ext?: string; sku?: string; pieza?: string | null
+  peso?: number; tipo?: string
 }
 
 export type BorradorDeEntrega = {
@@ -62,8 +64,8 @@ export function armarBorrador(
 ): BorradorDeEntrega | null {
   const imagenes = cargado.imagenes
     .filter(im => im.deZip == null)
-    .map(({ grande, mini, nombre, ancho, alto, cabecera, ext, sku, pieza }) => ({
-      grande, mini, nombre, ancho, alto, cabecera: cabecera ?? null, ext, sku, pieza: pieza ?? null,
+    .map(({ grande, mini, nombre, ancho, alto, cabecera, ext, sku, pieza, peso, tipo }) => ({
+      grande, mini, nombre, ancho, alto, cabecera: cabecera ?? null, ext, sku, pieza: pieza ?? null, peso, tipo,
     }))
   const hayTexto = [cargado.comentario, cargado.link, cargado.porQue].some(t => t.trim() !== '')
   if (!hayTexto && imagenes.length === 0) return null
