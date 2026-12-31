@@ -36,7 +36,15 @@ STORAGE = {"PRECIOS_S3_ENDPOINT": "https://proyecto.storage.test/storage/v1/s3",
 @pytest.fixture
 def correo(monkeypatch):
     monkeypatch.delenv("PRECIOS_PLATAFORMA_S3_BUCKET", raising=False)
-    return cargar(monkeypatch)
+    modulo = cargar(monkeypatch)
+
+    # Desde el 31/12/2026 la copia va primero por la plataforma (POST /escuadron/correo/copia). Acá, por defecto, un
+    # servidor de antes, que no la toma: así lo de abajo prueba el camino del Storage. Las de la plataforma la pisan.
+    def servidor_de_antes(_copia):
+        raise SystemExit("La plataforma respondió 404 en /escuadron/correo/copia: Not Found No se guardó la copia.")
+
+    monkeypatch.setattr(modulo, "copia_a_la_plataforma", servidor_de_antes)
+    return modulo
 
 
 @pytest.fixture

@@ -15,9 +15,10 @@ para todo, así que cada texto tiene tope):
 - «commit»: cada cambio de esos PR (lo que se resolvió), con el estado de su PR.
 - «correo»: cada mail que mandó el Escuadrón. El asunto y la fecha salen del
   índice público del cuaderno (correo/informes.tsv); el cuerpo, de la copia
-  privada que deja correo.py en el Storage (bucket precios-plataforma,
-  escuadron/correos/). Los de Clientes VIP nunca se guardan (correo.py no los
-  sube y acá tampoco se importan).
+  privada que deja correo.py (escuadron/correos/: desde el 31/12/2026 por
+  POST /escuadron/correo/copia en el Drive del Escuadrón; antes en el Storage,
+  bucket precios-plataforma). Los de Clientes VIP nunca se guardan (correo.py
+  no los sube, la ruta no los acepta y acá tampoco se importan).
 - «leccion» (30/12/2026, «El Escuadrón que aprende»): lo que estudió cada uno
   en su hora de estudio o buscó porque no lo sabía, con su fuente. Desde el
   31/12/2026 no está en esta tabla: vive solo en el Drive de las lechuzas
@@ -245,6 +246,31 @@ def item_de_informe(linea: str) -> dict | None:
         "fecha": datetime.combine(dia, hora_del_dia(0), tzinfo=URUGUAY),
         "actualizado": datetime.combine(dia, hora_del_dia(0), tzinfo=URUGUAY),
     }
+
+
+_UNA_DIRECCION = re.compile(r"[\w.+-]+@[\w-]+(\.[\w-]+)+")
+
+
+def copia_para_guardar(id_: str, asunto: str, texto: str, firma: str | None, pr: int | None,
+                       ahora: datetime) -> tuple[str, bytes]:
+    """La copia de un mail que manda una rutina por POST /escuadron/correo/copia (31/12/2026: antes la subía
+    correo.py directo al Storage): la clave (escuadron/correos/<día de Montevideo>/<id>.json) y el JSON que lee
+    item_de_copia, sin ninguna dirección. ValueError si el id no sirve o es de Clientes VIP. Pura."""
+    if not _ID_DE_MAIL.match(id_ or ""):
+        raise ValueError("El id del mail va con letras, números y guiones.")
+    if _es_vip(asunto, texto):
+        raise ValueError("Lo de Clientes VIP no va al archivo del Escuadrón.")
+    if not " ".join((asunto or "").split()):
+        raise ValueError("Falta el asunto.")
+    copia = {
+        "id": id_, "fecha": ahora.astimezone(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z"),
+        "firma": _UNA_DIRECCION.sub("[dirección]", firma or "").strip(),
+        "asunto": _UNA_DIRECCION.sub("[dirección]", asunto).strip(),
+        "texto": _UNA_DIRECCION.sub("[dirección]", texto or ""),
+        "pr": pr if isinstance(pr, int) and pr > 0 else None,
+    }
+    dia = ahora.astimezone(URUGUAY).date().isoformat()
+    return f"{PREFIJO_COPIAS}{dia}/{id_}.json", json.dumps(copia, ensure_ascii=False, indent=1).encode("utf-8")
 
 
 def item_de_copia(datos: Any, id_esperado: str | None = None) -> dict | None:
@@ -623,14 +649,15 @@ async def _bajar_informes(cliente, limite: float) -> list[dict]:
 
 
 def _bajar_copias(ya: set[str]) -> list[dict]:
-    """Las copias de los mails en el Storage que todavía no están (las más
-    nuevas primero, hasta MAX_COPIAS). Sin la clave del Storage, ninguna."""
-    from app.services.precios_semana import almacen_modulo
+    """Las copias de los mails que todavía no están (las más nuevas primero,
+    hasta MAX_COPIAS): desde el 31/12/2026, del Drive del Escuadrón (las deja
+    POST /escuadron/correo/copia) y, lo de antes que todavía no se copió, del
+    Storage. Sin ninguno de los dos, ninguna."""
+    from app.services import precios_semana
 
-    modulo = almacen_modulo()
-    if not modulo.hay_clave():
+    almacen = precios_semana.almacen()
+    if not almacen.hay_storage:
         return []
-    almacen = modulo.AlmacenS3()
     nuevas = []
     for clave in sorted(almacen.listar(PREFIJO_COPIAS), reverse=True):
         m = _COPIA.match(clave)

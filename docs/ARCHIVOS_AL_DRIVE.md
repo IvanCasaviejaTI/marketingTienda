@@ -47,9 +47,9 @@ La base pesa **257 MB** en **123 tablas**. Lo de Clientes VIP (`vip_*`, unos 115
 
 ### El Storage de Supabase (también se va con Supabase)
 
-`precios-semana` 38 MB (6), `precios-plataforma` 27 MB (133), `campanas-competencia` 23 MB (301),
-`packaging-archivos` 3,8 MB (2), `salud-plataforma` 0,6 MB (13). Los Excel de los precios ya van también al Drive
-desde el 29/12 (`backend/scripts/drive_escuadron.py`). **Etapa 3**: lo demás, con el mismo almacén.
+`precios-semana` 38 MB (6), `precios-plataforma` 27 MB (135), `campanas-competencia` 23 MB (301),
+`packaging-archivos` 3,7 MB (2), `salud-plataforma` 0,6 MB (13). Los Excel de los precios ya van también al Drive
+desde el 29/12 (`backend/scripts/drive_escuadron.py`). **Etapa 3** (abajo): lo demás.
 
 ## Etapa 1 (esta): los archivos
 
@@ -102,8 +102,73 @@ Gmail del Escuadrón y los Excel de los precios (unos 2,4 GB con 12 semanas).
   — un archivo por mes en el Drive (JSON Lines comprimido o CSV; el permiso `drive.file` alcanza, una Google Sheet
   no hace falta), escrito por una tarea de cada noche que borra de Postgres solo lo ya copiado y comprobado.
 
-## Etapa 3: el Storage de Supabase y Azure
+## Etapa 3: el Storage de Supabase (31/12/2026)
 
-Los baldes del Storage (precios, campañas, packaging, salud) al mismo almacén. En Azure el almacén cambia de
-destino (Blob Storage) sin tocar las pantallas: la clave de cada archivo ya está guardada en la referencia y en el
-Drive (`appProperties.clave`), así que se copia de un lado al otro con un script como el de la etapa 1.
+### Qué hay en cada balde (producción, 31/12/2026, `storage.objects` de solo lectura)
+
+| Balde | Ocupa | Qué guarda | Quién escribe / quién lee | Cuánto se guarda | Destino |
+| --- | --- | --- | --- | --- | --- |
+| `precios-semana` | 38,4 MB (6) | los Excel por sucursal de la semana del 28/12 y su `manifiesto.json` (respaldo de los del Drive) | `subir_precios.py` (con `PRECIOS_RESPALDO_STORAGE`, por defecto sí); los links firmados del mail y «Descargar todo» | una semana (se reemplaza cada lunes) | **no se copia**: los Excel ya están en «Precios de la competencia/<fecha>» del Drive, con su link abierto, desde el 29/12. Sin la clave, `subir_precios.py` deja de usarlo solo |
+| `precios-plataforma` | 27,2 MB (135) | `semana/<fecha>/` (estado, resumen, veredicto, links, bloque del mail, Excel liviano de hasta 14 MB), `catalogo/<fecha>/` (el catálogo de la competencia, #322), `escuadron/correos/` (93 copias de los mails del Escuadrón) | la corrida de los lunes y `catalogo_competencia.py` / la API de los precios (Valentina), Mi competencia, el job del catálogo al día, la biblioteca de la oficina; `correo.py` desde las rutinas | un año (el liviano, 5 semanas; el detalle del catálogo, 4) | **Drive**, «Core Tienda/Precios de la semana/<semana · catalogo · escuadron>» |
+| `campanas-competencia` | 22,9 MB (301) | los días (JSON, Excel, resumen, estado, secciones), 216 banners, las lecturas de Valentina, sus aprendizajes y los mails procesados | la corrida de las 7:30 / la API de campañas (Valentina), Mi competencia, el ecosistema del mes | un año; los banners, 7 días (menos los de la portada) | **Drive**, «Core Tienda/Campañas de la competencia/campanas» |
+| `packaging-archivos` | 3,7 MB (2) | un archivo de un pedido y el manual de marca | las rutas de Packaging (subir, link de 10 minutos, borrar) | lo que diga el pedido | **Drive**, «Core Tienda/Packaging/<pedidos · manuales>»; el link pasa a ser de la API |
+| `salud-plataforma` | 0,6 MB (13) | las capturas de las fallas (entorno «copia») | la salud de la plataforma (anotar y la captura del panel) | 3 por función, 30 días | **Drive**, «Core Tienda/Salud de la plataforma/<produccion · copia>»; las de Clientes VIP **no** (se quedan en el Storage mientras exista; después, no se guardan) |
+
+### Cómo quedó
+
+**`backend/scripts/almacen_drive.py`**: un balde del Storage en el Drive, con lo mismo que el Storage (leer,
+guardar, listar con la fecha, borrar) para que `almacen_precios.py`, `almacen_campanas.py`, la salud, Packaging y la
+biblioteca cambien de lugar sin cambiar lo demás. Cada archivo lleva en `appProperties` su origen
+(`core-tienda-balde`: el barrido de huérfanos de la etapa 1 no lo ve), su balde, su grupo, su clave y su fecha; se
+busca por eso, nunca por el nombre. Reemplazar es el mismo archivo (un pedido hasta 5 MB; más grande, reanudable).
+
+- **Rápido primero:** lo que se lee queda en memoria (48 MB, hasta 8 MB por archivo) por id y md5; dónde está cada
+  clave queda anotado 15 s. Leer lo que se acaba de listar es **un pedido**; leer de nuevo, **ninguno**; guardar una
+  clave conocida, **uno**; una nueva, **dos** (buscar y crear). Las carpetas, una vez por proceso. Mi competencia
+  en frío: listar + el día + las lecturas + las secciones (4 pedidos, 0,4 a 1,2 s con 100 a 300 ms por pedido) y
+  después su caché de 10 minutos, como antes; un banner, una vez por arranque.
+- **Nada se pierde en el camino:** con la clave del Storage todavía en el servidor, lo que no se copió se lee de
+  allá; se escribe solo en el Drive; se listan los dos; se borra de los dos. Un Drive que no contesta no se
+  confunde con «no está». **`ARCHIVOS_EN_DRIVE=0`** (el mismo interruptor de la etapa 1) da vuelta el orden: el
+  Storage primero, como antes.
+- **Packaging:** el Drive no da links firmados, así que `GET /packaging/archivos/{id}/enlace` y el del manual dan un
+  link de la API (`GET /packaging/descarga?t=…`, firmado con la clave del servidor y de 10 minutos, sin sesión como
+  el de antes) que baja el archivo del Drive, siempre como descarga. Lo del Storage que todavía no se copió sigue con
+  el link firmado de allá.
+- **Las copias de los mails:** `correo.py` las manda por la plataforma (`POST /escuadron/correo/copia`, solo la
+  cuenta de agente, nunca Clientes VIP), que las deja en el Drive: las rutinas ya no necesitan la clave del Storage.
+  Si el servidor todavía no tiene la ruta, usa la clave como antes.
+
+### Qué hay que correr y en qué orden (etapa 3)
+
+1. Publicar este PR: lo nuevo va al Drive solo y lo de antes se sigue leyendo del Storage.
+2. En la consola de Render (`core-tienda-api` → Shell), desde `backend/`:
+   - `python -m scripts.storage_al_drive` — qué copiaría (no cambia nada).
+   - `python -m scripts.storage_al_drive --aplicar` — copia (unos 450 archivos, 54 MB: unos 10 minutos con la pausa
+     de 0,35 s). Lo que el servidor ya escribió en el Drive (más nuevo) no se pisa. Compara tamaño y md5 al bajar del Storage y SHA-256 al volver a bajar del Drive; se puede cortar y
+     volver a correr.
+   - Otra vez sin `--aplicar`: tiene que decir «copiaría 0» en los cuatro baldes.
+3. El lunes 4/1, con los links de los precios ya del Drive: sacar la clave del Storage (abajo).
+
+### Dónde se usa todavía la clave del Storage (`PRECIOS_S3_*`)
+
+Cuando la copia dé 0, se puede sacar de:
+
+- **Render, `core-tienda-api`**: `PRECIOS_S3_ENDPOINT`, `PRECIOS_S3_REGION`, `PRECIOS_S3_KEY_ID`,
+  `PRECIOS_S3_SECRET` y, si están, `PRECIOS_S3_BUCKET`, `PRECIOS_PLATAFORMA_S3_BUCKET`, `CAMPANAS_S3_BUCKET`,
+  `PACKAGING_S3_BUCKET`, `SALUD_S3_BUCKET` y `PRECIOS_RESPALDO_STORAGE`. Sin ellas: los baldes son solo el Drive,
+  `subir_precios.py` deja de guardar el respaldo de los Excel (y, si el Drive fallara un lunes, el mail sale con el
+  liviano adjunto y sin links) y la página «Descargar todo» queda sin uso (solo entiende links del Storage).
+- **El entorno de las rutinas en la nube** (lo que trae cada sesión): `PRECIOS_S3_*` y `AWS_ACCESS_KEY_ID` /
+  `AWS_SECRET_ACCESS_KEY` (estas dos no las lee ningún código). Con esta etapa, `correo.py` ya no las usa.
+- **El código que queda leyéndola** (y deja de hacer algo sin ella, sin romperse): `subir_precios.py` (respaldo y
+  plan B de los Excel), `historial_campanas.py` (la línea de comandos de antes de que las campañas corrieran en el
+  servidor: ya no la llama ninguna rutina), `precios_de_la_semana.sh` (el plan B desde la nube: instala boto3 si
+  está la clave) y los `AlmacenS3` de `almacen_precios.py` / `almacen_campanas.py` / `packaging_archivos.py`
+  (el respaldo de lectura). Cuando Supabase se vaya, se borran.
+
+### Azure
+
+En Azure el almacén cambia de destino (Blob Storage) sin tocar las pantallas: la clave de cada archivo ya está en
+la referencia de la etapa 1 y en el Drive (`appProperties.clave`, o la descripción si es larga), así que se copia de
+un lado al otro con un script como `storage_al_drive.py`.

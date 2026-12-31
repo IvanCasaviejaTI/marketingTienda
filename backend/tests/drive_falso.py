@@ -18,6 +18,7 @@ afuera y los datos en un pedido, con sus appProperties), reescribir solo los dat
 """
 from __future__ import annotations
 
+import hashlib
 import json as jsonlib
 import re
 import sys
@@ -91,11 +92,11 @@ class DriveFalso:
         return f"id{self._n}"
 
     def crear(self, nombre: str, padre: str = "root", carpeta: bool = False, datos: bytes = b"",
-              tipo: str | None = None, propiedades: dict | None = None) -> str:
+              tipo: str | None = None, propiedades: dict | None = None, descripcion: str | None = None) -> str:
         id_ = self.nuevo_id()
         self.archivos[id_] = {"id": id_, "name": nombre, "parents": [padre], "permisos": [], "orden": self._n,
                               "mimeType": de.CARPETA if carpeta else (tipo or de.XLSX), "datos": datos,
-                              "appProperties": dict(propiedades or {}), "version": 1}
+                              "appProperties": dict(propiedades or {}), "version": 1, "description": descripcion}
         return id_
 
     def hijos(self, padre: str, carpeta: bool | None = None) -> list[dict]:
@@ -132,7 +133,7 @@ class DriveFalso:
             meta, datos, tipo = partes_multipart(data, headers["Content-Type"])
             assert meta["mimeType"] == tipo
             id_ = self.crear(meta["name"], meta["parents"][0], datos=datos, tipo=tipo,
-                             propiedades=meta.get("appProperties"))
+                             propiedades=meta.get("appProperties"), descripcion=meta.get("description"))
             return Respuesta(200, {"id": id_})
         m = re.fullmatch(re.escape(de.SUBIDA) + r"/([^/?]+)", url)
         if m and method == "PATCH":
@@ -202,7 +203,16 @@ class DriveFalso:
                              **({"appProperties": f["appProperties"]} if "appProperties" in campos
                                 and f["appProperties"] else {}),
                              **({"modifiedTime": f"2026-12-31T12:00:{f['version']:02d}Z"} if "modifiedTime" in campos
-                                else {})}
+                                else {}),
+                             # Lo que piden los baldes del Storage en el Drive (scripts/almacen_drive.py, 31/12/2026).
+                             **({"size": str(len(f["datos"]))} if "size" in campos and f["mimeType"] != de.CARPETA
+                                else {}),
+                             **({"md5Checksum": hashlib.md5(f["datos"]).hexdigest()} if "md5Checksum" in campos
+                                and f["mimeType"] != de.CARPETA else {}),
+                             **({"createdTime": f"2026-12-31T12:{f['orden'] // 60:02d}:{f['orden'] % 60:02d}Z"}
+                                if "createdTime" in campos else {}),
+                             **({"description": f["description"]} if "description" in campos
+                                and f.get("description") else {})}
                             for f in pagina]}
         if desde + self.pagina < len(hallados):
             cuerpo["nextPageToken"] = str(desde + self.pagina)
@@ -234,7 +244,10 @@ class DriveFalso:
             headers = {"Range": f"bytes=0-{len(s['datos']) - 1}"} if s["datos"] else {}
             return Respuesta(308, None, headers)
         if "id" not in s:
-            s["id"] = self.crear(s["meta"]["name"], s["meta"]["parents"][0], datos=bytes(s["datos"]))
+            # Con lo de afuera del primer pedido (el tipo, las appProperties y la descripción, si vinieron).
+            s["id"] = self.crear(s["meta"]["name"], s["meta"]["parents"][0], datos=bytes(s["datos"]),
+                                 tipo=s["meta"].get("mimeType"), propiedades=s["meta"].get("appProperties"),
+                                 descripcion=s["meta"].get("description"))
         return Respuesta(200, {"id": s["id"], "name": s["meta"]["name"], "size": str(s["total"])})
 
 

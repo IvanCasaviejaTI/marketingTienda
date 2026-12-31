@@ -37,8 +37,10 @@ leer: `ver` y `responder` frenan y dicen que hay que contestar el mail nuevo.
     python correo.py buscar --archivo buscar.json
 
 Cada mail que sale con `enviar` o `responder` deja una copia en el archivo del
-Escuadrón (la biblioteca de la oficina, 14/12/2026), si el entorno tiene la
-clave del Storage (PRECIOS_S3_*): solo el id, la fecha, quién firma, el asunto,
+Escuadrón (la biblioteca de la oficina, 14/12/2026): desde el 31/12/2026 por
+la plataforma (POST /escuadron/correo/copia, al Drive del Escuadrón) y, si un
+servidor de antes no la toma, con la clave del Storage (PRECIOS_S3_*) si la
+rutina todavía la tiene: solo el id, la fecha, quién firma, el asunto,
 el texto tal como se mandó y el PR que cita; ninguna dirección. Nunca los de
 Clientes VIP: con `--privado` o `--permitidos` no se guarda, ni uno con «VIP»
 en el asunto o que nombra «Clientes VIP».
@@ -1222,23 +1224,48 @@ def subir_al_storage(clave: str, datos: bytes, tipo: str = "application/json; ch
         r.read()
 
 
+RUTA_DE_COPIAS = "/escuadron/correo/copia"
+
+
+def copia_a_la_plataforma(copia: dict) -> None:
+    """La copia por POST /escuadron/correo/copia (31/12/2026): el servidor la deja en el Drive del Escuadrón, así la
+    rutina ya no necesita la clave del Storage. Tira si no se pudo (SystemExit, como pedir_a_la_plataforma)."""
+    no = "No se guardó la copia."
+    token = _token_de_la_plataforma("Guardar la copia del mail", que_no=no)
+    pedir_a_la_plataforma("POST", RUTA_DE_COPIAS, {k: copia[k] for k in ("id", "asunto", "texto", "firma", "pr")},
+                          token=token, timeout=60, que_no=no)
+
+
 def guardar_copia(id_: str, asunto: str, md: str, nombre: str | None, pr: int | None) -> bool:
-    """Deja la copia del mail ya mandado en el archivo del Escuadrón. Nunca
-    frena el mail: si falta la clave del Storage, no hace nada; si falla, una
-    línea en stderr sin direcciones ni claves. Nunca lo de Clientes VIP."""
+    """Deja la copia del mail ya mandado en el archivo del Escuadrón: primero por la plataforma
+    (copia_a_la_plataforma, con VIP_*) y, si la plataforma no la tomó (un servidor de antes del 31/12/2026) y la
+    rutina tiene todavía la clave del Storage (PRECIOS_S3_*), directo al Storage como antes. Nunca frena el mail: sin
+    ninguna de las dos, no hace nada; si falla, una línea en stderr sin direcciones ni claves. Nunca lo de Clientes
+    VIP."""
     if not id_ or not _ID_DE_MAIL.match(id_) or es_privado(asunto, md):
         return False
-    if not all(os.environ.get(v) for v in S3_VARIABLES):
+    hay_plataforma = all(os.environ.get(v, "").strip() for v in VARIABLES_DE_LA_PLATAFORMA)
+    hay_storage = all(os.environ.get(v) for v in S3_VARIABLES)
+    if not hay_plataforma and not hay_storage:
         return False
-    try:
-        clave, copia = copia_del_mail(id_, asunto, md, nombre, pr, dt.datetime.now(dt.timezone.utc))
-        subir_al_storage(clave, json.dumps(copia, ensure_ascii=False, indent=1).encode("utf-8"))
-        return True
-    except Exception as e:  # noqa: BLE001  (el texto de un error del Storage puede traer su dirección)
-        codigo = f" {e.code}" if isinstance(e, urllib.error.HTTPError) else ""
-        print(f"(El mail salió, pero su copia no quedó en el archivo del Escuadrón: {type(e).__name__}{codigo})",
-              file=sys.stderr)
-        return False
+    clave, copia = copia_del_mail(id_, asunto, md, nombre, pr, dt.datetime.now(dt.timezone.utc))
+    error: BaseException | None = None
+    if hay_plataforma:
+        try:
+            copia_a_la_plataforma(copia)
+            return True
+        except (Exception, SystemExit) as e:  # noqa: BLE001  (se prueba con el Storage, si está)
+            error = e
+    if hay_storage:
+        try:
+            subir_al_storage(clave, json.dumps(copia, ensure_ascii=False, indent=1).encode("utf-8"))
+            return True
+        except Exception as e:  # noqa: BLE001  (el texto de un error del Storage puede traer su dirección)
+            error = e
+    codigo = f" {error.code}" if isinstance(error, urllib.error.HTTPError) else ""
+    print(f"(El mail salió, pero su copia no quedó en el archivo del Escuadrón: {type(error).__name__}{codigo})",
+          file=sys.stderr)
+    return False
 
 
 def _firma_de(remitente_: str) -> str:

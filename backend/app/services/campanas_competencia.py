@@ -8,9 +8,10 @@ BBVA bloquean las IP de la nube. Ahora:
   desde el 14/12/2026; antes, 512 MB) si algo se pasa de memoria o de los 30 minutos de tope, se
   corta ese proceso y no la API. Una corrida por vez. Sin OCR (no entraba en los 512 MB de antes):
   los banners los lee Valentina.
-- Lo que deja (el día, su Excel, el resumen, el estado, los banners nuevos) va al Storage con la
-  clave de los precios (PRECIOS_S3_*); sin ella, a una carpeta temporal, «sin historial». La base
-  no se toca: está casi llena.
+- Lo que deja (el día, su Excel, el resumen, el estado, los banners nuevos) va al Drive del
+  Escuadrón desde el 31/12/2026 («Core Tienda/Campañas de la competencia/»,
+  scripts/campanas/almacen_campanas.py; antes, al Storage con la clave PRECIOS_S3_*); sin ninguno, a
+  una carpeta temporal, «sin historial». La base no se toca: está casi llena.
 - Valentina lo baja con su cuenta (permiso `campanas_competencia.leer`, rutas en
   app/api/routes/campanas.py), lee los banners y sube el día enriquecido.
 
