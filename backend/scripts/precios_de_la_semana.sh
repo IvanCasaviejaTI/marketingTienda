@@ -32,6 +32,11 @@
 #                             /tmp/venv del soporte); si no, arma el suyo.
 #   LIMITE_PAGINAS=N          para probar rápido (el veredicto dice LIMITADA).
 #   TOPE_POR_CADENA=30s       pisa los topes de todas (para probar).
+#   HISTORIA=drive            dónde va la historia de precios de LOi, Sodimac y Super en Casa
+#                             (historia_precios.py, «Precio sin cambios desde»): por defecto «auto»,
+#                             el Drive si hay su permiso en las variables de entorno. En la PC de
+#                             la oficina, «drive» usa el de autorizar_drive.py (Super en Casa se
+#                             baja desde ahí); «no», ningún lado.
 set -u
 DIR="${1:-/tmp/precios}"
 # Las cadenas que se saben bajar. La misma lista está en veredicto_scrapeo.py
@@ -124,7 +129,7 @@ fi
 for cadena in $LISTA; do
   echo "=== $cadena $(date +%H:%M:%S) (tope $(tope "$cadena"))"
   inicio="$(date +%s)"
-  timeout "$(tope "$cadena")" "$PY" scripts/scrapeo_total.py --dir "$DIR" --cadenas "$cadena" --sin-excel ${LIMITE[@]+"${LIMITE[@]}"}
+  timeout "$(tope "$cadena")" "$PY" scripts/scrapeo_total.py --dir "$DIR" --cadenas "$cadena" --sin-excel --historia "${HISTORIA:-auto}" ${LIMITE[@]+"${LIMITE[@]}"}
   rc=$?
   printf '%s\t%s\t%s\t%s\n' "$cadena" "$rc" "$inicio" "$(date +%s)" >> "$DIR/cadenas.tsv"
   if [ "$rc" -eq 124 ]; then

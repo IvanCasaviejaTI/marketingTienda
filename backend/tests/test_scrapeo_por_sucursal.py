@@ -41,7 +41,8 @@ def test_dos_sucursales_con_el_mismo_precio_son_dos_filas(tmp_path):
     filas = _leer(tmp_path / "excel" / devoto["archivo"])
     assert len(filas) == 3
     assert sorted((f[0], f[1]) for f in filas) == [("Devoto Carrasco", "1"), ("Devoto Pocitos", "1"), ("Devoto Pocitos", "2")]
-    assert all(f[10] == "https://x/p" for f in filas)  # el link sin ?sc=
+    assert all(f[11] == "https://x/p" for f in filas)  # el link sin ?sc=
+    assert all(f[10] is None for f in filas)  # un JSONL sin «precio_desde»: vacía
     assert all(f[9] == "Sin dato" for f in filas)  # un JSONL sin «disponible» (GDU no lo dice)
     assert indice["cadenas"]["Disco"] == {"sucursales": 1, "filas": 1}
     assert "Ta-Ta" in indice["faltan"]

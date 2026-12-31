@@ -13,6 +13,10 @@ filtro de Excel, y eso solo anda si cada fila es una sola sucursal.
   una hoja «Sucursales» con las que trae ese archivo.
 - La columna «Disponible» (30/12/2026): si se puede comprar hoy (Sí, No o Sin
   dato). Lo que no tiene stock queda, marcado «No»: su precio puede ser viejo.
+- Al lado, «Precio sin cambios desde» (31/12/2026), solo donde la cadena no publica
+  el stock: la fecha de GDU (Disco, Devoto, Géant) o la de nuestros scrapeos (LOi,
+  Sodimac, Super en Casa), o «antes del <fecha>» si no cambió desde que la miramos
+  (historia_precios.py). La hoja «Sucursales» dice de dónde sale en esa cadena.
 - Excel aguanta 1.048.576 filas por hoja y el Storage de la plataforma, 50 MB
   por archivo: la cadena que no entra se parte en «partes», cada sucursal entera
   en una (nunca partida), y el índice dice qué sucursal está en qué parte.
@@ -37,6 +41,7 @@ cada sucursal, filas, MB).
 from __future__ import annotations
 
 import argparse
+import functools
 import gzip
 import heapq
 import json
@@ -47,12 +52,13 @@ import sys
 import tempfile
 import unicodedata
 from collections import Counter, defaultdict
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 
 import xlsxwriter
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import historia_precios  # noqa: E402  (vive al lado; solo biblioteca estándar al importarse)
 import jsonl_scrapeo  # noqa: E402  (vive al lado; solo biblioteca estándar)
 
 log = logging.getLogger("por_sucursal")
@@ -96,7 +102,8 @@ FILAS_POR_PARTE = 1_048_575
 TOPE_MB = 48.0             # el Storage de la plataforma acepta hasta 50 MB por archivo
 COLUMNAS = [("Sucursal", 28), ("SKU", 12), ("Código de barras", 16), ("Producto", 52), ("Marca", 18),
             ("Categoría", 32), ("Moneda", 8), ("Precio", 11), ("Precio sin descuento", 12), ("Disponible", 11),
-            ("Link", 48)]
+            ("Precio sin cambios desde", 14), ("Link", 48)]
+_COL_DESDE = 10
 # La columna Disponible (el «disponible» de scrapeo_total: si se puede comprar hoy). Santiago, de
 # pricing (30/12/2026): no guiarse por el precio congelado de algo que ya no se vende. Las filas sin
 # stock no se sacan: dicen «No». Un JSONL de antes, sin el dato, dice «Sin dato».
@@ -110,6 +117,20 @@ SIN_DATO_POR_CADENA = {
        for c in ("Disco", "Devoto", "Géant")},
     "Super en Casa": "Los locales no cargan su stock en la tienda en línea: está lo que cada local muestra en la app.",
     "Sodimac": "El producto no dice si tiene stock (su filtro de entrega da que casi todo se puede retirar en tienda).",
+}
+# «Precio sin cambios desde» (Ivan, 31/12/2026): primero «Disponible»; donde la cadena no publica el stock, esta
+# columna dice hace cuánto el precio no se mueve (historia_precios.py). De dónde sale en cada cadena.
+NOTA_PRECIO_DESDE = ("Precio sin cambios desde: primero mirá «Disponible». Donde la cadena no publica el stock, esta "
+                     "columna dice desde cuándo el precio no se mueve: un precio que no cambia hace meses puede ser uno "
+                     "congelado, de algo que ya no se vende. Donde la cadena publica el stock, va vacía.")
+_DE_GDU = ("la fecha la da GDU: la última vez que tocó el precio de ese producto en esa sucursal (lastUpdatedDate "
+           "de su lista de precios). Si lo volvió a cargar igual, es la de esa carga.")
+_DE_NUESTROS_SCRAPEOS = ("la fecha sale de nuestros scrapeos: la del scrapeo en que vimos el precio nuevo (cambió "
+                         "entre ese y el anterior). «antes del <fecha>»: no cambió desde la primera vez que lo vimos.")
+PRECIO_DESDE_POR_CADENA = {
+    **{c: _DE_GDU for c in ("Disco", "Devoto", "Géant")},
+    **{c: _DE_NUESTROS_SCRAPEOS for c in ("Sodimac", "Super en Casa")},
+    "LOi": "lista solo lo habilitado y no dice el stock (su «Sí» es implícito): " + _DE_NUESTROS_SCRAPEOS,
 }
 
 
@@ -128,11 +149,23 @@ def link_sin_consulta(url: str | None) -> str:
 
 
 def _fila(reg: dict) -> list:
-    """Lo que va al Excel de una fila del JSONL (el link, con link_sin_consulta)."""
+    """Lo que va al Excel de una fila del JSONL (el link, con link_sin_consulta; precio_desde tal cual, lo
+    traduce _desde al escribir)."""
     return [reg.get("sucursal") or SIN_SUCURSAL, reg.get("sku"), reg.get("barcode"), reg.get("nombre"),
             reg.get("marca"), reg.get("categoria"), reg.get("moneda") or "UYU",
             reg.get("precio"), reg.get("precio_lista"), DISPONIBLE.get(reg.get("disponible"), SIN_DATO),
-            link_sin_consulta(reg.get("url"))]
+            reg.get("precio_desde") or None, link_sin_consulta(reg.get("url"))]
+
+
+_DIA_CERO = date(1899, 12, 30)  # el día 0 de las fechas de Excel
+
+
+@functools.lru_cache(maxsize=4096)
+def _desde(valor: str) -> int | str | None:
+    """La celda «Precio sin cambios desde» de un precio_desde: el número de día de Excel (va con formato de fecha)
+    o el texto «antes del 04/01/2027». Las fechas se repiten mucho: GDU son ~1 millón de filas por parte."""
+    celda = historia_precios.texto_excel(valor)
+    return (celda - _DIA_CERO).days if isinstance(celda, date) else celda
 
 
 def _clave(fila: list) -> tuple:
@@ -166,11 +199,13 @@ def ordenar_sucursal(ruta: Path) -> tuple[int, int]:
     return len(filas), repetidas
 
 
-def repartir(carpeta: Path, tmp: Path) -> tuple[dict[str, Counter], dict[tuple, Path]]:
+def repartir(carpeta: Path, tmp: Path, historia_desde: dict[str, str] | None = None
+             ) -> tuple[dict[str, Counter], dict[tuple, Path]]:
     """Una pasada por cada JSONL: deja un archivo comprimido por (cadena, sucursal) en tmp, y después
     ordena cada uno (ordenar_sucursal). Devuelve {cadena: {sucursal: filas}} y {(cadena, sucursal):
     archivo}. Nunca junta filas: solo saca el MISMO SKU repetido en la MISMA sucursal (un producto que
-    vino dos veces al paginar)."""
+    vino dos veces al paginar). En `historia_desde` deja, de cada cadena con historia propia, el «antes del»
+    más viejo (desde cuándo la miramos, para la hoja «Sucursales»)."""
     por_archivo: dict[str, dict[str, str]] = defaultdict(dict)
     for nombre, archivo, valor in CADENAS:
         por_archivo[jsonl_scrapeo.nombre_de(Path(archivo))][valor] = nombre
@@ -193,6 +228,10 @@ def repartir(carpeta: Path, tmp: Path) -> tuple[dict[str, Counter], dict[tuple, 
                     nombre = valores.get(reg.get("cadena"))
                     if not nombre or reg.get("precio") in (None, ""):
                         continue
+                    desde = reg.get("precio_desde")
+                    if historia_desde is not None and historia_precios.es_antes(desde) and (
+                            nombre not in historia_desde or desde < historia_desde[nombre]):
+                        historia_desde[nombre] = desde
                     clave = (nombre, reg.get("sucursal") or SIN_SUCURSAL)
                     if clave not in abiertos:
                         d = tmp / _slug(nombre)
@@ -231,7 +270,7 @@ def partes(conteo: Counter, filas_por_parte: int = FILAS_POR_PARTE) -> list[list
 
 
 def escribir(ruta: Path, cadena: str, sucursales: list[str], rutas: dict[tuple, Path], conteo: Counter,
-             fecha: str) -> int:
+             fecha: str, historia_desde: str | None = None) -> int:
     # Por producto y después por sucursal (un producto con todas sus sucursales juntas). Cada
     # sucursal ya viene ordenada: se mezclan fila por fila y, en un empate, va primero la sucursal
     # que va primero en la parte, como si se ordenara la parte entera de una vez.
@@ -242,21 +281,31 @@ def escribir(ruta: Path, cadena: str, sucursales: list[str], rutas: dict[tuple, 
     cab = wb.add_format({"bold": True, "font_color": "#FFFFFF", "bg_color": "#1B3A6B",
                          "border": 1, "text_wrap": True, "valign": "top"})
     plata = wb.add_format({"num_format": "#,##0.00"})
+    dia = wb.add_format({"num_format": "dd/mm/yyyy"})
     ws = wb.add_worksheet("Precios")
     for c, (nombre, ancho) in enumerate(COLUMNAS):
-        ws.set_column(c, c, ancho)
+        # La de la fecha, con su formato: así está en el libro aunque esta parte no traiga ninguna, y el formato
+        # (xl/styles.xml) es el mismo en todas las partes, como pide la página que las une (unir.ts).
+        ws.set_column(c, c, ancho, dia if c == _COL_DESDE else None)
     ws.write_row(0, 0, [c for c, _ in COLUMNAS], cab)
     n = 0
-    for i, (suc, sku, ean, nom, marca, cat, moneda, precio, lista, disponible, url) in enumerate(filas, start=1):
+    for i, (suc, sku, ean, nom, marca, cat, moneda, precio, lista, disponible, desde, url) in enumerate(filas,
+                                                                                                     start=1):
         ws.write_string(i, 0, suc)
         for col, valor in ((1, sku), (2, ean), (3, nom), (4, marca), (5, cat), (6, moneda), (9, disponible),
-                           (10, url)):
+                           (11, url)):
             if valor not in (None, ""):
                 ws.write_string(i, col, str(valor))
         if precio not in (None, ""):
             ws.write_number(i, 7, float(precio), plata)
         if lista not in (None, ""):
             ws.write_number(i, 8, float(lista), plata)
+        if desde:
+            celda = _desde(desde)
+            if isinstance(celda, int):
+                ws.write_number(i, _COL_DESDE, celda, dia)
+            elif celda:
+                ws.write_string(i, _COL_DESDE, celda)
         n = i
     ws.autofilter(0, 0, max(n, 1), len(COLUMNAS) - 1)
     ws.freeze_panes(1, 0)
@@ -271,9 +320,17 @@ def escribir(ruta: Path, cadena: str, sucursales: list[str], rutas: dict[tuple, 
     hoja.write_string(len(sucursales) + 2, 0,
                       f"{cadena} · precios del {fecha} · una fila por producto y sucursal, sin agrupar. "
                       "Para ver una sucursal: hoja Precios, filtro de la columna Sucursal.")
-    hoja.write_string(len(sucursales) + 3, 0, NOTA_DISPONIBLE)
+    notas = [NOTA_DISPONIBLE]
     if cadena in SIN_DATO_POR_CADENA:
-        hoja.write_string(len(sucursales) + 4, 0, f"{cadena}: {SIN_DATO_POR_CADENA[cadena]}")
+        notas.append(f"{cadena}: {SIN_DATO_POR_CADENA[cadena]}")
+    notas.append(NOTA_PRECIO_DESDE)
+    if cadena in PRECIO_DESDE_POR_CADENA:
+        nota = f"{cadena}: {PRECIO_DESDE_POR_CADENA[cadena]}"
+        if historia_desde:
+            nota += f" La historia de {cadena} arranca el {historia_precios.fecha_de(historia_desde):%d/%m/%Y}."
+        notas.append(nota)
+    for k, nota in enumerate(notas):
+        hoja.write_string(len(sucursales) + 3 + k, 0, nota)
     # El Excel abre en «Sucursales», no en «Precios». La página de descarga junta
     # las «Precios» de todas las partes en un libro, y si cada una viniera
     # seleccionada (tabSelected), Excel las abriría agrupadas: lo que se escribe
@@ -284,13 +341,14 @@ def escribir(ruta: Path, cadena: str, sucursales: list[str], rutas: dict[tuple, 
 
 
 def armar_cadena(cadena: str, conteo: Counter, rutas: dict[tuple, Path], destino: Path, fecha: str,
-                 filas_por_parte: int = FILAS_POR_PARTE, tope_mb: float = TOPE_MB) -> list[dict]:
+                 filas_por_parte: int = FILAS_POR_PARTE, tope_mb: float = TOPE_MB,
+                 historia_desde: str | None = None) -> list[dict]:
     pendientes = partes(conteo, filas_por_parte)
     hechas: list[tuple[list[str], Path, int, float]] = []
     while pendientes:
         grupo = pendientes.pop(0)
         ruta = destino / f".{_slug(cadena)}_{len(hechas)}_{len(pendientes)}.xlsx"
-        n = escribir(ruta, cadena, grupo, rutas, conteo, fecha)
+        n = escribir(ruta, cadena, grupo, rutas, conteo, fecha, historia_desde)
         mb = ruta.stat().st_size / 1_048_576
         if mb > tope_mb and len(grupo) > 1:
             ruta.unlink()
@@ -334,11 +392,13 @@ def armar(carpeta: Path, destino: Path, fecha: str | None = None,
         viejo.unlink()  # que no se mezclen archivos de otra semana
     tmp = Path(tempfile.mkdtemp(prefix="por_sucursal_", dir=destino))
     try:
-        conteo, rutas = repartir(carpeta, tmp)
+        historia_desde: dict[str, str] = {}
+        conteo, rutas = repartir(carpeta, tmp, historia_desde)
         archivos = []
         for nombre, _, _ in CADENAS:
             if conteo.get(nombre):
-                archivos += armar_cadena(nombre, conteo[nombre], rutas, destino, fecha, filas_por_parte, tope_mb)
+                archivos += armar_cadena(nombre, conteo[nombre], rutas, destino, fecha, filas_por_parte, tope_mb,
+                                         historia_desde.get(nombre))
     finally:
         shutil.rmtree(tmp, ignore_errors=True)
     indice = {

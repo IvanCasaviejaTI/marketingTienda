@@ -295,8 +295,8 @@ def test_el_excel_por_sucursal_tiene_la_columna_disponible_con_filtro(tmp_path):
     wb = load_workbook(tmp_path / "excel" / archivo)
     hoja = wb["Precios"]
     encabezado = [c.value for c in hoja[1]]
-    assert encabezado[8:11] == ["Precio sin descuento", "Disponible", "Link"]
-    assert hoja.auto_filter.ref == "A1:K5"  # el filtro llega a la columna nueva
+    assert encabezado[8:12] == ["Precio sin descuento", "Disponible", "Precio sin cambios desde", "Link"]
+    assert hoja.auto_filter.ref == "A1:L5"  # el filtro llega a las columnas nuevas
     valores = {(r[0], r[1]): r[9] for r in hoja.iter_rows(min_row=2, values_only=True)}
     assert valores == {("Florida", "1"): "Sí", ("Florida", "2"): "No", ("Florida", "3"): "Sin dato",
                        ("Rocha", "1"): "Sin dato"}

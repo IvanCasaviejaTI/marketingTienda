@@ -52,3 +52,7 @@ class ProductRecord:
     sucursales:      Optional[int]   = None  # en cuántas sucursales está, si el registro junta varias (live_search.juntar_por_producto)
     disponible:      Optional[str]   = None  # SI, NO o SIN_DATO (None: el parser no lo mira, es «sin dato»)
     disponible_detalle: Optional[str] = None  # el motivo o la cantidad, si la cadena lo da gratis
+    # Desde cuándo tiene ese precio, solo donde no se sabe el stock (Ivan, 31/12/2026): «AAAA-MM-DD» de
+    # Montevideo si la cadena lo dice (GDU: el lastUpdatedDate de su lista de precios, gdu_rest.fecha_uy).
+    # LOi, Sodimac y Super en Casa no lo dicen: sale de nuestros scrapeos (scripts/historia_precios.py).
+    precio_desde:    Optional[str]   = None

@@ -20,6 +20,8 @@ su propio proceso (la memoria de uno se devuelve antes de arrancar el siguiente)
    cabecera) y cadenas.tsv igual que el .sh: el veredicto los lee sin cambios. Desde el 29/12/2026,
    el scrapeo total (veredicto_scrapeo.DEL_LUNES: todas las que se bajan desde el servidor, con todas
    sus sucursales; Super en Casa y Electrohogar no dejan entrar al servidor: NO_DESDE_EL_SERVIDOR).
+   LOi y Sodimac leen y ponen al día su historia de precios en el Drive del Escuadrón («Precio sin cambios
+   desde», historia_precios.py: --historia auto, con el permiso del Drive de las variables de entorno).
 2. El Excel liviano (scrapeo_liviano.py, el adjunto del mail: solo lo de pricing, DEL_ADJUNTO y de
    GDU sus sucursales de SUCURSALES_GDU_DEL_ADJUNTO) y resumen_semana.json.
 3. El control de precios (verificar_precios.py, Ivan, 09/12/2026: «que los precios correspondan

@@ -30,7 +30,7 @@ def test_un_producto_con_varios_precios_queda_en_una_fila():
     ])
     assert len(productos) == 2
     (cadena, sku, _, nombre, _, _, moneda, comun, minimo, maximo, promedio, sucursales, disponible, sin_stock,
-     link) = sl.fila(productos[("Disco", "1", "UYU")])
+     desde, link) = sl.fila(productos[("Disco", "1", "UYU")])
     assert (cadena, sku, nombre, moneda) == ("Disco", "1", "Producto 1", "UYU")
     assert (comun, minimo, maximo, sucursales) == (100, 90, 120, 31)
     assert promedio == round((100 * 20 + 90 * 5 + 120 * 6) / 31, 2)
@@ -74,7 +74,7 @@ def test_cuenta_sucursales_y_no_precios_distintos(tmp_path: Path):
     (tmp_path / "GDU.jsonl").write_text("\n".join(json.dumps(f) for f in filas) + "\n", encoding="utf-8")
     sl.armar(tmp_path, tmp_path / "liviano.xlsx", recorte=None)  # todo lo bajado: acá no hay sucursal_id
     [fila] = list(load_workbook(tmp_path / "liviano.xlsx", read_only=True)["Productos"].iter_rows(min_row=2, values_only=True))
-    _, _, _, _, _, _, _, comun, minimo, maximo, promedio, sucursales, _, _, _ = fila
+    _, _, _, _, _, _, _, comun, minimo, maximo, promedio, sucursales, _, _, _, _ = fila
     assert (comun, minimo, maximo, promedio, sucursales) == (100, 90, 100, 97.5, 4)
 
 

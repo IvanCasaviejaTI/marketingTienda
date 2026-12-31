@@ -99,6 +99,11 @@ marcan «no». Sale de lo mismo que ya se baja, sin un pedido más por producto
                             (los productos inactivos ya no se bajan)
   Super en Casa             «sin dato»: los locales no cargan stockOnline
   Sodimac                   «sin dato»: el producto no lo dice (live_search.registro_sodimac)
+
+Y donde no se sabe el stock, desde cuándo tiene ese precio («precio_desde», Ivan, 31/12/2026: «Disponible»
+primero; donde la cadena no publica el stock, «Precio sin cambios desde»): GDU lo dice su API de precios
+(lastUpdatedDate, gdu_rest.precio_desde); LOi, Sodimac y Super en Casa no dicen nada del precio, y sale de
+nuestros scrapeos (historia_precios.py: un archivo por cadena en el Drive, --historia). Las demás, vacío.
 """
 import argparse
 import contextlib
@@ -125,6 +130,7 @@ from threading import Lock
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import historia_precios  # noqa: E402  (vive al lado; solo biblioteca estándar al importarse)
 import jsonl_scrapeo  # noqa: E402  (vive al lado; solo biblioteca estándar)
 import requests  # noqa: E402
 import verificar_precios  # noqa: E402  (vive al lado: la muestra del control de precios de los lunes)
@@ -141,9 +147,10 @@ from veredicto_scrapeo import UMBRAL as _UMBRAL  # noqa: E402  (vive al lado; so
 log = logging.getLogger("scrapeo")
 
 # «cadena» y «sucursal_id» van primero: scrapeo_liviano las lee del principio de la línea.
+# «precio_desde»: «AAAA-MM-DD» o «<AAAA-MM-DD» («antes del», historia_precios.py); null donde se sabe el stock.
 COLUMNAS = [
     "cadena", "sucursal_id", "sucursal", "sku", "barcode", "nombre", "marca", "categoria",
-    "precio", "precio_lista", "moneda", "disponible", "disponible_detalle", "url", "bajado",
+    "precio", "precio_lista", "moneda", "disponible", "disponible_detalle", "precio_desde", "url", "bajado",
 ]
 
 # En resumen.json van hasta 50 de los pedidos que quedaron fallando (todos cuentan
@@ -183,10 +190,14 @@ class Salida:
     Y la muestra del control de precios de los lunes (verificar_precios.py, Ivan,
     09/12/2026): 15 filas al azar de la sucursal de referencia, sorteadas
     mientras se escriben, que al terminar bien quedan en muestra_<cadena>.json.
-    Así el control no vuelve a leer el JSONL (GDU son ~5 millones de filas)."""
+    Así el control no vuelve a leer el JSONL (GDU son ~5 millones de filas).
 
-    def __init__(self, carpeta: Path, cadena: str):
+    Con `historia` (historia_precios.Historia: LOi, Sodimac y Super en Casa), cada fila sin precio_desde
+    lo toma de ahí, y la historia queda al día con esa fila (se guarda al terminar, en _correr)."""
+
+    def __init__(self, carpeta: Path, cadena: str, historia: "historia_precios.Historia | None" = None):
         self.cadena = cadena
+        self.historia = historia
         # Comprimido en el servidor de la plataforma (SCRAPEO_JSONL_GZ=1, jsonl_scrapeo.py): GDU
         # solo son ~1,8 GB sin comprimir. El nivel 1 comprime casi lo mismo y gasta mucho menos
         # procesador (el servidor tenía 0,1 CPU hasta el 14/12/2026; ahora, 1).
@@ -211,11 +222,16 @@ class Salida:
         self.fallidos_total = 0
         self.fin: str | None = None
         self.extra: dict = {}
+        self.historia_guardada = False
 
     def fila(self, **kw) -> None:
         kw.setdefault("bajado", datetime.now().isoformat(timespec="seconds"))
         if kw.get("disponible") not in (SI, NO):
             kw["disponible"] = SIN_DATO  # la cadena no lo dice (o el parser no lo mira)
+        if self.historia is not None and not kw.get("precio_desde"):
+            with self._lock:  # Super en Casa y Sodimac escriben desde dos hilos
+                kw["precio_desde"] = self.historia.ver(kw.get("sucursal_id"), kw.get("sku"), kw.get("precio"),
+                                                       kw.get("moneda"))
         fila = {c: kw.get(c) for c in COLUMNAS}
         linea = json.dumps(fila, ensure_ascii=False)
         with self._lock:
@@ -267,7 +283,7 @@ def _fila(r) -> dict:
         cadena=r.tienda, sucursal_id=r.sucursal_id, sucursal=r.sucursal_nombre,
         sku=r.sku, barcode=r.barcode, nombre=r.nombre, marca=r.marca, categoria=r.categoria,
         precio=r.precio, precio_lista=r.precio_lista, moneda=r.moneda, url=r.url,
-        disponible=r.disponible, disponible_detalle=r.disponible_detalle,
+        disponible=r.disponible, disponible_detalle=r.disponible_detalle, precio_desde=r.precio_desde,
     )
 
 
@@ -2151,6 +2167,8 @@ def _actualizar_resumen(carpeta: Path, cadena: str, salida: Salida, estado: str 
         "fin": salida.fin,
         "extra": salida.extra,
     }
+    if salida.historia is not None:  # LOi, Sodimac y Super en Casa: desde cuándo hay historia y si se guardó
+        datos[cadena]["historia_precios"] = {**salida.historia.resumen(), "guardada": salida.historia_guardada}
     ruta.write_text(json.dumps(datos, ensure_ascii=False, indent=1), encoding="utf-8")
 
 
@@ -2298,6 +2316,11 @@ def main(argv: list[str] | None = None) -> int:
                     help="de GDU, solo las filas de estas sucursales (por defecto, todas: el scrapeo total de "
                          "los lunes); «adjunto» para las del adjunto del mail "
                          "(veredicto_scrapeo.SUCURSALES_GDU_DEL_ADJUNTO)")
+    ap.add_argument("--historia", default="auto",
+                    help="dónde va la historia de precios de LOi, Sodimac y Super en Casa (historia_precios.py): "
+                         "«auto» (el Drive si el proceso tiene su permiso en las variables de entorno, como el "
+                         "servidor; si no, ningún lado), «drive» (también con el archivo de autorizar_drive.py: la "
+                         "PC de la oficina), «no» o una carpeta. Con --limite-paginas se lee y no se guarda.")
     args = ap.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", stream=sys.stdout)
@@ -2335,7 +2358,8 @@ def _correr(args) -> int:
                 continue
             log.info("=== %s ===", cadena)
             t0 = time.time()
-            salida = Salida(carpeta, cadena)
+            historia = historia_precios.abrir(cadena, getattr(args, "historia", "auto"))
+            salida = Salida(carpeta, cadena, historia=historia)
             exito, error = True, None
             try:
                 disponibles[cadena](salida)
@@ -2344,6 +2368,9 @@ def _correr(args) -> int:
                 log.error("%s: se cortó — %s", cadena, exc, exc_info=True)
             finally:
                 salida.cerrar(exito)
+                # Solo una corrida que terminó bien y sin tope de páginas pone al día la historia.
+                if historia is not None and exito and salida.n > 0 and not args.limite_paginas:
+                    salida.historia_guardada = historia_precios.guardar(historia)
                 _actualizar_resumen(carpeta, cadena, salida, "terminó" if exito else "error", error,
                                     time.time() - t0, bool(args.limite_paginas))
                 if exito:
