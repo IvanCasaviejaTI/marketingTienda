@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **312 funciones** en **20 áreas**: 81 críticas (las usa gente todos los días), 48 con IA y 114 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **313 funciones** en **20 áreas**: 81 críticas (las usa gente todos los días), 48 con IA y 114 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -26,7 +26,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Cenefas: el generador, el editor v2, el informe y lo aprendido](#cenefas) | martes | 28 | 7 | El equipo de Redexpres (las cenefas que se usan) y marketing de Tienda |
 | [El Convertidor y el Diccionario](#convertidor) | martes | 20 | 8 | El equipo de marketing de Tienda Inglesa que arma los listados de cenefas |
 | [Buscar precios y Buscar gemelos](#precios) | jueves | 21 | 7 | Pricing, Santiago y los comerciales de Tienda Inglesa |
-| [Listas de monitoreo, Relacionadas, Buscar pares y Mi surtido](#listas) | jueves | 22 | 5 | Pricing y comerciales que siguen precios de la competencia |
+| [Listas de monitoreo, Relacionadas, Buscar pares y Mi surtido](#listas) | jueves | 23 | 5 | Pricing y comerciales que siguen precios de la competencia |
 | [Productos Tienda Inglesa y la ficha de cadenas](#productos-ti) | jueves | 5 | 1 | Pricing y quien necesita el catálogo del e-commerce |
 | [Mi competencia, las campañas y los precios de la semana](#competencia) | jueves | 13 | 4 | Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta) |
 | [Clientes VIP (confidencial)](#clientes-vip) | miércoles | 24 | 1 | Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso» |
@@ -4104,6 +4104,23 @@ Noche: jueves.
 - **Cómo intentar romperla:**
   - 16 MB (413); un binario (400); JSON roto; 20.001 productos; cortar y Retomar (no duplica); dos veces; sin platform.admin (403).
 - **Datos:** crea Lista, relaciones, items y ficha. · se limpia: Borrar la lista.
+
+### Relacionadas: lo que propone la base viva de productos
+
+`listas.sugerencias-de-la-base` · crítica media · funcion · sin IA · solo en la copia
+
+- **API:** `GET /api/v1/relacionados/lista/{id}/sugerencias` · `POST /api/v1/relacionados/{id}/no-es`
+- **Quién:** Pricing y comerciales que siguen precios de la competencia
+- **Permiso:** precios.listas
+- **Qué hace:** Debajo de los pares de cada producto de Tienda, lo que la base viva dio por el mismo producto (de una búsqueda de Valentina o de una persona), con de dónde salió, foto, precio, disponible y precio sin cambios desde. «Es el mismo» lo suma (POST /relacionados); «No es» queda en la base y no se vuelve a proponer.
+- **Camino feliz:** En la copia: un SKU con un veredicto «sirve» en la base; abrir su relación, ver la sugerencia, tocar «Es el mismo» en una y «No es» en otra, y volver a abrir: ninguna de las dos vuelve.
+- **Casos borde:**
+  - La relación ya tiene un par en esa cadena: no se propone nada de esa cadena.
+  - Una lista compartida o finalizada: no se ven sugerencias.
+  - La base viva todavía cargando o sin contestar: la lista se ve igual, sin sugerencias.
+- **Cómo intentar romperla:**
+  - relaciones=«a,b» (422); 60 ids; la lista de otro (404); «No es» de un producto que no está en la base (404); la base que no contesta en 3 s (sin sugerencias, sin error); 61 por minuto (429).
+- **Datos:** crea Veredictos de persona en la base viva (Drive); con «Es el mismo», items de la lista. · se limpia: Borrar la lista (los veredictos de prueba quedan en la base de la copia).
 
 ### Mi surtido: dónde conviene, cantidades y parecidos
 

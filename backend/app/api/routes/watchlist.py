@@ -710,7 +710,8 @@ async def agregar_item(
 @router.delete("/watchlist/items/{item_id}", status_code=204)
 async def eliminar_item(
     item_id: int,
-    background: BackgroundTasks,
+    # La pone FastAPI; None si se llama directo (las pruebas): ahí no se le enseña nada a la base viva.
+    background: BackgroundTasks = None,
     current_user: User = Depends(require_permission("precios.listas")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -735,7 +736,7 @@ async def eliminar_item(
 
         rel = await db.get(Relacion, item.relacion_id)
         senal = rel_svc.senal_al_sacar(rel.ti_nombre if rel else None, item)
-        if rel is not None:
+        if rel is not None and background is not None:
             background.add_task(relacionadas_de_la_base.aprender_de_lo_sacado, rel.ti_sku, rel.ti_nombre,
                                 {"tienda": item.tienda, "sku": item.sku, "url": item.url, "nombre": item.nombre})
 
