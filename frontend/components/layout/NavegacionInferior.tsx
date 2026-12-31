@@ -73,6 +73,8 @@ export default function NavegacionInferior({ onMenu, onAvisos }: { onMenu: () =>
   return (
     <nav
       aria-label={t("sidebar.navegacion", "Navegación principal")}
+      // Para que lo que aparece abajo (el aviso del tope de Mi pedido) se corra arriba de ella (lib/scroll.ts).
+      data-barra-de-abajo=""
       className="fixed inset-x-0 bottom-0 z-30 border-t border-slate-300 bg-white/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-white/10 dark:bg-navy-900/90 md:hidden"
     >
       <div className="mx-auto flex max-w-md items-stretch px-2">

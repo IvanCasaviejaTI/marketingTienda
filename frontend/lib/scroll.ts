@@ -13,6 +13,8 @@
  * `auto` o `scroll`) y se mueve solo esa. Si no hay ninguna, la página.
  */
 
+import { corrimientoParaVer } from '@/lib/calendario/celular'
+
 export type Bloque = 'start' | 'center'
 
 /** Aire arriba al llevar algo al principio, para que no quede pegado al borde. */
@@ -39,4 +41,28 @@ export function llevarALaVista(el: HTMLElement | null | undefined, { bloque = 's
     ? desde - (caja.clientHeight - r.height) / 2
     : desde - AIRE
   caja.scrollTo({ top: Math.max(0, caja.scrollTop + corrimiento), behavior: 'smooth' })
+}
+
+/**
+ * Que algo que acaba de aparecer abajo de todo (el «Escribiste 502 y el
+ * máximo es 100» de Mi pedido) no quede tapado por la barra de abajo del
+ * teléfono ni por el teclado (QA del 31/12/2026, a 390 px). Si ya se ve, no se
+ * mueve nada; si no, la caja que se desliza baja lo justo. En la notebook la
+ * barra no está y casi nunca hace falta.
+ */
+export function llevarSobreLaBarra(el: HTMLElement | null | undefined): void {
+  if (!el) return
+  const caja = cajaQueSeDesliza(el) ?? (document.scrollingElement as HTMLElement | null)
+  if (!caja) return
+  const r = el.getBoundingClientRect()
+  let borde = window.innerHeight
+  // Con el teclado abierto, lo que se ve termina donde empieza el teclado.
+  const vv = window.visualViewport
+  if (vv) borde = Math.min(borde, vv.offsetTop + vv.height)
+  const barra = document.querySelector<HTMLElement>('[data-barra-de-abajo]')
+  const rb = barra?.getBoundingClientRect()
+  if (rb && rb.height > 0) borde = Math.min(borde, rb.top)
+  const arriba = caja === document.scrollingElement ? 0 : caja.getBoundingClientRect().top
+  const bajar = corrimientoParaVer(r.top, r.bottom, arriba, borde)
+  if (bajar > 0) caja.scrollTo({ top: caja.scrollTop + bajar, behavior: 'smooth' })
 }

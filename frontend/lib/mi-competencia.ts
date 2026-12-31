@@ -137,6 +137,16 @@ export function diaCorto(iso: string | null | undefined): string {
   return m ? `${m[3]}/${m[2]}` : ''
 }
 
+/**
+ * Las columnas de las semanas de la tabla de cadenas, de la más nueva a la más
+ * vieja (como la tabla de productos), con el índice de cada una en `semanas`
+ * (que llega de la más vieja a la más nueva). En el celular la más nueva es la
+ * que se ve sin deslizar (QA del 31/12/2026, a 390 px).
+ */
+export function semanasDeLaMasNueva(semanas: string[]): { fecha: string; i: number }[] {
+  return semanas.map((fecha, i) => ({ fecha, i })).reverse()
+}
+
 /** Cuántos días faltan para `hasta` desde `hoy` (0 = termina hoy; negativo = ya terminó), o null. */
 export function diasQueFaltan(hasta: string | null | undefined, hoy: string): number | null {
   if (!diaCorto(hasta) || !hasta) return null

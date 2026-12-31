@@ -1,7 +1,7 @@
 // Pruebas de lo puro de Mi competencia (lib/mi-competencia.ts).
 // npm run test:mi-competencia
 import {
-  buscarSecciones, cifraDe, descuentoDicho, diaCorto, diasQueFaltan, dondeDicho, filtrar, focoDeAccion, focoValido, perfilVacio,
+  buscarSecciones, cifraDe, descuentoDicho, diaCorto, semanasDeLaMasNueva, diasQueFaltan, dondeDicho, filtrar, focoDeAccion, focoValido, perfilVacio,
   ordenar, porCadena, precioDicho, resumenDelDia, seccionDe, seccionDicha, sinTusSecciones, sumar, tituloDe, tonoDe,
   cuandoDicho, haciaDonde, seccionesParaElegir, signoDeMoneda, variacionDicha,
   type CampanaDelComercial, type PerfilComercial,
@@ -27,6 +27,10 @@ igual('…y nada si no se escribió nada', buscarSecciones(['Almacén'], '  ', [
 console.log('Las fechas')
 igual('el día corto', diaCorto('2026-12-21'), '21/12')
 igual('…vacío si no es fecha', diaCorto(''), '')
+igual('las semanas de la tabla: la más nueva primero, con su índice',
+  semanasDeLaMasNueva(['2026-12-14', '2026-12-21']), [{ fecha: '2026-12-21', i: 1 }, { fecha: '2026-12-14', i: 0 }])
+igual('…una sola semana, igual', semanasDeLaMasNueva(['2026-12-21']), [{ fecha: '2026-12-21', i: 0 }])
+igual('…sin semanas, ninguna columna', semanasDeLaMasNueva([]), [])
 igual('termina hoy', diasQueFaltan('2026-12-15', '2026-12-15'), 0)
 igual('termina mañana', diasQueFaltan('2026-12-16', '2026-12-15'), 1)
 igual('en una semana', diasQueFaltan('2026-12-22', '2026-12-15'), 7)

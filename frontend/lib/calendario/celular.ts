@@ -74,6 +74,21 @@ export function bordesDelScroll(
 }
 
 /**
+ * Cuánto bajar lo que se desliza para que algo que apareció abajo (el aviso
+ * debajo de una casilla) quede arriba de lo que tapa el borde de abajo (la
+ * barra del teléfono o el teclado), con `aire` de margen. Si ya se ve, 0. Lo
+ * justo y nunca tanto como para que se vaya su borde de arriba. Pura: todo en
+ * píxeles de la ventana (getBoundingClientRect).
+ */
+export function corrimientoParaVer(
+  arriba: number, abajo: number, bordeDeArriba: number, bordeDeAbajo: number, aire = 12,
+): number {
+  const falta = abajo + aire - bordeDeAbajo
+  if (falta <= 0) return 0
+  return Math.max(0, Math.min(falta, arriba - bordeDeArriba - aire))
+}
+
+/**
  * El ancho de un día en el celular, según el lugar que queda para los días
  * (el ancho de la sección menos la columna de categorías): una semana entera
  * a la vista. Ni menos de 32 px (no se leería) ni más de 48 (en una pantalla
