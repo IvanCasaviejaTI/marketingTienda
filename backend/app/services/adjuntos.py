@@ -38,6 +38,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.models.adjuntos import CalendarioAdjunto
 from app.models.calendario import CalendarioTarea
+from app.services import almacen
 from app.services.espacio import entra, hay_lugar
 
 logger = logging.getLogger(__name__)
@@ -182,6 +183,12 @@ async def exigir_lugar(db: AsyncSession, nuevos: int) -> None:
         raise HTTPException(status_code=507, detail=_LLENO.format(tope=settings.ADJUNTOS_TOPE_MB))
     if not await hay_lugar(db, nuevos):
         raise HTTPException(status_code=507, detail=_BASE_LLENA)
+
+
+async def para_la_columna(leidos: list[tuple[str, str, bytes]]) -> list[bytes]:
+    """Lo que va en `datos` de cada (nombre, tipo, bytes), en el mismo orden: la referencia al archivo en el Drive
+    o, si el Drive no anda, los bytes, como siempre (app/services/almacen.py, 31/12/2026). Suben todos a la vez."""
+    return await almacen.guardar_varios(almacen.CALENDARIO_ADJUNTOS, [(n, d, t) for n, t, d in leidos])
 
 
 async def de_los_comentarios(db: AsyncSession, tarea_id: str) -> dict[str, list[dict]]:

@@ -1359,16 +1359,22 @@ async def guardar_foto(db, url: str, jpeg: bytes) -> bool:
 
     from app.models.foto_de_cadena import FotoDeCadena
     from app.models.watchlist_item import WatchlistItem
+    from app.services import almacen
     from app.services.espacio import hay_lugar
 
     if len(url) > 500:
         return False
     if (await db.execute(select(WatchlistItem.id).where(WatchlistItem.imagen == url).limit(1))).first() is None:
         return False
-    if not await hay_lugar(db, len(jpeg)):
+    # La foto va al Drive y la base guarda solo dónde está (almacen, 31/12/2026); si el Drive no anda, la foto,
+    # como siempre. `tamano` es siempre lo que pesa la foto.
+    clave = clave_de_foto(url)
+    guardada = await almacen.guardar(almacen.FOTOS_DE_CADENAS, f"{clave}.jpg", jpeg, "image/jpeg")
+    if not await hay_lugar(db, len(guardada)):
+        await almacen.borrar(guardada)
         return False
     await db.execute(insert(FotoDeCadena).values(
-        url_hash=clave_de_foto(url), url=url, jpeg=jpeg, tamano=len(jpeg),
+        url_hash=clave, url=url, jpeg=guardada, tamano=len(jpeg),
     ).on_conflict_do_nothing(index_elements=["url_hash"]))
     await db.commit()
     return True
@@ -1385,11 +1391,20 @@ async def foto_para_pantalla(url: str | None, db=None) -> bytes | None:
         return guardada[1]
     if db is not None:
         from app.models.foto_de_cadena import FotoDeCadena
+        from app.services import almacen
 
         fila = await db.get(FotoDeCadena, clave_de_foto(url))
         if fila is not None:
-            _recordar_en_pantalla(url, fila.jpeg)
-            return fila.jpeg
+            # En el Drive (la referencia) o en la base (las de antes). Si el Drive no la da, se vuelve a bajar
+            # de la cadena, como una que nunca se guardó: la pantalla no se queda sin foto.
+            try:
+                jpeg = await almacen.leer(fila.jpeg)
+            except almacen.ArchivoNoDisponible as exc:
+                log.warning("relacionados: la foto %s no salió del Drive — %s", url[:120], exc)
+                jpeg = None
+            if jpeg:
+                _recordar_en_pantalla(url, jpeg)
+                return jpeg
     grande = await miniatura_para_ver(url)
     chica = await asyncio.to_thread(_achicar_para_pantalla, grande) if grande else None
     _recordar_en_pantalla(url, chica)

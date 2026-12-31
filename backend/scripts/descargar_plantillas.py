@@ -28,6 +28,9 @@ def slug(s) -> str:
 
 
 async def main() -> int:
+    from app.services import almacen  # noqa: PLC0415
+
+    almacen.preparar_para_un_script()
     if len(sys.argv) < 2:
         print(__doc__)
         return 2
@@ -77,7 +80,8 @@ async def main() -> int:
             )
             tiene = bool(r["source_pptx"])
             if tiene:
-                (sub / "source.pptx").write_bytes(r["source_pptx"])
+                # Del Drive (la columna guarda la referencia) o de la base: app/services/almacen.py.
+                (sub / "source.pptx").write_bytes(almacen.leer_sincronico(r["source_pptx"]))
             manifest["v2"].append({
                 "id": str(r["id"]), "name": r["name"], "category": r["category"],
                 "formats": list(r["formats"] or []), "created_at": str(r["created_at"]),

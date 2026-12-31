@@ -53,6 +53,7 @@ from app.services.cenefas.formatos_de_hoja import (             # noqa: E402
     misma_hoja, papel_cm,
 )
 from app.services.cenefas.pptx_importer import medir_hoja       # noqa: E402
+from app.services import almacen                                 # noqa: E402
 
 
 async def main(escribir: bool) -> int:
@@ -65,6 +66,7 @@ async def main(escribir: bool) -> int:
     Session = async_sessionmaker(engine, expire_on_commit=False)
 
     cambiadas = 0
+    almacen.preparar_para_un_script()   # el PPTX puede estar en el Drive (app/services/almacen.py)
     async with Session() as db:
         filas = (await db.execute(
             select(CenefaTemplateV2).order_by(CenefaTemplateV2.name)
@@ -75,7 +77,7 @@ async def main(escribir: bool) -> int:
         print("-" * 100)
         for t in filas:
             fmt = (t.definition or {}).get("master_format")
-            medida = medir_hoja(t.source_pptx) if t.source_pptx else None
+            medida = medir_hoja(almacen.leer_sincronico(t.source_pptx)) if t.source_pptx else None
             if medida:
                 real = (medida["ancho_cm"], medida["alto_cm"])
                 texto_real = f"{real[0]:.3f}x{real[1]:.3f}"

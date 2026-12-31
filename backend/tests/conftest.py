@@ -87,3 +87,14 @@ def _escuadron_sin_red(monkeypatch):
 def en_la_oficina(_escuadron_sin_red):
     """Lo que el servidor contó en la oficina del Escuadrón durante la prueba."""
     return _escuadron_sin_red
+
+
+@pytest.fixture(autouse=True)
+def _archivos_sin_drive():
+    """Ninguna prueba sube ni baja del Drive de verdad (app/services/almacen.py, 31/12/2026): sin almacén, los
+    archivos quedan en la base como siempre. Las del almacén ponen el suyo de mentira (almacen.usar)."""
+    from app.services import almacen
+
+    almacen.usar(None)
+    yield
+    almacen.olvidar()

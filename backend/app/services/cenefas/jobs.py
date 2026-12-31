@@ -10,6 +10,7 @@ from sqlalchemy import or_, select, text, update
 
 from app.core.config import settings
 from app.core.database import AsyncSessionLocal
+from app.services import almacen
 from app.services.espacio import compactar_en_segundo_plano, transaccion_actual
 from app.models.cenefa_job import CenefaJob
 from app.models.cenefa_template_v2 import CenefaTemplateV2
@@ -92,12 +93,24 @@ class StagedJob:
     vigencia:          str = ""
 
 
+_PPTX = "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+
+
 async def store_job_result(job_id: uuid.UUID, pptx_bytes: bytes) -> None:
+    # El archivo va al Drive y `result_bytes` guarda dónde está (o los bytes, si el Drive no anda): almacen,
+    # 31/12/2026. Sube antes de abrir la conexión (no la tiene tomada mientras tanto) y queda también en la memoria
+    # del proceso: la descarga que sigue sale de ahí, sin esperar al Drive.
+    es_pdf = pptx_bytes[:4] == b"%PDF"
+    guardado = await almacen.guardar(
+        almacen.CENEFAS_RESULTADOS, f"{job_id}.{'pdf' if es_pdf else 'pptx'}", pptx_bytes,
+        "application/pdf" if es_pdf else _PPTX,
+    )
     async with AsyncSessionLocal() as db:
         job = await _get_job(db, job_id)
         if job is None:
+            await almacen.borrar(guardado)
             return
-        job.result_bytes = pptx_bytes
+        job.result_bytes = guardado
         await db.commit()
 
 
@@ -107,11 +120,13 @@ async def get_job_result(job_id: uuid.UUID) -> bytes | None:
     # este mismo endpoint, y con el dict eso ya daba 410 en el segundo
     # click -- guardado en Postgres no hay presión de memoria que obligue a
     # limpiarlo apenas se sirve una vez.
+    #
+    # Del Drive o de la base (almacen.leer): si está en el Drive y no se puede
+    # traer, almacen.ArchivoNoDisponible (las rutas lo dicen con un 503).
     async with AsyncSessionLocal() as db:
         job = await _get_job(db, job_id)
-        if job is None:
-            return None
-        return job.result_bytes
+        guardado = job.result_bytes if job is not None else None
+    return await almacen.leer(guardado) if guardado is not None else None
 
 
 async def store_job_products(job_id: uuid.UUID, staged: StagedJob) -> None:
@@ -585,7 +600,8 @@ async def _resolve_template_v2(db, template_id: uuid.UUID) -> tuple[dict, bytes 
     # plantillas, y cualquier regla por mundo sería de mentira justo donde
     # más importa: ver `pruebas.es_de_pruebas`.
     definicion = {**(tmpl.definition or {}), "category": tmpl.category}
-    return definicion, tmpl.source_pptx
+    # El PPTX original, del Drive (la primera vez por arranque; después, de la memoria) o de la base: almacen.
+    return definicion, await almacen.leer(tmpl.source_pptx)
 
 
 async def _resolve_template_def(
@@ -680,16 +696,25 @@ async def recuperar_jobs_huerfanos(arranque: datetime) -> int:
 async def purgar_archivos_vencidos(horas: int) -> tuple[int, int]:
     """Una pasada de retencion. Devuelve (archivos_purgados, previews_vencidos)."""
     corte = datetime.now(timezone.utc) - timedelta(hours=horas)
+    terminadas_vencidas = (
+        CenefaJob.status.in_(("done", "error")),
+        # coalesce a mano: los jobs viejos no siempre tienen completed_at
+        or_(CenefaJob.completed_at < corte,
+            CenefaJob.completed_at.is_(None) & (CenefaJob.created_at < corte)),
+    )
     async with AsyncSessionLocal() as db:
+        # Los resultados que están en el Drive (solo la referencia, sin leer
+        # archivos): se sacan de ahí después de vaciarlos acá.
+        en_el_drive = list((await db.execute(
+            select(CenefaJob.result_bytes)
+            .where(*terminadas_vencidas, almacen.solo_referencias(CenefaJob.result_bytes))
+        )).scalars().all())
         # 1. Corridas terminadas, verificadas o no: se va el archivo, queda
         #    el numero (y si alguien la verifico, que es lo que cuenta el informe).
         r1 = await db.execute(
             update(CenefaJob)
             .where(
-                CenefaJob.status.in_(("done", "error")),
-                # coalesce a mano: los jobs viejos no siempre tienen completed_at
-                or_(CenefaJob.completed_at < corte,
-                    CenefaJob.completed_at.is_(None) & (CenefaJob.created_at < corte)),
+                *terminadas_vencidas,
                 or_(CenefaJob.result_bytes.isnot(None),
                     CenefaJob.staged_data.isnot(None),
                     CenefaJob.staged_source_pptx.isnot(None),
@@ -715,6 +740,7 @@ async def purgar_archivos_vencidos(horas: int) -> tuple[int, int]:
         purgados, vencidos = r1.rowcount or 0, r2.rowcount or 0
         xid = await transaccion_actual(db) if purgados or vencidos else None
         await db.commit()
+    await almacen.borrar(*en_el_drive)
     if xid is not None:
         # Sin esto el lugar no vuelve: Postgres lo guarda para sí. No hace
         # fila detrás de quien esté usando la tabla (eso colgaba las pantallas

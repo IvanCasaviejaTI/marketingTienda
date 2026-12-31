@@ -38,6 +38,7 @@ from app.models.adjuntos import CalendarioAdjunto
 from app.models.calendario import CalendarioTarea
 from app.models.user import User
 from app.services import adjuntos as reglas
+from app.services import almacen
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/calendario", tags=["calendario-adjuntos"])
@@ -125,10 +126,12 @@ async def adjuntar(
     # y el de la base: ver reglas.exigir_lugar.
     await reglas.exigir_lugar(db, sum(len(d) for _, _, d in leidos))
 
-    for nombre, tipo, datos in leidos:
+    # Los archivos van al Drive y `datos` guarda dónde están (o los bytes, si el Drive no anda): almacen.
+    en_la_columna = await reglas.para_la_columna(leidos)
+    for (nombre, tipo, datos), guardado in zip(leidos, en_la_columna):
         db.add(CalendarioAdjunto(
-            id=reglas.nuevo_id(), tarea_id=tarea.id, nombre=nombre, tipo_mime=tipo, tamano=len(datos), datos=datos,
-            subido_por_id=current_user.id,
+            id=reglas.nuevo_id(), tarea_id=tarea.id, nombre=nombre, tipo_mime=tipo, tamano=len(datos),
+            datos=guardado, subido_por_id=current_user.id,
         ))
     await db.flush()
     adjuntos = await lista_para(db, tarea, current_user)
@@ -159,6 +162,8 @@ async def bajar_adjunto(
     )).scalar_one_or_none()
     if datos is None:
         raise HTTPException(status_code=404, detail=_YA_NO_ESTA)
+    # Del Drive (la columna guarda la referencia) o de la base, si es de antes: almacen.
+    datos = await almacen.leer_para_servir(datos)
     encabezados = {
         "Content-Disposition": _adjunto(nombre),
         # Se baja, no se abre en el navegador: que no adivine otro tipo.
@@ -193,6 +198,12 @@ async def sacar_adjunto(
         raise HTTPException(status_code=409, detail=_DEL_COMENTARIO)
     if not _puede_adjuntar(current_user, tarea):
         raise HTTPException(status_code=403, detail=_QUIEN_ADJUNTA)
+    # Si está en el Drive, se saca de ahí después de borrarlo de la base (solo la referencia: sin leer el archivo).
+    en_el_drive = (await db.execute(
+        select(CalendarioAdjunto.datos)
+        .where(CalendarioAdjunto.id == adjunto_id, almacen.solo_referencias(CalendarioAdjunto.datos))
+    )).scalar_one_or_none()
     await db.execute(delete(CalendarioAdjunto).where(CalendarioAdjunto.id == adjunto_id))
     await db.commit()
+    await almacen.borrar(en_el_drive)
     return {"id": adjunto_id, "sacado": True}

@@ -18,7 +18,7 @@ from app.models.facturacion_cuenta import FacturacionCuenta
 from app.models.facturacion_documento import FacturacionDocumento
 from app.models.facturacion_movimiento import FacturacionMovimiento
 from app.models.user import User
-from app.services import adjuntos
+from app.services import adjuntos, almacen
 from app.services.facturacion.cuentas import listar_cuentas
 from app.services.facturacion.extraccion import TIPOS_DE_FOTO, extraer_factura_raw, registrar_uso_extraccion
 from app.services.facturacion.recomendacion import cuenta_recomendada
@@ -80,19 +80,25 @@ async def crear_documentos_y_extraer(
     revisión, igual que si fuera la única factura de la carga."""
     cuentas_activas = [c.nombre for c in await listar_cuentas(db)]
 
-    resultados = await asyncio.gather(
-        *[extraer_factura_raw(file_bytes, cuentas_activas, content_type or "application/pdf")
-          for _, content_type, file_bytes in archivos],
-        return_exceptions=True,
+    # Mientras Valentina lee, los archivos suben al Drive (almacen: la columna guarda la referencia; si el Drive no
+    # anda, los bytes, como siempre): la subida no suma tiempo a la carga.
+    resultados, en_la_columna = await asyncio.gather(
+        asyncio.gather(
+            *[extraer_factura_raw(file_bytes, cuentas_activas, content_type or "application/pdf")
+              for _, content_type, file_bytes in archivos],
+            return_exceptions=True,
+        ),
+        almacen.guardar_varios(almacen.FACTURACION, [(filename, file_bytes, content_type or "application/pdf")
+                                                     for filename, content_type, file_bytes in archivos]),
     )
 
     documentos: list[FacturacionDocumento] = []
-    for (filename, content_type, file_bytes), resultado in zip(archivos, resultados):
+    for (filename, content_type, file_bytes), resultado, guardado in zip(archivos, resultados, en_la_columna):
         documento = FacturacionDocumento(
             filename=filename,
             content_type=content_type or "application/pdf",
             file_size_bytes=len(file_bytes),
-            file_bytes=file_bytes,
+            file_bytes=guardado,
             status=_ESTADO_PENDIENTE,
             uploaded_by_id=user_id,
         )
