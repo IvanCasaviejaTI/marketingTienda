@@ -10,8 +10,8 @@ cada área.
   POST   /packaging/solicitudes/{id}/archivos      — adjuntar al troquel o a los legales (multipart)
   DELETE /packaging/archivos/{id}                  — sacar un archivo del pedido
   GET    /packaging/archivos/{id}/enlace           — el link firmado para bajarlo (dura 10 minutos)
-  POST   /packaging/solicitudes/{id}/entregas      — un área entrega: comentario y/o archivos (multipart)
-  POST   /packaging/entregas/{id}/revision         — quien coordina la aprueba o la rechaza con un motivo
+  POST   /packaging/solicitudes/{id}/entregas      — un área entrega (o quien coordina comenta): texto y/o archivos (multipart)
+  POST   /packaging/entregas/{id}/revision         — quien coordina aprueba o rechaza la entrega de un área, con un motivo
   GET    /packaging/manuales                       — qué manuales de marca hay cargados (todo Packaging)
   GET    /packaging/manuales/{tipo}/enlace         — el link firmado para abrir uno (todo Packaging, 10 minutos)
   PUT    /packaging/manuales/{tipo}                — subirlo o reemplazarlo, en PDF (packaging.tablero.manage)
@@ -25,7 +25,11 @@ Pedido de quien coordina Packaging (29/12/2026, reenviado por Ivan):
   entra al tablero.
 - Cada área sube sus entregas (archivos y comentarios) en la ficha del pedido. Hasta que quien coordina
   (packaging.tablero.manage) la aprueba, la ven solo quien la subió y quien coordina; aprobada, todos los que
-  entran al tablero. Lo que sube quien coordina queda aprobado de una.
+  entran al tablero.
+
+Ivan (31/12/2026): «en vez de entregar sería comentar» y «si yo en el comentario pido cambios, ¿por qué me aparece
+como aprobado?». Lo que manda quien coordina es un comentario, no una entrega: no se aprueba ni aprueba nada, lo ven
+todos los del tablero y les avisa a los del pedido en la campanita (app/services/packaging_comentarios.py).
 
 Los archivos van al Storage de Supabase, no a la base: ver app/services/packaging_archivos.py.
 """
@@ -44,9 +48,11 @@ from app.core.deps import client_ip, require_any_permission, require_permission
 from app.core.externos import puede_tener
 from app.core.rate_limit import limiter
 from app.models.audit_log import AuditLog
+from app.models.notificacion import Notificacion
 from app.models.packaging import PackagingArchivo, PackagingEntrega, PackagingSolicitud
 from app.models.user import User
 from app.services import packaging_archivos as archivos_svc
+from app.services import packaging_comentarios as comentarios
 
 router = APIRouter(prefix="/packaging", tags=["packaging"])
 
@@ -428,7 +434,9 @@ async def _entregas_que_ve(db: AsyncSession, solicitud_id: int, user: User, *, s
     if solo is not None:
         consulta = consulta.where(PackagingEntrega.id == solo)
     if not coordina:
-        consulta = consulta.where(or_(PackagingEntrega.estado == "aprobada", PackagingEntrega.subido_por_id == user.id))
+        consulta = consulta.where(or_(
+            PackagingEntrega.estado.in_(comentarios.A_LA_VISTA), PackagingEntrega.subido_por_id == user.id,
+        ))
     filas = (await db.execute(consulta)).all()
     ids = [e.id for e, _, _ in filas]
     por_entrega: dict[int, list[dict]] = {}
@@ -438,22 +446,27 @@ async def _entregas_que_ve(db: AsyncSession, solicitud_id: int, user: User, *, s
             .order_by(PackagingArchivo.created_at, PackagingArchivo.id)
         )).scalars():
             por_entrega.setdefault(a.entrega_id, []).append(_archivo(a, None))
-    return [
-        {
-            "id": e.id,
-            "etapa": e.etapa,
-            "comentario": e.comentario,
-            "estado": e.estado,
-            "motivo": e.motivo,
-            "subido_por_id": e.subido_por_id,
-            "subido_por": subio,
-            "fecha": _iso(e.created_at),
-            "revisado_por": reviso,
-            "revisado_at": _iso(e.revisado_at),
-            "archivos": por_entrega.get(e.id, []),
-        }
-        for e, subio, reviso in filas
-    ]
+    return [_entrega(e, subio, reviso, por_entrega.get(e.id, [])) for e, subio, reviso in filas]
+
+
+def _entrega(e: PackagingEntrega, subio: str | None, reviso: str | None, archivos: list[dict]) -> dict:
+    """Una fila del historial. Un comentario de quien coordina sale como «comentario», sin quién lo revisó: también
+    los de antes del 31/12/2026, que quedaban «aprobados» por quien los escribía (comentarios.es_comentario). Así la
+    ficha no dice «Aprobada» en un comentario que, por ejemplo, pide cambios."""
+    comentario = comentarios.es_comentario(e.estado, e.subido_por_id, e.revisado_por_id)
+    return {
+        "id": e.id,
+        "etapa": e.etapa,
+        "comentario": e.comentario,
+        "estado": comentarios.COMENTARIO if comentario else e.estado,
+        "motivo": None if comentario else e.motivo,
+        "subido_por_id": e.subido_por_id,
+        "subido_por": subio,
+        "fecha": _iso(e.created_at),
+        "revisado_por": None if comentario else reviso,
+        "revisado_at": None if comentario else _iso(e.revisado_at),
+        "archivos": archivos,
+    }
 
 
 @router.get("/solicitudes/{solicitud_id}/ficha")
@@ -589,8 +602,15 @@ async def entregar(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_permission(PERMISO_VER_TABLERO)),
 ):
-    """Un área entrega lo suyo en una etapa del pedido (por defecto, la etapa en la que está): un comentario y/o
-    archivos. Queda pendiente hasta que quien coordina la aprueba; si la sube quien coordina, queda aprobada."""
+    """Lo que se manda desde «Comentarios y archivos» de la ficha, en una etapa del pedido (por defecto, la etapa en
+    la que está): un texto y/o archivos.
+
+    - De un área (sin packaging.tablero.manage) es una **entrega**: queda pendiente hasta que quien coordina la
+      aprueba o la rechaza (revisar_entrega), y hasta entonces la ven solo quien la subió y quien coordina.
+    - De quien coordina es un **comentario** (31/12/2026): no se aprueba ni aprueba nada, lo ven todos los del
+      tablero y a los del pedido les llega a la campanita «Fulano comentó en el pedido…» (_avisar_del_comentario).
+
+    Devuelve la fila del historial y `avisados`: a cuántos les llegó el aviso (0 en una entrega)."""
     solicitud = await _solicitud_o_404(db, solicitud_id)
     etapa = (etapa or "").strip() or solicitud.estado
     if etapa not in ESTADOS:
@@ -603,13 +623,12 @@ async def entregar(
         raise HTTPException(status_code=422, detail="Escribí un comentario o subí al menos un archivo.")
 
     alm, listos = (await _validar_y_subir(db, solicitud.id, archivos)) if archivos else (None, [])
-    coordina = puede_tener(user, PERMISO_GESTIONAR)
+    # Quien coordina comenta (no se aprueba); un área entrega (espera la aprobación de quien coordina).
+    estado = comentarios.estado_al_subir(coordina=puede_tener(user, PERMISO_GESTIONAR))
+    avisados = 0
     try:
         entrega = PackagingEntrega(
-            solicitud_id=solicitud.id, etapa=etapa, comentario=texto,
-            estado="aprobada" if coordina else "pendiente", subido_por_id=user.id,
-            revisado_por_id=user.id if coordina else None,
-            revisado_at=datetime.now(timezone.utc) if coordina else None,
+            solicitud_id=solicitud.id, etapa=etapa, comentario=texto, estado=estado, subido_por_id=user.id,
         )
         db.add(entrega)
         await db.flush()
@@ -618,12 +637,47 @@ async def entregar(
                 id=archivo_id, solicitud_id=solicitud.id, entrega_id=entrega.id, nombre=nombre, tipo_mime=tipo,
                 tamano=tamano, clave=clave, subido_por_id=user.id,
             ))
+        if estado == comentarios.COMENTARIO:
+            avisados = await _avisar_del_comentario(db, solicitud, entrega, user, [nombre for _, nombre, *_ in listos])
         await db.commit()
     except Exception:
         if alm is not None:
             await archivos_svc.borrar_del_storage(alm, [c for *_, c in listos])
         raise
-    return (await _entregas_que_ve(db, solicitud.id, user, solo=entrega.id))[0]
+    return {**(await _entregas_que_ve(db, solicitud.id, user, solo=entrega.id))[0], "avisados": avisados}
+
+
+async def _avisar_del_comentario(
+    db: AsyncSession, solicitud: PackagingSolicitud, entrega: PackagingEntrega, autor: User, archivos: list[str],
+) -> int:
+    """El aviso de un comentario de quien coordina, a la campanita de los del pedido (comentarios.a_quien_avisar):
+    quien lo pidió, quien lo tiene y quienes ya comentaron o entregaron en él, nunca a quien comentó. Solo a los que
+    siguen activos y entran al tablero: el aviso abre la ficha del pedido. Solo campanita, como los comentarios de
+    las tarjetas (avisos_por_mail.SOLO_CAMPANITA). Va en la misma transacción que el comentario. Devuelve a cuántos."""
+    participantes = (await db.execute(
+        select(PackagingEntrega.subido_por_id).where(PackagingEntrega.solicitud_id == solicitud.id).distinct()
+    )).scalars().all()
+    ids = comentarios.a_quien_avisar(autor.id, solicitud.creado_por_id, solicitud.asignado_a_id, participantes)
+    if not ids:
+        return 0
+    personas = {
+        p.id: p for p in (await db.execute(
+            select(User).where(User.id.in_(ids), User.is_active.is_(True))
+        )).scalars()
+    }
+    mensaje = comentarios.mensaje_del_aviso(autor.full_name, solicitud.marca, solicitud.producto, entrega.comentario, archivos)
+    ref = comentarios.referencia(solicitud.id, entrega.id)
+    avisados = 0
+    for uid in ids:
+        persona = personas.get(uid)
+        if persona is None or not puede_tener(persona, PERMISO_VER_TABLERO):
+            continue
+        db.add(Notificacion(
+            user_id=uid, tipo=comentarios.ORIGEN, mensaje=mensaje, origen_tipo=comentarios.ORIGEN, origen_ref=ref,
+            mail_pendiente=False,
+        ))
+        avisados += 1
+    return avisados
 
 
 @router.post("/entregas/{entrega_id}/revision")
@@ -633,11 +687,14 @@ async def revisar_entrega(
     db: AsyncSession = Depends(get_db),
     user: User = Depends(require_permission(PERMISO_GESTIONAR)),
 ):
-    """Quien coordina aprueba una entrega (desde ahí la ven todos los que entran al tablero) o la rechaza con un
-    motivo (la siguen viendo solo quien la subió, con el motivo, y quien coordina)."""
+    """Quien coordina aprueba la entrega de un área (desde ahí la ven todos los que entran al tablero) o la rechaza con
+    un motivo (la siguen viendo solo quien la subió, con el motivo, y quien coordina). Un comentario de quien coordina
+    no se revisa (31/12/2026)."""
     entrega = await db.get(PackagingEntrega, entrega_id)
     if entrega is None:
         raise HTTPException(status_code=404, detail="No encontramos esa entrega.")
+    if comentarios.es_comentario(entrega.estado, entrega.subido_por_id, entrega.revisado_por_id):
+        raise HTTPException(status_code=400, detail="Es un comentario: no se aprueba ni se rechaza.")
     entrega.estado = payload.estado
     entrega.motivo = payload.motivo
     entrega.revisado_por_id = user.id

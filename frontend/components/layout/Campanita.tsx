@@ -15,6 +15,7 @@ import { alcanceDe } from "@/lib/alcance";
 import { destinoDeAvisoSinAccion } from "@/lib/calendario/sin-accion";
 import { destinoDeCadenaArreglada } from "@/lib/precios/soporte";
 import { destinoDelAviso as destinoDeSugerencia, destinoDelAvisoDeNueva } from "@/lib/sugerencias";
+import { destinoDelAvisoDePackaging } from "@/lib/packaging-avisos";
 import type { CurrentUser } from "@/types";
 import { useAvisos } from "@/store/avisos";
 
@@ -158,6 +159,8 @@ function resolverDestino(n: Notificacion, user?: CurrentUser | null): string | n
   if (n.origen_tipo === "sugerencia") return destinoDeSugerencia(n.origen_ref);
   // «Entró una sugerencia nueva» (a quien las administra): «Todas», con esa marcada.
   if (n.origen_tipo === "sugerencia_nueva") return destinoDelAvisoDeNueva(n.origen_ref);
+  // «Fulano comentó en el pedido «…»» de Packaging (31/12/2026): la ficha de ese pedido en el tablero.
+  if (n.origen_tipo === "packaging_comentario") return destinoDelAvisoDePackaging(n.origen_ref);
   // La carga de un archivo de relaciones trajo algunas «para revisar». La
   // referencia es la lista: llega abierta (las listas arrancan plegadas,
   // 08/12/2026; lo mismo que destino() en backend/app/services/avisos_por_mail.py).

@@ -45,7 +45,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.models.packaging import PackagingArchivo
-from app.services import adjuntos
+from app.services import adjuntos, packaging_comentarios
 from app.services.espacio import entra
 
 logger = logging.getLogger(__name__)
@@ -279,8 +279,10 @@ def etapa_inicial(tipo_trabajo: str) -> str:
 
 def ve_la_entrega(estado: str, subido_por_id: int | None, usuario_id: int, *, coordina: bool) -> bool:
     """Quién ve una entrega de un área: quien coordina, siempre; quien la subió, siempre (también para ver por qué
-    se la rechazaron); los demás, solo si está aprobada. Pura."""
-    return coordina or estado == "aprobada" or (subido_por_id is not None and subido_por_id == usuario_id)
+    se la rechazaron); los demás, solo si está aprobada. Un comentario de quien coordina (31/12/2026, ver
+    app/services/packaging_comentarios.py) lo ven todos, como una aprobada. Pura."""
+    return (coordina or estado in packaging_comentarios.A_LA_VISTA
+            or (subido_por_id is not None and subido_por_id == usuario_id))
 
 
 def puede_adjuntar_al_pedido(usuario_id: int, creado_por_id: int | None, *, coordina: bool, crea: bool) -> bool:

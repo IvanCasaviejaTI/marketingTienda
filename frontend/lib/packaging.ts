@@ -440,7 +440,21 @@ export type ArchivoPackaging = {
   puedo_sacar: boolean;
 };
 
-export type EstadoEntregaPackaging = "pendiente" | "aprobada" | "rechazada";
+/**
+ * Lo que hay en «Comentarios y archivos» de la ficha (31/12/2026):
+ *
+ * - La entrega de un área (quien entra al tablero sin «Mover, asignar…»):
+ *   pendiente, aprobada o rechazada por quien coordina. Es lo que pidió quien
+ *   coordina Packaging («que solo vean lo que yo apruebo») y no cambia.
+ * - El comentario de quien coordina («comentario»). Ivan: «si yo en el
+ *   comentario pido cambios, ¿por qué me aparece como aprobado?». No se
+ *   aprueba ni aprueba nada y no lleva estado a la vista. El servidor manda
+ *   así también los de antes, que quedaban «aprobados» por quien los escribía
+ *   (backend/app/services/packaging_comentarios.py).
+ */
+export type EstadoEntregaPackaging = "pendiente" | "aprobada" | "rechazada" | "comentario";
+/** Los estados de una entrega de un área: los que se revisan y se muestran. */
+export type EstadoRevisableEntrega = Exclude<EstadoEntregaPackaging, "comentario">;
 
 export type EntregaPackaging = {
   id: number;
@@ -516,12 +530,66 @@ export function sumarArchivosPackaging<T extends { name: string; size: number }>
   return { lista, avisos };
 }
 
-/** Cómo se dice el estado de una entrega en la ficha. */
-export const ESTADO_ENTREGA_LABEL: Record<EstadoEntregaPackaging, string> = {
+/** Cómo se dice el estado de una entrega de un área en la ficha. Un comentario no lleva: ver `estadoAMostrar`. */
+export const ESTADO_ENTREGA_LABEL: Record<EstadoRevisableEntrega, string> = {
   pendiente: "Esperando aprobación",
   aprobada: "Aprobada",
   rechazada: "Rechazada",
 };
+
+/** Si es un comentario de quien coordina y no la entrega de un área. */
+export function esComentarioPackaging(e: Pick<EntregaPackaging, "estado">): boolean {
+  return e.estado === "comentario";
+}
+
+/** El estado que se muestra en el historial, o null en un comentario: ahí no va «Aprobada» (Ivan, 31/12/2026). */
+export function estadoAMostrar(e: Pick<EntregaPackaging, "estado">): EstadoRevisableEntrega | null {
+  return e.estado === "comentario" ? null : e.estado;
+}
+
+/** Si quien coordina tiene que aprobarla o rechazarla: las entregas pendientes o rechazadas, nunca un comentario. */
+export function seRevisa(e: Pick<EntregaPackaging, "estado">, puedoRevisar: boolean): boolean {
+  return puedoRevisar && (e.estado === "pendiente" || e.estado === "rechazada");
+}
+
+/**
+ * Lo que dice la caja de «Comentarios y archivos». Quien coordina comenta (Ivan,
+ * 31/12/2026: «en vez de entregar sería comentar»): lo ven todos y no espera
+ * aprobación. Un área entrega: lo ven ella y quien coordina hasta que lo aprueba.
+ */
+export function textosDelEnvio(puedoRevisar: boolean): {
+  boton: string; enviando: string; ayuda: string; placeholder: string; error: string;
+} {
+  return puedoRevisar
+    ? {
+      boton: "Comentar",
+      enviando: "Comentando…",
+      ayuda: "Lo ven todos los del pedido.",
+      placeholder: "Qué hay que cambiar, qué falta o qué sigue.",
+      error: "No se pudo mandar el comentario. Probá de nuevo.",
+    }
+    : {
+      boton: "Entregar",
+      enviando: "Entregando…",
+      ayuda: "Lo ven quien coordina Packaging y vos; cuando lo aprueba, lo ven todos.",
+      placeholder: "Qué mandás, qué cambió o qué falta.",
+      error: "No se pudo entregar. Probá de nuevo.",
+    };
+}
+
+/**
+ * El aviso de abajo después de mandar. Nunca dice «aprobada»: un comentario
+ * no aprueba nada. `avisados`: a cuántos del pedido les llegó a la campanita.
+ */
+export function avisoAlMandar(estado: EstadoEntregaPackaging, avisados?: number | null): string {
+  if (estado === "pendiente") return "Listo: le llegó a quien coordina Packaging. La ven los demás cuando la apruebe.";
+  const n = avisados ?? 0;
+  if (n <= 0) return "Listo: comentaste en el pedido.";
+  return `Listo: comentaste en el pedido. Les avisamos a ${n === 1 ? "1 persona" : `${n} personas`} del pedido.`;
+}
+
+/** A dónde lleva el aviso «Fulano comentó en el pedido…»: la ficha del pedido (vive aparte, para la campanita). */
+export { destinoDelAvisoDePackaging } from "./packaging-avisos";
 
 /** «1 entrega para aprobar», «3 entregas para aprobar»; sin ninguna, null. */
 export function textoEntregasPendientes(n: number | null | undefined): string | null {

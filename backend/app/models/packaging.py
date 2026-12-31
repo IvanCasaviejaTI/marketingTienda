@@ -62,7 +62,12 @@ class PackagingEntrega(Base):
     """Lo que entrega un área (Diseño, Legales, Mia, Comercial, Ings…) en una
     etapa del pedido: un comentario y/o archivos. Queda «pendiente» hasta que
     quien coordina (packaging.tablero.manage) la aprueba o la rechaza con un
-    motivo; lo que sube quien coordina queda aprobado de una."""
+    motivo.
+
+    Lo que escribe quien coordina no es una entrega: es un comentario (estado
+    «comentario», desde el 31/12/2026; antes quedaba «aprobada» por ella
+    misma). No se aprueba ni se rechaza y lo ven todos los del tablero. Ver
+    app/services/packaging_comentarios.py."""
     __tablename__ = "packaging_entregas"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -72,7 +77,7 @@ class PackagingEntrega(Base):
     # La etapa del pedido a la que corresponde (diseno, legales, mia…).
     etapa: Mapped[str] = mapped_column(String(32), nullable=False)
     comentario: Mapped[str | None] = mapped_column(Text, nullable=True)
-    # pendiente | aprobada | rechazada
+    # pendiente | aprobada | rechazada (las entregas de las áreas) | comentario (lo de quien coordina, 31/12/2026)
     estado: Mapped[str] = mapped_column(String(20), nullable=False, default="pendiente")
     # Por qué se rechazó (obligatorio al rechazar).
     motivo: Mapped[str | None] = mapped_column(Text, nullable=True)

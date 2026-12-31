@@ -33,7 +33,8 @@ const SEGUNDOS_ENTRE_VUELTAS = 20
  * abajo, «Entregas de las áreas»: cada área sube sus archivos y comentarios, y
  * hasta que quien coordina los aprueba los ven solo quien los subió y quien
  * coordina. Eso no viaja con el tablero: la ficha lo pide al abrirse
- * (packagingApi.ficha) y de nuevo después de cada cambio.
+ * (packagingApi.ficha) y de nuevo después de cada cambio. Lo que manda quien
+ * coordina es un comentario (31/12/2026): «Comentar», sin «Aprobada».
  */
 export function FichaPedido({
   solicitud, usuarioId, puedeGestionar, usuarios, ocupado, onCerrar, onMover, onAsignar, onGuardar, onCambioEntregas,

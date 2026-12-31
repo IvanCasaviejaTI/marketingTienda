@@ -23,6 +23,8 @@ No se mandan:
   (SOLO_CAMPANITA). Menos uno: cuando a alguien lo mencionan con @ o le
   responden un comentario (01/12/2026), que va dirigido a esa persona y son
   pocos (ver va_por_mail);
+- los comentarios de Packaging (31/12/2026), por lo mismo que los del
+  tablero;
 - a quien apagó los mails, no tiene mail o ya no está activo (queda en la
   campanita igual);
 - los avisos de hace más de MAX_ATRASO: si el servidor estuvo caído un día,
@@ -49,6 +51,7 @@ from app.models.watchlist import Watchlist
 from app.models.watchlist_item import WatchlistItem
 from app.services import email_service
 from app.services.entregas import ORIGEN as ENTREGAS, es_aviso_de_mencion
+from app.services import packaging_comentarios
 from app.services import redexpres_avisos, soporte_cadenas, sugerencias
 from app.services.sin_accion import PREFIJO as SIN_ACCION
 
@@ -76,7 +79,10 @@ _LARGO_DEL_ASUNTO = 90
 # como soporte, app/services/soporte_cadenas.py: es para volver a una consulta
 # en la pantalla). Ya nacen sin mail pendiente (ver entregas.avisar y
 # soporte_cadenas.marcar_arreglada); esto es el freno por si alguno quedara.
-SOLO_CAMPANITA = frozenset({ENTREGAS, soporte_cadenas.ORIGEN})
+# Desde el 31/12/2026 también los comentarios de Packaging («Fulano comentó
+# en el pedido…», app/services/packaging_comentarios.py), como los de las
+# tarjetas.
+SOLO_CAMPANITA = frozenset({ENTREGAS, soporte_cadenas.ORIGEN, packaging_comentarios.ORIGEN})
 
 
 def va_por_mail(origen_tipo: str | None, origen_ref: str | None = None) -> bool:
@@ -133,6 +139,8 @@ def destino(n) -> str:
         return sugerencias.destino_del_aviso(n.origen_ref)
     if tipo == sugerencias.ORIGEN_NUEVA:  # «Entró una sugerencia nueva»: «Todas», con esa marcada
         return sugerencias.destino_del_aviso_de_nueva(n.origen_ref)
+    if tipo == packaging_comentarios.ORIGEN:  # «Fulano comentó en el pedido…» (31/12/2026): la ficha del pedido
+        return packaging_comentarios.destino_del_aviso(n.origen_ref)
     return "/home"
 
 

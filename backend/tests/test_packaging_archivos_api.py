@@ -1,6 +1,7 @@
 """Packaging de punta a punta con la API y una base de verdad (0132, 29/12/2026): la marca aparte del producto,
 «Ajustar legales» que arranca en Legales, los archivos del pedido (troquel y legales) y las entregas de cada área,
-que hasta que quien coordina las aprueba ven solo quien las subió y quien coordina.
+que hasta que quien coordina las aprueba ven solo quien las subió y quien coordina. Y lo que manda quien coordina,
+que es un comentario y no una entrega (31/12/2026): sin «Aprobada» y con aviso a los del pedido.
 
 El Storage es uno de mentira (S3Falso): guarda en memoria y firma links que no salen a ningún lado. Necesitan
 TEST_DATABASE_URL; corren en una transacción que se deshace al final. Lo puro está en test_packaging.py.
@@ -13,13 +14,17 @@ URL = os.environ.get("TEST_DATABASE_URL")
 pytestmark = pytest.mark.skipif(not URL, reason="Sin TEST_DATABASE_URL: estas pruebas necesitan una base Postgres")
 
 if URL:
+    from datetime import datetime, timezone
+
     from sqlalchemy import func, select
 
     from app.api.routes.packaging import PERMISO_CREAR, PERMISO_GESTIONAR, PERMISO_VER_PEDIDO, PERMISO_VER_TABLERO
     from app.core.config import settings
     from app.models.audit_log import AuditLog
+    from app.models.notificacion import Notificacion
     from app.models.packaging import PackagingArchivo, PackagingEntrega, PackagingSolicitud
     from app.services import packaging_archivos as pa
+    from app.services import packaging_comentarios as pc
     from test_tablero_agencia_api import Cliente, _persona, correr
 
 PDF = b"%PDF-1.7\n" + b"0" * 2000
@@ -273,9 +278,9 @@ def test_las_entregas_las_ven_quien_las_subio_y_quien_coordina_hasta_que_se_apru
         r = await legales.post(f"/packaging/solicitudes/{pedido['id']}/entregas",
                                data={"comentario": "Revisado el rótulo", "etapa": "legales"})
         assert r.status_code == 201 and r.json()["etapa"] == "legales" and r.json()["archivos"] == []
-        # Lo que sube quien coordina queda aprobado de una y lo ven todos.
+        # Lo que manda quien coordina es un comentario: no espera aprobación y lo ven todos.
         r = await coordina.post(f"/packaging/solicitudes/{pedido['id']}/entregas", data={"comentario": "Va a Mia"})
-        assert r.status_code == 201 and r.json()["estado"] == "aprobada"
+        assert r.status_code == 201 and r.json()["estado"] == "comentario" and r.json()["revisado_por"] is None
         de_disenio = (await disenio.get(ficha_url)).json()["entregas"]
         assert [e["comentario"] for e in de_disenio] == ["Va a Mia", "Primera versión del frente"]  # la de Legales, pendiente
 
@@ -286,6 +291,92 @@ def test_las_entregas_las_ven_quien_las_subio_y_quien_coordina_hasta_que_se_apru
         # Quien no entra al tablero no entrega.
         assert (await Cliente(d.http, g.comercial).post(
             f"/packaging/solicitudes/{pedido['id']}/entregas", data={"comentario": "x"})).status_code == 403
+    correr(prueba)
+
+
+async def _avisos_del_comentario(d, ref) -> list:
+    async with d.Sesion() as s:
+        return list((await s.execute(
+            select(Notificacion).where(Notificacion.origen_tipo == pc.ORIGEN, Notificacion.origen_ref == ref)
+            .order_by(Notificacion.user_id)
+        )).scalars())
+
+
+def test_lo_de_quien_coordina_es_un_comentario_sin_aprobada_y_avisa_a_los_del_pedido(s3):
+    """Ivan (31/12/2026): «en vez de entregar sería comentar», «si le doy al botón, ¿por qué me sale notificación de
+    aprobado?» y «si yo en el comentario pido cambios, ¿por qué me aparece como aprobado?»."""
+    async def prueba(d):
+        g = await _gente(d)
+        pedido = (await Cliente(d.http, g.comercial).post("/packaging/solicitudes", json=_pedido())).json()
+        ficha_url = f"/packaging/solicitudes/{pedido['id']}/ficha"
+        disenio, legales, coordina = Cliente(d.http, g.disenio), Cliente(d.http, g.legales), Cliente(d.http, g.coordina)
+        # Lo tiene Diseño; Legales ya entregó algo (pendiente).
+        assert (await coordina.patch(f"/packaging/solicitudes/{pedido['id']}",
+                                     json={"asignado_a_id": g.disenio.id})).status_code == 200
+        r = await legales.post(f"/packaging/solicitudes/{pedido['id']}/entregas", data={"comentario": "Rótulo listo"})
+        assert r.status_code == 201 and r.json()["estado"] == "pendiente" and r.json()["avisados"] == 0
+        entrega_de_legales = r.json()["id"]
+
+        # Quien coordina comenta (pidiendo cambios) con un archivo.
+        r = await coordina.post(f"/packaging/solicitudes/{pedido['id']}/entregas",
+                                data={"comentario": "Cambiar el verde por el del manual"},
+                                files=[_archivo("Referencia.png", PNG, "image/png")])
+        assert r.status_code == 201, r.text
+        comentario = r.json()
+        assert comentario["estado"] == "comentario"
+        assert comentario["revisado_por"] is None and comentario["revisado_at"] is None and comentario["motivo"] is None
+        # Le avisa a quien lo tiene (Diseño) y a quien ya entregó (Legales). A quien lo pidió no: no entra al
+        # tablero, el aviso lo llevaría a una ficha que no puede abrir. A quien comentó, nunca.
+        assert comentario["avisados"] == 2
+        avisos = await _avisos_del_comentario(d, pc.referencia(pedido["id"], comentario["id"]))
+        assert sorted(a.user_id for a in avisos) == sorted([g.disenio.id, g.legales.id])
+        for aviso in avisos:
+            assert aviso.mensaje == (
+                "Coordina Pkg comentó en el pedido «VDS · Galletitas 200 g»: Cambiar el verde por el del manual"
+            )
+            assert aviso.mail_pendiente is False  # solo campanita, como los comentarios de las tarjetas
+        # Y Diseño lo ve en su campanita.
+        campanita = (await disenio.get("/notificaciones")).json()
+        assert any(n["origen_tipo"] == pc.ORIGEN and "comentó en el pedido" in n["mensaje"] for n in campanita)
+
+        # Lo ven todos los del tablero, sin «Aprobada», y bajan su archivo.
+        vista = (await legales.get(ficha_url)).json()["entregas"]
+        de_coordina = next(e for e in vista if e["id"] == comentario["id"])
+        assert de_coordina["estado"] == "comentario" and de_coordina["revisado_por"] is None
+        assert (await legales.get(f"/packaging/archivos/{de_coordina['archivos'][0]['id']}/enlace")).status_code == 200
+        # No se aprueba ni se rechaza.
+        revision = f"/packaging/entregas/{comentario['id']}/revision"
+        assert (await coordina.post(revision, json={"estado": "aprobada"})).status_code == 400
+        assert (await coordina.post(revision, json={"estado": "rechazada", "motivo": "x"})).status_code == 400
+        # En el tablero, quien coordina sigue viendo solo la entrega de Legales para aprobar.
+        tablero = (await coordina.get("/packaging/solicitudes")).json()
+        assert next(p for p in tablero if p["id"] == pedido["id"])["entregas_pendientes"] == 1
+        # La entrega de un área se sigue aprobando como siempre.
+        r = await coordina.post(f"/packaging/entregas/{entrega_de_legales}/revision", json={"estado": "aprobada"})
+        assert r.status_code == 200 and r.json()["estado"] == "aprobada" and r.json()["revisado_por"] == "Coordina Pkg"
+
+        # Un comentario de antes del 31/12, que quedó «aprobado» por quien coordina: se ve como comentario.
+        async with d.Sesion() as s:
+            viejo = PackagingEntrega(
+                solicitud_id=pedido["id"], etapa="diseno", comentario="De antes", estado="aprobada",
+                subido_por_id=g.coordina.id, revisado_por_id=g.coordina.id, revisado_at=datetime.now(timezone.utc),
+            )
+            s.add(viejo)
+            await s.commit()
+            viejo_id = viejo.id
+        vista = (await legales.get(ficha_url)).json()["entregas"]
+        de_antes = next(e for e in vista if e["id"] == viejo_id)
+        assert de_antes["estado"] == "comentario" and de_antes["revisado_por"] is None and de_antes["revisado_at"] is None
+        assert (await coordina.post(f"/packaging/entregas/{viejo_id}/revision",
+                                    json={"estado": "rechazada", "motivo": "x"})).status_code == 400
+        # Solo archivos: el aviso dice cuáles.
+        r = await coordina.post(f"/packaging/solicitudes/{pedido['id']}/entregas",
+                                files=[_archivo("Frente v2.pdf", PDF, "application/pdf")])
+        assert r.status_code == 201 and r.json()["estado"] == "comentario"
+        avisos = await _avisos_del_comentario(d, pc.referencia(pedido["id"], r.json()["id"]))
+        assert {a.mensaje for a in avisos} == {
+            "Coordina Pkg comentó en el pedido «VDS · Galletitas 200 g»: Adjuntó «Frente v2.pdf»."
+        }
     correr(prueba)
 
 
