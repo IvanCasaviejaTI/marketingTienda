@@ -1,5 +1,5 @@
 empezo=2026-12-31T05:01Z
-latido=2026-12-31T05:01Z
-trabajado_min=0
+latido=2026-12-31T05:02Z
+trabajado_min=8
 quien=sofia
-haciendo=Leyendo el encargo de la noche
+haciendo=Eligiendo lo de la noche desde el cuaderno (sin encargo en el acta)
