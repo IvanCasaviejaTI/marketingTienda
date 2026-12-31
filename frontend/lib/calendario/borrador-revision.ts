@@ -24,6 +24,12 @@ export type MarcaSinMandar = {
   observacionIA?: string; desde?: string
 }
 
+/** Lo que se dijo de una imagen sin mandar (imagen por imagen, 31/12/2026):
+ *  «aprobada», «cambios» o null (la reabrió o la dejó sin revisar), con lo
+ *  escrito para ella. Solo vale en el mismo envío. */
+export type VeredictoSinMandar = { veredicto: 'aprobada' | 'cambios' | null; comentario: string }
+export type VeredictosSinMandar = Record<string, VeredictoSinMandar>
+
 export type BorradorDeRevision = {
   /** El envío que se estaba revisando. */
   versionId: string
@@ -32,6 +38,9 @@ export type BorradorDeRevision = {
   marcas: MarcaSinMandar[]
   comentario: string
   notaInterna: string
+  /** Lo que se fue diciendo de cada imagen (31/12/2026), por archivo. Un
+   *  borrador de antes no lo trae: se lee como vacío. */
+  veredictos?: VeredictosSinMandar
 }
 
 /** Lo que se le devuelve a la revisión. `deOtroEnvio`: lo guardado era de
@@ -41,6 +50,8 @@ export type RevisionRecuperada = {
   marcas: MarcaSinMandar[]
   comentario: string
   notaInterna: string
+  /** Lo dicho de cada imagen: solo vuelve en el mismo envío (vacío si no). */
+  veredictos: VeredictosSinMandar
 }
 
 type ImagenDelEnvio = { id: string; orden: number; purgada?: boolean }
@@ -53,18 +64,44 @@ export function claveDeRevision(usuarioId: number, tareaId: string): string {
 
 const fraccion = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v >= 0 && v <= 1
 const texto = (v: unknown): string => (typeof v === 'string' ? v : '')
+const ID_DE_ARCHIVO = /^[A-Za-z0-9_-]{1,64}$/
+// Como lo que acepta el servidor para el comentario de una imagen.
+const LARGO_COMENTARIO = 2000
+
+/** Los veredictos guardados, controlados: ids con forma de id, veredicto
+ *  conocido y el comentario con su tope. Lo demás se descarta. */
+function leerVeredictos(crudo: unknown): VeredictosSinMandar {
+  const salida: VeredictosSinMandar = {}
+  if (!crudo || typeof crudo !== 'object' || Array.isArray(crudo)) return salida
+  for (const [id, v] of Object.entries(crudo as Record<string, unknown>)) {
+    if (!ID_DE_ARCHIVO.test(id) || !v || typeof v !== 'object') continue
+    const { veredicto, comentario } = v as Record<string, unknown>
+    if (veredicto !== 'aprobada' && veredicto !== 'cambios' && veredicto !== null) continue
+    salida[id] = { veredicto: veredicto as VeredictoSinMandar['veredicto'], comentario: texto(comentario).slice(0, LARGO_COMENTARIO) }
+  }
+  return salida
+}
 
 /** Lo que se guarda de la revisión, o null si no hay nada que valga la pena
  *  devolver (ni marcas ni nada escrito). */
 export function armarBorradorDeRevision(
-  cargado: { versionId: string; marcas: readonly MarcaSinMandar[]; comentario: string; notaInterna: string },
+  cargado: {
+    versionId: string; marcas: readonly MarcaSinMandar[]; comentario: string; notaInterna: string
+    /** Lo dicho de cada imagen (31/12/2026): solo lo que se tocó. */
+    veredictos?: VeredictosSinMandar
+  },
   ahora: number,
 ): BorradorDeRevision | null {
   const marcas = cargado.marcas.map(({ imagenId, x, y, texto: t, observacionIA, desde }) => ({
     imagenId, x, y, texto: t, ...(observacionIA ? { observacionIA } : {}), ...(desde ? { desde } : {}),
   }))
-  if (marcas.length === 0 && !cargado.comentario.trim() && !cargado.notaInterna.trim()) return null
-  return { versionId: cargado.versionId, guardado: ahora, marcas, comentario: cargado.comentario, notaInterna: cargado.notaInterna }
+  const veredictos = leerVeredictos(cargado.veredictos)
+  const conVeredictos = Object.keys(veredictos).length > 0
+  if (marcas.length === 0 && !cargado.comentario.trim() && !cargado.notaInterna.trim() && !conVeredictos) return null
+  return {
+    versionId: cargado.versionId, guardado: ahora, marcas, comentario: cargado.comentario, notaInterna: cargado.notaInterna,
+    ...(conVeredictos ? { veredictos } : {}),
+  }
 }
 
 /** Lo guardado, como llega del navegador (`unknown`: lo pudo dejar otra
@@ -85,14 +122,18 @@ export function leerBorradorDeRevision(crudo: unknown): BorradorDeRevision | nul
       ...(typeof m.desde === 'string' && m.desde ? { desde: m.desde } : {}),
     })
   }
-  return { versionId: b.versionId, guardado: b.guardado, marcas, comentario: texto(b.comentario), notaInterna: texto(b.notaInterna) }
+  const veredictos = leerVeredictos(b.veredictos)
+  return {
+    versionId: b.versionId, guardado: b.guardado, marcas, comentario: texto(b.comentario), notaInterna: texto(b.notaInterna),
+    ...(Object.keys(veredictos).length > 0 ? { veredictos } : {}),
+  }
 }
 
 /**
  * Lo guardado, para el envío que se abre a revisar. Null si es de hace un
  * día o más (o «del futuro»: la hora de la compu cambió) o si no quedó nada.
  *
- * - Del mismo envío: todo tal cual.
+ * - Del mismo envío: todo tal cual, también lo dicho de cada imagen.
  * - De otro envío de la tarjeta (la agencia volvió a mandar mientras se
  *   revisaba): cada marca va a la imagen del mismo lugar en el envío nuevo
  *   (la de su `orden`); si no hay, a la primera. Si el envío nuevo no tiene
@@ -109,8 +150,12 @@ export function revisionParaElEnvio(
   const edad = ahora - b.guardado
   if (edad < 0 || edad >= VIDA_DEL_BORRADOR_MS) return null
   if (b.versionId === version.id) {
-    return { deOtroEnvio: false, marcas: b.marcas.map(m => ({ ...m })), comentario: b.comentario, notaInterna: b.notaInterna }
+    return {
+      deOtroEnvio: false, marcas: b.marcas.map(m => ({ ...m })), comentario: b.comentario, notaInterna: b.notaInterna,
+      veredictos: { ...(b.veredictos ?? {}) },
+    }
   }
+  // De otro envío, lo dicho de cada imagen no vuelve: era de otros archivos.
   const vivas = version.imagenes.filter(i => !i.purgada)
   const ordenEnElViejo = new Map((envios.find(e => e.id === b.versionId)?.imagenes ?? []).map(i => [i.id, i.orden]))
   const conTexto = b.marcas.filter(m => m.texto.trim())
@@ -127,13 +172,17 @@ export function revisionParaElEnvio(
     })
   }
   if (marcas.length === 0 && !comentario.trim() && !b.notaInterna.trim()) return null
-  return { deOtroEnvio: true, marcas, comentario, notaInterna: b.notaInterna }
+  return { deOtroEnvio: true, marcas, comentario, notaInterna: b.notaInterna, veredictos: {} }
 }
 
 /** Qué quedó sin mandar, en pocas palabras: «2 marcas y el comentario para
  *  quien la hace», «la nota interna». Pura. */
-export function resumenDeLoGuardado(r: Pick<RevisionRecuperada, 'marcas' | 'comentario' | 'notaInterna'>): string {
+export function resumenDeLoGuardado(
+  r: Pick<RevisionRecuperada, 'marcas' | 'comentario' | 'notaInterna'> & { veredictos?: VeredictosSinMandar },
+): string {
   const partes: string[] = []
+  const imagenes = Object.keys(r.veredictos ?? {}).length
+  if (imagenes > 0) partes.push(imagenes === 1 ? 'lo que dijiste de 1 imagen' : `lo que dijiste de ${imagenes} imágenes`)
   if (r.marcas.length > 0) partes.push(r.marcas.length === 1 ? '1 marca' : `${r.marcas.length} marcas`)
   if (r.comentario.trim()) partes.push('el comentario para quien la hace')
   if (r.notaInterna.trim()) partes.push('la nota interna')

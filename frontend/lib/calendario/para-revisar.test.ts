@@ -332,11 +332,11 @@ igual('sin archivos (envío de antes) o sin imagen: nada, o sin número',
   const v2 = { id: 'v2', imagenes: [{ id: 'v2-im1', orden: 0 }, { id: 'v2-im2', orden: 1 }] }
   const b = guardado as NonNullable<typeof guardado>
   igual('el mismo envío, un rato después: vuelve todo tal cual', revisionParaElEnvio(b, v1, [v1], AHORA + 60_000),
-    { deOtroEnvio: false, marcas: [marcaA], comentario: 'Falta el doble mobile', notaInterna: '' })
+    { deOtroEnvio: false, marcas: [marcaA], comentario: 'Falta el doble mobile', notaInterna: '', veredictos: {} })
   igual('la agencia mandó otro: la marca va a la imagen del mismo lugar, sin lo que la ataba a aquel envío',
     revisionParaElEnvio(b, v2, [v1, v2], AHORA + 60_000),
     { deOtroEnvio: true, marcas: [{ imagenId: 'v2-im2', x: 0.25, y: 0.5, texto: 'El fondo tiene que ser negro' }],
-      comentario: 'Falta el doble mobile', notaInterna: '' })
+      comentario: 'Falta el doble mobile', notaInterna: '', veredictos: {} })
   igual('si el nuevo trae menos imágenes, a la primera',
     revisionParaElEnvio(b, { id: 'v2', imagenes: [{ id: 'v2-im1', orden: 0 }] }, [v1], AHORA)?.marcas.map(m => m.imagenId), ['v2-im1'])
   igual('las imágenes vencidas no cuentan',
@@ -344,7 +344,7 @@ igual('sin archivos (envío de antes) o sin imagen: nada, o sin número',
       ?.marcas.map(m => m.imagenId), ['v2-im1'])
   igual('el nuevo vino solo con un link: las marcas pasan al comentario, una por renglón',
     revisionParaElEnvio(b, { id: 'v2', imagenes: [] }, [v1], AHORA),
-    { deOtroEnvio: true, marcas: [], comentario: 'Falta el doble mobile\n- El fondo tiene que ser negro', notaInterna: '' })
+    { deOtroEnvio: true, marcas: [], comentario: 'Falta el doble mobile\n- El fondo tiene que ser negro', notaInterna: '', veredictos: {} })
   igual('de hace un día o más, o «del futuro»: nada',
     [revisionParaElEnvio(b, v1, [v1], AHORA + 24 * 60 * 60 * 1000), revisionParaElEnvio(b, v1, [v1], AHORA - 1000)], [null, null])
 
@@ -354,6 +354,32 @@ igual('sin archivos (envío de antes) o sin imagen: nada, o sin número',
     resumenDeLoGuardado({ marcas: [marcaA], comentario: 'x', notaInterna: 'y' }),
     resumenDeLoGuardado({ marcas: [], comentario: '', notaInterna: 'y' }),
   ], ['2 marcas y el comentario para quien la hace', '1 marca', '1 marca, el comentario para quien la hace y la nota interna', 'la nota interna'])
+
+  // Imagen por imagen (31/12/2026): lo dicho de cada imagen también se
+  // guarda, vuelve en el mismo envío y no se pasa a otro.
+  const veredictos = {
+    'ar-1': { veredicto: 'cambios' as const, comentario: 'El precio en rojo' },
+    'ar-3': { veredicto: 'aprobada' as const, comentario: '' },
+    'ar-6': { veredicto: null, comentario: '' },
+  }
+  const soloVeredictos = armarBorradorDeRevision({ versionId: 'v1', marcas: [], comentario: '', notaInterna: '', veredictos }, AHORA)
+  igual('solo con lo dicho de cada imagen ya hay qué guardar', soloVeredictos,
+    { versionId: 'v1', guardado: AHORA, marcas: [], comentario: '', notaInterna: '', veredictos })
+  igual('sin nada dicho no se guarda la clave', 'veredictos' in (guardado ?? {}), false)
+  igual('lo que llega del navegador se lee igual, también lo de cada imagen',
+    leerBorradorDeRevision(JSON.parse(JSON.stringify(soloVeredictos))), soloVeredictos)
+  igual('lo de cada imagen con otra forma se descarta', leerBorradorDeRevision({
+    versionId: 'v1', guardado: AHORA, marcas: [],
+    veredictos: { 'ar-1': { veredicto: 'aprobada-con-cambios', comentario: 'x' }, 'no vale': { veredicto: 'aprobada' },
+      'ar-2': { veredicto: 'cambios', comentario: 7 }, 'ar-3': 'aprobada', 'ar-4': { veredicto: 'aprobada', comentario: 'ok' } },
+  })?.veredictos, { 'ar-2': { veredicto: 'cambios', comentario: '' }, 'ar-4': { veredicto: 'aprobada', comentario: 'ok' } })
+  const bv = soloVeredictos as NonNullable<typeof soloVeredictos>
+  igual('el mismo envío, después de recargar: vuelve lo de cada imagen',
+    revisionParaElEnvio(bv, v1, [v1], AHORA + 60_000)?.veredictos, veredictos)
+  igual('de otro envío no vuelve (eran otros archivos) y, sin nada más, no queda nada',
+    revisionParaElEnvio(bv, v2, [v1, v2], AHORA + 60_000), null)
+  igual('qué quedó, con lo de cada imagen', resumenDeLoGuardado({ marcas: [marcaA], comentario: '', notaInterna: '', veredictos }),
+    'lo que dijiste de 3 imágenes y 1 marca')
 }
 
 if (fallos) { console.log(`\n${fallos} prueba(s) fallaron`); process.exit(1) }
