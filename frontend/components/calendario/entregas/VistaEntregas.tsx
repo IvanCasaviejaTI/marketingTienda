@@ -4,7 +4,7 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } fr
 import { Trans, useTranslation } from 'react-i18next'
 import { usePathname } from 'next/navigation'
 import {
-  AlignLeft, ChevronDown, Download, ExternalLink, FileArchive, Images, Link2,
+  AlignLeft, ChevronDown, Download, ExternalLink, FileArchive, History, Images, Link2,
   MessageSquareText, Paperclip, Pencil, X,
 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -46,6 +46,9 @@ import { LineaDeFases } from './LineaDeFases'
 import { SumarArchivos } from './SumarArchivos'
 import { Revisor, type SalidaDelRevisor } from './Revisor'
 import { FichaDeArchivo } from './FichaDeArchivo'
+import { HistorialDePieza } from './HistorialDePieza'
+import { EstadoDeImagen, ResumenDeLaRevision, nombreDeArchivo } from './PorImagen'
+import { archivosConHistoria, loQueQuedoDeLaRevision } from '@/lib/calendario/veredictos'
 import {
   AdjuntosDelComentario, CampoDeComentario, CitaDeRespuesta, TextoConMenciones, type CampoDeComentarioRef,
 } from './Comentarios'
@@ -202,6 +205,9 @@ function Contenido({ tareaId }: { tareaId: string }) {
       // Con la lista de @ abierta, el Esc la cierra a ella y no a la tarjeta
       // (01/12/2026, ver CampoDeComentario).
       if ((e.target as HTMLElement | null)?.dataset?.listaDeMenciones === 'abierta') return
+      // Lo que va encima de la tarjeta (la historia de una pieza, 31/12/2026)
+      // se cierra con su propio Esc: la tarjeta no.
+      if (document.querySelector('[data-encima-de-la-tarjeta]')) return
       e.stopPropagation()
       if (sePuedeCerrar) cerrar()
       else if (revisando) salirDeRevisar(true)
@@ -519,6 +525,12 @@ function Resumen({ detalle, puedeConfigurar, onRecargar, enviosTocados, imagenPe
   // cambiar, arriba de todo (H-123, 07/12/2026). Antes había que bajar hasta
   // el historial y abrir el envío. El equipo no lo ve acá: lo pidió él.
   const pidieronCambiar = detalle.puedo.entregar ? loQueTePidieronCambiar(detalle) : null
+  // Si se revisó imagen por imagen (31/12/2026), en su lugar: «De los 4 que
+  // mandaste, 2 quedaron aprobados y 2 necesitan cambios», con lo que tiene
+  // que cambiar cada uno y lo aprobado aparte (no hace falta volver a mandarlo).
+  const quedo = detalle.puedo.entregar ? loQueQuedoDeLaRevision(detalle) : null
+  const conHistoria = archivosConHistoria(detalle.fases)
+  const [historiaDe, setHistoriaDe] = useState<string | null>(null)
   // Mandó y espera la revisión: qué hace cada botón de arriba (H-154,
   // 15/12/2026). La agencia a la que le faltó una pieza tocaba «Mandar otro»
   // y armaba una versión nueva que el equipo revisaba de cero.
@@ -544,7 +556,10 @@ function Resumen({ detalle, puedeConfigurar, onRecargar, enviosTocados, imagenPe
             <Trans i18nKey="calendario.entrega.sumarOMandar" components={{ strong: <strong className={TEXTO} /> }} />
           </p>
         )}
-        {pidieronCambiar && <LoQueTePidieronCambiar pedido={pidieronCambiar} />}
+        {quedo ? (
+          <ResumenDeLaRevision quedo={quedo} onVer={onVerEnvio} onHistoria={setHistoriaDe} tieneHistoria={id => conHistoria.has(id)} />
+        ) : pidieronCambiar && <LoQueTePidieronCambiar pedido={pidieronCambiar} />}
+        {historiaDe && <HistorialDePieza archivoId={historiaDe} onCerrar={() => setHistoriaDe(null)} />}
         <Pedido detalle={detalle} onEditar={puedeConfigurar ? () => setModo('configurar') : undefined} />
         <Archivos detalle={detalle} onRecargar={onRecargar} />
         {sumandoArchivos && versionActual && detalle.puedo.sumar && (
@@ -963,6 +978,11 @@ function VersionGrande({ detalle, version, activa, onElegir, grandeRef, claseIma
   const archivos = version.archivos ?? []
   // Lo que va bajando el ZIP (0 a 1), o null si no se está bajando.
   const [bajandoZip, setBajandoZip] = useState<number | null>(null)
+  // Imagen por imagen (31/12/2026): lo que venía aprobado de antes y el reloj
+  // de cada archivo que tiene historia.
+  const arrastrados = version.arrastrados ?? []
+  const conHistoria = archivosConHistoria(detalle.fases)
+  const [historiaDe, setHistoriaDe] = useState<string | null>(null)
 
   /** Bajar el ZIP original del envío (19/11/2026, Ivan: "cuando lo subís
    *  deberías de subir la carpeta comprimida"): el que mandó la agencia, con
@@ -1169,11 +1189,46 @@ function VersionGrande({ detalle, version, activa, onElegir, grandeRef, claseIma
                   <span className={`block break-words text-xs ${TEXTO_SUAVE}`}>Llegó como «{a.original}»</span>
                 )}
                 <FichaDeArchivo archivo={a} piezas={detalle.tarea.piezas} className="mt-1" />
+                {/* Cómo quedó al revisarlo imagen por imagen (31/12/2026), con
+                    lo que se le escribió; y su historia, si la tiene. */}
+                {(a.veredicto || conHistoria.has(a.id)) && (
+                  <span className="mt-1 flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                    {a.veredicto && <EstadoDeImagen como={a.veredicto} />}
+                    {conHistoria.has(a.id) && (
+                      <button type="button" onClick={() => setHistoriaDe(a.id)}
+                        className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 underline-offset-2 hover:underline dark:text-brand-300">
+                        <History className="h-3.5 w-3.5" aria-hidden /> Historia
+                      </button>
+                    )}
+                  </span>
+                )}
+                {a.veredicto === 'cambios' && a.comentarioVeredicto && (
+                  <span className="mt-0.5 block whitespace-pre-line break-words text-sm text-slate-700 dark:text-slate-300">«{a.comentarioVeredicto}»</span>
+                )}
               </li>
             )
           })}
         </ul>
       )}
+      {/* Lo que venía aprobado de antes y no se volvió a mandar (31/12/2026). */}
+      {arrastrados.length > 0 && (
+        <div className="pt-1">
+          <p className={`text-xs font-semibold ${TEXTO_SUAVE}`}>Venían aprobados de antes (no se volvieron a mandar)</p>
+          <ul className="mt-1 space-y-1" aria-label="Venían aprobados de antes">
+            {arrastrados.map(a => (
+              <li key={a.id} className="flex flex-wrap items-baseline gap-x-3 text-sm">
+                <span className={`break-words font-semibold ${TEXTO}`}>{nombreDeArchivo(a)}</span>
+                {a.veredicto && <EstadoDeImagen como={a.veredicto} bloqueada={!!a.veniaAprobada} />}
+                <button type="button" onClick={() => setHistoriaDe(a.id)}
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-brand-700 underline-offset-2 hover:underline dark:text-brand-300">
+                  <History className="h-3.5 w-3.5" aria-hidden /> Historia
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {historiaDe && <HistorialDePieza archivoId={historiaDe} onCerrar={() => setHistoriaDe(null)} />}
     </div>
   )
 }

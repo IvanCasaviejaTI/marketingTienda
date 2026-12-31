@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **308 funciones** en **20 áreas**: 81 críticas (las usa gente todos los días), 48 con IA y 114 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **309 funciones** en **20 áreas**: 81 críticas (las usa gente todos los días), 48 con IA y 114 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -17,7 +17,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Administración: usuarios, permisos, roles, auditoría y uso de IA](#admin) | viernes | 22 | 2 | Ivan y los admins de la plataforma |
 | [Calendario: acciones, piezas, avisos, headers y Retail Media](#calendario) | lunes | 29 | 7 | El equipo de promo y marca de Tienda Inglesa y de Redexpres, todos los días |
 | [Mis tareas](#tareas) | lunes | 3 | 2 | Cada persona del equipo, para ver lo que le toca |
-| [Tablero de entregas (con la agencia)](#tablero) | lunes | 18 | 8 | El equipo de Tienda y las agencias externas (Publicis, Another Monday, Diseñadores) |
+| [Tablero de entregas (con la agencia)](#tablero) | lunes | 19 | 8 | El equipo de Tienda y las agencias externas (Publicis, Another Monday, Diseñadores) |
 | [Packaging: pedido y tablero](#packaging) | lunes | 6 | 0 | El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12) |
 | [Redexpres: la planilla de pedidos y Mi pedido](#redexpres) | miércoles | 8 | 5 | Marketing de Redexpres (la planilla) y los 60 locales (Mi pedido, desde el celular) |
 | [Finanzas: presupuesto, canjes y facturas](#finanzas) | miércoles | 8 | 0 | Quien lleva el presupuesto de marketing |
@@ -1639,21 +1639,38 @@ Noche: lunes.
   - Una versión que ya se empezó a aprobar (409); llegar a 5 imágenes (422); doble clic.
 - **Datos:** crea Imágenes y otra revisión de IA. · se limpia: Nada.
 
-### Revisar y decidir (aprobar o pedir cambios)
+### Revisar y decidir (imagen por imagen: aprobar o pedir cambios en cada una)
 
 `tablero.revisar` · crítica alta · funcion · usa IA · solo en la copia
 
 - **API:** `POST /api/v1/calendario/versiones/{id}/decision` · `GET /api/v1/calendario/versiones/{id}/revision-ia` · `PATCH /api/v1/calendario/versiones/{id}/revision-ia/{observacion_id}`
 - **Quién:** El equipo de Tienda y las agencias externas (Publicis, Another Monday, Diseñadores)
 - **Permiso:** El aprobador de turno (o calendario.tareas como respaldo); una agencia nunca
-- **Qué hace:** El visor, lo que encontró la IA, las marcas, el comentario para la agencia y la nota interna (que la agencia nunca ve).
-- **Camino feliz:** En la copia: descartar una observación, marcar, «Pedir cambios», entregar de nuevo y Aprobar.
+- **Qué hace:** El visor, lo que encontró la IA, las marcas, el comentario para la agencia y la nota interna (que la agencia nunca ve). Desde el 31/12/2026, imagen por imagen: cada archivo «Aprobada» o «Con cambios» y un solo botón que manda todo; lo aprobado pasa solo al envío siguiente.
+- **Camino feliz:** En la copia: aprobar dos imágenes, marcar y pedir cambios en las otras, «Avanzar»; entregar solo las que tenían cambios (las aprobadas tienen que venir solas) y aprobar todo.
 - **Casos borde:**
   - La nota interna: la agencia nunca la ve (mirarlo con la agencia de prueba).
   - Dos aprobadores decidiendo a la vez.
+  - Mandar con imágenes sin revisar: pregunta antes; sin tocar ninguna, aprueba todo como siempre.
+  - Lo que viene aprobado de antes no se marca sin «Reabrir».
 - **Cómo intentar romperla:**
-  - Decidir mientras la agencia vuelve a mandar (409); dos aprobadores a la vez; decisión inventada (422); una agencia (403); quien subió aprueba lo suyo (403); buscar la nota interna en lo que ve la agencia.
+  - Decidir mientras la agencia vuelve a mandar (409); dos aprobadores a la vez; decisión inventada (422); una agencia (403); quien subió aprueba lo suyo (403); buscar la nota interna en lo que ve la agencia. Una marca sobre una imagen aprobada (422); un veredicto de otro envío (422); «Avanzar» con imágenes con cambios (422).
 - **Datos:** crea Decisión, marcas, nota y avisos. · se limpia: Nada.
+
+### La historia de una pieza (el reloj de cada imagen)
+
+`tablero.historia-de-pieza` · crítica media · funcion · sin IA · en producción solo se mira; lo que escribe, en la copia
+
+- **API:** `GET /api/v1/calendario/archivos/{id}/historial`
+- **Quién:** El equipo de Tienda y las agencias externas (Publicis, Another Monday, Diseñadores)
+- **Permiso:** Quien ve la tarjeta
+- **Qué hace:** Cada vez que se mandó esa pieza, con la fecha, quién la mandó, cómo quedó, sus marcas y lo que se le escribió; en secuencia o lado a lado.
+- **Camino feliz:** Abrir una tarjeta con una pieza reemplazada y tocar «Historia».
+- **Casos borde:**
+  - Una pieza que siguió aprobada varias veces (sin volver a mandarse).
+  - Un envío que la agencia reemplazó antes de que lo revisaran.
+- **Cómo intentar romperla:**
+  - La historia de un archivo de otra agencia (404); un id inventado (404).
 
 ### Reabrir una pieza aprobada para otro cambio
 

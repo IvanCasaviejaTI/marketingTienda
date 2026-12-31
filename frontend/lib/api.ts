@@ -5,6 +5,7 @@ import type { Columna, ComentarioDeTarjeta, DetalleEntregas, Metricas, ResumenEn
 import type { TipoDeTarea } from "@/lib/calendario/tipos-de-tarea";
 import type { NomenclaturaDeArchivo, TablaDeNomenclatura } from "@/lib/calendario/nomenclatura";
 import type { ObservacionIA, RevisionIA } from "@/lib/calendario/revision-ia";
+import type { HistorialDeArchivo } from "@/lib/calendario/veredictos";
 import type { MiAgenda } from "@/lib/calendario/mi-agenda";
 import type { ControlPrevio } from "@/lib/calendario/control-previo";
 import type {
@@ -3260,9 +3261,16 @@ export const entregasApi = {
     marcas: { imagenId: string; x: number; y: number; texto: string; observacionIA?: string | null }[];
     /** Solo para el equipo: la agencia nunca la ve (el servidor no se la manda). */
     notaInterna?: string | null;
+    /** Imagen por imagen (31/12/2026): uno por archivo del envío, también lo
+     *  arrastrado. Sin la lista se decide sobre todo el envío, como antes. */
+    veredictos?: { archivoId: string; veredicto: "aprobada" | "cambios"; comentario: string | null }[] | null;
   }) =>
     api.post<CalendarioEscrito & { resultado: string; entrega: ResumenEntrega }>(
       `/calendario/versiones/${encodeURIComponent(versionId)}/decision`, datos, ESPERA),
+  /** La historia de una pieza (31/12/2026, el reloj de cada imagen): cada vez
+   *  que se mandó, cómo quedó, sus marcas y lo que se le escribió. */
+  historialDeArchivo: (archivoId: string) =>
+    api.get<HistorialDeArchivo>(`/calendario/archivos/${encodeURIComponent(archivoId)}/historial`, ESPERA),
   /** Un comentario en la tarjeta (17/11/2026), al costado como en Trello.
    *  Desde el 01/12/2026, respondiendo a otro (`respuestaA`) y con los ids
    *  de los mencionados con @ (el servidor los vuelve a controlar). */

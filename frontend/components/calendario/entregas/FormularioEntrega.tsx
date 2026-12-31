@@ -27,6 +27,9 @@ import {
 } from '@/lib/calendario/zip'
 import { useBorradorDeEntrega } from './borradores'
 import { ComoSeVanALlamar, type FilaDeNombre } from './ComoSeVanALlamar'
+import { ResumenDeLaRevision } from './PorImagen'
+import { ReemplazosDelEnvio, reemplazosDelEnvio } from './ReemplazosDelEnvio'
+import { loQueQuedoDeLaRevision, paraVolverAMandar } from '@/lib/calendario/veredictos'
 import { PiezasQueNoVinieron } from './ParaRevisar'
 import {
   Aviso, Boton, CAJA, CAMPO, Descargo, LINEA, ListaDeControl, LoQueTePidieronCambiar, RenglonDeControl, Seccion, TEXTO,
@@ -139,6 +142,11 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   // 25/11/2026: el formulario solo decía «Subí la pieza» y las marcas
   // quedaban dos pantallas más abajo): a la vista mientras se manda.
   const pidieronCambiar = loQueTePidieronCambiar(detalle)
+  // Imagen por imagen (31/12/2026): cómo quedó lo que mandó, qué ya está
+  // aprobado (no se manda de nuevo) y qué reemplaza cada archivo nuevo.
+  const quedo = loQueQuedoDeLaRevision(detalle)
+  const deAntes = paraVolverAMandar(detalle)
+  const [reemplazosElegidos, setReemplazosElegidos] = useState<Record<string, string>>({})
 
   // El id se arma una vez: si la subida se corta y se reintenta, el
   // servidor reconoce que es la misma y no la duplica. Vuelve con lo
@@ -327,6 +335,13 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
     : null
   const nombrados = revisionNom?.nombrados ?? revision?.nombrados ?? null
   const contados = revisionNom ?? revision
+  // Qué reemplaza cada archivo nuevo (31/12/2026): por la pieza que le tocó
+  // (o la elegida), como lo empareja el servidor; lo elegido manda.
+  const nuevosParaReemplazar = paraNombrar.map((p, k) => ({
+    clave: p.clave, nombre: nombrados?.[k]?.nombre ?? p.nombre, pieza: nombrados?.[k]?.pieza ?? p.pieza ?? null,
+    sku: p.sku, ancho: p.medidas?.ancho ?? null, alto: p.medidas?.alto ?? null,
+  }))
+  const reemplazos = deAntes ? reemplazosDelEnvio(nuevosParaReemplazar, deAntes, reemplazosElegidos) : {}
   const filasDeNombres: FilaDeNombre[] = nombrados
     ? paraNombrar.map((a, k) => ({
       clave: a.clave, original: a.nombre, nombrado: nombrados[k], sku: a.sku ?? '', pieza: a.pieza ?? null,
@@ -384,10 +399,12 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
       .map(im => (im.ancho > 0 && im.alto > 0 ? { ancho: im.ancho, alto: im.alto } : null))
     // Las que salieron del ZIP ya están en sus medidas: no se cuentan dos veces.
     const todas = zip ? (zip.medidas ? [...sueltas, ...zip.medidas.values()] : null) : sueltas
-    const faltan = faltanEnLaEntrega(detalle.tarea.piezas, todas)
+    // Lo que ya quedó aprobado (31/12/2026) no falta: pasa solo al envío.
+    const aprobadas = new Set((deAntes?.aprobados ?? []).map(a => a.pieza).filter(Boolean))
+    const faltan = faltanEnLaEntrega(detalle.tarea.piezas, todas)?.filter(p => !aprobadas.has(p.nombre)) ?? null
     if (!faltan || !nombrados) return faltan
     const cubiertas = new Set(nombrados.map(n => n.pieza))
-    return (detalle.tarea.piezas ?? []).filter(p => !cubiertas.has(p.nombre))
+    return (detalle.tarea.piezas ?? []).filter(p => !cubiertas.has(p.nombre) && !aprobadas.has(p.nombre))
   }
   // Lo que no va en este envío, mientras se arma: un dato, no un error.
   const faltanAhora = hayMateriales && preparando === 0 && !leyendoZip ? loQueFalta() : null
@@ -581,7 +598,11 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
     // Lo que sabe la pantalla de cada archivo (02/12/2026): cómo se llamaba,
     // cuánto mide, el SKU y la pieza elegida. Uno por cada imagen que viaja
     // (`parte`) y por cada imagen, PDF o video del ZIP (`indice`).
-    const datosDe = (indice: number) => ({ sku: delZip[indice]?.sku || undefined, pieza: delZip[indice]?.pieza || undefined })
+    const datosDe = (indice: number) => ({
+      sku: delZip[indice]?.sku || undefined, pieza: delZip[indice]?.pieza || undefined,
+      // Qué archivo de antes reemplaza (31/12/2026, ver ReemplazosDelEnvio).
+      reemplaza: reemplazos[`z${indice}`] || undefined,
+    })
     form.append('archivos', JSON.stringify([
       ...imagenes.map((im, i) => (im.deZip != null
         ? { parte: i, indice: im.deZip, ...datosDe(im.deZip) }
@@ -590,6 +611,7 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
           sku: im.sku || undefined, pieza: im.pieza || undefined,
           // La ficha (31/12/2026): lo que pesa el original y su tipo.
           ...datosDelOriginal(im),
+          reemplaza: reemplazos[im.vista] || undefined,
         })),
       ...delZipANombrar.filter(e => !imagenes.some(im => im.deZip === e.indice)).map(e => ({ indice: e.indice, ...datosDe(e.indice) })),
     ]))
@@ -647,7 +669,7 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
 
         {/* Lo que pidieron cambiar en el envío que volvió, a la vista (H-037):
             lo escrito y las marcas, con su número rojo como en la imagen. */}
-        {pidieronCambiar && <LoQueTePidieronCambiar pedido={pidieronCambiar} />}
+        {quedo ? <ResumenDeLaRevision quedo={quedo} /> : pidieronCambiar && <LoQueTePidieronCambiar pedido={pidieronCambiar} />}
 
         {/* Reabierta después de aprobada (17/11/2026): lo que se pidió,
             arriba de todo, para mandar sabiendo qué cambiar. */}
@@ -830,6 +852,14 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
             filas={filasDeNombres} pideSku={pideSku} ocupado={ocupado} onSku={ponerSku} onPieza={ponerPieza}
             opciones={revisionNom?.opciones}
           />
+
+          {/* Después de una revisión imagen por imagen (31/12/2026): lo aprobado
+              ya queda y qué reemplaza a cada uno que tenía cambios. */}
+          {deAntes && (deAntes.esperan.length > 0 || deAntes.aprobados.length > 0) && (
+            <div className={`mt-3 border-t pt-3 ${LINEA}`}>
+              <ReemplazosDelEnvio deAntes={deAntes} nuevos={nuevosParaReemplazar} elegidos={reemplazosElegidos} onElegir={setReemplazosElegidos} />
+            </div>
+          )}
 
           {/* Lo que no va en este envío, mientras se arma: un dato, no un
               error (mandar por partes es lo normal). */}

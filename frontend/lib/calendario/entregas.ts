@@ -128,7 +128,28 @@ export type ArchivoDeVersion = {
    *  porqué en palabras. Null en lo nombrado antes; un servidor de antes no
    *  lo manda. */
   nomenclatura?: NomenclaturaDeArchivo | null
+  /** Imagen por imagen (31/12/2026, ver veredictos.ts): cómo quedó en este
+   *  envío («aprobada», «cambios» o null: sin revisar, o revisado de la forma
+   *  de antes), lo que se le escribió (lo ve la agencia), quién y cuándo.
+   *  `veniaAprobada`: es arrastrado (viene aprobado de antes) y nadie lo volvió
+   *  a mirar. `anterior`: el archivo del envío anterior que reemplaza (o, si
+   *  es arrastrado, el mismo de antes). Un servidor de antes no los manda. */
+  veredicto?: Veredicto | null
+  comentarioVeredicto?: string | null
+  veredictoPor?: number | null
+  veredictoEl?: string | null
+  veniaAprobada?: boolean
+  anterior?: string | null
+  arrastrado?: boolean
 }
+
+/** Lo que dijo quien revisa de un archivo (31/12/2026). */
+export type Veredicto = 'aprobada' | 'cambios'
+
+/** Un archivo que viene aprobado de un envío anterior (31/12/2026, Ivan: «lo
+ *  que estaba bien se sigue arrastrando en los siguientes envíos»): no se
+ *  volvió a mandar; sus imágenes son las del original. */
+export type ArchivoArrastrado = ArchivoDeVersion & { imagenes: ImagenDeVersion[] }
 
 /** El ZIP que vino con la ronda, tal cual lo mandó la agencia (19/11/2026):
  *  el original, que se baja desde la ficha. `guardado` en false: la base
@@ -157,6 +178,8 @@ export type Version = {
   imagenes: ImagenDeVersion[]
   /** Cada archivo del envío con su nombre (02/12/2026): vacía en los de antes. */
   archivos?: ArchivoDeVersion[]
+  /** Lo que viene aprobado de antes, sin volver a mandarlo (31/12/2026). */
+  arrastrados?: ArchivoArrastrado[]
   /** Si la ronda vino con un ZIP (un servidor de antes no lo manda). */
   zip?: ZipDeVersion | null
   /** Las piezas del pedido que no venían en la ronda (21/11/2026): sus
