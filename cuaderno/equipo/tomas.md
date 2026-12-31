@@ -32,6 +32,7 @@
 - 23/12 · lo que mergea el GITHUB_TOKEN no dispara workflows: por eso CI no corre en main después del publicador.
 - 28/12: en lo que queda del #43, separar siempre «número constante» de «número variable» antes de clasificar un texto como «va a la noche» (GRUPO_CHICO es 10 fijo).
 - 29/12: un 503 de catálogo en Comparar (10 s) no dice nada sobre #271; probar primero /productos-ti/buscar, sin IA. #53: esperar una publicación hecha por el publicador, no a mano.
+- 31/12 noche · openpyxl `read_only` no da filas ocultas; se leen del XML en streaming (5000 filas, 0,2 s y 2,3 MB). En la copia, nada de claves de la nube: la receta las saca con `env -u`.
 
 ## Lo que me contó la gente
 - 28/12 · un merge a mano conserva el autor «Claude» y Vercel no publica: los PR de las rutinas salen por el publicador. Mirar mañana que #265-#267 estén en main y Vercel en success.

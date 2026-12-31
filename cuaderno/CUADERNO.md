@@ -125,7 +125,7 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Evidencia:** «20%» → 20.0, «20% OFF» → 20.0, 0.2 → 0.2, «-50» → 50.0, «U$S 10» → 10.0, «USD 5» → 5.0; avisos: ninguno.
 - **Idea de arreglo:** aceptar solo pesos sin signo menos ni %, y avisar cuántas filas tenían un precio que no se pudo leer.
 - **Visto:** 30/12 (Ramiro, copia, probando 3dfe555b)
-- **Estado:** Abierto.
+- **Estado:** En PR #325 (noche 31/12, VERDE de Ramiro).
 ### H-216 · Calendario, productos de la acción: se cargan las filas ocultas (un Excel filtrado) y gana una hoja oculta vieja
 - **Gravedad:** 🟠 Traba · **Quién:** equipo de promo y marca · **Dueña:** Sofía · **Área:** calendario · **Dónde:** `leer_excel` en `services/calendario_productos.py`
 - **Qué ve una persona:** filtra en Excel los productos de la acción y sube el archivo: entran también los que el filtro escondía. Si el libro tiene una hoja oculta con una lista anterior antes de la buena, se carga la oculta y nada dice de qué hoja salió.
@@ -134,7 +134,7 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Evidencia:** salida de `leer_excel` en la copia: «3 productos» con la oculta y «1 producto, SKU 111».
 - **Idea de arreglo:** saltear hojas ocultas; con filas ocultas, saltearlas o avisar cuántas había.
 - **Visto:** 30/12 (Ramiro, copia, probando 3dfe555b)
-- **Estado:** Abierto.
+- **Estado:** En PR #325 (noche 31/12, VERDE de Ramiro).
 ### H-217 · Calendario, productos de la acción: un Excel con un solo producto y un relleno de color lejos abajo se rechaza por «más de 20000 filas»
 - **Gravedad:** 🟡 Desprolijo · **Quién:** equipo de promo y marca · **Dueña:** Sofía · **Área:** calendario · **Dónde:** `_productos_de`, el tope `MAX_FILAS` cuenta filas vacías
 - **Qué ve una persona:** «El Excel tiene más de 20000 filas: dejá solo los productos de la acción», aunque ve un solo producto.
@@ -737,7 +737,7 @@ Nada en curso (15/12, antes de elegir la noche).
 - **Evidencia:** Ramiro, 31/12, por API en la copia (sus PUT dieron 400/413/500 antes de guardar: no se escribió nada). Nombres de las variables en el proceso, sin valores.
 - **Arreglo:** la receta levanta el servidor con `env -u` de esas variables (PR de la noche del 31/12). Comprobado: el servidor reiniciado no las tiene.
 - **Visto:** 31/12 noche (Ramiro)
-- **Estado:** En PR (noche 31/12).
+- **Estado:** En PR #325 (noche 31/12).
 ### H-221 · Campañas del día: un día mal armado da error 500 en vez de decir qué está mal
 - **Gravedad:** 🟡 Desprolijo · **Quién:** Valentina (su rutina de campañas) · **Dueña:** Valentina · **Área:** competencia · **Dónde:** PUT `/campanas/dia` (`campanas.py:147` → `campanas_del_dia.py`, `excel_desde_datos` ~1490)
 - **Qué pasa:** con `cadenas: {"disco": "ok"}` (texto en vez de objeto), un carácter de control en `promo`, `cadena` como lista o `clave` como objeto, contesta 500 (AttributeError / IllegalCharacterError). No guarda nada.
