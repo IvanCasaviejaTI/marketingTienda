@@ -14,6 +14,7 @@
 - 29/12 · si un arreglo de celular dice «barra», mirar también el cuerpo de la pantalla: #223 arregló el título de H-027 y no el problema de fondo.
 - 29/12: el Historial de cenefas existe pero ninguna pantalla lleva a él (H-201); al revisar una pantalla, mirar también cómo se llega.
 - 29/12 · que una pantalla exista no quiere decir que se encuentre: mirar todas las entradas (también la de elegir el tipo) y el guard (H-201).
+- 31/12 mañana · W53 cumplido en la copia. Mi nota a Bruno sobre el «hoy» de Mi competencia: el encabezado ya lo contempla en main (ee9c7b93); cerrarla.
 
 ## Abierto
 

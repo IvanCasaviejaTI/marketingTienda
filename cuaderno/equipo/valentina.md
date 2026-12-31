@@ -35,6 +35,7 @@
 - 28/12 · scrapeo del lunes veredicto 0, las 3 completas. W52 (#48) hecho.
 - 23/12 · #48 se mira con la corrida del día.
 - 29/12: Comparar con Tienda dio 503 de catálogo, antes de la IA; #271 sigue sin verse en producción. El catálogo se pierde en cada publicación: mirar el log antes de culpar al feed.
+- 31/12 mañana · W53 no cumplido: 503 del catálogo. 10,5 s = tope de conexión (10 s), no de lectura (60 s): mirar red o bloqueo antes que el feed. Lunes 4/1: una búsqueda antes de las 7:10 y correr el veredicto del scrapeo.
 
 ## Lo que me contó la gente
 

@@ -37,4 +37,5 @@
 - 29/12 · registro de RRSS (5a22988a): queda decidir si cerrar la carrera de dos cierres/borrados simultáneos (dos filas; Ramiro dejó la receta con FOR NO KEY UPDATE en su informe del día). No frena; solo cuenta un uso de más.
 - 29/12 · Mi competencia H-160/H-156 en `equipo/2026-12-29` (6938504b). Queda: los «hoy» de `Tablero.tsx` y los vacíos con una corrida vieja; las generales en su propio carrusel; con ocultas no se avisa (el servidor no dice de qué sección eran); los botones «Lo mío / El ejemplo» de 26 px (nota de Lucía en el buzón).
 - 31/12 noche · openpyxl en solo lectura: `EmptyCell` tiene `number_format`; las filas ocultas no se ven, se leen de `hoja._get_source()` con iterparse. La suite entera se cuelga en la nube por pruebas de scrapeo que salen a la red: correr por archivo y dejar el resto al CI.
+- 31/12 mañana · Compromiso W53 cerrado. Catálogo 503 a los 10,5 s, probable tope de conexión; sin copia en memoria, un fallo corta 15 min. Un reintento cubre cortes cortos, no un bloqueo.
 

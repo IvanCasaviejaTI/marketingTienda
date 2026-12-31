@@ -30,6 +30,7 @@
 - 28/12 · un A PRODUCCIÓN que no se aplica se le avisa a Ivan el mismo día.
 - 23/12 · un pedido nacido en la plataforma se aprueba en su tarjeta, no por mail (#21/#245).
 - 23/12 · un rebote hay que identificarlo, no solo marcarlo.
+- 31/12 mañana · «Cierre hecho» = línea en informes.tsv, no la línea de presupuesto; antes de un feriado, «La semana» se adelanta.
 
 ## Lo que me contó la gente
 - 28/12 · mail a Ivan por #265-#267 (falla nuestra) con los pendientes por antigüedad; mañana mirar que hayan salido.
