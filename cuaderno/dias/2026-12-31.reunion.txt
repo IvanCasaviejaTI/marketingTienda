@@ -1,0 +1,6 @@
+quien=manana
+vuelta=a3735b58
+que=La reunión del día
+desde=2026-12-31T09:40Z
+latido=2026-12-31T09:40Z
+solto=
