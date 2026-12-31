@@ -1,7 +1,4 @@
-"""BORRADOR, todavía sin registrar en app/models/__init__.py ni con su migración (0143): ver
-docs/APROBADOS_AL_DRIVE.md, «Qué falta».
-
-Lo aprobado, al Drive (0143, Ivan, 31/12/2026): «Cuando nosotros aprobamos una imagen, que se guarde
+"""Lo aprobado, al Drive (0143, Ivan, 31/12/2026): «Cuando nosotros aprobamos una imagen, que se guarde
 automáticamente en el Drive». Qué se guarda, dónde y cuándo: app/services/aprobados_drive.py.
 
 - `calendario_aprobados_drive`: un archivo aprobado que va (o ya está) en «Materiales aprobados/<Acción> <año>/
