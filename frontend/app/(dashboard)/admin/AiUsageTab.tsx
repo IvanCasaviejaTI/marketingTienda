@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { adminApi, type AiUsageSummary } from "@/lib/api";
 import { SkeletonCard } from "@/components/ui/SkeletonCard";
+import AvisoDeHistoria from "@/components/ui/AvisoDeHistoria";
 
 const PERIODS = [
   { label: "7D", days: 7 },
@@ -144,6 +145,7 @@ export default function AiUsageTab({ userId, onSelectUser }: AiUsageTabProps = {
 
   return (
     <div className="space-y-5">
+      <AvisoDeHistoria texto={data.aviso_historia} />
       <div className="flex items-center justify-between flex-wrap gap-2">
         <p className="text-xs text-slate-400">{data.date_from} → {data.date_to}</p>
         <div className="flex gap-1 bg-slate-100 dark:bg-slate-800 rounded-xl p-1">

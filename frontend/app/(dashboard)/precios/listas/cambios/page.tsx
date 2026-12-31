@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { ArrowDown, ArrowLeft, ArrowLeftRight, ArrowUp, ExternalLink, Loader2, RotateCcw } from "lucide-react";
 import { CadenaBadge } from "@/components/precios/cadenaConfig";
+import AvisoDeHistoria from "@/components/ui/AvisoDeHistoria";
 import { watchlistApi, type ProductoDelAviso, type ProductosDelAviso } from "@/lib/api";
 import { fMoneyByCurrency, fNum } from "@/lib/format";
 import { diaCorto, rangoDelAviso } from "@/lib/precios/cambios";
@@ -63,6 +64,7 @@ function CambiosDePrecio({ rango }: { rango: { de: number; hasta: number } | nul
         </Link>
         <h1 className="text-2xl font-bold text-slate-900 dark:text-slate-100">{t("precios.cambios.lista.titulo")}</h1>
         {datos && datos.total > 0 && <Resumen datos={datos} />}
+        <AvisoDeHistoria texto={datos?.aviso_historia} className="mt-3" />
       </div>
 
       {vacio ? (

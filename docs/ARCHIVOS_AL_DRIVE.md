@@ -102,6 +102,51 @@ Gmail del Escuadrón y los Excel de los precios (unos 2,4 GB con 12 semanas).
   — un archivo por mes en el Drive (JSON Lines comprimido o CSV; el permiso `drive.file` alcanza, una Google Sheet
   no hace falta), escrito por una tarea de cada noche que borra de Postgres solo lo ya copiado y comprobado.
 
+### Etapa 2a (31/12/2026): la historia
+
+**`backend/app/services/historia.py`**. Cada tabla que solo crece se queda en Postgres con lo que las pantallas y las
+rutinas leen de verdad (su ventana); lo más viejo va a **un archivo por tabla y por mes** en el Drive, JSON Lines
+comprimido (cada línea, la fila entera de `row_to_json`: se puede volver a cargar en Azure tal cual):
+«Core Tienda/Historia/<Tabla>/<AAAA-MM>/v<n>-<tabla>-<AAAA-MM>.jsonl.gz». **El índice son las propiedades de cada
+archivo** (mes, filas, primera y última fecha, primer y último número, versión, huella): un pedido al Drive dice qué
+hay, sin tabla nueva (sin migración). Son archivos fijos del almacén (`ORIGEN_FIJO`): el barrido de huérfanos no los ve.
+
+| Tabla | Queda en la base | Qué no se va nunca | Quién lee lo viejo | Se iría hoy (31/12) |
+| --- | --- | --- | --- | --- |
+| `notificaciones` | 14 días | todo lo que no es aviso de precio (tareas, entregas, pedidos: se buscan sin fecha para no avisar dos veces) y lo que falta mandar por mail | la lista de un aviso viejo (`aviso_de_precios._con_el_drive`) | 44.841 filas (8,1 MB de filas; con índices, ~14 MB de 59) |
+| `watchlist_precio_historial` | 12 semanas | los dos últimos precios de cada producto y sucursal (el «precio de antes») | «El mes» de un mes viejo y el Excel de una lista finalizada | 8 filas (casi todo es de diciembre) |
+| `ai_usage_logs` | 100 días | lo de Clientes VIP | Uso de IA de un período largo (la pantalla llega a 90 días: no lo necesita) | 834 filas (0,1 MB) |
+| `audit_logs` | 180 días | los ingresos (cuántas veces entró cada uno), los mails del Escuadrón y sus decisiones, los PR reemplazados y lo de Clientes VIP | Auditoría al pasar de página | 3 filas |
+| `salud_corridas` | 120 días | la última de cada origen y entorno (lo único que lee el panel) | nadie | 0 |
+
+`salud_plataforma` no es historia: es el estado de cada función (una fila por función y entorno, con sus últimos 20
+resultados adentro) y se queda. Los avisos de precio ya se borraban a los 30 días (watchlist_service): ahora van al
+Drive a los 14 y el borrado de los 30 queda solo de respaldo (si el Drive no anduvo dos semanas).
+
+**Mover** (cada noche a las 3:30 de Montevideo, `run_historia_loop`; la primera vez, el script): por tabla y por mes,
+las filas viejas se escriben de a 5.000 en un archivo nuevo junto con las del archivo anterior del mes (sin repetir:
+vale la de la base), se sube como versión nueva, se baja y se comprueba (tamaño, huella y que estén todas), se marca
+`ok`, recién ahí se borran esas filas de la base y después la versión vieja. Cortable en cualquier paso: lo subido y
+no borrado se vuelve a juntar; una versión sin `ok` no se lee y se borra en la pasada siguiente. Un candado de Redis
+evita dos pasadas a la vez. `HISTORIA_EN_DRIVE=0` apaga las mudanzas; `HISTORIA_DIAS_<TABLA>` cambia una ventana.
+
+**Leer**: cada pantalla mira primero si lo pedido empieza antes de la ventana; si no, hace lo de siempre (ni un
+pedido al Drive). Si sí, junta los dos lados (lo de la base pisa lo del Drive) y, si el Drive no contesta, muestra lo
+de la base con «Lo anterior al dd/mm/aaaa no está disponible ahora…» (en el JSON `aviso_historia`; en la auditoría y
+el Excel, que son listas, el encabezado `X-Historia-Aviso`). Lo que sale de cada archivo queda en memoria (hasta
+400.000 filas); el índice, 10 minutos. Sin Drive en el proceso (una PC), lo de siempre.
+
+**Medido** (sin red, Drive de mentira con 150 ms por pedido, `tests/test_historia.py`): un mes de 20.000 avisos de
+precio se lee en frío con 2 pedidos (índice + archivo) en unos 0,5 s y después sale de la memoria en menos de 50 ms.
+Las pantallas de siempre no cambian de camino (la misma consulta, sobre una tabla más chica).
+
+**Qué hay que correr** (consola de Render, desde `backend/`):
+
+1. `python -m scripts.historia_al_drive` — qué se iría y cuánto ocupa cada tabla (no cambia nada).
+2. `python -m scripts.historia_al_drive --aplicar --solo uso_de_ia --tope 200` — una prueba chica.
+3. `python -m scripts.historia_al_drive --aplicar --compactar` — todo, y devuelve el lugar (VACUUM FULL con
+   SKIP_LOCKED de las tablas de las que se borró). Si una tabla estaba en uso: `--compactar-solo notificaciones`.
+
 ## Etapa 3: el Storage de Supabase (31/12/2026)
 
 ### Qué hay en cada balde (producción, 31/12/2026, `storage.objects` de solo lectura)

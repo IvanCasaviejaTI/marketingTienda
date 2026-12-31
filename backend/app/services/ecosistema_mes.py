@@ -72,6 +72,7 @@ from app.models.watchlist_item import WatchlistItem
 from app.models.watchlist_precio_historial import WatchlistPrecioHistorial
 from app.models.watchlist_share import WatchlistShare
 from app.services import campanas_competencia as cc
+from app.services import historia_lectores
 from app.services import mi_competencia as mc
 from app.services import productos_ti
 from app.services import secciones_ti as st
@@ -618,11 +619,17 @@ async def eventos_de_precios(db: AsyncSession, usuario, mes: date) -> tuple[list
     clave = ("precios", mes.isoformat(), tuple(listas))
     if (guardado := _de_cache(clave)) is not None:
         return guardado
-    filas = (await db.execute(consulta_de_cambios(list(listas), mes))).all()
+    # Un mes de antes de las 12 semanas: con lo que se fue al Drive (historia.py, 31/12/2026).
+    filas, aviso = await historia_lectores.cambios_de_precio(db, list(listas), mes, "dia")
+    if filas is None:
+        filas = (await db.execute(consulta_de_cambios(list(listas), mes))).all()
     seccion = await _seccion_de_sku() if filas else None
-    valor = (cambios_por_dia(filas, mes, listas, seccion), {"listas": len(listas), "con_catalogo": seccion is not None})
-    # Sin catálogo no se guarda: la próxima vez puede estar y traer las secciones.
-    if seccion is not None or not filas:
+    info = {"listas": len(listas), "con_catalogo": seccion is not None}
+    if aviso:
+        info["aviso"] = aviso
+    valor = (cambios_por_dia(filas, mes, listas, seccion), info)
+    # Sin catálogo no se guarda: la próxima vez puede estar y traer las secciones. Sin el Drive, tampoco.
+    if (seccion is not None or not filas) and not aviso:
         _a_cache(clave, valor, mes)
     return valor
 

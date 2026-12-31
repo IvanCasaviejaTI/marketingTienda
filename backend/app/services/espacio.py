@@ -79,6 +79,10 @@ TABLAS_COMPACTABLES = frozenset({
     # se queda solo la última; lo que tiene ids de cada cálculo).
     "vip_cliente_persona", "vip_tienda_mes", "vip_carga_partes", "vip_por_cliente", "vip_cliente_documento",
     "vip_articulo_marca", "vip_cliente_salesforce",
+    # La historia que se va al Drive (app/services/historia.py, 31/12/2026): la primera mudanza grande deja el lugar
+    # adentro y scripts/historia_al_drive.py --compactar lo devuelve. Cada noche no hace falta: lo que se borra es
+    # parecido a lo que entra y Postgres reusa ese lugar.
+    "notificaciones", "watchlist_precio_historial", "ai_usage_logs", "audit_logs", "salud_corridas",
 })
 
 

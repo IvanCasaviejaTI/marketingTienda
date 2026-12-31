@@ -161,6 +161,8 @@ def test_solo_se_pueden_compactar_las_tablas_permitidas():
         # La etapa 6 (0131): lo que cada carga o cada cálculo reemplaza entero.
         "vip_cliente_persona", "vip_tienda_mes", "vip_carga_partes", "vip_por_cliente", "vip_cliente_documento",
         "vip_articulo_marca", "vip_cliente_salesforce",
+        # La historia que se va al Drive (app/services/historia.py): la primera mudanza grande deja el lugar adentro.
+        "notificaciones", "watchlist_precio_historial", "ai_usage_logs", "audit_logs", "salud_corridas",
     }
     for tabla in ("users", "entrega_imagenes", 'rrss_validaciones"; DROP TABLE users; --'):
         with pytest.raises(ValueError):

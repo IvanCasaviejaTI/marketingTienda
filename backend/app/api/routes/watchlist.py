@@ -31,6 +31,7 @@ import json
 import logging
 import re
 import zlib
+from urllib.parse import quote
 from collections import namedtuple
 from collections.abc import AsyncIterator
 from datetime import date, datetime
@@ -47,6 +48,7 @@ from app.core.database import get_db
 from app.core.deps import client_ip as _client_ip, get_current_user, require_permission
 from app.core.mundos import mundos_de
 from app.services import agencias, aviso_de_precios, avisos_de_listas, lista_por_paginas, listas_livianas
+from app.services import historia_lectores
 from app.models.audit_log import AuditLog
 from app.models.calendario import CalendarioBarra, CalendarioTarea
 from app.models.local_asignacion import LocalAsignacion
@@ -749,11 +751,19 @@ async def historial_watchlist(
     fuente de datos para el Excel de una lista finalizada. Dueño o colaborador.
     Desde el 09/12/2026, de a partes y sin los objetos de la base: armado
     entero, con una lista de 32.740 productos, subía el servidor 72 MB y
-    tardaba 4,3 s (ver listas_livianas.historial_por_partes)."""
+    tardaba 4,3 s (ver listas_livianas.historial_por_partes).
+
+    Una lista de antes de las 12 semanas suma lo que se fue al Drive
+    (historia.py, 31/12/2026); si el Drive no contesta, va lo de la base y el
+    encabezado X-Historia-Aviso lo dice."""
     lista = await _get_watchlist_accesible(db, watchlist_id, current_user.id)
     if not lista:
         raise HTTPException(status_code=404, detail="Lista no encontrada")
-    return await _json_por_partes(request, listas_livianas.historial_por_partes(db, lista.id))
+    partes, aviso = await historia_lectores.historial_con_el_drive(db, lista)
+    respuesta = await _json_por_partes(request, partes or listas_livianas.historial_por_partes(db, lista.id))
+    if aviso:
+        respuesta.headers["X-Historia-Aviso"] = quote(aviso)
+    return respuesta
 
 
 @router.get("/watchlist/{watchlist_id}/compartidos")

@@ -4,6 +4,7 @@ import { Loader2, History } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { adminApi, type AuditLogEntry } from "@/lib/api";
+import AvisoDeHistoria, { avisoDelEncabezado } from "@/components/ui/AvisoDeHistoria";
 
 const PAGE_SIZE = 50;
 
@@ -26,14 +27,17 @@ export default function AuditLogTab({ userId }: AuditLogTabProps = {}) {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(true);
+  // Más allá de lo de la base, la auditoría sigue en el Drive del Escuadrón: si no contestó, lo dice.
+  const [avisoHistoria, setAvisoHistoria] = useState<string | null>(null);
 
   useEffect(() => { load(0, true); }, [userId]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function load(offset: number, replace: boolean) {
     replace ? setLoading(true) : setLoadingMore(true);
     try {
-      const { data } = await adminApi.auditLog(PAGE_SIZE, offset, userId);
+      const { data, headers } = await adminApi.auditLog(PAGE_SIZE, offset, userId);
       setEntries((prev) => replace ? data : [...prev, ...data]);
+      setAvisoHistoria(avisoDelEncabezado(headers as Record<string, unknown>));
       setHasMore(data.length === PAGE_SIZE);
     } catch {
       toast.error(t("admin.auditLog.loadError"));
@@ -50,6 +54,7 @@ export default function AuditLogTab({ userId }: AuditLogTabProps = {}) {
         <p className="section-title">{t("admin.auditLog.title")}</p>
         <span className="text-xs text-slate-400 dark:text-slate-500 ml-auto">{t("admin.auditLog.entryCount", { count: entries.length })}</span>
       </div>
+      <AvisoDeHistoria texto={avisoHistoria} className="mx-4 sm:mx-6 mt-3" />
 
       {loading ? (
         <div className="flex items-center justify-center p-10"><Loader2 size={20} className="animate-spin text-slate-400" /></div>

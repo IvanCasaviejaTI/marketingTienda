@@ -69,6 +69,7 @@ from app.models.relacion import Relacion
 from app.models.watchlist_item import WatchlistItem
 from app.models.watchlist_precio_historial import WatchlistPrecioHistorial
 from app.services import ecosistema_mes as em
+from app.services import historia_lectores
 from app.services import productos_ti
 from app.services import secciones_ti as st
 from app.services.clientes_vip_eventos import normal
@@ -605,7 +606,12 @@ def consulta_de_cambios_por_sku(listas: list[int], mes: date):
 async def cambios_y_seguidos(db: AsyncSession, listas: list[int], mes: date) -> tuple[dict[str, tuple[int, int]], set[str]]:
     """(SKU → (suben, bajan) en el mes, los SKU de Tienda que siguen esas listas), con el SKU normalizado."""
     cambios: dict[str, list[int]] = {}
-    for sku, suben, bajan in (await db.execute(consulta_de_cambios_por_sku(listas, mes))).all():
+    # Un mes de antes de las 12 semanas: con lo que se fue al Drive (historia.py, 31/12/2026). Si el Drive no
+    # contesta, lo de la base (el cruce no lleva aviso propio: lo dice «El mes»).
+    filas, _aviso = await historia_lectores.cambios_de_precio(db, listas, mes, "sku")
+    if filas is None:
+        filas = (await db.execute(consulta_de_cambios_por_sku(listas, mes))).all()
+    for sku, suben, bajan in filas:
         x = cambios.setdefault(productos_ti.normalizar_sku(str(sku)), [0, 0])
         x[0] += int(suben or 0)
         x[1] += int(bajan or 0)

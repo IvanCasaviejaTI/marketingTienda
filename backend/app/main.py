@@ -190,6 +190,13 @@ async def lifespan(app: FastAPI):
             from app.services.vip_resumenes.servicio import run_resumenes_vip_loop
             tareas_post_migracion.append(asyncio.create_task(run_resumenes_vip_loop()))
             logger.info("vip_resumenes: loop iniciado (a los 3 minutos y cada hora)")
+        # La historia al Drive del Escuadrón (etapa 2a, 31/12/2026): cada noche a las 3:30 lleva lo que pasó la
+        # ventana de cada tabla (avisos de precio, historial de precios, uso de IA, auditoría, corridas de la salud).
+        # Al arrancar no mueve nada (espera a la noche): la primera mudanza grande es scripts/historia_al_drive.py.
+        # Sin Drive o con HISTORIA_EN_DRIVE=0, no hace nada. Ver app/services/historia.py.
+        from app.services.historia import run_historia_loop
+        tareas_post_migracion.append(asyncio.create_task(run_historia_loop()))
+        logger.info("historia: loop iniciado (cada noche a las 3:30 de Montevideo)")
 
     # Lo que _run_migrations arranca al terminar, para poder cancelarlo al apagar.
     tareas_post_migracion: list[asyncio.Task] = []
@@ -441,7 +448,10 @@ app.add_middleware(
     # La web y la API son orígenes distintos: sin esto el navegador le
     # esconde a la página el nombre del archivo de cada descarga y todas
     # bajaban como «cenefa.pptx» (Ramiro, 29/12/2026, H-201).
-    expose_headers=["Content-Disposition"],
+    # X-Historia-Aviso: «lo anterior no está disponible ahora» cuando lo viejo
+    # está en el Drive y no contestó (la auditoría y el Excel de una lista son
+    # listas: el aviso va en el encabezado; ver app/services/historia.py).
+    expose_headers=["Content-Disposition", "X-Historia-Aviso"],
 )
 
 
