@@ -42,7 +42,7 @@ from app.models.calendario_productos import CalendarioProductos
 from app.models.colocacion import ColocacionFoto, ColocacionLocal, ColocacionPedido
 from app.models.entregas import (
     CalendarioComentario, CalendarioDecision, CalendarioEntrega, CalendarioFase, CalendarioMarca, CalendarioVersion,
-    CalendarioVersionArchivo, CalendarioVersionImagen, CalendarioVersionZip,
+    CalendarioVersionArchivo, CalendarioVersionImagen, CalendarioVersionZip, CalendarioVeredicto,
 )
 from app.models.revision_ia import CalendarioRevisionIA
 from app.models.adjuntos import CalendarioAdjunto
@@ -82,7 +82,7 @@ __all__ = [
     "CalendarioTarea",
     "ColocacionPedido", "ColocacionLocal", "ColocacionFoto",
     "CalendarioEntrega", "CalendarioFase", "CalendarioVersion", "CalendarioVersionImagen", "CalendarioVersionZip", "CalendarioMarca",
-    "CalendarioVersionArchivo",
+    "CalendarioVersionArchivo", "CalendarioVeredicto",
     "CalendarioDecision", "CalendarioRevisionIA", "CalendarioComentario", "CalendarioAdjunto",
     "AgendaExterna",
     "VipCarga", "VipCliente", "VipClienteMes", "VipInforme", "VipMesDimension", "AgenteMemoria", "AgenteSenal", "EscuadronEstado", "EscuadronArchivo", "PizarraEscuadron", "PerfilComercial", "VipDetalle", "VipClienteValentina", "VipGestionGuardada", "VipDia", "VipDiaCategoria",

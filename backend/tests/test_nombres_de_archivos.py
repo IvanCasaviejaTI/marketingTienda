@@ -308,11 +308,11 @@ def test_la_lista_de_archivos_que_manda_la_pantalla():
     ), 2, [3, 5, 7])
     assert filas == [
         {"parte": 0, "indice": None, "nombre": "Artboard 1.png", "medidas": (1920, 416), "sku": "580735", "pieza": None,
-         "peso": 1_234_567, "tipo": "image/png"},
+         "peso": 1_234_567, "tipo": "image/png", "reemplaza": None},
         {"parte": 1, "indice": 3, "nombre": None, "medidas": None, "sku": "580736", "pieza": "Header (mobile)",
-         "peso": None, "tipo": None},
+         "peso": None, "tipo": None, "reemplaza": None},
         {"parte": None, "indice": 5, "nombre": None, "medidas": None, "sku": "580737", "pieza": None,
-         "peso": None, "tipo": None},
+         "peso": None, "tipo": None, "reemplaza": None},
     ]
     # No vino (una pantalla de antes): None.
     assert reglas.archivos_validos(None, 2) is None and reglas.archivos_validos("  ", 2) is None
@@ -335,6 +335,20 @@ def test_el_peso_y_el_tipo_del_original_para_la_ficha():
     assert reglas.tipo_por_extension("spot.mov") == "video/quicktime"
     assert reglas.tipo_por_extension("foto.jpeg") == "image/jpeg"
     assert reglas.tipo_por_extension("fuente.otf") is None and reglas.tipo_por_extension(None) is None
+
+
+def test_el_archivo_que_viene_a_reemplazar():
+    """31/12/2026, imagen por imagen: la agencia puede decir qué archivo del
+    envío anterior viene a reemplazar cada uno (`reemplaza`, su id). Un id con
+    otra forma no sale."""
+    filas = reglas.archivos_validos(_lista(
+        {"parte": 0, "reemplaza": "ar-0123456789abcdef"},
+        {"indice": 3},
+    ), 1, [3])
+    assert [f["reemplaza"] for f in filas] == ["ar-0123456789abcdef", None]
+    for malo in ("", "ar 1", "a" * 65, 7, ["ar-1"]):
+        with pytest.raises(ValueError):
+            reglas.archivos_validos(_lista({"parte": 0, "reemplaza": malo}), 1)
 
 
 def test_el_nombre_y_la_pieza_llegan_sin_caracteres_de_control():

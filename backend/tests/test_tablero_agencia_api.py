@@ -5366,3 +5366,255 @@ def test_un_zip_con_contrasena_se_guarda_como_vino(monkeypatch):
         r = await _mandar_archivos(a1, tarea_id, f"ve-cif2-{d.sufijo}", zip_=("otro.zip", zip_), archivos=[])
         assert r.status_code == 422 and r.json()["detail"].startswith("«Artboard 1.png» no sigue la nomenclatura")
     correr(prueba)
+
+
+# ---------------------------------------------------------------------------
+# Imagen por imagen (0142, 31/12/2026)
+# ---------------------------------------------------------------------------
+# Ivan: «Podemos tener imágenes que estén bien y otras que estén mal (…)
+# Aprobar por imagen y no tanto por tarea entregada (…) Lo que estaba bien se
+# sigue arrastrando en los siguientes envíos, y la agencia puede sustituir los
+# que estaban mal, pero manteniendo siempre el histórico de esos que estaban
+# mal (…) con el botoncito de un reloj, dentro de esa imagen, veo el histórico
+# de esa imagen».
+
+def _zip_de_las_tres(color="navy") -> bytes:
+    """Las tres piezas de _pedir_banners: Header (web) 1920×416, Header
+    (mobile) 640×260 y Checkout 412×157 (el servidor las mide y las nombra)."""
+    return _zip_de_prueba({"web.png": _png_de_verdad(1920, 416), "mobile.jpg": _jpeg_de_verdad(640, 260, color),
+                           "checkout.jpg": _jpeg_de_verdad(412, 157, color)})
+
+
+def _por_pieza(version: dict) -> dict:
+    """{pieza: archivo} de lo que mandó el envío y de lo arrastrado."""
+    return {a["pieza"]: a for a in version["archivos"] + version.get("arrastrados", [])}
+
+
+def _imagen_de(version: dict, archivo_id: str) -> str:
+    imagenes = version["imagenes"] + [im for a in version.get("arrastrados", []) for im in a["imagenes"]]
+    return next(im["id"] for im in imagenes if im["archivo"] == archivo_id)
+
+
+async def _decidir_por_imagen(cliente, version_id, decision, veredictos, *, marcas=(), comentario=None):
+    cuerpo = {"decision": decision, "marcas": list(marcas),
+              "veredictos": [{"archivoId": a, "veredicto": v, "comentario": c} for a, (v, c) in veredictos.items()]}
+    if comentario:
+        cuerpo["comentario"] = comentario
+    return await cliente.post(f"/calendario/versiones/{version_id}/decision", json=cuerpo)
+
+
+def test_imagen_por_imagen_lo_aprobado_se_arrastra_y_cada_pieza_guarda_su_historia(monkeypatch):
+    """El ejemplo de Ivan con las tres piezas del pedido. Primer envío: el
+    Header (web) con una marca, el Header (mobile) con un comentario y el
+    Checkout aprobado. A la agencia le llega qué quedó aprobado y qué no; manda
+    solo los dos Header y el Checkout pasa solo, aprobado y con su imagen de
+    antes. Segundo envío: el web queda aprobado y el mobile vuelve. Tercero:
+    solo el mobile; se aprueba todo y termina. La historia de cada pieza tiene
+    cada vez que se mandó, con lo que se dijo; la ve también la agencia."""
+    _espiar_la_ia(monkeypatch)
+
+    async def prueba(d):
+        tarea_id, _ = await _pedir_banners(d, d.lucia)
+        lucia, a1, b1 = Cliente(d.http, d.lucia), Cliente(d.http, d.a1), Cliente(d.http, d.b1)
+        v1, v2, v3 = (f"ve-pi{i}-{d.sufijo}" for i in (1, 2, 3))
+        r = await _entregar(a1, tarea_id, v1, zip_=("piezas.zip", _zip_de_las_tres()), ya_subidas="[]")
+        assert r.status_code == 201, r.text
+        assert r.json()["arrastrados"] == 0
+        envio = (await _detalle(lucia, tarea_id))["fases"][0]["versiones"][0]
+        piezas = _por_pieza(envio)
+        assert sorted(piezas) == ["Checkout", "Header (mobile)", "Header (web)"]
+        assert all(a["veredicto"] is None and a["anterior"] is None for a in envio["archivos"])
+        assert envio["arrastrados"] == []
+        web, mobile, checkout = (piezas[p]["id"] for p in ("Header (web)", "Header (mobile)", "Checkout"))
+        marca = {"imagenId": _imagen_de(envio, web), "x": 0.3, "y": 0.4, "texto": "El logo más grande"}
+        bien = {web: ("cambios", None), mobile: ("cambios", "El precio va en rojo"), checkout: ("aprobada", None)}
+
+        # Las reglas: ninguna sin decir, marcas solo en las que tienen cambios,
+        # la decisión que sale de los veredictos y la agencia no decide.
+        sin_una = {k: bien[k] for k in (web, mobile)}
+        r = await _decidir_por_imagen(lucia, v1, "cambios", sin_una, marcas=[marca])
+        assert r.status_code == 422 and "Te falta decir qué pasa con 1 imagen" in r.json()["detail"], r.text
+        r = await _decidir_por_imagen(lucia, v1, "cambios", {**bien, web: ("aprobada", None)}, marcas=[marca])
+        assert r.status_code == 422 and "que está aprobada" in r.json()["detail"], r.text
+        r = await _decidir_por_imagen(lucia, v1, "cambios", {**bien, mobile: ("cambios", " ")}, marcas=[marca])
+        assert r.status_code == 422 and "Decí qué hay que cambiar" in r.json()["detail"], r.text
+        r = await _decidir_por_imagen(lucia, v1, "avanzar", bien)
+        assert r.status_code == 422 and "Hay imágenes con cambios" in r.json()["detail"], r.text
+        r = await _decidir_por_imagen(lucia, v1, "cambios", {**bien, "ar-de-otro": ("aprobada", None)}, marcas=[marca])
+        assert r.status_code == 422, r.text
+        assert (await _decidir_por_imagen(a1, v1, "cambios", bien, marcas=[marca])).status_code == 403
+        assert (await _detalle(lucia, tarea_id))["fases"][0]["versiones"][0]["estado"] == "revision"
+
+        r = await _decidir_por_imagen(lucia, v1, "cambios", bien, marcas=[marca])
+        assert r.status_code == 200 and r.json()["resultado"] == "cambios", r.text
+        # A la agencia: qué quedó aprobado y qué no, con lo que dijo cada uno.
+        avisos = [n.mensaje for n in await _avisos(d, d.a1, tarea_id) if n.origen_ref.endswith(":cambios")]
+        assert len(avisos) == 1 and avisos[0].startswith("Lucia Equipo revisó «"), avisos
+        assert ("de los 3 que mandaste, 1 quedó aprobado y 2 necesitan cambios. "
+                "Solo hace falta volver a mandar esos 2: lo aprobado queda como está.") in avisos[0]
+        envio = (await _detalle(a1, tarea_id))["fases"][0]["versiones"][0]
+        assert {a["pieza"]: (a["veredicto"], a["comentarioVeredicto"], a["veredictoPor"]) for a in envio["archivos"]} == {
+            "Header (web)": ("cambios", None, d.lucia.id), "Header (mobile)": ("cambios", "El precio va en rojo", d.lucia.id),
+            "Checkout": ("aprobada", None, d.lucia.id)}
+        assert [m["texto"] for m in envio["marcas"]] == ["El logo más grande"]
+
+        # Segundo envío: solo los dos Header. El Checkout pasa solo, aprobado,
+        # con la imagen del primero (nada se vuelve a subir).
+        zip2 = _zip_de_prueba({"web v2.png": _png_de_verdad(1920, 416), "mobile v2.jpg": _jpeg_de_verdad(640, 260, "red")})
+        r = await _entregar(a1, tarea_id, v2, zip_=("v2.zip", zip2), ya_subidas="[]")
+        assert r.status_code == 201, r.text
+        assert r.json()["arrastrados"] == 1
+        det = await _detalle(lucia, tarea_id)
+        envio1, envio2 = det["fases"][0]["versiones"]
+        piezas2 = _por_pieza(envio2)
+        web2, mobile2, checkout2 = (piezas2[p]["id"] for p in ("Header (web)", "Header (mobile)", "Checkout"))
+        assert (piezas2["Header (web)"]["anterior"], piezas2["Header (mobile)"]["anterior"]) == (web, mobile)
+        assert [a["id"] for a in envio2["arrastrados"]] == [checkout2]
+        arrastrado = envio2["arrastrados"][0]
+        assert (arrastrado["arrastrado"], arrastrado["anterior"], arrastrado["veredicto"], arrastrado["veniaAprobada"],
+                arrastrado["veredictoPor"]) == (True, checkout, "aprobada", True, d.lucia.id)
+        assert [im["id"] for im in arrastrado["imagenes"]] == [_imagen_de(envio1, checkout)]
+        assert len(envio2["imagenes"]) == 2  # las suyas: los dos Header
+
+        # Lo arrastrado está aprobado: una marca encima no va, salvo que se reabra.
+        marca_checkout = {"imagenId": _imagen_de(envio2, checkout2), "x": 0.5, "y": 0.5, "texto": "Otro color"}
+        todo = {web2: ("aprobada", None), mobile2: ("cambios", "El botón más chico"), checkout2: ("aprobada", None)}
+        r = await _decidir_por_imagen(lucia, v2, "cambios", todo, marcas=[marca_checkout])
+        assert r.status_code == 422 and "que está aprobada" in r.json()["detail"], r.text
+        r = await _decidir_por_imagen(lucia, v2, "cambios", todo)
+        assert r.status_code == 200 and r.json()["resultado"] == "cambios", r.text
+        avisos = [n.mensaje for n in await _avisos(d, d.a1, tarea_id) if n.origen_ref.endswith(":cambios")]
+        assert len(avisos) == 2 and "de los 2 que mandaste, 1 quedó aprobado y 1 necesita cambios" in avisos[-1]
+        assert "Ya van 2 de 3 aprobados." in avisos[-1]
+
+        # Tercer envío: solo el mobile. Pasan solos el web (del segundo) y el
+        # Checkout (que viene del primero).
+        zip3 = _zip_de_prueba({"mobile final.jpg": _jpeg_de_verdad(640, 260, "green")})
+        r = await _entregar(a1, tarea_id, v3, zip_=("v3.zip", zip3), ya_subidas="[]")
+        assert r.status_code == 201 and r.json()["arrastrados"] == 2, r.text
+        envio3 = (await _detalle(lucia, tarea_id))["fases"][0]["versiones"][2]
+        piezas3 = _por_pieza(envio3)
+        assert {p: (a["arrastrado"], a["anterior"]) for p, a in piezas3.items()} == {
+            "Header (mobile)": (False, mobile2), "Header (web)": (True, web2), "Checkout": (True, checkout2)}
+        assert [im["id"] for im in piezas3["Checkout"]["imagenes"]] == [_imagen_de(envio1, checkout)]
+        assert [im["id"] for im in piezas3["Header (web)"]["imagenes"]] == [_imagen_de(envio2, web2)]
+        r = await _decidir_por_imagen(lucia, v3, "aprobada", {a["id"]: ("aprobada", None) for a in piezas3.values()})
+        assert r.status_code == 200 and r.json()["entrega"]["momento"] == "aprobada", r.text
+
+        # La historia (el reloj): cada vez que se mandó el mobile, con lo que se dijo.
+        for c in (lucia, a1):
+            r = await c.get(f"/calendario/archivos/{piezas3['Header (mobile)']['id']}/historial")
+            assert r.status_code == 200, r.text
+            h = r.json()
+            assert h["pieza"] == "Header (mobile)"
+            assert [(e["envio"]["id"], e["archivo"]["arrastrado"], [x["veredicto"] for x in e["veredictos"]], e["esEste"])
+                    for e in h["entradas"]] == [
+                (v1, False, ["cambios"], False), (v2, False, ["cambios"], False), (v3, False, ["aprobada"], True)]
+            assert [x["comentario"] for e in h["entradas"] for x in e["veredictos"]] == [
+                "El precio va en rojo", "El botón más chico", None]
+            if c is lucia:
+                assert h["personas"][str(d.lucia.id)] == "Lucia Equipo"
+        # El web: su marca, en el envío en que se puso; y que siguió aprobado.
+        h = (await lucia.get(f"/calendario/archivos/{web}/historial")).json()
+        assert [(e["envio"]["id"], e["archivo"]["arrastrado"]) for e in h["entradas"]] == [
+            (v1, False), (v2, False), (v3, True)]
+        assert [m["texto"] for m in h["entradas"][0]["marcas"]] == ["El logo más grande"]
+        assert h["entradas"][1]["marcas"] == [] and len(h["entradas"][1]["imagenes"]) == 1
+        # El Checkout: una sola imagen en toda su historia (nunca se volvió a mandar).
+        h = (await lucia.get(f"/calendario/archivos/{piezas3['Checkout']['id']}/historial")).json()
+        assert [(e["envio"]["id"], [x["venia"] for x in e["veredictos"]]) for e in h["entradas"]] == [
+            (v1, [False]), (v2, [True, False]), (v3, [True, False])]
+        assert {im["id"] for e in h["entradas"] for im in e["imagenes"]} == {_imagen_de(envio1, checkout)}
+        # Otra agencia, ni la historia: el 404 de algo que no existe.
+        assert (await b1.get(f"/calendario/archivos/{web}/historial")).status_code == 404
+        assert (await lucia.get("/calendario/archivos/ar-no-existe/historial")).status_code == 404
+    correr(prueba)
+
+
+def test_imagen_por_imagen_con_cadena_y_reemplazo_elegido(monkeypatch):
+    """Con dos aprobadores, cada uno deja sus veredictos y vale el último:
+    Marca aprueba las tres y sigue Lucía, que le pide cambios al web. La
+    agencia elige que el Checkout nuevo reemplaza al aprobado (lo vuelve a
+    mandar a propósito): ese no se arrastra; el mobile, sí; y el web, que no
+    vino, sigue esperando su reemplazo."""
+    _espiar_la_ia(monkeypatch)
+
+    async def prueba(d):
+        tarea_id, _ = await _pedir_banners(d, d.lider)
+        lider, marca, lucia, a1 = (Cliente(d.http, u) for u in (d.lider, d.aprob2, d.lucia, d.a1))
+        r = await lider.put(f"/calendario/tareas/{tarea_id}/entregas", json={
+            "tipoPieza": "banner", "aprobadores": [d.aprob2.id, d.lucia.id], "fases": [{"nombre": "Entrega"}]})
+        assert r.status_code == 200, r.text
+        v1, v2 = f"ve-pc1-{d.sufijo}", f"ve-pc2-{d.sufijo}"
+        assert (await _entregar(a1, tarea_id, v1, zip_=("piezas.zip", _zip_de_las_tres()), ya_subidas="[]")).status_code == 201
+        piezas = _por_pieza((await _detalle(lider, tarea_id))["fases"][0]["versiones"][0])
+        web, mobile, checkout = (piezas[p]["id"] for p in ("Header (web)", "Header (mobile)", "Checkout"))
+        todas = {a: ("aprobada", None) for a in (web, mobile, checkout)}
+        # A Lucía todavía no le toca; Marca aprueba todo y sigue la cadena.
+        assert (await _decidir_por_imagen(lucia, v1, "aprobada", todas)).status_code == 403
+        r = await _decidir_por_imagen(marca, v1, "aprobada", todas)
+        assert r.status_code == 200 and r.json()["resultado"] == "revision", r.text
+        envio = (await _detalle(lucia, tarea_id))["fases"][0]["versiones"][0]
+        assert {a["veredictoPor"] for a in envio["archivos"]} == {d.aprob2.id}
+        # Lucía le pide cambios al web, con el comentario general.
+        r = await _decidir_por_imagen(lucia, v1, "cambios", {**todas, web: ("cambios", None)}, comentario="Falta el legal")
+        assert r.status_code == 200 and r.json()["resultado"] == "cambios", r.text
+        envio = (await _detalle(a1, tarea_id))["fases"][0]["versiones"][0]
+        assert {a["pieza"]: (a["veredicto"], a["veredictoPor"]) for a in envio["archivos"]} == {
+            "Header (web)": ("cambios", d.lucia.id), "Header (mobile)": ("aprobada", d.lucia.id),
+            "Checkout": ("aprobada", d.lucia.id)}
+        avisos = [n.mensaje for n in await _avisos(d, d.a1, tarea_id) if n.origen_ref.endswith(":cambios")]
+        assert len(avisos) == 1 and "de los 3 que mandaste, 2 quedaron aprobados y 1 necesita cambios" in avisos[0]
+
+        # La agencia manda un Checkout nuevo y dice que reemplaza al aprobado.
+        checkout_nuevo = _jpeg_de_verdad(412, 157, "red")
+        r = await _mandar_archivos(a1, tarea_id, v2, sueltas=[(checkout_nuevo, checkout_nuevo)], archivos=[
+            {"parte": 0, "nombre": "checkout nuevo.jpg", "ancho": 412, "alto": 157, "reemplaza": checkout}])
+        assert r.status_code == 201 and r.json()["arrastrados"] == 1, r.text
+        envio2 = (await _detalle(lucia, tarea_id))["fases"][0]["versiones"][1]
+        assert [(a["pieza"], a["anterior"], a["veredicto"]) for a in envio2["archivos"]] == [("Checkout", checkout, None)]
+        assert [(a["pieza"], a["anterior"]) for a in envio2["arrastrados"]] == [("Header (mobile)", mobile)]
+        # Un `reemplaza` con otra forma no sale.
+        r = await _mandar_archivos(a1, tarea_id, f"ve-pc3-{d.sufijo}", sueltas=[(checkout_nuevo, checkout_nuevo)],
+                                   archivos=[{"parte": 0, "nombre": "x.jpg", "reemplaza": "no vale"}])
+        assert r.status_code == 422, r.text
+    correr(prueba)
+
+
+def test_imagen_por_imagen_no_cambia_lo_de_antes(monkeypatch):
+    """Sin veredictos (una pantalla de antes, o arrastrar la tarjeta) todo
+    sigue como siempre: «Avanzar» no deja nada aprobado de a uno y el envío
+    siguiente no arrastra nada (aunque lo nuevo igual queda en la historia de
+    su pieza). Un envío sin archivos anotados (de antes del 02/12/2026, o solo
+    un link) no se puede revisar de a uno."""
+    _espiar_la_ia(monkeypatch)
+
+    async def prueba(d):
+        tarea_id, _ = await _pedir_banners(d, d.lucia)
+        lucia, a1 = Cliente(d.http, d.lucia), Cliente(d.http, d.a1)
+        v1, v2 = f"ve-pa1-{d.sufijo}", f"ve-pa2-{d.sufijo}"
+        zip_ = _zip_de_prueba({"web.png": _png_de_verdad(1920, 416)})
+        assert (await _entregar(a1, tarea_id, v1, zip_=("kv.zip", zip_), ya_subidas="[]")).status_code == 201
+        r = await _decidir(lucia, v1, "avanzar")
+        assert r.status_code == 200 and r.json()["resultado"] == "avanzar", r.text
+        envio = (await _detalle(lucia, tarea_id))["fases"][0]["versiones"][0]
+        assert [a["veredicto"] for a in envio["archivos"]] == [None]
+        avisos = [n.mensaje for n in await _avisos(d, d.a1, tarea_id) if n.origen_ref.endswith(":avanzar")]
+        assert len(avisos) == 1 and "dio el OK a lo que mandaron" in avisos[0]
+        r = await _entregar(a1, tarea_id, v2, zip_=("todo.zip", _zip_de_las_tres()), ya_subidas="[]")
+        assert r.status_code == 201 and r.json()["arrastrados"] == 0, r.text
+        envio1, envio2 = (await _detalle(lucia, tarea_id))["fases"][0]["versiones"]
+        assert envio2["arrastrados"] == []
+        web_antes = envio1["archivos"][0]["id"]
+        assert {a["pieza"]: a["anterior"] for a in envio2["archivos"]} == {
+            "Header (web)": web_antes, "Header (mobile)": None, "Checkout": None}
+
+        # Un envío con solo un link: los veredictos no tienen sobre qué.
+        tarea_2, _ = await _pedir_banners(d, d.lucia)
+        v_link = f"ve-pal-{d.sufijo}"
+        assert (await _entregar_link(a1, tarea_2, v_link)).status_code == 201
+        r = await _decidir_por_imagen(lucia, v_link, "aprobada", {})
+        assert r.status_code == 422 and "no trae archivos" in r.json()["detail"], r.text
+        r = await _decidir(lucia, v_link, "aprobada")
+        assert r.status_code == 200 and r.json()["resultado"] == "aprobada", r.text
+    correr(prueba)
