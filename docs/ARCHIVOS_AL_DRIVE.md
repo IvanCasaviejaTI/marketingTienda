@@ -136,9 +136,13 @@ de la base con «Lo anterior al dd/mm/aaaa no está disponible ahora…» (en el
 el Excel, que son listas, el encabezado `X-Historia-Aviso`). Lo que sale de cada archivo queda en memoria (hasta
 400.000 filas); el índice, 10 minutos. Sin Drive en el proceso (una PC), lo de siempre.
 
-**Medido** (sin red, Drive de mentira con 150 ms por pedido, `tests/test_historia.py`): un mes de 20.000 avisos de
-precio se lee en frío con 2 pedidos (índice + archivo) en unos 0,5 s y después sale de la memoria en menos de 50 ms.
-Las pantallas de siempre no cambian de camino (la misma consulta, sobre una tabla más chica).
+**Medido** (en una PC de la oficina, sin red, Drive de mentira con 150 ms por pedido; avisos de precio con el largo de
+los de producción): un mes de 45.000 avisos (lo que se va hoy) comprime a 1 MB (13,8 veces) y la lista de un aviso
+viejo de una persona sale en frío en 0,47 s (2 pedidos: índice y archivo) y después en 3 ms. Un mes lleno al ritmo de
+diciembre (300.000 avisos, 90 MB de filas) comprime a 6,6 MB, la lectura en frío tarda 1,3 s y en memoria 3 ms; la
+pasada de la noche que le suma 10.000 filas tarda unos 11 s de máquina (juntar 7 s y comprobar 4 s, en hilos aparte)
+más la subida. Las pantallas de siempre no cambian de camino (la misma consulta, sobre una tabla más chica). En
+producción, contar 100 a 300 ms por pedido a Google: una lectura en frío entre 0,4 y 1,5 s, una vez cada 10 minutos.
 
 **Qué hay que correr** (consola de Render, desde `backend/`):
 
