@@ -136,6 +136,8 @@ def _record_a_dict(r) -> dict:
         "relevancia":      r.relevancia,
         "moneda":          r.moneda,
         "tienda_real":     r.tienda_real,
+        # Si se puede comprar hoy («si», «no» o «sin dato»): la pantalla lo dice en cada producto (31/12/2026).
+        "disponible":      getattr(r, "disponible", None),
     }
 
 
@@ -212,7 +214,8 @@ async def buscar_vivo_stream(
     ))
     import asyncio, json, threading
     from app.services.scraper.live_search import buscar_todas_streaming_cached, _DATA_DIR, _CADENAS_DEFAULT, _CADENAS_TODAS
-    from app.services.precios_ia import filtrar_relevancia_automatica, generar_sinonimos_busqueda
+    from app.services.precios_ia import generar_sinonimos_busqueda
+    from app.services import buscar_con_la_base
 
     # Filtramos contra la lista real de cadenas soportadas — así un valor
     # desconocido o vacío nunca rompe la búsqueda, simplemente se ignora.
@@ -303,6 +306,17 @@ async def buscar_vivo_stream(
         fallas: dict = {}
         contestaron: list[str] = []
         items_por_cadena: dict[str, int] = {}
+        # La base viva (Ivan, 31/12/2026): lo que ya se sabe que sirve sale enseguida, antes que cualquier
+        # cadena, y su precio se pone al día yendo directo a cada producto mientras se busca en vivo
+        # (app/services/buscar_con_la_base.py). Si la base no contesta, la búsqueda sigue como siempre.
+        lo_de_la_base = await buscar_con_la_base.al_empezar(search_term, cadenas_seleccionadas or _CADENAS_DEFAULT)
+        hasta_al_dia = loop.time() + buscar_con_la_base.PRESUPUESTO_S
+        tarea_al_dia = None
+        if lo_de_la_base.conocidos:
+            yield "data: " + json.dumps(buscar_con_la_base.evento_de_la_base(lo_de_la_base, search_term)) + "\n\n"
+        if lo_de_la_base.todos:
+            tarea_al_dia = asyncio.create_task(buscar_con_la_base.poner_al_dia(lo_de_la_base.todos))
+            tarea_al_dia.add_done_callback(lambda _t: queue.put_nowait({"_al_dia": True}))
         while True:
             remaining = deadline - loop.time()
             if remaining <= 0:
@@ -358,13 +372,21 @@ async def buscar_vivo_stream(
                         for extra in await asyncio.gather(*(_buscar_sinonimo(s) for s in sinonimos)):
                             items_totales.extend(extra)
 
+                # Lo de la base que se puso al día (lo que no llegó a tiempo sigue con su precio guardado).
+                al_dia = await buscar_con_la_base.esperar_al_dia(tarea_al_dia, hasta_al_dia, al_terminar=True)
+
                 # Con el conjunto ya ensanchado, Valentina revisa la relevancia real
                 # (no cadena por cadena: la decisión de si "Refrigerador JAMES"
                 # corresponde a una búsqueda de lavarropas es la misma sin importar
                 # de qué sitio vino). Fail-open: si la IA falla, se manda todo sin
-                # filtrar antes que romper la búsqueda entera.
+                # filtrar antes que romper la búsqueda entera. Con la base viva, la lista
+                # suma lo de la base que no vino en vivo, y Valentina revisa solo lo que no
+                # tiene veredicto guardado (buscar_con_la_base.al_terminar).
+                resumen_base = None
                 try:
-                    filtro = await filtrar_relevancia_automatica(search_term, items_totales, db, current_user.id)
+                    items_totales, filtro = await buscar_con_la_base.al_terminar(
+                        search_term, items_totales, lo_de_la_base, al_dia, db, current_user.id)
+                    resumen_base = filtro.get("base")
                     await db.commit()  # persiste el ai_usage_log acumulado
                     indices = set(filtro["indices_mantener"])
                     items_filtrados = [it for i, it in enumerate(items_totales) if i in indices]
@@ -405,8 +427,17 @@ async def buscar_vivo_stream(
                     "conversacion_id": soporte.get("conversacion_id"),
                     # «mensaje_tina»: el nombre de antes de Valentina (lo lee el front).
                     "mensaje_tina": soporte.get("mensaje"),
+                    # Lo que hizo la base viva: conocidos, nuevos, puestos al día, links muertos y lo que
+                    # se resolvió sin preguntarle a la IA (buscar_con_la_base.al_terminar).
+                    "base": resumen_base,
                 }) + "\n\n"
                 break
+            if msg.get("_al_dia"):
+                # Terminó la puesta al día directa: los precios nuevos y lo que ya no está.
+                al_dia = await buscar_con_la_base.esperar_al_dia(tarea_al_dia, hasta_al_dia)
+                if al_dia.productos or al_dia.muertos:
+                    yield "data: " + json.dumps(buscar_con_la_base.evento_al_dia(al_dia, search_term)) + "\n\n"
+                continue
             falla = msg.pop("_falla", None)
             if falla is not None:
                 fallas[msg["cadena"]] = falla

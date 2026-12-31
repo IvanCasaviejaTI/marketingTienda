@@ -18,6 +18,8 @@ import { CADENA_CONFIG, CADENA_CATEGORIA, CadenaBadge } from "@/components/preci
 import ValentinaEnPrecios, { type EventoDelChat } from "@/components/precios/ValentinaEnPrecios";
 import { conversacionDeLaDireccion, fraseDeLaQueNoRespondio, listaConY, separarNoRespondieron, sumarSinRepetir } from "@/lib/precios/soporte";
 import ValentinaTrabajando from "@/components/ValentinaTrabajando";
+import { EtiquetasDeLaBase, LoDeLaBase } from "@/components/precios/DeLaBase";
+import { aplicarAlDia } from "@/lib/precios/deLaBase";
 import SeguirButton from "@/components/precios/SeguirButton";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
 import { WatchlistsProvider } from "@/components/precios/WatchlistsContext";
@@ -203,6 +205,10 @@ export default function PreciosPage() {
     setEventoChat({ ...e, n: nEvento.current } as EventoDelChat);
   }, []);
   const [cotizacion, setCotizacion] = useState<CotizacionDolar | null>(null);
+  // La base viva (Ivan, 31/12/2026): lo que ya se sabía que sirve para esta búsqueda se ve enseguida,
+  // mientras Valentina busca en las cadenas, con el precio de ahora apenas llega (baseAlDia).
+  const [deLaBase, setDeLaBase] = useState<ProductoVivo[]>([]);
+  const [baseAlDia, setBaseAlDia] = useState(false);
 
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -246,6 +252,8 @@ export default function PreciosPage() {
 
     const activas = opciones?.cadenas && opciones.cadenas.length > 0 ? opciones.cadenas : Array.from(sourceCadenas);
     setQueriedCadenas(activas);
+    setDeLaBase([]);
+    setBaseAlDia(false);
 
     try {
       const response = await preciosApi.buscarVivoStream(termino, ctrl.signal, activas, conversacion);
@@ -297,6 +305,13 @@ export default function PreciosPage() {
               if (data.conversacion_id) setConversacionId(data.conversacion_id as number);
               // «mensaje_tina»: el nombre de antes de Valentina, en lo que manda el servidor.
               if (data.mensaje_tina) alChat({ tipo: "valentina", texto: data.mensaje_tina as string });
+            } else if (data.base === true) {
+              // Lo que ya se conocía (la base viva): llega antes que cualquier cadena.
+              setDeLaBase((data.items ?? []) as ProductoVivo[]);
+            } else if (data.base_al_dia) {
+              // Sus precios, leídos recién yendo directo a cada producto; sin los que ya no están.
+              setDeLaBase((prev) => aplicarAlDia(prev, (data.items ?? []) as ProductoVivo[], (data.muertos ?? []) as string[]));
+              setBaseAlDia(true);
             } else if (data.cadena !== undefined) {
               setStreaming(true);
               setLoading(false);
@@ -798,6 +813,7 @@ export default function PreciosPage() {
           <p className="text-sm font-medium text-slate-600 dark:text-slate-300 text-center">
             {t("precios.valentina.trabajando")}
           </p>
+          {deLaBase.length > 0 && <LoDeLaBase items={deLaBase} alDia={baseAlDia} />}
         </div>
       )}
 
@@ -1285,6 +1301,7 @@ export default function PreciosPage() {
                                 {t("precios.actuallyFrom")} {CADENA_CONFIG[p.tienda_real]?.label ?? p.tienda_real}
                               </span>
                             )}
+                            <EtiquetasDeLaBase producto={p} />
                             {!solo && p.nombre && (
                               <button
                                 onClick={() => soloEsteProducto(p)}
