@@ -1,6 +1,6 @@
 empezo=2026-12-31T05:01Z
 latido=2026-12-31T05:31Z
-trabajado_min=45
+trabajado_min=30
 quien=clara
 haciendo=Informe enviado (PR #325)
 termino=2026-12-31T05:31Z
