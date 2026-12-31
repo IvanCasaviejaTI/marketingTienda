@@ -2094,9 +2094,14 @@
     "valentina": {
       "trabajando": "Valentina está revisando los resultados uno por uno.",
       "modalTitle": "Búsqueda lista",
-      "modalSubtitle": "Encontramos {{total}} producto(s) relevantes, agrupados por marca:",
+      "modalSubtitle": "{{filas}} productos distintos ({{total}} precios contando cada sucursal). Por marca, en precios:",
+      "modalSubtitleSinMarcas": "{{filas}} productos distintos ({{total}} precios contando cada sucursal).",
       "sinMarcas": "No pudimos identificar marcas para agrupar — ver el listado completo.",
-      "falloParcial": "No pudimos agrupar todos los productos por marca esta vez — el listado completo de todos modos está bien.",
+      "falloParcial": "No pude revisar {{sinRevisar}} de {{total}} precios: esos se muestran sin filtrar y puede haber cosas que no son lo que buscaste.",
+      "modalTitleSinRevisar": "Búsqueda lista, sin revisar del todo",
+      "sinFiltro": "Esta vez no pude revisar los resultados: se muestran todos, sin filtrar.",
+      "avisoLista": "Valentina no pudo revisar {{sinRevisar}} de {{total}} precios: se muestran sin filtrar y puede haber productos que no son lo que buscaste.",
+      "avisoListaSinFiltro": "Valentina no pudo revisar esta búsqueda: se muestra todo lo que trajeron las cadenas, sin filtrar, y puede haber productos que no son lo que buscaste.",
       "continuar": "Continuar",
       "enListas": {
         "subtitulo": "Economista del Escuadrón Lechuza · tus listas",

@@ -2007,9 +2007,14 @@
     "valentina": {
       "trabajando": "A Valentina está revisando os resultados um por um.",
       "modalTitle": "Busca pronta",
-      "modalSubtitle": "Encontramos {{total}} produto(s) relevantes, agrupados por marca:",
+      "modalSubtitle": "{{filas}} produtos diferentes ({{total}} preços contando cada loja). Por marca, em preços:",
+      "modalSubtitleSinMarcas": "{{filas}} produtos diferentes ({{total}} preços contando cada loja).",
       "sinMarcas": "Não conseguimos identificar marcas para agrupar — veja a lista completa.",
-      "falloParcial": "Não conseguimos agrupar todos os produtos por marca desta vez — a lista completa está correta de qualquer forma.",
+      "falloParcial": "Não consegui revisar {{sinRevisar}} de {{total}} preços: eles aparecem sem filtro e pode haver coisas que não são o que você buscou.",
+      "modalTitleSinRevisar": "Busca pronta, sem revisar por completo",
+      "sinFiltro": "Desta vez não consegui revisar os resultados: aparecem todos, sem filtro.",
+      "avisoLista": "A Valentina não conseguiu revisar {{sinRevisar}} de {{total}} preços: eles aparecem sem filtro e pode haver produtos que não são o que você buscou.",
+      "avisoListaSinFiltro": "A Valentina não conseguiu revisar esta busca: aparece tudo o que as redes trouxeram, sem filtro, e pode haver produtos que não são o que você buscou.",
       "continuar": "Continuar",
       "enListas": {
         "subtitulo": "Economista do Escuadrón Lechuza · suas listas",

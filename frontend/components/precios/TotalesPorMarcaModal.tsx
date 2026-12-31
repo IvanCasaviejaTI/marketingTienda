@@ -1,26 +1,36 @@
 "use client";
-import { PackageCheck } from "lucide-react";
+import { Info, PackageCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useEscapeKey } from "@/hooks/useEscapeKey";
+import type { EstadoDelFiltro } from "@/lib/precios/filtroDeValentina";
 
 interface Props {
   conteoPorMarca: Record<string, number>;
   totalReal: number;
-  falloParcial: boolean;
+  /** Productos distintos: las filas de la lista, como «Todas (N)». */
+  filas: number;
+  /** Precios (contando cada sucursal) que se muestran sin que Valentina los haya revisado. */
+  sinRevisar: number;
+  estado: EstadoDelFiltro;
   onContinuar: () => void;
 }
 
-export default function TotalesPorMarcaModal({ conteoPorMarca, totalReal, falloParcial, onContinuar }: Props) {
+export default function TotalesPorMarcaModal({ conteoPorMarca, totalReal, filas, sinRevisar, estado, onContinuar }: Props) {
   const { t } = useTranslation();
   useEscapeKey(onContinuar);
 
   const marcas = Object.entries(conteoPorMarca).sort((a, b) => b[1] - a[1]);
   // El total mostrado es SIEMPRE la cantidad real de productos que vas a ver
   // al tocar Continuar, nunca la suma de conteoPorMarca -- si Valentina no
-  // pudo clasificar algunas tandas (falloParcial), esa suma queda por debajo
+  // pudo clasificar algunas tandas (estado parcial), esa suma queda por debajo
   // de la realidad y decir "0 relevantes" con resultados de sobra es peor
   // que no decir nada.
   const total = totalReal;
+  // Si una parte no se revisó, no se puede decir que lo que se ve es «lo relevante»
+  // (Ivan buscó «aceite de girasol» y le salió soja, 31/12/2026).
+  const aviso = estado === "sin_filtrar"
+    ? t("precios.valentina.sinFiltro")
+    : estado === "parcial" ? t("precios.valentina.falloParcial", { sinRevisar, total }) : null;
 
   return (
     <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4" onClick={onContinuar}>
@@ -33,22 +43,23 @@ export default function TotalesPorMarcaModal({ conteoPorMarca, totalReal, falloP
         <div className="flex items-center gap-1.5 px-5 py-4 border-b border-slate-100 dark:border-slate-800">
           <PackageCheck size={15} className="text-brand-500" />
           <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
-            {t("precios.valentina.modalTitle")}
+            {t(estado === "revisado" ? "precios.valentina.modalTitle" : "precios.valentina.modalTitleSinRevisar")}
           </p>
         </div>
 
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-2">
           <p className="text-xs text-slate-500 dark:text-slate-400 mb-3">
-            {t("precios.valentina.modalSubtitle", { total })}
+            {t(marcas.length > 0 ? "precios.valentina.modalSubtitle" : "precios.valentina.modalSubtitleSinMarcas", { filas, total })}
           </p>
-          {marcas.length === 0 && (
-            <p className="text-sm text-slate-400 text-center py-4">
-              {t(falloParcial ? "precios.valentina.falloParcial" : "precios.valentina.sinMarcas")}
+          {aviso && (
+            <p role="status" className="flex items-start gap-1.5 text-xs text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 rounded-lg px-3 py-2 mb-2">
+              <Info size={14} className="shrink-0 mt-px text-slate-500 dark:text-slate-400" aria-hidden="true" />
+              <span>{aviso}</span>
             </p>
           )}
-          {marcas.length > 0 && falloParcial && (
-            <p className="text-xs text-amber-600 dark:text-amber-400 -mt-1 mb-2">
-              {t("precios.valentina.falloParcial")}
+          {marcas.length === 0 && !aviso && (
+            <p className="text-sm text-slate-400 text-center py-4">
+              {t("precios.valentina.sinMarcas")}
             </p>
           )}
           {marcas.map(([marca, count]) => (

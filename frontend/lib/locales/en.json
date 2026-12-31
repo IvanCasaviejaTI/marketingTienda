@@ -2007,9 +2007,14 @@
     "valentina": {
       "trabajando": "Valentina is reviewing the results one by one.",
       "modalTitle": "Search ready",
-      "modalSubtitle": "We found {{total}} relevant product(s), grouped by brand:",
+      "modalSubtitle": "{{filas}} different products ({{total}} prices counting each store). By brand, in prices:",
+      "modalSubtitleSinMarcas": "{{filas}} different products ({{total}} prices counting each store).",
       "sinMarcas": "We couldn't identify brands to group by — see the full list.",
-      "falloParcial": "We couldn't group all products by brand this time — the full list below is still accurate.",
+      "falloParcial": "I couldn't check {{sinRevisar}} of {{total}} prices: those are shown unfiltered and some may not be what you searched for.",
+      "modalTitleSinRevisar": "Search ready, not fully checked",
+      "sinFiltro": "This time I couldn't check the results: they're all shown, unfiltered.",
+      "avisoLista": "Valentina couldn't check {{sinRevisar}} of {{total}} prices: they're shown unfiltered and some products may not be what you searched for.",
+      "avisoListaSinFiltro": "Valentina couldn't check this search: everything the chains returned is shown, unfiltered, and some products may not be what you searched for.",
       "continuar": "Continue",
       "enListas": {
         "subtitulo": "Escuadrón Lechuza economist · your lists",
