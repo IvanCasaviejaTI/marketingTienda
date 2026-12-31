@@ -413,7 +413,8 @@ async def foto(
 async def guardar(
     request: Request,
     payload: GuardarRequest,
-    background: BackgroundTasks,
+    # La pone FastAPI; None si se llama directo (las pruebas): ahí no se le enseña nada a la base viva.
+    background: BackgroundTasks = None,
     current_user: User = Depends(require_permission(PERMISO)),
     db: AsyncSession = Depends(get_db),
 ):
@@ -463,7 +464,7 @@ async def guardar(
     respuesta = await _respuesta(db, rel)
     # Y a la base viva de productos, para que Buscar precios lo sepa: lo que guardó es el mismo producto (también lo
     # que ya estaba en la lista y sumó a la relación) y lo que destildó, no. Después de contestarle: nunca la demora.
-    if not payload.parecido:
+    if not payload.parecido and background is not None:
         pedidos = set(payload.item_ids)
         de_la_lista = [{**it, "precio": it["precio_actual"]} for it in respuesta["items"] if it["id"] in pedidos]
         background.add_task(de_la_base.aprender_de_lo_guardado, p.sku, p.nombre, [*productos, *de_la_lista],

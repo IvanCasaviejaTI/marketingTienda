@@ -8227,6 +8227,39 @@
    "ia_rotacion": null
   },
   {
+   "clave": "listas.sugerencias-de-la-base",
+   "area": "listas",
+   "tipo": "funcion",
+   "pantalla": "Relacionadas: lo que propone la base viva de productos",
+   "ruta": null,
+   "api": [
+    "GET /api/v1/relacionados/lista/{id}/sugerencias",
+    "POST /api/v1/relacionados/{id}/no-es"
+   ],
+   "quien": "Pricing y comerciales que siguen precios de la competencia",
+   "permiso": "precios.listas",
+   "que_hace": "Debajo de los pares de cada producto de Tienda, lo que la base viva dio por el mismo producto (de una búsqueda de Valentina o de una persona), con de dónde salió, foto, precio, disponible y precio sin cambios desde. «Es el mismo» lo suma (POST /relacionados); «No es» queda en la base y no se vuelve a proponer.",
+   "camino_feliz": "En la copia: un SKU con un veredicto «sirve» en la base; abrir su relación, ver la sugerencia, tocar «Es el mismo» en una y «No es» en otra, y volver a abrir: ninguna de las dos vuelve.",
+   "casos_borde": [
+    "La relación ya tiene un par en esa cadena: no se propone nada de esa cadena.",
+    "Una lista compartida o finalizada: no se ven sugerencias.",
+    "La base viva todavía cargando o sin contestar: la lista se ve igual, sin sugerencias."
+   ],
+   "como_romperla": [
+    "relaciones=«a,b» (422); 60 ids; la lista de otro (404); «No es» de un producto que no está en la base (404); la base que no contesta en 3 s (sin sugerencias, sin error); 61 por minuto (429)."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Veredictos de persona en la base viva (Drive); con «Es el mismo», items de la lista.",
+    "limpieza": "Borrar la lista (los veredictos de prueba quedan en la base de la copia)."
+   },
+   "donde": "solo_copia",
+   "humo": [],
+   "umbral_ms": 3000,
+   "ia_rotacion": null
+  },
+  {
    "clave": "listas.mi-surtido",
    "area": "listas",
    "tipo": "funcion",
