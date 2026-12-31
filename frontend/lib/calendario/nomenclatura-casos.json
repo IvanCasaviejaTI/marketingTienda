@@ -56,7 +56,9 @@
         "altoMax": null,
         "orientacion": null,
         "formatos": ["jpg", "png", "webp"],
-        "medida": "1920×416 px"
+        "medida": "1920×416 px",
+        "pesoAviso": 512000,
+        "pesoAvisoPara": "un banner web"
       },
       {
         "codigo": "BANNER-HEADER-MOBILE",
@@ -72,7 +74,9 @@
         "altoMax": null,
         "orientacion": null,
         "formatos": ["jpg", "png", "webp"],
-        "medida": "640×260 px"
+        "medida": "640×260 px",
+        "pesoAviso": 307200,
+        "pesoAvisoPara": "un banner mobile"
       },
       {
         "codigo": "BANNER-SLIDER-WEB",
@@ -88,7 +92,9 @@
         "altoMax": null,
         "orientacion": null,
         "formatos": ["jpg", "png", "webp"],
-        "medida": "1200×179 px"
+        "medida": "1200×179 px",
+        "pesoAviso": 512000,
+        "pesoAvisoPara": "un banner web"
       },
       {
         "codigo": "BANNER-SLIDER-MOBILE",
@@ -104,7 +110,9 @@
         "altoMax": null,
         "orientacion": null,
         "formatos": ["jpg", "png", "webp"],
-        "medida": "640×260 px"
+        "medida": "640×260 px",
+        "pesoAviso": 307200,
+        "pesoAvisoPara": "un banner mobile"
       },
       {
         "codigo": "BANNER-CHECKOUT",
@@ -120,7 +128,9 @@
         "altoMax": null,
         "orientacion": null,
         "formatos": ["jpg", "png", "webp"],
-        "medida": "412×157 px"
+        "medida": "412×157 px",
+        "pesoAviso": 512000,
+        "pesoAvisoPara": "un banner web"
       },
       {
         "codigo": "BANNER-OTRO",
@@ -136,7 +146,9 @@
         "altoMax": null,
         "orientacion": null,
         "formatos": ["jpg", "png", "webp"],
-        "medida": "la que se escribió en el pedido"
+        "medida": "la que se escribió en el pedido",
+        "pesoAviso": 512000,
+        "pesoAvisoPara": "un banner web"
       },
       {
         "codigo": "DESTACADO",
@@ -152,7 +164,9 @@
         "altoMax": null,
         "orientacion": null,
         "formatos": [],
-        "medida": null
+        "medida": null,
+        "pesoAviso": 512000,
+        "pesoAvisoPara": "un destacado"
       },
       {
         "codigo": "EMM-UNICA",
@@ -168,7 +182,9 @@
         "altoMax": 1600,
         "orientacion": null,
         "formatos": ["jpg", "png", "webp"],
-        "medida": "600 px de ancho fijo · alto máx. 1600 px"
+        "medida": "600 px de ancho fijo · alto máx. 1600 px",
+        "pesoAviso": 1048576,
+        "pesoAvisoPara": "una imagen de mail"
       },
       {
         "codigo": "EMM-BLOQUE",
@@ -184,7 +200,9 @@
         "altoMax": 283,
         "orientacion": null,
         "formatos": ["jpg", "png", "webp"],
-        "medida": "bloques de 600 × 227–283 px · banner interno 570 px · entran 5 bloques altos o 7 bajos"
+        "medida": "bloques de 600 × 227–283 px · banner interno 570 px · entran 5 bloques altos o 7 bajos",
+        "pesoAviso": 1048576,
+        "pesoAvisoPara": "una imagen de mail"
       },
       {
         "codigo": "RRSS-1X1",
@@ -200,7 +218,9 @@
         "altoMax": null,
         "orientacion": null,
         "formatos": [],
-        "medida": "proporción 1:1"
+        "medida": "proporción 1:1",
+        "pesoAviso": 5242880,
+        "pesoAvisoPara": "una pieza de redes"
       },
       {
         "codigo": "RRSS-4X5",
@@ -216,7 +236,9 @@
         "altoMax": null,
         "orientacion": null,
         "formatos": [],
-        "medida": "proporción 4:5"
+        "medida": "proporción 4:5",
+        "pesoAviso": 5242880,
+        "pesoAvisoPara": "una pieza de redes"
       },
       {
         "codigo": "RRSS-9X16",
@@ -232,7 +254,9 @@
         "altoMax": null,
         "orientacion": null,
         "formatos": [],
-        "medida": "proporción 9:16"
+        "medida": "proporción 9:16",
+        "pesoAviso": 5242880,
+        "pesoAvisoPara": "una pieza de redes"
       },
       {
         "codigo": "WHATSAPP",
@@ -248,7 +272,9 @@
         "altoMax": null,
         "orientacion": null,
         "formatos": ["jpg", "png", "webp"],
-        "medida": "1080×1350 px"
+        "medida": "1080×1350 px",
+        "pesoAviso": 5242880,
+        "pesoAvisoPara": "una imagen de WhatsApp"
       },
       {
         "codigo": "CENEFA-A4",
@@ -264,7 +290,9 @@
         "altoMax": null,
         "orientacion": null,
         "formatos": ["pdf"],
-        "medida": "1 por hoja · 210×297 mm"
+        "medida": "1 por hoja · 210×297 mm",
+        "pesoAviso": null,
+        "pesoAvisoPara": null
       },
       {
         "codigo": "CENEFA-OTRO",
@@ -280,7 +308,9 @@
         "altoMax": null,
         "orientacion": null,
         "formatos": ["pdf"],
-        "medida": "la que se escribió en el pedido"
+        "medida": "la que se escribió en el pedido",
+        "pesoAviso": null,
+        "pesoAvisoPara": null
       },
       {
         "codigo": "PANTALLA-HORIZONTAL",
@@ -296,7 +326,9 @@
         "altoMax": null,
         "orientacion": "horizontal",
         "formatos": [],
-        "medida": "horizontal"
+        "medida": "horizontal",
+        "pesoAviso": null,
+        "pesoAvisoPara": null
       },
       {
         "codigo": "PANTALLA-VERTICAL",
@@ -312,7 +344,9 @@
         "altoMax": null,
         "orientacion": "vertical",
         "formatos": [],
-        "medida": "vertical"
+        "medida": "vertical",
+        "pesoAviso": null,
+        "pesoAvisoPara": null
       },
       {
         "codigo": "OTRO",
@@ -328,7 +362,9 @@
         "altoMax": null,
         "orientacion": null,
         "formatos": [],
-        "medida": null
+        "medida": null,
+        "pesoAviso": null,
+        "pesoAvisoPara": null
       },
       {
         "codigo": "KV",
@@ -344,7 +380,9 @@
         "altoMax": null,
         "orientacion": null,
         "formatos": [],
-        "medida": "la que lleve"
+        "medida": "la que lleve",
+        "pesoAviso": null,
+        "pesoAvisoPara": null
       }
     ]
   },
@@ -631,7 +669,15 @@
           "codigo": "BANNER-HEADER-WEB",
           "faltaPieza": false,
           "sugerida": null,
-          "nomenclatura": {"ok": true, "codigo": "BANNER-HEADER-WEB", "pieza": "Header (web)", "problema": null, "seguia": true, "renombrado": true}
+          "nomenclatura": {
+            "ok": true,
+            "codigo": "BANNER-HEADER-WEB",
+            "pieza": "Header (web)",
+            "problema": null,
+            "seguia": true,
+            "renombrado": true,
+            "avisoDePeso": null
+          }
         },
         {
           "nombre": "Banners/BANNER-HEADER-MOBILE_Ciberlunes_2026-11_v2.jpg",
@@ -642,7 +688,15 @@
           "codigo": "BANNER-HEADER-MOBILE",
           "faltaPieza": false,
           "sugerida": null,
-          "nomenclatura": {"ok": true, "codigo": "BANNER-HEADER-MOBILE", "pieza": "Header (mobile)", "problema": null, "seguia": true, "renombrado": true}
+          "nomenclatura": {
+            "ok": true,
+            "codigo": "BANNER-HEADER-MOBILE",
+            "pieza": "Header (mobile)",
+            "problema": null,
+            "seguia": true,
+            "renombrado": true,
+            "avisoDePeso": null
+          }
         },
         {
           "nombre": "BANNER-CHECKOUT_Ciberlunes_2026-11.jpg",
@@ -659,7 +713,8 @@
             "pieza": "Checkout",
             "problema": "Mide 400×150 y BANNER-CHECKOUT va en 412×157.",
             "seguia": true,
-            "renombrado": false
+            "renombrado": false,
+            "avisoDePeso": null
           }
         },
         {
@@ -677,7 +732,8 @@
             "pieza": null,
             "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
             "seguia": false,
-            "renombrado": false
+            "renombrado": false,
+            "avisoDePeso": null
           }
         }
       ],
@@ -711,7 +767,8 @@
             "pieza": "Slider fila (normal) (mobile)",
             "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
             "seguia": false,
-            "renombrado": true
+            "renombrado": true,
+            "avisoDePeso": null
           }
         },
         {
@@ -729,7 +786,8 @@
             "pieza": null,
             "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
             "seguia": false,
-            "renombrado": false
+            "renombrado": false,
+            "avisoDePeso": null
           }
         },
         {
@@ -747,7 +805,8 @@
             "pieza": "Header (web)",
             "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…). Mide 1900×400 y BANNER-HEADER-WEB va en 1920×416.",
             "seguia": false,
-            "renombrado": true
+            "renombrado": true,
+            "avisoDePeso": null
           }
         },
         {
@@ -765,7 +824,8 @@
             "pieza": "Slider fila (normal) (web)",
             "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
             "seguia": false,
-            "renombrado": true
+            "renombrado": true,
+            "avisoDePeso": null
           }
         }
       ]
@@ -797,7 +857,8 @@
             "pieza": "Header (web)",
             "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
             "seguia": false,
-            "renombrado": true
+            "renombrado": true,
+            "avisoDePeso": null
           }
         },
         {
@@ -809,7 +870,15 @@
           "codigo": "BANNER-HEADER-WEB",
           "faltaPieza": false,
           "sugerida": null,
-          "nomenclatura": {"ok": true, "codigo": "BANNER-HEADER-WEB", "pieza": "Header (web)", "problema": null, "seguia": true, "renombrado": false}
+          "nomenclatura": {
+            "ok": true,
+            "codigo": "BANNER-HEADER-WEB",
+            "pieza": "Header (web)",
+            "problema": null,
+            "seguia": true,
+            "renombrado": false,
+            "avisoDePeso": null
+          }
         },
         {
           "nombre": "BANNER-HEADER-WEB_Ciberlunes_2026-11_3.jpg",
@@ -820,7 +889,15 @@
           "codigo": "BANNER-HEADER-WEB",
           "faltaPieza": false,
           "sugerida": null,
-          "nomenclatura": {"ok": true, "codigo": "BANNER-HEADER-WEB", "pieza": "Header (web)", "problema": null, "seguia": true, "renombrado": true}
+          "nomenclatura": {
+            "ok": true,
+            "codigo": "BANNER-HEADER-WEB",
+            "pieza": "Header (web)",
+            "problema": null,
+            "seguia": true,
+            "renombrado": true,
+            "avisoDePeso": null
+          }
         }
       ]
     },
@@ -847,7 +924,7 @@
           "codigo": "DESTACADO",
           "faltaPieza": false,
           "sugerida": null,
-          "nomenclatura": {"ok": true, "codigo": "DESTACADO", "pieza": "Destacados", "problema": null, "seguia": true, "renombrado": false}
+          "nomenclatura": {"ok": true, "codigo": "DESTACADO", "pieza": "Destacados", "problema": null, "seguia": true, "renombrado": false, "avisoDePeso": null}
         },
         {
           "nombre": "DESTACADO_Navidad_2026-12_SKU17780.png",
@@ -858,7 +935,7 @@
           "codigo": "DESTACADO",
           "faltaPieza": false,
           "sugerida": null,
-          "nomenclatura": {"ok": true, "codigo": "DESTACADO", "pieza": "Destacados", "problema": null, "seguia": true, "renombrado": true}
+          "nomenclatura": {"ok": true, "codigo": "DESTACADO", "pieza": "Destacados", "problema": null, "seguia": true, "renombrado": true, "avisoDePeso": null}
         },
         {
           "nombre": "DESTACADO_Navidad_2026-12.png",
@@ -869,7 +946,7 @@
           "codigo": "DESTACADO",
           "faltaPieza": false,
           "sugerida": null,
-          "nomenclatura": {"ok": true, "codigo": "DESTACADO", "pieza": "Destacados", "problema": null, "seguia": true, "renombrado": false}
+          "nomenclatura": {"ok": true, "codigo": "DESTACADO", "pieza": "Destacados", "problema": null, "seguia": true, "renombrado": false, "avisoDePeso": null}
         },
         {
           "nombre": "DESTACADO_Navidad_2026-12_2.png",
@@ -886,7 +963,8 @@
             "pieza": "Destacados",
             "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
             "seguia": false,
-            "renombrado": true
+            "renombrado": true,
+            "avisoDePeso": null
           }
         },
         {
@@ -904,7 +982,8 @@
             "pieza": "Destacados",
             "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
             "seguia": false,
-            "renombrado": true
+            "renombrado": true,
+            "avisoDePeso": null
           }
         }
       ]
@@ -931,7 +1010,7 @@
           "codigo": "CENEFA-A4",
           "faltaPieza": false,
           "sugerida": null,
-          "nomenclatura": {"ok": true, "codigo": "CENEFA-A4", "pieza": "Cenefas A4", "problema": null, "seguia": true, "renombrado": true}
+          "nomenclatura": {"ok": true, "codigo": "CENEFA-A4", "pieza": "Cenefas A4", "problema": null, "seguia": true, "renombrado": true, "avisoDePeso": null}
         },
         {
           "nombre": "CENEFA-A4_Dia-del-Nino_2026-08.jpg",
@@ -942,7 +1021,15 @@
           "codigo": "CENEFA-A4",
           "faltaPieza": false,
           "sugerida": null,
-          "nomenclatura": {"ok": false, "codigo": "CENEFA-A4", "pieza": "Cenefas A4", "problema": "Es JPG y CENEFA-A4 va en PDF.", "seguia": true, "renombrado": true}
+          "nomenclatura": {
+            "ok": false,
+            "codigo": "CENEFA-A4",
+            "pieza": "Cenefas A4",
+            "problema": "Es JPG y CENEFA-A4 va en PDF.",
+            "seguia": true,
+            "renombrado": true,
+            "avisoDePeso": null
+          }
         },
         {
           "nombre": "RRSS-1X1_Dia-del-Nino_2026-08.jpg",
@@ -959,7 +1046,8 @@
             "pieza": "Redes 1:1",
             "problema": "Es de Redes sociales y esta tarjeta es de Cenefas.",
             "seguia": true,
-            "renombrado": true
+            "renombrado": true,
+            "avisoDePeso": null
           }
         },
         {
@@ -971,7 +1059,15 @@
           "codigo": "KV",
           "faltaPieza": false,
           "sugerida": null,
-          "nomenclatura": {"ok": true, "codigo": "KV", "pieza": "Key visual (KV) o placa de prueba", "problema": null, "seguia": true, "renombrado": true}
+          "nomenclatura": {
+            "ok": true,
+            "codigo": "KV",
+            "pieza": "Key visual (KV) o placa de prueba",
+            "problema": null,
+            "seguia": true,
+            "renombrado": true,
+            "avisoDePeso": null
+          }
         }
       ]
     },
@@ -996,7 +1092,7 @@
           "codigo": "RRSS-4X5",
           "faltaPieza": false,
           "sugerida": null,
-          "nomenclatura": {"ok": true, "codigo": "RRSS-4X5", "pieza": "Redes 4:5", "problema": null, "seguia": true, "renombrado": false}
+          "nomenclatura": {"ok": true, "codigo": "RRSS-4X5", "pieza": "Redes 4:5", "problema": null, "seguia": true, "renombrado": false, "avisoDePeso": null}
         },
         {
           "nombre": "RRSS-9X16_Navidad_2026-12.mp4",
@@ -1007,7 +1103,7 @@
           "codigo": "RRSS-9X16",
           "faltaPieza": false,
           "sugerida": null,
-          "nomenclatura": {"ok": true, "codigo": "RRSS-9X16", "pieza": "Redes 9:16", "problema": null, "seguia": true, "renombrado": false}
+          "nomenclatura": {"ok": true, "codigo": "RRSS-9X16", "pieza": "Redes 9:16", "problema": null, "seguia": true, "renombrado": false, "avisoDePeso": null}
         },
         {
           "nombre": "post.jpg",
@@ -1024,7 +1120,8 @@
             "pieza": null,
             "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
             "seguia": false,
-            "renombrado": false
+            "renombrado": false,
+            "avisoDePeso": null
           }
         }
       ]
@@ -1049,7 +1146,7 @@
           "codigo": "RRSS-1X1",
           "faltaPieza": false,
           "sugerida": null,
-          "nomenclatura": {"ok": true, "codigo": "RRSS-1X1", "pieza": "Redes 1:1", "problema": null, "seguia": true, "renombrado": true}
+          "nomenclatura": {"ok": true, "codigo": "RRSS-1X1", "pieza": "Redes 1:1", "problema": null, "seguia": true, "renombrado": true, "avisoDePeso": null}
         },
         {
           "nombre": "OTRO_Placa-redes-Ano-Nuevo_2026-12.jpg",
@@ -1066,7 +1163,8 @@
             "pieza": "Otro",
             "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
             "seguia": false,
-            "renombrado": true
+            "renombrado": true,
+            "avisoDePeso": null
           }
         }
       ]
@@ -1088,11 +1186,110 @@
           "codigo": "BANNER-HEADER-WEB",
           "faltaPieza": false,
           "sugerida": null,
-          "nomenclatura": {"ok": true, "codigo": "BANNER-HEADER-WEB", "pieza": "Header (web)", "problema": null, "seguia": true, "renombrado": true}
+          "nomenclatura": {
+            "ok": true,
+            "codigo": "BANNER-HEADER-WEB",
+            "pieza": "Header (web)",
+            "problema": null,
+            "seguia": true,
+            "renombrado": true,
+            "avisoDePeso": null
+          }
         }
       ],
       "ocupados": ["BANNER-HEADER-WEB_Ciberlunes_2026-11.png"],
       "cubiertas": ["Header (web)"]
+    },
+    {
+      "caso": "El peso del original: avisa si pesa de más para su pieza y no frena; lo impreso no avisa",
+      "piezas": "banners",
+      "base": "Banners",
+      "pideSku": false,
+      "contexto": "banners",
+      "archivos": [
+        {"origen": "suelta", "nombre": "BANNER-HEADER-WEB_Ciberlunes_2026-11.png", "medidas": [1920, 416], "ext": "png", "peso": 1468006},
+        {"origen": "suelta", "nombre": "BANNER-HEADER-MOBILE_Ciberlunes_2026-11.jpg", "medidas": [640, 260], "ext": "jpg", "peso": 122880},
+        {"origen": "zip", "nombre": "CENEFA-A4_Ciberlunes_2026-11.pdf", "peso": 31457280},
+        {"origen": "zip", "nombre": "check.png", "medidas": [412, 157], "ext": "png", "peso": 716800, "pieza": "BANNER-CHECKOUT"}
+      ],
+      "esperado": [
+        {
+          "nombre": "BANNER-HEADER-WEB_Ciberlunes_2026-11.png",
+          "pieza": "Header (web)",
+          "coincide": true,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "BANNER-HEADER-WEB",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {
+            "ok": false,
+            "codigo": "BANNER-HEADER-WEB",
+            "pieza": "Header (web)",
+            "problema": "Pesa 1,4 MB; para un banner web lo recomendable es menos de 500 KB. Se puede mandar igual.",
+            "seguia": true,
+            "renombrado": false,
+            "avisoDePeso": "Pesa 1,4 MB; para un banner web lo recomendable es menos de 500 KB. Se puede mandar igual."
+          }
+        },
+        {
+          "nombre": "BANNER-HEADER-MOBILE_Ciberlunes_2026-11.jpg",
+          "pieza": "Header (mobile)",
+          "coincide": true,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "BANNER-HEADER-MOBILE",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {
+            "ok": true,
+            "codigo": "BANNER-HEADER-MOBILE",
+            "pieza": "Header (mobile)",
+            "problema": null,
+            "seguia": true,
+            "renombrado": false,
+            "avisoDePeso": null
+          }
+        },
+        {
+          "nombre": "CENEFA-A4_Ciberlunes_2026-11.pdf",
+          "pieza": "Cenefas A4",
+          "coincide": null,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "CENEFA-A4",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {
+            "ok": false,
+            "codigo": "CENEFA-A4",
+            "pieza": "Cenefas A4",
+            "problema": "Es de Cenefas y esta tarjeta es de Banners.",
+            "seguia": true,
+            "renombrado": false,
+            "avisoDePeso": null
+          }
+        },
+        {
+          "nombre": "BANNER-CHECKOUT_Ciberlunes_2026-11.png",
+          "pieza": "Checkout",
+          "coincide": true,
+          "sku": null,
+          "faltaSku": false,
+          "codigo": "BANNER-CHECKOUT",
+          "faltaPieza": false,
+          "sugerida": null,
+          "nomenclatura": {
+            "ok": false,
+            "codigo": "BANNER-CHECKOUT",
+            "pieza": "Checkout",
+            "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…). Pesa 700 KB; para un banner web lo recomendable es menos de 500 KB. Se puede mandar igual.",
+            "seguia": false,
+            "renombrado": true,
+            "avisoDePeso": "Pesa 700 KB; para un banner web lo recomendable es menos de 500 KB. Se puede mandar igual."
+          }
+        }
+      ]
     }
   ],
   "guardados": [
@@ -1102,7 +1299,7 @@
       "ancho": 1920,
       "alto": 416,
       "contexto": "banners",
-      "esperado": {"ok": true, "codigo": "BANNER-HEADER-WEB", "pieza": "Header (web)", "problema": null, "seguia": true, "renombrado": false}
+      "esperado": {"ok": true, "codigo": "BANNER-HEADER-WEB", "pieza": "Header (web)", "problema": null, "seguia": true, "renombrado": false, "avisoDePeso": null}
     },
     {
       "nombre": "BANNER-HEADER-WEB_Ciberlunes_2026-11.png",
@@ -1116,7 +1313,8 @@
         "pieza": "Header (web)",
         "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…).",
         "seguia": false,
-        "renombrado": true
+        "renombrado": true,
+        "avisoDePeso": null
       }
     },
     {
@@ -1131,7 +1329,8 @@
         "pieza": "Checkout",
         "problema": "No seguía la nomenclatura: no empieza con el material (BANNER, DESTACADO, EMM…). Mide 400×150 y BANNER-CHECKOUT va en 412×157.",
         "seguia": false,
-        "renombrado": true
+        "renombrado": true,
+        "avisoDePeso": null
       }
     },
     {
@@ -1146,7 +1345,8 @@
         "pieza": "Redes 1:1",
         "problema": "Es de Redes sociales y esta tarjeta es de Banners.",
         "seguia": true,
-        "renombrado": false
+        "renombrado": false,
+        "avisoDePeso": null
       }
     },
     {
@@ -1161,9 +1361,85 @@
         "pieza": "Cenefas A4",
         "problema": "No seguía la nomenclatura: después de CENEFA falta la pieza (A4, OTRO…).",
         "seguia": false,
-        "renombrado": true
+        "renombrado": true,
+        "avisoDePeso": null
       }
     },
-    {"nombre": "Header (web) 1920x416.png", "original": "Artboard 1.png", "ancho": 1920, "alto": 416, "contexto": "banners", "esperado": null}
+    {"nombre": "Header (web) 1920x416.png", "original": "Artboard 1.png", "ancho": 1920, "alto": 416, "contexto": "banners", "esperado": null},
+    {
+      "nombre": "BANNER-CHECKOUT_Ciberlunes_2026-11.jpg",
+      "original": "BANNER-CHECKOUT_Ciberlunes_2026-11.jpg",
+      "ancho": 412,
+      "alto": 157,
+      "contexto": "banners",
+      "peso": 831488,
+      "esperado": {
+        "ok": false,
+        "codigo": "BANNER-CHECKOUT",
+        "pieza": "Checkout",
+        "problema": "Pesa 812 KB; para un banner web lo recomendable es menos de 500 KB. Se puede mandar igual.",
+        "seguia": true,
+        "renombrado": false,
+        "avisoDePeso": "Pesa 812 KB; para un banner web lo recomendable es menos de 500 KB. Se puede mandar igual."
+      }
+    }
+  ],
+  "pesoLegible": [
+    {"bytes": 0, "esperado": "0 KB"},
+    {"bytes": 1023, "esperado": "1 KB"},
+    {"bytes": 512000, "esperado": "500 KB"},
+    {"bytes": 511576, "esperado": "500 KB"},
+    {"bytes": 1048576, "esperado": "1 MB"},
+    {"bytes": 1468006, "esperado": "1,4 MB"},
+    {"bytes": 1101004, "esperado": "1 MB"},
+    {"bytes": 10485760, "esperado": "10 MB"},
+    {"bytes": 52428800, "esperado": "50 MB"}
+  ],
+  "pesos": [
+    {
+      "codigo": "BANNER-HEADER-WEB",
+      "peso": 1468006,
+      "esperado": "Pesa 1,4 MB; para un banner web lo recomendable es menos de 500 KB. Se puede mandar igual."
+    },
+    {"codigo": "BANNER-HEADER-WEB", "peso": 510976, "esperado": null},
+    {
+      "codigo": "BANNER-HEADER-WEB",
+      "peso": 512000,
+      "esperado": "Pesa 500 KB; para un banner web lo recomendable es menos de 500 KB. Se puede mandar igual."
+    },
+    {"codigo": "BANNER-HEADER-WEB", "peso": null, "esperado": null},
+    {
+      "codigo": "BANNER-HEADER-MOBILE",
+      "peso": 358400,
+      "esperado": "Pesa 350 KB; para un banner mobile lo recomendable es menos de 300 KB. Se puede mandar igual."
+    },
+    {"codigo": "BANNER-HEADER-MOBILE", "peso": 296960, "esperado": null},
+    {
+      "codigo": "BANNER-CHECKOUT",
+      "peso": 614400,
+      "esperado": "Pesa 600 KB; para un banner web lo recomendable es menos de 500 KB. Se puede mandar igual."
+    },
+    {
+      "codigo": "BANNER-OTRO",
+      "peso": 819200,
+      "esperado": "Pesa 800 KB; para un banner web lo recomendable es menos de 500 KB. Se puede mandar igual."
+    },
+    {"codigo": "DESTACADO", "peso": 532480, "esperado": "Pesa 520 KB; para un destacado lo recomendable es menos de 500 KB. Se puede mandar igual."},
+    {
+      "codigo": "EMM-BLOQUE",
+      "peso": 1258291,
+      "esperado": "Pesa 1,2 MB; para una imagen de mail lo recomendable es menos de 1 MB. Se puede mandar igual."
+    },
+    {"codigo": "EMM-UNICA", "peso": 921600, "esperado": null},
+    {"codigo": "RRSS-4X5", "peso": 6291456, "esperado": "Pesa 6 MB; para una pieza de redes lo recomendable es menos de 5 MB. Se puede mandar igual."},
+    {"codigo": "RRSS-4X5", "peso": 5138022, "esperado": null},
+    {
+      "codigo": "WHATSAPP",
+      "peso": 5767168,
+      "esperado": "Pesa 5,5 MB; para una imagen de WhatsApp lo recomendable es menos de 5 MB. Se puede mandar igual."
+    },
+    {"codigo": "CENEFA-A4", "peso": 52428800, "esperado": null},
+    {"codigo": "PANTALLA-HORIZONTAL", "peso": 52428800, "esperado": null},
+    {"codigo": "KV", "peso": 52428800, "esperado": null}
   ]
 }

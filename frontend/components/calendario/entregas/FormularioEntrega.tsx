@@ -302,11 +302,13 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
     ...imagenes.filter(im => im.deZip == null).map(im => ({
       clave: im.vista, origen: 'suelta' as const, nombre: im.nombre,
       medidas: im.ancho > 0 && im.alto > 0 ? { ancho: im.ancho, alto: im.alto } : null,
-      ext: im.ext ?? null, sku: im.sku ?? '', pieza: im.pieza ?? null,
+      ext: im.ext ?? null, sku: im.sku ?? '', pieza: im.pieza ?? null, peso: im.peso ?? null,
     })),
     ...delZipANombrar.map(e => ({
       clave: `z${e.indice}`, origen: 'zip' as const, nombre: e.nombre, medidas: zip?.medidas?.get(e.indice) ?? null,
       ext: zip?.tipos.get(e.indice) ?? null, sku: delZip[e.indice]?.sku ?? '', pieza: delZip[e.indice]?.pieza ?? null,
+      // Lo que pesa adentro del ZIP (descomprimido): para el aviso de peso.
+      peso: e.tamano,
     })),
   ]
   // Lo del ZIP que no se nombra (las fuentes, un .psd) queda como vino.

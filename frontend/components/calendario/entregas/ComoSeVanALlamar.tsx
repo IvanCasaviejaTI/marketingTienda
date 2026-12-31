@@ -35,7 +35,8 @@ const conNomenclatura = (n: FilaDeNombre['nombrado']): n is ArchivoConNomenclatu
  *
  * Con la nomenclatura (31/12/2026, Ivan: «que la sigan sí o sí»; `opciones`):
  * cada archivo dice si su nombre la sigue y, si no, por qué; si mide distinto
- * de lo que dice su nombre o va en otro formato, lo dice en palabras (no
+ * de lo que dice su nombre, va en otro formato o el original pesa de más, lo
+ * dice en palabras (no
  * frena). El que no dice qué pieza es no se manda así: «¿Qué pieza es?» con
  * todas las piezas de la tarjeta (primero lo pedido) y la plataforma le pone
  * el nombre. «Usar las que sugiere la medida» elige de una la de cada uno que
@@ -200,7 +201,7 @@ function ControlDelNombre({ archivo }: { archivo: ArchivoConNomenclatura }) {
         <p className="mt-0.5 text-xs font-medium text-amber-800 dark:text-amber-300">
           {t('calendario.entrega.renombrada', { porque: archivo.errorDelNombre })}
         </p>
-      ) : archivo.avisos.length === 0 && (
+      ) : (
         <p className="mt-0.5 flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-400">
           <Check className="h-3.5 w-3.5" aria-hidden /> {t('calendario.entrega.sigue')}
         </p>

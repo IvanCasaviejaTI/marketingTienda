@@ -49,6 +49,11 @@ Cada tipo:
   Sin `formatos`, cualquiera. `regla` de una opción: la medida que no es un
   ancho×alto fijo (el EMM: 600 de ancho y el alto entre tanto y tanto; las
   pantallas: horizontal o vertical).
+- `aviso_de_peso` (31/12/2026), del tipo o de una opción: desde cuánto pesa
+  de más el original (`kb`) y para qué es («un banner web»); en los banners
+  con versión mobile, `mobile_kb` y `mobile_para`. Ivan: no hay tope, pero se
+  avisa cuando un archivo pesa mucho (nunca frena). Lo impreso (cenefas, POP,
+  escribana) no lleva aviso.
 """
 from __future__ import annotations
 
@@ -69,12 +74,14 @@ def banner(nombre: str, web: tuple[int, int], mobile: tuple[int, int] | None = N
 
 
 def opcion(nombre: str, medida: str | None = None, *, codigo: str, proporcion: tuple[int, int] | None = None,
-           regla: dict | None = None) -> dict:
+           regla: dict | None = None, aviso_de_peso: dict | None = None) -> dict:
     o = {"nombre": nombre, "medida": medida, "codigo": codigo}
     if proporcion:
         o["proporcion"] = proporcion
     if regla:
         o["regla"] = regla
+    if aviso_de_peso:
+        o["aviso_de_peso"] = aviso_de_peso
     return o
 
 
@@ -87,6 +94,7 @@ TIPOS_DE_TAREA: list[dict] = [
     {
         "clave": "banners", "nombre": "Banners", "pieza": "banner", "otras": True,
         "codigo": "BANNER", "alias": ["BAN"], "formatos": IMAGENES_WEB,
+        "aviso_de_peso": {"kb": 500, "para": "un banner web", "mobile_kb": 300, "mobile_para": "un banner mobile"},
         "bajada": "Medidas en px.",
         "opciones": [
             banner("Header", (1920, 416), (640, 260), codigo="HEADER"),
@@ -120,7 +128,7 @@ TIPOS_DE_TAREA: list[dict] = [
         # PONER EL SKU del producto: si no ponen el SKU no pueden avanzar ni hacer
         # el envío». Cada archivo es un producto y lleva su SKU (ver pide_sku).
         "clave": "destacados", "nombre": "Destacados", "pieza": "banner", "otras": True, "sku": True,
-        "codigo": "DESTACADO", "alias": ["DEST"],
+        "codigo": "DESTACADO", "alias": ["DEST"], "aviso_de_peso": {"kb": 500, "para": "un destacado"},
         "bajada": "Cada archivo es un producto: la agencia pone el SKU de cada uno.",
         "opciones": [],  # las medidas, cuando Ivan las pase: una línea cada una, como en Banners
     },
@@ -128,6 +136,7 @@ TIPOS_DE_TAREA: list[dict] = [
         # La hoja "Medidas EMM" de Ivan: el email marketing (lo que llega por mail).
         "clave": "emm", "nombre": "Email marketing (EMM)", "pieza": "mailing", "otras": False,
         "codigo": "EMM", "alias": ["EMAIL", "EMAILING"], "formatos": IMAGENES_WEB,
+        "aviso_de_peso": {"kb": 1024, "para": "una imagen de mail"},
         "opciones": [
             opcion("Una sola imagen", "600 px de ancho fijo · alto máx. 1600 px", codigo="UNICA",
                    regla={"ancho": 600, "alto_max": 1600}),
@@ -143,7 +152,7 @@ TIPOS_DE_TAREA: list[dict] = [
         # Redes sociales (Ivan, 17/11/2026): se pide por proporción, "1:1,
         # 4:5, 9:16, 16:9". Sin medida en px: lo que se pide es la proporción.
         "clave": "redes", "nombre": "Redes sociales", "pieza": "redes", "otras": False,
-        "codigo": "RRSS", "alias": ["REDES", "RS"],
+        "codigo": "RRSS", "alias": ["REDES", "RS"], "aviso_de_peso": {"kb": 5 * 1024, "para": "una pieza de redes"},
         # Cómo se nombra cada pieza que se pide ("Redes 4:5", ver piezas_del_pedido).
         "corto": "Redes",
         "opciones": [opcion("1:1", codigo="1X1", proporcion=(1, 1)), opcion("4:5", codigo="4X5", proporcion=(4, 5)),
@@ -156,7 +165,8 @@ TIPOS_DE_TAREA: list[dict] = [
         # (impresos): depende del medio que lo reparte.
         "clave": "mailing", "nombre": "Mailing", "pieza": "otro", "otras": False, "codigo": "MAILING",
         "alias": ["FOLLETO"],
-        "opciones": [opcion("Digital", codigo="DIGITAL"), opcion("Físico (impreso)", codigo="IMPRESO")],
+        "opciones": [opcion("Digital", codigo="DIGITAL", aviso_de_peso={"kb": 1024, "para": "un mailing digital"}),
+                     opcion("Físico (impreso)", codigo="IMPRESO")],
         "bajada": "Antes de armar la pieza, confirmar medio y formato con quien la pide: "
                   "el tamaño depende de cada pedido.",
         "campos": [
@@ -174,6 +184,7 @@ TIPOS_DE_TAREA: list[dict] = [
     {
         "clave": "whatsapp", "nombre": "Envío WhatsApp", "pieza": "otro", "otras": False,
         "codigo": "WHATSAPP", "alias": ["WPP", "WSP"], "formatos": IMAGENES_WEB,
+        "aviso_de_peso": {"kb": 5 * 1024, "para": "una imagen de WhatsApp"},
         "opciones": [], "medida": "imagen de 1080×1350 px · 4:5 vertical", "px": (1080, 1350),
     },
     {

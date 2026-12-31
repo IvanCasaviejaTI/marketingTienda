@@ -1438,7 +1438,7 @@ def _archivo_json(a: CalendarioVersionArchivo, contexto: dict | None = None) -> 
     # en palabras. Null en lo que se nombró antes de la nomenclatura.
     if contexto is not None:
         out["nomenclatura"] = nomenclatura.de_lo_guardado(
-            a.nombre, a.nombre_original, a.ancho, a.alto, contexto, nomenclatura.indice(),
+            a.nombre, a.nombre_original, a.ancho, a.alto, contexto, nomenclatura.indice(), peso=a.peso,
         ) if a.clase in nombres_de_archivos.CLASES else None
     return out
 
@@ -1499,7 +1499,7 @@ def _fila_de_archivo(version_id: str, tarea_id: str, orden: int, archivo: dict, 
 def _nombrados_json(nombrados: list[dict]) -> list[dict]:
     """Lo que vuelve al que mandó: cómo quedó cada archivo. Con la
     nomenclatura (31/12/2026), además su código y el control de cada uno
-    ({ok, codigo, pieza, problema, seguia, renombrado})."""
+    ({ok, codigo, pieza, problema, seguia, renombrado, avisoDePeso})."""
     salida = []
     for n in nombrados:
         fila = {"nombre": n["nombre"], "sku": n["sku"], "pieza": n["pieza"], "coincide": n["coincide"]}
