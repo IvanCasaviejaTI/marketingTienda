@@ -5179,6 +5179,38 @@
    ]
   },
   {
+   "clave": "general.historia-al-drive",
+   "area": "general",
+   "tipo": "fondo",
+   "pantalla": "La historia al Drive cada noche (3:30)",
+   "ruta": null,
+   "api": [],
+   "quien": "Nadie la ve: la nota quien abre un aviso de precios viejo, el uso de IA de un período largo, la auditoría vieja, «El mes» de hace meses o el Excel de una lista finalizada",
+   "permiso": "Ninguno (proceso del servidor)",
+   "que_hace": "Lleva al Drive del Escuadrón lo que pasó la ventana de cada tabla que solo crece (avisos de precio 14 días, historial de precios 12 semanas, uso de IA 100 días, auditoría 180, corridas de la salud 120), un archivo por tabla y por mes, y lo borra de la base solo después de comprobar el archivo.",
+   "camino_feliz": "A la mañana, scripts/historia_al_drive.py (sin --aplicar) dice 0 filas por mover y la lista de un aviso de precios de hace un mes se abre igual que antes.",
+   "casos_borde": [
+    "Una corrida que se corta después de subir y antes de borrar (la siguiente junta sin repetir).",
+    "El Drive caído: las pantallas muestran lo de la base y «lo anterior no está disponible ahora»."
+   ],
+   "como_romperla": [
+    "Abrir la lista de un aviso de precios viejo con el Drive caído (tiene que decir el aviso, no dar un 500); dos mudanzas a la vez (el candado deja una)."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Archivos en el Drive del Escuadrón (Core Tienda/Historia).",
+    "limpieza": "Nada (es la historia)."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": null,
+   "ia_rotacion": null,
+   "trabajos": [
+    "run_historia_loop"
+   ]
+  },
+  {
    "clave": "rrss.marcar-placa",
    "area": "rrss",
    "tipo": "funcion",

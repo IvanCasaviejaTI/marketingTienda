@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **309 funciones** en **20 áreas**: 81 críticas (las usa gente todos los días), 48 con IA y 114 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **310 funciones** en **20 áreas**: 81 críticas (las usa gente todos los días), 48 con IA y 114 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -12,7 +12,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 
 | Área | Noche | Funciones | Críticas | Quién la usa |
 |---|---|---|---|---|
-| [General: inicio, Materiales, la Guía, la campanita y el servidor](#general) | viernes | 13 | 4 | Todo el equipo de Tienda Inglesa |
+| [General: inicio, Materiales, la Guía, la campanita y el servidor](#general) | viernes | 14 | 4 | Todo el equipo de Tienda Inglesa |
 | [La entrada: entrar, contraseñas, mundos, perfil y sesión](#entrada) | viernes | 15 | 4 | Todas las personas con cuenta |
 | [Administración: usuarios, permisos, roles, auditoría y uso de IA](#admin) | viernes | 22 | 2 | Ivan y los admins de la plataforma |
 | [Calendario: acciones, piezas, avisos, headers y Retail Media](#calendario) | lunes | 29 | 7 | El equipo de promo y marca de Tienda Inglesa y de Redexpres, todos los días |
@@ -256,6 +256,22 @@ Noche: viernes.
   - El servidor se reinicia: la primera vuelta es a los 2 minutos.
 - **Cómo intentar romperla:**
   - En la copia: simular una cadena que tarda mucho, la vuelta no se queda colgada.
+
+### La historia al Drive cada noche (3:30)
+
+`general.historia-al-drive` · crítica media · fondo · sin IA · en producción solo se mira; lo que escribe, en la copia
+
+- **Trabajo de fondo:** `run_historia_loop` (app/main.py)
+- **Quién:** Nadie la ve: la nota quien abre un aviso de precios viejo, el uso de IA de un período largo, la auditoría vieja, «El mes» de hace meses o el Excel de una lista finalizada
+- **Permiso:** Ninguno (proceso del servidor)
+- **Qué hace:** Lleva al Drive del Escuadrón lo que pasó la ventana de cada tabla que solo crece (avisos de precio 14 días, historial de precios 12 semanas, uso de IA 100 días, auditoría 180, corridas de la salud 120), un archivo por tabla y por mes, y lo borra de la base solo después de comprobar el archivo.
+- **Camino feliz:** A la mañana, scripts/historia_al_drive.py (sin --aplicar) dice 0 filas por mover y la lista de un aviso de precios de hace un mes se abre igual que antes.
+- **Casos borde:**
+  - Una corrida que se corta después de subir y antes de borrar (la siguiente junta sin repetir).
+  - El Drive caído: las pantallas muestran lo de la base y «lo anterior no está disponible ahora».
+- **Cómo intentar romperla:**
+  - Abrir la lista de un aviso de precios viejo con el Drive caído (tiene que decir el aviso, no dar un 500); dos mudanzas a la vez (el candado deja una).
+- **Datos:** crea Archivos en el Drive del Escuadrón (Core Tienda/Historia). · se limpia: Nada (es la historia).
 
 
 <a id="entrada"></a>
