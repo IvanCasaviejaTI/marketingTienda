@@ -1,6 +1,6 @@
-quien=
-vuelta=
-que=
-desde=
-latido=
-solto=tomas 2026-12-31T11:32Z
+quien=lucia
+vuelta=06098d1d
+que=Cenefas: un solo nombre para las de antes (plan del día, 3)
+desde=2026-12-31T12:09Z
+latido=2026-12-31T12:09Z
+solto=
