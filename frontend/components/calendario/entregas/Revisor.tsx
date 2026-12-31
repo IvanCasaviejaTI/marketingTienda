@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useImperativeHandle, useRef, useState, useSyncExternalStore, type Ref } from 'react'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ChevronDown, ExternalLink, ListChecks, Trash2 } from 'lucide-react'
+import { ChevronDown, ExternalLink, ListChecks, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { entregasApi } from '@/lib/api'
 import { conQueComparar, mismaMedida, type Eleccion } from '@/lib/calendario/comparar'
@@ -24,12 +24,21 @@ import {
   marcaDesdeObservacion, textoConArchivo, tieneLugar, type ObservacionIA, type RevisionIA,
 } from '@/lib/calendario/revision-ia'
 import { BotonCompararCon, ListaParaComparar, type PartesDelEnvio } from './CompararCon'
+import { FichaDeArchivo } from './FichaDeArchivo'
 import { ImagenConMarcas, Miniatura, type Pin } from './ImagenConMarcas'
 import { ParaRevisar, PiezasQueNoVinieron, cuantasParaRevisar, type FilaParaRevisar } from './ParaRevisar'
 import {
   Aviso, Boton, CAJA, CAMPO, LINEA, ListaDeControl, NumeroDeMarca, PANEL, RenglonDeControl, Seccion, TEXTO, TEXTO_SUAVE,
   VISOR, claseDeBoton,
 } from './ui'
+
+/** Cómo se sale de la revisión desde afuera: la ✕ de arriba de la tarjeta y
+ *  el Esc (31/12/2026, Ivan: «Agregá una crucecita arriba a la derecha para
+ *  cerrarlo. Dejalo con el botón de cancelar»). Hace lo mismo que «Cancelar»:
+ *  si hay marcas o un comentario sin mandar, pregunta antes («¿Salir
+ *  igual?»), y nunca sale sin esa respuesta. `conEsc`: el Esc además cierra
+ *  primero lo que esté abierto encima (la pregunta, «Comparar con»). */
+export type SalidaDelRevisor = { salir: (conEsc: boolean) => void }
 
 /** Una marca que se está poniendo. `observacionIA`: si salió de lo que vio la
  *  IA (va al servidor con la decisión). `desde`: el renglón de «Para revisar»
@@ -117,7 +126,7 @@ function observacionDe(h: Hallazgo, revision: RevisionIA | null): ObservacionIA 
  * el triple) y, si no hay, con el envío anterior; «Comparar con» deja elegir
  * cualquier imagen de cualquier envío anterior (lib/calendario/comparar.ts).
  */
-export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCancelar, onTraerLoUltimo }: {
+export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCancelar, onTraerLoUltimo, salida }: {
   detalle: DetalleEntregas
   version: Version
   /** El envío anterior (versionAnterior): con él se compara si ninguna imagen de antes mide lo mismo. */
@@ -127,6 +136,8 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
   /** La agencia volvió a mandar mientras se revisaba: traer la tarjeta de
    *  nuevo sin salir de revisar (H-095; lo marcado queda guardado). */
   onTraerLoUltimo?: () => void
+  /** Por acá la ✕ de arriba y el Esc de la tarjeta salen como «Cancelar» (ver SalidaDelRevisor). */
+  salida?: Ref<SalidaDelRevisor>
 }) {
   const { t } = useTranslation()
   const nombre = (id: number | null) => (id != null ? detalle.personas[String(id)] : null) ?? 'Alguien'
@@ -606,6 +617,25 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
     onCancelar()
   }
 
+  // La ✕ de arriba y el Esc (31/12/2026): lo mismo que «Cancelar», pero nunca
+  // salen de un toque si hay algo sin mandar. Con la pregunta ya a la vista,
+  // la ✕ lleva el foco a «Salir sin mandar» (la pregunta está abajo, lejos de
+  // la ✕) y el Esc la cierra, como «Seguir revisando»: dos Esc seguidos no
+  // tiran nada. El Esc cierra primero lo que esté abierto encima.
+  const salirSinMandar = useRef<HTMLButtonElement>(null)
+  function salirDesdeArriba(conEsc: boolean) {
+    if (enviando) return
+    if (conEsc) {
+      // La lista de «Comparar con» se cierra sola con su propio Esc.
+      if (eligiendo) return
+      if (confirmandoSalir) { setConfirmandoSalir(false); return }
+      if (confirmandoAprobar || sinAbrirPara) { setConfirmandoAprobar(false); setSinAbrirPara(null); return }
+    }
+    if (confirmandoSalir) { salirSinMandar.current?.focus(); return }
+    cancelar()
+  }
+  useImperativeHandle(salida, () => ({ salir: salirDesdeArriba }))
+
   // Un envío puede venir solo con un link (16/11/2026: "imágenes y/o un
   // link"): no hay dónde marcar, se revisa en el link y se escribe qué cambiar.
   const sinImagenes = version.imagenes.length === 0
@@ -737,12 +767,13 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
             {rotulo && (
               <p className={`break-words text-sm font-semibold ${TEXTO}`} title={archivoActivo?.original}>{rotulo}</p>
             )}
-            {/* Si no es de ninguna medida del pedido (H-163), como lo ve la agencia al mandar. */}
-            {archivoActivo?.coincide === false && (
-              <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-900 dark:bg-amber-500/15 dark:text-amber-200">
-                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                {t('calendario.entrega.noCoincide')}
-              </p>
+            {/* La ficha del original (31/12/2026, Ivan: «si es JPG, PNG, SVG,
+                cuánto mide, cuánto pesa (…) muchas veces eso llega mal»):
+                formato, medida y peso, y contra lo pedido («Pedido 1920×416 ·
+                Llegó 1920×400»). Reemplaza al aviso de «No es de ninguna
+                medida del pedido» (H-163), que ahora dice además cuánto. */}
+            {archivoActivo && (
+              <FichaDeArchivo archivo={archivoActivo} piezas={detalle.tarea.piezas} grande className="mt-1.5" />
             )}
             {(version.comentario || version.link) && (
               <p className="mt-1 whitespace-pre-line break-words text-sm text-slate-300">
@@ -1057,7 +1088,7 @@ export function Revisor({ detalle, version, anterior: loDeAntes, onListo, onCanc
             </p>
             {/* Sin rojo (26/11/2026): el rojo es de las marcas y de «Pedir cambios». */}
             <Boton onClick={() => setConfirmandoSalir(false)}>Seguir revisando</Boton>
-            <Boton autoFocus onClick={cancelar}>Salir sin mandar</Boton>
+            <Boton ref={salirSinMandar} autoFocus onClick={cancelar}>Salir sin mandar</Boton>
           </div>
         ) : sinAbrirPara ? (
           // H-135: la ronda es solo un link y no se abrió desde acá. El foco va a

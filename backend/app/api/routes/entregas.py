@@ -1386,6 +1386,8 @@ def _archivo_json(a: CalendarioVersionArchivo) -> dict:
     return {
         "id": a.id, "nombre": a.nombre, "original": a.nombre_original, "origen": a.origen, "clase": a.clase,
         "ancho": a.ancho, "alto": a.alto, "pieza": a.pieza, "coincide": a.coincide, "sku": a.sku,
+        # La ficha (31/12/2026): lo que pesa el original y su tipo; null en los de antes.
+        "peso": a.peso, "tipo": a.tipo_mime,
     }
 
 
@@ -1415,14 +1417,20 @@ def _suelta_para_nombrar(parte: int, fila: dict | None, archivo: UploadFile, dat
                          cabecera: bytes | None) -> dict:
     """Una imagen suelta, lista para nombrar: su tamaño ORIGINAL sale de su
     cabecera, de la guardada o de lo que midió el navegador
-    (reglas.medidas_de_la_suelta), y la extensión, del tipo del original."""
+    (reglas.medidas_de_la_suelta), y la extensión, del tipo del original.
+
+    Para la ficha (31/12/2026): lo que pesa el original lo dice el navegador
+    (acá llega achicada) y su tipo es el real, por la cabecera, si es la suya;
+    si no, el que dice el navegador y, si tampoco, el de la extensión."""
     fila = fila or {}
     medidas = reglas.medidas_de_la_suelta(cabecera, fila.get("medidas"), reglas.medidas_de_imagen(datos))
     de_la_cabecera = reglas.medidas_del_original(cabecera) if cabecera else None
-    ext = (nombres_de_archivos.extension_por_tipo(reglas.tipo_de_imagen(cabecera))
-           if medidas is not None and medidas == de_la_cabecera else None)
-    return {"origen": "suelta", "parte": parte, "indice": None, "nombre": _nombre_de_suelta(parte, fila, archivo),
-            "medidas": medidas, "ext": ext, "sku": fila.get("sku"), "pieza": fila.get("pieza")}
+    real = reglas.tipo_de_imagen(cabecera) if cabecera and medidas is not None and medidas == de_la_cabecera else None
+    nombre = _nombre_de_suelta(parte, fila, archivo)
+    return {"origen": "suelta", "parte": parte, "indice": None, "nombre": nombre,
+            "medidas": medidas, "ext": nombres_de_archivos.extension_por_tipo(real), "sku": fila.get("sku"),
+            "pieza": fila.get("pieza"), "peso": fila.get("peso"),
+            "tipo": real or fila.get("tipo") or reglas.tipo_por_extension(nombre)}
 
 
 def _fila_de_archivo(version_id: str, tarea_id: str, orden: int, archivo: dict, nombrado: dict) -> CalendarioVersionArchivo:
@@ -1432,6 +1440,7 @@ def _fila_de_archivo(version_id: str, tarea_id: str, orden: int, archivo: dict, 
         indice_zip=archivo.get("indice"), clase=nombrado["clase"], nombre=nombrado["nombre"],
         nombre_original=archivo["nombre"], ancho=medidas[0] if medidas else None, alto=medidas[1] if medidas else None,
         pieza=nombrado["pieza"], coincide=nombrado["coincide"], sku=nombrado["sku"],
+        peso=archivo.get("peso"), tipo_mime=archivo.get("tipo"),
     )
 
 
@@ -1667,7 +1676,9 @@ async def entregar(
     «El nombre de cada archivo», arriba): `archivos` (JSON, ver
     reglas.archivos_validos) trae, por cada imagen que viaja y cada imagen,
     PDF o video del ZIP, el nombre con el que llegó, lo que midió el
-    navegador, el SKU y la pieza elegida; `cabeceras`, el principio del
+    navegador, el SKU y la pieza elegida (y desde el 31/12/2026, de las
+    sueltas, lo que pesa el original y su tipo: la ficha de cada archivo, que
+    del ZIP la saca el servidor); `cabeceras`, el principio del
     original de cada imagen que viaja. El servidor mide por su cuenta (el ZIP
     entero y las cabeceras), nombra, renombra el ZIP antes de guardarlo y
     anota cada archivo. Si la tarjeta pide el SKU (reglas.requiere_sku), sin
@@ -1799,10 +1810,13 @@ async def entregar(
                                                   tipos=tipos_zip)
         except Exception as exc:  # el ZIP ya se miró arriba: esto no debería pasar
             logger.warning("entregas: no se pudo medir lo del ZIP «%s» — %s: %s", zip_nombre, type(exc).__name__, exc)
+    # De cada una del ZIP, para la ficha (31/12/2026): lo que pesa según el
+    # índice del ZIP y su tipo real (o el de la extensión, si no se pudo leer).
     envio += [
         {"origen": "zip", "parte": None, "indice": e.indice, "nombre": e.nombre, "medidas": medidas_zip.get(e.indice),
          "ext": nombres_de_archivos.extension_por_tipo(tipos_zip.get(e.indice)),
-         "sku": (por_indice.get(e.indice) or {}).get("sku"), "pieza": (por_indice.get(e.indice) or {}).get("pieza")}
+         "sku": (por_indice.get(e.indice) or {}).get("sku"), "pieza": (por_indice.get(e.indice) or {}).get("pieza"),
+         "peso": e.tamano, "tipo": tipos_zip.get(e.indice) or reglas.tipo_por_extension(e.nombre)}
         for e in del_zip_a_nombrar
     ]
     nombrados = nombres_de_archivos.nombres_del_envio(

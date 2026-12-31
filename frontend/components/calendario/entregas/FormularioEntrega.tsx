@@ -14,7 +14,7 @@ import {
 import { TIPO_OBSERVACION, agruparIguales, textoDeImagenes } from '@/lib/calendario/revision-ia'
 import { loQueTePidieronCambiar } from '@/lib/calendario/actividad'
 import {
-  fechaDelEnvio, nombreDeFase, nuevoIdDeVersion, prepararImagen, type DetalleEntregas, type ImagenLista,
+  datosDelOriginal, fechaDelEnvio, nombreDeFase, nuevoIdDeVersion, prepararImagen, type DetalleEntregas, type ImagenLista,
 } from '@/lib/calendario/entregas'
 import { faltanEnLaEntrega, type Medidas, type Pieza } from '@/lib/calendario/piezas'
 import { CLASES, claseParaNombre, revisarEnvio, type ArchivoParaNombrar } from '@/lib/calendario/nombres'
@@ -550,6 +550,8 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
         : {
           parte: i, nombre: im.nombre.slice(0, 255), ...(im.ancho > 0 && im.alto > 0 ? { ancho: im.ancho, alto: im.alto } : {}),
           sku: im.sku || undefined, pieza: im.pieza || undefined,
+          // La ficha (31/12/2026): lo que pesa el original y su tipo.
+          ...datosDelOriginal(im),
         })),
       ...delZipANombrar.filter(e => !imagenes.some(im => im.deZip === e.indice)).map(e => ({ indice: e.indice, ...datosDe(e.indice) })),
     ]))

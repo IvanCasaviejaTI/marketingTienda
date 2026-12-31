@@ -613,6 +613,37 @@ MAX_FILAS_DE_ARCHIVOS = 100
 LARGO_NOMBRE_DE_ARCHIVO = 255
 LARGO_SKU_CRUDO = 32
 MAX_LADO = 100_000
+# Lo que puede pesar el original de una suelta según el navegador (31/12/2026,
+# la ficha de cada archivo): mucho más que cualquier pieza; es para que no
+# entre cualquier número.
+MAX_PESO_ORIGINAL = 64 * 1024 ** 3
+LARGO_TIPO_MIME = 100
+_TIPO_MIME = re.compile(r"[a-z0-9][a-z0-9.+_-]*/[a-z0-9][a-z0-9.+_-]*")
+# El tipo por la extensión, cuando no se puede leer el real (31/12/2026): un
+# SVG, un PDF o un video del ZIP. Una tabla propia y no `mimetypes`, que en
+# cada máquina da algo distinto.
+_TIPO_POR_EXTENSION = {
+    "jpg": "image/jpeg", "jpeg": "image/jpeg", "png": "image/png", "webp": "image/webp", "gif": "image/gif",
+    "svg": "image/svg+xml", "avif": "image/avif", "heic": "image/heic", "heif": "image/heif", "bmp": "image/bmp",
+    "tif": "image/tiff", "tiff": "image/tiff", "pdf": "application/pdf", "mp4": "video/mp4",
+    "mov": "video/quicktime", "m4v": "video/x-m4v", "webm": "video/webm",
+}
+
+
+def tipo_mime_valido(texto: object) -> str | None:
+    """El tipo de un archivo tal cual lo dice el navegador («image/svg+xml»),
+    en minúsculas; None si no vino o no tiene la forma de un tipo (un
+    navegador que no lo sabe manda «»). Pura."""
+    if not isinstance(texto, str):
+        return None
+    tipo = texto.strip().lower()
+    return tipo if len(tipo) <= LARGO_TIPO_MIME and _TIPO_MIME.fullmatch(tipo) else None
+
+
+def tipo_por_extension(nombre: str | None) -> str | None:
+    """El tipo que corresponde a la extensión del nombre («folleto.pdf» →
+    «application/pdf»); None si no es una conocida. Pura."""
+    return _TIPO_POR_EXTENSION.get(nombres_de_archivos.extension_de(nombre) or "")
 
 
 def sin_caracteres_de_control(texto: str) -> str:
@@ -674,7 +705,10 @@ def archivos_validos(texto: str | None, partes: int, indices: Iterable[int] = ()
     sueltas), el nombre con el que llegó, el SKU tal cual se escribió y la
     pieza elegida en «¿Qué pieza es?». Al nombre y a la pieza se les sacan
     los caracteres de control (`sin_caracteres_de_control`); si no queda
-    nada, van en None.
+    nada, van en None. Desde el 31/12/2026 (la ficha de cada archivo), de las
+    sueltas también lo que pesa el original (`peso`, en bytes) y su tipo
+    (`tipo`, «image/svg+xml»): un tipo que no tiene esa forma va en None (un
+    navegador que no lo sabe manda «»), no frena el envío.
 
     `partes`: cuántas imágenes viajan. `indices`: los lugares del ZIP que son
     imagen, PDF o video. None si no vino (una pantalla de antes). ValueError
@@ -716,7 +750,10 @@ def archivos_validos(texto: str | None, partes: int, indices: Iterable[int] = ()
                 entero(ancho, 1, MAX_LADO) and entero(alto, 1, MAX_LADO))):
             raise ValueError(ARCHIVOS_MAL)
         if not (texto_hasta(fila.get("nombre"), LARGO_NOMBRE_DE_ARCHIVO) and texto_hasta(fila.get("sku"), LARGO_SKU_CRUDO)
-                and texto_hasta(fila.get("pieza"), LARGO_PIEZA)):
+                and texto_hasta(fila.get("pieza"), LARGO_PIEZA) and texto_hasta(fila.get("tipo"), LARGO_TIPO_MIME)):
+            raise ValueError(ARCHIVOS_MAL)
+        peso = fila.get("peso")
+        if peso is not None and not entero(peso, 0, MAX_PESO_ORIGINAL):
             raise ValueError(ARCHIVOS_MAL)
         if parte is not None:
             vistas_partes.add(parte)
@@ -726,6 +763,7 @@ def archivos_validos(texto: str | None, partes: int, indices: Iterable[int] = ()
             "parte": parte, "indice": indice, "nombre": limpio(fila.get("nombre")),
             "medidas": (ancho, alto) if ancho is not None else None,
             "sku": fila.get("sku"), "pieza": limpio(fila.get("pieza")),
+            "peso": peso, "tipo": tipo_mime_valido(fila.get("tipo")),
         })
     return salida
 

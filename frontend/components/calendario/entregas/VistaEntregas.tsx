@@ -44,7 +44,8 @@ import {
 import { ImagenConMarcas, Miniatura, type Pin } from './ImagenConMarcas'
 import { LineaDeFases } from './LineaDeFases'
 import { SumarArchivos } from './SumarArchivos'
-import { Revisor } from './Revisor'
+import { Revisor, type SalidaDelRevisor } from './Revisor'
+import { FichaDeArchivo } from './FichaDeArchivo'
 import {
   AdjuntosDelComentario, CampoDeComentario, CitaDeRespuesta, TextoConMenciones, type CampoDeComentarioRef,
 } from './Comentarios'
@@ -98,6 +99,8 @@ function Contenido({ tareaId }: { tareaId: string }) {
   const cajaRef = useRef<HTMLDivElement>(null)
   const cerrarRef = useRef<HTMLButtonElement>(null)
   useDialogo(true, cajaRef, cerrarRef)
+  // Revisando, la ✕ y el Esc salen como «Cancelar» del Revisor (31/12/2026).
+  const salidaDelRevisor = useRef<SalidaDelRevisor>(null)
   // Los envíos del historial que abrió o cerró quien mira. Acá arriba porque
   // también los abre el costado: tocar una imagen en la actividad lo trae.
   const [enviosTocados, setEnviosTocados] = useState<Record<string, boolean>>({})
@@ -132,6 +135,11 @@ function Contenido({ tareaId }: { tareaId: string }) {
     || (modo === 'configurar' && detalle.puedo.configurar)
   )
   const sePuedeCerrar = !formulario
+  // Revisando de verdad (el Revisor en pantalla): la ✕ y el Esc hacen lo de
+  // «Cancelar» (Ivan, 31/12/2026: «Agregá una crucecita arriba a la derecha
+  // para cerrarlo. Dejalo con el botón de cancelar»).
+  const revisando = formulario && modo === 'revisar'
+  const salirDeRevisar = useCallback((conEsc: boolean) => salidaDelRevisor.current?.salir(conEsc), [])
 
   // Se pone al día sola (Ivan, 20/11/2026: "si se completa una tarea o una
   // entrega y tengo abierta la tarjeta, su estado no se actualiza solo"):
@@ -184,9 +192,10 @@ function Contenido({ tareaId }: { tareaId: string }) {
     return () => { vivo = false }
   }, [tareaId, huella])
 
-  // Escape cierra (solo mirando: entregando o revisando, se sale con Cancelar,
-  // que avisa si hay algo sin mandar). Va en la captura para que no cierre
-  // también la ficha que puede estar abajo.
+  // Escape cierra mirando. Revisando, desde el 31/12/2026 hace lo de
+  // «Cancelar», como la ✕: si hay algo sin mandar, pregunta (ver
+  // SalidaDelRevisor). Entregando o configurando, se sale con Cancelar. Va en
+  // la captura para que no cierre también la ficha que puede estar abajo.
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
@@ -195,10 +204,11 @@ function Contenido({ tareaId }: { tareaId: string }) {
       if ((e.target as HTMLElement | null)?.dataset?.listaDeMenciones === 'abierta') return
       e.stopPropagation()
       if (sePuedeCerrar) cerrar()
+      else if (revisando) salirDeRevisar(true)
     }
     window.addEventListener('keydown', tecla, true)
     return () => window.removeEventListener('keydown', tecla, true)
-  }, [sePuedeCerrar, cerrar])
+  }, [sePuedeCerrar, cerrar, revisando, salirDeRevisar])
 
   /** Después de entregar, decidir o configurar: se trae todo de nuevo y se
    *  avisa al resto de la pantalla (el calendario, el tablero, Mis tareas). */
@@ -225,7 +235,15 @@ function Contenido({ tareaId }: { tareaId: string }) {
   // teléfono, la pantalla entera, como antes. Viendo la tarjeta, al costado
   // van los comentarios y la actividad (17/11/2026, "como tiene Trello en un
   // costado"; desde el 26/11/2026, en su propio panel gris).
-  const ancho = 'sm:h-[94dvh] sm:max-w-[96vw] xl:max-w-7xl'
+  //
+  // Revisando, más ancha (Ivan, 31/12/2026: «Agrandá todavía más el modal de
+  // corrección de materiales… el width puede ser hasta 90vw. No importa si
+  // ocupa casi toda la pantalla»): en pantalla grande hasta el 90 % del ancho,
+  // nunca menos que antes (80rem), y lo que gana es de la pieza (el panel de
+  // la derecha queda igual). Debajo de xl ya era el 96 %; en el teléfono, la
+  // pantalla entera, como siempre. Es el único salto de tamaño, al entrar a
+  // revisar: ahí lo que importa es ver la pieza grande.
+  const ancho = `sm:h-[94dvh] sm:max-w-[96vw] ${revisando ? 'xl:max-w-[max(80rem,90vw)]' : 'xl:max-w-7xl'}`
 
   return (
     <div className="fixed inset-0 z-[70] flex items-end justify-center sm:items-center sm:p-4">
@@ -251,6 +269,7 @@ function Contenido({ tareaId }: { tareaId: string }) {
           onSumar={() => setSumandoArchivos(true)}
           sePuedeCerrar={sePuedeCerrar}
           onCerrar={cerrar}
+          onSalirDeRevisar={revisando ? () => salirDeRevisar(false) : undefined}
           cerrarRef={cerrarRef}
         />
 
@@ -283,6 +302,7 @@ function Contenido({ tareaId }: { tareaId: string }) {
             onListo={listo}
             onCancelar={() => (soloEsto ? cerrar() : setModo('ver'))}
             onTraerLoUltimo={() => setRecarga(n => n + 1)}
+            salida={salidaDelRevisor}
           />
         )}
         {detalle && modo === 'configurar' && detalle.puedo.configurar && (
@@ -331,13 +351,15 @@ function versionEnCurso(d: DetalleEntregas): Version | null {
   return ultima && ultima.estado === 'revision' ? ultima : null
 }
 
-function Encabezado({ detalle, usuarioId, modo, onSumar, sePuedeCerrar, onCerrar, cerrarRef }: {
+function Encabezado({ detalle, usuarioId, modo, onSumar, sePuedeCerrar, onCerrar, onSalirDeRevisar, cerrarRef }: {
   detalle: DetalleEntregas | null
   usuarioId: number | null
   modo: ModoEntregas
   onSumar: () => void
   sePuedeCerrar: boolean
   onCerrar: () => void
+  /** Revisando (31/12/2026): la ✕ hace lo de «Cancelar» del Revisor. */
+  onSalirDeRevisar?: () => void
   cerrarRef: React.Ref<HTMLButtonElement>
 }) {
   const hoy = hoyIso()
@@ -410,8 +432,14 @@ function Encabezado({ detalle, usuarioId, modo, onSumar, sePuedeCerrar, onCerrar
           <EstadoCompacto detalle={detalle} usuarioId={usuarioId} onSumar={onSumar} />
         </div>
       )}
-      {sePuedeCerrar && (
+      {sePuedeCerrar ? (
         <button ref={cerrarRef} type="button" onClick={onCerrar} className="boton-icono -mr-2 -mt-1 shrink-0 rounded" aria-label="Cerrar las entregas" title="Cerrar (Esc)">
+          <X className="h-5 w-5" />
+        </button>
+      ) : onSalirDeRevisar && (
+        // Revisando (31/12/2026): la misma ✕, que hace lo de «Cancelar» (si
+        // hay algo sin mandar, abajo pregunta si salir igual).
+        <button ref={cerrarRef} type="button" onClick={onSalirDeRevisar} className="boton-icono -mr-2 -mt-1 shrink-0 rounded" aria-label="Cancelar la revisión" title="Cancelar (Esc)">
           <X className="h-5 w-5" />
         </button>
       )}
@@ -1115,9 +1143,12 @@ function VersionGrande({ detalle, version, activa, onElegir, grandeRef, claseIma
           descriptivos realmente de lo que son esos banners»): la pieza, la
           medida y, en Destacados, el SKU; con qué nombre llegó cada uno y si
           alguno no es de ninguna medida del pedido. Tocar uno que tiene
-          imagen la muestra arriba. Los envíos de antes no tienen. */}
+          imagen la muestra arriba. Los envíos de antes no tienen. Desde el
+          31/12/2026, cada uno con su ficha (formato, medida y peso del
+          original, y contra lo pedido): la misma que en la revisión, y la ve
+          igual la agencia en lo que mandó. */}
       {archivos.length > 0 && (
-        <ul className="space-y-1.5 pt-1" aria-label="Archivos de este envío">
+        <ul className="space-y-3 pt-1" aria-label="Archivos de este envío">
           {archivos.map(a => {
             const imagen = version.imagenes.find(im => im.archivo === a.id && !im.purgada)
             return (
@@ -1137,9 +1168,7 @@ function VersionGrande({ detalle, version, activa, onElegir, grandeRef, claseIma
                 {a.original !== a.nombre && (
                   <span className={`block break-words text-xs ${TEXTO_SUAVE}`}>Llegó como «{a.original}»</span>
                 )}
-                {a.coincide === false && (
-                  <span className="block text-xs font-medium text-amber-800 dark:text-amber-300">No es de ninguna medida del pedido</span>
-                )}
+                <FichaDeArchivo archivo={a} piezas={detalle.tarea.piezas} className="mt-1" />
               </li>
             )
           })}

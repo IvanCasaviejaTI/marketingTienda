@@ -5,7 +5,9 @@ import { ImagePlus, Loader2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslation } from 'react-i18next'
 import { entregasApi } from '@/lib/api'
-import { fechaDelEnvio, prepararImagen, type DetalleEntregas, type ImagenLista, type Version } from '@/lib/calendario/entregas'
+import {
+  datosDelOriginal, fechaDelEnvio, prepararImagen, type DetalleEntregas, type ImagenLista, type Version,
+} from '@/lib/calendario/entregas'
 import { revisarEnvio } from '@/lib/calendario/nombres'
 import { piezasQueFaltan } from '@/lib/calendario/piezas'
 import { ComoSeVanALlamar, type FilaDeNombre } from './ComoSeVanALlamar'
@@ -123,7 +125,7 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
     // Lo que sabe la pantalla de cada imagen (02/12/2026): como al mandar a aprobar.
     form.append('archivos', JSON.stringify(imagenes.map((im, i) => ({
       parte: i, nombre: im.nombre.slice(0, 255), ...(im.ancho > 0 && im.alto > 0 ? { ancho: im.ancho, alto: im.alto } : {}),
-      sku: im.sku || undefined, pieza: im.pieza || undefined,
+      sku: im.sku || undefined, pieza: im.pieza || undefined, ...datosDelOriginal(im),
     }))))
     if (piezasQueFaltaban.length > 0) {
       // Las que siguen faltando con lo que se suma (las que ya no están en

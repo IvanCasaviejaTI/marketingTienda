@@ -4962,6 +4962,66 @@ def test_la_entrega_les_pone_nombre_a_los_archivos(monkeypatch):
     correr(prueba)
 
 
+def test_la_ficha_de_cada_archivo_dice_su_tipo_y_lo_que_pesa_el_original(monkeypatch):
+    """Ivan (31/12/2026): «tenemos que ver la información del archivo: si es
+    JPG, PNG, SVG, cuánto mide, cuánto pesa. Es información que precisamos sí
+    o sí porque muchas veces eso llega mal». Cada archivo guarda lo que pesa el
+    ORIGINAL y su tipo: de una suelta, el peso que dice el navegador y el tipo
+    real por su cabecera (un JPG que se llama .png es un JPG); sin cabecera
+    (un SVG), el que dice el navegador. Del ZIP, el peso de su índice y el
+    tipo real o el de la extensión. Lo ven el equipo y la agencia; lo sumado
+    también la trae, y los archivos de antes vuelven sin ficha (null)."""
+    _espiar_la_ia(monkeypatch)
+
+    async def prueba(d):
+        lider, a1 = Cliente(d.http, d.lider), Cliente(d.http, d.a1)
+        tarea_id, _ = await _pedir_banners(d, d.lider)
+        png, pdf = _png_de_verdad(1920, 416), _pdf_de_prueba(1)
+        zip_ = _zip_de_prueba({"Banners/Artboard 1.png": png, "folleto.pdf": pdf, "fuente.otf": b"x"})
+        version = f"ve-fi-{d.sufijo}"
+        checkout = _jpeg_de_verdad(412, 157)
+        r = await _mandar_archivos(
+            a1, tarea_id, version, sueltas=[(checkout, checkout)], zip_=("final.zip", zip_), ya_subidas="[]",
+            archivos=[{"parte": 0, "nombre": "check.png", "ancho": 412, "alto": 157, "peso": 48_213,
+                       "tipo": "image/png"}],
+        )
+        assert r.status_code == 201, r.text
+        # Un SVG que les faltó, sumado al mismo envío: sin cabecera, el tipo del navegador.
+        r = await _sumar_archivos(a1, version, [(_jpeg_de_verdad(640, 260), None)], [
+            {"parte": 0, "nombre": "header mobile.svg", "ancho": 640, "alto": 260, "peso": 3_100,
+             "tipo": "image/svg+xml"}])
+        assert r.status_code == 201, r.text
+        esperado = [
+            ("check.png", "image/jpeg", 48_213, 412, 157),
+            ("Banners/Artboard 1.png", "image/png", len(png), 1920, 416),
+            ("folleto.pdf", "application/pdf", len(pdf), None, None),
+            ("header mobile.svg", "image/svg+xml", 3_100, 640, 260),
+        ]
+        for c in (lider, a1):
+            v = (await _detalle(c, tarea_id))["fases"][0]["versiones"][0]
+            assert [(a["original"], a["tipo"], a["peso"], a["ancho"], a["alto"]) for a in v["archivos"]] == esperado
+
+        # Una pantalla de antes no manda ni el peso ni el tipo: el tipo sale
+        # igual (de la cabecera o, sin ella, de la extensión) y el peso queda
+        # sin saber.
+        tarea_2, _ = await _pedir_banners(d, d.lider)
+        r = await _mandar_archivos(a1, tarea_2, f"ve-fi2-{d.sufijo}", sueltas=[(checkout, None)],
+                                   archivos=[{"parte": 0, "nombre": "checkout.webp", "ancho": 412, "alto": 157}])
+        assert r.status_code == 201, r.text
+        v = (await _detalle(lider, tarea_2))["fases"][0]["versiones"][0]
+        assert [(a["tipo"], a["peso"]) for a in v["archivos"]] == [("image/webp", None)]
+
+        # Los archivos de antes del 31/12/2026: sin peso ni tipo (la tarjeta muestra «—»).
+        async with d.Sesion() as s:
+            await s.execute(update(CalendarioVersionArchivo).where(CalendarioVersionArchivo.version_id == version)
+                            .values(peso=None, tipo_mime=None))
+            await s.commit()
+        v = (await _detalle(a1, tarea_id))["fases"][0]["versiones"][0]
+        assert [(a["tipo"], a["peso"]) for a in v["archivos"]] == [(None, None)] * 4
+        assert [a["ancho"] for a in v["archivos"]] == [412, 1920, None, 640]
+    correr(prueba)
+
+
 def test_en_destacados_sin_sku_no_se_manda(monkeypatch):
     """En Destacados cada archivo lleva el SKU del producto: sin él (o mal
     escrito, o con solo un link, o desde una pantalla de antes) no sale. Con
