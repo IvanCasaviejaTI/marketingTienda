@@ -112,7 +112,7 @@ def leer_sku(v) -> str:
 # Solo pesos (H-215, 31/12/2026): un «20% OFF», un «-50» o un «U$S 10» no son un precio en pesos y antes se guardaban como
 # $ 20, $ 50 y $ 10. Se acepta «$», «$U» o «UYU» adelante, el número y, atrás, «c/u», «pesos», «.-» o «,-»; nada más.
 _PRECIO = re.compile(r"(?:\$\s*U?|UYU)?\s*(\d[\d.,]*?)\s*(?:c/u|pesos|\.-|,-)?", re.IGNORECASE)
-_OTRA_MONEDA = ("%", "US$", "U$S", "USD", "€", "EUR")      # formatos de celda que dicen que el número no es en pesos
+_OTRA_MONEDA = ("%", "US$", "U$S", "U$D", "USD", "€", "EUR")      # formatos de celda que dicen que el número no es en pesos
 
 
 def leer_precio(v) -> float | None:
