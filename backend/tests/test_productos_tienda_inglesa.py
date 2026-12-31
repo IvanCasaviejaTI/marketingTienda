@@ -410,12 +410,101 @@ def _casos_de_falla():
 @pytest.mark.parametrize("nombre,get_falso,categoria", _casos_de_falla(), ids=[c[0] for c in _casos_de_falla()])
 def test_cada_falla_del_feed_tiene_su_categoria(monkeypatch, nombre, get_falso, categoria):
     monkeypatch.setattr(ti.requests, "get", get_falso)
+    monkeypatch.setattr(ti.time, "sleep", lambda s: None)  # el reintento de conexión, sin esperar de verdad
     with pytest.raises(ti.ErrorDeCatalogo) as info:
         ti.descargar_catalogo()
     assert info.value.categoria == categoria
     aviso = ti.aviso_sin_catalogo(info.value)
     assert aviso.startswith("No se pudo traer el catálogo de Tienda Inglesa (")
     assert "http" not in aviso and "imasdev" not in aviso
+
+
+# ── Un corte al conectar se reintenta una vez; lo demás, no ───────────────────
+
+
+def _get_en_orden(*pasos):
+    """Un requests.get falso que, en cada llamada, tira o devuelve lo que sigue."""
+    pedidos = []
+
+    def get(*a, **k):
+        pedidos.append((a, k))
+        paso = pasos[len(pedidos) - 1]
+        if isinstance(paso, BaseException):
+            raise paso
+        return paso
+
+    return get, pedidos
+
+
+@pytest.fixture
+def esperas(monkeypatch):
+    llamadas = []
+    monkeypatch.setattr(ti.time, "sleep", llamadas.append)
+    return llamadas
+
+
+def test_si_no_conecta_reintenta_una_vez_y_trae_el_catalogo(monkeypatch, esperas, caplog):
+    import requests
+
+    get, pedidos = _get_en_orden(
+        requests.ConnectTimeout(f"timed out {ti.FEED_URL}"),
+        _RespuestaFalsa(cuerpo=FEED.encode("utf-8")),
+    )
+    monkeypatch.setattr(ti.requests, "get", get)
+    monkeypatch.setattr(ti, "MINIMO_PRODUCTOS", 5)
+    with caplog.at_level("WARNING", logger=ti.log.name):
+        catalogo = ti.descargar_catalogo()
+    assert len(catalogo.productos) == 7
+    assert len(pedidos) == 2
+    assert pedidos[0] == pedidos[1]  # el segundo pedido es igual al primero
+    assert esperas == [ti.ESPERA_REINTENTO_SEG] == [2]
+    assert "no se pudo conectar (intento 1 de 2), reintento en 2 s" in caplog.text
+
+
+def test_si_tampoco_conecta_la_segunda_vez_avisa_como_siempre(monkeypatch, esperas):
+    import requests
+
+    get, pedidos = _get_en_orden(
+        requests.ConnectTimeout(f"timed out {ti.FEED_URL}"),
+        requests.ConnectTimeout(f"timed out {ti.FEED_URL}"),
+    )
+    monkeypatch.setattr(ti.requests, "get", get)
+    with pytest.raises(ti.ErrorDeCatalogo) as info:
+        ti.descargar_catalogo()
+    assert len(pedidos) == 2
+    assert esperas == [2]
+    assert info.value.categoria == "agotado"
+    assert ti.aviso_sin_catalogo(info.value) == (
+        "No se pudo traer el catálogo de Tienda Inglesa (el e-commerce tardó demasiado en responder). "
+        "Probá de nuevo en unos minutos."
+    )
+
+
+def _fallas_que_no_se_reintentan():
+    import requests
+    import urllib3
+
+    return [
+        ("lectura-vencida-al-pedir", requests.ReadTimeout(f"Read timed out {ti.FEED_URL}"), "agotado"),
+        ("lectura-vencida-al-leer", _RespuestaFalsa(error_al_leer=urllib3.exceptions.ReadTimeoutError(
+            None, ti.FEED_URL, "Read timed out.")), "agotado"),
+        ("sin-conexion", requests.ConnectionError(f"Max retries exceeded with url: {ti.FEED_URL}"), "rechazo"),
+        ("403", _RespuestaFalsa(error_al_pedir=_http_403()), "rechazo"),
+    ]
+
+
+@pytest.mark.parametrize(
+    "nombre,paso,categoria", _fallas_que_no_se_reintentan(), ids=[c[0] for c in _fallas_que_no_se_reintentan()]
+)
+def test_las_otras_fallas_no_se_reintentan(monkeypatch, esperas, nombre, paso, categoria):
+    get, pedidos = _get_en_orden(paso, _RespuestaFalsa(cuerpo=FEED.encode("utf-8")))
+    monkeypatch.setattr(ti.requests, "get", get)
+    monkeypatch.setattr(ti, "MINIMO_PRODUCTOS", 5)
+    with pytest.raises(ti.ErrorDeCatalogo) as info:
+        ti.descargar_catalogo()
+    assert len(pedidos) == 1
+    assert esperas == []
+    assert info.value.categoria == categoria
 
 
 def test_sin_saber_la_causa_no_inventa_un_rechazo():
