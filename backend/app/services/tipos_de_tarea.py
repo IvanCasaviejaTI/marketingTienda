@@ -35,6 +35,20 @@ Cada tipo:
 - `sku` (02/12/2026): cada archivo que se entrega lleva el SKU del producto,
   y sin él no se manda (ver `pide_sku` y `requiere_sku` en
   app/services/entregas.py). Hoy, Destacados.
+- `codigo` (31/12/2026), del tipo y de cada opción: la nomenclatura de lo
+  que se entrega (app/services/nomenclatura.py). Ivan: «el nombre de cada
+  banner tendría que ser slider / la acción / 2026 octubre (…) así la
+  plataforma puede medir si están bien los tamaños, los pesos, los
+  formatos». El archivo se llama «BANNER-HEADER-WEB_Ciberlunes_2026-11.jpg»:
+  el código del tipo, el de la opción y, si tiene las dos medidas, WEB o
+  MOBILE. Como la `clave`, un código no se cambia una vez que se usa (los
+  archivos ya nombrados lo llevan). `alias`: otras formas de escribir el del
+  tipo que también se entienden (BAN, REDES).
+- `formatos` (31/12/2026): las extensiones en que va lo que se entrega, si
+  el tipo lo dice (los banners, en JPG, PNG o WebP; las cenefas, en PDF).
+  Sin `formatos`, cualquiera. `regla` de una opción: la medida que no es un
+  ancho×alto fijo (el EMM: 600 de ancho y el alto entre tanto y tanto; las
+  pantallas: horizontal o vertical).
 """
 from __future__ import annotations
 
@@ -47,44 +61,54 @@ def _px(ancho: int, alto: int) -> str:
     return f"{ancho}×{alto}"
 
 
-def banner(nombre: str, web: tuple[int, int], mobile: tuple[int, int] | None = None) -> dict:
-    """Una medida de banner: web ancho×alto y, si hay, mobile ancho×alto."""
+def banner(nombre: str, web: tuple[int, int], mobile: tuple[int, int] | None = None, *, codigo: str) -> dict:
+    """Una medida de banner: web ancho×alto y, si hay, mobile ancho×alto.
+    `codigo`: el de la nomenclatura («HEADER»)."""
     medida = f"web {_px(*web)}" + (f" · mobile {_px(*mobile)}" if mobile else "")
-    return {"nombre": nombre, "medida": medida, "web": web, "mobile": mobile}
+    return {"nombre": nombre, "medida": medida, "web": web, "mobile": mobile, "codigo": codigo}
 
 
-def opcion(nombre: str, medida: str | None = None, *, proporcion: tuple[int, int] | None = None) -> dict:
-    o = {"nombre": nombre, "medida": medida}
+def opcion(nombre: str, medida: str | None = None, *, codigo: str, proporcion: tuple[int, int] | None = None,
+           regla: dict | None = None) -> dict:
+    o = {"nombre": nombre, "medida": medida, "codigo": codigo}
     if proporcion:
         o["proporcion"] = proporcion
+    if regla:
+        o["regla"] = regla
     return o
+
+
+# Los formatos de lo que se entrega (31/12/2026, ver `formatos` arriba).
+IMAGENES_WEB = ("jpg", "png", "webp")
+SOLO_PDF = ("pdf",)
 
 
 TIPOS_DE_TAREA: list[dict] = [
     {
         "clave": "banners", "nombre": "Banners", "pieza": "banner", "otras": True,
+        "codigo": "BANNER", "alias": ["BAN"], "formatos": IMAGENES_WEB,
         "bajada": "Medidas en px.",
         "opciones": [
-            banner("Header", (1920, 416), (640, 260)),
-            banner("Slider fila (normal)", (1200, 179), (640, 260)),
-            banner("Slider fila fino", (1200, 62), (640, 202)),
-            banner("Carrito", (368, 140)),
-            banner("Checkout", (412, 157)),
-            banner("Menú principal", (625, 450)),
-            banner("Menú secundario", (313, 450)),
-            banner("Búsqueda/Categoría", (1390, 207)),
-            banner("Cocardas", (112, 70)),
-            banner("Bases y condiciones", (1200, 100), (640, 260)),
-            banner("Foto receta", (1200, 900)),
-            banner("Foto producto", (1200, 900)),
-            banner("Dobles", (590, 240), (315, 405)),
-            banner("Triples", (390, 240), (206, 265)),
-            banner("Cuádruples", (290, 240), (155, 200)),
-            banner("Quíntuples", (230, 230)),
-            banner("Séxtuples", (190, 182)),
-            banner("Séptuples", (162, 158)),
-            banner("Óctuples", (140, 140)),
-            banner("Cuenta regresiva", (1200, 400)),
+            banner("Header", (1920, 416), (640, 260), codigo="HEADER"),
+            banner("Slider fila (normal)", (1200, 179), (640, 260), codigo="SLIDER"),
+            banner("Slider fila fino", (1200, 62), (640, 202), codigo="SLIDER-FINO"),
+            banner("Carrito", (368, 140), codigo="CARRITO"),
+            banner("Checkout", (412, 157), codigo="CHECKOUT"),
+            banner("Menú principal", (625, 450), codigo="MENU-PRINCIPAL"),
+            banner("Menú secundario", (313, 450), codigo="MENU-SECUNDARIO"),
+            banner("Búsqueda/Categoría", (1390, 207), codigo="BUSQUEDA"),
+            banner("Cocardas", (112, 70), codigo="COCARDA"),
+            banner("Bases y condiciones", (1200, 100), (640, 260), codigo="BASES"),
+            banner("Foto receta", (1200, 900), codigo="FOTO-RECETA"),
+            banner("Foto producto", (1200, 900), codigo="FOTO-PRODUCTO"),
+            banner("Dobles", (590, 240), (315, 405), codigo="DOBLE"),
+            banner("Triples", (390, 240), (206, 265), codigo="TRIPLE"),
+            banner("Cuádruples", (290, 240), (155, 200), codigo="CUADRUPLE"),
+            banner("Quíntuples", (230, 230), codigo="QUINTUPLE"),
+            banner("Séxtuples", (190, 182), codigo="SEXTUPLE"),
+            banner("Séptuples", (162, 158), codigo="SEPTUPLE"),
+            banner("Óctuples", (140, 140), codigo="OCTUPLE"),
+            banner("Cuenta regresiva", (1200, 400), codigo="CUENTA-REGRESIVA"),
         ],
         # A veces piden cambiar el CTA: estos son los permitidos.
         "campos": [
@@ -96,16 +120,20 @@ TIPOS_DE_TAREA: list[dict] = [
         # PONER EL SKU del producto: si no ponen el SKU no pueden avanzar ni hacer
         # el envío». Cada archivo es un producto y lleva su SKU (ver pide_sku).
         "clave": "destacados", "nombre": "Destacados", "pieza": "banner", "otras": True, "sku": True,
+        "codigo": "DESTACADO", "alias": ["DEST"],
         "bajada": "Cada archivo es un producto: la agencia pone el SKU de cada uno.",
         "opciones": [],  # las medidas, cuando Ivan las pase: una línea cada una, como en Banners
     },
     {
         # La hoja "Medidas EMM" de Ivan: el email marketing (lo que llega por mail).
         "clave": "emm", "nombre": "Email marketing (EMM)", "pieza": "mailing", "otras": False,
+        "codigo": "EMM", "alias": ["EMAIL", "EMAILING"], "formatos": IMAGENES_WEB,
         "opciones": [
-            opcion("Una sola imagen", "600 px de ancho fijo · alto máx. 1600 px"),
+            opcion("Una sola imagen", "600 px de ancho fijo · alto máx. 1600 px", codigo="UNICA",
+                   regla={"ancho": 600, "alto_max": 1600}),
             opcion("En bloques",
-                   "bloques de 600 × 227–283 px · banner interno 570 px · entran 5 bloques altos o 7 bajos"),
+                   "bloques de 600 × 227–283 px · banner interno 570 px · entran 5 bloques altos o 7 bajos",
+                   codigo="BLOQUE", regla={"ancho": 600, "alto_min": 227, "alto_max": 283}),
         ],
         "campos": [
             {"clave": "bloques", "nombre": "Cantidad de bloques", "minimo": 1, "maximo": 7, "para": "En bloques"},
@@ -115,17 +143,20 @@ TIPOS_DE_TAREA: list[dict] = [
         # Redes sociales (Ivan, 17/11/2026): se pide por proporción, "1:1,
         # 4:5, 9:16, 16:9". Sin medida en px: lo que se pide es la proporción.
         "clave": "redes", "nombre": "Redes sociales", "pieza": "redes", "otras": False,
+        "codigo": "RRSS", "alias": ["REDES", "RS"],
         # Cómo se nombra cada pieza que se pide ("Redes 4:5", ver piezas_del_pedido).
         "corto": "Redes",
-        "opciones": [opcion("1:1", proporcion=(1, 1)), opcion("4:5", proporcion=(4, 5)),
-                     opcion("9:16", proporcion=(9, 16)), opcion("16:9", proporcion=(16, 9))],
+        "opciones": [opcion("1:1", codigo="1X1", proporcion=(1, 1)), opcion("4:5", codigo="4X5", proporcion=(4, 5)),
+                     opcion("9:16", codigo="9X16", proporcion=(9, 16)),
+                     opcion("16:9", codigo="16X9", proporcion=(16, 9))],
     },
     {
         # El folleto o catálogo de ofertas ("DECO NAVIDAD 16 PAG", "CATÁLOGO
         # CANASTAS 44 pag"). El formato es la hoja "Medidas Mailings" de Ivan
         # (impresos): depende del medio que lo reparte.
-        "clave": "mailing", "nombre": "Mailing", "pieza": "otro", "otras": False,
-        "opciones": [opcion("Digital"), opcion("Físico (impreso)")],
+        "clave": "mailing", "nombre": "Mailing", "pieza": "otro", "otras": False, "codigo": "MAILING",
+        "alias": ["FOLLETO"],
+        "opciones": [opcion("Digital", codigo="DIGITAL"), opcion("Físico (impreso)", codigo="IMPRESO")],
         "bajada": "Antes de armar la pieza, confirmar medio y formato con quien la pide: "
                   "el tamaño depende de cada pedido.",
         "campos": [
@@ -142,6 +173,7 @@ TIPOS_DE_TAREA: list[dict] = [
     },
     {
         "clave": "whatsapp", "nombre": "Envío WhatsApp", "pieza": "otro", "otras": False,
+        "codigo": "WHATSAPP", "alias": ["WPP", "WSP"], "formatos": IMAGENES_WEB,
         "opciones": [], "medida": "imagen de 1080×1350 px · 4:5 vertical", "px": (1080, 1350),
     },
     {
@@ -149,7 +181,7 @@ TIPOS_DE_TAREA: list[dict] = [
         # opciones para tildar; lleva título, link de destino y cuándo sale
         # (Ivan: "descripción y título de la push... link de destino, y la
         # fecha y hora"). El texto de la push va en la descripción.
-        "clave": "push", "nombre": "Push", "pieza": "otro", "otras": False,
+        "clave": "push", "nombre": "Push", "pieza": "otro", "otras": False, "codigo": "PUSH",
         "opciones": [],
         "bajada": "El texto de la push va en la descripción.",
         "campos": [
@@ -160,26 +192,32 @@ TIPOS_DE_TAREA: list[dict] = [
     },
     {
         "clave": "cenefas", "nombre": "Cenefas", "pieza": "cenefa", "otras": True,
+        # En PDF: es lo que va a imprenta (ver piezas_del_pedido).
+        "codigo": "CENEFA", "formatos": SOLO_PDF,
         "bajada": "En hoja A4.",
         "opciones": [
-            opcion("A4", "1 por hoja · 210×297 mm"),
-            opcion("A5", "2 por hoja · 210×148,5 mm"),
-            opcion("3xA4", "3 por hoja · 210×99 mm"),
-            opcion("A6", "6 por hoja A4 horizontal · 115×70 mm"),
+            opcion("A4", "1 por hoja · 210×297 mm", codigo="A4"),
+            opcion("A5", "2 por hoja · 210×148,5 mm", codigo="A5"),
+            opcion("3xA4", "3 por hoja · 210×99 mm", codigo="3XA4"),
+            opcion("A6", "6 por hoja A4 horizontal · 115×70 mm", codigo="A6"),
         ],
     },
     {
-        "clave": "pantallas", "nombre": "Pantallas", "pieza": "otro", "otras": False,
-        "opciones": [opcion("Horizontal"), opcion("Vertical")],
+        "clave": "pantallas", "nombre": "Pantallas", "pieza": "otro", "otras": False, "codigo": "PANTALLA",
+        "opciones": [opcion("Horizontal", codigo="HORIZONTAL", regla={"orientacion": "horizontal"}),
+                     opcion("Vertical", codigo="VERTICAL", regla={"orientacion": "vertical"})],
     },
     {
         # "Cartelería" desde el 17/11/2026: así la llama el equipo ("banners,
         # rrss, cartelería, mailing..."). La clave sigue siendo "material".
         "clave": "material", "nombre": "Cartelería", "pieza": "otro", "otras": True,
-        "opciones": [opcion("Stopper"), opcion("Clip strip"), opcion("Afiche")],
+        # POP: el material del punto de venta (así lo nombra Ivan).
+        "codigo": "POP",
+        "opciones": [opcion("Stopper", codigo="STOPPER"), opcion("Clip strip", codigo="CLIP-STRIP"),
+                     opcion("Afiche", codigo="AFICHE")],
     },
     {
-        "clave": "totem", "nombre": "Tótem", "pieza": "otro", "otras": False,
+        "clave": "totem", "nombre": "Tótem", "pieza": "otro", "otras": False, "codigo": "TOTEM",
         "opciones": [],
         "bajada": "Adaptar el key visual. Normalmente no hace falta descripción.",
     },
@@ -188,26 +226,28 @@ TIPOS_DE_TAREA: list[dict] = [
     # Lanzar no va acá: lo trae cada acción sola (0077). Cierre lo crea Valentina a mano.
     {
         "clave": "imprenta", "nombre": "Imprenta", "pieza": "otro", "otras": False, "mundos": ["redexpres"],
+        "codigo": "IMPRENTA",
         "opciones": [],
         "bajada": "Mandar a imprenta: unos 10 días antes de que arranque.",
     },
     {
         "clave": "video_monitores", "nombre": "Video monitores", "pieza": "otro", "otras": False,
-        "mundos": ["redexpres"], "opciones": [],
+        "mundos": ["redexpres"], "opciones": [], "codigo": "VIDEO",
         "bajada": "El video de los monitores de los locales: 1 o 2 semanas antes.",
     },
     {
         "clave": "bases_escribana", "nombre": "Bases escribana", "pieza": "otro", "otras": False,
-        "mundos": ["redexpres"], "opciones": [],
+        "mundos": ["redexpres"], "opciones": [], "codigo": "ESCRIBANA",
         "bajada": "Las bases del sorteo para la escribana: un mes antes.",
     },
     {
         "clave": "afiche_bombas", "nombre": "Afiche bombas", "pieza": "otro", "otras": False,
-        "mundos": ["redexpres"], "opciones": [opcion("Carne"), opcion("No carne")],
+        "mundos": ["redexpres"], "codigo": "BOMBAS",
+        "opciones": [opcion("Carne", codigo="CARNE"), opcion("No carne", codigo="NO-CARNE")],
         "bajada": "El afiche de las bombas de la semana.",
     },
     {
-        "clave": "otro", "nombre": "Otro", "pieza": "otro", "otras": False,
+        "clave": "otro", "nombre": "Otro", "pieza": "otro", "otras": False, "codigo": "OTRO",
         "opciones": [],
         "bajada": "Contá qué hace falta en la descripción.",
     },

@@ -25,6 +25,7 @@ import { useTableros } from "@/store/tiposDeTarea";
 import { useTableroElegido, useVistaEntregas } from "@/store/entregas";
 import { TarjetaEntrega } from "@/components/calendario/entregas/TarjetaEntrega";
 import { NuevaTarjeta } from "@/components/calendario/entregas/NuevaTarjeta";
+import { BotonNomenclatura } from "@/components/calendario/entregas/GuiaNomenclatura";
 import BotonSugerencias from "@/components/layout/BotonSugerencias";
 import { hasPermission } from "@/lib/permissions";
 import { preguntar } from "@/store/preguntas";
@@ -603,6 +604,10 @@ export default function TableroPage() {
         {creaTarjetas && claveMundo && (
           <NuevaTarjeta mundo={claveMundo} tablero={filtro} usuarioId={yo} onCreada={() => { void cargar(true); }} />
         )}
+        {/* La nomenclatura (31/12/2026, Ivan: «como una pequeña biblia para la
+            agencia (…) que la sigan sí o sí»): cómo se llama cada archivo que
+            se entrega. Para la agencia y para el equipo. */}
+        <BotonNomenclatura />
         {/* Las sugerencias (0136, H-082): a la agencia, también acá, en su tablero. */}
         {externo && <BotonSugerencias pantalla="tablero" />}
         <Buscador mundo={claveTablero ?? null} usuarioId={yo} hoy={hoy} conMundo={externo} />

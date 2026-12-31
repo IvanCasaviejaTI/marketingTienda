@@ -102,7 +102,16 @@ FASES_POR_DEFECTO: dict[str, list[str]] = {
 # freno de un pedido mal armado al configurar las fases a mano.
 MAX_FASES = 100
 MAX_APROBADORES = 6
-MAX_IMAGENES = 4
+# Las imágenes sueltas de un envío (31/12/2026, eran 4). Ivan: «hasta 10
+# imágenes está bueno que puedan subir. Más de 10, una carpeta comprimida (…)
+# se abre en la plataforma y no hay que descargar nada». Son también los
+# lugares de imagen de la ronda: lo que no entra queda en el ZIP, que se guarda
+# entero (materiales.MAX_BYTES_ZIP, MAX_ARCHIVOS_ZIP).
+MAX_IMAGENES = 10
+DEMASIADAS_SUELTAS = (
+    f"Son demasiadas imágenes sueltas: entran hasta {MAX_IMAGENES} por envío. Con más de {MAX_IMAGENES}, juntalas en "
+    "una carpeta comprimida (ZIP) y subí el ZIP: se abre acá y nadie tiene que bajar nada."
+)
 # La grande llega comprimida del navegador (1600 px, JPEG 0,75: 50-250 KB).
 # Una de 2 MB ya es algo que no pasó por el navegador. La miniatura (320 px)
 # pesa 6-20 KB.

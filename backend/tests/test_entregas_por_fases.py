@@ -494,8 +494,9 @@ def test_una_imagen_que_no_es_imagen_no_entra_aunque_diga_jpg():
 
 def test_el_tope_de_peso():
     """La base es de 500 MB para toda la plataforma: 2 MB por imagen como
-    mucho (comprimida en el navegador pesa 50-250 KB), hasta 4 por ronda."""
-    assert MAX_BYTES_IMAGEN == 2 * 1024 * 1024 and MAX_IMAGENES == 4
+    mucho (comprimida en el navegador pesa 50-250 KB), hasta 10 por ronda
+    (31/12/2026, eran 4: con más de 10, un ZIP)."""
+    assert MAX_BYTES_IMAGEN == 2 * 1024 * 1024 and MAX_IMAGENES == 10
     assert validar_imagen(JPEG) == "image/jpeg"
     with pytest.raises(ValueError, match="2 MB"):
         validar_imagen(b"\xff\xd8\xff" + b"\x00" * MAX_BYTES_IMAGEN)

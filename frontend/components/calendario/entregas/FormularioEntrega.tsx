@@ -18,6 +18,8 @@ import {
 } from '@/lib/calendario/entregas'
 import { faltanEnLaEntrega, type Medidas, type Pieza } from '@/lib/calendario/piezas'
 import { CLASES, claseParaNombre, revisarEnvio, type ArchivoParaNombrar } from '@/lib/calendario/nombres'
+import { revisarConNomenclatura } from '@/lib/calendario/nomenclatura'
+import { useNomenclatura } from '@/store/nomenclatura'
 import { estadoDeHallazgo, listaParaQuienManda, piezasDelEnvio, type Hallazgo } from '@/lib/calendario/para-revisar'
 import {
   abrirEntrada, avisoZipSinGuardar, detalleDelZip, leerEntrada, leerIndiceZip, nombreCorto, tipoDeImagen,
@@ -109,6 +111,17 @@ type Avisos = { filas: Hallazgo[]; observaciones: ObservacionDelControl[] }
  * `archivos` (lo que sabe la pantalla de cada uno) y `cabeceras` (el principio
  * del original de cada suelta): el servidor vuelve a medir y manda él
  * (lib/calendario/nombres.ts).
+ *
+ * La nomenclatura (31/12/2026, Ivan: «el nombre de cada banner tendría que ser
+ * slider / la acción / 2026 octubre (…) así la plataforma puede medir si están
+ * bien los tamaños, los pesos, los formatos»): con la tabla del servidor
+ * (useNomenclatura) y lo que la tarjeta le pone al nombre
+ * (tarea.nomenclatura), cada archivo dice si su nombre la sigue, si mide lo
+ * que dice y si va en su formato. El que no dice qué pieza es no se manda así:
+ * se elige en «¿Qué pieza es?» y la plataforma le pone el nombre
+ * (lib/calendario/nomenclatura.ts). Hasta 10 imágenes sueltas; con más, se
+ * pide el ZIP (no se corta en silencio). El link queda, pero abajo y diciendo
+ * por qué es mejor el ZIP.
  */
 export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   detalle: DetalleEntregas
@@ -140,6 +153,9 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   // El SKU y la pieza elegida de cada archivo del ZIP, por su lugar en el índice.
   const [delZip, setDelZip] = useState<Record<number, DatosDeArchivo>>({})
   const [leyendoZip, setLeyendoZip] = useState(false)
+  // Se eligieron más imágenes de las que entran sueltas (31/12/2026): no se
+  // corta en silencio, se pide el ZIP. Cuántas se eligieron y cuántas entraban.
+  const [demasiadas, setDemasiadas] = useState<{ m: number; lugar: number } | null>(null)
   // El control de la IA antes de mandar: mientras mira, y lo que encontró.
   const [controlando, setControlando] = useState<AbortController | null>(null)
   const [avisos, setAvisos] = useState<Avisos | null>(null)
@@ -293,15 +309,26 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
       ext: zip?.tipos.get(e.indice) ?? null, sku: delZip[e.indice]?.sku ?? '', pieza: delZip[e.indice]?.pieza ?? null,
     })),
   ]
-  const revision = nombreBase != null
-    ? revisarEnvio(paraNombrar, detalle.tarea.piezas ?? [], nombreBase, pideSku,
-      // Lo del ZIP que no se nombra (las fuentes, un .psd) queda como vino.
-      zip?.entradas?.filter(e => !CLASES.includes(claseParaNombre(e.nombre))).map(e => e.nombre) ?? [])
+  // Lo del ZIP que no se nombra (las fuentes, un .psd) queda como vino.
+  const quedanComoVinieron = zip?.entradas?.filter(e => !CLASES.includes(claseParaNombre(e.nombre))).map(e => e.nombre) ?? []
+  // Con la nomenclatura (31/12/2026), si el servidor la manda; si la tabla no
+  // llegó (falla la red), como antes, y el servidor igual controla al mandar.
+  const contextoNom = detalle.tarea.nomenclatura ?? null
+  const { tabla: tablaNom, error: errorNom } = useNomenclatura()
+  const revisionNom = contextoNom && tablaNom && nombreBase != null
+    ? revisarConNomenclatura(paraNombrar, detalle.tarea.piezas ?? [], nombreBase, pideSku, tablaNom, contextoNom,
+      quedanComoVinieron)
     : null
-  const filasDeNombres: FilaDeNombre[] = revision
+  const esperandoNom = !!contextoNom && !tablaNom && !errorNom
+  const revision = !revisionNom && nombreBase != null
+    ? revisarEnvio(paraNombrar, detalle.tarea.piezas ?? [], nombreBase, pideSku, quedanComoVinieron)
+    : null
+  const nombrados = revisionNom?.nombrados ?? revision?.nombrados ?? null
+  const contados = revisionNom ?? revision
+  const filasDeNombres: FilaDeNombre[] = nombrados
     ? paraNombrar.map((a, k) => ({
-      clave: a.clave, original: a.nombre, nombrado: revision.nombrados[k], sku: a.sku ?? '', pieza: a.pieza ?? null,
-      candidatas: revision.candidatas[k],
+      clave: a.clave, original: a.nombre, nombrado: nombrados[k], sku: a.sku ?? '', pieza: a.pieza ?? null,
+      candidatas: revision?.candidatas[k] ?? [],
     }))
     : []
   const nombreDe = new Map(filasDeNombres.map(f => [f.clave, f.nombrado.nombre]))
@@ -315,12 +342,16 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   const motivo: string | null =
     pideSku && imagenes.length === 0 && !zip && link.trim() !== '' ? t('calendario.entrega.skuSoloLink')
       : pideSku && zipSinSku ? t('calendario.entrega.zipSinSku')
-        : revision && revision.skuMalos > 0
-          ? (revision.skuMalos === 1 ? t('calendario.entrega.skuMaloUno') : t('calendario.entrega.skuMaloVarios', { n: revision.skuMalos }))
-          : revision && revision.faltanSku > 0
-            ? (revision.faltanSku === 1 ? t('calendario.entrega.faltaSkuUno') : t('calendario.entrega.faltaSkuVarios', { n: revision.faltanSku }))
-            : revision && revision.sinElegir.length > 0 ? t('calendario.entrega.elegiPieza', { medidas: revision.sinElegir.join(', ') })
-              : null
+        : contados && contados.skuMalos > 0
+          ? (contados.skuMalos === 1 ? t('calendario.entrega.skuMaloUno') : t('calendario.entrega.skuMaloVarios', { n: contados.skuMalos }))
+          : contados && contados.faltanSku > 0
+            ? (contados.faltanSku === 1 ? t('calendario.entrega.faltaSkuUno') : t('calendario.entrega.faltaSkuVarios', { n: contados.faltanSku }))
+            : revisionNom && revisionNom.faltanPieza > 0
+              ? (revisionNom.faltanPieza === 1 ? t('calendario.entrega.faltaPiezaUno')
+                : t('calendario.entrega.faltaPiezaVarios', { n: revisionNom.faltanPieza }))
+              : esperandoNom && paraNombrar.length > 0 ? t('calendario.entrega.revisandoNombres')
+                : revision && revision.sinElegir.length > 0 ? t('calendario.entrega.elegiPieza', { medidas: revision.sinElegir.join(', ') })
+                  : null
 
   function ponerSku(clave: string, sku: string) {
     if (clave.startsWith('z')) {
@@ -352,8 +383,8 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
     // Las que salieron del ZIP ya están en sus medidas: no se cuentan dos veces.
     const todas = zip ? (zip.medidas ? [...sueltas, ...zip.medidas.values()] : null) : sueltas
     const faltan = faltanEnLaEntrega(detalle.tarea.piezas, todas)
-    if (!faltan || !revision) return faltan
-    const cubiertas = new Set(revision.nombrados.map(n => n.pieza))
+    if (!faltan || !nombrados) return faltan
+    const cubiertas = new Set(nombrados.map(n => n.pieza))
     return (detalle.tarea.piezas ?? []).filter(p => !cubiertas.has(p.nombre))
   }
   // Lo que no va en este envío, mientras se arma: un dato, no un error.
@@ -367,9 +398,13 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
     if (!archivos || archivos.length === 0) return
     const lista = Array.from(archivos)
     if (lista.length > lugar) {
-      toast.error(t('calendario.entrega.entranHasta', { n: limites.imagenes, m: Math.max(0, lugar) }))
+      // Más de las que entran sueltas: no se toma ninguna y se pide el ZIP
+      // (31/12/2026, Ivan: «más de 10, una carpeta comprimida»).
+      setDemasiadas({ m: lista.length, lugar: Math.max(0, lugar) })
+      return
     }
-    const tomadas = lista.slice(0, Math.max(0, lugar))
+    setDemasiadas(null)
+    const tomadas = lista
     setPreparando(n => n + tomadas.length)
     // De a una: varias fotos de 8 MB a la vez se comen la memoria de un teléfono.
     for (const archivo of tomadas) {
@@ -407,6 +442,7 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   async function elegirZip(lista: FileList | null) {
     const archivo = lista?.[0]
     if (!archivo) return
+    setDemasiadas(null)
     if (archivo.size > topeZip) {
       toast.error(`«${archivo.name}» pesa ${mb(archivo.size)}: el máximo es ${mb(topeZip)}. Si es más grande, pegá el link de WeTransfer.`)
       return
@@ -680,6 +716,25 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
             </div>
           )}
 
+          {/* Más de las que entran sueltas (31/12/2026): se pide el ZIP, a la
+              vista y con el botón para subirlo (antes se cortaba con un aviso
+              que se iba solo). */}
+          {demasiadas && (
+            <Aviso tono="atencion" className="mt-2" role="alert">
+              <p>
+                {demasiadas.lugar >= limites.imagenes
+                  ? t('calendario.entrega.masDeDiez', { m: demasiadas.m, n: limites.imagenes })
+                  : t('calendario.entrega.masDeDiezLugar', { m: demasiadas.m, lugar: demasiadas.lugar, n: limites.imagenes })}
+              </p>
+              {!zip && (
+                <Boton onClick={() => zipRef.current?.click()} disabled={ocupado || leyendoZip} className="mt-2"
+                  icono={<FileArchive className="h-4 w-4" aria-hidden />}>
+                  {t('calendario.entrega.subirZip')}
+                </Boton>
+              )}
+            </Aviso>
+          )}
+
           {/* La carpeta comprimida: se toman las imágenes de adentro. */}
           <div className="mt-2">
             {zip ? (
@@ -710,7 +765,7 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
                 icono={<FileArchive className="h-4 w-4" aria-hidden />}
                 className="w-full"
               >
-                {leyendoZip ? 'Abriendo el ZIP…' : `¿Están en una carpeta? Subí el ZIP (hasta ${mb(topeZip)})`}
+                {leyendoZip ? 'Abriendo el ZIP…' : t('calendario.entrega.zipRecomendado', { n: limites.imagenes, mb: mb(topeZip) })}
               </Boton>
             )}
             <input ref={zipRef} type="file" accept=".zip,application/zip,application/x-zip-compressed" className="hidden"
@@ -723,10 +778,16 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
                 Del ZIP no sale ninguna imagen para mostrar: subí una o pegá el link, así quien aprueba ve la pieza.
               </Aviso>
             )}
+            {/* Un ZIP que acá no se lee (ZIP64): los nombres los controla el servidor al mandar. */}
+            {zip && zip.entradas == null && contextoNom && !leyendoZip && (
+              <Aviso className="mt-2">{t('calendario.entrega.zipNoLeido')}</Aviso>
+            )}
           </div>
 
+          {/* El link queda (WeTransfer, Smash), pero abajo del ZIP y diciendo
+              por qué es mejor el ZIP (31/12/2026). */}
           <label className="mt-3 block">
-            <span className="etiqueta-campo">Link al original (WeTransfer, Smash…)</span>
+            <span className="etiqueta-campo">{t('calendario.entrega.linkSecundario', { mb: mb(topeZip) })}</span>
             <input
               type="url"
               value={link}
@@ -736,7 +797,9 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
               aria-invalid={linkMalo}
               className={CAMPO}
             />
-            {linkMalo && <span className="mt-1 block text-xs text-red-700 dark:text-red-400">Tiene que empezar con http:// o https://</span>}
+            {linkMalo
+              ? <span className="mt-1 block text-xs text-red-700 dark:text-red-400">Tiene que empezar con http:// o https://</span>
+              : <span className={`mt-1 block text-xs ${TEXTO_SUAVE}`}>{t('calendario.entrega.linkPorQue')}</span>}
           </label>
 
           {/* Las imágenes se achican antes de subir (la base es chica): sirven
@@ -761,7 +824,10 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
 
           {/* Cómo se va a llamar cada archivo (02/12/2026): con el SKU, si la
               tarjeta lo pide, y «¿Qué pieza es?» si mide lo que miden varias. */}
-          <ComoSeVanALlamar filas={filasDeNombres} pideSku={pideSku} ocupado={ocupado} onSku={ponerSku} onPieza={ponerPieza} />
+          <ComoSeVanALlamar
+            filas={filasDeNombres} pideSku={pideSku} ocupado={ocupado} onSku={ponerSku} onPieza={ponerPieza}
+            opciones={revisionNom?.opciones}
+          />
 
           {/* Lo que no va en este envío, mientras se arma: un dato, no un
               error (mandar por partes es lo normal). */}
@@ -822,7 +888,7 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
             la agencia traía solo un link y el campo quedaba abajo de todo). */}
         {!hayMateriales && !linkMalo && preparando === 0 && !leyendoZip && (
           <p className={`mb-2 text-sm ${TEXTO_SUAVE}`}>
-            Para mandar alcanza con una imagen (suelta o en un ZIP) o con el link al original, en «Link al original».
+            Para mandar alcanza con una imagen (suelta o en un ZIP) o con el link (WeTransfer, Smash).
           </p>
         )}
         <div className="flex items-center gap-2">
