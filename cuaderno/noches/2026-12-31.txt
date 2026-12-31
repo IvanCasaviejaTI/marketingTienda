@@ -1,5 +1,5 @@
 empezo=2026-12-31T05:01Z
-latido=2026-12-31T05:02Z
-trabajado_min=8
-quien=sofia
-haciendo=Eligiendo lo de la noche desde el cuaderno (sin encargo en el acta)
+latido=2026-12-31T05:04Z
+trabajado_min=14
+quien=tomas
+haciendo=Tomás revisa H-215/H-216 (Excel del Calendario); se levanta la copia
