@@ -234,6 +234,7 @@ export function ListaPorImagen({
                 <label className="mt-2 block">
                   <span className="sr-only">Qué cambiar en {nombreDeArchivo(a)}</span>
                   <textarea
+                    data-comentario-archivo={a.id}
                     value={estado?.comentario ?? ''}
                     onChange={e => onComentario(a.id, e.target.value)}
                     rows={2}
@@ -319,8 +320,8 @@ export function ResumenDeLaRevision({ quedo, onHistoria, tieneHistoria, onVer, c
         <div className="mt-3">
           <p className={`text-xs font-semibold uppercase tracking-wide ${TEXTO_SUAVE}`}>
             {aprobados.length === 1 ? 'Aprobado' : `Aprobados (${aprobados.length})`}
-            <span className="ml-1 font-normal normal-case tracking-normal">
-              : no hace falta volver a {aprobados.length === 1 ? 'mandarlo' : 'mandarlos'}
+            <span className="font-normal normal-case tracking-normal">
+              {`: no hace falta volver a ${aprobados.length === 1 ? 'mandarlo' : 'mandarlos'}`}
             </span>
           </p>
           <ul className="mt-1 space-y-0.5">
