@@ -18,5 +18,5 @@
 
 ## Abierto
 
-- H-201 en `equipo/2026-12-29`: falta que Martina lo repita a ciegas en el celular. El link y los avisos lo nombran distinto («Volver a bajar las de antes» y «Mis cenefas»): elegir un solo nombre.
+- H-201: hecho el 31/12 (807e9711, en `equipo/2026-12-31`): el link se llama «Mis cenefas (volver a bajar)», como la pantalla; Martina lo encontró a ciegas en 5 toques. Queda: el subtítulo y el vacío de «Mis cenefas» dicen «generaste» (Martina diría «las que hiciste»); «gondola» sin tilde en Redexpres; a 390 px el muñeco flotante tapa la ayuda de «Vigencia» (mirarlo en producción).
 - Cenefas en el celular: la revisión del lote mide 629 px en 390 px; elegir el tipo usa 3 columnas fijas, los nombres se cortan y la burbuja tapa la tercera tarjeta.
