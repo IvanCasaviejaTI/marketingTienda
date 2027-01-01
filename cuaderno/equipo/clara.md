@@ -31,6 +31,7 @@
 - 23/12 · un pedido nacido en la plataforma se aprueba en su tarjeta, no por mail (#21/#245).
 - 23/12 · un rebote hay que identificarlo, no solo marcarlo.
 - 31/12 mañana · «Cierre hecho» = línea en informes.tsv, no la línea de presupuesto; antes de un feriado, «La semana» se adelanta.
+- 01/01: en un mail con un crítico y otra cosa, el crítico va primero y en el pedido de log se pide la franja de horas, no la última línea.
 
 ## Lo que me contó la gente
 - 28/12 · mail a Ivan por #265-#267 (falla nuestra) con los pendientes por antigüedad; mañana mirar que hayan salido.

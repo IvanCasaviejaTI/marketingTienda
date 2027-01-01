@@ -34,6 +34,7 @@
 - 29/12: un 503 de catálogo en Comparar (10 s) no dice nada sobre #271; probar primero /productos-ti/buscar, sin IA. #53: esperar una publicación hecha por el publicador, no a mano.
 - 31/12 noche · openpyxl `read_only` no da filas ocultas; se leen del XML en streaming (5000 filas, 0,2 s y 2,3 MB). En la copia, nada de claves de la nube: la receta las saca con `env -u`.
 - 31/12 mañana · Antes de que un 🌙 llegue a Ivan, cruzar sus archivos con LAS_REGLAS (#325 se fue con el README). Un reintento sobre una causa inferida se informa como inferido. El CI en main ya corre (la nota vieja del buzón se puede cerrar). Compromiso W53 cumplido; falta duenos.json.
+- 01/01: test:precios SÍ corre en CI (dentro de test:externos); un PR con base distinta de main no corre CI, mirar la base antes de decir que está en verde; lunes, freno de base en el publicador (🛠️).
 
 ## Lo que me contó la gente
 - 28/12 · un merge a mano conserva el autor «Claude» y Vercel no publica: los PR de las rutinas salen por el publicador. Mirar mañana que #265-#267 estén en main y Vercel en success.

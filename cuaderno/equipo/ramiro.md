@@ -36,6 +36,7 @@
 - 30/12 · en autoguardados, probar siempre salir antes del temporizador y guardados fuera de orden; W53 (Medios con pantalla) hecho en notebook y celular, sin `salud.py` (apunta a producción). Para otro puerto: Chromium con `--host-resolver-rules=MAP localhost:3000 127.0.0.1:3200`.
 - 31/12 noche · antes de romper en la copia, mirar qué variables tiene el proceso (solo nombres), sobre todo `PRECIOS_S3_*`: la nube las trae. En lectores de Excel, probar un archivo regrabado por LibreOffice (hidden="true"/"false" en todas las filas) y los formatos de moneda de celda, no solo los textos.
 - 31/12 mañana · RRSS verde por API 09:42; W53 cerrado sin salud.py: el próximo compromiso tiene que poder cumplirse entero desde la nube.
+- 01/01: el informe no registra de quién fue el fallo que abre la espera del catálogo; las pantallas de la prueba quizá lo piden (inferido, sin comprobar). En la nube, antes de `preparar`, comprobar `import playwright` desde Python, no solo desde Node.
 
 ## Lo que me contó la gente
 - 29/12 · abierto (menor) del humo de Productos de TI: un feed que falla rápido por otra causa (4xx/5xx o DNS en < 2 s) también se rotula «espera tras un fallo»; sin items de Buscar precios, Comparar dice esa causa y no la del catálogo; la entrada del mapa tiene 1 espacio menos de sangría. Verlo en la primera corrida real.
