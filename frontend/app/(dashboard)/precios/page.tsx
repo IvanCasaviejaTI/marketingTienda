@@ -8,7 +8,7 @@ import {
   candidatosDe, codigosDe, compararPorPrecio, diferenciaConTi, hayOtraMoneda, hayVariasMonedas, listaCorta, precioActualTi, resumenSolo,
   soloLasCoincidencias, textoDiferencia,
 } from "@/lib/precios/soloEste";
-import { Search, ExternalLink, Loader2, TrendingDown, Store, AlertTriangle, BarChart3, ArrowRight, ChevronDown, ChevronUp, SlidersHorizontal, Check, Download, X, Filter, Crosshair, Undo2, Scale, ImageOff } from "lucide-react";
+import { Search, ExternalLink, Loader2, TrendingDown, Store, AlertTriangle, BarChart3, ArrowRight, ChevronDown, ChevronUp, SlidersHorizontal, Check, Download, X, Filter, Crosshair, Undo2, Scale, ImageOff, Info } from "lucide-react";
 import { toast } from "sonner";
 import ComparisonModal from "@/components/precios/ComparisonModal";
 import TotalesPorMarcaModal from "@/components/precios/TotalesPorMarcaModal";
@@ -23,6 +23,7 @@ import { useTranslation } from "react-i18next";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
 import { agruparEnFilas, etiquetaDelTamano, masBarato } from "@/lib/precios/masBarato";
+import { estadoDelFiltro, type EstadoDelFiltro } from "@/lib/precios/filtroDeValentina";
 
 const CATEGORIA_KEYS: Record<string, string> = {
   "Supermercados": "precios.categorias.supermercados",
@@ -163,12 +164,15 @@ export default function PreciosPage() {
   // totales, recién ahí se revela el listado real (ver render más abajo).
   const [filtroListo,    setFiltroListo]    = useState(false);
   const [conteoPorMarca, setConteoPorMarca] = useState<Record<string, number> | null>(null);
-  // true si Valentina no pudo terminar de clasificar todo (falla de IA en
-  // alguna tanda, o el filtro entero tiró excepción) -- en ese caso
-  // items_filtrados igual trae TODO sin filtrar (fail-open, ver backend) pero
-  // conteoPorMarca puede venir incompleto o vacío. El modal usa esto para no
-  // decir "0 productos relevantes" cuando en realidad sí hay resultados.
-  const [filtroFalloParcial, setFiltroFalloParcial] = useState(false);
+  // Si Valentina no pudo terminar de clasificar todo (falla de IA en alguna
+  // tanda, o el filtro entero tiró excepción), items_filtrados trae eso sin
+  // filtrar (fail-open, ver backend) y conteoPorMarca puede venir incompleto.
+  // Cuántos precios (contando cada sucursal) se ven sin que Valentina los haya
+  // revisado, y en qué quedó el filtro (lib/precios/filtroDeValentina.ts): con
+  // «parcial» o «sin_filtrar» la lista lo dice con un cartel fijo, para no
+  // presentar como filtrado lo que no lo está (Ivan, «aceite de girasol», 31/12).
+  const [filtroSinRevisar, setFiltroSinRevisar] = useState(0);
+  const [estadoFiltro, setEstadoFiltro] = useState<EstadoDelFiltro>("revisado");
 
   // Fuentes a consultar EN LA PRÓXIMA búsqueda (se elige antes de buscar, a
   // diferencia de filterCadenas que filtra resultados ya traídos). LOi queda
@@ -229,7 +233,8 @@ export default function PreciosPage() {
     setCadenaErrors({});
     setFiltroListo(false);
     setConteoPorMarca(null);
-    setFiltroFalloParcial(false);
+    setFiltroSinRevisar(0);
+    setEstadoFiltro("revisado");
     setNoRespondieron([]);
     const conversacion = opciones?.conversacion ?? null;
     setConversacionId(conversacion);
@@ -269,11 +274,16 @@ export default function PreciosPage() {
               // modal de totales antes de revelar el listado. Si por algún
               // motivo no vino la lista filtrada (ej. timeout), se pasa
               // directo sin modal en vez de dejar la pantalla de "trabajando"
-              // colgada para siempre.
+              // colgada para siempre, pero diciendo que no se filtró.
+              const sinRevisar = Number(data.sin_revisar) || 0;
+              setFiltroSinRevisar(sinRevisar);
+              setEstadoFiltro(estadoDelFiltro({
+                itemsFiltrados: data.items_filtrados, falloParcial: !!data.fallo_parcial, sinRevisar,
+                total: data.items_filtrados?.length ?? 0, error: data.error,
+              }));
               if (data.items_filtrados) {
                 setResults(data.items_filtrados as ProductoVivo[]);
                 setConteoPorMarca(data.conteo_por_marca ?? {});
-                setFiltroFalloParcial(!!data.fallo_parcial);
               } else {
                 setFiltroListo(true);
               }
@@ -300,6 +310,7 @@ export default function PreciosPage() {
       if ((e as Error).name === "AbortError") return;
       toast.error(t("precios.searchError"));
       setResults((prev) => prev ?? []);
+      setEstadoFiltro("sin_filtrar"); // lo que llegó antes del error no pasó por Valentina
       setFiltroListo(true);
     } finally {
       setLoading(false);
@@ -615,7 +626,9 @@ export default function PreciosPage() {
 
   // "Más barato": de lo que se ve, en la misma moneda que el más relevante y,
   // si la búsqueda dice un tamaño, de ese tamaño (H-168, ver lib/precios/masBarato.ts).
-  const cheapest = results ? masBarato(visible, lastQuery) : undefined;
+  // Con una parte sin revisar, «Más barato» podría ser justo lo que no se buscó
+  // (en la prueba ganaba el aceite de soja): sin revisar todo, no se destaca nada.
+  const cheapest = results && estadoFiltro === "revisado" ? masBarato(visible, lastQuery) : undefined;
   // Si se filtró por tamaño, el renglón lo dice: «Más barato en 1 kg».
   const tamanoDelMasBarato = etiquetaDelTamano(lastQuery);
   const hasResults = results !== null && results.length > 0;
@@ -791,7 +804,9 @@ export default function PreciosPage() {
           // servidor (precios_ia.py cuenta por (cadena, nombre) cada sucursal):
           // con filas decía «524» al lado de «SAMAN 3000» (Valentina, 17/12).
           totalReal={results?.length ?? 0}
-          falloParcial={filtroFalloParcial}
+          filas={filasDeResultados}
+          sinRevisar={filtroSinRevisar}
+          estado={estadoFiltro}
           onContinuar={() => { setFiltroListo(true); setConteoPorMarca(null); }}
         />
       )}
@@ -952,6 +967,20 @@ export default function PreciosPage() {
                 </div>
               )}
             </div>
+          )}
+
+          {/* El filtro de Valentina no revisó todo: queda dicho arriba de la lista
+              mientras se ve, no solo en el modal que se cierra con «Continuar».
+              Gris con «i», como los avisos de la casa (ámbar es «esperando»). */}
+          {estadoFiltro !== "revisado" && (results?.length ?? 0) > 0 && (
+            <p role="status" className="shrink-0 flex items-start gap-2 text-xs text-slate-600 dark:text-slate-300 bg-slate-100 dark:bg-slate-800 rounded-lg px-3 py-2">
+              <Info size={14} className="shrink-0 mt-px text-slate-500 dark:text-slate-400" aria-hidden="true" />
+              <span>
+                {estadoFiltro === "parcial" && filtroSinRevisar > 0
+                  ? t("precios.valentina.avisoLista", { sinRevisar: filtroSinRevisar, count: results?.length ?? 0 })
+                  : t("precios.valentina.avisoListaSinFiltro")}
+              </span>
+            </p>
           )}
 
           {/* Barra de control — chips en su propia fila (necesitan todo el
