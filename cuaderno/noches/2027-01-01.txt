@@ -1,5 +1,6 @@
 empezo=2027-01-01T05:01Z
-latido=2027-01-01T05:01Z
-trabajado_min=0
-quien=sesión de la noche
-haciendo=arrancando: qué toca esta noche
+latido=2027-01-01T05:02Z
+trabajado_min=20
+quien=clara
+haciendo=Informe enviado (sin cambios)
+termino=2027-01-01T05:02Z
