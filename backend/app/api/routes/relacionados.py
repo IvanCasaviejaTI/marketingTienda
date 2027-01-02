@@ -32,15 +32,21 @@ mira solo si la persona tiene ai.precios; si no, queda el porcentaje.
                                             Tienda de los SKU pegados y los que no están
   POST   /relacionados/pares              — «Buscar pares»: UN SKU por pedido a una lista relacionada
                                             (lo que ya se sabe se copia; lo demás, en vivo sin
-                                            Valentina: app/services/pares_de_skus.py)
+                                            Valentina: app/services/pares_de_skus.py). Trae
+                                            `de_la_base`: lo que la base viva conoce y la relación no
+                                            tiene, para confirmarlo en la pantalla (nunca entra solo)
   GET    /relacionados/lista/{id}/sugerencias?relaciones= — lo que la base viva propone como par de
                                             esas relaciones (las de la página que se ve; solo el dueño):
                                             app/services/relacionadas_de_la_base.py
   POST   /relacionados/{id}/no-es         — «No es» en una sugerencia de la base viva: queda en la base
                                             como veredicto de persona (Buscar precios lo aprende)
+  GET    /relacionados/de-la-base?ti_sku= — «Buscar gemelos», antes de ir a las cadenas: lo que la base
+                                            viva ya dio por el mismo producto que ese SKU
+  POST   /relacionados/items/{id}/es-el-mismo — «Es el mismo» en un par «para revisar»: queda
+                                            confirmado por la persona (en la lista, la ficha y la base viva)
 
-Lo que una persona confirma (POST /relacionados) o rechaza (los «descartados», «No es», sacar un par que
-Valentina había dado por el mismo) va también a la base viva de productos, después de contestarle.
+Lo que una persona confirma (POST /relacionados, «Es el mismo») o rechaza (los «descartados», «No es», sacar un
+par que Valentina había dado por el mismo) va también a la base viva de productos, después de contestarle.
 """
 import asyncio
 import logging
@@ -326,6 +332,44 @@ async def buscar_gemelos(
     resultado["usage"] = resumir_usage(resultado.pop("usage_items"))
     resultado["ti"] = productos_ti.como_json(p)
     return resultado
+
+
+async def _pares_de(db: AsyncSession, relacion_id: int) -> list[dict]:
+    """Los pares de una relación como los compara la base viva (cadena, número y link): una lectura."""
+    return [{"tienda": tienda, "sku": sku, "url": url} for tienda, sku, url in (await db.execute(
+        select(WatchlistItem.tienda, WatchlistItem.sku, WatchlistItem.url).where(WatchlistItem.relacion_id == relacion_id)
+    )).all()]
+
+
+@router.get("/de-la-base")
+@limiter.limit("60/minute")
+async def de_la_base_para(
+    request: Request,
+    ti_sku: str = Query(..., min_length=1, max_length=40),
+    watchlist_id: Optional[int] = Query(None),
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    """«Buscar gemelos», antes de ir a las cadenas (02/01/2027): lo que la base viva de productos ya dio por el
+    mismo producto que ese SKU de Tienda (una persona, o una búsqueda de Valentina atada a ese SKU), con de dónde
+    salió, la foto, el precio, si está disponible y desde cuándo no cambia. Uno por cadena, primero lo de una
+    persona, sin lo que una persona dijo que no es. Con `watchlist_id` (una lista propia), sin lo que esa relación
+    ya tiene. Nunca escribe: entra a la lista solo si la persona lo tilda y guarda (POST /relacionados). Con
+    BASE_VIVA=0, o si la base no contesta a tiempo, vacío (la búsqueda en las cadenas sigue igual)."""
+    if not base_viva.encendida():
+        return {"ti_sku": ti_sku, "productos": []}
+    p = _producto_ti(await _catalogo(), ti_sku)
+    ya_tiene: list[dict] = []
+    if watchlist_id is not None:
+        lista = await _lista_propia(db, watchlist_id, current_user.id)
+        rel_id = (await db.execute(
+            select(Relacion.id).where(Relacion.watchlist_id == lista.id, Relacion.ti_sku == p.sku)
+        )).scalar_one_or_none()
+        if rel_id is not None:
+            ya_tiene = await _pares_de(db, rel_id)
+        # De la base de datos no hace falta nada más: se suelta la conexión antes de esperar a la base viva.
+        await db.close()
+    return {"ti_sku": p.sku, "productos": await de_la_base.para_un_sku(p.sku, p.nombre, ya_tiene)}
 
 
 @router.post("/ti-para")
@@ -636,6 +680,19 @@ async def _lista_de_pares(db: AsyncSession, user_id: int, payload: ParesRequest)
     return lista
 
 
+async def _de_la_base_para_la_relacion(db: AsyncSession, relacion_id: Optional[int], p) -> list[dict]:
+    """«Buscar pares» (02/01/2027): lo que la base viva conoce de ese producto de Tienda y su relación no tiene (ni
+    en esa cadena), para que la persona lo confirme en la pantalla; nunca entra solo. Va después de guardar: así
+    no repite lo que la búsqueda ya sumó, y confirmar uno no deja al SKU «ya estaba» sin buscar en las demás
+    cadenas. Lee los pares una vez y suelta la conexión antes de preguntarle a la base (el pedido ya terminó con la
+    base de datos). Con BASE_VIVA=0, nada."""
+    if relacion_id is None or not base_viva.encendida():
+        return []
+    ya_tiene = await _pares_de(db, relacion_id)
+    await db.close()
+    return await de_la_base.para_un_sku(p.sku, p.nombre, ya_tiene)
+
+
 @router.post("/pares")
 @limiter.limit("120/minute")   # la pantalla manda un SKU detrás de otro; los que ya se saben son al instante
 async def buscar_pares(
@@ -648,7 +705,9 @@ async def buscar_pares(
     app/services/pares_de_skus.py). `estado`: «copiado» (ya se sabían sus
     pares), «buscado» (en vivo, sin Valentina), «ya_estaba» (la lista ya lo
     tiene con pares: no se toca) o «no_esta» (no está en el catálogo). Cada
-    pedido es su propia transacción: si uno falla, lo de antes queda."""
+    pedido es su propia transacción: si uno falla, lo de antes queda.
+    `de_la_base`: lo que la base viva conoce de ese producto y la relación no
+    tiene (_de_la_base_para_la_relacion), para confirmarlo en la pantalla."""
     from app.services.scraper.live_search import _CADENAS_DEFAULT
 
     # El reloj de la tanda: mientras busca una persona, la tanda está a un lado y no corre.
@@ -661,14 +720,15 @@ async def buscar_pares(
     salida = {"sku": sku, "watchlist_id": lista.id if lista else None,
               "lista_nombre": lista.nombre if lista else (payload.lista or "").strip(),
               "estado": "no_esta", "relacion_id": None, "confirmados": 0, "revisar": 0, "sin_par": False,
-              "sin_tiempo": []}
+              "sin_tiempo": [], "de_la_base": []}
     p = cat.por_sku.get(sku)
     if p is None:
         return salida
     if lista is not None:
         ya = await pares.lo_que_ya_tiene(db, lista.id, p.sku)
         if ya and ya[1]:
-            return {**salida, "estado": "ya_estaba", "relacion_id": ya[0], **pares.contar(ya[1])}
+            return {**salida, "estado": "ya_estaba", "relacion_id": ya[0], **pares.contar(ya[1]),
+                    "de_la_base": await _de_la_base_para_la_relacion(db, ya[0], p)}
     # Primero lo que ya se sabe: se copia sin buscar.
     ficha = await pares.ficha_de(db, p.sku)
     elegidos = await pares.pares_conocidos(
@@ -742,7 +802,7 @@ async def buscar_pares(
         select(Relacion.id).where(Relacion.watchlist_id == lista.id, Relacion.ti_sku == p.sku)
     )).scalar_one_or_none()
     return {**salida, **conteo, "estado": estado, "watchlist_id": lista.id, "lista_nombre": lista.nombre,
-            "relacion_id": relacion_id}
+            "relacion_id": relacion_id, "de_la_base": await _de_la_base_para_la_relacion(db, relacion_id, p)}
 
 
 # ── Una relación ─────────────────────────────────────────────────────────────
@@ -976,6 +1036,46 @@ async def no_es_el_mismo(
             "accion": "dijo «No es» a lo que propuso la base de productos",
         }, current_user.id)
     return {"relacion_id": rel.id, "producto_id": producto.id}
+
+
+@router.post("/items/{item_id}/es-el-mismo")
+@limiter.limit("60/minute")
+async def es_el_mismo(
+    request: Request,
+    item_id: int,
+    # La pone FastAPI; None si se llama directo (las pruebas): ahí no se le enseña nada a la base viva.
+    background: BackgroundTasks = None,
+    current_user: User = Depends(require_permission(PERMISO)),
+    db: AsyncSession = Depends(get_db),
+):
+    """«Es el mismo» en un par «para revisar» de una relación (02/01/2027), al lado del tachito: queda confirmado
+    por la persona en la lista («a mano») y en la ficha (rel_svc.confirmar_par), y en la base viva como veredicto
+    de persona con el SKU (después de contestarle, como al guardar: Buscar precios lo aprende). Solo el dueño, con
+    la lista activa, y solo en uno «para revisar». Devuelve la relación con sus productos, como POST /relacionados."""
+    fila = (await db.execute(
+        select(WatchlistItem, Relacion, Watchlist)
+        .join(Relacion, Relacion.id == WatchlistItem.relacion_id)
+        .join(Watchlist, Watchlist.id == Relacion.watchlist_id)
+        .where(WatchlistItem.id == item_id, Watchlist.user_id == current_user.id)
+    )).first()
+    if not fila:
+        raise HTTPException(status_code=404, detail="Ese producto no está en tus relaciones.")
+    item, rel, lista = fila
+    if lista.estado != "activa":
+        raise HTTPException(status_code=400, detail="La lista está finalizada.")
+    if not rel_svc.se_puede_confirmar(item):
+        raise HTTPException(status_code=400, detail="Ese producto ya no está para revisar.")
+    await rel_svc.confirmar_par(db, rel.ti_sku, item)
+    confirmado = {"tienda": item.tienda, "sku": item.sku, "url": item.url, "nombre": item.nombre,
+                  "precio": item.precio_actual, "precio_lista": item.precio_lista, "moneda": item.moneda,
+                  "barcode": item.barcode, "imagen": item.imagen}
+    _auditar(db, request, current_user, {"es_el_mismo": item.id, "relacion": rel.codigo, "lista": lista.id})
+    await db.commit()
+    respuesta = await _respuesta(db, rel)
+    # Con BASE_VIVA=0 (el interruptor de la base viva), nada.
+    if background is not None and base_viva.encendida():
+        background.add_task(de_la_base.aprender_de_lo_guardado, rel.ti_sku, rel.ti_nombre, [confirmado])
+    return {"watchlist_id": lista.id, "lista_nombre": lista.nombre, **respuesta}
 
 
 @router.delete("/{relacion_id}", status_code=204)

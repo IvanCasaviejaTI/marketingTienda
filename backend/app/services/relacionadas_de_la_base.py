@@ -11,9 +11,12 @@ listas relacionadas, porque quiero una plataforma viva e interconectada.» Va en
    Quedan afuera: lo que la relación ya tiene (el mismo producto, o ya hay un par en esa cadena), lo que una persona
    dijo que no es, los links muertos y lo que no tiene link (no se podría seguir). Uno por cadena: primero lo que
    dijo una persona y, entre iguales, lo más nuevo.
+   Lo mismo, para un solo producto de Tienda (`para_un_sku`, 02/01/2027): «Buscar gemelos» lo ofrece antes de ir a
+   las cadenas (GET /relacionados/de-la-base) y «Buscar pares» al lado de lo que encontró (sin lo que ya sumó). Ahí
+   tampoco entra solo: la persona lo tilda y guarda, o toca «Es el mismo».
 2. **De Relacionadas a la base** (`aprender_de_lo_guardado`, `aprender_de_lo_sacado`, `no_es`). Lo que una persona
-   confirma (guarda un par) o rechaza («No es», sacar un par que Valentina había dado por el mismo, destildar uno que
-   ella proponía en «Buscar gemelos») queda en la base como veredicto de persona con ese SKU, para que Buscar
+   confirma (guarda un par, o «Es el mismo» en un par «para revisar») o rechaza («No es», sacar un par que Valentina
+   había dado por el mismo, destildar uno que ella proponía en «Buscar gemelos») queda en la base como veredicto de persona con ese SKU, para que Buscar
    precios lo sepa. La persona le gana a la IA (base_viva.le_gana).
 
 **La clase de esos veredictos** (base_viva.clase_de): la del nombre del producto de Tienda (`clase_del_par`). Con
@@ -231,6 +234,19 @@ async def sugerencias(relaciones: list[dict], *, espera: float = ESPERA_SUGERENC
         log.warning("relacionadas_de_la_base: sin sugerencias — %s", type(exc).__name__)
         return {}
     return {rid: lista for rid, lista in hechas if lista}
+
+
+async def para_un_sku(ti_sku: str, ti_nombre: str | None, pares: list[dict] = (), *,
+                      espera: float = ESPERA_SUGERENCIAS) -> list[dict]:
+    """Lo que la base ya conoce de un producto de Tienda, para ofrecerlo antes de ir a las cadenas («Buscar
+    gemelos») o al lado de lo que encontró la búsqueda («Buscar pares»): lo mismo que `sugerencias` para una
+    relación con esos `pares` (sin lo que ya tiene, sin lo que una persona dijo que no es, uno por cadena,
+    primero lo de una persona). [] si no hay nada, si la base no contesta en `espera` segundos o si falla.
+    Nunca escribe: entra a una lista solo si la persona lo elige."""
+    if not (ti_sku or "").strip():
+        return []
+    return (await sugerencias([{"id": 0, "ti_sku": ti_sku, "ti_nombre": ti_nombre, "pares": list(pares)}],
+                              espera=espera)).get(0, [])
 
 
 # ── De Relacionadas a la base ────────────────────────────────────────────────
