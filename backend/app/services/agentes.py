@@ -17,7 +17,7 @@ Cada uno es uno solo, con dos maneras de trabajar:
 - con la API, acá: al instante, en la pantalla (este módulo arma quién es);
 - en sus rutinas, con la cuenta de Claude de Ivan: lo de fondo.
 
-Las une la memoria (`agente_memoria`): lo que aprendió en sus rutinas lo usa
+Las une la memoria (en el Drive: memoria_agentes.py): lo que aprendió en sus rutinas lo usa
 acá, y lo que la gente corrige acá (`agente_senales`) lo revisa en su rutina y,
 si enseña algo, lo vuelve una nota de su memoria. Ver
 .claude/skills/aprender-de-la-plataforma/SKILL.md.
@@ -28,8 +28,6 @@ import logging
 import time
 from dataclasses import dataclass
 from typing import Any
-
-from sqlalchemy import select
 
 from app.services import escuadron
 from app.services.tino_personas import REGLA_DE_SOPORTE
@@ -124,16 +122,23 @@ def persona_corta(ambito: str) -> str:
 
 
 # ---------------------------------------------------------------------------
-# La memoria (agente_memoria): lo que aprendió, para usarlo acá
+# La memoria (desde el 01/01/2027 en el Drive: memoria_agentes.py): lo que aprendió, para usarlo acá
 # ---------------------------------------------------------------------------
 
 MAX_NOTAS = 30
 MAX_MEMORIA_CHARS = 4000
-# La memoria cambia poco (la escriben sus rutinas): se lee una vez cada 10
-# minutos por ámbito. El filtro de cada búsqueda y los gemelos de las 7:10
-# (miles de pedidos) no van a la base cada vez.
+# La memoria cambia poco (la escriben sus rutinas): el texto de cada ámbito se arma una vez cada 10 minutos. El
+# filtro de cada búsqueda y los gemelos de las 7:10 (miles de pedidos) no van al Drive cada vez.
 CACHE_S = 600
+# Lo más que espera una tarea a que el Drive conteste (solo sin nada en memoria: al prender el servidor). Si no
+# contesta, la tarea sigue sin la memoria (o con la de antes) y se prueba de nuevo en REINTENTAR_S.
+PLAZO_S = 3.0
+REINTENTAR_S = 30
 _cache: dict[str, tuple[float, str]] = {}
+
+
+def _campo(n: Any, campo: str) -> str:
+    return str((n.get(campo) if isinstance(n, dict) else getattr(n, campo, "")) or "")
 
 
 def como_texto(notas: list[Any]) -> str:
@@ -143,7 +148,7 @@ def como_texto(notas: list[Any]) -> str:
     lineas = []
     total = 0
     for n in notas[:MAX_NOTAS]:
-        linea = f"- {n.tema.strip()}: {' '.join(n.texto.split())}"
+        linea = f"- {_campo(n, 'tema').strip()}: {' '.join(_campo(n, 'texto').split())}"
         if total + len(linea) > MAX_MEMORIA_CHARS:
             break
         lineas.append(linea)
@@ -153,31 +158,29 @@ def como_texto(notas: list[Any]) -> str:
 
 
 async def memoria(db, ambito: str) -> str:
-    """El texto de la memoria del agente de ese ámbito (vacío si no hay o si falla: la tarea sigue igual)."""
+    """El texto de la memoria del agente de ese ámbito, del Drive (memoria_agentes). Vacío si no hay; si el Drive no
+    contesta, la tarea sigue igual: con la de antes, si había, o sin memoria. `db` ya no se usa (la memoria salió de
+    la base el 01/01/2027); queda para no cambiar a quienes la llaman."""
+    from app.services import memoria_agentes
+
     ahora = time.monotonic()
     guardada = _cache.get(ambito)
     if guardada and ahora - guardada[0] < CACHE_S:
         return guardada[1]
-    texto = ""
-    if db is not None:
-        try:
-            from app.models.agente_memoria import AgenteMemoria
-            t = tarea(ambito)
-            filas = (await db.execute(
-                select(AgenteMemoria)
-                .where(AgenteMemoria.agente == t.agente, AgenteMemoria.ambito == ambito, AgenteMemoria.activo.is_(True))
-                .order_by(AgenteMemoria.updated_at.desc().nullslast(), AgenteMemoria.id.desc())
-                .limit(MAX_NOTAS)
-            )).scalars().all()
-            texto = como_texto(list(filas))
-        except Exception:
-            texto = ""
-    _cache[ambito] = (ahora, texto)
+    try:
+        t = tarea(ambito)
+        notas = await memoria_agentes.leer(plazo=PLAZO_S)
+        texto = como_texto(memoria_agentes.recientes(notas, t.agente, (ambito,), MAX_NOTAS))
+        _cache[ambito] = (ahora, texto)
+    except Exception as exc:  # noqa: BLE001  (sin la memoria, la tarea sigue)
+        logger.info("agentes: %s sigue sin su memoria por ahora (%s)", ambito, type(exc).__name__)
+        texto = guardada[1] if guardada else ""
+        _cache[ambito] = (ahora - CACHE_S + REINTENTAR_S, texto)
     return texto
 
 
 def olvidar() -> None:
-    """Para las pruebas y cuando una rutina anota algo nuevo: la próxima vez se lee de la base."""
+    """Para las pruebas y cuando una rutina anota algo nuevo: la próxima vez se arma de nuevo con lo del Drive."""
     _cache.clear()
 
 

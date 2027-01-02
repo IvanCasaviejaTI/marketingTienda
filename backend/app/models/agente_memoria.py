@@ -15,6 +15,11 @@ del negocio y de los clientes. `ambito` separa de qué es: `clientes_vip`
 aprendió de las correcciones de Ivan, de lo que pasa en la plataforma y de lo
 que estudió) y `para_estudiar` (lo que deja para su próxima hora de estudio).
 Ver app/services/biblioteca.py.
+
+**Desde el 01/01/2027 acá queda solo Clientes VIP** (`clientes_vip`: confidencial, va a Salesforce, no al Drive;
+lo leen y escriben services/clientes_vip.py y routes/clientes_vip.py). Lo demás vive en el Drive de las lechuzas
+(app/services/memoria_agentes.py; lo que había se copió con scripts/memoria_al_drive.py) y la plataforma ya no lee
+ni escribe esas filas.
 """
 from datetime import datetime
 

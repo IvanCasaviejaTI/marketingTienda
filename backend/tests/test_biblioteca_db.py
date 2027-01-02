@@ -1,7 +1,8 @@
 """El Escuadrón que aprende contra una base de verdad (30/12/2026; las lecciones, solo en el Drive desde el 31/12).
 
-Las lecciones van al Drive de las lechuzas (acá, la API de Drive falsa) y ni una fila a la base; la memoria de cada
-uno sí está en la base. La biblioteca de cada uno se ve en el archivo de la oficina con su filtro y mezclada con lo
+Las lecciones van al Drive de las lechuzas (acá, la API de Drive falsa) y ni una fila a la base; desde el 01/01/2027
+la memoria de cada uno también (memoria_agentes), menos la de Clientes VIP, que sigue en la base y nunca se lee acá. La
+biblioteca de cada uno se ve en el archivo de la oficina con su filtro y mezclada con lo
 de la base en «Todo»; una lección vieja que haya quedado en la base no se ve; la semana dice quién ya estudió y qué
 dejó para estudiar, y lo que sabe cada uno trae su memoria del oficio, lo de sus tareas con la API (sin Clientes VIP)
 y lo último que estudió. Si el Drive no contesta, el archivo lo dice y muestra lo demás.
@@ -34,7 +35,7 @@ def _leccion(marca: str, tema: str, **extra) -> dict:
     }
 
 
-def test_la_biblioteca_en_el_drive_y_la_memoria_en_la_base(monkeypatch):
+def test_la_biblioteca_y_la_memoria_en_el_drive_y_clientes_vip_en_la_base(monkeypatch):
     from sqlalchemy import delete, func, or_, select
     from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -43,8 +44,10 @@ def test_la_biblioteca_en_el_drive_y_la_memoria_en_la_base(monkeypatch):
     from app.models.escuadron_archivo import EscuadronArchivo as A
     from app.services import biblioteca as b
     from app.services import escuadron_archivo as ea
+    from app.services import memoria_agentes as mem
 
     b.olvidar_estante()
+    mem.olvidar()
     drive, api, _ = drive_de_prueba(tramo=256 * 1024)
     de = b.drive_modulo()
     monkeypatch.setattr(de, "hay_drive", lambda env=None: True)
@@ -72,15 +75,15 @@ def test_la_biblioteca_en_el_drive_y_la_memoria_en_la_base(monkeypatch):
                 await b.guardar_leccion("valentina", _leccion(marca, "ipc", origen="investigacion"), sabado)
                 await b.guardar_leccion("valentina", _leccion(marca, "elasticidad", tema_id=f"valentina-{marca}"),
                                         sabado - timedelta(days=10))
-                # Su memoria: el oficio, lo de Precios, lo que dejó para estudiar y Clientes VIP (que no se lee acá).
-                db.add_all([
-                    M(agente="ramiro", ambito="oficio", tema=f"Foco {marca}", texto="Probar que el foco no quede tapado.",
-                      fuente="mail de Ivan del 30/12"),
-                    M(agente="ramiro", ambito="oficio", tema=f"Vieja {marca}", texto="Ya no vale.", activo=False),
-                    M(agente="ramiro", ambito="rrss", tema=f"Placas {marca}", texto="Leer los centavos aparte."),
-                    M(agente="ramiro", ambito="para_estudiar", tema=f"Contraste {marca}", texto="No supe medirlo."),
-                    M(agente="valentina", ambito="clientes_vip", tema=f"VIP {marca}", texto="Confidencial."),
-                ])
+                # Su memoria, en el Drive: el oficio, lo de RRSS y lo que dejó para estudiar. Clientes VIP, en la base
+                # (y no se lee acá).
+                await mem.anotar("ramiro", "oficio", f"Foco {marca}", "Probar que el foco no quede tapado.",
+                                 "mail de Ivan del 30/12")
+                vieja = await mem.anotar("ramiro", "oficio", f"Vieja {marca}", "Ya no vale.")
+                await mem.retirar("ramiro", vieja["id"])
+                await mem.anotar("ramiro", "rrss", f"Placas {marca}", "Leer los centavos aparte.")
+                await mem.anotar("ramiro", "para_estudiar", f"Contraste {marca}", "No supe medirlo.")
+                db.add(M(agente="valentina", ambito="clientes_vip", tema=f"Clientes {marca}", texto="Confidencial."))
                 # Lo de la base del archivo: un PR del Escuadrón y una lección vieja (de antes del 31/12) que quedó ahí.
                 await ea.guardar(db, [
                     {"clave": f"pr:{numero}", "tipo": "pr", "titulo": f"🌙 La campanita {marca}", "texto": "",
@@ -101,20 +104,22 @@ def test_la_biblioteca_en_el_drive_y_la_memoria_en_la_base(monkeypatch):
                 assert b.como_leccion(sus[0])["fuentes"][0]["url"].startswith("https://support.google.com/")
 
                 # La semana: Ramiro ya estudió; Valentina solo investigó (y lo de antes del lunes no cuenta).
-                semana = {a["agente"]: a for a in await b.semana(db, lunes)}
+                semana = {a["agente"]: a for a in await b.semana(lunes)}
                 assert (semana["ramiro"]["estudios_semana"], semana["valentina"]["estudios_semana"]) == (1, 0)
                 assert semana["valentina"]["lecciones"] == 2 and f"valentina-{marca}" in semana["valentina"]["temas"]
                 assert any(n["tema"] == f"Contraste {marca}" for n in semana["ramiro"]["para_estudiar"])
                 assert semana["ramiro"]["ultima"] == "2027-01-02"
 
                 # Lo que sabe Ramiro: el oficio y lo de RRSS, lo último que estudió, y no lo retirado.
-                sabe = await b.lo_que_sabe(db, "ramiro", date(2027, 1, 2))
+                sabe = await b.lo_que_sabe("ramiro", date(2027, 1, 2))
                 assert f"Foco {marca}" in sabe["texto"] and f"Placas {marca}" in sabe["texto"]
                 assert f"Vieja {marca}" not in sabe["texto"] and sabe["aviso"] is None
                 assert f"foco visible {marca}" in sabe["texto"] and "(fuente: support.google.com)" in sabe["texto"]
                 assert sabe["para_estudiar"] >= 1
-                # Lo de Valentina nunca trae Clientes VIP.
-                assert f"VIP {marca}" not in (await b.lo_que_sabe(db, "valentina"))["texto"]
+                # Lo de Valentina nunca trae Clientes VIP, que sigue en la base (y ni una nota del resto quedó ahí).
+                assert f"Clientes {marca}" not in (await b.lo_que_sabe("valentina"))["texto"]
+                assert int(await db.scalar(select(func.count(M.id)).where(M.tema.like(f"%{marca}%"))) or 0) == 1
+                assert f"Clientes {marca}" not in str(await mem.leer())
 
                 # En la oficina: el filtro de lecciones, la biblioteca de cada uno y cuántas tiene.
                 todas = await ea.listar(db, tipo="leccion", q=marca, ve=True)
@@ -145,9 +150,12 @@ def test_la_biblioteca_en_el_drive_y_la_memoria_en_la_base(monkeypatch):
                 assert caido["aviso"] == b.NO_CONTESTA and [i["tipo"] for i in caido["items"]] == ["pr"]
                 with pytest.raises(b.SinBiblioteca):
                     await ea.item(db, sus[0]["clave"], True)
-                assert (await b.lo_que_sabe(db, "ramiro"))["aviso"] == b.NO_CONTESTA
+                # La memoria quedó en memoria (se leyó hace un rato): sigue con ella y dice que falta la biblioteca.
+                caido_sabe = await b.lo_que_sabe("ramiro")
+                assert caido_sabe["aviso"] == b.NO_CONTESTA and f"Foco {marca}" in caido_sabe["texto"]
         finally:
             b.olvidar_estante()
+            mem.olvidar()
             async with sesiones() as db:
                 await db.execute(delete(A).where(A.titulo.like(f"%{marca}%")))
                 await db.execute(delete(M).where(or_(M.tema.like(f"%{marca}%"))))

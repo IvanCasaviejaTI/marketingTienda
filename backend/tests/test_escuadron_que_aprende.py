@@ -550,10 +550,10 @@ def cliente(monkeypatch):
         si_anda()
         return [b.entrada_de(f) for f in estado["guardadas"] if agente in (None, f["autores"])][:limite]
 
-    async def lo_que_sabe(db, agente, hoy=None):
+    async def lo_que_sabe(agente, hoy=None):
         return {"agente": agente, "texto": f"LO QUE SABE {agente.upper()}"}
 
-    async def semana(db, desde):
+    async def semana(desde):
         si_anda()
         estado["desde"] = desde
         return [{"agente": c, "nombre": i.nombre, "estudios_semana": int(c == "valentina")}
@@ -563,6 +563,13 @@ def cliente(monkeypatch):
         si_anda()
         return {"estado": "reindexada", "lecciones": len(estado["guardadas"])}
 
+    async def sin_notas(plazo=None):
+        return []
+
+    from app.services import memoria_agentes
+
+    # La memoria, del Drive desde el 01/01/2027 (vacía acá: lo del Drive se prueba en test_memoria_agentes.py).
+    monkeypatch.setattr(memoria_agentes, "leer", sin_notas)
     monkeypatch.setattr(b, "guardar_leccion", guardar)
     monkeypatch.setattr(b, "lecciones", lecciones)
     monkeypatch.setattr(b, "lo_que_sabe", lo_que_sabe)
