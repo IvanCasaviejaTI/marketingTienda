@@ -4,9 +4,11 @@
  *     npm run test:precios
  */
 import {
-  conLasQueLlegaron, diaCompleto, diaYMesUy, origen, paraGuardar, relacionesParaPedir, sinSugerencia,
+  alLlegarLaBusqueda, alternarConLaBase, claveDeLaBase, conLasQueLlegaron, conLaBaseTildada, diaCompleto, diaYMesUy,
+  juntarConLaBase, mismaPublicacion, origen, paraGuardar, publicacionDeLaBase, relacionesParaPedir, sinSugerencia,
   type SugerenciaDeLaBase,
 } from './sugerencias'
+import { claveCandidato, type CandidatoGemelo } from './relacionados'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -60,6 +62,63 @@ igual('las pedidas quedan como llegaron; las otras, como estaban',
   { '1': [], '2': ['d'], '9': ['c'] })
 igual('sacar una', sinSugerencia({ '1': [sugerencia('a'), sugerencia('b')] }, 1, 'a')['1'].map((s) => s.id), ['b'])
 igual('sacar de una relación sin nada no cambia nada', sinSugerencia(antes, 5, 'a') === antes, true)
+
+console.log('«Buscar gemelos»: lo de la base antes de ir a las cadenas')
+function candidato(tienda: string, sku: string, extra: Partial<CandidatoGemelo> = {}): CandidatoGemelo {
+  return {
+    tienda, cadena: tienda, nombre: `Coca ${sku}`, precio: 170, precio_lista: null, moneda: 'UYU', sku, barcode: null,
+    marca: null, url: `https://${tienda.toLowerCase()}.uy/p/${sku}?sc=2`, sucursal_id: '5', sucursal_nombre: 'Centro',
+    sucursales: 1, termino: 'coca', coincidencia: 90,
+    detalle: { nombre: 80, marca: true, variante: true, faltan: [], tamano: true, codigo: null, precio: 100 },
+    ia: null, foto: null, por_que: null, imagen: null, sugerido: false, como: 'codigo', ...extra,
+  }
+}
+const tata = sugerencia('Ta-Ta:6087', { quien: 'persona', como: 'a_mano' })
+const disco = sugerencia('Disco:744', { tienda: 'Disco', sku: '744', url: 'https://www.disco.com.uy/coca/p' })
+const base = [tata, disco]
+igual('la misma publicación por el número de la cadena', mismaPublicacion(tata, candidato('Ta-Ta', '6087')), true)
+igual('o por el link, sin lo de después de «?» ni la barra final',
+  mismaPublicacion(disco, candidato('Disco', 'otro', { url: 'https://www.disco.com.uy/coca/p/?sc=1' })), true)
+igual('otra cadena no', mismaPublicacion(tata, candidato('Disco', '6087')), false)
+igual('sin número ni link igual, no', mismaPublicacion(tata, candidato('Ta-Ta', '1', { url: 'no es un link' })), false)
+
+const busqueda = [
+  candidato('Ta-Ta', '6087', { sugerido: true, ia: true, por_que: 'misma foto', foto: 'igual' }),
+  candidato('Ta-Ta', '1'),
+  candidato('ElDorado', '27540', { sugerido: true }),
+  candidato('Disco', '9', { sugerido: true }),
+]
+const juntos = juntarConLaBase(base, busqueda)
+igual('lo que trajo repetido la búsqueda va con lo de la base (una sola vez)',
+  juntos.deLaBase.map((o) => [o.s.id, o.vivo?.sku ?? null]), [['Ta-Ta:6087', '6087'], ['Disco:744', null]])
+igual('abajo, lo que la base no tenía', juntos.candidatos.map((c) => `${c.tienda}:${c.sku}`), ['Ta-Ta:1', 'ElDorado:27540', 'Disco:9'])
+
+// Antes de la búsqueda: todo lo de la base tildado.
+const antesDeBuscar = conLaBaseTildada(new Set(), base, [])
+igual('lo de la base viene tildado', Array.from(antesDeBuscar), ['base:Ta-Ta:6087', 'base:Disco:744'])
+igual('salvo en una cadena donde ya hay algo tildado',
+  Array.from(conLaBaseTildada(new Set([claveCandidato(busqueda[3])]), base, busqueda)), [claveCandidato(busqueda[3]), 'base:Ta-Ta:6087'])
+// Llega la búsqueda: queda lo de la base y se tilda el sugerido de El Dorado (Disco ya tiene el de la base).
+igual('al llegar la búsqueda, lo de la base y los sugeridos de las cadenas sin nada',
+  Array.from(alLlegarLaBusqueda(antesDeBuscar, base, juntos.candidatos)),
+  ['base:Ta-Ta:6087', 'base:Disco:744', claveCandidato(busqueda[2])])
+const sinDisco = alternarConLaBase(antesDeBuscar, base, [], claveDeLaBase(disco))
+igual('destildar uno de la base', Array.from(sinDisco), ['base:Ta-Ta:6087'])
+igual('lo que la persona destildó de la base no vuelve; su cadena toma el sugerido de la búsqueda',
+  Array.from(alLlegarLaBusqueda(sinDisco, base, juntos.candidatos)),
+  ['base:Ta-Ta:6087', claveCandidato(busqueda[2]), claveCandidato(busqueda[3])])
+igual('tildar otro de Ta-Ta destilda el de la base (uno por cadena)',
+  Array.from(alternarConLaBase(antesDeBuscar, base, juntos.candidatos, claveCandidato(busqueda[1]))),
+  ['base:Disco:744', claveCandidato(busqueda[1])])
+
+igual('sin la búsqueda, se guarda la publicación de la base', publicacionDeLaBase(juntos.deLaBase[1]),
+  { ...paraGuardar(disco), sucursal_id: null, sucursal_nombre: null, termino: null, foto: null })
+const conVivo = publicacionDeLaBase(juntos.deLaBase[0])
+igual('con la búsqueda, su precio y sucursal de ahora y lo que vio Valentina',
+  [conVivo.precio, conVivo.sucursal_id, conVivo.como, conVivo.ia, conVivo.por_que], [170, '5', 'codigo', true, 'misma foto'])
+const porParecido = publicacionDeLaBase({ s: tata, vivo: candidato('Ta-Ta', '6087', { como: 'parecido' }) })
+igual('no baja a «por parecido» lo que la base daba por el mismo; sin foto de la búsqueda, la de la base',
+  [porParecido.como, porParecido.imagen, porParecido.ia], ['a_mano', 'https://img/6087.jpg', null])
 
 if (fallos) {
   console.log(`\n${fallos} prueba(s) fallaron`)

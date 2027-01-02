@@ -2805,6 +2805,15 @@ export const relacionadosApi = {
   // «No es»: queda en la base que no es el mismo (no se vuelve a proponer y Buscar precios lo aprende).
   noEs: (relacionId: number, productoId: string) =>
     api.post<{ relacion_id: number; producto_id: string }>(`/relacionados/${relacionId}/no-es`, { producto_id: productoId }),
+  // «Buscar gemelos», antes de ir a las cadenas (02/01/2027): lo que la base viva ya dio por el mismo producto que ese
+  // SKU. Con `watchlistId` (la lista donde se guarda), sin lo que esa relación ya tiene. Nunca guarda nada.
+  deLaBase: (tiSku: string, watchlistId: number | null = null) =>
+    api.get<{ ti_sku: string; productos: import("./precios/sugerencias").SugerenciaDeLaBase[] }>("/relacionados/de-la-base", {
+      params: { ti_sku: tiSku, ...(watchlistId !== null ? { watchlist_id: watchlistId } : {}) }, timeout: 10_000,
+    }),
+  // «Es el mismo» en un par «para revisar»: queda confirmado por la persona (la lista, la ficha y la base viva).
+  esElMismo: (itemId: number) =>
+    api.post<RelacionConItems & { watchlist_id: number; lista_nombre: string }>(`/relacionados/items/${itemId}/es-el-mismo`),
 };
 
 // ---------------------------------------------------------------------------

@@ -1796,7 +1796,12 @@
         "otra": "Empezar otra",
         "filaSinPar": "Sin par",
         "filaYaEstaba": "Ya estaba",
-        "filaCopiado": "copiado"
+        "filaCopiado": "copiado",
+        "deLaBase_one": "La base de productos conoce 1 más: ¿es el mismo?",
+        "deLaBase_other": "La base de productos conoce {{count}} más: ¿son el mismo?",
+        "resumenDeLaBase_one": "La base de productos propone 1 par más: confirmalo debajo de su producto.",
+        "resumenDeLaBase_other": "La base de productos propone {{count}} pares más: confirmalos debajo de cada producto.",
+        "sumadaDeLaBase": "Sumado a la lista"
       },
       "cualEsDeTienda": "¿Cuál es el producto de Tienda Inglesa?",
       "buscandoTi": "Buscando el mismo producto en Tienda Inglesa…",
@@ -1892,6 +1897,9 @@
       "quedaronSinPar_other": "{{count}} quedaron sin producto de Tienda: están abajo, para buscarlos a mano",
       "errorLista": "No se pudo relacionar la lista.",
       "paraRevisarAyuda": "Puede ser el mismo producto, pero no está confirmado: miralo con la foto de Tienda Inglesa y, si no es, sacalo con el tachito.",
+      "esElMismoAyuda": "Lo confirmás vos: deja de estar para revisar, queda en la ficha de cadenas y Buscar precios lo aprende",
+      "confirmado": "Confirmado: ya no está para revisar",
+      "errorConfirmar": "No se pudo confirmar. Probá de nuevo en un rato.",
       "base": {
         "titulo_one": "De la base de productos: ¿es el mismo?",
         "titulo_other": "De la base de productos: ¿son el mismo?",
@@ -1911,7 +1919,18 @@
         "sumada": "Sumado a {{codigo}}",
         "descartada": "Listo: no se vuelve a proponer",
         "errorSumar": "No se pudo sumar a la relación.",
-        "errorNoEs": "No se pudo guardar. Probá de nuevo en un rato."
+        "errorNoEs": "No se pudo guardar. Probá de nuevo en un rato.",
+        "yaConoce_one": "La base de productos ya conoce 1 en otra cadena",
+        "yaConoce_other": "La base de productos ya conoce {{count}} en otras cadenas",
+        "yaConoceAyuda": "Lo confirmó una persona o lo encontró Valentina en Buscar precios. Viene tildado: podés guardarlo ya, sin esperar la búsqueda, o seguir y sumar lo nuevo que encuentre.",
+        "yaConoceAyudaDespues": "Lo confirmó una persona o lo encontró Valentina en Buscar precios. Se guarda solo lo que dejes tildado.",
+        "loNuevo": "Lo nuevo que encontró la búsqueda",
+        "nadaNuevo": "La búsqueda en las cadenas no encontró otros.",
+        "guardarSinBuscar_one": "Guardar 1 sin buscar",
+        "guardarSinBuscar_other": "Guardar {{count}} sin buscar",
+        "guardarSinEsperar_one": "Guardar 1 sin esperar",
+        "guardarSinEsperar_other": "Guardar {{count}} sin esperar",
+        "guardarYaAyuda": "Guarda lo tildado de la base de productos, sin esperar a las cadenas"
       },
       "bajarRelaciones": "Bajar relaciones (Excel)",
       "bajarRelacionesAyuda": "Todas las relaciones de esta lista, una fila por par, con los links y las fotos para revisarlas.",
