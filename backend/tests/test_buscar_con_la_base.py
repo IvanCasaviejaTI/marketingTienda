@@ -201,7 +201,7 @@ def _ia_que_anota(llamadas, sirve=lambda nombre: "soja" not in nombre.lower(), f
         if falla:
             raise RuntimeError("la IA no contestó")
         mantener = [i for i, it in enumerate(items) if sirve(it["nombre"])]
-        for it in items:
+        for it in items if decisiones is not None else ():
             decisiones[(it["tienda"], it["nombre"])] = {"mantener": sirve(it["nombre"]), "marca": "Optimo"}
         return {"indices_mantener": mantener, "conteo_por_marca": {"Optimo": len(mantener)}, "fallo_parcial": False}
     return filtro
@@ -433,6 +433,25 @@ def test_sin_base_la_busqueda_sigue_como_siempre(monkeypatch):
     fin = eventos[-1]
     assert fin["done"] and len(llamadas) == 1 and len(llamadas[0]) == 4   # la IA revisó todo, como antes
     assert len(fin["items_filtrados"]) == 3 and fin["base"]["guardado"] is False
+
+
+def test_con_base_viva_0_la_busqueda_es_la_de_antes(falsa, monkeypatch):
+    """El interruptor (BASE_VIVA=0, base_viva.encendida): ni se le pregunta a la base, la IA revisa todo como antes de
+    la base y ningún producto lleva las etiquetas de la base."""
+    _sembrar(falsa)
+    monkeypatch.setenv("BASE_VIVA", "0")
+    cliente, llamadas = _cliente(monkeypatch)
+    try:
+        eventos = _buscar(cliente)
+    finally:
+        ls._cache.clear()
+    assert not any(e.get("base") is True or e.get("base_al_dia") for e in eventos)
+    assert falsa.llamadas == []                                   # la base ni se tocó
+    fin = eventos[-1]
+    assert fin["done"] and fin["base"] is None and not fin["fallo_parcial"]
+    assert len(llamadas) == 1 and len(llamadas[0]) == 4           # la IA revisó todo lo de las cadenas
+    assert len(fin["items_filtrados"]) == 3
+    assert not any("origen" in it or "id_base" in it for it in fin["items_filtrados"])
 
 
 def test_con_la_base_de_verdad_en_memoria(monkeypatch):
