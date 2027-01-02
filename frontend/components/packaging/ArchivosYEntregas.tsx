@@ -1,8 +1,7 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { Check, CheckCircle2, Download, Send, Trash2, X } from 'lucide-react'
-import { toast } from 'sonner'
 import { packagingApi } from '@/lib/api'
 import { extractErrorDetail } from '@/lib/errors'
 import { pesoLegible } from '@/lib/calendario/zip'
@@ -31,9 +30,28 @@ import {
  *
  * Los archivos están en el Storage (no en la base) y se bajan con un link
  * firmado que pide la pantalla con la sesión: `bajarArchivoPackaging`.
+ *
+ * Lo que sale bien («Listo: comentaste…», «Se adjuntó el archivo.», «Entrega
+ * aprobada…») se dice al lado del botón que lo hizo (`ListoAlLado`) y lo que
+ * sale mal, en un `Aviso` debajo: nada flota arriba. Los avisos flotantes
+ * tapaban el encabezado de la ficha (el nombre del pedido) en el celular y la
+ * ✕ en la notebook (QA del 31/12/2026).
  */
 
 const BOTON_ADJUNTAR = claseDeBoton('secundario', 'border-dashed')
+
+/**
+ * Lo que se acaba de hacer, al lado del botón que lo hizo, en verde y con el
+ * tilde. Siempre está (vacío y sin alto hasta que hay texto): así el lector de
+ * pantalla lo lee cuando aparece, como leía el aviso flotante.
+ */
+export function ListoAlLado({ children, className = '' }: { children?: ReactNode; className?: string }) {
+  return (
+    <span role="status" className={children ? `flex items-start gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-300 ${className}` : ''}>
+      {children ? <><CheckCircle2 className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />{children}</> : null}
+    </span>
+  )
+}
 
 /** Abrir algo del Storage: se pide el link firmado (dura 10 minutos) y se
  *  abre. La pestaña se abre ya, con el toque: si se abriera después de pedir
@@ -114,14 +132,16 @@ function ListaDeArchivos({ archivos, etiqueta, onSacar }: {
   const [bajando, setBajando] = useState<string | null>(null)
   const [confirmando, setConfirmando] = useState<string | null>(null)
   const [sacando, setSacando] = useState<string | null>(null)
+  const [errorAlBajar, setErrorAlBajar] = useState<string | null>(null)
 
   async function bajar(a: ArchivoPackaging) {
     if (bajando) return
     setBajando(a.id)
+    setErrorAlBajar(null)
     try {
       await bajarArchivoPackaging(a.id)
     } catch (e) {
-      toast.error(extractErrorDetail(e, `No se pudo bajar «${a.nombre}». Probá de nuevo.`))
+      setErrorAlBajar(extractErrorDetail(e, `No se pudo bajar «${a.nombre}». Probá de nuevo.`))
     } finally {
       setBajando(null)
     }
@@ -140,6 +160,7 @@ function ListaDeArchivos({ archivos, etiqueta, onSacar }: {
 
   if (archivos.length === 0) return null
   return (
+    <>
     <ul className={`divide-y border-y ${LINEA} divide-slate-300 dark:divide-slate-700`} aria-label={etiqueta}>
       {archivos.map(a => (
         <li key={a.id} className="flex min-h-[48px] items-center gap-2.5 py-1">
@@ -187,6 +208,8 @@ function ListaDeArchivos({ archivos, etiqueta, onSacar }: {
         </li>
       ))}
     </ul>
+    {errorAlBajar && <Aviso tono="peligro" role="alert" className="mt-2">{errorAlBajar}</Aviso>}
+    </>
   )
 }
 
@@ -206,16 +229,18 @@ export function ArchivosDelCampo({ solicitudId, campo, archivos, puedoAdjuntar, 
 }) {
   const [subiendo, setSubiendo] = useState(false)
   const [avisos, setAvisos] = useState<string[]>([])
+  const [listo, setListo] = useState<string | null>(null)
   const propios = archivos.filter(a => a.campo === campo)
 
   async function subir(elegidos: File[]) {
     const r = sumarArchivosPackaging([], elegidos)
     setAvisos(r.avisos)
+    setListo(null)
     if (r.lista.length === 0) return
     setSubiendo(true)
     try {
       const { data } = await packagingApi.adjuntar(solicitudId, campo, r.lista)
-      toast.success(r.lista.length === 1 ? 'Se adjuntó el archivo.' : `Se adjuntaron ${r.lista.length} archivos.`)
+      setListo(r.lista.length === 1 ? 'Se adjuntó el archivo.' : `Se adjuntaron ${r.lista.length} archivos.`)
       onCambio(data.archivos)
     } catch (e) {
       setAvisos([extractErrorDetail(e, 'No se pudo adjuntar. Probá de nuevo.')])
@@ -225,12 +250,14 @@ export function ArchivosDelCampo({ solicitudId, campo, archivos, puedoAdjuntar, 
   }
 
   async function sacar(a: ArchivoPackaging) {
+    setListo(null)
+    setAvisos([])
     try {
       await packagingApi.sacarArchivo(a.id)
-      toast.success(`Se sacó «${a.nombre}» del pedido.`)
+      setListo(`Se sacó «${a.nombre}» del pedido.`)
       onCambio(archivos.filter(x => x.id !== a.id))
     } catch (e) {
-      toast.error(extractErrorDetail(e, 'No se pudo sacar. Probá de nuevo.'))
+      setAvisos([extractErrorDetail(e, 'No se pudo sacar. Probá de nuevo.')])
     }
   }
 
@@ -240,9 +267,13 @@ export function ArchivosDelCampo({ solicitudId, campo, archivos, puedoAdjuntar, 
       <ListaDeArchivos archivos={propios} etiqueta={campo === 'troquel' ? 'Archivos del troquel' : 'Archivos de la información legal'}
         onSacar={puedoAdjuntar ? sacar : undefined} />
       {puedoAdjuntar && (
-        <BotonAdjuntar onElegidos={files => void subir(files)} cargando={subiendo}
-          etiqueta={propios.length > 0 ? 'Adjuntar otro' : 'Adjuntar archivo'} clase={BOTON_ADJUNTAR}
-          acepta={ACEPTA_ARCHIVOS_PACKAGING} ayuda={AYUDA_ARCHIVOS_PACKAGING} />
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <BotonAdjuntar onElegidos={files => void subir(files)} cargando={subiendo}
+            etiqueta={propios.length > 0 ? 'Adjuntar otro' : 'Adjuntar archivo'} clase={BOTON_ADJUNTAR}
+            acepta={ACEPTA_ARCHIVOS_PACKAGING} ayuda={AYUDA_ARCHIVOS_PACKAGING} />
+          {/* Lo de adjuntar y lo de sacar (el renglón sacado ya no está): al lado de «Adjuntar». */}
+          <ListoAlLado className="min-w-0 flex-1">{listo}</ListoAlLado>
+        </div>
       )}
       {avisos.map(a => <Aviso key={a} tono="atencion" role="alert">{a}</Aviso>)}
     </div>
@@ -327,10 +358,7 @@ export function EntregasDelPedido({ solicitudId, estado, entregas, puedoRevisar,
           {error && <Aviso tono="peligro" role="alert">{error}</Aviso>}
           <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
             <p className="min-w-0 flex-1 text-xs">
-              {/* Siempre está (vacío hasta mandar): así el lector de pantalla dice el «Listo» cuando aparece. */}
-              <span role="status" className="flex items-start gap-1.5 font-medium text-emerald-700 dark:text-emerald-300">
-                {listo && <><CheckCircle2 className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />{listo}</>}
-              </span>
+              <ListoAlLado>{listo}</ListoAlLado>
               {!listo && <span className={TEXTO_SUAVE}>{textos.ayuda}</span>}
             </p>
             <Boton type="submit" variante="primario" cargando={enviando} icono={<Send className="h-4 w-4" aria-hidden />} className="rounded-lg">
@@ -371,6 +399,8 @@ function RenglonDeEntrega({ entrega, puedoRevisar, esMia, onCambio }: {
   const [motivo, setMotivo] = useState('')
   const [guardando, setGuardando] = useState<'aprobada' | 'rechazada' | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // «Entrega aprobada…» / «Entrega rechazada…», abajo del renglón: al aprobar, los botones se van y queda esto.
+  const [listo, setListo] = useState<string | null>(null)
   const etapa = columnaPackaging(entrega.etapa)
   const cuando = fechaYHoraPackaging(entrega.fecha)
   const revisada = fechaYHoraPackaging(entrega.revisado_at)
@@ -385,9 +415,10 @@ function RenglonDeEntrega({ entrega, puedoRevisar, esMia, onCambio }: {
     }
     setGuardando(estado)
     setError(null)
+    setListo(null)
     try {
       await packagingApi.revisar(entrega.id, estado === 'rechazada' ? { estado, motivo: motivo.trim() } : { estado })
-      toast.success(estado === 'aprobada' ? 'Entrega aprobada: ahora la ven todos.' : 'Entrega rechazada: quien la subió ve el motivo.')
+      setListo(estado === 'aprobada' ? 'Entrega aprobada: ahora la ven todos.' : 'Entrega rechazada: quien la subió ve el motivo.')
       setRechazando(false)
       setMotivo('')
       onCambio()
@@ -475,6 +506,7 @@ function RenglonDeEntrega({ entrega, puedoRevisar, esMia, onCambio }: {
           </div>
         </div>
       )}
+      {puedoRevisar && <ListoAlLado className="mt-2 justify-end text-right">{listo}</ListoAlLado>}
     </li>
   )
 }

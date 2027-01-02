@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react'
 import { FileText } from 'lucide-react'
-import { toast } from 'sonner'
 import { packagingApi } from '@/lib/api'
 import { extractErrorDetail } from '@/lib/errors'
 import { BotonAdjuntar } from '@/components/calendario/Adjuntos'
@@ -11,7 +10,7 @@ import {
   conManualCargado, etiquetaParaSubirManual, manualParaMostrar, nombreDelManual, problemaConManual, textoDelManual,
   type ManualDeMarcaPackaging, type ManualesPackaging, type TipoManualPackaging,
 } from '@/lib/packaging'
-import { abrirConLinkFirmado } from './ArchivosYEntregas'
+import { ListoAlLado, abrirConLinkFirmado } from './ArchivosYEntregas'
 
 /**
  * El manual de marca del pedido (30/12/2026). Ivan: «en Descargas está el
@@ -76,6 +75,9 @@ export function ManualDelPedido({ marca, manual }: {
   const [abriendo, setAbriendo] = useState(false)
   const [subiendo, setSubiendo] = useState(false)
   const [aviso, setAviso] = useState<string | null>(null)
+  // «Se subió el manual…» al lado del botón y el error en el aviso de abajo, no flotando arriba de la ficha
+  // (tapaban el nombre del pedido y la ✕; QA del 31/12/2026).
+  const [listo, setListo] = useState<string | null>(null)
   const que = manualParaMostrar({ marca, manual }, manuales)
   if (!que) return null
   const { tipo } = que
@@ -83,10 +85,11 @@ export function ManualDelPedido({ marca, manual }: {
   async function abrir() {
     if (abriendo) return
     setAbriendo(true)
+    setAviso(null)
     try {
       await abrirConLinkFirmado(async () => (await packagingApi.enlaceDelManual(tipo)).data.url)
     } catch (e) {
-      toast.error(extractErrorDetail(e, 'No se pudo abrir el manual. Probá de nuevo.'))
+      setAviso(extractErrorDetail(e, 'No se pudo abrir el manual. Probá de nuevo.'))
     } finally {
       setAbriendo(false)
     }
@@ -98,13 +101,14 @@ export function ManualDelPedido({ marca, manual }: {
       ? 'Elegí un solo PDF: el manual de marca es un archivo.'
       : archivo ? problemaConManual(archivo.name, archivo.size) : null
     setAviso(problema)
+    setListo(null)
     if (problema || !archivo) return
     setSubiendo(true)
     try {
       const { data } = await packagingApi.subirManual(tipo, archivo)
       anotarManualCargado(data)
       const cual = nombreDelManual(tipo)
-      toast.success(data.reemplazo ? `Se reemplazó el ${cual}.` : `Se subió el ${cual}: ya lo ven todos los de Packaging.`)
+      setListo(data.reemplazo ? `Se reemplazó el ${cual}.` : `Se subió el ${cual}: ya lo ven todos los de Packaging.`)
     } catch (e) {
       setAviso(extractErrorDetail(e, 'No se pudo subir el manual. Probá de nuevo.'))
     } finally {
@@ -128,6 +132,7 @@ export function ManualDelPedido({ marca, manual }: {
             clase={claseDeBoton('sutil')} acepta=".pdf,application/pdf" ayuda="Solo PDF, hasta 25 MB" />
         )}
       </div>
+      <ListoAlLado className="mt-1.5">{listo}</ListoAlLado>
       {aviso && <Aviso tono="atencion" role="alert" className="mt-1.5">{aviso}</Aviso>}
     </div>
   )
