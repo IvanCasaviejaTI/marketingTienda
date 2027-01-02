@@ -123,3 +123,41 @@ def test_la_falsa_hace_lo_mismo_que_la_interfaz(falsa):
     assert [p.id for p, _ in asyncio.run(bv.confirmados_para("12345"))] == ["Ta-Ta:1"]
     assert asyncio.run(bv.veredictos(clase, sku_ti="12345"))["Ta-Ta:1"].quien == bv.PERSONA
     assert asyncio.run(bv.estado())["productos"] == 3
+
+
+# --------------------------------------------------------------------------- el interruptor (BASE_VIVA=0)
+
+def test_el_interruptor_base_viva():
+    assert bv.encendida({}) and bv.encendida({"BASE_VIVA": "1"}) and bv.encendida({"BASE_VIVA": ""})
+    for apagada in ("0", "false", "No", " off "):
+        assert not bv.encendida({"BASE_VIVA": apagada})
+
+
+def test_con_base_viva_0_no_se_carga_ni_ocupa_memoria_y_todo_contesta_vacio(monkeypatch):
+    """BASE_VIVA=0: el servidor no la precalienta (no se crea la base del Drive), las funciones contestan vacío y no
+    se guarda nada. Lo que se puso con usar (las pruebas) sigue mandando."""
+    from app.services import base_viva_drive as bvd
+
+    bv.usar(None)
+    bvd.olvidar()
+    monkeypatch.setenv("BASE_VIVA", "0")
+    try:
+        bvd.precalentar()
+        assert bvd._la is None                                   # ni se creó: nada en memoria ni pedidos al Drive
+        assert asyncio.run(bv.agregar_o_actualizar([_p()])) == 0
+        assert asyncio.run(bv.guardar_veredictos([Veredicto("Ta-Ta:1", "aceite de girasol", True)])) == 0
+        assert asyncio.run(bv.buscar("aceite girasol")) == []
+        assert asyncio.run(bv.obtener(["Ta-Ta:1"])) == {}
+        assert asyncio.run(bv.conocidos("aceite de girasol")) == []
+        assert asyncio.run(bv.veredictos("aceite de girasol")) == {}
+        assert asyncio.run(bv.confirmados_para("12345")) == []
+        assert asyncio.run(bv.marcar_link_muerto("Ta-Ta:1")) is False
+        assert asyncio.run(bv.estado())["apagada"] is True
+        assert bvd._la is None
+        asyncio.run(bvd.guardar_al_apagar())                     # al apagar, tampoco
+        falsa = bv.usar(BaseVivaFalsa())
+        asyncio.run(bv.agregar_o_actualizar([_p()]))
+        assert list(falsa.productos) == ["Ta-Ta:1"]
+    finally:
+        bv.usar(None)
+        bvd.olvidar()

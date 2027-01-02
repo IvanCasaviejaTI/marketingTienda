@@ -44,9 +44,9 @@ su propio proceso (la memoria de uno se devuelve antes de arrancar el siguiente)
    de cada sección por cadena, semana a semana, y se pueda poner al día una sección a mitad de semana.
    Después de lo del mail (si no llega, el mail sale igual) y con su propio tope (TOPE_CATALOGO_MIN).
    No en una corrida de algunas cadenas ni con tope de páginas (como la subida: no reemplazan lo de
-   la semana). Después, la base viva de productos (base_viva_semilla.py --jsonl, si hay permiso del Drive): lo de
-   la semana se fusiona con la base de Buscar precios. Hecho, se borran los JSONL; al final, el estado de la
-   corrida, y se borra la carpeta de trabajo.
+   la semana). Después, la base viva de productos (base_viva_semilla.py --jsonl, si hay permiso del Drive y no
+   está apagada con BASE_VIVA=0): lo de la semana se fusiona con la base de Buscar precios. Hecho, se borran los
+   JSONL; al final, el estado de la corrida, y se borra la carpeta de trabajo.
 
 Para que entrara en Render (512 MB compartidos con la API hasta el 14/12/2026; poco disco), los JSONL se escriben
 comprimidos (SCRAPEO_JSONL_GZ=1; GDU son ~5 millones de filas: ~1,8 GB sin comprimir). Nada junta todo en
@@ -125,6 +125,11 @@ SIN_STORAGE = ("Sin Storage: el servidor no tiene la clave (PRECIOS_S3_*). Los E
 SIN_STORAGE_CON_DRIVE = ("Sin Storage: el servidor no tiene la clave (PRECIOS_S3_*). Los Excel por cadena están en "
                          "el Drive del Escuadrón, pero lo demás quedó en una carpeta temporal del servidor, que se "
                          "pierde al reiniciar.")
+
+
+def base_viva_encendida(env) -> bool:
+    """BASE_VIVA=0 apaga la base viva del todo (app/services/base_viva.encendida): los lunes no se siembra. Pura."""
+    return (env.get("BASE_VIVA") or "1").strip().lower() not in ("0", "false", "no", "off")
 
 
 def como_le_fue_al_drive(links: dict, hay_drive: bool) -> str:
@@ -347,7 +352,7 @@ def entregar(c: Corrida, fecha: str, parcial: bool, almacen: alm.Almacen, cadena
              tope_s=min(TOPE_CATALOGO_MIN * 60, c.restan_s() - 60))
         # La base viva de productos (base_viva_semilla.py): lo de la semana, con «Disponible» y «Precio sin cambios
         # desde», se fusiona con la base del Drive (la que usa Buscar precios). Con los JSONL todavía en disco.
-        if de.hay_drive(c.env) and c.restan_s() > MINIMO_CATALOGO_S:
+        if de.hay_drive(c.env) and base_viva_encendida(c.env) and c.restan_s() > MINIMO_CATALOGO_S:
             c.anotar(f"=== Base viva de productos {_hora()}")
             paso("base_viva", ["scripts/base_viva_semilla.py", "--jsonl", str(t), "--fecha", fecha, "--secciones",
                                "--subir", "--informe", str(t / "base_viva.json")], "base_viva.log",

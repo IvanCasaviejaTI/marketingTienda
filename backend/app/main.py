@@ -251,8 +251,8 @@ async def lifespan(app: FastAPI):
         logger.info("precios_semana: loop iniciado (los lunes a las %d, hora de Uruguay)", settings.PRECIOS_SEMANA_HORA)
 
     # La base viva de productos de la competencia (31/12/2026): se baja del Drive en un hilo apenas arranca, para
-    # que la primera búsqueda de Buscar precios ya la tenga. Nunca hace esperar el arranque. Ver
-    # app/services/base_viva.py.
+    # que la primera búsqueda de Buscar precios ya la tenga. Nunca hace esperar el arranque. Con BASE_VIVA=0 no hace
+    # nada (el interruptor: ver app/services/base_viva.py).
     if mantenimiento:
         from app.services.base_viva_drive import precalentar
         precalentar()

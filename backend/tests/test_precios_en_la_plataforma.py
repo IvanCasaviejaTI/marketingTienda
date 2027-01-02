@@ -563,3 +563,11 @@ def test_sin_las_variables_dice_cuales_faltan_y_nunca_muestra_la_clave(monkeypat
     assert pp.main(["estado"]) == 2
     salida = capsys.readouterr().out
     assert "VIP_API" in salida and "VIP_EMAIL" in salida and "clave-de-mentira" not in salida
+
+
+def test_con_base_viva_0_los_lunes_no_se_siembra_la_base_viva():
+    """El interruptor de la base viva (app/services/base_viva.encendida) también apaga su paso de los lunes."""
+    assert pe.base_viva_encendida({}) and pe.base_viva_encendida({"BASE_VIVA": "1"})
+    assert not pe.base_viva_encendida({"BASE_VIVA": "0"}) and not pe.base_viva_encendida({"BASE_VIVA": "off"})
+    fuente = (SCRIPTS / "precios_en_la_plataforma.py").read_text(encoding="utf-8")
+    assert "base_viva_encendida(c.env)" in fuente
