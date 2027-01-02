@@ -214,8 +214,8 @@ async def buscar_vivo_stream(
     ))
     import asyncio, json, threading
     from app.services.scraper.live_search import buscar_todas_streaming_cached, _DATA_DIR, _CADENAS_DEFAULT, _CADENAS_TODAS
-    from app.services.precios_ia import generar_sinonimos_busqueda
-    from app.services import buscar_con_la_base
+    from app.services.precios_ia import filtrar_relevancia_automatica, generar_sinonimos_busqueda
+    from app.services import base_viva, buscar_con_la_base
 
     # Filtramos contra la lista real de cadenas soportadas — así un valor
     # desconocido o vacío nunca rompe la búsqueda, simplemente se ignora.
@@ -308,8 +308,11 @@ async def buscar_vivo_stream(
         items_por_cadena: dict[str, int] = {}
         # La base viva (Ivan, 31/12/2026): lo que ya se sabe que sirve sale enseguida, antes que cualquier
         # cadena, y su precio se pone al día yendo directo a cada producto mientras se busca en vivo
-        # (app/services/buscar_con_la_base.py). Si la base no contesta, la búsqueda sigue como siempre.
-        lo_de_la_base = await buscar_con_la_base.al_empezar(search_term, cadenas_seleccionadas or _CADENAS_DEFAULT)
+        # (app/services/buscar_con_la_base.py). Si la base no contesta, la búsqueda sigue como siempre. Con
+        # BASE_VIVA=0 (el interruptor, base_viva.encendida) ni se la pregunta: la búsqueda de antes de la base.
+        con_la_base = base_viva.encendida()
+        lo_de_la_base = (await buscar_con_la_base.al_empezar(search_term, cadenas_seleccionadas or _CADENAS_DEFAULT)
+                         if con_la_base else buscar_con_la_base.LoDeLaBase())
         hasta_al_dia = loop.time() + buscar_con_la_base.PRESUPUESTO_S
         tarea_al_dia = None
         if lo_de_la_base.conocidos:
@@ -384,9 +387,12 @@ async def buscar_vivo_stream(
                 # tiene veredicto guardado (buscar_con_la_base.al_terminar).
                 resumen_base = None
                 try:
-                    items_totales, filtro = await buscar_con_la_base.al_terminar(
-                        search_term, items_totales, lo_de_la_base, al_dia, db, current_user.id)
-                    resumen_base = filtro.get("base")
+                    if con_la_base:
+                        items_totales, filtro = await buscar_con_la_base.al_terminar(
+                            search_term, items_totales, lo_de_la_base, al_dia, db, current_user.id)
+                        resumen_base = filtro.get("base")
+                    else:
+                        filtro = await filtrar_relevancia_automatica(search_term, items_totales, db, current_user.id)
                     await db.commit()  # persiste el ai_usage_log acumulado
                     indices = set(filtro["indices_mantener"])
                     items_filtrados = [it for i, it in enumerate(items_totales) if i in indices]
