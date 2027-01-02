@@ -762,6 +762,9 @@ async def equivalente_ti(
         # la mañana y soporte sepan qué pasó sin leer el log. Nunca el texto del modelo ni del proveedor.
         "ia_motivo": resultado.get("ia_motivo"),
         "usage": resumir_usage(resultado["usage_items"]),
+        # De dónde salió el precio de Tienda y de cuándo (01/01/2027): el feed o su copia en el Drive.
+        "origen": cat.origen,
+        "actualizado": cat.actualizado.isoformat(),
     }
 
 

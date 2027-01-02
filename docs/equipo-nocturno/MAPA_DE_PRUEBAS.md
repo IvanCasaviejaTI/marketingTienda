@@ -3631,7 +3631,8 @@ Noche: jueves.
 - **Camino feliz:** Los jueves, después de «Solo este»: nuestro producto con precio y foto y cuánto más caro o barato está cada fila.
 - **Casos borde:**
   - Un producto que Tienda no vende: lo dice, no inventa uno.
-  - El catálogo de Tienda no contesta: 503 con mensaje.
+  - El catálogo de Tienda no contesta: 503 con el mensaje del servidor (no el genérico).
+  - El feed no contesta y hay copia en el Drive: compara igual y abajo del producto dice «De la copia guardada del catálogo del e-commerce, del dd/mm hh:mm» en ámbar.
 - **Cómo intentar romperla:**
   - Un producto que Tienda no tiene (mensaje claro, no un parecido falso); sin precios.productos_ti (403); catálogo caído (503); 51 códigos (422); dos clics rápidos.
 - **Datos:** crea ai_usage_logs. · se limpia: Nada.
@@ -4139,6 +4140,8 @@ Noche: jueves.
   - El feed no baja: el 503 dice por qué (tardó demasiado, rechazó el pedido, cambió de columnas o vino vacío) y el informe de la mañana lo pone primero.
   - Después de un fallo, 503 en menos de 2 s durante 15 minutos: es la espera, no un intento (dice el mismo motivo).
   - La renovación falla y sigue contestando con el catálogo viejo (más de 12 horas).
+  - El feed no contesta al arrancar: usa la copia del Drive y lo dice en ámbar («De la copia guardada del catálogo del e-commerce, del dd/mm hh:mm: el e-commerce no contesta»).
+  - Sin feed ni copia, por SKU (uno o una lista de hasta 60): trae nombre y foto de la web de Tienda, «Sin precio», y lo dice en ámbar; por nombre, el 503 con «por SKU sí se puede buscar».
 - **Cómo intentar romperla:**
   - Catálogo caído (503); la primera búsqueda después de vencer (medir); 1 letra (400); 61 por minuto (429); sin precios.productos_ti (403).
 

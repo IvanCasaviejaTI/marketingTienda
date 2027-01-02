@@ -2227,7 +2227,17 @@ export interface EquivalenteTiResponse {
   como: "codigo" | "ia" | "modelo" | null;
   ia: EstadoIA;
   usage: AiTaskUsage;
+  /** De dónde salió el precio de Tienda (01/01/2027): el feed o su copia guardada. */
+  origen?: OrigenCatalogoTi;
+  actualizado?: string;
 }
+
+/**
+ * De dónde sale lo de Tienda (01/01/2027): el feed del e-commerce, su copia
+ * guardada en el Drive (cuando el feed no contesta) o la web de Tienda, por
+ * SKU y sin precio (cuando no hay ninguno de los dos).
+ */
+export type OrigenCatalogoTi = "feed" | "copia" | "web";
 
 // ── Productos de Tienda Inglesa (03/12/2026) ─────────────────────────────────
 // El catálogo del e-commerce con precio y foto, de a 15. Las fotos se ven
@@ -2256,7 +2266,11 @@ export interface BusquedaProductosTi {
   no_encontrados: string[];
   cantidad_no_encontrados: number;
   actualizado: string;
-  total_catalogo: number;
+  /** null cuando sale de la web (no hay catálogo entero). */
+  total_catalogo: number | null;
+  origen?: OrigenCatalogoTi;
+  /** Solo de la web: los SKUs por los que no contestó (no es «no están»). */
+  sin_respuesta?: string[];
 }
 
 export const productosTiApi = {

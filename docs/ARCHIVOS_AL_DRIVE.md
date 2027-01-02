@@ -216,6 +216,13 @@ Cuando la copia dé 0, se puede sacar de:
   está la clave) y los `AlmacenS3` de `almacen_precios.py` / `almacen_campanas.py` / `packaging_archivos.py`
   (el respaldo de lectura). Cuando Supabase se vaya, se borran.
 
+### La copia del catálogo del e-commerce (01/01/2027)
+
+«Core Tienda/Catálogo de Tienda/catalogo-del-e-commerce.json.gz»: la última bajada buena del feed del e-commerce
+(unos 53.000 productos, 1 a 3 MB comprimida), que se reemplaza entera cada vez que el feed baja bien (a lo sumo cada 5
+horas) y que Productos Tienda Inglesa, «Comparar con Tienda», Relacionadas y Valentina usan cuando el feed no contesta
+(pizarra, 63). Archivo fijo (`ORIGEN_FIJO`), nada en Postgres. Ver `backend/app/services/productos_ti.py`.
+
 ### Azure
 
 En Azure el almacén cambia de destino (Blob Storage) sin tocar las pantallas: la clave de cada archivo ya está en

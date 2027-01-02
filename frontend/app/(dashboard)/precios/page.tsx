@@ -4,6 +4,8 @@ import { useSearchParams } from "next/navigation";
 import * as XLSX from "xlsx";
 import { preciosApi, type CotizacionDolar, type EquivalenteTiResponse, type ConversacionDePrecios, type MismoProductoResponse, type NoRespondio, type ProductoVivo } from "@/lib/api";
 import { fMoneyByCurrency } from "@/lib/format";
+import { extractErrorDetail } from "@/lib/errors";
+import { horaDeActualizado } from "@/lib/precios/productosTi";
 import {
   candidatosDe, codigosDe, compararPorPrecio, diferenciaConTi, hayOtraMoneda, hayVariasMonedas, listaCorta, precioActualTi, resumenSolo,
   soloLasCoincidencias, textoDiferencia,
@@ -73,6 +75,8 @@ interface ComparacionTi {
   ctrl: AbortController;
   estado: "buscando" | "listo" | "error";
   respuesta: EquivalenteTiResponse | null;
+  // Lo que dijo el servidor cuando falló (el 503 dice por qué no hay catálogo, 01/01/2027).
+  detalle?: string;
 }
 
 // La foto de Tienda Inglesa viene directo de su servidor de fotos (como en
@@ -466,9 +470,9 @@ export default function PreciosPage() {
           .then(({ data: c }) => setCotizacion(c))
           .catch(() => { /* sin cotización esas filas no muestran la diferencia */ });
       }
-    } catch {
+    } catch (err) {
       if (ctrl.signal.aborted) return;
-      setComparacionTi({ ctrl, estado: "error", respuesta: null });
+      setComparacionTi({ ctrl, estado: "error", respuesta: null, detalle: extractErrorDetail(err, "") || undefined });
     }
   }
 
@@ -927,7 +931,7 @@ export default function PreciosPage() {
               {comparacionTi.estado === "error" && (
                 <p className="flex flex-wrap items-center gap-2 text-xs text-amber-600 dark:text-amber-400">
                   <AlertTriangle size={13} className="shrink-0" />
-                  {t("precios.solo.ti.error")}
+                  {comparacionTi.detalle || t("precios.solo.ti.error")}
                   <button onClick={compararConTi} className="font-semibold underline">{t("precios.solo.ti.reintentar")}</button>
                 </p>
               )}
@@ -950,6 +954,13 @@ export default function PreciosPage() {
                       {comparacionTi.respuesta?.como === "ia" && t("precios.solo.ti.porIa")}
                       {comparacionTi.respuesta?.como === "modelo" && t("precios.solo.ti.porModelo")}
                     </p>
+                    {/* De dónde salió el precio de Tienda y de cuándo (01/01/2027): la copia, en ámbar. */}
+                    {comparacionTi.respuesta?.actualizado && (
+                      <p className={`text-[11px] ${comparacionTi.respuesta.origen === "copia" ? "text-amber-600 dark:text-amber-400" : "text-slate-400 dark:text-slate-500"}`}>
+                        {t(comparacionTi.respuesta.origen === "copia" ? "precios.solo.ti.deCopia" : "precios.solo.ti.deFeed",
+                          { fecha: horaDeActualizado(comparacionTi.respuesta.actualizado) })}
+                      </p>
+                    )}
                   </div>
                   <div className="text-right shrink-0">
                     {productoTi.oferta !== null && (

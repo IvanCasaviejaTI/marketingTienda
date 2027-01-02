@@ -85,6 +85,9 @@ HISTORIA_SALUD = "Historia/Salud"
 AREAS_HISTORIA = (HISTORIA_NOTIFICACIONES, HISTORIA_PRECIOS, HISTORIA_USO_DE_IA, HISTORIA_AUDITORIA, HISTORIA_SALUD)
 AREAS = (FACTURACION, FOTOS_DE_CADENAS, CENEFAS_PLANTILLAS, CENEFAS_RESULTADOS, CALENDARIO_ADJUNTOS, COLOCACION,
          *AREAS_HISTORIA)
+# La copia del catálogo del e-commerce (app/services/productos_ti.py, 01/01/2027): un archivo fijo (ORIGEN_FIJO) que
+# se reemplaza con cada bajada buena del feed y se lee cuando el feed no contesta.
+CATALOGO_DE_TIENDA = "Catálogo de Tienda"
 # Clientes VIP nunca va al Drive (Ivan: «Clientes VIP será de Salesforce»).
 AREA_PROHIBIDA = re.compile(r"vip|client|ticket|c[eé]dula|fidelidad", re.I)
 
