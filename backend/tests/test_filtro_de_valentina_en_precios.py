@@ -154,7 +154,7 @@ def _buscar(monkeypatch, filtro):
 
 @_con_base
 def test_el_fin_de_la_busqueda_trae_cuantos_quedaron_sin_revisar(monkeypatch):
-    async def a_medias(termino, items, db=None, user_id=None):
+    async def a_medias(termino, items, db=None, user_id=None, **_k):  # la base viva le pasa «decisiones»
         return {"indices_mantener": [0, 1], "conteo_por_marca": {}, "fallo_parcial": True, "sin_revisar": 1}
 
     fin = _buscar(monkeypatch, a_medias)
