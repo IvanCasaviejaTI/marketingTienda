@@ -24,7 +24,9 @@ Cómo anda una búsqueda desde ese día (la ruta: app/api/routes/precios.py, bus
    se resuelve con su veredicto, sin preguntarle. Lo nuevo se suma a la base (agregar_o_actualizar), con la marca
    que dijo Valentina si la cadena no la trae, y sus veredictos se guardan (guardar_veredictos).
 
-Cada producto que ve la pantalla lleva: `origen` («base» si ya estaba en la base al empezar, «nuevo» si no),
+Cada producto que ve la pantalla lleva: `origen` («base» si ya estaba confirmado para esta búsqueda al empezar, es
+decir, si era de los conocidos; «nuevo» si no, aunque la base ya lo tuviera de la semilla o de otra búsqueda: Ivan,
+01/01/2027),
 `precio_visto` (cuándo se vio ese precio: ahora o la última vez), `precio_desde` (desde qué día no cambia, si se
 sabe), `disponible` y `id_base` (base_viva.id_de).
 
@@ -129,10 +131,12 @@ def _mismo_precio(a: float | None, moneda_a: str | None, b: float | None, moneda
     return a is not None and b is not None and (moneda_a or "UYU") == (moneda_b or "UYU") and abs(a - b) < 0.005
 
 
-def marcar_lo_vivo(items: list[dict], existentes: dict[str, ProductoBase], ahora: datetime) -> list[dict]:
-    """Los productos de la búsqueda en vivo con lo de la base: «base» si ya estaba al empezar, «nuevo» si no; su
-    precio visto ahora, y desde cuándo no cambia si es el mismo que tenía guardado (la base lleva el precio de la
-    sucursal de referencia: en las otras sucursales, solo si coincide). Copias: no cambia `items`. Pura."""
+def marcar_lo_vivo(items: list[dict], existentes: dict[str, ProductoBase], ahora: datetime,
+                   conocidos: set[str] | frozenset[str] = frozenset()) -> list[dict]:
+    """Los productos de la búsqueda en vivo con lo de la base: «base» si ya estaba confirmado para esta búsqueda
+    (su id está en `conocidos`), «nuevo» si no; su precio visto ahora, y desde cuándo no cambia si es el mismo que
+    tenía guardado (eso sí, de cualquier producto de la base: `existentes`; la base lleva el precio de la sucursal de
+    referencia: en las otras sucursales, solo si coincide). Copias: no cambia `items`. Pura."""
     salida = []
     for it in items:
         pid = id_del_item(it)
@@ -140,7 +144,7 @@ def marcar_lo_vivo(items: list[dict], existentes: dict[str, ProductoBase], ahora
         desde = None
         if viejo is not None and _mismo_precio(it.get("precio"), it.get("moneda"), viejo.precio, viejo.moneda):
             desde = viejo.precio_sin_cambios_desde or bv.dia_uy(viejo.visto_en)
-        salida.append({**it, "origen": BASE if viejo is not None else NUEVO, "precio_visto": _iso(ahora),
+        salida.append({**it, "origen": BASE if pid in conocidos else NUEVO, "precio_visto": _iso(ahora),
                        "precio_desde": _iso(desde), "id_base": pid,
                        "disponible": it.get("disponible") or bv.SIN_DATO})
     return salida
@@ -544,13 +548,16 @@ async def al_terminar(termino: str, items_vivos: list[dict], lo: LoDeLaBase, al_
         log.warning("buscar_con_la_base: la base no contestó al terminar '%s' — %s", termino, type(exc).__name__)
         existentes = {}
 
-    vivos = marcar_lo_vivo(items_vivos, existentes, ahora)
+    # «De la base» es solo lo que ya estaba confirmado para esta búsqueda (Ivan, 01/01/2027); lo demás, «nuevo».
+    conocidos = {p.id for p in lo.conocidos}
+    vivos = marcar_lo_vivo(items_vivos, existentes, ahora, conocidos)
     # Lo de la base que la búsqueda en vivo no trajo, con el precio de ahora si se pudo leer; sin los muertos.
     extras: list[dict] = []
     for p in lo.todos:
         if p.id in ids_vivos or p.id in al_dia.muertos:
             continue
-        extras.append(item_de_la_base(al_dia.productos.get(p.id, p), termino))
+        extras.append({**item_de_la_base(al_dia.productos.get(p.id, p), termino),
+                       "origen": BASE if p.id in conocidos else NUEVO})
     items = vivos + extras
 
     marcas_conocidas = {pid: p.marca for pid, p in existentes.items() if p.marca}
@@ -558,8 +565,8 @@ async def al_terminar(termino: str, items_vivos: list[dict], lo: LoDeLaBase, al_
 
     resumen = {
         "conocidos": len(lo.conocidos),
-        "de_la_base": sum(1 for it in items if it["origen"] == BASE),
-        "nuevos": len({it["id_base"] for it in vivos if it["origen"] == NUEVO and it.get("id_base")}),
+        "de_la_base": sum(1 for it in items if it["origen"] == BASE),     # filas ya confirmadas para esta búsqueda
+        "nuevos": len(ids_vivos - set(existentes)),                       # productos que la base no tenía
         "al_dia": len(al_dia.productos),
         "links_muertos": len(al_dia.muertos),
         "al_dia_segundos": al_dia.segundos,

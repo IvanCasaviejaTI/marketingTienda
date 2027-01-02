@@ -69,12 +69,36 @@ def test_lo_vivo_dice_si_ya_estaba_y_desde_cuando_no_cambia():
         _item("Ta-Ta", "1", "Aceite Girasol Optimo 900 ml", 100.0, sucursal="tatauymontevideo", disponible="si"),
         _item("Ta-Ta", "1", "Aceite Girasol Optimo 900 ml", 95.0, sucursal="tatauyrivera"),
         _item("Ta-Ta", "3", "Aceite Girasol Condesa 900 ml", 90.0),
-    ], existentes, AHORA)
+    ], existentes, AHORA, {"Ta-Ta:1"})
     assert [v["origen"] for v in vivos] == ["base", "base", "nuevo"]
     assert vivos[0]["precio_desde"] == "2026-12-20" and vivos[0]["disponible"] == "si"
     assert vivos[1]["precio_desde"] is None            # en otra sucursal el precio es otro: no se sabe
     assert vivos[2]["disponible"] == "sin dato" and vivos[2]["precio_visto"] == AHORA.isoformat()
     assert all(v["id_base"] for v in vivos)
+
+
+def test_de_la_base_es_solo_lo_ya_confirmado_para_esta_busqueda(falsa, monkeypatch):
+    """Ivan (01/01/2027): «De la base» solo para lo que ya estaba confirmado para esa búsqueda (los conocidos). Lo que
+    la base tenía de la semilla o de otra búsqueda y nunca se juzgó para esta dice «Nuevo», con lo que la base sabe de
+    su precio."""
+    falsa.sembrar([
+        _p("Ta-Ta", "1", "Aceite Girasol Optimo 900 ml", 100.0),     # confirmado para esta búsqueda
+        _p("Ta-Ta", "3", "Aceite Girasol Condesa 900 ml", 90.0,      # de la semilla: vuelve en vivo
+           precio_sin_cambios_desde=date(2026, 12, 20)),
+        _p("Mosca", "8", "Aceite Girasol Natura 900 ml", 95.0),      # de la semilla: no vuelve en vivo
+    ])
+    falsa.vs[("Ta-Ta:1", CLASE, "")] = Veredicto("Ta-Ta:1", CLASE, True)
+    monkeypatch.setattr(precios_ia, "filtrar_relevancia_automatica", _ia_que_anota([]))
+    lo = correr(bcb.al_empezar("Aceite de girasol", None))
+    assert [p.id for p in lo.conocidos] == ["Ta-Ta:1"]
+    vivos = [_item("Ta-Ta", "1", "Aceite Girasol Optimo 900 ml", 100.0),
+             _item("Ta-Ta", "3", "Aceite Girasol Condesa 900 ml", 90.0)]
+    items, _filtro = correr(bcb.al_terminar("Aceite de girasol", vivos, lo, bcb.AlDia()))
+    por_id = {it["id_base"]: it for it in items}
+    assert {pid: it["origen"] for pid, it in por_id.items()} == {
+        "Ta-Ta:1": "base", "Ta-Ta:3": "nuevo", "Mosca:8": "nuevo"}
+    assert por_id["Ta-Ta:3"]["precio_desde"] == "2026-12-20"          # lo que la base sabe del precio, igual
+    assert por_id["Mosca:8"]["precio_visto"].startswith("2026-12-28")  # el precio guardado, con su fecha
 
 
 def test_a_la_base_va_la_sucursal_de_referencia_y_la_marca_de_valentina():

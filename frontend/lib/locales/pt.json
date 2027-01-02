@@ -1564,8 +1564,8 @@
     "base": {
       "deLaBase": "Da base",
       "nuevo": "Novo",
-      "ayudaBase": "A Valentina já tinha encontrado: está salvo na base de produtos da concorrência",
-      "ayudaNuevo": "Apareceu nesta busca e já ficou salvo na base",
+      "ayudaBase": "A Valentina já tinha confirmado para esta busca: está na base de produtos da concorrência",
+      "ayudaNuevo": "Ainda não estava confirmado para esta busca; já ficou salvo na base",
       "precioAhora": "preço de agora",
       "precioHoy": "preço de hoje",
       "precioAyer": "preço de ontem",
