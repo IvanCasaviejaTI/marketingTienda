@@ -17,6 +17,7 @@ import { esperaDeEntrega, pesoDelFormulario } from "@/lib/calendario/zip";
 import { loginVolviendoA } from "@/lib/volver";
 import type { Adjunto } from "@/lib/calendario/adjuntos";
 import type { ListaDeProductos } from "@/lib/calendario/productos";
+import type { EstadoDeLoAprobado } from "@/lib/calendario/aprobados";
 import type { Mencionable } from "@/lib/calendario/menciones";
 import type {
   ClienteVip, LoQueVeValentina, MesDeCliente as MesDeClienteVip, NotaDeMemoria, PerfilDelCliente as PerfilDelClienteVip,
@@ -3362,6 +3363,17 @@ export const entregasApi = {
       `/calendario/tareas/${encodeURIComponent(tareaId)}/mover`, datos, ESPERA),
   misEntregas: () =>
     api.get<{ paraRevisar: Tarjeta[]; conCambios: Tarjeta[] }>("/calendario/mis-entregas", ESPERA),
+};
+
+/** Lo aprobado en el Drive (0143, 01/01/2027): la carpeta de la acción en
+ *  «Materiales aprobados» del Drive del Escuadrón y cuántos archivos tiene.
+ *  Solo el equipo (una cuenta externa recibe 403). Ver lib/calendario/aprobados.ts. */
+export const aprobadosApi = {
+  deLaAccion: (barraId: string) =>
+    api.get<EstadoDeLoAprobado>(`/calendario/barras/${encodeURIComponent(barraId)}/aprobados`, ESPERA),
+  /** Desde la tarjeta: la carpeta de su acción, con `tarea` (lo de ella). */
+  deLaTarjeta: (tareaId: string) =>
+    api.get<EstadoDeLoAprobado>(`/calendario/tareas/${encodeURIComponent(tareaId)}/aprobados`, ESPERA),
 };
 
 /** Los archivos del pedido de una tarea (0089, 24/11/2026: "deberíamos poder

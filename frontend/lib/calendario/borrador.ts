@@ -1,3 +1,5 @@
+import { originalesQueViajan } from './aprobados'
+
 // ---------------------------------------------------------------------------
 // Lo que se estaba cargando para entregar, guardado en el navegador (H-039 de
 // la auditoría del 25/11/2026: «atrás» o recargar en medio de una entrega
@@ -22,11 +24,14 @@ export const VIDA_DEL_BORRADOR_MS = 24 * 60 * 60 * 1000
  *  que hace falta para su nombre: el principio del original (`cabecera`), su
  *  extensión, el SKU escrito y la pieza elegida en «¿Qué pieza es?» (los
  *  borradores de antes no los traen). Desde el 31/12/2026, lo que pesa el
- *  original y su tipo, para la ficha de cada archivo (ficha.ts). */
+ *  original y su tipo, para la ficha de cada archivo (ficha.ts). Desde el
+ *  01/01/2027, el original entero (lo aprobado va al Drive), si entra en lo
+ *  que viaja en un envío (aprobados.ts): si no, no se guarda. */
 export type ImagenGuardada = {
   grande: Blob; mini: Blob; nombre: string; ancho: number; alto: number
   cabecera?: Blob | null; ext?: string; sku?: string; pieza?: string | null
   peso?: number; tipo?: string
+  original?: Blob | null
 }
 
 export type BorradorDeEntrega = {
@@ -62,10 +67,12 @@ export function armarBorrador(
   entrega: { fase: string | null; ronda: number },
   ahora: number,
 ): BorradorDeEntrega | null {
-  const imagenes = cargado.imagenes
-    .filter(im => im.deZip == null)
-    .map(({ grande, mini, nombre, ancho, alto, cabecera, ext, sku, pieza, peso, tipo }) => ({
+  const sueltas = cargado.imagenes.filter(im => im.deZip == null)
+  const guardarOriginal = originalesQueViajan(sueltas, 0)
+  const imagenes = sueltas
+    .map(({ grande, mini, nombre, ancho, alto, cabecera, ext, sku, pieza, peso, tipo, original }, i) => ({
       grande, mini, nombre, ancho, alto, cabecera: cabecera ?? null, ext, sku, pieza: pieza ?? null, peso, tipo,
+      original: guardarOriginal[i] ? original ?? null : null,
     }))
   const hayTexto = [cargado.comentario, cargado.link, cargado.porQue].some(t => t.trim() !== '')
   if (!hayTexto && imagenes.length === 0) return null
