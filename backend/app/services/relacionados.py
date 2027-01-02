@@ -2331,6 +2331,28 @@ def senal_al_sacar(ti_nombre: str | None, item) -> tuple[str, dict] | None:
     })
 
 
+# «Es el mismo» en un par «para revisar» (02/01/2027): lo confirmó una persona.
+COMO_CONFIRMADO_POR_PERSONA = "a_mano"
+
+
+def se_puede_confirmar(item) -> bool:
+    """Si un par de una relación está «para revisar» (puede ser el mismo producto, pero nadie lo confirmó): solo
+    esos llevan «Es el mismo». Pura."""
+    return bool(getattr(item, "relacion_id", None)) and item.como == "revisar"
+
+
+async def confirmar_par(db, ti_sku: str, item) -> None:
+    """Una persona dijo «Es el mismo» en un par «para revisar»: queda confirmado por ella en la lista («a mano»,
+    como lo que elige en «Buscar gemelos») y en la ficha (app/services/fichas.py: «persona», que ninguna corrida
+    pisa; la fila «para revisar» que dejó «Buscar pares» sube a confirmada). No hace commit."""
+    from app.services import fichas
+
+    item.como = COMO_CONFIRMADO_POR_PERSONA
+    fila = fichas.fila_de(ti_sku, {**item_como_dict(item), "coincidencia": item.coincidencia}, "persona")
+    if fila:
+        await fichas.anotar(db, [fila])
+
+
 async def guardar_relacion(
     db, lista, ti_producto: Producto, *, productos: list[dict] = (), item_ids: list[int] = (),
     como_por_item: dict[int, str] | None = None, user_id: int | None = None, por_persona: bool = False,

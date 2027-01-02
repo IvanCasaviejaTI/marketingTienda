@@ -8,19 +8,27 @@
 // pedido, con el avance, Cancelar y Retomar; al final, el resumen y el botón
 // para abrir la lista. La cuenta: lib/precios/pares.ts; el servidor:
 // backend/app/services/pares_de_skus.py.
+//
+// Debajo de cada producto, lo que la base viva de productos conoce y la
+// búsqueda no sumó (02/01/2027): con de dónde salió, la foto, el precio, si
+// está disponible y desde cuándo no cambia. Entra a la lista solo si la
+// persona toca «Es el mismo»; «No es» queda en la base y no se vuelve a
+// proponer.
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ChevronDown, ListPlus, Loader2, Plus, RotateCcw, Search, X } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, ListPlus, Loader2, Plus, RotateCcw, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslation } from "react-i18next";
 import { relacionadosApi, type ListaLiviana, type ProductoTi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
 import {
-  conRespuesta, empezar, esperaTras429, leerSkus, nombrePorDefecto, pedido, siguiente, terminada, TOPE_SKUS,
-  type Corrida, type ResultadoDelSku,
+  comoQuedo, conLoDeLaBase, conRespuesta, empezar, esperaTras429, leerSkus, nombrePorDefecto, pedido, siguiente,
+  sinUnaDeLaBase, terminada, TOPE_SKUS, type Corrida, type ResultadoDelSku,
 } from "@/lib/precios/pares";
-import { CADENA_CONFIG } from "@/components/precios/cadenaConfig";
+import { paraGuardar, type SugerenciaDeLaBase } from "@/lib/precios/sugerencias";
+import { CADENA_CONFIG, CadenaBadge } from "@/components/precios/cadenaConfig";
 import FotoCadena from "@/components/precios/FotoCadena";
+import DatosDeLaBase from "@/components/precios/DatosDeLaBase";
 
 /** Un SKU de la lista: su producto de Tienda, o null si no está en el catálogo. */
 interface Fila {
@@ -75,6 +83,8 @@ export default function BuscarPares({ listas, onGuardado, onAbrir }: {
   const [cancelando, setCancelando] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [porSku, setPorSku] = useState<Record<string, ResultadoDelSku>>({});
+  // La propuesta de la base que se está guardando («<sku>|<id>»): mientras tanto, esa no se toca.
+  const [ocupada, setOcupada] = useState<string | null>(null);
   const cancelar = useRef(false);
   const montado = useRef(true);
   useEffect(() => {
@@ -234,14 +244,37 @@ export default function BuscarPares({ listas, onGuardado, onAbrir }: {
     setLista(nombrePorDefecto());
   }
 
+  /** Lo de la base que la persona dijo que es («Es el mismo»: se suma a su relación, como lo que se elige en
+   *  «Buscar gemelos») o que no es («No es»: queda en la base). Sale de lo propuesto y se ve en la cuenta. */
+  async function responderALaBase(x: ResultadoDelSku, s: SugerenciaDeLaBase, esElMismo: boolean) {
+    const listaId = x.watchlist_id;
+    const relacionId = x.relacion_id;
+    if (listaId === null || (!esElMismo && relacionId === null)) return;
+    setOcupada(`${x.sku}|${s.id}`);
+    try {
+      if (esElMismo) await relacionadosApi.guardar({ ti_sku: x.sku, watchlist_id: listaId, productos: [paraGuardar(s)] });
+      else await relacionadosApi.noEs(relacionId!, s.id);
+      if (!montado.current) return;
+      setPorSku((antes) => (antes[x.sku] ? { ...antes, [x.sku]: sinUnaDeLaBase(antes[x.sku], s.id, esElMismo) } : antes));
+      toast.success(t(esElMismo ? `${P}.sumadaDeLaBase` : "precios.relacionados.base.descartada"));
+      // Si ya terminó de buscar, la página vuelve a pedir la lista (mientras busca, lo hace al final).
+      if (esElMismo && !corriendo) avisarGuardado.current(listaId);
+    } catch (e) {
+      toast.error(extractErrorDetail(e, t(esElMismo ? "precios.relacionados.base.errorSumar" : "precios.relacionados.base.errorNoEs")));
+    } finally {
+      if (montado.current) setOcupada(null);
+    }
+  }
+
   /** Cómo le fue a un SKU, al lado del producto: «2 pares confirmados · 1 para revisar». */
   function comoLeFue(x: ResultadoDelSku): string {
     if (x.estado === "no_esta") return t(`${P}.noEsta`);
-    if (x.estado === "ya_estaba") return t(`${P}.filaYaEstaba`);
-    if (x.sin_par) return t(`${P}.filaSinPar`);
+    const quedo = comoQuedo(x);
+    if (x.estado === "ya_estaba" && !x.sumadas) return t(`${P}.filaYaEstaba`);
+    if (quedo.sinPar) return t(`${P}.filaSinPar`);
     const partes = [
-      x.confirmados > 0 ? t(`${P}.confirmados`, { count: x.confirmados }) : null,
-      x.revisar > 0 ? t(`${P}.revisar`, { count: x.revisar }) : null,
+      quedo.confirmados > 0 ? t(`${P}.confirmados`, { count: quedo.confirmados }) : null,
+      quedo.revisar > 0 ? t(`${P}.revisar`, { count: quedo.revisar }) : null,
       x.estado === "copiado" ? t(`${P}.filaCopiado`) : null,
     ];
     return partes.filter(Boolean).join(" · ");
@@ -250,7 +283,8 @@ export default function BuscarPares({ listas, onGuardado, onAbrir }: {
   const total = corrida?.skus.length ?? 0;
   const hechos = corrida?.hechos ?? 0;
   const enCurso = corrida ? productos.get(corrida.skus[Math.min(hechos, total - 1)]) : undefined;
-  const resumen = corrida?.resumen;
+  // El resumen de la corrida, con lo que la persona hizo con lo de la base en cada producto.
+  const resumen = corrida ? conLoDeLaBase(corrida.resumen, Object.values(porSku)) : undefined;
 
   return (
     <div className="card overflow-hidden">
@@ -370,8 +404,11 @@ export default function BuscarPares({ listas, onGuardado, onAbrir }: {
               <ul className="rounded-xl border border-slate-200 dark:border-slate-700 divide-y divide-slate-100 dark:divide-slate-800 max-h-80 overflow-y-auto">
                 {filas.map((f) => {
                   const res = porSku[f.sku];
+                  const quedo = res ? comoQuedo(res) : null;
+                  const deLaBase = res?.de_la_base ?? [];
                   return (
-                    <li key={f.sku} className={`flex items-center gap-2.5 px-3 py-1.5 ${f.producto ? "" : "bg-amber-50/70 dark:bg-amber-950/20"}`}>
+                    <li key={f.sku} className={`px-3 py-1.5 ${f.producto ? "" : "bg-amber-50/70 dark:bg-amber-950/20"}`}>
+                    <div className="flex items-center gap-2.5">
                       {f.producto ? (
                         <FotoCadena src={f.producto.foto_chica} alt={f.producto.nombre} className="w-10 h-10" />
                       ) : (
@@ -386,8 +423,8 @@ export default function BuscarPares({ listas, onGuardado, onAbrir }: {
                         ) : (
                           <span className="block text-xs font-semibold text-amber-700 dark:text-amber-400">{t(`${P}.noEsta`)}</span>
                         )}
-                        {res && (
-                          <span className={`block text-[11px] font-medium ${res.revisar > 0 || res.sin_par ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"}`}>
+                        {res && quedo && (
+                          <span className={`block text-[11px] font-medium ${quedo.revisar > 0 || quedo.sinPar ? "text-amber-700 dark:text-amber-400" : "text-emerald-700 dark:text-emerald-400"}`}>
                             {comoLeFue(res)}
                           </span>
                         )}
@@ -404,6 +441,15 @@ export default function BuscarPares({ listas, onGuardado, onAbrir }: {
                           <X size={14} />
                         </button>
                       )}
+                    </div>
+                    {res && deLaBase.length > 0 && (
+                      <OfrecidoPorLaBase
+                        ofrecidos={deLaBase}
+                        ocupada={ocupada?.startsWith(`${f.sku}|`) ? ocupada.slice(f.sku.length + 1) : null}
+                        sinRelacion={res.relacion_id === null}
+                        onResponder={(s, esElMismo) => void responderALaBase(res, s, esElMismo)}
+                      />
+                    )}
                     </li>
                   );
                 })}
@@ -508,6 +554,9 @@ export default function BuscarPares({ listas, onGuardado, onAbrir }: {
                 {resumen.noContestaron.length > 0 && (
                   <li>{t(`${P}.noContestaron`, { cadenas: resumen.noContestaron.map(etiqueta).join(", ") })}</li>
                 )}
+                {resumen.deLaBase > 0 && (
+                  <li className="font-medium text-slate-800 dark:text-slate-100">{t(`${P}.resumenDeLaBase`, { count: resumen.deLaBase })}</li>
+                )}
                 {resumen.revisar > 0 && <li>{t(`${P}.comoSigueRevisar`)}</li>}
                 {resumen.sinPar > 0 && <li>{t(`${P}.comoSigueSinPar`)}</li>}
               </ul>
@@ -525,6 +574,71 @@ export default function BuscarPares({ listas, onGuardado, onAbrir }: {
           )}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Lo que la base viva conoce de un producto y su relación no tiene (02/01/2027), debajo del producto: uno por
+ *  cadena, primero lo que confirmó una persona. Con el borde punteado: no está en la lista hasta «Es el mismo». */
+function OfrecidoPorLaBase({ ofrecidos, ocupada, sinRelacion, onResponder }: {
+  ofrecidos: SugerenciaDeLaBase[];
+  /** El id del que se está guardando (mientras tanto, los de este producto esperan). */
+  ocupada: string | null;
+  /** Sin relación todavía no se puede decir «No es» (es de la relación). */
+  sinRelacion: boolean;
+  onResponder: (s: SugerenciaDeLaBase, esElMismo: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="mt-1.5 sm:ml-[3.125rem] space-y-1">
+      <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300" title={t("precios.relacionados.base.ayuda")}>
+        {t(`${P}.deLaBase`, { count: ofrecidos.length })}
+      </p>
+      {ofrecidos.map((s) => (
+        <div key={s.id} className="flex items-center gap-2 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 px-2 py-1.5 flex-wrap sm:flex-nowrap">
+          <FotoCadena src={s.imagen} alt={s.nombre} className="w-9 h-9" />
+          <span className="min-w-0 flex-1 space-y-0.5">
+            <span className="flex items-center gap-1.5 min-w-0">
+              <CadenaBadge tienda={s.tienda} />
+              <a
+                href={/^https?:\/\//i.test(s.url) ? s.url : undefined}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-slate-800 dark:text-slate-100 hover:text-brand-600 dark:hover:text-brand-400 truncate"
+                title={s.nombre}
+              >
+                {s.nombre}
+              </a>
+            </span>
+            <DatosDeLaBase s={s} />
+          </span>
+          <span className="text-sm font-bold text-slate-900 dark:text-slate-100 tabular-nums shrink-0">
+            {s.precio === null ? <span className="text-xs font-normal text-slate-400">{t("precios.relacionados.base.sinPrecio")}</span> : fMoneyByCurrency(s.precio, s.moneda)}
+          </span>
+          <span className="flex items-center gap-1 shrink-0 ml-auto">
+            <button
+              type="button"
+              onClick={() => onResponder(s, true)}
+              disabled={!!ocupada}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg bg-brand-600 text-white hover:bg-brand-700 disabled:opacity-50"
+              title={t("precios.relacionados.base.esElMismoAyuda")}
+            >
+              {ocupada === s.id ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} aria-hidden />}
+              {t("precios.relacionados.base.esElMismo")}
+            </button>
+            <button
+              type="button"
+              onClick={() => onResponder(s, false)}
+              disabled={!!ocupada || sinRelacion}
+              className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-50"
+              title={t("precios.relacionados.base.noEsAyuda")}
+            >
+              <X size={12} aria-hidden />
+              {t("precios.relacionados.base.noEs")}
+            </button>
+          </span>
+        </div>
+      ))}
     </div>
   );
 }

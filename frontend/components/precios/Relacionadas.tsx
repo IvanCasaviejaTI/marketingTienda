@@ -49,6 +49,8 @@
 // plataforma viva e interconectada»): lo que Valentina encontró en Buscar precios para ese SKU (o confirmó una
 // persona), con de dónde salió, la foto, el precio, si está disponible y desde cuándo no cambia. Entra a la lista
 // solo si el dueño dice «Es el mismo»; «No es» no se vuelve a proponer (lib/precios/sugerencias.ts).
+// Un par «para revisar» que ya está en la lista lleva «Es el mismo» al lado del tachito (02/01/2027): queda
+// confirmado por la persona (en la lista, la ficha de cadenas y la base viva).
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown, ArrowLeftRight, ArrowUp, Camera, Check, ChevronDown, ExternalLink, Loader2, RefreshCw, RotateCcw, Search,
@@ -701,8 +703,11 @@ function BarraDeCoincidencia({ vista, onVista }: { vista: VistaRelaciones; onVis
   );
 }
 
-function TarjetaPar({ it, rel, puedeBorrar, onBorrar, marcada = false, surtido = false }: {
+function TarjetaPar({ it, rel, puedeBorrar, onBorrar, onConfirmar, marcada = false, surtido = false }: {
   it: WatchlistItem; rel: Relacion; puedeBorrar: boolean; onBorrar: () => void;
+  /** «Es el mismo» en un par «para revisar» (02/01/2027), al lado del tachito: solo el dueño con la lista activa.
+   *  Devuelve cuando terminó (mientras tanto, el botón espera). */
+  onConfirmar?: () => Promise<void>;
   /** Cambió de precio desde el día del link del resumen: se marca. */
   marcada?: boolean;
   /** La lista es «Mi surtido»: si el envase es otro que el de Tienda, dice lo que sale el kilo o el litro. */
@@ -721,7 +726,19 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar, marcada = false, surtido =
   // cargar»). El precio guardado no se toca mientras se buscan.
   const [disponibles, setDisponibles] = useState<SucursalConPrecio[] | null>(null);
   const [buscando, setBuscando] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
   const selector = useRef<HTMLSelectElement>(null);
+  const puedeConfirmar = !!onConfirmar && it.como === "revisar";
+
+  async function confirmar() {
+    if (!onConfirmar || confirmando) return;
+    setConfirmando(true);
+    try {
+      await onConfirmar();
+    } finally {
+      setConfirmando(false);
+    }
+  }
 
   async function verSucursales() {
     if (buscando) return;
@@ -776,21 +793,37 @@ function TarjetaPar({ it, rel, puedeBorrar, onBorrar, marcada = false, surtido =
     <div className={`rounded-xl border bg-white dark:bg-slate-900 p-2.5 flex flex-col gap-1.5 min-w-0 ${
       marcada ? "border-amber-400 ring-2 ring-amber-300/70 dark:border-amber-500 dark:ring-amber-700/60" : "border-slate-200 dark:border-slate-800"
     }`}>
-      <div className="flex items-center justify-between gap-1">
+      <div className="flex items-center justify-between gap-1 flex-wrap">
         <CadenaBadge tienda={it.tienda} />
         {marcada && (
           <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
             {t("precios.cambios.marca")}
           </span>
         )}
-        {puedeBorrar && (
-          <button
-            onClick={onBorrar}
-            className="text-slate-300 hover:text-red-500 dark:text-slate-600 dark:hover:text-red-400 transition-colors"
-            title={t("precios.listas.unfollow")}
-          >
-            <Trash2 size={13} />
-          </button>
+        {(puedeConfirmar || puedeBorrar) && (
+          <span className="flex items-center gap-1 ml-auto">
+            {puedeConfirmar && (
+              <button
+                type="button"
+                onClick={() => void confirmar()}
+                disabled={confirmando}
+                className="inline-flex items-center gap-0.5 text-[10.5px] font-semibold px-1.5 py-0.5 rounded-md text-emerald-700 hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/50 disabled:opacity-60"
+                title={t("precios.relacionados.esElMismoAyuda")}
+              >
+                {confirmando ? <Loader2 size={11} className="animate-spin" /> : <Check size={11} aria-hidden />}
+                {t("precios.relacionados.base.esElMismo")}
+              </button>
+            )}
+            {puedeBorrar && (
+              <button
+                onClick={onBorrar}
+                className="text-slate-300 hover:text-red-500 dark:text-slate-600 dark:hover:text-red-400 transition-colors"
+                title={t("precios.listas.unfollow")}
+              >
+                <Trash2 size={13} />
+              </button>
+            )}
+          </span>
         )}
       </div>
       <FotoCadena src={it.imagen} alt={it.nombre} className="w-full h-24" />
@@ -1256,6 +1289,18 @@ export default function Relacionadas({
     }
   }
 
+  // «Es el mismo» en un par «para revisar» (02/01/2027): queda confirmado por la persona (en la lista, la ficha y la
+  // base viva). Se ve al toque con lo que contesta el servidor; las cuentas no cambian (sigue siendo un par).
+  async function confirmarPar(it: WatchlistItem) {
+    try {
+      const { data } = await relacionadosApi.esElMismo(it.id);
+      conRelacion(data.relacion, data.items);
+      toast.success(t("precios.relacionados.confirmado"));
+    } catch (e) {
+      toast.error(extractErrorDetail(e, t("precios.relacionados.errorConfirmar")));
+    }
+  }
+
   // «Es el mismo»: se guarda como lo que se elige en «Buscar gemelos» (con el precio de la sucursal de referencia
   // de la lista) y se ve al toque; después se vuelve a pedir lo que se ve, con las cuentas al día.
   async function esElMismo(rel: Relacion, s: SugerenciaDeLaBase) {
@@ -1449,6 +1494,7 @@ export default function Relacionadas({
               {pares.map((it) => (
                 // Con la sucursal en la key: si la lista la cambia, la tarjeta arranca de nuevo en la nueva.
                 <TarjetaPar key={`${it.id}-${it.sucursal_id ?? ""}`} it={it} rel={rel} puedeBorrar={propia} onBorrar={() => sacarItem(it.id)}
+                  onConfirmar={propia && activa ? () => confirmarPar(it) : undefined}
                   marcada={!!cambiosDesde && cambioAvisado(lista, it, cambiosDesde)} surtido={surtido} />
               ))}
             </div>

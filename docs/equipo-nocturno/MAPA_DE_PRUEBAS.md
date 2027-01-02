@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **313 funciones** en **20 áreas**: 81 críticas (las usa gente todos los días), 48 con IA y 114 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **315 funciones** en **20 áreas**: 81 críticas (las usa gente todos los días), 48 con IA y 114 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -25,8 +25,8 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Validación de RRSS](#rrss) | martes | 21 | 10 | El equipo de redes y marketing de Tienda Inglesa, antes de publicar las placas |
 | [Cenefas: el generador, el editor v2, el informe y lo aprendido](#cenefas) | martes | 28 | 7 | El equipo de Redexpres (las cenefas que se usan) y marketing de Tienda |
 | [El Convertidor y el Diccionario](#convertidor) | martes | 20 | 8 | El equipo de marketing de Tienda Inglesa que arma los listados de cenefas |
-| [Buscar precios y Buscar gemelos](#precios) | jueves | 21 | 7 | Pricing, Santiago y los comerciales de Tienda Inglesa |
-| [Listas de monitoreo, Relacionadas, Buscar pares y Mi surtido](#listas) | jueves | 23 | 5 | Pricing y comerciales que siguen precios de la competencia |
+| [Buscar precios y Buscar gemelos](#precios) | jueves | 22 | 7 | Pricing, Santiago y los comerciales de Tienda Inglesa |
+| [Listas de monitoreo, Relacionadas, Buscar pares y Mi surtido](#listas) | jueves | 24 | 5 | Pricing y comerciales que siguen precios de la competencia |
 | [Productos Tienda Inglesa y la ficha de cadenas](#productos-ti) | jueves | 5 | 1 | Pricing y quien necesita el catálogo del e-commerce |
 | [Mi competencia, las campañas y los precios de la semana](#competencia) | jueves | 13 | 4 | Los comerciales de Tienda Inglesa, marketing y pricing (y Valentina, con su cuenta) |
 | [Clientes VIP (confidencial)](#clientes-vip) | miércoles | 24 | 1 | Fidelidad de Clientes (Carolina, Emilia) y la gerencia; Valentina con su cuenta. La cuenta de pruebas no lo tiene: en producción solo se comprueba que dice «No tenés acceso» |
@@ -3782,6 +3782,22 @@ Noche: jueves.
 - **Cómo intentar romperla:**
   - En la copia: el BROU devuelve algo que no es una cotización.
 
+### Buscar gemelos: lo que ya conoce la base viva de productos
+
+`precios.gemelos-de-la-base` · crítica media · funcion · sin IA · en producción solo se mira; lo que escribe, en la copia
+
+- **API:** `GET /api/v1/relacionados/de-la-base`
+- **Quién:** Pricing, Santiago y los comerciales de Tienda Inglesa
+- **Permiso:** precios.listas
+- **Qué hace:** Antes de ir a las cadenas, «Buscar gemelos» muestra arriba lo que la base viva ya dio por el mismo producto que ese SKU (de una persona o de una búsqueda de Valentina), uno por cadena y primero lo de una persona, con de dónde salió, foto, precio, disponible y precio sin cambios desde. Vienen tildados y se pueden guardar sin esperar la búsqueda, que sigue igual para encontrar los nuevos. Nunca se guarda solo: hay que tocar «Guardar».
+- **Camino feliz:** En la copia: un SKU con un veredicto «sirve» en la base; «Buscar gemelos»: aparece arriba al toque, y «Guardar» antes de que terminen las cadenas lo suma a la relación.
+- **Casos borde:**
+  - La base vacía o apagada (BASE_VIVA=0): el modal se ve como antes.
+  - La búsqueda trae el mismo producto que la base: aparece una sola vez, arriba.
+  - Desde una lista: no ofrece lo que esa relación ya tiene.
+- **Cómo intentar romperla:**
+  - Un SKU que no está en el catálogo (404); ti_sku de 41 caracteres (422); la lista de otro (404); la base que no contesta en 3 s (vacío, sin error); 61 por minuto (429); «Equivalente de otra marca» (no ofrece nada de la base).
+
 
 <a id="listas"></a>
 
@@ -4122,6 +4138,22 @@ Noche: jueves.
   - relaciones=«a,b» (422); 60 ids; la lista de otro (404); «No es» de un producto que no está en la base (404); la base que no contesta en 3 s (sin sugerencias, sin error); 61 por minuto (429).
 - **Datos:** crea Veredictos de persona en la base viva (Drive); con «Es el mismo», items de la lista. · se limpia: Borrar la lista (los veredictos de prueba quedan en la base de la copia).
 
+### Relacionadas: «Es el mismo» en un par para revisar
+
+`listas.par-es-el-mismo` · crítica media · funcion · sin IA · solo en la copia
+
+- **API:** `POST /api/v1/relacionados/items/{id}/es-el-mismo`
+- **Quién:** Pricing y comerciales que siguen precios de la competencia
+- **Permiso:** precios.listas (solo el dueño)
+- **Qué hace:** Al lado del tachito de un par «para revisar», «Es el mismo» lo deja confirmado por la persona: en la lista pasa a «a mano», en la ficha a «persona» y en la base viva queda como veredicto de persona (Buscar precios lo aprende).
+- **Camino feliz:** En la copia: una relación de «Buscar pares» con un par «para revisar»; tocar «Es el mismo»: deja de decir «para revisar» y la ficha lo tiene como confirmado por una persona.
+- **Casos borde:**
+  - Un par que ya no está para revisar (otra pestaña): avisa y no cambia nada.
+  - Una lista compartida o finalizada: no aparece el botón.
+- **Cómo intentar romperla:**
+  - El par de otra persona (404); uno «por código» o «a mano» (400); una lista finalizada (400); doble clic; 61 por minuto (429).
+- **Datos:** crea Cambia el par a «a mano», la ficha de cadenas a «persona» y un veredicto de persona en la base viva (Drive). · se limpia: Borrar la lista (la ficha y la base no).
+
 ### Mi surtido: dónde conviene, cantidades y parecidos
 
 `listas.mi-surtido` · crítica media · funcion · sin IA · solo en la copia
@@ -4145,7 +4177,7 @@ Noche: jueves.
 - **API:** `POST /api/v1/relacionados/pares/productos` · `POST /api/v1/relacionados/pares`
 - **Quién:** Pricing y comerciales que siguen precios de la competencia
 - **Permiso:** precios.listas
-- **Qué hace:** Se pegan hasta 500 SKUs; de a uno, si ya se conocen sus pares los copia y si no los busca en vivo. Muestra el avance, Cancelar y Retomar.
+- **Qué hace:** Se pegan hasta 500 SKUs; de a uno, si ya se conocen sus pares los copia y si no los busca en vivo. Muestra el avance, Cancelar y Retomar. Debajo de cada producto, lo que la base viva conoce y la búsqueda no sumó, con «Es el mismo» y «No es» (nunca entra solo).
 - **Camino feliz:** Pegar 3 SKUs que ya estén en la ficha, lista «Escuadrón pares <fecha>»: 3/3 «copiado». En producción solo SKUs conocidos (para no sumar pares sin revisar) y borrar la lista.
 - **Casos borde:**
   - 501 SKUs: no deja.

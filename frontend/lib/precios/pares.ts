@@ -11,9 +11,13 @@
  *   Se ve «Buscando 30 de 150…», con Cancelar y, si uno falla, Retomar desde
  *   ese (volver a mandar uno que ya quedó no duplica nada).
  * - Al final, el resumen: «N pares confirmados, M para revisar, K sin par».
+ * - Debajo de cada producto, lo que la base viva conoce y la búsqueda no
+ *   sumó (02/01/2027), con «Es el mismo» y «No es»: nunca entra solo.
  *
  * Pruebas: lib/precios/pares.test.ts (npm run test:precios).
  */
+
+import type { SugerenciaDeLaBase } from './sugerencias'
 
 /** Lo mismo que TOPE_SKUS en backend/app/services/pares_de_skus.py. */
 export const TOPE_SKUS = 500
@@ -82,6 +86,43 @@ export interface ResultadoDelSku {
   sin_par: boolean
   /** Las cadenas que no contestaron a tiempo (solo si se buscó en vivo). */
   sin_tiempo: string[]
+  /** Lo que la base viva conoce de ese producto y la relación no tiene (02/01/2027): para confirmarlo acá con «Es
+   *  el mismo» o «No es»; nunca entra solo. */
+  de_la_base?: SugerenciaDeLaBase[]
+  /** (De la pantalla, no del servidor.) Cuántos de la base confirmó la persona después de la búsqueda. */
+  sumadas?: number
+}
+
+/** Cómo quedó un SKU, con lo que la persona confirmó de la base: los pares confirmados, para revisar y si quedó sin
+ *  par. */
+export function comoQuedo(x: ResultadoDelSku): { confirmados: number; revisar: number; sinPar: boolean } {
+  const sumadas = x.sumadas ?? 0
+  return { confirmados: x.confirmados + sumadas, revisar: x.revisar, sinPar: x.sin_par && sumadas === 0 }
+}
+
+/** El SKU sin esa propuesta de la base (la persona dijo que es, `confirmada`, o que no es). */
+export function sinUnaDeLaBase(x: ResultadoDelSku, id: string, confirmada: boolean): ResultadoDelSku {
+  return {
+    ...x,
+    de_la_base: (x.de_la_base ?? []).filter((s) => s.id !== id),
+    sumadas: (x.sumadas ?? 0) + (confirmada ? 1 : 0),
+  }
+}
+
+/** El resumen de la corrida con lo que la persona hizo con la base en cada SKU (`filas`, lo último de cada uno):
+ *  lo confirmado suma a los pares confirmados (y el que estaba sin par deja de estarlo) y `deLaBase` es lo que
+ *  queda por mirar. Va aparte de la corrida, que sigue su cuenta mientras busca. */
+export function conLoDeLaBase(r: Resumen, filas: ResultadoDelSku[]): Resumen & { deLaBase: number } {
+  let confirmados = r.confirmados
+  let sinPar = r.sinPar
+  let deLaBase = 0
+  for (const x of filas) {
+    const sumadas = x.sumadas ?? 0
+    confirmados += sumadas
+    if (x.sin_par && sumadas > 0) sinPar -= 1
+    deLaBase += x.de_la_base?.length ?? 0
+  }
+  return { ...r, confirmados, sinPar, deLaBase }
 }
 
 export interface Resumen {

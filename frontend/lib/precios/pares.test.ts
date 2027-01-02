@@ -5,9 +5,10 @@
  *     npm run test:precios
  */
 import {
-  conRespuesta, empezar, esperaTras429, leerSkus, nombrePorDefecto, normalizarSku, pedido, RESUMEN_VACIO, siguiente,
-  sumar, terminada, TOPE_SKUS, type ResultadoDelSku,
+  comoQuedo, conLoDeLaBase, conRespuesta, empezar, esperaTras429, leerSkus, nombrePorDefecto, normalizarSku, pedido,
+  RESUMEN_VACIO, siguiente, sinUnaDeLaBase, sumar, terminada, TOPE_SKUS, type ResultadoDelSku,
 } from './pares'
+import type { SugerenciaDeLaBase } from './sugerencias'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -72,6 +73,26 @@ console.log('\nDe a uno, con el resumen')
   let c = empezar(['1', '2'], 'Pares 09/12')
   c = conRespuesta(c, respuesta({ sku: '1', estado: 'no_esta', watchlist_id: null, lista_nombre: 'Pares 09/12' }))
   igual('sin lista todavía, por el nombre', pedido(c, siguiente(c)!), { sku: '2', watchlist_id: null, lista: 'Pares 09/12' })
+}
+
+console.log('\nLo que la base viva conoce y la búsqueda no sumó (02/01/2027)')
+{
+  const de = (id: string, tienda: string) => ({ id, tienda } as SugerenciaDeLaBase)
+  const sinPar = respuesta({ sku: '620576', confirmados: 0, revisar: 0, sin_par: true,
+    de_la_base: [de('Disco:744', 'Disco'), de('Ta-Ta:6087', 'Ta-Ta')] })
+  const conPares = respuesta({ de_la_base: [de('ElDorado:1', 'ElDorado')] })
+  const resumen = [sinPar, conPares].reduce(sumar, RESUMEN_VACIO)
+  igual('lo que queda por mirar, en el resumen', conLoDeLaBase(resumen, [sinPar, conPares]).deLaBase, 3)
+  const confirmada = sinUnaDeLaBase(sinPar, 'Disco:744', true)
+  igual('«Es el mismo»: sale de lo propuesto y suma un par confirmado',
+    [confirmada.de_la_base!.map((s) => s.id), comoQuedo(confirmada)],
+    [['Ta-Ta:6087'], { confirmados: 1, revisar: 0, sinPar: false }])
+  const noEra = sinUnaDeLaBase(confirmada, 'Ta-Ta:6087', false)
+  igual('«No es»: sale y no suma', [noEra.de_la_base, comoQuedo(noEra).confirmados], [[], 1])
+  const despues = conLoDeLaBase(resumen, [noEra, conPares])
+  igual('el resumen con lo que hizo la persona: el que estaba sin par ya no lo está',
+    [despues.confirmados, despues.sinPar, despues.deLaBase], [3, 0, 1])
+  igual('sin nada de la base, como antes', comoQuedo(respuesta()), { confirmados: 2, revisar: 1, sinPar: false })
 }
 
 console.log('\nSi el servidor pide esperar')

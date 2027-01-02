@@ -8260,6 +8260,69 @@
    "ia_rotacion": null
   },
   {
+   "clave": "precios.gemelos-de-la-base",
+   "area": "precios",
+   "tipo": "funcion",
+   "pantalla": "Buscar gemelos: lo que ya conoce la base viva de productos",
+   "ruta": null,
+   "api": [
+    "GET /api/v1/relacionados/de-la-base"
+   ],
+   "quien": "Pricing, Santiago y los comerciales de Tienda Inglesa",
+   "permiso": "precios.listas",
+   "que_hace": "Antes de ir a las cadenas, «Buscar gemelos» muestra arriba lo que la base viva ya dio por el mismo producto que ese SKU (de una persona o de una búsqueda de Valentina), uno por cadena y primero lo de una persona, con de dónde salió, foto, precio, disponible y precio sin cambios desde. Vienen tildados y se pueden guardar sin esperar la búsqueda, que sigue igual para encontrar los nuevos. Nunca se guarda solo: hay que tocar «Guardar».",
+   "camino_feliz": "En la copia: un SKU con un veredicto «sirve» en la base; «Buscar gemelos»: aparece arriba al toque, y «Guardar» antes de que terminen las cadenas lo suma a la relación.",
+   "casos_borde": [
+    "La base vacía o apagada (BASE_VIVA=0): el modal se ve como antes.",
+    "La búsqueda trae el mismo producto que la base: aparece una sola vez, arriba.",
+    "Desde una lista: no ofrece lo que esa relación ya tiene."
+   ],
+   "como_romperla": [
+    "Un SKU que no está en el catálogo (404); ti_sku de 41 caracteres (422); la lista de otro (404); la base que no contesta en 3 s (vacío, sin error); 61 por minuto (429); «Equivalente de otra marca» (no ofrece nada de la base)."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Nada.",
+    "limpieza": "Nada."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": 3000,
+   "ia_rotacion": null
+  },
+  {
+   "clave": "listas.par-es-el-mismo",
+   "area": "listas",
+   "tipo": "funcion",
+   "pantalla": "Relacionadas: «Es el mismo» en un par para revisar",
+   "ruta": null,
+   "api": [
+    "POST /api/v1/relacionados/items/{id}/es-el-mismo"
+   ],
+   "quien": "Pricing y comerciales que siguen precios de la competencia",
+   "permiso": "precios.listas (solo el dueño)",
+   "que_hace": "Al lado del tachito de un par «para revisar», «Es el mismo» lo deja confirmado por la persona: en la lista pasa a «a mano», en la ficha a «persona» y en la base viva queda como veredicto de persona (Buscar precios lo aprende).",
+   "camino_feliz": "En la copia: una relación de «Buscar pares» con un par «para revisar»; tocar «Es el mismo»: deja de decir «para revisar» y la ficha lo tiene como confirmado por una persona.",
+   "casos_borde": [
+    "Un par que ya no está para revisar (otra pestaña): avisa y no cambia nada.",
+    "Una lista compartida o finalizada: no aparece el botón."
+   ],
+   "como_romperla": [
+    "El par de otra persona (404); uno «por código» o «a mano» (400); una lista finalizada (400); doble clic; 61 por minuto (429)."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Cambia el par a «a mano», la ficha de cadenas a «persona» y un veredicto de persona en la base viva (Drive).",
+    "limpieza": "Borrar la lista (la ficha y la base no)."
+   },
+   "donde": "solo_copia",
+   "humo": [],
+   "umbral_ms": 3000,
+   "ia_rotacion": null
+  },
+  {
    "clave": "listas.mi-surtido",
    "area": "listas",
    "tipo": "funcion",
@@ -8304,7 +8367,7 @@
    ],
    "quien": "Pricing y comerciales que siguen precios de la competencia",
    "permiso": "precios.listas",
-   "que_hace": "Se pegan hasta 500 SKUs; de a uno, si ya se conocen sus pares los copia y si no los busca en vivo. Muestra el avance, Cancelar y Retomar.",
+   "que_hace": "Se pegan hasta 500 SKUs; de a uno, si ya se conocen sus pares los copia y si no los busca en vivo. Muestra el avance, Cancelar y Retomar. Debajo de cada producto, lo que la base viva conoce y la búsqueda no sumó, con «Es el mismo» y «No es» (nunca entra solo).",
    "camino_feliz": "Pegar 3 SKUs que ya estén en la ficha, lista «Escuadrón pares <fecha>»: 3/3 «copiado». En producción solo SKUs conocidos (para no sumar pares sin revisar) y borrar la lista.",
    "casos_borde": [
     "501 SKUs: no deja.",

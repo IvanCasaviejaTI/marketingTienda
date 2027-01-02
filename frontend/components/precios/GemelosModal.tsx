@@ -17,7 +17,15 @@
 // (los aires acondicionados), con lo que Valentina tiene que tener en cuenta.
 // Los equivalentes se guardan como los de «Buscar parecido»: a mano y sin ir
 // a la ficha de cadenas.
-import { useEffect, useMemo, useState } from "react";
+//
+// Antes de ir a las cadenas (02/01/2027, con la base viva de productos): lo
+// que la base ya dio por el mismo producto que ese SKU (una persona, o una
+// búsqueda de Valentina) aparece apenas se sabe cuál es el de Tienda,
+// tildado, con de dónde salió, la foto, el precio, si está disponible y
+// desde cuándo no cambia. Se puede guardar sin esperar la búsqueda, que
+// sigue igual para encontrar los nuevos; lo que trae repetido no aparece dos
+// veces (lib/precios/sugerencias.ts). Nada se guarda sin tocar «Guardar».
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, Check, ExternalLink, Loader2, Search, Sparkles, X } from "lucide-react";
 import { toast } from "sonner";
@@ -29,15 +37,20 @@ import {
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
 import {
-  alternar, claveCandidato, elegidosIniciales, motivos, porTienda, propuestosDescartados, tonoCoincidencia,
+  claveCandidato, elegidosIniciales, motivos, porTienda, propuestosDescartados, tonoCoincidencia,
   TOPE_INDICACIONES, veredicto, type CandidatoGemelo, type ModoGemelos,
 } from "@/lib/precios/relacionados";
+import {
+  alLlegarLaBusqueda, alternarConLaBase, claveDeLaBase, conLaBaseTildada, juntarConLaBase, publicacionDeLaBase,
+  type OfrecidoDeLaBase, type SugerenciaDeLaBase,
+} from "@/lib/precios/sugerencias";
 import { useCurrentUser } from "@/hooks/useCurrentUser";
 import { hasPermission } from "@/lib/permissions";
 import { CadenaBadge } from "@/components/precios/cadenaConfig";
 import { fraseDeLaQueNoRespondio, sinPorQue } from "@/lib/precios/soporte";
 import ValentinaTrabajando from "@/components/ValentinaTrabajando";
 import FotoCadena from "@/components/precios/FotoCadena";
+import DatosDeLaBase from "@/components/precios/DatosDeLaBase";
 
 export type OrigenGemelos =
   | { tipo: "ti"; ti: ProductoTi }
@@ -124,6 +137,23 @@ export default function GemelosModal({
   const [listaId, setListaId] = useState<number>(destino?.watchlistId ?? NUEVA);
   const [nuevaLista, setNuevaLista] = useState(t("precios.relacionados.listaPorDefecto"));
   const [guardando, setGuardando] = useState(false);
+  // Lo que la base viva de productos ya conoce de ese producto de Tienda (02/01/2027). Las respuestas (la de la base y
+  // la de las cadenas) pueden llegar en cualquier orden: cada una mira lo que ya llegó de la otra.
+  const [deLaBase, setDeLaBase] = useState<SugerenciaDeLaBase[]>([]);
+  const deLaBaseRef = useRef<SugerenciaDeLaBase[]>([]);
+  const resRef = useRef<GemelosResponse | null>(null);
+  useEffect(() => { deLaBaseRef.current = deLaBase; }, [deLaBase]);
+  useEffect(() => { resRef.current = res; }, [res]);
+  const equivalentes = (res?.modo ?? modo) === "equivalente";
+  // La base arriba y, abajo, lo que la búsqueda encontró y la base no tenía. Con equivalentes, la base no: ahí no se
+  // busca el mismo producto.
+  const juntos = useMemo(
+    () => juntarConLaBase(equivalentes ? [] : deLaBase, res?.candidatos ?? []),
+    [equivalentes, deLaBase, res],
+  );
+  const baseVisible = useMemo(() => juntos.deLaBase.map((o) => o.s), [juntos]);
+  // Se puede guardar lo de la base sin esperar a las cadenas (antes de buscar o mientras busca).
+  const guardarYa = juntos.deLaBase.length > 0 && (paso === "preparar" || paso === "ti" || paso === "buscando");
 
   // Escape cierra solo este (no el detalle del producto que está abajo).
   useEffect(() => {
@@ -150,6 +180,25 @@ export default function GemelosModal({
     return () => { vivo = false; };
   }, [origen.tipo, incluir, t]);
 
+  // Lo que ya conoce la base viva (02/01/2027), apenas se sabe cuál es el de Tienda: antes de ir a las cadenas. Viene
+  // tildado (salvo en una cadena donde ya hay algo tildado). Si tarda o falla, el modal sigue como siempre.
+  const tiSku = ti?.sku ?? null;
+  const destinoId = destino?.watchlistId ?? null;
+  useEffect(() => {
+    if (!tiSku) return;
+    let vivo = true;
+    relacionadosApi.deLaBase(tiSku, destinoId)
+      .then(({ data }) => {
+        if (!vivo) return;
+        setDeLaBase(data.productos);
+        const llego = resRef.current;
+        const candidatos = llego && llego.modo !== "equivalente" ? juntarConLaBase(data.productos, llego.candidatos).candidatos : [];
+        setElegidos((antes) => conLaBaseTildada(antes, data.productos, candidatos));
+      })
+      .catch(() => { /* sin lo de la base: la búsqueda en las cadenas sigue igual */ });
+    return () => { vivo = false; setDeLaBase([]); };
+  }, [tiSku, destinoId]);
+
   // Paso 2: buscar en las cadenas.
   useEffect(() => {
     if (paso !== "buscando" || !ti) return;
@@ -160,7 +209,12 @@ export default function GemelosModal({
       .then(({ data }) => {
         if (!vivo) return;
         setRes(data);
-        setElegidos(elegidosIniciales(data.candidatos));
+        if (data.modo === "equivalente") setElegidos(elegidosIniciales(data.candidatos));
+        else {
+          // Queda lo tildado de la base; lo que la búsqueda trajo repetido de la base no cuenta aparte.
+          const base = deLaBaseRef.current;
+          setElegidos((antes) => alLlegarLaBusqueda(antes, base, juntarConLaBase(base, data.candidatos).candidatos));
+        }
         setPaso("elegir");
       })
       .catch((e) => vivo && setError(extractErrorDetail(e, t("precios.relacionados.errorBuscar"))))
@@ -168,9 +222,10 @@ export default function GemelosModal({
     return () => { vivo = false; clearInterval(reloj); };
   }, [paso, ti, incluir, modo, indicaciones, t]);
 
-  // Paso 3: a qué lista (las propias y activas, primero las relacionadas).
+  // Paso 3: a qué lista (las propias y activas, primero las relacionadas). También antes, si ya hay algo de la base
+  // para guardar sin esperar.
   useEffect(() => {
-    if (paso !== "elegir" || destino || listas) return;
+    if ((paso !== "elegir" && !guardarYa) || destino || listas) return;
     watchlistApi.listar()
       .then(({ data }) => {
         const propias = data
@@ -182,7 +237,7 @@ export default function GemelosModal({
         if (primera) setListaId(primera.id);
       })
       .catch(() => setListas([]));
-  }, [paso, destino, listas]);
+  }, [paso, guardarYa, destino, listas]);
 
   async function buscarTi(e?: React.FormEvent) {
     e?.preventDefault();
@@ -199,18 +254,21 @@ export default function GemelosModal({
   }
 
   async function guardar() {
-    if (!ti || !res) return;
-    // Un equivalente se guarda como los de «Buscar parecido»: a mano y sin ir a la ficha de cadenas.
-    const equivalentes = res.modo === "equivalente";
-    const productos = res.candidatos
-      .filter((c) => elegidos.has(claveCandidato(c)))
-      .map((c) => ({
-        tienda: c.tienda, nombre: c.nombre, precio: c.precio, precio_lista: c.precio_lista, moneda: c.moneda, sku: c.sku,
-        barcode: c.barcode, marca: c.marca, url: c.url, sucursal_id: c.sucursal_id, sucursal_nombre: c.sucursal_nombre,
-        termino: c.termino, como: equivalentes ? "a_mano" : c.como, imagen: c.imagen, foto: equivalentes ? null : c.foto,
-        // Lo que había dicho Valentina: si la persona lo guarda igual, ella lo aprende.
-        ia: equivalentes ? null : c.ia, por_que: equivalentes ? null : c.por_que,
-      }));
+    if (!ti) return;
+    // Un equivalente se guarda como los de «Buscar parecido»: a mano y sin ir a la ficha de cadenas. Lo de la base
+    // que la persona dejó tildado va primero (con equivalentes no hay: juntos no lo trae).
+    const productos = [
+      ...juntos.deLaBase.filter((o) => elegidos.has(claveDeLaBase(o.s))).map(publicacionDeLaBase),
+      ...juntos.candidatos
+        .filter((c) => elegidos.has(claveCandidato(c)))
+        .map((c) => ({
+          tienda: c.tienda, nombre: c.nombre, precio: c.precio, precio_lista: c.precio_lista, moneda: c.moneda, sku: c.sku,
+          barcode: c.barcode, marca: c.marca, url: c.url, sucursal_id: c.sucursal_id, sucursal_nombre: c.sucursal_nombre,
+          termino: c.termino, como: equivalentes ? "a_mano" : c.como, imagen: c.imagen, foto: equivalentes ? null : c.foto,
+          // Lo que había dicho Valentina: si la persona lo guarda igual, ella lo aprende.
+          ia: equivalentes ? null : c.ia, por_que: equivalentes ? null : c.por_que,
+        })),
+    ];
     const itemIds = origen.tipo === "item" ? [origen.item.id] : [];
     if (!productos.length && !itemIds.length) {
       toast.error(t("precios.relacionados.elegiUno"));
@@ -225,8 +283,9 @@ export default function GemelosModal({
         productos,
         item_ids: itemIds,
         ...(equivalentes ? { parecido: true } : {}),
-        // Los que propuso Valentina y la persona destildó (para que aprenda).
-        ...(equivalentes ? {} : { descartados: propuestosDescartados(res.candidatos, elegidos) }),
+        // Los que propuso Valentina y la persona destildó (para que aprenda). Lo de la base que destildó no: puede
+        // ser que no lo quiera en esta lista; para decir que no es, está «No es» en Relacionadas.
+        ...(equivalentes || !res ? {} : { descartados: propuestosDescartados(juntos.candidatos, elegidos) }),
       };
       const { data } = await relacionadosApi.guardar(pedido);
       const codigo = data.relacion.codigo;
@@ -245,9 +304,14 @@ export default function GemelosModal({
     }
   }
 
-  const grupos = res ? porTienda(res.candidatos) : [];
-  const cuantos = res ? res.candidatos.filter((c) => elegidos.has(claveCandidato(c))).length : 0;
-  const equivalentes = (res?.modo ?? modo) === "equivalente";
+  const grupos = res ? porTienda(juntos.candidatos) : [];
+  const cuantos = juntos.deLaBase.filter((o) => elegidos.has(claveDeLaBase(o.s))).length
+    + juntos.candidatos.filter((c) => elegidos.has(claveCandidato(c))).length;
+  const tildar = (clave: string) => setElegidos((e) => alternarConLaBase(e, baseVisible, juntos.candidatos, clave));
+  const hayParaElegir = !!res && (juntos.candidatos.length > 0 || juntos.deLaBase.length > 0);
+  const loDeLaBase = juntos.deLaBase.length > 0 && (
+    <LoDeLaBase ofrecidos={juntos.deLaBase} elegidos={elegidos} onTildar={tildar} buscando={paso !== "elegir"} />
+  );
 
   return createPortal(
     <div className="fixed inset-0 z-[80] bg-black/50 flex items-center justify-center p-2 sm:p-4" onClick={onClose}>
@@ -291,6 +355,7 @@ export default function GemelosModal({
                 <PrecioTi ti={ti} />
               </div>
               <ElegirModo modo={modo} onModo={setModo} indicaciones={indicaciones} onIndicaciones={setIndicaciones} puedeIA={puedeIA} />
+              {loDeLaBase}
             </div>
           )}
 
@@ -342,17 +407,21 @@ export default function GemelosModal({
               </form>
               {buscadosTi && buscadosTi.length === 0 && <p className="text-xs text-slate-400">{t("precios.relacionados.nadaEnTienda")}</p>}
               <ElegirModo modo={modo} onModo={setModo} indicaciones={indicaciones} onIndicaciones={setIndicaciones} puedeIA={puedeIA} />
+              {loDeLaBase}
             </div>
           )}
 
-          {/* Paso 2: buscando */}
+          {/* Paso 2: buscando (lo de la base, arriba, ya se puede guardar) */}
           {paso === "buscando" && !error && (
-            <div className="flex flex-col items-center text-center gap-3 py-8">
-              <ValentinaTrabajando tamano={72} />
-              <p className="text-sm text-slate-700 dark:text-slate-200 max-w-md">
-                {t(equivalentes ? "precios.relacionados.equivalente.buscando" : "precios.relacionados.buscando", { nombre: ti?.nombre ?? "" })}
-              </p>
-              <p className="text-xs text-slate-400 tabular-nums">{t("precios.relacionados.tarda", { s: segundos })}</p>
+            <div className="space-y-4">
+              {loDeLaBase}
+              <div className={`flex flex-col items-center text-center gap-3 ${loDeLaBase ? "py-3" : "py-8"}`}>
+                <ValentinaTrabajando tamano={loDeLaBase ? 48 : 72} />
+                <p className="text-sm text-slate-700 dark:text-slate-200 max-w-md">
+                  {t(equivalentes ? "precios.relacionados.equivalente.buscando" : "precios.relacionados.buscando", { nombre: ti?.nombre ?? "" })}
+                </p>
+                <p className="text-xs text-slate-400 tabular-nums">{t("precios.relacionados.tarda", { s: segundos })}</p>
+              </div>
             </div>
           )}
 
@@ -374,10 +443,19 @@ export default function GemelosModal({
                 </p>
               )}
 
-              {res.candidatos.length === 0 && (
-                <p className="text-sm text-slate-500 text-center py-6">
-                  {t(equivalentes ? "precios.relacionados.equivalente.noEncontre" : "precios.relacionados.noEncontre")}
-                </p>
+              {loDeLaBase}
+
+              {juntos.candidatos.length === 0 && (
+                loDeLaBase ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400">{t("precios.relacionados.base.nadaNuevo")}</p>
+                ) : (
+                  <p className="text-sm text-slate-500 text-center py-6">
+                    {t(equivalentes ? "precios.relacionados.equivalente.noEncontre" : "precios.relacionados.noEncontre")}
+                  </p>
+                )
+              )}
+              {loDeLaBase && juntos.candidatos.length > 0 && (
+                <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">{t("precios.relacionados.base.loNuevo")}</p>
               )}
 
               {grupos.map((g) => (
@@ -389,7 +467,7 @@ export default function GemelosModal({
                       c={c}
                       modo={equivalentes ? "equivalente" : "mismo"}
                       tildado={elegidos.has(claveCandidato(c))}
-                      onTildar={() => setElegidos((e) => alternar(e, res.candidatos, claveCandidato(c)))}
+                      onTildar={() => tildar(claveCandidato(c))}
                     />
                   ))}
                 </div>
@@ -414,28 +492,7 @@ export default function GemelosModal({
         </div>
 
         <div className="border-t border-slate-100 dark:border-slate-800 px-5 py-3 flex flex-wrap items-center gap-2 justify-end">
-          {paso === "preparar" && (
-            <button
-              // El de siempre (el mismo producto) arranca con Enter.
-              autoFocus
-              onClick={() => { setError(null); setPaso("buscando"); }}
-              disabled={!ti}
-              className="btn-primary text-sm flex items-center gap-2 disabled:opacity-40"
-            >
-              <Search size={15} /> {t(modo === "equivalente" ? "precios.relacionados.equivalente.buscar" : "precios.relacionados.boton")}
-            </button>
-          )}
-          {paso === "ti" && (
-            <button
-              onClick={() => { setError(null); setPaso("buscando"); }}
-              disabled={!ti}
-              className="btn-primary text-sm flex items-center gap-2 disabled:opacity-40"
-            >
-              <Search size={15} />
-              {t(modo === "equivalente" ? "precios.relacionados.equivalente.buscarDeEste" : "precios.relacionados.buscarGemelosDeEste")}
-            </button>
-          )}
-          {paso === "elegir" && res && res.candidatos.length > 0 && (
+          {((paso === "elegir" && hayParaElegir) || guardarYa) && (
             <>
               {destino ? (
                 <span className="text-xs text-slate-500 mr-auto">{t("precios.relacionados.seGuardaEn", { lista: destino.nombre })}</span>
@@ -464,13 +521,39 @@ export default function GemelosModal({
               )}
               <button
                 onClick={guardar}
-                disabled={guardando || (cuantos === 0 && origen.tipo !== "item") || (listaId === NUEVA && !destino && !nuevaLista.trim())}
-                className="btn-primary text-sm flex items-center gap-2 disabled:opacity-40"
+                disabled={guardando || (cuantos === 0 && (origen.tipo !== "item" || paso !== "elegir"))
+                  || (listaId === NUEVA && !destino && !nuevaLista.trim())}
+                // Antes de buscar, lo principal es buscar: guardar lo de la base va al costado.
+                className={`${paso === "preparar" || paso === "ti" ? "btn-ghost" : "btn-primary"} text-sm flex items-center gap-2 disabled:opacity-40`}
+                title={paso === "elegir" ? undefined : t("precios.relacionados.base.guardarYaAyuda")}
               >
                 {guardando ? <Loader2 size={15} className="animate-spin" /> : <Check size={15} />}
-                {t("precios.relacionados.guardar", { count: cuantos })}
+                {paso === "elegir"
+                  ? t("precios.relacionados.guardar", { count: cuantos })
+                  : t(paso === "buscando" ? "precios.relacionados.base.guardarSinEsperar" : "precios.relacionados.base.guardarSinBuscar", { count: cuantos })}
               </button>
             </>
+          )}
+          {paso === "preparar" && (
+            <button
+              // El de siempre (el mismo producto) arranca con Enter.
+              autoFocus
+              onClick={() => { setError(null); setPaso("buscando"); }}
+              disabled={!ti}
+              className="btn-primary text-sm flex items-center gap-2 disabled:opacity-40"
+            >
+              <Search size={15} /> {t(modo === "equivalente" ? "precios.relacionados.equivalente.buscar" : "precios.relacionados.boton")}
+            </button>
+          )}
+          {paso === "ti" && (
+            <button
+              onClick={() => { setError(null); setPaso("buscando"); }}
+              disabled={!ti}
+              className="btn-primary text-sm flex items-center gap-2 disabled:opacity-40"
+            >
+              <Search size={15} />
+              {t(modo === "equivalente" ? "precios.relacionados.equivalente.buscarDeEste" : "precios.relacionados.buscarGemelosDeEste")}
+            </button>
           )}
         </div>
       </div>
@@ -566,6 +649,74 @@ function FilaCandidato({ c, modo, tildado, onTildar }: {
       </div>
       <a
         href={/^https?:\/\//i.test(c.url) ? c.url : undefined}
+        target="_blank"
+        rel="noopener noreferrer"
+        onClick={(e) => e.stopPropagation()}
+        className="text-slate-400 hover:text-brand-600 dark:hover:text-brand-400 shrink-0"
+        title={t("precios.viewInStore")}
+      >
+        <ExternalLink size={14} />
+      </a>
+    </label>
+  );
+}
+
+/** Lo que ya conoce la base viva de productos de este producto de Tienda (02/01/2027): uno por cadena, primero lo
+ *  que confirmó una persona. Con el borde punteado, como en Relacionadas: todavía no está en ninguna lista. */
+function LoDeLaBase({ ofrecidos, elegidos, onTildar, buscando }: {
+  ofrecidos: OfrecidoDeLaBase[];
+  elegidos: Set<string>;
+  onTildar: (clave: string) => void;
+  /** Todavía no llegó la búsqueda en las cadenas: se puede guardar sin esperarla. */
+  buscando: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div className="space-y-1.5">
+      <div>
+        <p className="text-sm font-semibold text-slate-800 dark:text-slate-100">
+          {t("precios.relacionados.base.yaConoce", { count: ofrecidos.length })}
+        </p>
+        <p className="text-xs text-slate-600 dark:text-slate-300">
+          {t(buscando ? "precios.relacionados.base.yaConoceAyuda" : "precios.relacionados.base.yaConoceAyudaDespues")}
+        </p>
+      </div>
+      {ofrecidos.map((o) => (
+        <FilaDeLaBase key={o.s.id} o={o} tildado={elegidos.has(claveDeLaBase(o.s))} onTildar={() => onTildar(claveDeLaBase(o.s))} />
+      ))}
+    </div>
+  );
+}
+
+function FilaDeLaBase({ o, tildado, onTildar }: { o: OfrecidoDeLaBase; tildado: boolean; onTildar: () => void }) {
+  const { t } = useTranslation();
+  // Si la búsqueda también lo trajo, su precio es el de ahora en la sucursal de referencia.
+  const precio = o.vivo ? o.vivo.precio : o.s.precio;
+  const moneda = o.vivo?.moneda ?? o.s.moneda;
+  const url = o.vivo?.url ?? o.s.url;
+  return (
+    <label
+      className={`flex items-center gap-3 rounded-xl border border-dashed px-3 py-2 cursor-pointer transition-colors ${
+        tildado ? "border-brand-500 bg-brand-50/60 dark:bg-brand-950/30" : "border-slate-300 dark:border-slate-700 hover:border-brand-300 dark:hover:border-brand-700"
+      }`}
+    >
+      <input type="checkbox" checked={tildado} onChange={onTildar} className="accent-brand-600 w-4 h-4 shrink-0" />
+      <FotoCadena src={o.vivo?.imagen ?? o.s.imagen} alt={o.s.nombre} className="w-11 h-11" />
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          <CadenaBadge tienda={o.s.tienda} />
+          {o.vivo && <PildoraCoincidencia pct={o.vivo.coincidencia} titulo={motivos(o.vivo.detalle).join(" · ")} />}
+        </div>
+        <p className="text-sm text-slate-800 dark:text-slate-100 line-clamp-2 leading-snug">{o.s.nombre}</p>
+        <DatosDeLaBase s={o.s} />
+      </div>
+      <div className="text-right shrink-0">
+        {precio === null
+          ? <p className="text-xs text-slate-400">{t("precios.relacionados.base.sinPrecio")}</p>
+          : <p className="text-sm font-bold text-slate-900 dark:text-slate-100">{fMoneyByCurrency(precio, moneda)}</p>}
+      </div>
+      <a
+        href={/^https?:\/\//i.test(url) ? url : undefined}
         target="_blank"
         rel="noopener noreferrer"
         onClick={(e) => e.stopPropagation()}

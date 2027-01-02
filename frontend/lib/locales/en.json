@@ -1709,7 +1709,12 @@
         "otra": "Start another",
         "filaSinPar": "No pair",
         "filaYaEstaba": "Already there",
-        "filaCopiado": "copied"
+        "filaCopiado": "copied",
+        "deLaBase_one": "The product base knows 1 more: is it the same?",
+        "deLaBase_other": "The product base knows {{count}} more: are they the same?",
+        "resumenDeLaBase_one": "The product base suggests 1 more pair: confirm it under its product.",
+        "resumenDeLaBase_other": "The product base suggests {{count}} more pairs: confirm them under each product.",
+        "sumadaDeLaBase": "Added to the list"
       },
       "cualEsDeTienda": "Which is the Tienda Inglesa product?",
       "buscandoTi": "Looking for the same product at Tienda Inglesa…",
@@ -1805,6 +1810,9 @@
       "quedaronSinPar_other": "{{count}} have no Tienda product: they're below, to search by hand",
       "errorLista": "The list couldn't be related.",
       "paraRevisarAyuda": "It may be the same product, but it is not confirmed: check it against the Tienda Inglesa photo and, if it is not, remove it with the bin.",
+      "esElMismoAyuda": "You confirm it: it is no longer to review, it goes to the chain sheet and Price search learns it",
+      "confirmado": "Confirmed: no longer to review",
+      "errorConfirmar": "Could not confirm it. Try again in a while.",
       "base": {
         "titulo_one": "From the product base: is it the same?",
         "titulo_other": "From the product base: are they the same?",
@@ -1824,7 +1832,18 @@
         "sumada": "Added to {{codigo}}",
         "descartada": "Done: it will not be suggested again",
         "errorSumar": "Could not add it to the relation.",
-        "errorNoEs": "Could not save it. Try again in a while."
+        "errorNoEs": "Could not save it. Try again in a while.",
+        "yaConoce_one": "The product base already knows 1 in another chain",
+        "yaConoce_other": "The product base already knows {{count}} in other chains",
+        "yaConoceAyuda": "A person confirmed it or Valentina found it in Price search. It comes ticked: you can save it now, without waiting for the search, or keep going and add anything new it finds.",
+        "yaConoceAyudaDespues": "A person confirmed it or Valentina found it in Price search. Only what you leave ticked is saved.",
+        "loNuevo": "What the search found that is new",
+        "nadaNuevo": "The search in the chains found nothing else.",
+        "guardarSinBuscar_one": "Save 1 without searching",
+        "guardarSinBuscar_other": "Save {{count}} without searching",
+        "guardarSinEsperar_one": "Save 1 without waiting",
+        "guardarSinEsperar_other": "Save {{count}} without waiting",
+        "guardarYaAyuda": "Saves what is ticked from the product base, without waiting for the chains"
       },
       "bajarRelaciones": "Download relations (Excel)",
       "bajarRelacionesAyuda": "Every relation in this list, one row per pair, with links and photos to review them.",
