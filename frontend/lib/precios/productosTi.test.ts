@@ -3,7 +3,10 @@
  *
  *     npm run test:precios
  */
-import { COMO_EN_LA_FICHA, TOPE_ZIP, horaDeActualizado, linkDeTienda, linkWeb, nombreDeGrupo, pegar, textoBajarFotos } from './productosTi'
+import {
+  COMO_EN_LA_FICHA, TOPE_ZIP, cuandoFue, deDondeSale, horaDeActualizado, linkDeTienda, linkWeb, nombreDeGrupo, pegar,
+  sonSkus, textoBajarFotos,
+} from './productosTi'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -29,6 +32,25 @@ igual('botón con más del tope', textoBajarFotos(609), `Bajar fotos (las primer
 igual('hora de Uruguay', horaDeActualizado('2026-12-03T14:40:00+00:00'), '03/12 11:40')
 igual('la medianoche es 00, no 24', horaDeActualizado('2026-12-04T03:05:00Z'), '04/12 00:05')
 igual('fecha rota no rompe', horaDeActualizado('nada'), '')
+
+// De dónde sale y de cuándo (01/01/2027: el feed no contesta desde el 29/12).
+const ahora = new Date('2027-01-01T13:00:00Z') // 10:00 en Montevideo
+igual('de hoy', cuandoFue('2027-01-01T11:32:00Z', ahora), 'hoy a las 08:32')
+igual('de ayer', cuandoFue('2026-12-31T20:00:00Z', ahora), 'ayer a las 17:00')
+igual('ayer en Uruguay aunque en UTC ya sea hoy', cuandoFue('2027-01-01T02:30:00Z', ahora), 'ayer a las 23:30')
+igual('de antes', cuandoFue('2026-12-28T17:05:00Z', ahora), 'el 28/12 a las 14:05')
+igual('fecha rota, nada', cuandoFue('nada', ahora), '')
+igual('del feed', deDondeSale('feed', '2027-01-01T11:32:00Z', ahora),
+  { texto: 'Del catálogo del e-commerce, hoy a las 08:32.', aviso: false })
+igual('sin origen (un servidor viejo) es el feed', deDondeSale(undefined, '2027-01-01T11:32:00Z', ahora).aviso, false)
+igual('de la copia, en ámbar', deDondeSale('copia', '2026-12-28T17:05:00Z', ahora),
+  { texto: 'De la copia guardada del catálogo del e-commerce, el 28/12 a las 14:05: el e-commerce no contesta.', aviso: true })
+igual('de la web, sin precio', deDondeSale('web', '2027-01-01T12:59:00Z', ahora),
+  { texto: 'De la web de Tienda, hoy a las 09:59. Sin precio: la web no se lo muestra a la plataforma.', aviso: true })
+igual('un SKU es SKU', sonSkus('370'), true)
+igual('una lista pegada también', sonSkus('370 851, 950;161'), true)
+igual('con letras no', sonSkus('leche 370'), false)
+igual('solo comas no', sonSkus(' , '), false)
 
 // La ficha (07/12/2026).
 igual('GDU es Disco, Devoto y Géant', nombreDeGrupo('GDU'), 'GDU (Disco, Devoto, Géant)')

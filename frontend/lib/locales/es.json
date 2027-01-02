@@ -1584,6 +1584,8 @@
         "noEsta": "No encontré este producto en el catálogo de Tienda Inglesa.",
         "noEstaSinIa": "Sin el permiso de Valentina solo se compara por código de barras o modelo.",
         "error": "No se pudo traer el catálogo de Tienda Inglesa.",
+        "deFeed": "Del catálogo del e-commerce ({{fecha}})",
+        "deCopia": "De la copia guardada del catálogo del e-commerce, del {{fecha}}: el e-commerce no contesta",
         "reintentar": "Probar de nuevo",
         "vsTi": "vs TI",
         "masCara": "{{pct}} % más cara que Tienda Inglesa",

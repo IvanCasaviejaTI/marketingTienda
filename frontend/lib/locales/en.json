@@ -1497,6 +1497,8 @@
         "noEsta": "I couldn't find this product in the Tienda Inglesa catalog.",
         "noEstaSinIa": "Without Valentina's permission it is compared only by barcode or model.",
         "error": "The Tienda Inglesa catalog could not be loaded.",
+        "deFeed": "From the e-commerce catalog ({{fecha}})",
+        "deCopia": "From the saved copy of the e-commerce catalog, {{fecha}}: the e-commerce is not responding",
         "reintentar": "Try again",
         "vsTi": "vs TI",
         "masCara": "{{pct}}% more expensive than Tienda Inglesa",

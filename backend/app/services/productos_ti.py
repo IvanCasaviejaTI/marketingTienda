@@ -20,13 +20,34 @@ de barras: con él «Comparar con Tienda Inglesa», en Buscar precios, encuentra
 el mismo producto que tiene la competencia; ver mismo_producto.py) y brand
 (la marca, para Productos relacionados: relacionados.py). El resto
 (descripción, stock, proveedor…) no se guarda.
+
+**Cuando el feed no contesta** (desde el 29/12/2026 no conecta ni desde Render
+ni desde la oficina; pizarra, 63). El orden, de lo mejor a lo que queda:
+
+1. **El feed**, como siempre: es lo primero mientras ande.
+2. **La copia del feed en el Drive del Escuadrón** (almacen.py, un archivo fijo
+   en «Catálogo de Tienda»): cada bajada buena del feed se guarda ahí, comprimida
+   (unos 2 MB), a lo sumo cada COPIA_CADA_SEG. Si el feed no contesta y no hay
+   catálogo en la memoria (un arranque del servidor), se usa la copia, con su
+   fecha: las pantallas dicen «copia guardada del catálogo del e-commerce, del
+   28/12 a las 14:05». Mientras se usa la copia, el feed se vuelve a probar atrás
+   cada ESPERA_TRAS_FALLO_SEG. Una copia de más de COPIA_MAXIMA_DIAS no se usa.
+   Nada en Postgres.
+3. **La web de Tienda, solo por SKU** (productos_ti_web.py): nombre, link y
+   foto, sin precio. La usan las rutas de Productos Tienda Inglesa cuando no hay
+   ni feed ni copia. Por qué solo eso: ver ese módulo.
+
+Cada catálogo dice de dónde salió (`origen`: ORIGEN_FEED u ORIGEN_COPIA) y de
+cuándo es (`actualizado`, la hora en que se bajó el feed).
 """
 
 from __future__ import annotations
 
 import asyncio
 import csv
+import gzip
 import io
+import json
 import logging
 import re
 import time
@@ -35,13 +56,14 @@ import zipfile
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from functools import lru_cache
 from typing import Callable, Iterable
 
 import requests
 import urllib3
 
+from app.services import almacen
 from app.services.codigos_de_barras import codigo_util
 
 log = logging.getLogger(__name__)
@@ -62,6 +84,19 @@ TOPE_SKUS = 1000               # SKUs pegados en una sola búsqueda
 TOPE_ZIP = 200                 # fotos por ZIP
 TOPE_FOTO_BYTES = 8 * 1024 * 1024
 TOPE_NO_ENCONTRADOS = 200
+
+# De dónde salió lo que se muestra (va en cada respuesta como «origen»).
+ORIGEN_FEED = "feed"     # el feed del e-commerce
+ORIGEN_COPIA = "copia"   # la última bajada buena del feed, guardada en el Drive del Escuadrón
+ORIGEN_WEB = "web"       # la web de Tienda, por SKU y sin precio (productos_ti_web.py)
+
+# La copia en el Drive: un archivo fijo que se reemplaza entero (almacen.Almacen.reemplazar_fijo).
+CLAVE_COPIA = f"{almacen.CATALOGO_DE_TIENDA}/catalogo-del-e-commerce.json.gz"
+COPIA_VERSION = 1
+COPIA_CADA_SEG = 5 * 3600    # a lo sumo una copia cada 5 horas por proceso (el feed se renueva cada ~6)
+COPIA_MAXIMA_DIAS = 14       # más vieja, no se usa: sus precios ya no dirían la verdad
+COPIA_PLAZO_SEG = 45         # para leerla del Drive
+_COLUMNAS_COPIA = ["sku", "nombre", "moneda", "precio", "oferta", "foto", "gtin", "marca", "seccion"]
 
 _COLUMNAS = {"sku": "id", "nombre": "title", "precio": "price", "oferta": "sale_price", "foto": "image_link"}
 # Las que pueden faltar sin que el feed se considere roto.
@@ -155,6 +190,8 @@ class Catalogo:
     # Ivan (03/12/2026), «Comparar con Tienda Inglesa»: el producto por su
     # código de barras. Si dos SKUs comparten código (combos), queda el primero.
     por_gtin: dict[str, Producto] = field(default_factory=dict)
+    # ORIGEN_FEED o ORIGEN_COPIA (01/01/2027): las pantallas lo dicen.
+    origen: str = ORIGEN_FEED
 
 
 # ── Lectura del feed ──────────────────────────────────────────────────────────
@@ -313,6 +350,112 @@ def descargar_catalogo() -> Catalogo:
     return catalogo
 
 
+# ── La copia del feed en el Drive del Escuadrón ───────────────────────────────
+
+def armar_copia(cat: Catalogo) -> bytes:
+    """El catálogo en un JSON comprimido: una fila por producto con lo mismo que
+    se toma del feed, y la hora en que se bajó. Pura."""
+    filas = [[p.sku, p.nombre, p.moneda, p.precio, p.oferta, p.foto, p.gtin, p.marca, p.seccion]
+             for p in cat.productos]
+    cuerpo = {"version": COPIA_VERSION, "actualizado": cat.actualizado.isoformat(),
+              "columnas": _COLUMNAS_COPIA, "productos": filas}
+    return gzip.compress(json.dumps(cuerpo, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
+                         compresslevel=6)
+
+
+def _numero(valor) -> float | None:
+    return float(valor) if isinstance(valor, (int, float)) and not isinstance(valor, bool) else None
+
+
+def _texto(valor, tope: int = 500) -> str | None:
+    if not isinstance(valor, str):
+        return None
+    return " ".join(valor.split())[:tope] or None
+
+
+def leer_copia(datos: bytes) -> Catalogo:
+    """El catálogo de una copia (ORIGEN_COPIA, con la hora del feed del que
+    salió). ValueError si no es una copia que se pueda leer. Lo que no tiene
+    forma de producto se saltea, como en el feed. Pura."""
+    try:
+        cuerpo = json.loads(gzip.decompress(datos))
+        filas = cuerpo["productos"]
+        actualizado = datetime.fromisoformat(cuerpo["actualizado"])
+    except Exception as exc:  # gzip, JSON o forma
+        raise ValueError(f"La copia no se pudo leer ({type(exc).__name__}).") from exc
+    if cuerpo.get("version") != COPIA_VERSION or not isinstance(filas, list):
+        raise ValueError("La copia es de otra versión.")
+    if actualizado.tzinfo is None:
+        actualizado = actualizado.replace(tzinfo=timezone.utc)
+
+    productos: list[Producto] = []
+    por_sku: dict[str, Producto] = {}
+    por_gtin: dict[str, Producto] = {}
+    secciones: dict[str, str] = {}
+    for fila in filas:
+        if not isinstance(fila, list) or len(fila) < len(_COLUMNAS_COPIA):
+            continue
+        sku, nombre, moneda, precio, oferta, foto, gtin, marca, seccion = fila[:len(_COLUMNAS_COPIA)]
+        sku = normalizar_sku(str(sku or ""))
+        nombre = _texto(nombre) or ""
+        if not sku or sku in por_sku:
+            continue
+        seccion = _texto(seccion, 120)
+        p = Producto(
+            sku=sku,
+            nombre=nombre,
+            moneda=(_texto(moneda, 3) or "").upper(),
+            precio=_numero(precio),
+            oferta=_numero(oferta),
+            # La misma regla del feed: solo un archivo del servidor de fotos.
+            foto=foto if isinstance(foto, str) and _ARCHIVO_FOTO.match(foto) else None,
+            clave=_normalizar(nombre),
+            gtin=codigo_util(str(gtin)) if gtin else None,
+            marca=_texto(marca, 120),
+            seccion=secciones.setdefault(seccion, seccion) if seccion else None,
+        )
+        productos.append(p)
+        por_sku[sku] = p
+        if p.gtin:
+            por_gtin.setdefault(p.gtin, p)
+    return Catalogo(productos=productos, por_sku=por_sku, actualizado=actualizado,
+                    cargado_en=time.monotonic(), por_gtin=por_gtin, origen=ORIGEN_COPIA)
+
+
+def guardar_copia(cat: Catalogo) -> bool:
+    """Sube la copia al Drive, reemplazando la anterior (si la subida falla,
+    queda la de antes). False si no hay Drive o las subidas están apagadas
+    (ARCHIVOS_EN_DRIVE=0). Tira si el Drive falla: el que llama lo anota."""
+    a = almacen.almacen()
+    if a is None or not almacen.subidas_encendidas():
+        return False
+    datos = armar_copia(cat)
+    a.reemplazar_fijo(CLAVE_COPIA, datos, "application/gzip")
+    log.info("productos_ti: copia del catálogo en el Drive (%d productos, %d KB)",
+             len(cat.productos), len(datos) // 1024)
+    return True
+
+
+def leer_copia_guardada() -> Catalogo | None:
+    """La copia del Drive, o None si no hay Drive, no hay copia o es de hace más
+    de COPIA_MAXIMA_DIAS. Tira si el Drive no contesta o la copia está rota."""
+    a = almacen.almacen()
+    if a is None:
+        return None
+    datos = a.leer_fijo(CLAVE_COPIA)
+    if datos is None:
+        return None
+    copia = leer_copia(datos)
+    edad = _ahora() - copia.actualizado
+    if edad > timedelta(days=COPIA_MAXIMA_DIAS):
+        log.warning("productos_ti: la copia del Drive es del %s, muy vieja para usarla", copia.actualizado.date())
+        return None
+    if len(copia.productos) < MINIMO_PRODUCTOS:
+        log.warning("productos_ti: la copia del Drive trae solo %d productos; no se usa", len(copia.productos))
+        return None
+    return copia
+
+
 # ── El catálogo en memoria ────────────────────────────────────────────────────
 
 _catalogo: Catalogo | None = None
@@ -321,13 +464,39 @@ _renovando: asyncio.Task | None = None
 _ultimo_fallo: float | None = None
 # Por qué falló la última bajada: la espera de 15 min la repite en el 503.
 _ultima_categoria: str | None = None
+# La copia al Drive, atrás: la tarea (para que no se pierda) y cuándo se subió la última.
+_guardando: asyncio.Task | None = None
+_copia_guardada_en: float | None = None
 # Se reemplazan en las pruebas.
 _descargar: Callable[[], Catalogo] = descargar_catalogo
+_leer_copia: Callable[[], Catalogo | None] = leer_copia_guardada
+_guardar_copia: Callable[[Catalogo], bool] = guardar_copia
 _reloj: Callable[[], float] = time.monotonic
+_ahora: Callable[[], datetime] = lambda: datetime.now(timezone.utc)  # noqa: E731
 
 
 def _fallo_reciente() -> bool:
     return _ultimo_fallo is not None and _reloj() - _ultimo_fallo < ESPERA_TRAS_FALLO_SEG
+
+
+async def _subir_copia(cat: Catalogo) -> None:
+    global _copia_guardada_en
+    try:
+        if await asyncio.to_thread(_guardar_copia, cat):
+            _copia_guardada_en = _reloj()
+    except Exception as exc:  # noqa: BLE001  (el Drive no anduvo: se prueba con la próxima bajada)
+        log.warning("productos_ti: la copia no subió al Drive (%s)", type(exc).__name__)
+
+
+def _copiar_atras(cat: Catalogo) -> None:
+    """Después de una bajada buena del feed, la copia al Drive sin hacer esperar
+    a nadie; a lo sumo una cada COPIA_CADA_SEG."""
+    global _guardando
+    if cat.origen != ORIGEN_FEED or (_guardando is not None and not _guardando.done()):
+        return
+    if _copia_guardada_en is not None and _reloj() - _copia_guardada_en < COPIA_CADA_SEG:
+        return
+    _guardando = asyncio.create_task(_subir_copia(cat))
 
 
 async def _cargar() -> Catalogo:
@@ -345,7 +514,37 @@ async def _cargar() -> Catalogo:
     _ultimo_fallo = None
     _ultima_categoria = None
     log.info("productos_ti: %d productos en %.1f s", len(nuevo.productos), _reloj() - inicio)
+    _copiar_atras(nuevo)
     return nuevo
+
+
+async def _copia() -> Catalogo | None:
+    """La copia del Drive, o None si no hay o no se pudo leer (queda en el log)."""
+    inicio = _reloj()
+    try:
+        copia = await asyncio.wait_for(asyncio.to_thread(_leer_copia), COPIA_PLAZO_SEG)
+    except Exception as exc:  # noqa: BLE001  (el Drive no contestó o la copia está rota)
+        log.warning("productos_ti: la copia del Drive no se pudo leer (%s)", type(exc).__name__)
+        return None
+    if copia is not None:
+        log.info("productos_ti: el feed no contesta; se usa la copia del %s (%d productos, %.1f s)",
+                 copia.actualizado.isoformat(timespec="minutes"), len(copia.productos), _reloj() - inicio)
+    return copia
+
+
+async def _cargar_o_copia() -> Catalogo:
+    """El feed y, si no contesta, la copia guardada. Si tampoco hay copia, sube
+    el error del feed (el 503 dice por qué falló el feed)."""
+    global _catalogo
+    try:
+        return await _cargar()
+    except ErrorDeCatalogo:
+        copia = await _copia()
+        if copia is None:
+            raise
+        copia.cargado_en = _reloj()
+        _catalogo = copia
+        return copia
 
 
 async def _renovar_en_segundo_plano() -> None:
@@ -357,8 +556,9 @@ async def _renovar_en_segundo_plano() -> None:
 
 
 async def catalogo() -> Catalogo:
-    """El catálogo para buscar. La primera vez lo baja (unos segundos); después
-    contesta con el que tiene y, si está viejo, lo renueva en segundo plano."""
+    """El catálogo para buscar. La primera vez lo baja (unos segundos) o, si el
+    feed no contesta, usa la copia del Drive; después contesta con el que tiene
+    y, si está viejo o es la copia, prueba el feed en segundo plano."""
     global _renovando
     actual = _catalogo
     if actual is None:
@@ -367,8 +567,10 @@ async def catalogo() -> Catalogo:
                 return _catalogo
             if _fallo_reciente():
                 raise ErrorDeCatalogo("El feed falló hace un rato.", _ultima_categoria)
-            return await _cargar()
-    vencido = _reloj() - actual.cargado_en >= VIGENCIA_SEG
+            return await _cargar_o_copia()
+    # La copia es de emergencia: mientras se usa, el feed se prueba de nuevo
+    # (atrás) cada vez que termina la espera tras el fallo.
+    vencido = actual.origen != ORIGEN_FEED or _reloj() - actual.cargado_en >= VIGENCIA_SEG
     if vencido and not _fallo_reciente() and (_renovando is None or _renovando.done()):
         _renovando = asyncio.create_task(_renovar_en_segundo_plano())
     return actual
@@ -382,8 +584,9 @@ def catalogo_si_esta() -> Catalogo | None:
 
 def _olvidar() -> None:
     """Para las pruebas: vuelve al estado de recién arrancado."""
-    global _catalogo, _renovando, _ultimo_fallo, _ultima_categoria
+    global _catalogo, _renovando, _ultimo_fallo, _ultima_categoria, _guardando, _copia_guardada_en
     _catalogo, _renovando, _ultimo_fallo, _ultima_categoria = None, None, None, None
+    _guardando, _copia_guardada_en = None, None
 
 
 # ── Buscar ────────────────────────────────────────────────────────────────────
@@ -455,6 +658,7 @@ def buscar(cat: Catalogo, q: str, pagina: int = 1) -> dict:
         "cantidad_no_encontrados": len(no_encontrados),
         "actualizado": cat.actualizado.isoformat(),
         "total_catalogo": len(cat.productos),
+        "origen": cat.origen,
     }
 
 

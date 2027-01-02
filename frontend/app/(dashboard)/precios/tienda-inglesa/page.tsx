@@ -17,7 +17,7 @@ import { hasPermission } from "@/lib/permissions";
 import { fichasApi, productosTiApi, type BusquedaProductosTi, type FilaFicha, type ProductoTi } from "@/lib/api";
 import { extractErrorDetail } from "@/lib/errors";
 import { fMoneyByCurrency } from "@/lib/format";
-import { COMO_EN_LA_FICHA, horaDeActualizado, linkWeb, nombreDeGrupo, pegar, textoBajarFotos } from "@/lib/precios/productosTi";
+import { COMO_EN_LA_FICHA, deDondeSale, linkWeb, nombreDeGrupo, pegar, sonSkus, textoBajarFotos } from "@/lib/precios/productosTi";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
 import ValentinaEnListasYProductos from "@/components/precios/ValentinaEnListasYProductos";
 
@@ -238,6 +238,8 @@ export default function ProductosTiendaInglesaPage() {
   const [bajandoZip, setBajandoZip] = useState(false);
   const [abierto, setAbierto] = useState<ProductoTi | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Sin catálogo (503) y buscando por nombre: por SKU sí se puede, en la web de Tienda.
+  const [sugerirSku, setSugerirSku] = useState(false);
   const entrada = useRef<HTMLInputElement>(null);
   const pedido = useRef(0);
 
@@ -258,6 +260,7 @@ export default function ProductosTiendaInglesaPage() {
     const este = ++pedido.current;
     setCargando(true);
     setError(null);
+    setSugerirSku(false);
     try {
       const { data } = await productosTiApi.buscar(texto, 1);
       if (este !== pedido.current) return;
@@ -269,6 +272,8 @@ export default function ProductosTiendaInglesaPage() {
       setBusqueda(null);
       setItems([]);
       setError(extractErrorDetail(err, "No se pudo buscar. Probá de nuevo."));
+      const estado = (err as { response?: { status?: number } })?.response?.status;
+      setSugerirSku(estado === 503 && !sonSkus(texto));
     } finally {
       if (este === pedido.current) setCargando(false);
     }
@@ -343,6 +348,8 @@ export default function ProductosTiendaInglesaPage() {
 
   const total = busqueda?.total ?? 0;
   const faltan = busqueda?.cantidad_no_encontrados ?? 0;
+  const sinRespuesta = busqueda?.sin_respuesta ?? [];
+  const origen = busqueda ? deDondeSale(busqueda.origen, busqueda.actualizado) : { texto: "", aviso: false };
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 animate-fade-in">
@@ -397,6 +404,12 @@ export default function ProductosTiendaInglesaPage() {
       {error && (
         <div className="card border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300">
           {error}
+          {sugerirSku && (
+            <p className="mt-1.5 text-red-600 dark:text-red-300/90">
+              Mientras tanto, por SKU sí se puede buscar (uno o una lista pegada): sale de la web de Tienda, con nombre y
+              foto, sin precio.
+            </p>
+          )}
         </div>
       )}
 
@@ -438,9 +451,9 @@ export default function ProductosTiendaInglesaPage() {
             <p className="text-sm text-slate-600 dark:text-slate-300">
               <span className="font-semibold tabular-nums">{total.toLocaleString("es-UY")}</span>{" "}
               {total === 1 ? "producto" : "productos"}
-              <span className="text-slate-400 dark:text-slate-500">
-                {" "}· catálogo del {horaDeActualizado(busqueda.actualizado)}
-              </span>
+              {!origen.aviso && (
+                <span className="text-slate-400 dark:text-slate-500"> · {origen.texto}</span>
+              )}
             </p>
             {total > 0 && (
               <button type="button" onClick={bajarFotos} disabled={bajandoZip} className="btn-secondary flex items-center gap-2">
@@ -450,15 +463,31 @@ export default function ProductosTiendaInglesaPage() {
             )}
           </div>
 
+          {/* El feed no contesta (29/12/2026): de dónde sale lo que se ve y de cuándo. */}
+          {origen.aviso && (
+            <div className="card border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+              {origen.texto}
+            </div>
+          )}
+
           {faltan > 0 && (
             <div className="card border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
-              {faltan === 1 ? "Este SKU no está" : `Estos ${faltan} SKUs no están`} en el catálogo del e-commerce:{" "}
+              {faltan === 1 ? "Este SKU no está" : `Estos ${faltan} SKUs no están`}{" "}
+              {busqueda.origen === "web" ? "en la web de Tienda" : "en el catálogo del e-commerce"}:{" "}
               <span className="tabular-nums">{busqueda.no_encontrados.join(", ")}</span>
               {faltan > busqueda.no_encontrados.length && " …"}
             </div>
           )}
 
-          {total === 0 && faltan === 0 && (
+          {sinRespuesta.length > 0 && (
+            <div className="card border-amber-200 bg-amber-50 p-3 text-sm text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+              La web de Tienda no contestó por {sinRespuesta.length === 1 ? "este SKU" : `estos ${sinRespuesta.length} SKUs`}{" "}
+              (no quiere decir que no estén; probá de nuevo en un rato):{" "}
+              <span className="tabular-nums">{sinRespuesta.join(", ")}</span>
+            </div>
+          )}
+
+          {total === 0 && faltan === 0 && sinRespuesta.length === 0 && (
             <div className="card p-8 text-center text-sm text-slate-500 dark:text-slate-400">
               No hay productos con «{buscado}».
             </div>
