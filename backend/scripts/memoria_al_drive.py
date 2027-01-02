@@ -136,7 +136,7 @@ async def main(argv: list[str] | None = None) -> int:
 
     import asyncpg
 
-    conn = await asyncpg.connect(dsn, timeout=30)
+    conn = await asyncpg.connect(dsn, timeout=30, statement_cache_size=0)  # el pooler de Supabase no acepta sentencias preparadas
     try:
         filas = [dict(f) for f in await conn.fetch(_CONSULTA)]
         vip = await conn.fetchval("select count(*) from agente_memoria where ambito = 'clientes_vip'")
