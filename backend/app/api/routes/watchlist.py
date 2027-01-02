@@ -731,12 +731,12 @@ async def eliminar_item(
     senal = None
     if item.relacion_id and item.como in ("ia", "revisar"):
         from app.models.relacion import Relacion
-        from app.services import relacionadas_de_la_base
+        from app.services import base_viva, relacionadas_de_la_base
         from app.services import relacionados as rel_svc
 
         rel = await db.get(Relacion, item.relacion_id)
         senal = rel_svc.senal_al_sacar(rel.ti_nombre if rel else None, item)
-        if rel is not None and background is not None:
+        if rel is not None and background is not None and base_viva.encendida():   # BASE_VIVA=0: nada
             background.add_task(relacionadas_de_la_base.aprender_de_lo_sacado, rel.ti_sku, rel.ti_nombre,
                                 {"tienda": item.tienda, "sku": item.sku, "url": item.url, "nombre": item.nombre})
 

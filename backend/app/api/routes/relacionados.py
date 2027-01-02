@@ -64,7 +64,7 @@ from app.models.user import User
 from app.models.watchlist import Watchlist
 from app.models.watchlist_item import WatchlistItem
 from app.models.watchlist_share import WatchlistShare
-from app.services import agentes, avisos_de_listas, carga_de_relaciones, fichas, productos_ti
+from app.services import agentes, avisos_de_listas, base_viva, carga_de_relaciones, fichas, productos_ti
 from app.services import pares_de_skus as pares
 from app.services import relacionadas_de_la_base as de_la_base
 from app.services import relacionados as rel_svc
@@ -464,7 +464,8 @@ async def guardar(
     respuesta = await _respuesta(db, rel)
     # Y a la base viva de productos, para que Buscar precios lo sepa: lo que guardó es el mismo producto (también lo
     # que ya estaba en la lista y sumó a la relación) y lo que destildó, no. Después de contestarle: nunca la demora.
-    if not payload.parecido and background is not None:
+    # Con BASE_VIVA=0 (el interruptor de la base viva), nada.
+    if not payload.parecido and background is not None and base_viva.encendida():
         pedidos = set(payload.item_ids)
         de_la_lista = [{**it, "precio": it["precio_actual"]} for it in respuesta["items"] if it["id"] in pedidos]
         background.add_task(de_la_base.aprender_de_lo_guardado, p.sku, p.nombre, [*productos, *de_la_lista],
@@ -898,6 +899,8 @@ async def sugerencias_de_la_base(
     es. Solo el dueño y con la lista activa (es quien lo puede sumar). Lee la base de datos una vez (las relaciones
     y sus pares) y nunca escribe; si la base viva no contesta a tiempo, sin sugerencias."""
     lista = await _lista_propia(db, watchlist_id, current_user.id)
+    if not base_viva.encendida():   # BASE_VIVA=0: la base viva está apagada, no hay nada que proponer
+        return {"sugerencias": {}}
     try:
         ids = list(dict.fromkeys(int(x) for x in relaciones.split(",") if x.strip()))[:de_la_base.TOPE_RELACIONES]
     except ValueError:

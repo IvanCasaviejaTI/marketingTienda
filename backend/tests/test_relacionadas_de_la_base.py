@@ -308,6 +308,53 @@ def test_lo_que_tarda_con_la_base_de_verdad(de_verdad):
     assert ms_sugerencias < 1000 and ms_aprender < 500
 
 
+# ── El interruptor (BASE_VIVA=0) ─────────────────────────────────────────────
+
+from test_valentina_aprende_de_las_correcciones import guardar, senales   # noqa: E402,F401  (los fixtures)
+
+
+def test_con_base_viva_0_relacionadas_no_propone_ni_aprende(falsa, monkeypatch, guardar, senales):
+    """BASE_VIVA=0 (base_viva.encendida): las sugerencias vuelven vacías sin leer las relaciones ni preguntarle a la
+    base viva, y guardar pares o sacar uno de Valentina no deja tareas de fondo para la base."""
+    from types import SimpleNamespace
+
+    from fastapi import BackgroundTasks
+
+    from app.api.routes import relacionados as rutas
+    from app.api.routes import watchlist as rutas_watchlist
+    from test_valentina_aprende_de_las_correcciones import PERSONA, TATA, TI, BaseDeMentira
+
+    monkeypatch.setenv("BASE_VIVA", "0")
+
+    class SinLeer:
+        async def execute(self, *_a, **_k):
+            raise AssertionError("con la base viva apagada no hace falta leer nada")
+
+    async def lista_propia(db, watchlist_id, user_id):
+        return SimpleNamespace(id=watchlist_id, estado="activa", sucursales_referencia=None, nombre="Gaseosas")
+
+    monkeypatch.setattr(rutas, "_lista_propia", lista_propia)
+    sugerencias = rutas.sugerencias_de_la_base.__wrapped__   # sin el límite de pedidos (pide un Request)
+    r = asyncio.run(sugerencias(request=None, watchlist_id=3, relaciones="1,2", current_user=PERSONA, db=SinLeer()))
+    assert r == {"sugerencias": {}} and falsa.llamadas == []
+
+    de_fondo = BackgroundTasks()
+    payload = rutas.GuardarRequest(ti_sku=TI.sku, watchlist_id=3, productos=[TATA])
+    asyncio.run(rutas.guardar(request=None, payload=payload, background=de_fondo, current_user=PERSONA,
+                              db=BaseDeMentira()))
+    item = SimpleNamespace(id=11, relacion_id=5, como="ia", tienda="Ta-Ta", sku="123", url=TATA["url"],
+                           nombre=TATA["nombre"])
+    db = BaseDeMentira(item=item, relacion=SimpleNamespace(id=5, ti_sku=TI.sku, ti_nombre=TI.nombre))
+    asyncio.run(rutas_watchlist.eliminar_item(item_id=11, background=de_fondo, current_user=PERSONA, db=db))
+    assert db.borrados == [item] and de_fondo.tasks == [] and falsa.llamadas == []
+
+    monkeypatch.setenv("BASE_VIVA", "1")   # prendida: las dos dejan su tarea de fondo
+    asyncio.run(rutas.guardar(request=None, payload=payload, background=de_fondo, current_user=PERSONA,
+                              db=BaseDeMentira()))
+    asyncio.run(rutas_watchlist.eliminar_item(item_id=11, background=de_fondo, current_user=PERSONA, db=db))
+    assert len(de_fondo.tasks) == 2
+
+
 # ── La API, con una base de verdad ───────────────────────────────────────────
 
 from test_relacionados import URL, Cliente, TATA_COCA, con_base, correr   # noqa: E402
