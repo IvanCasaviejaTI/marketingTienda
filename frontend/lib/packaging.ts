@@ -578,8 +578,10 @@ export function textosDelEnvio(puedoRevisar: boolean): {
 }
 
 /**
- * El aviso de abajo después de mandar. Nunca dice «aprobada»: un comentario
- * no aprueba nada. `avisados`: a cuántos del pedido les llegó a la campanita.
+ * Lo que se lee al lado del botón después de mandar (no en un aviso flotante:
+ * en el celular tapaba el encabezado de la ficha). Nunca dice «aprobada»: un
+ * comentario no aprueba nada. `avisados`: a cuántos del pedido les llegó a la
+ * campanita.
  */
 export function avisoAlMandar(estado: EstadoEntregaPackaging, avisados?: number | null): string {
   if (estado === "pendiente") return "Listo: le llegó a quien coordina Packaging. La ven los demás cuando la apruebe.";
