@@ -116,6 +116,19 @@ def _archivos_sin_drive():
 
 
 @pytest.fixture(autouse=True)
+def _memoria_de_los_agentes_de_cero():
+    """La memoria de los agentes vive en el Drive desde el 01/01/2027 (app/services/memoria_agentes.py): lo que una
+    prueba dejó en memoria no pasa a la siguiente. Las que la prueban ponen la API de Drive falsa."""
+    from app.services import agentes, memoria_agentes
+
+    memoria_agentes.olvidar()
+    agentes.olvidar()
+    yield
+    memoria_agentes.olvidar()
+    agentes.olvidar()
+
+
+@pytest.fixture(autouse=True)
 def _baldes_sin_drive():
     """Lo mismo para los baldes del Storage que pasaron al Drive (scripts/almacen_drive.py, etapa 3): ninguna prueba
     usa el Drive de verdad aunque la PC tenga el permiso en las variables de entorno. Las que lo prueban ponen su

@@ -10172,7 +10172,7 @@
    "camino_feliz": "En la copia: guardar una lección de Ramiro con una fuente https, verla en GET lecciones y en la biblioteca de la oficina, y que lo-que-sabe la nombre.",
    "casos_borde": [
     "La misma lección dos veces el mismo día: se pisa, no se duplica.",
-    "Sin el permiso del Drive o con el Drive caído: 503 «La biblioteca del Drive no contesta ahora» y la lección no queda (la rutina la vuelve a mandar); lo-que-sabe sigue sin las lecciones y lo dice.",
+    "Sin el permiso del Drive o con el Drive caído: 503 «La biblioteca del Drive no contesta ahora» y la lección no queda (la rutina la vuelve a mandar); lo-que-sabe sigue sin las lecciones ni la memoria (también en el Drive desde el 01/01/2027) y lo dice.",
     "El índice roto o borrado: guardar lo arma de nuevo con los archivos; POST reindexar también.",
     "Una lección que nombra Clientes VIP: no se guarda (422)."
    ],
@@ -10375,11 +10375,14 @@
    ],
    "quien": "Todas las personas, en el chat de cada herramienta",
    "permiso": "escuadron.contar o platform.admin",
-   "que_hace": "Lo que la gente corrige de Valentina, Lucía y Ramiro queda como señal; las rutinas la vuelven lecciones de su memoria. Desde el 30/12/2026 los ocho tienen también su memoria del oficio (ámbito oficio: correcciones de Ivan, lo que pasó en la plataforma, lo que estudiaron) y lo que dejan para estudiar (para_estudiar).",
+   "que_hace": "Lo que la gente corrige de Valentina, Lucía y Ramiro queda como señal; las rutinas la vuelven lecciones de su memoria. Desde el 30/12/2026 los ocho tienen también su memoria del oficio (ámbito oficio: correcciones de Ivan, lo que pasó en la plataforma, lo que estudiaron) y lo que dejan para estudiar (para_estudiar). Desde el 01/01/2027 la memoria vive en el Drive de las lechuzas (Memoria del Escuadrón/memoria.json; la de Clientes VIP sigue en la base); las señales, en la base.",
    "camino_feliz": "GET /agentes devuelve las tareas de cada uno.",
    "casos_borde": [
     "Una señal de una validación ya borrada: sobrevive.",
-    "Dos rutinas leyendo las señales a la vez."
+    "Dos rutinas leyendo las señales a la vez.",
+    "La misma nota dos veces (la rutina reintenta): vuelve la que ya estaba, no se duplica.",
+    "Con el Drive caído: 503 «La memoria del Drive no contesta ahora», nunca un 500.",
+    "Una nota que habla de Clientes VIP: 422 y a dónde va (su memoria, en la base)."
    ],
    "como_romperla": [
     "Ámbito de otro agente (404); limite=501 (422); 501 ids (422); nota de 2.001 (422)."

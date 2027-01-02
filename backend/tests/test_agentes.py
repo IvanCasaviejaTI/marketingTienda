@@ -70,24 +70,30 @@ def test_la_memoria_como_la_lee_el_agente():
 
 
 def test_la_memoria_se_lee_una_vez_cada_tanto_y_si_falla_sigue(monkeypatch):
+    """Desde el 01/01/2027 la memoria sale del Drive (memoria_agentes; lo del Drive, en test_memoria_agentes.py)."""
+    from app.services import memoria_agentes
+
     agentes.olvidar()
     llamadas = []
 
-    class Base:
-        async def execute(self, _consulta):
-            llamadas.append(1)
-            return SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [_nota("A", "b")]))
+    async def leer(plazo=None):
+        llamadas.append(plazo)
+        return [{"id": 1, "agente": "valentina", "ambito": "precios", "tema": "A", "texto": "b", "activo": True},
+                {"id": 2, "agente": "valentina", "ambito": "finanzas", "tema": "C", "texto": "d", "activo": True}]
 
-    primera = asyncio.run(agentes.memoria(Base(), "precios"))
-    segunda = asyncio.run(agentes.memoria(Base(), "precios"))
-    assert "- A: b" in primera and primera == segunda and len(llamadas) == 1
+    monkeypatch.setattr(memoria_agentes, "leer", leer)
+    primera = asyncio.run(agentes.memoria(None, "precios"))
+    segunda = asyncio.run(agentes.memoria(None, "precios"))
+    assert "- A: b" in primera and "- C: d" not in primera and primera == segunda
+    # Una vez cada 10 minutos, y nunca esperando al Drive más de PLAZO_S.
+    assert llamadas == [agentes.PLAZO_S]
     agentes.olvidar()
 
-    class Rota:
-        async def execute(self, _consulta):
-            raise RuntimeError("sin base")
+    async def rota(plazo=None):
+        raise memoria_agentes.SinMemoria("ConnectionError")
 
-    assert asyncio.run(agentes.memoria(Rota(), "cenefas")) == ""
+    monkeypatch.setattr(memoria_agentes, "leer", rota)
+    assert asyncio.run(agentes.memoria(None, "cenefas")) == ""
     agentes.olvidar()
 
 
@@ -165,14 +171,20 @@ def _usuario(*permisos, uid=7):
 
 
 @pytest.fixture
-def cliente():
+def cliente(monkeypatch):
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
     from app.api.routes import agentes as rutas
     from app.core.database import get_db
     from app.core.deps import get_current_user
+    from app.services import memoria_agentes
 
+    async def sin_notas(plazo=None):
+        return []
+
+    # La memoria, del Drive (vacía): lo del Drive se prueba en test_memoria_agentes.py.
+    monkeypatch.setattr(memoria_agentes, "leer", sin_notas)
     estado = {"usuario": _usuario("escuadron.contar")}
 
     class Base:

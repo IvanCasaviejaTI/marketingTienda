@@ -17,7 +17,7 @@ uno solo, con dos maneras de trabajar:
 
 Las une la memoria. Lo que la gente corrige de lo que hicieron con la API queda
 como **señal** (tabla `agente_senales`). Acá lo revisan y, si enseña algo, lo
-anotan en su **memoria** (`agente_memoria`). La plataforma lee esa memoria la
+anotan en su **memoria** (en el Drive del Escuadrón, por la plataforma). La plataforma lee esa memoria la
 próxima vez que trabajan ahí.
 
 ## Cuándo

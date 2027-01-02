@@ -49,19 +49,24 @@ def test_las_campanas_son_una_tarea_propia_de_valentina_sin_tocar_las_heredadas(
 
 
 def test_lee_su_memoria_de_campanas(monkeypatch):
+    """Su memoria de campañas, del Drive desde el 01/01/2027 (app/services/memoria_agentes.py)."""
+    from app.services import memoria_agentes
+
     agentes.olvidar()
-    vistas = []
 
-    class Base:
-        async def execute(self, consulta):
-            vistas.append(str(consulta.compile(compile_kwargs={"literal_binds": True})))
-            return SimpleNamespace(scalars=lambda: SimpleNamespace(all=lambda: [
-                SimpleNamespace(tema="Banners de Ta-Ta", texto="El primero del carrusel es el más fuerte.")]))
+    async def leer(plazo=None):
+        return [{"id": 1, "agente": "valentina", "ambito": "campanas", "tema": "Banners de Ta-Ta",
+                 "texto": "El primero del carrusel es el más fuerte.", "activo": True},
+                {"id": 2, "agente": "valentina", "ambito": "precios", "tema": "Gemelos", "texto": "Otra cosa.",
+                 "activo": True},
+                {"id": 3, "agente": "lucia", "ambito": "campanas", "tema": "De otra", "texto": "No va.",
+                 "activo": True}]
 
-    texto = asyncio.run(agentes.memoria(Base(), "campanas"))
+    monkeypatch.setattr(memoria_agentes, "leer", leer)
+    texto = asyncio.run(agentes.memoria(None, "campanas"))
     agentes.olvidar()
     assert "- Banners de Ta-Ta: El primero del carrusel es el más fuerte." in texto
-    assert "'valentina'" in vistas[0] and "'campanas'" in vistas[0]
+    assert "Gemelos" not in texto and "De otra" not in texto
 
 
 # ── El día, de mentira ────────────────────────────────────────────────────────

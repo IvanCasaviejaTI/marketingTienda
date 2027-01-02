@@ -221,3 +221,45 @@ Cuando la copia dé 0, se puede sacar de:
 En Azure el almacén cambia de destino (Blob Storage) sin tocar las pantallas: la clave de cada archivo ya está en
 la referencia de la etapa 1 y en el Drive (`appProperties.clave`, o la descripción si es larga), así que se copia de
 un lado al otro con un script como `storage_al_drive.py`.
+
+## La memoria de los agentes (01/01/2027)
+
+La biblioteca del Escuadrón ya estaba en el Drive desde el 31/12 (`app/services/biblioteca.py`). Ahora también la
+**memoria de cada agente** (lo que aprendió: el oficio, lo que dejó para estudiar y lo de sus tareas con la API),
+que eran filas de `agente_memoria`: **`backend/app/services/memoria_agentes.py`**.
+
+- **Dónde:** «Memoria del Escuadrón/memoria.json» en el Drive de la casilla del Escuadrón (privado, nunca con link),
+  un solo archivo con todas las notas, reescrito en el lugar (el mismo id: leerlo es un pedido y Drive guarda las
+  versiones anteriores para volver atrás a mano). No es del almacén: el barrido de huérfanos no lo ve.
+- **Las rutas no cambian** (las usan los skills `hora-de-estudio`, `aprender-de-la-plataforma` y `el-dia-del-escuadron`):
+  `GET` y `POST /agentes/{agente}/memoria`, `POST …/memoria/{id}/retirar` y `GET /agentes/{agente}/lo-que-sabe`
+  devuelven lo mismo. Cada nota conserva su número (las nuevas empiezan en 10.000, así no chocan con las de la base).
+  La misma nota activa no se duplica si la rutina la reintenta (su script reintenta solo ante un 5xx).
+- **Clientes VIP no se mueve:** la memoria de Valentina de Clientes VIP (ámbito `clientes_vip`, 28 notas) sigue en
+  `agente_memoria`, con sus rutas (`/clientes-vip/memoria`). Al Drive no entra ni ese ámbito ni una nota que hable
+  de Clientes VIP (422 con a dónde va). Las señales (`agente_senales`, lo que la gente corrige) también siguen en
+  Postgres: la plataforma las escribe a la vez que guarda lo que se corrigió.
+- **Rápido primero:** lo leído queda en memoria (1 minuto sin preguntar; hasta 30 se usa mientras se lee de fondo) y
+  lo escrito también. Si el Drive no contesta: las rutas de la memoria dicen 503 «La memoria del Drive no contesta
+  ahora» (nunca un 500); `lo-que-sabe` sigue sin lo que falte y lo dice; las tareas con la API (Precios, Finanzas,
+  Cenefas, RRSS, Mi competencia) siguen sin la memoria o con la de antes, y esperan al Drive como mucho 3 s.
+- **Roto** (memoria.json no es la memoria): no se lee ni se escribe encima; se vuelve a una versión anterior del
+  archivo desde el Drive.
+
+**Medido** (PC de la oficina, API de Drive falsa con 150 ms por pedido; `tests/test_memoria_agentes.py`): leer en
+frío (al prender el servidor) 0,6 s (4 pedidos: permiso, carpeta, archivo y lo que tiene); después, de memoria,
+0,2 µs (antes, cada lectura era una consulta a la base de 1 a 5 ms); `lo-que-sabe` en caliente 0,2 ms y en frío
+0,46 s, porque lee la memoria y la biblioteca a la vez (una después de la otra eran 0,9 s); anotar o retirar, 0,3 s
+(2 pedidos: leerla recién y reescribirla). Con 1.000 notas el archivo pesa 474 KB y los tiempos son los mismos. Hoy
+hay 7 notas fuera de Clientes VIP (producción, 01/01/2027).
+
+**Qué hay que correr** (una vez, después de publicar; consola de Render `core-tienda-api` → Shell o un job de
+Render con el mismo comando, desde `backend/`, mejor de 19 a 1, fuera de las rutinas):
+
+1. `python -m scripts.memoria_al_drive` — qué copiaría (no cambia nada).
+2. `python -m scripts.memoria_al_drive --aplicar` — copia cada nota con su número y comprueba que quedaron. Se puede
+   volver a correr: lo que ya está en el Drive no se pisa.
+3. `python -m scripts.memoria_al_drive --medir` — cuánto tarda leerla del Drive de verdad (solo lee).
+
+Las filas quedan en la base como respaldo hasta que se vaya Supabase (nadie las lee). Entre publicar y correr la
+copia, las rutinas ven la memoria vacía (menos lo que anoten en ese rato).

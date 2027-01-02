@@ -9,9 +9,10 @@ memoria de cada uno.
   las lechuzas (la casilla de Gmail del Escuadrón, con el mismo permiso que los Excel de precios:
   backend/scripts/drive_escuadron.py) y se ve en la oficina (El archivo → Lecciones). Lo que se busca cuando no se
   sabe algo en el trabajo de todos los días también entra, como «investigación».
-- **La memoria:** lo que aprende cada uno de las correcciones de Ivan y de lo que pasa en la plataforma, en
-  agente_memoria con el ámbito «oficio» (para los ocho), y lo que dejó para estudiar («para_estudiar»). Las rutinas
-  de la mañana, el día y la noche lo leen antes de trabajar (GET /agentes/{agente}/lo-que-sabe).
+- **La memoria:** lo que aprende cada uno de las correcciones de Ivan y de lo que pasa en la plataforma, con el
+  ámbito «oficio» (para los ocho), y lo que dejó para estudiar («para_estudiar»). Desde el 01/01/2027 también vive en
+  el Drive de las lechuzas (app/services/memoria_agentes.py; la de Clientes VIP no: sigue en la base). Las rutinas de
+  la mañana, el día y la noche lo leen antes de trabajar (GET /agentes/{agente}/lo-que-sabe).
 
 La biblioteca, solo en el Drive (Ivan, 31/12/2026: «guardala directamente en el drive y utilizá la del drive. No
 utilices Supabase, porque Supabase va a desaparecer»). Hasta ese día cada lección era una fila de escuadron_archivo
@@ -332,12 +333,14 @@ def _fecha_corta(iso: str | None) -> str:
 
 
 def texto_lo_que_sabe(nombre: str, notas: list, notas_de_tareas: list, lecciones: list[dict], para_estudiar: int,
-                      hoy: date, sin_biblioteca: bool = False) -> str:
+                      hoy: date, sin_biblioteca: bool = False, sin_memoria: bool = False) -> str:
     """Lo que lee cada integrante antes de trabajar: su memoria del oficio, lo que aprendió en sus tareas con la API
     y lo último que estudió, con la fuente. Corto (MAX_LO_QUE_SABE): lo que no entra, no se lee. Con
-    `sin_biblioteca` (el Drive no contestó), lo dice en vez de lo que estudió. Pura."""
+    `sin_biblioteca` o `sin_memoria` (el Drive no contestó), lo dice en vez de lo que falta. Pura."""
     lineas = [f"LO QUE SABE {nombre.upper()} (su memoria y su biblioteca, al {hoy.day:02d}/{hoy.month:02d}/{hoy.year}). "
               "Usalo, pero si un dato de ahora lo contradice, manda el dato."]
+    if sin_memoria:
+        lineas += ["", "(La memoria del Drive no contesta ahora: hoy va sin lo que tenía anotado.)"]
     if notas:
         lineas += ["", "Lo que tiene presente (de las correcciones de Ivan, de lo que pasó en la plataforma y de lo que "
                    "estudió):"]
@@ -353,7 +356,7 @@ def texto_lo_que_sabe(nombre: str, notas: list, notas_de_tareas: list, lecciones
             lineas.append(f"- {_fecha_corta(l.get('fecha'))} · {l.get('tema')}: {aplica} (fuente: {l.get('sitio') or l.get('fuente')})")
     elif sin_biblioteca:
         lineas += ["", "(La biblioteca del Drive no contesta ahora: hoy va sin lo último que estudió.)"]
-    if not (notas or notas_de_tareas or lecciones or sin_biblioteca):
+    if not (notas or notas_de_tareas or lecciones or sin_biblioteca or sin_memoria):
         lineas += ["", "Todavía no tiene nada anotado: lo que aprenda hoy, anotalo (skill hora-de-estudio)."]
     if para_estudiar:
         lineas += ["", f"Tiene {para_estudiar} tema(s) anotados para su próxima hora de estudio."]
@@ -391,8 +394,8 @@ def semana_de(lecciones_: list[dict], pendientes: list, desde: date) -> list[dic
                                    and (momento(l.get("fecha")) or desde_dt - timedelta(days=1)) >= desde_dt),
             "ultima": max(fechas).astimezone(URUGUAY).date().isoformat() if fechas else None,
             "temas": sorted({p[2] for p in (partes_de_la_clave(l.get("clave")) for l in sus) if p}),
-            "para_estudiar": [{"id": n.id, "tema": n.tema, "texto": n.texto, "fuente": n.fuente}
-                              for n in pendientes if n.agente == i.clave],
+            "para_estudiar": [{c: _valor(n, c) for c in ("id", "tema", "texto", "fuente")}
+                              for n in pendientes if _valor(n, "agente") == i.clave],
         })
     return out
 
@@ -849,17 +852,20 @@ async def lecciones(agente: str | None = None, limite: int | None = 50) -> list[
     return sus[:limite] if limite else sus
 
 
-async def _notas(db, agente: str, ambitos: tuple[str, ...], limite: int) -> list:
-    from sqlalchemy import select
+SIN_MEMORIA_NI_BIBLIOTECA = ("El Drive del Escuadrón no contesta ahora: hoy va sin su memoria y sin lo último que "
+                             "estudió. Probá de nuevo en un rato.")
 
-    from app.models.agente_memoria import AgenteMemoria as M
 
-    if not ambitos:
-        return []
-    return list((await db.execute(
-        select(M).where(M.agente == agente, M.ambito.in_(ambitos), M.activo.is_(True))
-        .order_by(M.updated_at.desc().nullslast(), M.id.desc()).limit(limite)
-    )).scalars().all())
+async def _memoria_y_lecciones(agente: str | None, limite: int | None) -> tuple[Any, Any]:
+    """La memoria (memoria_agentes.leer) y las lecciones, las dos del Drive y a la vez (en frío, una espera en vez de
+    dos). Cada una es la lista o el SinMemoria / SinBiblioteca que tiró; cualquier otro error sigue de largo."""
+    from app.services import memoria_agentes
+
+    notas, sus = await asyncio.gather(memoria_agentes.leer(), lecciones(agente, limite), return_exceptions=True)
+    for r in (notas, sus):
+        if isinstance(r, BaseException) and not isinstance(r, (memoria_agentes.SinMemoria, SinBiblioteca)):
+            raise r
+    return notas, sus
 
 
 def ambitos_de_tareas(agente: str) -> tuple[str, ...]:
@@ -870,48 +876,43 @@ def ambitos_de_tareas(agente: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys(t.ambito for t in (*agentes.TAREAS, *agentes.TAREAS_PROPIAS) if t.agente == agente))
 
 
-async def lo_que_sabe(db, agente: str, hoy: date | None = None) -> dict:
-    """Lo que lee un integrante antes de trabajar: su memoria del oficio, lo de sus tareas con la API (de la base) y
-    lo último que estudió (del Drive). Nunca frena a la rutina: si el Drive no contesta, va sin las lecciones y lo
-    dice (`aviso`)."""
-    from sqlalchemy import func, select
-
-    from app.models.agente_memoria import AgenteMemoria as M
+async def lo_que_sabe(agente: str, hoy: date | None = None) -> dict:
+    """Lo que lee un integrante antes de trabajar: su memoria del oficio, lo de sus tareas con la API (sin Clientes
+    VIP) y lo último que estudió, todo del Drive. Nunca frena a la rutina: si el Drive no contesta, va sin lo que
+    falte y lo dice (`aviso` y una línea en `texto`)."""
+    from app.services import memoria_agentes as mem
 
     integrante = escuadron.POR_CLAVE[agente]
-    notas = await _notas(db, agente, (AMBITO_OFICIO,), MAX_NOTAS)
-    de_tareas = await _notas(db, agente, ambitos_de_tareas(agente), MAX_NOTAS_DE_TAREAS)
-    pendientes = int(await db.scalar(select(func.count(M.id)).where(
-        M.agente == agente, M.ambito == AMBITO_PARA_ESTUDIAR, M.activo.is_(True))) or 0)
-    activas = int(await db.scalar(select(func.count(M.id)).where(
-        M.agente == agente, M.ambito == AMBITO_OFICIO, M.activo.is_(True))) or 0)
-    try:
-        sus, aviso = [como_leccion(e) for e in await lecciones(agente, LECCIONES_EN_LO_QUE_SABE)], None
-    except SinBiblioteca:
-        sus, aviso = [], NO_CONTESTA
+    todas, sus = await _memoria_y_lecciones(agente, LECCIONES_EN_LO_QUE_SABE)
+    sin_memoria, sin_biblioteca = isinstance(todas, BaseException), isinstance(sus, BaseException)
+    todas = [] if sin_memoria else todas
+    sus = [] if sin_biblioteca else [como_leccion(e) for e in sus]
+    notas = mem.recientes(todas, agente, (AMBITO_OFICIO,), MAX_NOTAS)
+    de_tareas = mem.recientes(todas, agente, ambitos_de_tareas(agente), MAX_NOTAS_DE_TAREAS)
+    pendientes = mem.cuantas(todas, agente, AMBITO_PARA_ESTUDIAR)
+    aviso = (SIN_MEMORIA_NI_BIBLIOTECA if sin_memoria and sin_biblioteca else mem.NO_CONTESTA if sin_memoria
+             else NO_CONTESTA if sin_biblioteca else None)
 
-    def nota(n) -> dict:
-        return {"id": n.id, "ambito": n.ambito, "tema": n.tema, "texto": n.texto, "fuente": n.fuente}
+    def nota(n: dict) -> dict:
+        return {c: n.get(c) for c in ("id", "ambito", "tema", "texto", "fuente")}
 
     return {
         "agente": agente, "nombre": integrante.nombre,
-        "notas": [nota(n) for n in notas], "notas_activas": activas,
+        "notas": [nota(n) for n in notas], "notas_activas": mem.cuantas(todas, agente, AMBITO_OFICIO),
         "notas_de_tareas": [nota(n) for n in de_tareas],
         "lecciones": sus, "para_estudiar": pendientes, "aviso": aviso,
         "texto": texto_lo_que_sabe(integrante.nombre, notas, de_tareas, sus, pendientes, hoy or hoy_en_montevideo(),
-                                   sin_biblioteca=aviso is not None),
+                                   sin_biblioteca=sin_biblioteca, sin_memoria=sin_memoria),
     }
 
 
-async def semana(db, desde: date) -> list[dict]:
-    """La semana de cada uno de los ocho (semana_de): las lecciones, del Drive; lo que dejó para estudiar, de su
-    memoria. SinBiblioteca si el Drive no contesta (sin las lecciones no se sabe a quién le toca)."""
-    from sqlalchemy import select
+async def semana(desde: date) -> list[dict]:
+    """La semana de cada uno de los ocho (semana_de): las lecciones y lo que dejó para estudiar, del Drive.
+    SinBiblioteca o memoria_agentes.SinMemoria si no contesta (sin eso no se sabe a quién le toca ni qué estudia)."""
+    from app.services import memoria_agentes as mem
 
-    from app.models.agente_memoria import AgenteMemoria as M
-
-    todas = await lecciones(limite=None)
-    pendientes = (await db.execute(
-        select(M).where(M.ambito == AMBITO_PARA_ESTUDIAR, M.activo.is_(True)).order_by(M.id)
-    )).scalars().all()
-    return semana_de(todas, list(pendientes), desde)
+    notas, todas = await _memoria_y_lecciones(None, None)
+    for r in (todas, notas):
+        if isinstance(r, BaseException):
+            raise r
+    return semana_de(todas, mem.de_todos(notas, AMBITO_PARA_ESTUDIAR), desde)

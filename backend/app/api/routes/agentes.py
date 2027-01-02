@@ -23,10 +23,14 @@ memoria del oficio (ámbito `oficio`) y lo que dejan para estudiar
 - POST /agentes/biblioteca/reindexar: vuelve a armar el índice del Drive con
   los archivos de las lecciones (si se rompió o lo borraron).
 
+Desde el 01/01/2027 la memoria también vive en el Drive (app/services/memoria_agentes.py), con las mismas rutas y
+lo mismo que devolvían: GET y POST /agentes/{agente}/memoria y POST .../retirar. La de Clientes VIP no: sigue en la
+base, con sus rutas. Las señales (agente_senales) también siguen en la base.
+
 Si el Drive no contesta, las rutas de la biblioteca dicen 503 con «La
-biblioteca del Drive no contesta ahora» (lo-que-sabe no: sigue sin las
-lecciones y lo dice). Ver app/services/biblioteca.py y
-.claude/skills/hora-de-estudio/SKILL.md.
+biblioteca del Drive no contesta ahora» y las de la memoria, con «La memoria
+del Drive no contesta ahora» (lo-que-sabe no: sigue sin lo que falte y lo
+dice). Ver app/services/biblioteca.py y .claude/skills/hora-de-estudio/SKILL.md.
 """
 from __future__ import annotations
 
@@ -40,10 +44,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.deps import require_any_permission
-from app.models.agente_memoria import AgenteMemoria
 from app.models.agente_senal import AgenteSenal
 from app.models.user import User
-from app.services import agentes, biblioteca, escuadron
+from app.services import agentes, biblioteca, escuadron, memoria_agentes
 
 router = APIRouter(prefix="/agentes", tags=["agentes"])
 
@@ -62,10 +65,11 @@ def _ambito_de(agente: str, ambito: str) -> str:
     return ambito
 
 
-def _nota(n: AgenteMemoria) -> dict:
-    return {"id": n.id, "agente": n.agente, "ambito": n.ambito, "tema": n.tema, "texto": n.texto,
-            "fuente": n.fuente, "activo": n.activo,
-            "creada": n.created_at.isoformat() if n.created_at else None}
+def _sin_memoria(exc: memoria_agentes.SinMemoria, despues: str = "") -> HTTPException:
+    """503 con «La memoria del Drive no contesta ahora» y el motivo (sin secretos), para la rutina."""
+    motivo = f" ({exc.motivo})" if exc.motivo else ""
+    return HTTPException(status_code=503,
+                         detail=f"{memoria_agentes.NO_CONTESTA}{motivo}{' ' + despues if despues else ''}")
 
 
 @router.get("")
@@ -77,13 +81,14 @@ async def que_hace_cada_uno(_: User = Depends(DEL_ESCUADRON)) -> list[dict]:
 
 @router.get("/{agente}/memoria")
 async def memoria(agente: str, ambito: str = Query(...), todas: bool = False,
-                  _: User = Depends(DEL_ESCUADRON), db: AsyncSession = Depends(get_db)) -> list[dict]:
+                  _: User = Depends(DEL_ESCUADRON)) -> list[dict]:
+    """Las notas de ese ámbito (las activas; con `todas`, también las retiradas), por tema. Del Drive."""
     ambito = _ambito_de(agente, ambito)
-    q = select(AgenteMemoria).where(AgenteMemoria.agente == agente, AgenteMemoria.ambito == ambito)
-    if not todas:
-        q = q.where(AgenteMemoria.activo.is_(True))
-    filas = (await db.execute(q.order_by(AgenteMemoria.tema, AgenteMemoria.id))).scalars().all()
-    return [_nota(n) for n in filas]
+    try:
+        notas = await memoria_agentes.leer()
+    except memoria_agentes.SinMemoria as exc:
+        raise _sin_memoria(exc) from None
+    return [memoria_agentes.como_nota(n) for n in memoria_agentes.del_ambito(notas, agente, ambito, todas)]
 
 
 class NotaNueva(BaseModel):
@@ -94,28 +99,32 @@ class NotaNueva(BaseModel):
 
 
 @router.post("/{agente}/memoria", status_code=201)
-async def anotar(agente: str, body: NotaNueva, _: User = Depends(DEL_ESCUADRON),
-                 db: AsyncSession = Depends(get_db)) -> dict:
+async def anotar(agente: str, body: NotaNueva, _: User = Depends(DEL_ESCUADRON)) -> dict:
+    """Anota una nota en su memoria, en el Drive. La misma nota activa (mismo ámbito, tema y texto) no se duplica:
+    reintentar devuelve la que ya estaba. Lo de Clientes VIP, 422 (va a su memoria, en la base). Si el Drive no
+    contesta, 503 y la rutina la vuelve a mandar."""
     ambito = _ambito_de(agente, body.ambito)
-    n = AgenteMemoria(agente=agente, ambito=ambito, tema=" ".join(body.tema.split()),
-                      texto=body.texto.strip(), fuente=" ".join(body.fuente.split()))
-    db.add(n)
-    await db.commit()
-    await db.refresh(n)
+    try:
+        n = await memoria_agentes.anotar(agente, ambito, body.tema, body.texto, body.fuente)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    except memoria_agentes.SinMemoria as exc:
+        raise _sin_memoria(exc, memoria_agentes.NO_SE_GUARDO) from None
     agentes.olvidar()
-    return _nota(n)
+    return memoria_agentes.como_nota(n)
 
 
 @router.post("/{agente}/memoria/{nota_id}/retirar")
-async def retirar(agente: str, nota_id: int, _: User = Depends(DEL_ESCUADRON),
-                  db: AsyncSession = Depends(get_db)) -> dict:
-    n = await db.get(AgenteMemoria, nota_id)
-    if n is None or n.agente != agente or n.ambito == "clientes_vip":
+async def retirar(agente: str, nota_id: int, _: User = Depends(DEL_ESCUADRON)) -> dict:
+    """La retira (deja de leerse pero queda). Retirar una ya retirada la devuelve igual."""
+    try:
+        n = await memoria_agentes.retirar(agente, nota_id)
+    except memoria_agentes.SinMemoria as exc:
+        raise _sin_memoria(exc) from None
+    if n is None:
         raise HTTPException(status_code=404, detail="No encontré esa nota.")
-    n.activo = False
-    await db.commit()
     agentes.olvidar()
-    return _nota(n)
+    return memoria_agentes.como_nota(n)
 
 
 @router.get("/{agente}/senales")
@@ -185,16 +194,17 @@ def _sin_biblioteca(exc: biblioteca.SinBiblioteca, despues: str = "") -> HTTPExc
 
 
 @router.get("/biblioteca/semana")
-async def semana_de_estudio(desde: date | None = None, _: User = Depends(DEL_ESCUADRON),
-                            db: AsyncSession = Depends(get_db)) -> dict:
+async def semana_de_estudio(desde: date | None = None, _: User = Depends(DEL_ESCUADRON)) -> dict:
     """De cada uno de los ocho: sus lecciones, si ya estudió esta semana (desde el lunes de Montevideo, o `desde`),
     qué temas ya estudió y qué dejó para estudiar; y a quién le toca la próxima hora de estudio (`le_toca`). Si el
-    Drive no contesta, 503: sin las lecciones no se sabe a quién le toca."""
+    Drive no contesta, 503: sin las lecciones no se sabe a quién le toca, y sin la memoria, qué dejó para estudiar."""
     desde = desde or biblioteca.lunes_de(biblioteca.hoy_en_montevideo())
     try:
-        agentes_ = await biblioteca.semana(db, desde)
+        agentes_ = await biblioteca.semana(desde)
     except biblioteca.SinBiblioteca as exc:
         raise _sin_biblioteca(exc) from None
+    except memoria_agentes.SinMemoria as exc:
+        raise _sin_memoria(exc) from None
     return {"desde": desde.isoformat(), "agentes": agentes_,
             "le_toca": [a["agente"] for a in biblioteca.turnos(agentes_)]}
 
@@ -236,8 +246,8 @@ async def guardar_leccion(agente: str, body: LeccionNueva, _: User = Depends(DEL
 
 
 @router.get("/{agente}/lo-que-sabe")
-async def lo_que_sabe(agente: str, _: User = Depends(DEL_ESCUADRON), db: AsyncSession = Depends(get_db)) -> dict:
+async def lo_que_sabe(agente: str, _: User = Depends(DEL_ESCUADRON)) -> dict:
     """Lo que lee antes de trabajar: su memoria del oficio, lo que aprendió en sus tareas con la API (sin Clientes
-    VIP) y lo último que estudió (del Drive). `texto` es eso mismo, corto, para pasárselo tal cual. Si el Drive no
-    contesta, sigue sin las lecciones y lo dice (`aviso` y una línea en `texto`)."""
-    return await biblioteca.lo_que_sabe(db, _del_escuadron(agente))
+    VIP) y lo último que estudió (todo del Drive). `texto` es eso mismo, corto, para pasárselo tal cual. Si el Drive
+    no contesta, sigue sin lo que falte y lo dice (`aviso` y una línea en `texto`)."""
+    return await biblioteca.lo_que_sabe(_del_escuadron(agente))
