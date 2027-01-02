@@ -12,6 +12,8 @@ import { revisarEnvio } from '@/lib/calendario/nombres'
 import { revisarConNomenclatura } from '@/lib/calendario/nomenclatura'
 import { useNomenclatura } from '@/store/nomenclatura'
 import { piezasQueFaltan } from '@/lib/calendario/piezas'
+import { avisoDeOriginales, originalesQueViajan } from '@/lib/calendario/aprobados'
+import { pesoDelFormulario } from '@/lib/calendario/zip'
 import { ComoSeVanALlamar, type FilaDeNombre } from './ComoSeVanALlamar'
 import { Aviso, Boton, CAJA, CAMPO, TEXTO, TEXTO_SUAVE } from './ui'
 
@@ -137,6 +139,9 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
 
   // «26/11, 14:32»: el envío al que se suma (sin «versión 3»).
   const fecha = fechaDelEnvio(version.fecha)
+  // Lo que va sin el original (01/01/2027, pesa más de 25 MB): se dice antes de sumar.
+  const avisoSinOriginal = avisoDeOriginales(imagenes, originalesQueViajan(
+    imagenes, imagenes.reduce((n, im) => n + im.grande.size + im.mini.size + (im.cabecera?.size ?? 0), 0)))
 
   async function sumar() {
     if (imagenes.length === 0 || subiendo !== null || motivo) return
@@ -158,6 +163,12 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
       form.append('imagenes', im.grande, `sumada-${i + 1}.jpg`)
       form.append('miniaturas', im.mini, `miniatura-${i + 1}.jpg`)
       form.append('cabeceras', im.cabecera ?? new Blob([]), im.cabecera ? `cabecera-${i + 1}` : `sin-cabecera-${i + 1}`)
+    })
+    // El original de cada una (01/01/2027, lo aprobado al Drive), como al mandar a aprobar.
+    const viajan = originalesQueViajan(imagenes, pesoDelFormulario(form))
+    imagenes.forEach((im, i) => {
+      const original = viajan[i] ? im.original : null
+      form.append('originales', original ?? new Blob([]), original ? `original-${i + 1}` : `sin-original-${i + 1}`)
     })
     setSubiendo(0)
     try {
@@ -250,6 +261,7 @@ export function SumarArchivos({ detalle, version, onListo, onCancelar }: {
       {motivo && imagenes.length > 0 && preparando === 0 && (
         <p role="status" className="text-sm font-medium text-amber-800 dark:text-amber-300">{motivo}</p>
       )}
+      {avisoSinOriginal && preparando === 0 && <p className={`text-sm ${TEXTO_SUAVE}`}>{avisoSinOriginal}</p>}
       <div className="flex flex-wrap items-center gap-2">
         <Boton onClick={onCancelar} disabled={subiendo !== null}>Cancelar</Boton>
         <Boton

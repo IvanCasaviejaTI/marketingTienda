@@ -22,10 +22,11 @@ import { revisarConNomenclatura } from '@/lib/calendario/nomenclatura'
 import { useNomenclatura } from '@/store/nomenclatura'
 import { estadoDeHallazgo, listaParaQuienManda, piezasDelEnvio, type Hallazgo } from '@/lib/calendario/para-revisar'
 import {
-  abrirEntrada, avisoZipSinGuardar, detalleDelZip, leerEntrada, leerIndiceZip, nombreCorto, tipoDeImagen,
-  zipSumaImagenes, zipYaResueltas, ZipRaro, type EntradaZip, type EstadoDelZip,
+  abrirEntrada, avisoZipSinGuardar, detalleDelZip, leerEntrada, leerIndiceZip, nombreCorto, pesoDelFormulario,
+  tipoDeImagen, zipSumaImagenes, zipYaResueltas, ZipRaro, type EntradaZip, type EstadoDelZip,
 } from '@/lib/calendario/zip'
 import { useBorradorDeEntrega } from './borradores'
+import { avisoDeOriginales, originalesQueViajan } from '@/lib/calendario/aprobados'
 import { ComoSeVanALlamar, type FilaDeNombre } from './ComoSeVanALlamar'
 import { ResumenDeLaRevision } from './PorImagen'
 import { ReemplazosDelEnvio, reemplazosDelEnvio } from './ReemplazosDelEnvio'
@@ -170,6 +171,11 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
   // Las imágenes que ya miró: si se vuelve a mandar sin cambiarlas, se manda.
   const yaControladas = useRef<Blob[] | null>(null)
   const ocupado = subiendo !== null || controlando !== null
+  // Lo que va sin el original (01/01/2027): se dice antes de mandar. Lo que
+  // pesa el envío sin los originales, como lo cuenta `enviar`.
+  const pesoSinOriginales = imagenes.reduce((n, im) => n + im.grande.size + im.mini.size + (im.cabecera?.size ?? 0), 0)
+    + (zip?.archivo.size ?? 0)
+  const avisoSinOriginal = avisoDeOriginales(imagenes, originalesQueViajan(imagenes, pesoSinOriginales))
   // Si hay algo cargado: «atrás», recargar o cerrar la pestaña preguntan
   // antes de perderlo (H-039 de la auditoría del 25/11/2026: lo cargado se
   // perdía sin preguntar; con Escape ya estaba protegido).
@@ -622,6 +628,13 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
       // a poner ni se revisan dos veces.
       form.append('zipYaSubidas', JSON.stringify(zipYaResueltas(estadoZip)))
     }
+    // El original de cada suelta (01/01/2027, lo aprobado al Drive): uno por
+    // imagen, en su orden; vacío en las del ZIP y en lo que no entra.
+    const viajan = originalesQueViajan(imagenes, pesoDelFormulario(form))
+    imagenes.forEach((im, i) => {
+      const original = viajan[i] ? im.original : null
+      form.append('originales', original ?? new Blob([]), original ? `original-${i + 1}` : `sin-original-${i + 1}`)
+    })
     setSubiendo(0)
     try {
       const { data } = await entregasApi.entregar(detalle.tarea.id, form, f => setSubiendo(f))
@@ -915,6 +928,10 @@ export function FormularioEntrega({ detalle, onListo, onCancelar }: {
         {/* Por qué no se puede mandar todavía (el SKU, la pieza de una imagen). */}
         {motivo && hayMateriales && preparando === 0 && !leyendoZip && (
           <p role="status" className="mb-2 text-sm font-medium text-amber-800 dark:text-amber-300">{motivo}</p>
+        )}
+        {/* Lo que va sin el original (pesa más de 25 MB): si se aprueba, Tienda lo pide (01/01/2027). */}
+        {avisoSinOriginal && preparando === 0 && (
+          <p className={`mb-2 text-sm ${TEXTO_SUAVE}`}>{avisoSinOriginal}</p>
         )}
         {/* Por qué el botón está apagado sin nada cargado (H-128, 01/12/2026:
             la agencia traía solo un link y el campo quedaba abajo de todo). */}

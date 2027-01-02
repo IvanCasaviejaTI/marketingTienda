@@ -946,11 +946,15 @@ function aJpeg(img: HTMLImageElement, lado: number, calidad: number): Promise<Bl
  *  principio del archivo original (el servidor no recibe el original y mide
  *  con esto; null si no es JPG, PNG ni WebP) y `ext`, su extensión. Desde el
  *  31/12/2026, para la ficha de cada archivo (ficha.ts): `peso`, lo que pesa
- *  el original en bytes, y `tipo`, el que le da el navegador («image/svg+xml»). */
+ *  el original en bytes, y `tipo`, el que le da el navegador («image/svg+xml»).
+ *  Desde el 01/01/2027 (lo aprobado al Drive), `original`: el archivo entero,
+ *  que viaja con la vista previa para guardarlo en el Drive si se aprueba
+ *  (hasta 25 MB y lo que entre en el envío: lib/calendario/aprobados.ts). */
 export type ImagenLista = {
   grande: Blob; mini: Blob; vista: string; nombre: string; ancho: number; alto: number
   cabecera?: Blob | null; ext?: string
   peso?: number; tipo?: string
+  original?: Blob | null
 }
 
 /** Lo que va de cada suelta en `archivos` para la ficha (31/12/2026): lo que
@@ -1004,6 +1008,6 @@ export async function prepararImagen(archivo: File): Promise<ImagenLista> {
   return {
     grande, mini, vista: URL.createObjectURL(mini), nombre: archivo.name, ancho: img.naturalWidth, alto: img.naturalHeight,
     cabecera: leida?.cabecera ?? null, ext: extensionDelOriginal(archivo, leida?.ext ?? null),
-    peso: archivo.size, tipo: archivo.type,
+    peso: archivo.size, tipo: archivo.type, original: archivo,
   }
 }

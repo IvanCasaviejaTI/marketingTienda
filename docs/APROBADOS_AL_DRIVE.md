@@ -1,4 +1,4 @@
-# Lo aprobado, al Drive — diseño
+# Lo aprobado, al Drive — diseño y cómo quedó
 
 > Ivan (31/12/2026): «Cuando nosotros aprobamos una imagen, que se guarde automáticamente en el Drive. Se debe crear
 > la carpeta con el nombre de la acción si no está creada ya; muchas veces tendrás muchas tareas distintas que son de
@@ -51,10 +51,12 @@ Hoy el servidor recibe de cada imagen suelta solo la vista previa de 1600 px (el
 
 - **Sueltas.** El navegador manda además `originales` (uno por cada imagen que viaja, en el orden de `imagenes`; un
   Blob vacío en las que salieron del ZIP, como `cabeceras`), en `entregar` y en `sumar_archivos`. Hasta 25 MB cada uno
-  y que todo el pedido quede por debajo de ~90 MB (lo que no entra va sin original y queda dicho). El servidor copia
-  cada original a un temporal de a 1 MB con su SHA-256 (sin tenerlo entero en memoria) y lo sube al Drive con el
-  almacén (área nueva `Entregas/Originales`, subida reanudable de a tramos si pasa de 5 MB) **mientras** sigue con lo
-  demás de la entrega (medir, nombrar, renombrar el ZIP, la IA): casi no suma tiempo. La referencia (~250 bytes) va a
+  y que todo el pedido quede por debajo de ~90 MB (lo que no entra va sin original y el formulario lo dice antes de
+  mandar: `lib/calendario/aprobados.ts`). El servidor copia cada original a un temporal de a 1 MB con su SHA-256 (sin
+  tenerlo entero en memoria: `almacen.a_temporal`), controla que empiece con su cabecera (es el archivo que se midió y
+  se nombró; si no, no se guarda) y lo sube al Drive con el almacén (área nueva `Entregas/Originales`,
+  `almacen.guardar_ruta`, subida reanudable de a tramos si pasa de 5 MB) **mientras** sigue con lo demás de la entrega
+  (medir, nombrar, renombrar el ZIP): casi no suma tiempo. La referencia (~250 bytes) va a
   una columna nueva, `calendario_version_archivos.original` (`deferred`). Si el Drive no anduvo, los bytes van a la
   base como hace el almacén, con el mismo tope que los ZIP (ZIP_TOPE_MB) y adentro de `_guardar_el_zip`
   (`_UN_ZIP_POR_VEZ` + `_zips_sin_confirmar`); si no entran, el archivo queda sin original. Las vistas previas siguen
@@ -74,8 +76,9 @@ Hoy el servidor recibe de cada imagen suelta solo la vista previa de 1600 px (el
 - **Qué se guarda.** Cuando el envío queda decidido (`resultado` en aprobada / cambios / avanzar; si pasa al siguiente
   aprobador de la cadena, todavía nada): imagen por imagen (#335), lo que quedó «Aprobada» (lo arrastrado apunta a su
   archivo de verdad con `veredictos.origen` y no se guarda dos veces); de la forma de antes (o arrastrando la tarjeta
-  a Finalizado), todo el envío cuando se aprueba. Pasar la tarjeta a Finalizado «a mano» (sin decisión) no guarda
-  nada.
+  a Finalizado), todo el envío cuando se aprueba. Pasar la tarjeta a Finalizado «a mano» (sin decisión, quien no está
+  en la cadena) también guarda (Ivan, 01/01/2027): lo aprobado que faltaba y lo que esperaba revisión, porque la
+  tarjeta se da por aprobada (`anotar_lo_aprobado`). Lo que volvió con cambios, no.
 - **Nunca se pierde una aprobación.** `_aplicar_decision` anota en su misma transacción una fila por archivo en
   `calendario_aprobados_drive` (estado `pendiente`, `ON CONFLICT DO NOTHING` por archivo). Aprobar sigue siendo
   instantáneo. Después de contestar, `decidir` y `mover` dejan corriendo `archivar_pendientes(tarea)` (BackgroundTasks).
@@ -102,19 +105,23 @@ Hoy el servidor recibe de cada imagen suelta solo la vista previa de 1600 px (el
   /calendario/tareas/{id}/aprobados` (la tarjeta, `_tarea_y_barra`): `{link, carpeta, archivados, pendientes,
   fallidos, sinOriginal: [nombres], tarea: {…lo mismo, de esa tarjeta}}`. Solo el equipo: una cuenta externa recibe
   403 (la carpeta tiene lo de todas las agencias de la acción).
-- «Ver lo aprobado en el Drive» (abre el link en otra pestaña) en la ficha de la acción (`PanelAccion`, debajo del
-  encabezado) y arriba en la tarjeta (`VistaEntregas`, Resumen), con «12 archivos», «Guardando 2 en el Drive…» o
-  «1 sin el original: pedíselo a la agencia». Sin nada guardado, no se muestra.
+- «Ver lo aprobado en el Drive» (abre el link en otra pestaña) en la ficha de la acción (`PanelAccion`, arriba de las
+  tareas; también en la de un envío) y arriba en la tarjeta (`VistaEntregas`, Resumen), con «12 archivos»,
+  «Guardando 2 en el Drive…» o «1 sin el original: pedíselo a la agencia» (`components/calendario/LoAprobadoEnElDrive.tsx`,
+  lo puro en `lib/calendario/aprobados.ts`). Sin nada guardado, no se muestra; mientras algo se guarda, vuelve a
+  preguntar cada 15 s. A una cuenta externa no se le muestra (y el servidor le da 403).
 
 ## 4. Lo aprobado antes de esto
 
 `python -m scripts.aprobados_al_drive` (sin cambiar nada: qué haría) y `--aplicar`. Busca lo aprobado sin fila en
-`calendario_aprobados_drive` (veredictos «aprobada» de envíos decididos; envíos `aprobada` de la forma de antes).
-**Decisión:** lo que sale de un ZIP guardado se guarda (es el original); las sueltas de antes solo tienen la vista
-previa de 1600 px, **no se guardan** y se listan (acción, tarjeta, archivo) para pedirle el original a la agencia:
-una vista previa achicada y recomprimida en la carpeta de lo aprobado se termina publicando por error. Con
-`--con-vistas-previas` se guardan igual, con « (vista previa)» en el nombre. `--reintentar` vuelve a poner en la fila
-lo `fallido`. En producción hoy hay 8 imágenes y 1 ZIP de entregas: es poco.
+`calendario_aprobados_drive` (veredictos «aprobada» de envíos decididos; envíos `aprobada` de la forma de antes; la
+misma búsqueda que Finalizado a mano, `lo_aprobado_sin_anotar`). **Decisión:** lo que sale de un ZIP guardado se
+guarda (es el original); las sueltas de antes solo tienen la vista previa de 1600 px, **no se guardan** y se listan
+(acción, tarjeta, archivo) para pedirle el original a la agencia (con `--aplicar` quedan anotadas «sin el original»:
+la tarjeta lo dice). Una vista previa achicada y recomprimida en la carpeta de lo aprobado se termina publicando por
+error. Con `--con-vistas-previas` se guardan igual, con « (vista previa)» en el nombre (también las que ya estaban
+«sin el original»). `--reintentar` vuelve a poner en la fila lo `fallido`. Un envío de antes del 02/12/2026 no tiene
+sus archivos anotados: se cuenta y no se guarda. En producción hoy hay 8 imágenes y 1 ZIP de entregas: es poco.
 
 ## La base (migración 0143, detrás de la 0142)
 
@@ -132,40 +139,44 @@ Con el Drive de mentira con demora (como en `docs/ARCHIVOS_AL_DRIVE.md`): lo que
 la entrega (tiene que ser casi nada: va en paralelo) y lo que tarda aprobar antes y después (igual: el Drive va
 después de contestar).
 
-## Qué falta (31/12/2026)
+## Cómo quedó (01/01/2027)
 
-Ya está en esta rama:
+Todo lo de arriba está hecho en esta rama (PR #342):
 
-- El diseño (este archivo).
-- La migración **0143**, la columna `original` en el modelo y los modelos nuevos registrados.
-- El barrido de huérfanos conoce los originales (`CON_REFERENCIAS` de `scripts/archivos_al_drive.py`).
-- El servicio `backend/app/services/aprobados_drive.py`. Todavía no lo usa ninguna ruta, así que no cambia nada.
-- `tests/test_aprobados_drive.py`: 13 pruebas puras y con el Drive de mentira. Cubren la subcarpeta, el nombre de la carpeta, el « (2)», qué se guarda con cada decisión, qué pasa a anteriores, crear, compartir y reusar la carpeta, copiar, mover a «Versiones anteriores», lo que no se pudo mover, la carpeta que borraron a mano y sacar del ZIP.
+- **El almacén** (`app/services/almacen.py`, el de la etapa 1; no se duplicó nada): áreas `Entregas/Originales` y
+  `Entregas/ZIP`, `guardar_ruta` (sube desde un temporal con la huella ya calculada; lo grande, de a tramos con la
+  subida reanudable de `drive_escuadron`), `a_temporal` y `en_hilo` público. `scripts/almacen_drive.py` (los baldes
+  del Storage, por clave) no sirve para esto: acá son columnas de filas, que es lo que hace `almacen.py`.
+- **Las rutas** (`app/api/routes/entregas.py`): `originales` en `entregar` y `sumar_archivos`; el ZIP al Drive en
+  paralelo; `_bytes_en_la_base` (el tope de los ZIP cuenta solo lo que de verdad está en la base, ZIP y originales);
+  «Bajar el ZIP» con la referencia; `anotar` en `_aplicar_decision`; la pasada en segundo plano en `decidir` y
+  `mover`; Finalizado a mano; `GET /calendario/barras/{id}/aprobados` y `GET /calendario/tareas/{id}/aprobados`; la
+  vuelta de cada 10 minutos en el lifespan (`app/main.py`).
+- **El script** `scripts/aprobados_al_drive.py`.
+- **La pantalla**: `original` en `ImagenLista` y en el borrador, `originales` en el formulario y en «Sumar archivos»
+  (con el aviso de lo que va sin original), el botón en la acción y en la tarjeta, `aprobadosApi`.
+- **Pruebas**: `tests/test_aprobados_drive.py` (puras), `tests/test_aprobados_drive_api.py` (7, con la base y los dos
+  Drive de mentira: imagen por imagen con el ZIP, sueltas con su original y «Versiones anteriores», el Drive caído y
+  los reintentos, el original que no es el medido o pasa del tope, sumar archivos, Finalizado a mano y el script),
+  las de `test_tablero_agencia_api.py` al día con el tope nuevo, `lib/calendario/aprobados.test.ts` en
+  `test:calendario`. La 0143 se probó contra un Postgres local (subir, bajar y volver a subir).
+- El mapa de pruebas tiene las dos rutas y la vuelta (`tablero.lo-aprobado-en-el-drive`, `tablero.aprobados-al-drive`).
 
-Falta:
+### Después de publicar (en este orden)
 
-1. Probar la 0143 contra un Postgres (en el CI o con el de prueba local).
-2. El almacén: áreas `Entregas/Originales` y `Entregas/ZIP`, `guardar_ruta` (subir desde un temporal, con la huella
-   ya calculada), `en_hilo` público. Mirar antes `almacen_drive.py` del PR #339 (etapa 3) para no duplicar.
-3. Las rutas: `originales` en `entregar` y `sumar_archivos`; el ZIP al Drive; `_hay_lugar_para_el_zip` contando solo
-   bytes de verdad; «Bajar el ZIP» con referencia; `anotar` en `_aplicar_decision` y la pasada en segundo plano en
-   `decidir` y `mover`; las dos rutas del botón; la vuelta en el lifespan.
-4. (Hecho: `CON_REFERENCIAS`.)
-5. El script `scripts/aprobados_al_drive.py`.
-6. La pantalla: `original` en `ImagenLista` y en el borrador (IndexedDB), `originales` en el formulario y en «Sumar
-   archivos» (con el tope de 25 MB y el del pedido), el componente del botón en la acción y en la tarjeta,
-   `aprobadosApi`.
-7. Pruebas: las de la pasada con la base (reintenta, `sin-original`, lo anotado en la decisión), de API como `test_tablero_agencia_api.py` (entregar con
-   originales, aprobar imagen por imagen y de la forma de antes, el botón, la agencia sin link) y de la pantalla
-   (`lib/calendario/aprobados.test.ts` en `test:calendario`), type-check y lint.
-8. Capturas a 1440 y 390 del botón (front local con la API simulada, en 127.0.0.1) en la rama
-   `equipo-nocturno/cuaderno`, `cuaderno/recorridos/2026-12-31/`.
+1. La migración 0143 la corre el arranque (como todas). Mirar en el registro de Render «Running upgrade 0142 -> 0143» y
+   «aprobados: vuelta iniciada».
+2. En la consola de Render, desde `backend/`: `python -m scripts.aprobados_al_drive` (qué haría, sin cambiar nada) y
+   después `python -m scripts.aprobados_al_drive --aplicar` (lo aprobado de antes).
+3. Probar con una tarjeta de prueba: aprobar una imagen y abrir «Ver lo aprobado en el Drive».
+4. Si se corre el barrido de huérfanos (`python -m scripts.archivos_al_drive --huerfanos`), ya conoce los originales y
+   los ZIP (`CON_REFERENCIAS`).
 
-## Para decidir (Ivan)
+## Decidido (Ivan, 01/01/2027)
 
-- **La agencia no ve el link** (la carpeta junta lo aprobado de todas las agencias de la acción). ¿Está bien así?
-- **Copiar y no mover** el original al aprobarlo: más claro y no rompe el almacén, pero ocupa el doble en la casilla
-  (15 GB compartidos con el Gmail y los precios). Con el uso estimado (25 tarjetas por mes) son unos 250 MB por mes.
+- **La agencia no ve el link** (la carpeta junta lo aprobado de todas las agencias de la acción).
+- **Copiar y no mover** el original al aprobarlo: más claro y no rompe el almacén, aunque ocupa el doble en la casilla
+  (15 GB compartidos con el Gmail y los precios; con el uso estimado, unos 250 MB por mes).
 - **Una pieza reabierta** (venía aprobada y ahora tiene cambios) sigue en la carpeta hasta que se apruebe la que la
   reemplaza; recién ahí pasa a «Versiones anteriores».
-- **Finalizado a mano** (sin decisión) no guarda nada en el Drive.
+- **Finalizado a mano** también guarda lo aprobado (y lo que esperaba revisión: la tarjeta se da por aprobada).

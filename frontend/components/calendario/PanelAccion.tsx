@@ -13,6 +13,7 @@ import { CopiarAccion } from './CopiarAccion'
 import { useDialogo } from './useDialogo'
 import { CampoFecha } from './CampoFecha'
 import { ProductosDeLaAccion } from './ProductosDeLaAccion'
+import { LoAprobadoEnElDrive } from './LoAprobadoEnElDrive'
 import { CLASE_MANIJA, useDeslizarParaCerrar } from './useDeslizarParaCerrar'
 import { categoriasParaElegir } from '@/lib/calendario/categorias'
 import { textoSobre } from '@/lib/calendario/colores'
@@ -309,6 +310,8 @@ export function PanelAccion() {
             )}
 
             <div className="flex-1 overflow-y-auto overscroll-contain px-5 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6">
+              {/* Lo aprobado, al Drive (0143, 01/01/2027): la carpeta de la acción. Solo el equipo; sin nada aprobado, nada. */}
+              {visible && <LoAprobadoEnElDrive key={accion.id} accionId={accion.id} className="mb-5" />}
               <BloqueTareas
                 accion={accion}
                 personas={personas}
@@ -536,6 +539,7 @@ function FichaEnvio({
       </div>
 
       <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain px-5 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:px-6">
+        <LoAprobadoEnElDrive key={envio.id} accionId={envio.id} />
         <BloqueTareas accion={envio} personas={personas} usuarioId={usuarioId} gestiona={gestionaTareas} />
         {/* Los avisos son del equipo: a la agencia no se le muestran. */}
         {!externo && <BloqueAvisos accion={envio} editable={editable} personas={personas} usuarioId={usuarioId} />}

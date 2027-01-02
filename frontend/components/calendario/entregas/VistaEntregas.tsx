@@ -48,6 +48,7 @@ import { Revisor, type SalidaDelRevisor } from './Revisor'
 import { FichaDeArchivo } from './FichaDeArchivo'
 import { HistorialDePieza } from './HistorialDePieza'
 import { EstadoDeImagen, ResumenDeLaRevision, nombreDeArchivo } from './PorImagen'
+import { LoAprobadoEnElDrive } from '../LoAprobadoEnElDrive'
 import { archivosConHistoria, loQueQuedoDeLaRevision } from '@/lib/calendario/veredictos'
 import {
   AdjuntosDelComentario, CampoDeComentario, CitaDeRespuesta, TextoConMenciones, type CampoDeComentarioRef,
@@ -560,6 +561,8 @@ function Resumen({ detalle, puedeConfigurar, onRecargar, enviosTocados, imagenPe
           <ResumenDeLaRevision quedo={quedo} onVer={onVerEnvio} onHistoria={setHistoriaDe} tieneHistoria={id => conHistoria.has(id)} />
         ) : pidieronCambiar && <LoQueTePidieronCambiar pedido={pidieronCambiar} />}
         {historiaDe && <HistorialDePieza archivoId={historiaDe} onCerrar={() => setHistoriaDe(null)} />}
+        {/* Lo aprobado, al Drive (0143, 01/01/2027): la carpeta de su acción, con lo de esta tarjeta. Solo el equipo. */}
+        <LoAprobadoEnElDrive tareaId={detalle.tarea.id} recarga={detalle.huella ?? null} />
         <Pedido detalle={detalle} onEditar={puedeConfigurar ? () => setModo('configurar') : undefined} />
         <Archivos detalle={detalle} onRecargar={onRecargar} />
         {sumandoArchivos && versionActual && detalle.puedo.sumar && (
