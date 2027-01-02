@@ -98,3 +98,4 @@ fecha	rutina	bolsa	quien	que	minutos	subagentes	opus
 2027-01-01	dia	rutina	sesion	retro salteada por presupuesto parado	3	0	0
 2027-01-01	dia	fija	clara	Lo del día 01/01: equipo/2027-01-01 no existe, no hay nada que mandar	2	0	0
 2027-01-02	estudio	fija	valentina	Hora de estudio: IPC del INE (no se pudo, sin red a las fuentes)	5	1	0
+2027-01-02	estudio	fija	valentina	Hora de estudio: sin lección (fuentes bloqueadas)	5	0	0
