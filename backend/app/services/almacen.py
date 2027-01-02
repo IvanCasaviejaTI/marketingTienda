@@ -11,6 +11,7 @@ En el Drive de la casilla del Escuadrón queda así (privado: lo ve solo la casi
         Cenefas/Plantillas/…   Cenefas/Resultados/…
         Calendario/Adjuntos/2026-12/…
         Colocación/2026-12/…
+        Entregas/Originales/2027-01/…   Entregas/ZIP/2027-01/…     (lo que manda la agencia: aprobados_drive.py)
 
 **Sin migración.** La misma columna de bytes de siempre guarda o los bytes (las filas de antes, o si el Drive no
 anduvo en el momento) o una REFERENCIA corta (unos 250 bytes) al archivo en el Drive:
@@ -83,8 +84,13 @@ HISTORIA_USO_DE_IA = "Historia/Uso de IA"
 HISTORIA_AUDITORIA = "Historia/Auditoría"
 HISTORIA_SALUD = "Historia/Salud"
 AREAS_HISTORIA = (HISTORIA_NOTIFICACIONES, HISTORIA_PRECIOS, HISTORIA_USO_DE_IA, HISTORIA_AUDITORIA, HISTORIA_SALUD)
+# Lo aprobado al Drive (0143, 01/01/2027): el ORIGINAL de cada imagen suelta que manda la agencia (el servidor
+# recibía solo la vista previa de 1600 px) y el ZIP de cada envío. El original se sube desde un temporal
+# (guardar_ruta): nunca entero en memoria. Ver app/services/aprobados_drive.py.
+ENTREGAS_ORIGINALES = "Entregas/Originales"
+ENTREGAS_ZIP = "Entregas/ZIP"
 AREAS = (FACTURACION, FOTOS_DE_CADENAS, CENEFAS_PLANTILLAS, CENEFAS_RESULTADOS, CALENDARIO_ADJUNTOS, COLOCACION,
-         *AREAS_HISTORIA)
+         ENTREGAS_ORIGINALES, ENTREGAS_ZIP, *AREAS_HISTORIA)
 # La copia del catálogo del e-commerce (app/services/productos_ti.py, 01/01/2027): un archivo fijo (ORIGEN_FIJO) que
 # se reemplaza con cada bajada buena del feed y se lee cuando el feed no contesta.
 CATALOGO_DE_TIENDA = "Catálogo de Tienda"
@@ -144,7 +150,13 @@ def huella(datos: bytes) -> str:
 
 def armar_referencia(id_: str, clave: str, datos: bytes) -> bytes:
     """Lo que va en la columna en vez de los bytes. Pura."""
-    cuerpo = json.dumps({"id": id_, "clave": clave, "n": len(datos), "sha256": huella(datos)},
+    return armar_referencia_de(id_, clave, len(datos), huella(datos))
+
+
+def armar_referencia_de(id_: str, clave: str, n: int, sha256: str) -> bytes:
+    """La referencia de un archivo del que ya se sabe el tamaño y la huella (uno que se subió desde un temporal,
+    sin tenerlo entero en memoria). Pura."""
+    cuerpo = json.dumps({"id": id_, "clave": clave, "n": int(n), "sha256": sha256},
                         ensure_ascii=False, separators=(",", ":")).encode("utf-8")
     ref = MAGICO + cuerpo
     if len(ref) >= TOPE_REFERENCIA:
@@ -329,6 +341,10 @@ class EnMemoria:
                                   "creado": datetime.now(timezone.utc).isoformat(), "props": props}
         return id_
 
+    def subir_ruta(self, clave: str, ruta: Path, tipo: str, origen: str = ORIGEN,
+                   propiedades: dict | None = None) -> str:
+        return self.subir(clave, Path(ruta).read_bytes(), tipo, origen, propiedades)
+
     def bajar(self, id_: str) -> bytes:
         self._pedido("bajar")
         if id_ not in self.archivos:
@@ -442,7 +458,22 @@ class EnDrive:
         with tempfile.TemporaryDirectory() as carpeta_local:
             ruta = Path(carpeta_local) / "archivo"
             ruta.write_bytes(datos)
-            id_ = d.subir(ruta, padre, nombre, tipo=tipo)["id"]
+            return self._subir_de_a_tramos(ruta, padre, nombre, tipo, propiedades)
+
+    def subir_ruta(self, clave: str, ruta: Path, tipo: str, origen: str = ORIGEN,
+                   propiedades: dict | None = None) -> str:
+        """subir, desde un archivo del disco: lo grande va de a tramos sin leerlo entero (el original de una
+        entrega, hasta 25 MB)."""
+        ruta = Path(ruta)
+        if ruta.stat().st_size <= UN_PEDIDO_HASTA:
+            return self.subir(clave, ruta.read_bytes(), tipo, origen, propiedades)
+        propiedades = propiedades_del_archivo(clave, origen, propiedades)
+        carpeta, nombre = separar(clave)
+        return self._subir_de_a_tramos(ruta, self.carpeta(carpeta), nombre, tipo, propiedades)
+
+    def _subir_de_a_tramos(self, ruta: Path, padre: str, nombre: str, tipo: str, propiedades: dict) -> str:
+        d = self.drive()
+        id_ = d.subir(ruta, padre, nombre, tipo=tipo)["id"]
         d.api("PATCH", f"files/{id_}", params={"fields": "id"}, json={"appProperties": propiedades},
               timeout=TIMEOUT_SUBIDA)
         return id_
@@ -517,6 +548,17 @@ class Almacen:
             id_ = self.donde.subir(clave, datos, tipo or "application/octet-stream")
         self.memoria.guardar(id_, bytes(datos))
         return armar_referencia(id_, clave, datos)
+
+    def guardar_ruta(self, area: str, nombre: str | None, ruta: Path, n: int, sha256: str,
+                     tipo: str = "application/octet-stream") -> bytes:
+        """guardar, desde un temporal del que ya se sabe el tamaño y la huella (se calcularon al copiarlo de a 1
+        MB). No queda en memoria: nadie lo lee enseguida (lo aprobado se copia del lado de Google)."""
+        clave = clave_nueva(area, nombre)
+        if AREA_PROHIBIDA.search(clave.split("/", 1)[0]):
+            raise ValueError("Nada de clientes va al Drive")
+        with self._turnos:
+            id_ = self.donde.subir_ruta(clave, ruta, tipo or "application/octet-stream")
+        return armar_referencia_de(id_, clave, n, sha256)
 
     # ---- la historia (app/services/historia.py): archivos fijos con su índice en las propiedades
 
@@ -607,15 +649,18 @@ _lock = threading.Lock()
 _pool: ThreadPoolExecutor | None = None
 
 
-async def _en_hilo(fn, *args):
+async def en_hilo(fn, *args):
     """En los hilos del almacén (A_LA_VEZ), no en los de asyncio.to_thread: esperar al Drive no le quita hilos al
-    resto del servidor (Pillow, los Excel, los JSON de las cadenas)."""
+    resto del servidor (Pillow, los Excel, los JSON de las cadenas). Lo usa también lo aprobado al Drive."""
     global _pool
     if _pool is None:
         with _lock:
             if _pool is None:
                 _pool = ThreadPoolExecutor(max_workers=A_LA_VEZ, thread_name_prefix="almacen")
     return await asyncio.get_running_loop().run_in_executor(_pool, functools.partial(fn, *args))
+
+
+_en_hilo = en_hilo
 
 
 def subidas_encendidas(env=None) -> bool:
@@ -689,6 +734,47 @@ async def guardar(area: str, nombre: str | None, datos: bytes, tipo: str = "appl
     except Exception as exc:  # noqa: BLE001  (queda en la base y la copia la lleva después)
         logger.warning("almacen: %s no subió al Drive (%s); queda en la base", area, _motivo(exc))
         return datos
+
+
+async def guardar_ruta(area: str, nombre: str | None, ruta: Path, n: int, sha256: str,
+                       tipo: str = "application/octet-stream") -> bytes | None:
+    """guardar, desde un temporal (ver a_temporal): la referencia, o None si no hay Drive, está apagado o no
+    anduvo (el que llama decide si los bytes van a la base). Nunca tira por el Drive."""
+    a = almacen()
+    if a is None or not n or not subidas_encendidas():
+        return None
+    try:
+        return await asyncio.wait_for(en_hilo(a.guardar_ruta, area, nombre, ruta, n, sha256, tipo), PLAZO_SUBIDA_S)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("almacen: %s no subió al Drive (%s)", area, _motivo(exc))
+        return None
+
+
+class Temporal(NamedTuple):
+    """Un archivo que llegó, copiado a un temporal: dónde, cuánto pesa y su SHA-256."""
+    ruta: Path
+    n: int
+    sha256: str
+
+
+async def a_temporal(leer, tope: int, prefijo: str = "ct-") -> Temporal | None:
+    """Copia lo que da `leer(n)` (el read de un UploadFile) a un temporal de a 1 MB, con su SHA-256, sin tenerlo
+    entero en memoria. None si viene vacío o pasa de `tope` bytes (el temporal se borra). El que llama borra el
+    temporal cuando termina."""
+    h = hashlib.sha256()
+    n = 0
+    with tempfile.NamedTemporaryFile(prefix=prefijo, delete=False) as f:
+        ruta = Path(f.name)
+        while parte := await leer(1024 * 1024):
+            n += len(parte)
+            if n > tope:
+                break
+            h.update(parte)
+            f.write(parte)
+    if n <= 0 or n > tope:
+        ruta.unlink(missing_ok=True)
+        return None
+    return Temporal(ruta, n, h.hexdigest())
 
 
 async def guardar_varios(area: str, archivos: list[tuple[str | None, bytes, str]]) -> list[bytes]:

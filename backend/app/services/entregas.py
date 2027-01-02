@@ -459,6 +459,14 @@ def _medidas_de_jpeg(b: bytes) -> tuple[int, int] | None:
 # (`medidas_de_la_suelta`).
 
 MAX_BYTES_CABECERA = 4 * 1024 * 1024
+# Lo aprobado al Drive (0143, 01/01/2027): de cada suelta viaja además el
+# ORIGINAL (`originales`), hasta 25 MB cada uno y hasta 90 MB todos los de un
+# pedido (lo mismo que mira el navegador, lib/calendario/entregas.ts). Lo que
+# pasa de eso va sin original: si se aprueba, se le pide a la agencia. Va al
+# Drive del almacén (no a la base) y se guarda en «Materiales aprobados» al
+# aprobarlo: ver app/services/aprobados_drive.py.
+MAX_BYTES_ORIGINAL = 25 * 1024 * 1024
+MAX_BYTES_ORIGINALES = 90 * 1024 * 1024
 # Lo que se corta antes de llegar al tamaño: hay que leer más.
 FALTAN_BYTES = "faltan-bytes"
 _FIRMA_PNG = b"\x89PNG\r\n\x1a\n"

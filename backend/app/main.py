@@ -197,6 +197,13 @@ async def lifespan(app: FastAPI):
         from app.services.historia import run_historia_loop
         tareas_post_migracion.append(asyncio.create_task(run_historia_loop()))
         logger.info("historia: loop iniciado (cada noche a las 3:30 de Montevideo)")
+        # Lo aprobado al Drive (0143, 01/01/2027): cada archivo aprobado se guarda en «Materiales aprobados/<Acción>
+        # <año>» del Drive del Escuadrón apenas se decide (en segundo plano, desde la ruta). Esta vuelta, a los 2
+        # minutos y cada 10, reintenta lo que no pasó (el Drive caído, un reinicio en medio). Tabla de la 0143: acá,
+        # con la base migrada. Sin Drive no hace nada (lo anotado espera). Ver app/services/aprobados_drive.py.
+        from app.services.aprobados_drive import run_aprobados_al_drive_loop
+        tareas_post_migracion.append(asyncio.create_task(run_aprobados_al_drive_loop()))
+        logger.info("aprobados: vuelta iniciada (reintenta lo aprobado que no pasó al Drive, cada 10 min)")
 
     # Lo que _run_migrations arranca al terminar, para poder cancelarlo al apagar.
     tareas_post_migracion: list[asyncio.Task] = []

@@ -1,6 +1,4 @@
-"""Todavía sin enganchar a las rutas: ver docs/APROBADOS_AL_DRIVE.md, «Qué falta».
-
-Lo aprobado, al Drive: cada archivo que se aprueba queda en «Materiales aprobados/<Acción> <año>/<Subcarpeta>/».
+"""Lo aprobado, al Drive: cada archivo que se aprueba queda en «Materiales aprobados/<Acción> <año>/<Subcarpeta>/».
 
 Pedido de Ivan (31/12/2026): «Cuando nosotros aprobamos una imagen, que se guarde automáticamente en el Drive. Se
 debe crear la carpeta con el nombre de la acción si no está creada ya; muchas veces tendrás muchas tareas distintas
@@ -32,8 +30,9 @@ la agencia. (Solo el script de lo de antes, con --con-vistas-previas, guarda vis
 dice.)
 
 **Cuándo.** Cuando el envío queda decidido. Imagen por imagen (0142): lo que quedó «Aprobada»; de la forma de antes
-(o arrastrando la tarjeta a Finalizado): todo el envío, cuando se aprueba. La decisión anota qué hay que pasar en su
-misma transacción (`anotar`, estado «pendiente»): aprobar sigue siendo instantáneo y una aprobación nunca se pierde
+(o arrastrando la tarjeta a Finalizado): todo el envío, cuando se aprueba. Llevar la tarjeta a Finalizado a mano (sin
+decidir: «se da por aprobada») también guarda lo aprobado, y lo que esperaba revisión (`anotar_lo_aprobado`). La
+decisión anota qué hay que pasar en su misma transacción (`anotar`, estado «pendiente»): aprobar sigue siendo instantáneo y una aprobación nunca se pierde
 porque el Drive no anduvo. El trabajo con el Drive va después, en segundo plano (`archivar_pendientes`, que la ruta
 deja corriendo al contestar); si falla, la vuelta de cada CADA_MIN minutos lo reintenta con esperas cada vez más
 largas, hasta MAX_INTENTOS.
@@ -77,7 +76,9 @@ from app.core.database import AsyncSessionLocal
 from app.core.mundos import MUNDOS
 from app.models.aprobados_drive import CalendarioAprobadoDrive, CalendarioCarpetaDrive
 from app.models.calendario import CalendarioBarra, CalendarioTarea
-from app.models.entregas import CalendarioVersionArchivo, CalendarioVersionImagen, CalendarioVersionZip
+from app.models.entregas import (
+    CalendarioVersion, CalendarioVersionArchivo, CalendarioVersionImagen, CalendarioVersionZip, CalendarioVeredicto,
+)
 from app.services import almacen, nomenclatura, sin_accion, tipos_de_tarea
 from app.services import veredictos as por_imagen
 
@@ -490,6 +491,28 @@ async def conjunto_con_originales(db: AsyncSession, tarea_id: str, version_id: s
     return conjunto, version_de, anterior_de
 
 
+class SinAnotar(NamedTuple):
+    """Un archivo aprobado que todavía no tiene su fila en calendario_aprobados_drive."""
+    archivo_id: str
+    tarea_id: str
+    version_id: str
+
+
+async def _insertar(db: AsyncSession, filas: Sequence[SinAnotar], clave_de: Mapping[str, str],
+                    usuario_id: int | None, estado: str = PENDIENTE, error: str | None = None,
+                    de_vista_previa: bool = False) -> int:
+    """Las filas, sin tocar las que ya estaban (una por archivo). No hace commit. Devuelve cuántas anotó."""
+    if not filas:
+        return 0
+    r = await db.execute(insert(CalendarioAprobadoDrive).values([
+        {"archivo_id": f.archivo_id, "tarea_id": f.tarea_id, "version_id": f.version_id,
+         "carpeta_clave": clave_de[f.tarea_id], "estado": estado, "error": error, "de_vista_previa": de_vista_previa,
+         "aprobado_por_id": usuario_id}
+        for f in filas
+    ]).on_conflict_do_nothing(index_elements=["archivo_id"]))
+    return max(0, r.rowcount or 0)
+
+
 async def anotar(db: AsyncSession, *, tarea: CalendarioTarea, barra: CalendarioBarra, version_id: str,
                  resultado: str, veredicto_de: Mapping[str, str] | None, usuario_id: int | None) -> int:
     """Lo que esta decisión deja aprobado, anotado para pasar al Drive (estado «pendiente»), en la misma
@@ -498,15 +521,72 @@ async def anotar(db: AsyncSession, *, tarea: CalendarioTarea, barra: CalendarioB
         return 0
     conjunto, version_de, _ = await conjunto_con_originales(db, tarea.id, version_id)
     ids = a_archivar(conjunto, veredicto_de, resultado)
-    if not ids:
-        return 0
-    clave = clave_de_carpeta(barra.id, tarea.id)
-    r = await db.execute(insert(CalendarioAprobadoDrive).values([
-        {"archivo_id": i, "tarea_id": tarea.id, "version_id": version_de.get(i, version_id), "carpeta_clave": clave,
-         "estado": PENDIENTE, "aprobado_por_id": usuario_id}
-        for i in ids
-    ]).on_conflict_do_nothing(index_elements=["archivo_id"]))
-    return max(0, r.rowcount or 0)
+    return await _insertar(db, [SinAnotar(i, tarea.id, version_de.get(i, version_id)) for i in ids],
+                           {tarea.id: clave_de_carpeta(barra.id, tarea.id)}, usuario_id)
+
+
+async def lo_aprobado_sin_anotar(db: AsyncSession, tarea_ids: Sequence[str] | None = None) -> list[SinAnotar]:
+    """Lo aprobado que todavía no tiene su fila (de esas tarjetas, o de todas): imagen por imagen, lo que quedó
+    «Aprobada» en su último veredicto de un envío decidido; de la forma de antes, todo lo de un envío aprobado. Lo
+    arrastrado, por su archivo de verdad. Lo usan Finalizado a mano y el script de lo de antes."""
+    consulta = select(CalendarioVersion.id, CalendarioVersion.tarea_id, CalendarioVersion.estado).where(
+        CalendarioVersion.estado.in_(DECIDIDOS))
+    if tarea_ids is not None:
+        consulta = consulta.where(CalendarioVersion.tarea_id.in_(list(tarea_ids)))
+    versiones = (await db.execute(consulta.order_by(CalendarioVersion.tarea_id, CalendarioVersion.created_at,
+                                                     CalendarioVersion.id))).all()
+    if not versiones:
+        return []
+    tareas = sorted({t for _, t, _ in versiones})
+    archivos = (await db.execute(
+        select(CalendarioVersionArchivo.id, CalendarioVersionArchivo.version_id, CalendarioVersionArchivo.anterior_id,
+               CalendarioVersionArchivo.arrastrado)
+        .where(CalendarioVersionArchivo.tarea_id.in_(tareas))
+        .order_by(CalendarioVersionArchivo.version_id, CalendarioVersionArchivo.orden)
+    )).all()
+    anterior_de = {i: a for i, _, a, _ in archivos}
+    arrastrado = {i: bool(x) for i, _, _, x in archivos}
+    version_de = {i: v for i, v, _, _ in archivos}
+    del_envio: dict[str, list[str]] = {}
+    for i, v, _, _ in archivos:
+        del_envio.setdefault(v, []).append(i)
+    veredictos: dict[str, dict[str, str]] = {}
+    for archivo, veredicto, version in (await db.execute(
+        select(CalendarioVeredicto.archivo_id, CalendarioVeredicto.veredicto, CalendarioVeredicto.version_id)
+        .where(CalendarioVeredicto.version_id.in_([v for v, _, _ in versiones])).order_by(CalendarioVeredicto.id)
+    )).all():
+        veredictos.setdefault(version, {})[archivo] = veredicto
+    ya = set((await db.execute(
+        select(CalendarioAprobadoDrive.archivo_id).where(CalendarioAprobadoDrive.tarea_id.in_(tareas))
+    )).scalars())
+    salida: list[SinAnotar] = []
+    for version_id, tarea_id, estado in versiones:
+        conjunto = [(i, por_imagen.origen(i, anterior_de, arrastrado)) for i in del_envio.get(version_id, [])]
+        for i in a_archivar(conjunto, veredictos.get(version_id), estado):
+            if i not in ya:
+                ya.add(i)
+                salida.append(SinAnotar(i, tarea_id, version_de.get(i, version_id)))
+    return salida
+
+
+async def anotar_lo_aprobado(db: AsyncSession, *, tarea: CalendarioTarea, barra: CalendarioBarra,
+                             usuario_id: int | None, con_lo_que_espera: bool = True) -> int:
+    """Finalizado a mano (Ivan, 01/01/2027: llevar la tarjeta a Finalizado sin decidir también guarda lo aprobado).
+    Lo aprobado de la tarjeta que todavía no estaba anotado y, con `con_lo_que_espera`, lo que esperaba revisión: la
+    tarjeta se da por aprobada. Lo que volvió con cambios, no. No hace commit. Devuelve cuántos anotó."""
+    filas = await lo_aprobado_sin_anotar(db, [tarea.id])
+    if con_lo_que_espera:
+        tomados = {f.archivo_id for f in filas}
+        for (version_id,) in (await db.execute(
+            select(CalendarioVersion.id).where(CalendarioVersion.tarea_id == tarea.id,
+                                               CalendarioVersion.estado == "revision")
+        )).all():
+            conjunto, version_de, _ = await conjunto_con_originales(db, tarea.id, version_id)
+            for i in a_archivar(conjunto, None, "aprobada"):
+                if i not in tomados:
+                    tomados.add(i)
+                    filas.append(SinAnotar(i, tarea.id, version_de.get(i, version_id)))
+    return await _insertar(db, filas, {tarea.id: clave_de_carpeta(barra.id, tarea.id)}, usuario_id)
 
 
 # --------------------------------------------------------------------------- pasarlo al Drive
@@ -640,7 +720,7 @@ async def _leer(db: AsyncSession, fila_id: int) -> _Datos | None:
     # Lo que ya está en la carpeta de la acción, con el nombre de la nomenclatura de cada uno.
     archivados = [
         Archivado(f.id, f.archivo_id, f.tarea_id, f.subcarpeta or OTROS, f.nombre or "", nombre_en_el_drive(nombre),
-                  f.drive_id or "", (f.archivado_at or f.created_at).date())
+                  f.drive_id or "", alcance.hoy_en_uruguay(f.archivado_at or f.created_at))
         for f, nombre in (await db.execute(
             select(CalendarioAprobadoDrive, CalendarioVersionArchivo.nombre)
             .join(CalendarioVersionArchivo, CalendarioVersionArchivo.id == CalendarioAprobadoDrive.archivo_id)

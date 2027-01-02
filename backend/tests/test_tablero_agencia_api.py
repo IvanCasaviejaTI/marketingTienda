@@ -1940,7 +1940,9 @@ def test_el_zip_va_a_la_base_de_a_uno_en_todo_el_proceso(monkeypatch):
     finally:
         event.remove(Engine, "before_cursor_execute", anotar)
     assert adentro == [
-        "SELECT coalesce(sum(calendario_version_zips.tamano), $1::INTEGER)",  # el tope de los ZIP
+        # El tope de los ZIP: desde el 01/01/2027, lo que de verdad está en la
+        # base (los ZIP y los originales; lo que está en el Drive no cuenta).
+        "SELECT (SELECT coalesce(sum(octet_length(calendario_version_zips.datos)),",
         "SELECT pg_database_size(current_database())",                        # y el de la base
         "INSERT INTO calendario_version_zips",
     ]
@@ -2036,12 +2038,11 @@ def test_un_zip_con_solo_un_pdf_alcanza_y_sus_paginas_se_ven_y_se_marcan(monkeyp
 
 
 async def _zips_guardados(d) -> int:
-    """Lo que ocupan entre todos los ZIP guardados (con sus bytes)."""
+    """Lo que ocupan en la base los ZIP (y, desde el 01/01/2027, los originales
+    de las sueltas) guardados con sus bytes: lo mismo que cuenta el tope. Lo
+    que está en el Drive (una referencia) no cuenta."""
     async with d.Sesion() as s:
-        return (await s.execute(
-            select(func.coalesce(func.sum(CalendarioVersionZip.tamano), 0))
-            .where(CalendarioVersionZip.datos.isnot(None))
-        )).scalar_one()
+        return await rutas_de_entregas._bytes_en_la_base(s)
 
 
 def test_con_el_tope_de_los_zip_lleno_no_se_guarda_la_entrega_sigue_y_no_se_borra_nada(monkeypatch, caplog):
