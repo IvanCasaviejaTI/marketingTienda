@@ -18,6 +18,8 @@
 
 ## Lo que estoy siguiendo
 
+- 02/01 · hora de estudio (IPC del INE) sin hacer: la sesión no llega a ine.gub.uy, bcu.gub.uy ni oecd.org (proxy 403). Sin dos fuentes abiertas no se guarda lección; se retoma cuando esos dominios estén permitidos.
+
 - 28/12 · el skill de campañas con «GDU sin carrusel» va en «Lo del día» de hoy; abierto: el borde de `sin_comparar` con cadenas completadas desde la nube.
 
 - 23/12 · pregunta a Ivan: ¿cargan notas de crédito en Finanzas? (el signo y el cero de H-187 esperan)
