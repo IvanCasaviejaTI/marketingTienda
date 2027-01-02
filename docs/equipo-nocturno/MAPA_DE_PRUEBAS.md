@@ -4,7 +4,7 @@
 
 Ivan (22/12/2026): «el Escuadrón es un equipo dedicado a la plataforma y a Tienda Inglesa; tienen que probar toda la app, como usuarios, como testers, romperla de todas las maneras, probar cada rincón de la aplicación y tener la seguridad de qué anda y qué no anda».
 
-Son **310 funciones** en **20 áreas**: 81 críticas (las usa gente todos los días), 48 con IA y 114 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
+Son **312 funciones** en **20 áreas**: 81 críticas (las usa gente todos los días), 48 con IA y 114 que la prueba de la mañana prueba en producción. Cómo se usa: skill `prueba-de-punta-a-punta`. Qué anda y qué no, hoy: el panel «Salud de la plataforma» de la oficina (`/escuadron#salud`).
 
 ## Las áreas y su noche
 
@@ -17,7 +17,7 @@ Cada noche Ramiro (como tester) y Martina (como usuaria) rompen las áreas de su
 | [Administración: usuarios, permisos, roles, auditoría y uso de IA](#admin) | viernes | 22 | 2 | Ivan y los admins de la plataforma |
 | [Calendario: acciones, piezas, avisos, headers y Retail Media](#calendario) | lunes | 29 | 7 | El equipo de promo y marca de Tienda Inglesa y de Redexpres, todos los días |
 | [Mis tareas](#tareas) | lunes | 3 | 2 | Cada persona del equipo, para ver lo que le toca |
-| [Tablero de entregas (con la agencia)](#tablero) | lunes | 19 | 8 | El equipo de Tienda y las agencias externas (Publicis, Another Monday, Diseñadores) |
+| [Tablero de entregas (con la agencia)](#tablero) | lunes | 21 | 8 | El equipo de Tienda y las agencias externas (Publicis, Another Monday, Diseñadores) |
 | [Packaging: pedido y tablero](#packaging) | lunes | 6 | 0 | El equipo de packaging de Tienda Inglesa (sin ayudante con IA, por decisión de Ivan del 17/12) |
 | [Redexpres: la planilla de pedidos y Mi pedido](#redexpres) | miércoles | 8 | 5 | Marketing de Redexpres (la planilla) y los 60 locales (Mi pedido, desde el celular) |
 | [Finanzas: presupuesto, canjes y facturas](#finanzas) | miércoles | 8 | 0 | Quien lleva el presupuesto de marketing |
@@ -1687,6 +1687,39 @@ Noche: lunes.
   - Un envío que la agencia reemplazó antes de que lo revisaran.
 - **Cómo intentar romperla:**
   - La historia de un archivo de otra agencia (404); un id inventado (404).
+
+### Lo aprobado en el Drive (el botón de la acción y de la tarjeta)
+
+`tablero.lo-aprobado-en-el-drive` · crítica media · funcion · sin IA · en producción solo se mira; lo que escribe, en la copia
+
+- **API:** `GET /api/v1/calendario/barras/{id}/aprobados` · `GET /api/v1/calendario/tareas/{id}/aprobados`
+- **Quién:** El equipo de Tienda (promo, marca, quien aprueba); la agencia no
+- **Permiso:** Ver el calendario (la acción) o la tarjeta; una cuenta externa recibe 403
+- **Qué hace:** Al aprobar una imagen (o un envío entero, o al llevar la tarjeta a Finalizado), su original se guarda solo en «Materiales aprobados/<Acción> <año>/<Banners|RRSS|…>» del Drive del Escuadrón, con el nombre de la nomenclatura. «Ver lo aprobado en el Drive», en la ficha de la acción y en la tarjeta, abre esa carpeta (cualquiera con el link) y dice cuántos archivos hay, cuántos se están guardando y cuáles no tienen el original.
+- **Camino feliz:** En la copia: aprobar una imagen de una tarjeta de prueba, abrir la ficha de su acción y tocar «Ver lo aprobado en el Drive»: la carpeta tiene la imagen en su subcarpeta.
+- **Casos borde:**
+  - Una pieza reabierta sigue en la carpeta hasta que se aprueba la que la reemplaza; ahí pasa a «Versiones anteriores».
+  - Una imagen de antes de la 0143 (solo la vista previa): queda «sin el original» y el botón lo dice.
+  - Dos tarjetas de la misma acción con el mismo nombre: la segunda lleva « (2)».
+- **Cómo intentar romperla:**
+  - Pedir el link con una cuenta de agencia (403); aprobar con el Drive caído (aprobar sale igual y se reintenta cada 10 minutos).
+- **Datos:** crea Carpetas y copias en el Drive del Escuadrón (Materiales aprobados). · se limpia: Borrar a mano la carpeta de la acción de prueba en el Drive del Escuadrón.
+
+### Lo aprobado al Drive (reintentos cada 10 minutos)
+
+`tablero.aprobados-al-drive` · crítica media · fondo · sin IA · en producción solo se mira; lo que escribe, en la copia
+
+- **Trabajo de fondo:** `run_aprobados_al_drive_loop` (app/main.py)
+- **Quién:** Nadie la ve: la nota quien abre «Ver lo aprobado en el Drive» y ve «Guardando N en el Drive…» que no baja
+- **Permiso:** Ninguno (proceso del servidor)
+- **Qué hace:** Lo aprobado queda anotado con la decisión y se guarda en el Drive apenas se contesta; esta vuelta (a los 2 minutos de arrancar y cada 10) reintenta lo que no pasó (el Drive caído, un reinicio en medio), con esperas de 5, 10, 20… minutos y hasta 8 intentos.
+- **Camino feliz:** A la mañana, scripts/aprobados_al_drive.py (sin --aplicar) dice 0 archivos por guardar y ningún fallido.
+- **Casos borde:**
+  - La carpeta de la acción borrada a mano (se vuelve a crear).
+  - Lo de antes que quedó a medias (copiado y sin pasar lo viejo a «Versiones anteriores»): sigue desde ahí.
+- **Cómo intentar romperla:**
+  - Aprobar dos tarjetas de la misma acción casi a la vez (de a una en todo el proceso: la carpeta se crea una sola vez).
+- **Datos:** crea Carpetas y copias en el Drive del Escuadrón (Materiales aprobados). · se limpia: Nada (es lo aprobado).
 
 ### Reabrir una pieza aprobada para otro cambio
 

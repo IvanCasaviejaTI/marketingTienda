@@ -3307,6 +3307,71 @@
    "ia_rotacion": null
   },
   {
+   "clave": "tablero.lo-aprobado-en-el-drive",
+   "area": "tablero",
+   "tipo": "funcion",
+   "pantalla": "Lo aprobado en el Drive (el botón de la acción y de la tarjeta)",
+   "ruta": null,
+   "api": [
+    "GET /api/v1/calendario/barras/{id}/aprobados",
+    "GET /api/v1/calendario/tareas/{id}/aprobados"
+   ],
+   "quien": "El equipo de Tienda (promo, marca, quien aprueba); la agencia no",
+   "permiso": "Ver el calendario (la acción) o la tarjeta; una cuenta externa recibe 403",
+   "que_hace": "Al aprobar una imagen (o un envío entero, o al llevar la tarjeta a Finalizado), su original se guarda solo en «Materiales aprobados/<Acción> <año>/<Banners|RRSS|…>» del Drive del Escuadrón, con el nombre de la nomenclatura. «Ver lo aprobado en el Drive», en la ficha de la acción y en la tarjeta, abre esa carpeta (cualquiera con el link) y dice cuántos archivos hay, cuántos se están guardando y cuáles no tienen el original.",
+   "camino_feliz": "En la copia: aprobar una imagen de una tarjeta de prueba, abrir la ficha de su acción y tocar «Ver lo aprobado en el Drive»: la carpeta tiene la imagen en su subcarpeta.",
+   "casos_borde": [
+    "Una pieza reabierta sigue en la carpeta hasta que se aprueba la que la reemplaza; ahí pasa a «Versiones anteriores».",
+    "Una imagen de antes de la 0143 (solo la vista previa): queda «sin el original» y el botón lo dice.",
+    "Dos tarjetas de la misma acción con el mismo nombre: la segunda lleva « (2)»."
+   ],
+   "como_romperla": [
+    "Pedir el link con una cuenta de agencia (403); aprobar con el Drive caído (aprobar sale igual y se reintenta cada 10 minutos)."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Carpetas y copias en el Drive del Escuadrón (Materiales aprobados).",
+    "limpieza": "Borrar a mano la carpeta de la acción de prueba en el Drive del Escuadrón."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": 15000,
+   "ia_rotacion": null
+  },
+  {
+   "clave": "tablero.aprobados-al-drive",
+   "area": "tablero",
+   "tipo": "fondo",
+   "pantalla": "Lo aprobado al Drive (reintentos cada 10 minutos)",
+   "ruta": null,
+   "api": [],
+   "quien": "Nadie la ve: la nota quien abre «Ver lo aprobado en el Drive» y ve «Guardando N en el Drive…» que no baja",
+   "permiso": "Ninguno (proceso del servidor)",
+   "que_hace": "Lo aprobado queda anotado con la decisión y se guarda en el Drive apenas se contesta; esta vuelta (a los 2 minutos de arrancar y cada 10) reintenta lo que no pasó (el Drive caído, un reinicio en medio), con esperas de 5, 10, 20… minutos y hasta 8 intentos.",
+   "camino_feliz": "A la mañana, scripts/aprobados_al_drive.py (sin --aplicar) dice 0 archivos por guardar y ningún fallido.",
+   "casos_borde": [
+    "La carpeta de la acción borrada a mano (se vuelve a crear).",
+    "Lo de antes que quedó a medias (copiado y sin pasar lo viejo a «Versiones anteriores»): sigue desde ahí."
+   ],
+   "como_romperla": [
+    "Aprobar dos tarjetas de la misma acción casi a la vez (de a una en todo el proceso: la carpeta se crea una sola vez)."
+   ],
+   "usa_ia": false,
+   "critica": "media",
+   "datos": {
+    "crea": "Carpetas y copias en el Drive del Escuadrón (Materiales aprobados).",
+    "limpieza": "Nada (es lo aprobado)."
+   },
+   "donde": "solo_lectura_en_produccion",
+   "humo": [],
+   "umbral_ms": null,
+   "ia_rotacion": null,
+   "trabajos": [
+    "run_aprobados_al_drive_loop"
+   ]
+  },
+  {
    "clave": "tablero.reabrir",
    "area": "tablero",
    "tipo": "funcion",

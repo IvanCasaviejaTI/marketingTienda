@@ -15,6 +15,8 @@ tablero de tarjetas estilo Trello (0070).
   POST   /calendario/versiones/{id}/decision  — aprobar o pedir cambios (desde el 31/12/2026, imagen por imagen)
   GET    /calendario/archivos/{id}/historial  — la historia de una pieza: cada vez que se mandó y qué se dijo
   GET    /calendario/versiones/{id}/zip       — el ZIP original de la ronda, tal cual lo mandó la agencia
+  GET    /calendario/barras/{id}/aprobados    — lo aprobado de la acción en el Drive (el link y cuántos): solo el equipo
+  GET    /calendario/tareas/{id}/aprobados    — lo mismo, desde la tarjeta (con cuántos son de ella)
   GET    /calendario/entregas/imagenes/{id}   — una imagen (?tam=mini|grande)
   GET    /calendario/entregas?mundo=&rev=     — el tablero del mundo (5 columnas)
   GET    /calendario/entregas/metricas        — el análisis de entregas (rondas, tiempos y fechas por agencia)
@@ -72,8 +74,10 @@ import hashlib
 import json
 import logging
 from collections import Counter
+from collections.abc import Sequence
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Literal
 from urllib.parse import quote
 
@@ -85,7 +89,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.api.routes.calendario import (
-    _ID, Fecha, _exigir_gestion_de_tareas, _nueva_revision, _puede_gestionar_tareas, _puede_ver_el_mundo,
+    _ID, Fecha, _barra_o_404, _exigir_gestion_de_tareas, _nueva_revision, _puede_gestionar_tareas, _puede_ver_el_mundo,
     _rev_para, _ve_una_parte, ids_de_aprobadores_de, nombre_sin_mail, nombres_para_externo, poner_vence_a_mano,
     ve_el_nombre, vence_al_reabrir,
 )
@@ -107,6 +111,7 @@ from app.models.entregas import (
 from app.models.revision_ia import CalendarioRevisionIA
 from app.models.user import User
 from app.services import entregas as reglas
+from app.services import almacen, aprobados_drive
 from app.services import materiales, nombres_de_archivos, nomenclatura, revision_ia, sin_accion, tipos_de_tarea
 from app.services import veredictos as por_imagen
 from app.services.espacio import MB, entra, exigir_lugar, hay_lugar
@@ -1488,6 +1493,24 @@ async def bajar_zip(
             status_code=404,
             detail="El ZIP de este envío no se guardó porque no había lugar en la base: pedile el link a quien la hace.",
         )
+    if largo < almacen.TOPE_REFERENCIA:
+        # Desde el 01/01/2027 (lo aprobado al Drive) el ZIP va al Drive del
+        # almacén y acá queda la referencia: sale de ahí, comprobado contra su
+        # huella (503 si el Drive no contesta, 404 si ya no está).
+        valor = (await db.execute(
+            select(CalendarioVersionZip.datos).where(CalendarioVersionZip.version_id == version_id)
+        )).scalar_one_or_none()
+        if almacen.es_referencia(valor):
+            await db.close()
+            return Response(
+                content=await almacen.leer_para_servir(valor),
+                media_type="application/zip",
+                headers={
+                    "Content-Disposition": _adjunto(nombre),
+                    "Cache-Control": "private, max-age=31536000, immutable",
+                    "Content-Encoding": "identity",
+                },
+            )
     # La sesión del pedido ya no hace falta: se suelta su conexión antes de
     # mandar (FastAPI la cierra recién cuando termina la bajada).
     await db.close()
@@ -1595,6 +1618,83 @@ async def _leer_cabeceras(cabeceras: list[UploadFile], cuantas: int) -> list[byt
         datos = await cabeceras[i].read(reglas.MAX_BYTES_CABECERA + 1) if i < len(cabeceras) else None
         salida.append(datos if datos and len(datos) <= reglas.MAX_BYTES_CABECERA else None)
     return salida
+
+
+# Lo aprobado al Drive (0143, 01/01/2027): de cada suelta el navegador manda
+# también el ORIGINAL (`originales`, en el orden de `imagenes`; vacío en las
+# que salieron del ZIP). Se copia a un temporal de a 1 MB con su huella y sube
+# al Drive del almacén MIENTRAS la entrega sigue con lo demás (medir, nombrar,
+# renombrar el ZIP): casi no suma tiempo. Al final, en el archivo queda la
+# referencia (o, si el Drive no anduvo, los bytes, con el tope de los ZIP).
+# Lo aprobado se copia de ahí a «Materiales aprobados» (aprobados_drive).
+
+def _empieza_con(ruta: Path, cabecera: bytes) -> bool:
+    with open(ruta, "rb") as f:
+        return f.read(len(cabecera)) == cabecera
+
+
+async def _subir_original(tmp: almacen.Temporal, nombre: str | None, tipo: str | None) -> bytes | None:
+    """Sube un original al Drive del almacén y borra su temporal. Da la
+    referencia; si no hay Drive o no anduvo, los bytes (para la base, si
+    entran en el tope: `_guardar_el_zip`)."""
+    try:
+        ref = await almacen.guardar_ruta(almacen.ENTREGAS_ORIGINALES, nombre, tmp.ruta, tmp.n, tmp.sha256,
+                                         tipo or "application/octet-stream")
+        return ref if ref is not None else await asyncio.to_thread(tmp.ruta.read_bytes)
+    finally:
+        try:
+            tmp.ruta.unlink(missing_ok=True)
+        except OSError as exc:
+            logger.warning("entregas: no se pudo borrar el temporal de un original — %s", type(exc).__name__)
+
+
+async def _recibir_originales(originales: list[UploadFile], sueltas: list[dict],
+                              cabeceras: list[bytes | None]) -> dict[int, asyncio.Task]:
+    """Los originales de las sueltas (`sueltas`: las de _suelta_para_nombrar,
+    con su lugar en `imagenes`), cada uno ya subiendo: {parte: la subida}.
+    Queda sin original lo que no vino o vino vacío, lo que pasa de
+    MAX_BYTES_ORIGINAL o de MAX_BYTES_ORIGINALES entre todos, y lo que no
+    empieza con su cabecera (no es el archivo que se midió y se nombró)."""
+    subiendo: dict[int, asyncio.Task] = {}
+    total = 0
+    for a in sueltas:
+        parte = a["parte"]
+        if parte >= len(originales):
+            continue
+        tmp = await almacen.a_temporal(originales[parte].read, reglas.MAX_BYTES_ORIGINAL, "ct-original-")
+        if tmp is None:
+            continue
+        cabecera = cabeceras[parte] if parte < len(cabeceras) else None
+        if total + tmp.n > reglas.MAX_BYTES_ORIGINALES or (
+                cabecera and not await asyncio.to_thread(_empieza_con, tmp.ruta, cabecera)):
+            logger.info("entregas: el original de «%s» no se guarda (pasa del tope del pedido o no es el que se midió)",
+                        a["nombre"])
+            tmp.ruta.unlink(missing_ok=True)
+            continue
+        total += tmp.n
+        subiendo[parte] = asyncio.create_task(_subir_original(tmp, a["nombre"], a.get("tipo")))
+    return subiendo
+
+
+async def _poner_originales(subiendo: dict[int, asyncio.Task], fila_de_parte: dict[int, CalendarioVersionArchivo],
+                            ) -> list[tuple[CalendarioVersionArchivo, bytes]]:
+    """Espera las subidas y deja en cada archivo la referencia de su original.
+    Lo que no pudo ir al Drive vuelve como (archivo, bytes), para la base."""
+    a_la_base: list[tuple[CalendarioVersionArchivo, bytes]] = []
+    for parte, subida in subiendo.items():
+        try:
+            valor = await subida
+        except Exception as exc:  # noqa: BLE001  (queda sin original; la entrega sigue)
+            logger.warning("entregas: un original no se pudo guardar — %s", type(exc).__name__)
+            valor = None
+        fila = fila_de_parte.get(parte)
+        if not valor or fila is None:
+            continue
+        if almacen.es_referencia(valor):
+            fila.original = valor
+        else:
+            a_la_base.append((fila, valor))
+    return a_la_base
 
 
 def _nombre_de_suelta(parte: int, fila: dict | None, archivo: UploadFile) -> str:
@@ -1755,7 +1855,27 @@ def _arrastrado(version_id: str, tarea_id: str, orden: int, b: CalendarioVersion
     )
 
 
-async def _hay_lugar_para_el_zip(db: AsyncSession, peso: int, bytes_imagenes: int) -> bool:
+async def _bytes_en_la_base(db: AsyncSession) -> int:
+    """Lo que ocupan en la base los ZIP y los originales guardados con sus
+    bytes. Desde el 01/01/2027 (lo aprobado al Drive) los dos van al Drive del
+    almacén y acá queda solo la referencia (unos 250 bytes): esas filas no
+    cuentan, y el tope de los ZIP frena solo lo que de verdad está en la base
+    (lo que llegó cuando el Drive no anduvo). octet_length no trae el archivo:
+    lee el tamaño guardado."""
+    de_verdad = almacen.TOPE_REFERENCIA
+
+    def suma(columna):
+        largo = func.octet_length(columna)
+        return select(func.coalesce(func.sum(largo), 0)).where(largo >= de_verdad).scalar_subquery()
+
+    zips, originales = (await db.execute(
+        select(suma(CalendarioVersionZip.datos), suma(CalendarioVersionArchivo.original))
+    )).one()
+    return int(zips or 0) + int(originales or 0)
+
+
+async def _hay_lugar_para_el_zip(db: AsyncSession, peso: int, bytes_imagenes: int, *, ya_reservado: int = 0,
+                                 que: str = "el ZIP") -> bool:
     """Si el ZIP original de una ronda (`peso` bytes) se puede guardar: entra
     en el tope propio de los ZIP (ZIP_TOPE_MB, contando lo que ya ocupan los
     guardados con sus bytes) y además en la base, junto con las imágenes de
@@ -1766,19 +1886,23 @@ async def _hay_lugar_para_el_zip(db: AsyncSession, peso: int, bytes_imagenes: in
 
     Se llama adentro de _UN_ZIP_POR_VEZ, justo antes de guardar (ver
     _guardar_el_zip): a los guardados se les suman los que otra entrega ya
-    mandó y todavía no confirmó (`_zips_sin_confirmar`)."""
-    guardados = (await db.execute(
-        select(func.coalesce(func.sum(CalendarioVersionZip.tamano), 0))
-        .where(CalendarioVersionZip.datos.isnot(None))
-    )).scalar_one() + _zips_sin_confirmar
+    mandó y todavía no confirmó (`_zips_sin_confirmar`) y lo que esta misma
+    ya reservó (`ya_reservado`).
+
+    Desde el 01/01/2027 cuenta solo los bytes que de verdad están en la base
+    (`_bytes_en_la_base`): los ZIP que están en el Drive ya no frenan. Sirve
+    también para el original de una imagen suelta que no pudo ir al Drive
+    (`que`, para el log): va a la base con este mismo tope."""
+    guardados = await _bytes_en_la_base(db) + _zips_sin_confirmar + ya_reservado
     if not entra(guardados, peso, settings.ZIP_TOPE_MB):
         logger.error(
-            "entregas: los ZIP guardados ocupan %.1f MB y su tope es %d MB (ZIP_TOPE_MB): el de %.1f MB "
-            "no se guardó (la entrega sí). Para guardar más ZIP hay que subir el tope; no se borra nada.",
-            guardados / MB, settings.ZIP_TOPE_MB, peso / MB,
+            "entregas: los ZIP y originales guardados en la base ocupan %.1f MB y su tope es %d MB (ZIP_TOPE_MB): "
+            "%s de %.1f MB no se guardó (la entrega sí). Para guardar más hay que subir el tope o volver a tener "
+            "el Drive; no se borra nada.",
+            guardados / MB, settings.ZIP_TOPE_MB, que, peso / MB,
         )
         return False
-    return await hay_lugar(db, bytes_imagenes + peso)
+    return await hay_lugar(db, bytes_imagenes + ya_reservado + peso)
 
 
 # Guardar el ZIP de una entrega, de a uno en todo el proceso (revisión del
@@ -1802,7 +1926,9 @@ _zips_sin_confirmar = 0
 
 @asynccontextmanager
 async def _guardar_el_zip(db: AsyncSession, version_id: str, nombre: str | None, datos: bytes | None,
-                          bytes_imagenes: int, *, nombre_original: str | None = None, renombrado: bool | None = None):
+                          bytes_imagenes: int, *, nombre_original: str | None = None, renombrado: bool | None = None,
+                          valor: bytes | None = None,
+                          originales: Sequence[tuple[CalendarioVersionArchivo, bytes]] = ()):
     """El ZIP original de una ronda: se mira si hay lugar y se guarda, juntos
     y de a uno en todo el proceso (_UN_ZIP_POR_VEZ). Antes el control del
     tope iba afuera del candado: dos entregas con un ZIP grande casi a la vez
@@ -1815,21 +1941,39 @@ async def _guardar_el_zip(db: AsyncSession, version_id: str, nombre: str | None,
     igual (no es un 507) y nada se borra. Da si se guardó.
 
     Lo que guarda cuenta en `_zips_sin_confirmar` hasta que termina el
-    bloque: adentro va el commit de la entrega."""
+    bloque: adentro va el commit de la entrega.
+
+    Desde el 01/01/2027 (lo aprobado al Drive): `valor` es lo que subió al
+    Drive del almacén mientras tanto. Si es una referencia, va esa y no pasa
+    por el tope (en la base no ocupa nada); si no, los bytes como siempre.
+    `originales`: los de las sueltas que no pudieron ir al Drive, (su archivo,
+    sus bytes): van a la base con el mismo tope, y los que no entran quedan
+    sin original (si se aprueban, se le piden a la agencia)."""
     global _zips_sin_confirmar
-    if datos is None:
+    if datos is None and not originales:
         yield False
         return
     # Lo pendiente de la entrega se manda antes: adentro, solo esto.
     await db.flush()
+    guardado, reservado = False, 0
     async with _UN_ZIP_POR_VEZ:
-        guardado = await _hay_lugar_para_el_zip(db, len(datos), bytes_imagenes)
-        db.add(CalendarioVersionZip(
-            version_id=version_id, nombre=nombre, tamano=len(datos), datos=datos if guardado else None,
-            nombre_original=nombre_original, renombrado=renombrado,
-        ))
+        if datos is not None:
+            if almacen.es_referencia(valor):
+                guardado, columna = True, valor
+            else:
+                guardado = await _hay_lugar_para_el_zip(db, len(datos), bytes_imagenes)
+                columna = datos if guardado else None
+                reservado += len(datos) if guardado else 0
+            db.add(CalendarioVersionZip(
+                version_id=version_id, nombre=nombre, tamano=len(datos), datos=columna,
+                nombre_original=nombre_original, renombrado=renombrado,
+            ))
+        for fila, bytes_del_original in originales:
+            if await _hay_lugar_para_el_zip(db, len(bytes_del_original), bytes_imagenes, ya_reservado=reservado,
+                                            que=f"el original de «{fila.nombre}»"):
+                fila.original = bytes_del_original
+                reservado += len(bytes_del_original)
         await db.flush()
-        reservado = len(datos) if guardado else 0
         _zips_sin_confirmar += reservado
     try:
         yield guardado
@@ -1940,6 +2084,7 @@ async def entregar(
     porQueFaltan: str = Form("", max_length=5000),
     archivos: str | None = Form(None, max_length=reglas.LARGO_ARCHIVOS),
     cabeceras: list[UploadFile] | None = File(None),
+    originales: list[UploadFile] | None = File(None),
     current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
@@ -1989,7 +2134,13 @@ async def entregar(
     entero y las cabeceras), nombra, renombra el ZIP antes de guardarlo y
     anota cada archivo. Si la tarjeta pide el SKU (reglas.requiere_sku), sin
     `archivos` (una pantalla de antes), con solo un link o con algún archivo
-    sin un SKU válido no se entrega."""
+    sin un SKU válido no se entrega.
+
+    Desde el 01/01/2027 (lo aprobado al Drive) viajan también `originales`:
+    el original de cada suelta (ver `_recibir_originales`), que sube al Drive
+    del almacén mientras la entrega sigue; y el ZIP, ya renombrado, también va
+    al Drive (en la base queda la referencia). Lo que se apruebe se copia de
+    ahí a «Materiales aprobados/<Acción> <año>» (app/services/aprobados_drive.py)."""
     imagenes, miniaturas = imagenes or [], miniaturas or []
     tarea, barra = await _tarea_y_barra(db, tarea_id, current_user, bloquear=True)
     entrega = await _entrega_bloqueada(db, tarea_id)
@@ -2125,6 +2276,8 @@ async def entregar(
     # principio de cada una (en un hilo). Manda lo que mide el servidor.
     del_cabeceras = await _leer_cabeceras(cabeceras or [], len(imagenes))
     envio = [_suelta_para_nombrar(i, por_parte.get(i), imagenes[i], leidas[i][0], del_cabeceras[i]) for i in sueltas]
+    # El original de cada suelta (0143), ya subiendo al Drive mientras sigue lo demás.
+    originales_subiendo = await _recibir_originales(originales or [], envio, del_cabeceras)
     medidas_zip: dict[int, tuple[int, int] | None] = {}
     tipos_zip: dict[int, str] = {}
     if zip_datos is not None and del_zip_a_nombrar:
@@ -2176,6 +2329,12 @@ async def entregar(
                                zip_nombre)
             else:
                 zip_datos, nuevo_de_indice = renombrado, cambios
+    # El ZIP, ya con sus nombres, al Drive del almacén (0143) mientras sigue lo
+    # demás: en la base queda solo la referencia. Si el Drive no anduvo, los
+    # bytes como siempre (con el tope de los ZIP).
+    zip_al_drive = asyncio.create_task(
+        almacen.guardar(almacen.ENTREGAS_ZIP, nombre_del_zip, zip_datos, "application/zip")
+    ) if zip_datos is not None else None
 
     # Lo del ZIP que el navegador no pudo mostrar, a los lugares de imagen que
     # quedan (19/11/2026: un ZIP con solo el PDF del folleto se rechazaba, y
@@ -2263,6 +2422,7 @@ async def entregar(
     # después el ZIP por su lugar en el índice.
     archivo_de_parte: dict[int, str] = {}
     archivo_de_indice: dict[int, str] = {}
+    fila_de_parte: dict[int, CalendarioVersionArchivo] = {}
     for orden, (a, n) in enumerate(zip(envio, nombrados)):
         fila = _fila_de_archivo(versionId, tarea_id, orden, a, n)
         # Lo que reemplaza de antes (31/12/2026): la historia de esa pieza.
@@ -2270,6 +2430,7 @@ async def entregar(
         db.add(fila)
         if a["origen"] == "suelta":
             archivo_de_parte[a["parte"]] = fila.id
+            fila_de_parte[a["parte"]] = fila
         else:
             archivo_de_indice[a["indice"]] = fila.id
     # Lo aprobado que no volvió a venir, al final del envío y ya aprobado
@@ -2339,8 +2500,14 @@ async def entregar(
     # El ZIP original, al final y antes de la revisión del calendario (su
     # fila es una sola para todos: no se la tiene tomada mientras se espera
     # el turno del ZIP). Lo que guarda cuenta para el tope hasta el commit.
+    # Lo que subió al Drive mientras tanto (0143): cada original, con su
+    # referencia en su archivo (o a la base, si el Drive no anduvo y entra en
+    # el tope); el ZIP, su referencia.
+    originales_a_la_base = await _poner_originales(originales_subiendo, fila_de_parte)
+    zip_valor = await zip_al_drive if zip_al_drive is not None else None
     async with _guardar_el_zip(db, versionId, nombre_del_zip, zip_datos, bytes_imagenes, nombre_original=zip_nombre,
-                               renombrado=zip_renombrado) as zip_guardado:
+                               renombrado=zip_renombrado, valor=zip_valor,
+                               originales=originales_a_la_base) as zip_guardado:
         rev = await _nueva_revision(db, barra.mundo)
         await db.commit()
     # La IA la revisa en segundo plano: arranca después de contestar (y ya
@@ -2408,6 +2575,7 @@ async def sumar_archivos(
     miniaturas: list[UploadFile] | None = File(None),
     archivos: str | None = Form(None, max_length=reglas.LARGO_ARCHIVOS),
     cabeceras: list[UploadFile] | None = File(None),
+    originales: list[UploadFile] | None = File(None),
     current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
@@ -2428,7 +2596,10 @@ async def sumar_archivos(
 
     `faltan` (JSON, como al entregar): las piezas del pedido que siguen
     faltando, medidas de nuevo en el navegador con lo que se suma. Solo
-    achica la lista de la versión: sumar no hace faltar nada."""
+    achica la lista de la versión: sumar no hace faltar nada.
+
+    `originales` (01/01/2027), como al entregar: el de cada imagen, al Drive
+    del almacén, para guardarlo en «Materiales aprobados» si se aprueba."""
     imagenes, miniaturas = imagenes or [], miniaturas or []
     version = await db.get(CalendarioVersion, version_id)
     if version is None:
@@ -2518,6 +2689,7 @@ async def sumar_archivos(
     del_cabeceras = await _leer_cabeceras(cabeceras or [], len(imagenes))
     envio = [_suelta_para_nombrar(i, por_parte.get(i), imagenes[i], leidas[i][0], del_cabeceras[i])
              for i in range(len(imagenes))]
+    originales_subiendo = await _recibir_originales(originales or [], envio, del_cabeceras)
     piezas_pedidas = tipos_de_tarea.piezas_del_pedido(tarea.tipo, list(tarea.opciones or []))
     if contexto is not None:
         nombrados = nomenclatura.nombres_con_nomenclatura(
@@ -2575,8 +2747,11 @@ async def sumar_archivos(
     elif anterior_ia is None:
         volver_a_mirar = True
     resumen = await _resumen(db, tarea.id)
-    rev = await _nueva_revision(db, barra.mundo)
-    await db.commit()
+    originales_a_la_base = await _poner_originales(originales_subiendo, dict(enumerate(nuevos_archivos)))
+    async with _guardar_el_zip(db, version.id, None, None, sum(len(g) + len(m) for g, _, m, _ in leidas),
+                               originales=originales_a_la_base):
+        rev = await _nueva_revision(db, barra.mundo)
+        await db.commit()
     if volver_a_mirar and revision_ia.activa():
         background_tasks.add_task(revision_ia.revisar_version, version.id)
     return {
@@ -2646,6 +2821,7 @@ class DecisionNueva(BaseModel):
 async def decidir(
     version_id: str,
     payload: DecisionNueva,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(require_nucleo()),
     db: AsyncSession = Depends(get_db),
 ):
@@ -2688,7 +2864,12 @@ async def decidir(
     await reglas.dar_por_leidos(db, current_user.id, barra.id, tarea.id)
     resumen = await _resumen(db, tarea.id)
     rev = await _nueva_revision(db, barra.mundo)
+    tarea_id = tarea.id
     await db.commit()
+    # Lo aprobado, al Drive (0143): ya quedó anotado con la decisión; el Drive
+    # trabaja después de contestar (aprobar sigue siendo instantáneo).
+    if resultado in aprobados_drive.DECIDIDOS:
+        background_tasks.add_task(aprobados_drive.archivar_en_segundo_plano, tarea_id)
     return {
         "id": version.id, "rev": _rev_para(current_user, rev), "resultado": resultado, "entrega": resumen,
         "avisados": avisados,
@@ -2899,6 +3080,15 @@ async def _aplicar_decision(
         fase.aprobada_at = ahora
     await db.flush()
     await reglas.recalcular(db, entrega, tarea)
+    # Lo aprobado, al Drive (0143, Ivan, 31/12/2026: «cuando nosotros
+    # aprobamos una imagen, que se guarde automáticamente en el Drive»): queda
+    # anotado en esta misma transacción, así una aprobación nunca se pierde
+    # porque el Drive no anduvo; el Drive trabaja después de contestar.
+    await aprobados_drive.anotar(
+        db, tarea=tarea, barra=barra, version_id=version.id, resultado=resultado,
+        veredicto_de=None if por_archivo is None else {k: v for k, (v, _) in por_archivo.items()},
+        usuario_id=current_user.id,
+    )
 
     # Los avisos: uno por persona y por decisión, nunca a uno mismo. Lo que
     # es "para quien la hace" le llega a la persona asignada y, si la tarjeta
@@ -2962,6 +3152,50 @@ async def _aplicar_decision(
 
 
 # ---------------------------------------------------------------------------
+# Lo aprobado en el Drive (0143, 01/01/2027)
+# ---------------------------------------------------------------------------
+# «Ver lo aprobado en el Drive», en la ficha de la acción y en la tarjeta: la
+# carpeta de la acción («cualquiera con el link puede ver») y cuántos archivos
+# hay, cuántos se están guardando y cuáles no tienen el original. Solo el
+# equipo: la carpeta junta lo aprobado de todas las agencias de la acción, así
+# que una cuenta externa recibe 403 (Ivan, 01/01/2027: la agencia no ve el link).
+
+_APROBADOS_DEL_EQUIPO = "Lo aprobado en el Drive lo ve el equipo"
+
+
+@router.get("/barras/{barra_id}/aprobados")
+async def aprobados_de_la_accion(
+    barra_id: str,
+    current_user: User = Depends(require_permission("calendario.view")),
+    db: AsyncSession = Depends(get_db),
+):
+    """{link, carpeta, archivados, pendientes, fallidos, sinOriginal} de la
+    acción. `link` en null mientras no se guardó nada (la carpeta se crea con
+    el primer archivo aprobado)."""
+    if externos.es_externo(current_user):
+        raise HTTPException(status_code=403, detail=_APROBADOS_DEL_EQUIPO)
+    barra = await _barra_o_404(db, barra_id, current_user)
+    return await aprobados_drive.estado_de_la_carpeta(db, barra.id)
+
+
+@router.get("/tareas/{tarea_id}/aprobados")
+async def aprobados_de_la_tarjeta(
+    tarea_id: str,
+    current_user: User = Depends(require_nucleo()),
+    db: AsyncSession = Depends(get_db),
+):
+    """Lo mismo desde la tarjeta: la carpeta de su acción (o la suya, si no
+    tiene acción), con `tarea`: cuántos de esos son de esta tarjeta."""
+    if externos.es_externo(current_user):
+        raise HTTPException(status_code=403, detail=_APROBADOS_DEL_EQUIPO)
+    tarea, barra = await _tarea_y_barra(db, tarea_id, current_user)
+    if not _puede_ver(current_user, barra.mundo, tarea):
+        raise HTTPException(status_code=404, detail=_NO_EXISTE_LA_TAREA)
+    return await aprobados_drive.estado_de_la_carpeta(
+        db, aprobados_drive.clave_de_carpeta(barra.id, tarea.id), tarea.id)
+
+
+# ---------------------------------------------------------------------------
 # Mover la tarjeta en el tablero
 # ---------------------------------------------------------------------------
 
@@ -2994,6 +3228,7 @@ class Movimiento(BaseModel):
 async def mover(
     tarea_id: str,
     payload: Movimiento,
+    background_tasks: BackgroundTasks,
     current_user: User = Depends(require_permission("tablero.view")),
     db: AsyncSession = Depends(get_db),
 ):
@@ -3031,8 +3266,15 @@ async def mover(
     resultado = None
     if accion == "nada":
         return {"id": tarea_id, "columna": actual, "rev": None, "avisados": 0}
+    al_drive = False
     if accion == "a-mano":
         await _mover_a_mano(db, entrega, tarea, actual, payload.a, ahora, current_user)
+        if payload.a == "finalizado":
+            # Llevarla a Finalizado a mano también guarda lo aprobado en el
+            # Drive (Ivan, 01/01/2027): se da por aprobada, así que también lo
+            # que esperaba revisión. Lo que volvió con cambios, no.
+            al_drive = await aprobados_drive.anotar_lo_aprobado(
+                db, tarea=tarea, barra=barra, usuario_id=current_user.id) > 0
     elif accion == "arrancar":
         entrega.columna_manual = None
         entrega.iniciada_at = ahora
@@ -3056,6 +3298,7 @@ async def mover(
         )
         # Arrastrar a Finalizado o devolverla es decidir: como en `decidir`.
         await reglas.dar_por_leidos(db, current_user.id, barra.id, tarea.id)
+        al_drive = resultado in aprobados_drive.DECIDIDOS
     elif accion == "archivar":
         entrega.archivada_at = ahora
         entrega.archivada_por_id = current_user.id
@@ -3078,6 +3321,8 @@ async def mover(
     columna = reglas.columna_de_entrega(entrega)
     rev = await _nueva_revision(db, barra.mundo)
     await db.commit()
+    if al_drive:
+        background_tasks.add_task(aprobados_drive.archivar_en_segundo_plano, tarea_id)
     return {
         "id": tarea_id, "columna": columna, "resultado": resultado, "avisados": avisados,
         "rev": _rev_para(current_user, rev), "entrega": await _resumen(db, tarea_id),
