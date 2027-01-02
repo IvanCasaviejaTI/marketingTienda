@@ -22,8 +22,9 @@ export function EtiquetasDeLaBase({ producto, ahora = new Date() }: { producto: 
   const frescura = frescuraDelPrecio(producto.precio_visto, ahora);
   const desde = sinCambiosDesde(producto.precio_desde, ahora);
   const disponible = disponibilidad(producto.disponible);
-  // De un producto nuevo el precio siempre es de ahora: solo lo de la base dice cuán fresco es el suyo.
-  const textoFrescura = producto.origen !== "base" ? null
+  // Lo que vino en vivo tiene el precio de ahora: solo se dice de lo confirmado («De la base») y de lo que se
+  // muestra con el precio guardado (un «Nuevo» que la base ya tenía y no volvió en vivo: «de hace 3 días»).
+  const textoFrescura = producto.origen !== "base" && frescura.tipo === "ahora" ? null
     : frescura.tipo === "ahora" ? t("precios.base.precioAhora")
     : frescura.tipo === "hoy" ? t("precios.base.precioHoy")
     : frescura.tipo === "ayer" ? t("precios.base.precioAyer")

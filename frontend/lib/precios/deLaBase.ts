@@ -2,10 +2,11 @@
  * Buscar precios con la base viva de productos de la competencia (Ivan, 31/12/2026: «que cuando tenga
  * que volver a buscar, además de buscar nuevos resultados, pueda contar con la base que ya se fue
  * guardando»). Lo que ya se conocía se ve enseguida, marcado «De la base» y con cuán fresco es su
- * precio; lo que apareció en esta búsqueda, «Nuevo». Puro: lo usa app/(dashboard)/precios/page.tsx.
+ * precio; lo demás, «Nuevo». Puro: lo usa app/(dashboard)/precios/page.tsx.
  *
  * Los campos los manda el servidor en cada producto (backend/app/services/buscar_con_la_base.py):
- * - origen: «base» (ya estaba en la base) o «nuevo» (apareció en esta búsqueda).
+ * - origen: «base» (ya estaba confirmado para esta búsqueda: Ivan, 01/01/2027) o «nuevo» (no lo estaba,
+ *   aunque la base ya lo tuviera de la semilla o de otra búsqueda).
  * - precio_visto: cuándo se vio ese precio (ISO). El de una cadena que contestó ahora es de ahora; el
  *   de la base que no se pudo poner al día, el de la última vez.
  * - precio_desde: desde qué día el precio es el mismo, si la base lo sabe.
@@ -90,7 +91,7 @@ export function aplicarAlDia<T extends ConLaBase>(items: T[], alDia: T[], muerto
     .map((it) => (it.id_base && porId.has(it.id_base) ? { ...it, ...porId.get(it.id_base)! } : it))
 }
 
-/** Cuántos de lo que se ve ya estaban en la base y cuántos son nuevos. */
+/** Cuántos de lo que se ve ya estaban confirmados para esta búsqueda y cuántos son nuevos. */
 export function contarOrigen(items: ConLaBase[]): { base: number; nuevo: number } {
   let base = 0
   let nuevo = 0

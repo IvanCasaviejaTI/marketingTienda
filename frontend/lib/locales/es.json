@@ -1651,8 +1651,8 @@
     "base": {
       "deLaBase": "De la base",
       "nuevo": "Nuevo",
-      "ayudaBase": "Valentina ya lo había encontrado: está guardado en la base de productos de la competencia",
-      "ayudaNuevo": "Apareció en esta búsqueda y ya quedó guardado en la base",
+      "ayudaBase": "Valentina ya lo había confirmado para esta búsqueda: está en la base de productos de la competencia",
+      "ayudaNuevo": "No estaba confirmado para esta búsqueda; ya quedó guardado en la base",
       "precioAhora": "precio de ahora",
       "precioHoy": "precio de hoy",
       "precioAyer": "precio de ayer",

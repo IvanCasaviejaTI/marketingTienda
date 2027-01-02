@@ -1564,8 +1564,8 @@
     "base": {
       "deLaBase": "Saved",
       "nuevo": "New",
-      "ayudaBase": "Valentina had already found it: it's saved in the competitors' product base",
-      "ayudaNuevo": "Showed up in this search and is now saved in the base",
+      "ayudaBase": "Valentina had already confirmed it for this search: it's in the competitors' product base",
+      "ayudaNuevo": "It wasn't confirmed for this search yet; it's now saved in the base",
       "precioAhora": "price from now",
       "precioHoy": "price from today",
       "precioAyer": "price from yesterday",
