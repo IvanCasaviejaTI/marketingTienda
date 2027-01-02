@@ -23,6 +23,8 @@ visto más recientemente; para los veredictos, la persona y después lo más nue
 hay algo nuevo en el Drive (un pedido) y se trae.
 
 Sin Drive (una PC, las pruebas) es una base en memoria que empieza vacía. En las pruebas: FijosEnMemoria.
+
+Con BASE_VIVA=0 (base_viva.encendida) no se crea: precalentar no hace nada y base_viva contesta vacío sin pasar por acá.
 """
 from __future__ import annotations
 
@@ -980,7 +982,11 @@ def olvidar() -> None:
 
 
 def precalentar() -> None:
-    """Arranca la carga del Drive en un hilo (al arrancar el servidor), para que la primera búsqueda ya la tenga."""
+    """Arranca la carga del Drive en un hilo (al arrancar el servidor), para que la primera búsqueda ya la tenga. Con
+    BASE_VIVA=0, nada: ni se baja ni ocupa memoria."""
+    if not bv.encendida():
+        logger.info("base_viva: apagada (BASE_VIVA=0): no se carga")
+        return
     base_del_proceso().asegurar()
 
 

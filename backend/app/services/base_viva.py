@@ -23,10 +23,17 @@ Quién la llena y quién la usa:
   guarda (guardar_veredictos). Un link que ya no anda: marcar_link_muerto.
 - Productos relacionados: lo que una búsqueda atada a un SKU de Tienda (o una persona) dio por equivalente
   (confirmados_para) se propone como par, para que una persona lo confirme. Nunca se arma un par solo.
+
+**El interruptor: `BASE_VIVA=0`** (o false, no, off) en las variables de Render la apaga del todo (encendida): el
+servidor no la baja del Drive ni la tiene en memoria, no guarda nada, la corrida de los lunes no la siembra, Buscar
+precios busca y filtra como antes (sin adelanto, sin etiquetas y con la IA revisando todo) y Relacionadas no propone
+ni aprende nada. Las funciones de abajo contestan vacío (BaseApagada). Sin poner o «1», prendida. Lo que ya está en
+el Drive queda como estaba: al volver a prenderla, se sigue desde ahí.
 """
 from __future__ import annotations
 
 import hashlib
+import os
 import re
 import unicodedata
 from dataclasses import dataclass, field, replace
@@ -366,6 +373,47 @@ class Base(Protocol):
     async def estado(self) -> dict: ...
 
 
+def encendida(env=None) -> bool:
+    """BASE_VIVA: «0» (o false, no, off) apaga la base viva del todo (ver el principio del módulo); sin poner o «1»,
+    prendida."""
+    env = os.environ if env is None else env
+    return (env.get("BASE_VIVA") or "1").strip().lower() not in ("0", "false", "no", "off")
+
+
+class BaseApagada:
+    """La base con BASE_VIVA=0: contesta vacío al toque, no guarda nada y no ocupa memoria."""
+
+    async def buscar(self, consulta, cadenas=None, limite=LIMITE):
+        return []
+
+    async def obtener(self, ids):
+        return {}
+
+    async def agregar_o_actualizar(self, productos):
+        return 0
+
+    async def veredictos(self, clase, ids=None, sku_ti=None):
+        return {}
+
+    async def conocidos(self, clase, cadenas=None, sku_ti=None):
+        return []
+
+    async def guardar_veredictos(self, vs):
+        return 0
+
+    async def marcar_link_muerto(self, id_):
+        return False
+
+    async def confirmados_para(self, sku_ti):
+        return []
+
+    async def estado(self):
+        return {"lista": False, "apagada": True, "con_drive": False, "error": None, "productos": 0, "por_cadena": {},
+                "veredictos": 0, "semilla": None, "bytes_en_drive": 0, "cargada_en_s": None, "ultimo_guardado": None,
+                "sin_guardar": 0}
+
+
+APAGADA = BaseApagada()
 _base: Base | None = None
 
 
@@ -377,11 +425,16 @@ def usar(base: Base | None) -> Base | None:
 
 
 def _la_base() -> Base:
+    """La que se puso con usar (las pruebas); si no, con BASE_VIVA=0 la apagada (sin crear la del Drive: nada en
+    memoria) y si no, la del servidor."""
     global _base
-    if _base is None:
-        from app.services import base_viva_drive  # noqa: PLC0415
+    if _base is not None:
+        return _base
+    if not encendida():
+        return APAGADA
+    from app.services import base_viva_drive  # noqa: PLC0415
 
-        _base = base_viva_drive.base_del_proceso()
+    _base = base_viva_drive.base_del_proceso()
     return _base
 
 
