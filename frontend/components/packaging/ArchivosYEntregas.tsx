@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
-import { Check, Download, Send, Trash2, X } from 'lucide-react'
+import { Check, CheckCircle2, Download, Send, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { packagingApi } from '@/lib/api'
 import { extractErrorDetail } from '@/lib/errors'
@@ -283,6 +283,10 @@ export function EntregasDelPedido({ solicitudId, estado, entregas, puedoRevisar,
   const [archivos, setArchivos] = useState<File[]>([])
   const [enviando, setEnviando] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // «Listo: comentaste…» va al lado del botón, no en el aviso flotante de arriba: en el celular ese aviso
+  // tapaba el encabezado de la ficha (el nombre del pedido y la ✕) y, con el historial arriba, el comentario
+  // nuevo (QA del 31/12/2026, a 390 px). Queda hasta que empieza a escribir o adjuntar otro.
+  const [listo, setListo] = useState<string | null>(null)
 
   async function mandar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -292,9 +296,10 @@ export function EntregasDelPedido({ solicitudId, estado, entregas, puedoRevisar,
     }
     setEnviando(true)
     setError(null)
+    setListo(null)
     try {
       const { data } = await packagingApi.entregar(solicitudId, { etapa, comentario, archivos })
-      toast.success(avisoAlMandar(data.estado, data.avisados))
+      setListo(avisoAlMandar(data.estado, data.avisados))
       setComentario('')
       setArchivos([])
       onCambio()
@@ -314,14 +319,20 @@ export function EntregasDelPedido({ solicitudId, estado, entregas, puedoRevisar,
             <label className="block text-sm font-medium text-slate-700 dark:text-slate-200">
               Comentario
               <textarea className={CAJA_DE_TEXTO} rows={2} maxLength={5000} value={comentario}
-                onChange={e => { setComentario(e.target.value); setError(null) }}
+                onChange={e => { setComentario(e.target.value); setError(null); setListo(null) }}
                 placeholder={textos.placeholder} />
             </label>
           </div>
-          <ElegirArchivosPackaging valor={archivos} onCambiar={a => { setArchivos(a); setError(null) }} />
+          <ElegirArchivosPackaging valor={archivos} onCambiar={a => { setArchivos(a); setError(null); setListo(null) }} />
           {error && <Aviso tono="peligro" role="alert">{error}</Aviso>}
           <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-2">
-            <p className={`min-w-0 flex-1 text-xs ${TEXTO_SUAVE}`}>{textos.ayuda}</p>
+            <p className="min-w-0 flex-1 text-xs">
+              {/* Siempre está (vacío hasta mandar): así el lector de pantalla dice el «Listo» cuando aparece. */}
+              <span role="status" className="flex items-start gap-1.5 font-medium text-emerald-700 dark:text-emerald-300">
+                {listo && <><CheckCircle2 className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />{listo}</>}
+              </span>
+              {!listo && <span className={TEXTO_SUAVE}>{textos.ayuda}</span>}
+            </p>
             <Boton type="submit" variante="primario" cargando={enviando} icono={<Send className="h-4 w-4" aria-hidden />} className="rounded-lg">
               {enviando ? textos.enviando : textos.boton}
             </Boton>

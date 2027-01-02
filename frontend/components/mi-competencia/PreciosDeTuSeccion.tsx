@@ -264,8 +264,11 @@ function TablaDeCadenas({ datos, elegida, enCurso, onElegir, onPonerAlDia }: {
   // La semana más nueva primero, como en los productos de abajo: en el celular
   // es la que se ve sin deslizar (antes quedaba a la derecha, escondida).
   const columnas = semanasDeLaMasNueva(datos.semanas)
-  // La columna de la cadena queda fija al deslizar; con la sombra se ve que lo de atrás corre.
-  const fija = (corrida: boolean) => `sticky left-0 z-10 ${corrida ? 'shadow-[6px_0_6px_-6px_rgb(15_23_42/0.25)] dark:shadow-[6px_0_6px_-6px_rgb(0_0_0/0.7)]' : ''}`
+  // La columna de la cadena queda fija al deslizar; cuando lo de atrás corre, una línea y una sombra a su
+  // derecha lo muestran. Van en un ::after y no en `box-shadow`: la tabla es `border-collapse: collapse`
+  // (la base de Tailwind) y ahí Chrome no pinta la sombra de las celdas. No se veía ni en claro ni en
+  // oscuro: los números quedaban cortados contra la columna, sin ningún borde (QA del 01/01/2027, a 390 px).
+  const fija = (corrida: boolean) => `sticky left-0 z-10 ${corrida ? 'after:pointer-events-none after:absolute after:inset-y-0 after:left-full after:w-2 after:border-l after:border-slate-200 after:bg-gradient-to-r after:from-slate-900/10 after:to-transparent dark:after:border-slate-700 dark:after:from-black/60' : ''}`
   return (
     <Deslizable className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
       {(corrida) => (
