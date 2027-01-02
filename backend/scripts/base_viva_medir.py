@@ -436,7 +436,8 @@ def main(argv=None) -> int:
     if suma is not None and medido["productos"]:
         cada_100k = round(suma * 100_000 / medido["productos"], 1)
         resumen["mb_cada_100_000"] = cada_100k
-        if medido["productos"] < 0.95 * PRODUCTOS_SEMILLA_COMPLETA:
+        # Con pocas cadenas, lo fijo de cada una pesa de más: se estima recién desde 50.000 productos.
+        if 50_000 <= medido["productos"] < 0.95 * PRODUCTOS_SEMILLA_COMPLETA:
             resumen["estimado_semilla_completa_mb"] = round(cada_100k * PRODUCTOS_SEMILLA_COMPLETA / 100_000)
     decir("")
     decir(f"=== La base suma {suma} MB residentes al servidor ({n(medido['productos'])} productos: "
