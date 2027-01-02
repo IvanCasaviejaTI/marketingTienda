@@ -758,9 +758,15 @@ async def actualizar(
     """«Actualizar ahora»: vuelve a buscar ya los productos de la relación en
     sus cadenas (como el chequeo diario, con sus avisos) y pone al día el de
     Tienda. Con tope: hasta TOPE_ACTUALIZAR productos, y si se buscaron hace
-    menos de ESPERA_ACTUALIZAR, no se vuelve a buscar."""
+    menos de ESPERA_ACTUALIZAR, no se vuelve a buscar.
+
+    Con la base viva de productos (app/services/listas_con_la_base.py): va
+    directo a lo que la base ya conoce en vez de buscarlo, y lo que lee la pone
+    al día. Con BASE_VIVA=0, como antes."""
+    from app.services import base_viva
+    from app.services import listas_con_la_base as lcb
     from app.services.scraper.live_search import DESDE_LA_OFICINA
-    from app.services.watchlist_service import aplicar_chequeo, chequear_item
+    from app.services.watchlist_service import aplicar_chequeo, chequear_con_la_base, leer_con_la_base
 
     rel, lista = await _relacion(db, relacion_id, current_user.id, solo_dueno=False)
     # Los de las cadenas que no dejan entrar al servidor (Super en Casa, Electrohogar) no se
@@ -769,16 +775,26 @@ async def actualizar(
     ahora = datetime.now(timezone.utc)
     recientes = [it for it in items if it.ultimo_chequeo and ahora - it.ultimo_chequeo < ESPERA_ACTUALIZAR]
     al_dia = bool(items) and len(recientes) == len(items)
+    lectura = None
     if not al_dia and lista.estado == "activa":
-        encontrados = await asyncio.gather(*(chequear_item(it) for it in items))
+        pistas, leidos = {}, {}
+        if base_viva.encendida():
+            pistas = await lcb.pistas_de([lcb.fila_de(it, rel.ti_sku) for it in items])
+            lectura, leidos = lcb.Lectura(), await leer_con_la_base(items, pistas)
+        encontrados = await asyncio.gather(
+            *(chequear_con_la_base(it, pistas.get(it.id), leidos.get(it.id), lectura) for it in items))
         for it, encontrado in zip(items, encontrados):
             await aplicar_chequeo(db, it, encontrado)
+            if lectura is not None:
+                lectura.leido(it, encontrado, en_la_cadena=True)
     cat = productos_ti.catalogo_si_esta() or await _catalogo()
     p = cat.por_sku.get(rel.ti_sku)
     if p:
         rel_svc._ti_a_relacion(rel, p)
     rel.ultimo_chequeo = ahora
     await db.commit()
+    if lectura is not None:
+        await lcb.alimentar(lectura.a_dict())   # en memoria: unos milisegundos, con tope
     return {"al_dia": al_dia, **(await _respuesta(db, rel))}
 
 

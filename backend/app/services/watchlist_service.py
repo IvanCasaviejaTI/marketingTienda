@@ -156,7 +156,7 @@ def _el_del_link(registros: list[ProductRecord], item: WatchlistItem) -> Product
     return None
 
 
-async def chequear_item(item: WatchlistItem) -> ProductRecord | str | None:
+async def chequear_item(item: WatchlistItem, sin_link: bool = False) -> ProductRecord | str | None:
     """Re-busca el producto de un item guardado invocando el adapter de su
     propia cadena con el término de búsqueda original. Match por sku si el
     item lo tiene; si no (los ítems de DIMM, Stienda, Zona Tecno y AMV
@@ -187,14 +187,17 @@ async def chequear_item(item: WatchlistItem) -> ProductRecord | str | None:
 
     Los de las cadenas que no dejan entrar al servidor (live_search.DESDE_LA_OFICINA)
     no llegan acá: el chequeo diario no los elige (_activos) y «Actualizar ahora»
-    de una relación los saltea. La búsqueda queda para el día que dejen entrar."""
+    de una relación los saltea. La búsqueda queda para el día que dejen entrar.
+
+    `sin_link`: el link del ítem ya se leyó (o la base viva sabe que no anda:
+    chequear_con_la_base) y no se vuelve a pedir; directo a la búsqueda."""
     buscar_fn = _BUSCAR_POR_CADENA.get(item.tienda)
     if not buscar_fn:
         logger.warning("watchlist: cadena desconocida '%s' para item %s", item.tienda, item.id)
         return None
 
     link = getattr(item, "url", None)
-    if item.sku and link and item.tienda in POR_LINK:
+    if item.sku and link and item.tienda in POR_LINK and not sin_link:
         try:
             del_link = await asyncio.to_thread(leer_link, item.tienda, link)
         except Exception as exc:
@@ -230,13 +233,17 @@ async def chequear_item(item: WatchlistItem) -> ProductRecord | str | None:
     return None
 
 
-async def chequear_por_lotes(items: list[WatchlistItem]) -> dict[int, ProductRecord | str | None]:
+async def chequear_por_lotes(items: list[WatchlistItem],
+                             codigos: dict[int, str] | None = None) -> dict[int, ProductRecord | str | None]:
     """Lo mismo que `chequear_item`, para muchos ítems juntos: por cadena y
     con el código que ya tiene guardado cada uno, en la sucursal de cada uno
     (scraper/por_codigo.py): GDU de a 100, Ta-Ta y El Dorado de a 100 por
     sucursal, FarmaShop, Botiga, Mosca y Pigalle de a 10, Farmacity de a 50,
     Electrohogar de a 100 (por su id), Super en Casa de a 50 por local. Las
     cadenas van en paralelo; cada una, lote por lote.
+
+    `codigos`: {item.id: código} para los ítems sin código que la base viva
+    conoce (listas_con_la_base, pista CODIGO): van en lote con ese.
 
     Devuelve {item.id: lo que habría devuelto chequear_item}: el ProductRecord,
     NO_CARGADO (la cadena lo tiene, pero no en la sucursal del ítem) o None
@@ -247,11 +254,13 @@ async def chequear_por_lotes(items: list[WatchlistItem]) -> dict[int, ProductRec
 
     por_sitio: dict[str, list[tuple[str, str | None]]] = {}
     sitio_de: dict[int, str] = {}
+    codigo_de: dict[int, str | None] = {}
     for it in items:
-        sitio = por_codigo.sitio_para(it.tienda, it.sku, it.sucursal_id)
+        codigo_de[it.id] = it.sku or (codigos or {}).get(it.id)
+        sitio = por_codigo.sitio_para(it.tienda, codigo_de[it.id], it.sucursal_id)
         if sitio:
             sitio_de[it.id] = sitio
-            por_sitio.setdefault(sitio, []).append((it.sku, it.sucursal_id))
+            por_sitio.setdefault(sitio, []).append((codigo_de[it.id], it.sucursal_id))
 
     respuestas = await asyncio.gather(
         *(asyncio.to_thread(por_codigo.consultar, sitio, pares, _DATA_DIR) for sitio, pares in por_sitio.items()),
@@ -266,7 +275,7 @@ async def chequear_por_lotes(items: list[WatchlistItem]) -> dict[int, ProductRec
 
     salida: dict[int, ProductRecord | str | None] = {}
     for it in items:
-        clave = (sitio_de.get(it.id), it.sku, it.sucursal_id)
+        clave = (sitio_de.get(it.id), codigo_de[it.id], it.sucursal_id)
         if clave not in juntas:
             continue
         rec = juntas[clave]
@@ -278,6 +287,73 @@ async def chequear_por_lotes(items: list[WatchlistItem]) -> dict[int, ProductRec
         else:
             salida[it.id] = None
     return salida
+
+
+async def leer_con_la_base(items: list[WatchlistItem], pistas: dict, cortesia=None) -> dict[int, object]:
+    """Va directo a los productos que la base viva conoce (las pistas LINK y
+    PAGINA de listas_con_la_base.pistas_de), sin buscarlos: las cadenas a la
+    vez (de a listas_con_la_base.A_LA_VEZ) y cada una de a un pedido, con la
+    cortesía (`cortesia`: una por chequeo). Devuelve {item.id: el
+    ProductRecord, listas_con_la_base.MUERTO (el link ya no lleva al
+    producto) o listas_con_la_base.FALLO (el sitio no contestó)}; los que no
+    se leyeron así no están. Nunca tira."""
+    from app.services import listas_con_la_base as lcb
+
+    por_cadena: dict[str, list] = defaultdict(list)
+    for it in items:
+        pista = pistas.get(it.id)
+        if pista is not None and pista.como in (lcb.LINK, lcb.PAGINA):
+            por_cadena[it.tienda].append((it, pista))
+    if not por_cadena:
+        return {}
+    cortesia = cortesia or lcb.Cortesia()
+    a_la_vez = asyncio.Semaphore(lcb.A_LA_VEZ)
+    salida: dict[int, object] = {}
+
+    async def una_cadena(tienda: str, pares: list) -> None:
+        async with a_la_vez:
+            for it, pista in pares:
+                if not cortesia.puede(tienda):
+                    return   # no contesta: los que quedan, como siempre
+                try:
+                    async with cortesia.turno(tienda):
+                        valor = await asyncio.to_thread(lcb.leer_directo, it, pista)
+                    cortesia.anduvo(tienda)
+                except Exception as exc:  # noqa: BLE001
+                    cortesia.fallo(tienda)
+                    logger.info("watchlist: el producto de la base del item %s (%s) no contestó — %s",
+                                it.id, tienda, type(exc).__name__)
+                    valor = lcb.FALLO
+                if valor is not None:
+                    salida[it.id] = valor
+
+    await asyncio.gather(*(una_cadena(t, ps) for t, ps in por_cadena.items()), return_exceptions=True)
+    return salida
+
+
+async def chequear_con_la_base(item: WatchlistItem, pista=None, leido=None,
+                               lectura=None) -> ProductRecord | str | None:
+    """`chequear_item` con lo que sabe la base viva: `pista`, la de
+    listas_con_la_base.pistas_de, y `leido`, lo que trajo ir directo a su
+    producto (leer_con_la_base). Si lo trajo, eso, sin buscar. Si el link ya
+    no lleva al producto (queda en `lectura` para marcarlo en la base), el
+    sitio no contestó o no se leyó, como siempre: el link del ítem (si es
+    otro) y la búsqueda. Sin pista, exactamente chequear_item."""
+    from app.services import listas_con_la_base as lcb
+
+    if pista is None or pista.como == lcb.CODIGO:
+        return await chequear_item(item)
+    if isinstance(leido, ProductRecord):
+        if lectura is not None:
+            lectura.directos += 1
+        return leido
+    sin_link = pista.como == lcb.MUERTO_EN_LA_BASE
+    if leido == lcb.MUERTO and lectura is not None:
+        lectura.muerto(pista.id_base, pista.link)
+    if leido in (lcb.MUERTO, lcb.FALLO):
+        # Ese link ya se pidió: si es el del ítem, no se vuelve a pedir.
+        sin_link = lcb.mismo_link(getattr(item, "url", None), pista.link)
+    return await (chequear_item(item, sin_link=True) if sin_link else chequear_item(item))
 
 
 def _tasa_del_sitio(tienda: str) -> float | None:
@@ -555,26 +631,47 @@ def repartir_en_tandas(filas: list[tuple], tanda: int = TANDA,
     return [t for t in tandas if t]
 
 
-async def chequear_tanda(ids: list[int], desde: datetime | None = None) -> dict:
+async def chequear_tanda(ids: list[int], desde: datetime | None = None, pistas: dict | None = None) -> dict:
     """Una tanda del chequeo diario: busca cada producto y guarda lo que
     encontró, con su propia sesión. Corre en un proceso aparte
     (app/jobs/chequeo_de_precios.py) o, en las pruebas, acá mismo. Con `desde`,
     solo los que no se miraron desde entonces (si la tanda se cortó y se
-    repite, no se vuelve a buscar lo que ya estaba)."""
+    repite, no se vuelve a buscar lo que ya estaba).
+
+    `pistas`: lo que la base viva sabe de los productos de la tanda
+    ({item.id: listas_con_la_base.Pista}; {} si no sabe nada): con eso va
+    directo a cada producto en vez de buscarlo, y devuelve además lo que leyó
+    para la base (listas_con_la_base.Lectura.a_dict: la API lo guarda). None
+    (BASE_VIVA=0): como antes, sin la base."""
+    from app.services import listas_con_la_base as lcb
+
+    con_la_base = pistas is not None
+    pistas = pistas or {}
+    lectura = lcb.Lectura()
     chequeados = cambios = errores = 0
     async with AsyncSessionLocal() as db:
         consulta = _sin_mirar_desde(select(WatchlistItem).where(WatchlistItem.id.in_(ids)), desde)
         por_id = {it.id: it for it in (await db.execute(consulta)).scalars().all()}
         items = [por_id[i] for i in ids if i in por_id]
 
-        # Primero, todo lo que se puede pedir junto por código; el resto
-        # (y lo de un lote que falló), uno por uno como siempre. Los dos
-        # caminos terminan en la misma aplicar_chequeo.
-        try:
-            por_lote = await chequear_por_lotes(items)
-        except Exception as exc:
-            por_lote = {}
-            logger.warning("watchlist_check: la consulta en lote falló, todo va uno por uno — %s", exc)
+        # Primero, todo lo que se puede pedir junto por código (con el de la
+        # base, si el ítem no tiene) y, a la vez, lo que la base sabe dónde
+        # está (directo a su link o su página); el resto (y lo de un lote que
+        # falló), uno por uno como siempre. Todos los caminos terminan en la
+        # misma aplicar_chequeo.
+        codigos = {i: p.codigo for i, p in pistas.items() if p.como == lcb.CODIGO}
+
+        async def en_lote() -> dict:
+            try:
+                return await (chequear_por_lotes(items, codigos) if codigos else chequear_por_lotes(items))
+            except Exception as exc:
+                logger.warning("watchlist_check: la consulta en lote falló, todo va uno por uno — %s", exc)
+                return {}
+
+        if pistas:
+            por_lote, leidos = await asyncio.gather(en_lote(), leer_con_la_base(items, pistas))
+        else:
+            por_lote, leidos = await en_lote(), {}
 
         for item_id, item in zip([item.id for item in items], items):
             try:
@@ -584,11 +681,22 @@ async def chequear_tanda(ids: list[int], desde: datetime | None = None) -> dict:
                 if inspect(item).expired:
                     await db.refresh(item)
                 antes = item.precio_actual
-                if item_id in por_lote:
-                    await aplicar_chequeo(db, item, por_lote[item_id])
+                de_a_lote = item_id in por_lote
+                if de_a_lote:
+                    encontrado = por_lote[item_id]
                 else:
-                    await _procesar_item(db, item)
+                    encontrado = await chequear_con_la_base(item, pistas.get(item_id), leidos.get(item_id), lectura)
+                if con_la_base:
+                    # Antes de aplicar_chequeo, que le pone al ítem el código nuevo.
+                    codigo_antes = item.sku or codigos.get(item_id)
+                    if encontrado is None and de_a_lote:
+                        lectura.no_esta(item, codigo_antes)   # la cadena ya no tiene ese código
+                    elif de_a_lote and item_id in codigos:
+                        lectura.directos += 1
+                await aplicar_chequeo(db, item, encontrado)
                 await db.commit()
+                if con_la_base:
+                    lectura.leido(item, encontrado, en_la_cadena=not de_a_lote)
                 chequeados += 1
                 if item.precio_actual != antes:
                     cambios += 1
@@ -596,7 +704,8 @@ async def chequear_tanda(ids: list[int], desde: datetime | None = None) -> dict:
                 errores += 1
                 await db.rollback()
                 logger.warning("watchlist_check: error procesando item %s — %s", item_id, exc)
-    return {"chequeados": chequeados, "cambios": cambios, "errores": errores, "de_a_lote": len(por_lote)}
+    salida = {"chequeados": chequeados, "cambios": cambios, "errores": errores, "de_a_lote": len(por_lote)}
+    return {**salida, **lectura.a_dict()} if con_la_base else salida
 
 
 async def poner_al_dia_tienda() -> int:
@@ -612,13 +721,46 @@ async def poner_al_dia_tienda() -> int:
             return 0
 
 
-async def _una_tanda(tanda: list[int], desde: datetime | None, n: int, total: int) -> dict | None:
+async def _pistas_de_la_tanda(tanda: list[int]) -> dict | None:
+    """Lo que la base viva sabe de los productos de la tanda (listas_con_la_base.pistas_de), con lo que hace falta
+    de cada ítem (una consulta liviana: la API solo tiene los ids). None con BASE_VIVA=0: la tanda va sin la base,
+    como antes. Nunca frena el chequeo: si algo falla, {} (sin pistas, pero lo leído igual va a la base)."""
+    from app.models.relacion import Relacion
+    from app.services import base_viva, listas_con_la_base as lcb
+
+    if not base_viva.encendida():
+        return None
+    try:
+        async with AsyncSessionLocal() as db:
+            filas = (await db.execute(
+                select(WatchlistItem.id, WatchlistItem.tienda, WatchlistItem.sku, WatchlistItem.url,
+                       WatchlistItem.nombre, WatchlistItem.sucursal_id, Relacion.ti_sku)
+                .outerjoin(Relacion, Relacion.id == WatchlistItem.relacion_id)
+                .where(WatchlistItem.id.in_(tanda))
+            )).all()
+        return await lcb.pistas_de([
+            {"id": f[0], "tienda": f[1], "sku": f[2], "url": f[3], "nombre": f[4], "sucursal_id": f[5],
+             "ti_sku": f[6]} for f in filas
+        ])
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("watchlist_check: sin las pistas de la base viva para esta tanda — %s", type(exc).__name__)
+        return {}
+
+
+async def _una_tanda(tanda: list[int], desde: datetime | None, n: int, total: int,
+                     pistas: dict | None = None) -> dict | None:
     """La tanda en un proceso aparte (si se corta o falla, una vez más, con lo
-    que le faltó). None si no se pudo hacer."""
+    que le faltó). None si no se pudo hacer. `pistas`, las de la base viva
+    (_pistas_de_la_tanda): van en la entrada, y lo que la tanda leyó para la
+    base vuelve en su resultado."""
     if not EN_PROCESO_APARTE:
-        return await chequear_tanda(tanda, desde)
+        return await chequear_tanda(tanda, desde, pistas)
+    from app.services import listas_con_la_base as lcb
+
     inicio = datetime.now(timezone.utc)
     entrada = {"tanda": tanda, "desde": desde.isoformat() if desde else None}
+    if pistas is not None:
+        entrada["base"] = {"pistas": lcb.pistas_a_json(pistas)}
     for intento in (1, 2):
         nombre = f"el chequeo de precios (tanda {n} de {total}{', otra vez' if intento == 2 else ''})"
         hecho = await aparte.correr(nombre, TRABAJO, entrada, tope_s=_TOPE_TANDA_S)
@@ -736,27 +878,38 @@ async def _execute_check(desde: datetime | None = None) -> bool:
         del filas
         logger.info("watchlist_check: %d producto(s) en %d tanda(s)%s", total, len(tandas),
                     " (sigue donde quedó)" if desde is not None and total else "")
-        totales = {"chequeados": 0, "cambios": 0, "errores": 0, "de_a_lote": 0}
+        totales = {"chequeados": 0, "cambios": 0, "errores": 0, "de_a_lote": 0, "por_la_base": 0}
+        a_la_base = {"a_la_base": 0, "muertos": 0}
         sin_hacer = 0
+        from app.services import listas_con_la_base as lcb
         for n, tanda in enumerate(tandas, start=1):
             while (otra := await _hay_otra_corrida_pesada()):
                 logger.info("watchlist_check: espera a que termine %s (tanda %d de %d)", otra, n, len(tandas))
                 await asyncio.sleep(_PAUSA_SI_HAY_OTRA)
+            # La base viva vive en la memoria de la API (la tanda va aparte, sin ella): las pistas van con la
+            # tanda y lo que leyó se guarda acá.
+            pistas = await _pistas_de_la_tanda(tanda)
             async with aparte.turno(f"el chequeo de precios (tanda {n} de {len(tandas)})"):
-                hecho = await _una_tanda(tanda, desde, n, len(tandas))
+                hecho = await _una_tanda(tanda, desde, n, len(tandas), pistas)
             if hecho is None:
                 sin_hacer += len(tanda)
                 continue
             for clave in totales:
                 totales[clave] += int(hecho.get(clave) or 0)
+            if pistas is not None:
+                guardado = await lcb.alimentar(hecho)
+                for clave in a_la_base:
+                    a_la_base[clave] += guardado[clave]
         chequeados, cambios, errores, de_a_lote = (totales[k] for k in ("chequeados", "cambios", "errores", "de_a_lote"))
         if sin_hacer:
             logger.warning("watchlist_check: %d producto(s) quedaron sin mirar (su tanda no se pudo hacer): "
                            "van en el próximo chequeo", sin_hacer)
 
         logger.info(
-            "watchlist_check completado — chequeados=%d (por lote=%d, uno por uno=%d) cambios=%d errores=%d",
-            chequeados, de_a_lote, total - de_a_lote, cambios, errores,
+            "watchlist_check completado — chequeados=%d (por lote=%d, uno por uno=%d, directo con la base viva=%d) "
+            "cambios=%d errores=%d; a la base viva: %d producto(s) al día, %d link(s) muerto(s)",
+            chequeados, de_a_lote, total - de_a_lote, totales["por_la_base"], cambios, errores,
+            a_la_base["a_la_base"], a_la_base["muertos"],
         )
 
         # Productos relacionados: el precio de Tienda Inglesa del día, del
