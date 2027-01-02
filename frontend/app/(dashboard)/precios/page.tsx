@@ -19,7 +19,7 @@ import ValentinaEnPrecios, { type EventoDelChat } from "@/components/precios/Val
 import { conversacionDeLaDireccion, fraseDeLaQueNoRespondio, listaConY, separarNoRespondieron, sumarSinRepetir } from "@/lib/precios/soporte";
 import ValentinaTrabajando from "@/components/ValentinaTrabajando";
 import { EtiquetasDeLaBase, LoDeLaBase } from "@/components/precios/DeLaBase";
-import { aplicarAlDia } from "@/lib/precios/deLaBase";
+import { aplicarAlDia, sinLoQueVuelve } from "@/lib/precios/deLaBase";
 import SeguirButton from "@/components/precios/SeguirButton";
 import BuscarGemelos from "@/components/precios/BuscarGemelos";
 import { WatchlistsProvider } from "@/components/precios/WatchlistsContext";
@@ -354,9 +354,10 @@ export default function PreciosPage() {
     }
   }, [buscar, alChat, t]);
 
-  // Lo que Valentina completó desde el chat (una cadena que volvió a andar).
+  // Lo que Valentina completó desde el chat (una cadena que volvió a andar). Con la base viva, lo
+  // que se veía de esa cadena con su precio guardado se cambia por lo que trajo ahora (id_base).
   const sumarLoCompletado = useCallback((nuevos: ProductoVivo[], completadas: string[]) => {
-    setResults((prev) => sumarSinRepetir(prev ?? [], nuevos));
+    setResults((prev) => sumarSinRepetir(sinLoQueVuelve(prev ?? [], nuevos), nuevos));
     setNoRespondieron((prev) => prev.filter((c) => !completadas.includes(c.cadena)));
     setCadenaErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([c]) => !completadas.includes(c))));
     setCadenasDone((prev) => Array.from(new Set([...prev, ...completadas])));

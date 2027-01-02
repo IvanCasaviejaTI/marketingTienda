@@ -491,26 +491,48 @@ def _lo_ultimo(anteriores: list[dict] | None) -> str:
     return "Lo último que hablaron en esta conversación (para entender a qué responde):\n" + "\n".join(lineas)
 
 
+# Lo que le explica al modelo los dos campos que pone la base viva en los resultados de un chat.
+_NOTA_DE_LA_BASE = ("«confirmado»: ya se sabía que es lo que se busca. «precio_del»: ese precio es de ese día "
+                    "(no se pudo leer ahora); decilo si lo usás.")
+
+
 async def buscar_precios_para_chat(termino: str, db=None, user_id=None, conversacion_id=None,
                                    tope: float = 45.0) -> str:
-    """La búsqueda en vivo de los chats (Valentina en Precios y Don Tino). Además de los
-    productos, dice qué cadenas no respondieron y por qué (no es lo mismo que
-    «no lo tiene») y, con `db`, las anota para el Escuadrón (soporte_cadenas).
-    No hace commit: lo hace la ruta."""
-    from app.services import soporte_cadenas
+    """La búsqueda en vivo de los chats (Valentina en Precios, en Listas de monitoreo y en
+    Productos Tienda Inglesa, y Don Tino). Además de los productos, dice qué cadenas no
+    respondieron y por qué (no es lo mismo que «no lo tiene») y, con `db`, las anota para
+    el Escuadrón (soporte_cadenas). No hace commit: lo hace la ruta.
+
+    Con la base viva (02/01/2027, buscar_con_la_base: empezar, terminar_sin_ia y
+    para_el_chat): lo que ya se sabe que sirve para lo que se busca va primero
+    («confirmado»), con su precio puesto al día yendo directo a cada producto mientras se
+    busca en vivo (si no llegó, «precio_del»: el día de su precio); lo que ya se juzgó que
+    no sirve no se le pasa al modelo, y lo nuevo se suma a la base. No le pregunta nada de
+    más a la IA. Si la búsqueda en vivo no termina, igual devuelve lo confirmado. Con
+    BASE_VIVA=0, como antes."""
+    from app.services import base_viva, buscar_con_la_base, soporte_cadenas
     from app.services.scraper.live_search import buscar_todas_cached_con_fallas
 
     termino = (termino or "").strip()
     if len(termino) < 2:
         return json.dumps({"error": "El término de búsqueda es muy corto"})
+    # La búsqueda en vivo sale primero; lo de la base (que espera poco) se pide mientras tanto.
+    vivo = asyncio.ensure_future(asyncio.wait_for(
+        asyncio.to_thread(buscar_todas_cached_con_fallas, termino), timeout=tope))
+    busqueda = await buscar_con_la_base.empezar(termino) if base_viva.encendida() else None
     try:
-        resultados, fallas = await asyncio.wait_for(
-            asyncio.to_thread(buscar_todas_cached_con_fallas, termino), timeout=tope)
+        resultados, fallas = await vivo
     except Exception as exc:
         log.warning("precios_ia.buscar_precios_para_chat: error buscando '%s' — %s", termino, exc)
-        return json.dumps({"error": "La búsqueda no terminó a tiempo: no sé qué cadenas contestaron. "
-                                    "Decile que lo vuelva a intentar en un rato o que lo busque en la pantalla."},
-                          ensure_ascii=False)
+        error: dict = {"error": "La búsqueda no terminó a tiempo: no sé qué cadenas contestaron. "
+                                "Decile que lo vuelva a intentar en un rato o que lo busque en la pantalla."}
+        if busqueda is not None and busqueda.lo.conocidos:
+            todos, _ = await buscar_con_la_base.terminar_sin_ia(busqueda, [])
+            confirmados = buscar_con_la_base.para_el_chat([it for it in todos if it["sirve"] is True])
+            if confirmados:
+                error["resultados"] = confirmados
+                error["nota"] = _NOTA_DE_LA_BASE + " Son solo los que ya se conocían, no una búsqueda completa."
+        return json.dumps(error, ensure_ascii=False)
 
     anotado = False
     if db is not None:
@@ -528,18 +550,26 @@ async def buscar_precios_para_chat(termino: str, db=None, user_id=None, conversa
         for c, f in fallas.items()
     ]
 
-    items = []
-    for records in resultados.values():
-        for r in records:
-            if r.nombre and r.precio is not None:
-                items.append({
-                    "tienda": r.tienda, "nombre": r.nombre, "precio": r.precio, "moneda": r.moneda,
-                    "marca": r.marca, "sucursal": r.sucursal_nombre, "relevancia": r.relevancia,
-                })
-    items.sort(key=lambda x: x["relevancia"], reverse=True)
-    top = items[:12]
+    if busqueda is not None:
+        vivos = [buscar_con_la_base.item_del_record(r) for records in resultados.values() for r in records
+                 if r.nombre and r.precio is not None]
+        todos, _ = await buscar_con_la_base.terminar_sin_ia(busqueda, vivos)
+        top = buscar_con_la_base.para_el_chat(todos)
+    else:
+        items = []
+        for records in resultados.values():
+            for r in records:
+                if r.nombre and r.precio is not None:
+                    items.append({
+                        "tienda": r.tienda, "nombre": r.nombre, "precio": r.precio, "moneda": r.moneda,
+                        "marca": r.marca, "sucursal": r.sucursal_nombre, "relevancia": r.relevancia,
+                    })
+        items.sort(key=lambda x: x["relevancia"], reverse=True)
+        top = items[:12]
     sin_nada = [soporte_cadenas.nombre_de(c) for c, records in resultados.items() if not records]
     respuesta: dict = {"resultados": top}
+    if any("confirmado" in f or "precio_del" in f for f in top):
+        respuesta["nota"] = _NOTA_DE_LA_BASE
     if not top:
         respuesta["mensaje"] = f"No se encontraron resultados para '{termino}' en las cadenas que contestaron"
     if sin_nada:
