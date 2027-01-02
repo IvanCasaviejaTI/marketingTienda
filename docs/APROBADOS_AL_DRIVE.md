@@ -139,6 +139,11 @@ Con el Drive de mentira con demora (como en `docs/ARCHIVOS_AL_DRIVE.md`): lo que
 la entrega (tiene que ser casi nada: va en paralelo) y lo que tarda aprobar antes y después (igual: el Drive va
 después de contestar).
 
+Medido el 01/01/2027 (API del worktree contra un Postgres local, Drive de mentira con 0,5 s por pedido, 3 sueltas y un
+ZIP, mediana de 3): entregar con los originales, 1,00 s; sin ellos (una pantalla de antes), 1,02 s. Aprobar: 0,03 s.
+Sin Drive, los originales van a la base y cada uno mira el tope (una suma y el tamaño de la base): ese camino es solo
+el respaldo.
+
 ## Cómo quedó (01/01/2027)
 
 Todo lo de arriba está hecho en esta rama (PR #342):
