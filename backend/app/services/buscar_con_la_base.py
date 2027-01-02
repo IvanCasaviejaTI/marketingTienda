@@ -32,6 +32,22 @@ sabe), `disponible` y `id_base` (base_viva.id_de).
 
 Nada de esto rompe una búsqueda: si la base no contesta, la búsqueda sigue como antes (sin lo de la base y con la
 IA revisando todo).
+
+**Las otras búsquedas en vivo** (02/01/2027, sección 5), con lo mismo de arriba:
+
+- **Los chats** (precios_ia.buscar_precios_para_chat: Valentina en Buscar precios, en Listas de monitoreo y en
+  Productos Tienda Inglesa, y Don Tino): empezar + terminar_sin_ia + para_el_chat. Lo confirmado va primero y lo
+  que ya se juzgó que no sirve no se le pasa al modelo; no suma ninguna llamada a la IA (el chat nunca filtró con
+  ella) y lo nuevo se guarda. Si la búsqueda en vivo no termina, el chat igual tiene lo confirmado.
+- **Lo que completa Valentina en el chat** (las cadenas que no habían contestado y ya andan:
+  app/api/routes/precios.py, _completar_lo_pendiente): completar. La IA, solo con lo que nunca juzgó; sus
+  veredictos y lo nuevo se guardan.
+- **GET /precios/buscar-vivo** (la de una vez, para scripts y agentes): empezar + terminar_sin_ia. Sin filtro,
+  como siempre: nada se saca, pero lo confirmado va primero, lo que no sirve al final y cada producto dice `sirve`.
+- **«Solo este producto»** (POST /precios/mismo-producto): sumar_lo_vivo (lo que trae cada búsqueda se suma a la
+  base; su «es el mismo producto» no es un veredicto de clase).
+
+Con BASE_VIVA=0 ninguna llama a nada de esto: son las de antes.
 """
 from __future__ import annotations
 
@@ -90,6 +106,28 @@ def id_del_item(it: dict) -> str | None:
     if not codigo and link:
         codigo = bv.codigo_de_link(link)
     return bv.id_de(cadena, codigo) if cadena and codigo else None
+
+
+def item_del_record(r) -> dict:
+    """Un ProductRecord de la búsqueda en vivo, como lo recibe la pantalla (y lo que leen id_del_item,
+    marcar_lo_vivo y productos_de_lo_vivo). Pura."""
+    return {
+        "tienda":          r.tienda,
+        "nombre":          r.nombre,
+        "precio":          r.precio,
+        "precio_lista":    r.precio_lista,
+        "sku":             r.sku,
+        "barcode":         r.barcode,
+        "marca":           r.marca,
+        "url":             r.url,
+        "sucursal_id":     r.sucursal_id,
+        "sucursal_nombre": r.sucursal_nombre,
+        "relevancia":      r.relevancia,
+        "moneda":          r.moneda,
+        "tienda_real":     r.tienda_real,
+        # Si se puede comprar hoy («si», «no» o «sin dato»): la pantalla lo dice en cada producto (31/12/2026).
+        "disponible":      getattr(r, "disponible", None),
+    }
 
 
 def _iso(valor: datetime | date | None) -> str | None:
@@ -458,17 +496,13 @@ async def filtrar_con_veredictos(termino: str, items: list[dict], db=None, user_
     de cada producto, en `marcas`. Si la IA falla, lo suyo queda sin filtrar (fail-open) y no se guarda nada de eso.
 
     Además de lo de siempre: `ya_juzgados` (filas resueltas con un veredicto guardado), `a_la_ia` (filas que
-    revisó Valentina) y `productos_a_la_ia` (productos distintos: lo que paga tokens)."""
+    revisó Valentina), `productos_a_la_ia` (productos distintos: lo que paga tokens) y `ya_sirven` (los ids que ya
+    tenían guardado que sirven: lo confirmado para esta búsqueda)."""
     from app.services import precios_ia
 
     clase = bv.clase_de(termino)
     ids = [id_del_item(it) for it in items]
-    try:
-        guardados = (await asyncio.wait_for(bv.veredictos(clase, {i for i in ids if i}), timeout=ESPERA_BASE_S)
-                     if clase else {})
-    except Exception as exc:  # noqa: BLE001
-        log.warning("buscar_con_la_base: no se pudieron leer los veredictos de '%s' — %s", clase, type(exc).__name__)
-        guardados = {}
+    guardados = await _veredictos_guardados(clase, ids)
 
     ya = [i for i, pid in enumerate(ids) if pid in guardados]
     falta = [i for i, pid in enumerate(ids) if pid not in guardados]
@@ -529,16 +563,35 @@ async def filtrar_con_veredictos(termino: str, items: list[dict], db=None, user_
         "ya_juzgados": len(ya),
         "a_la_ia": len(falta),
         "productos_a_la_ia": len({(items[i].get("tienda"), items[i].get("nombre")) for i in falta}),
+        "ya_sirven": sorted({pid for pid, v in guardados.items() if v.sirve}),
     }
+
+
+async def _veredictos_guardados(clase: str, ids) -> dict[str, Veredicto]:
+    """Los veredictos guardados para esta clase de esos ids (los None no cuentan). Nunca tira: si la base no
+    contesta, ninguno (todo queda como nunca juzgado)."""
+    try:
+        return (await asyncio.wait_for(bv.veredictos(clase, {i for i in ids if i}), timeout=ESPERA_BASE_S)
+                if clase else {})
+    except Exception as exc:  # noqa: BLE001
+        log.warning("buscar_con_la_base: no se pudieron leer los veredictos de '%s' — %s", clase, type(exc).__name__)
+        return {}
 
 
 # --------------------------------------------------------------------------- 4. al terminar
 
-async def al_terminar(termino: str, items_vivos: list[dict], lo: LoDeLaBase, al_dia: AlDia,
-                      db=None, user_id=None) -> tuple[list[dict], dict]:
-    """La lista del final y el filtro de Valentina sobre ella: (items, filtro). `filtro` es el de
-    filtrar_con_veredictos (los índices, sobre `items`), con `base`: el resumen de lo que hizo la base. Guarda lo
-    nuevo en la base. Si algo de la base falla, la búsqueda sigue como antes."""
+@dataclass
+class _Junta:
+    """La lista del final (lo vivo marcado más lo de la base que no vino en vivo) y lo que se leyó para armarla."""
+    items: list[dict]
+    existentes: dict[str, ProductoBase]
+    ids_vivos: set[str]
+    ahora: datetime
+
+
+async def _juntar(termino: str, items_vivos: list[dict], lo: LoDeLaBase, al_dia: AlDia) -> _Junta:
+    """Lo vivo con lo de la base (marcar_lo_vivo) y, después, lo de la base que la búsqueda en vivo no trajo, con el
+    precio de ahora si se pudo leer y sin los links muertos. El orden de lo vivo no cambia. Nunca tira."""
     ahora = bv.ahora()
     ids_vivos = {id_del_item(it) for it in items_vivos} - {None}
     try:
@@ -551,37 +604,54 @@ async def al_terminar(termino: str, items_vivos: list[dict], lo: LoDeLaBase, al_
     # «De la base» es solo lo que ya estaba confirmado para esta búsqueda (Ivan, 01/01/2027); lo demás, «nuevo».
     conocidos = {p.id for p in lo.conocidos}
     vivos = marcar_lo_vivo(items_vivos, existentes, ahora, conocidos)
-    # Lo de la base que la búsqueda en vivo no trajo, con el precio de ahora si se pudo leer; sin los muertos.
     extras: list[dict] = []
     for p in lo.todos:
         if p.id in ids_vivos or p.id in al_dia.muertos:
             continue
         extras.append({**item_de_la_base(al_dia.productos.get(p.id, p), termino),
                        "origen": BASE if p.id in conocidos else NUEVO})
-    items = vivos + extras
+    return _Junta(vivos + extras, existentes, ids_vivos, ahora)
 
-    marcas_conocidas = {pid: p.marca for pid, p in existentes.items() if p.marca}
-    filtro = await filtrar_con_veredictos(termino, items, db, user_id, marcas_conocidas=marcas_conocidas)
 
-    resumen = {
+def _resumen(lo: LoDeLaBase, junta: _Junta, al_dia: AlDia, filtro: dict) -> dict:
+    """Lo que hizo la base en una búsqueda (el `base` del final). `guardado` lo pone quien guarda. Pura."""
+    return {
         "conocidos": len(lo.conocidos),
-        "de_la_base": sum(1 for it in items if it["origen"] == BASE),     # filas ya confirmadas para esta búsqueda
-        "nuevos": len(ids_vivos - set(existentes)),                       # productos que la base no tenía
+        "de_la_base": sum(1 for it in junta.items if it["origen"] == BASE),   # filas ya confirmadas para esta búsqueda
+        "nuevos": len(junta.ids_vivos - set(junta.existentes)),               # productos que la base no tenía
         "al_dia": len(al_dia.productos),
         "links_muertos": len(al_dia.muertos),
         "al_dia_segundos": al_dia.segundos,
-        "ya_juzgados": filtro["ya_juzgados"],
-        "a_la_ia": filtro["a_la_ia"],
-        "productos_a_la_ia": filtro["productos_a_la_ia"],
+        "ya_juzgados": filtro.get("ya_juzgados", 0),
+        "a_la_ia": filtro.get("a_la_ia", 0),
+        "productos_a_la_ia": filtro.get("productos_a_la_ia", 0),
         "guardado": False,
     }
+
+
+async def _guardar_sin_trabar(termino: str, items_vivos: list[dict], al_dia: AlDia, filtro: dict,
+                              ahora: datetime) -> bool:
+    """guardar con su tope de tiempo. Nunca tira: si la base no contesta, False y la búsqueda sigue."""
     try:
         await asyncio.wait_for(guardar(items_vivos, al_dia, filtro, ahora), timeout=2 * ESPERA_BASE_S)
-        resumen["guardado"] = True
+        return True
     except Exception as exc:  # noqa: BLE001
         log.warning("buscar_con_la_base: no se pudo guardar lo de '%s' en la base — %s", termino, type(exc).__name__)
+        return False
+
+
+async def al_terminar(termino: str, items_vivos: list[dict], lo: LoDeLaBase, al_dia: AlDia,
+                      db=None, user_id=None) -> tuple[list[dict], dict]:
+    """La lista del final y el filtro de Valentina sobre ella: (items, filtro). `filtro` es el de
+    filtrar_con_veredictos (los índices, sobre `items`), con `base`: el resumen de lo que hizo la base. Guarda lo
+    nuevo en la base. Si algo de la base falla, la búsqueda sigue como antes."""
+    junta = await _juntar(termino, items_vivos, lo, al_dia)
+    marcas_conocidas = {pid: p.marca for pid, p in junta.existentes.items() if p.marca}
+    filtro = await filtrar_con_veredictos(termino, junta.items, db, user_id, marcas_conocidas=marcas_conocidas)
+    resumen = _resumen(lo, junta, al_dia, filtro)
+    resumen["guardado"] = await _guardar_sin_trabar(termino, items_vivos, al_dia, filtro, junta.ahora)
     filtro["base"] = resumen
-    return items, filtro
+    return junta.items, filtro
 
 
 async def guardar(items_vivos: list[dict], al_dia: AlDia, filtro: dict, ahora: datetime) -> None:
@@ -596,3 +666,115 @@ async def guardar(items_vivos: list[dict], al_dia: AlDia, filtro: dict, ahora: d
         await bv.marcar_link_muerto(pid)
     if filtro.get("veredictos_nuevos"):
         await bv.guardar_veredictos(filtro["veredictos_nuevos"])
+
+
+# --------------------------------------------------------------------------- 5. las otras búsquedas en vivo
+
+# Lo que Valentina lee de cada búsqueda en un chat (como antes de la base).
+TOPE_PARA_EL_CHAT = 12
+# Hasta acá el precio es «de ahora» (como la pantalla: frontend/lib/precios/deLaBase.ts, AHORA_MIN).
+AHORA_MIN = 15
+_ORDEN_SIRVE = {True: 0, None: 1, False: 2}
+
+
+@dataclass
+class DeUnaVez:
+    """Una búsqueda en vivo sin stream, con la base: lo que la base tenía al empezar y su puesta al día, que corre
+    mientras se busca en vivo (empezar → terminar_sin_ia)."""
+    termino: str
+    lo: LoDeLaBase = field(default_factory=LoDeLaBase)
+    tarea: asyncio.Task | None = None
+    hasta: float = 0.0
+
+
+async def empezar(termino: str, cadenas: list[str] | None = None) -> DeUnaVez:
+    """Lo de la base para lo que se busca (al_empezar; sin `cadenas`, las de siempre: live_search._CADENAS_DEFAULT)
+    y su puesta al día, ya andando. Conviene largar la búsqueda en vivo antes: esto espera a la base (poco). Nunca
+    tira."""
+    from app.services.scraper.live_search import _CADENAS_DEFAULT
+
+    lo = await al_empezar(termino, cadenas or list(_CADENAS_DEFAULT))
+    tarea = asyncio.create_task(poner_al_dia(lo.todos)) if lo.todos else None
+    return DeUnaVez(termino, lo, tarea, asyncio.get_running_loop().time() + PRESUPUESTO_S)
+
+
+async def terminar_sin_ia(busqueda: DeUnaVez, items_vivos: list[dict]) -> tuple[list[dict], dict]:
+    """La lista del final de una búsqueda de una vez, sin preguntarle nada a la IA: lo vivo más lo de la base que no
+    vino (con el precio de ahora si la puesta al día llegó), cada producto con `sirve` (su veredicto guardado para
+    esta clase: True, False o None si nunca se juzgó); lo que sirve primero, lo no juzgado después y lo que no sirve
+    al final (no se saca nada: cada uno elige). Guarda lo nuevo, los precios puestos al día y los links muertos; no
+    hay veredictos nuevos (nadie juzgó). (items, resumen). Nunca tira."""
+    al_dia = await esperar_al_dia(busqueda.tarea, busqueda.hasta, al_terminar=True)
+    lo = busqueda.lo
+    junta = await _juntar(busqueda.termino, items_vivos, lo, al_dia)
+    guardados = await _veredictos_guardados(lo.clase or bv.clase_de(busqueda.termino),
+                                            [it.get("id_base") for it in junta.items])
+    items = []
+    for it in junta.items:
+        v = guardados.get(it.get("id_base") or "")
+        items.append({**it, "sirve": v.sirve if v is not None else None})
+    items.sort(key=lambda it: _ORDEN_SIRVE[it["sirve"]])   # estable: dentro de cada grupo, el orden de siempre
+    resumen = _resumen(lo, junta, al_dia, {"ya_juzgados": sum(1 for it in items if it["sirve"] is not None)})
+    resumen["guardado"] = await _guardar_sin_trabar(busqueda.termino, items_vivos, al_dia, {}, junta.ahora)
+    return items, resumen
+
+
+def precio_de_otro_momento(it: dict, ahora: datetime) -> str | None:
+    """«28/12/2026» (el día de Montevideo) si el precio de ese producto no es de ahora (se vio hace más de AHORA_MIN
+    minutos: lo guardado que no se pudo poner al día). None si es de ahora o no se sabe. Pura."""
+    texto = it.get("precio_visto")
+    if not texto:
+        return None
+    try:
+        visto = datetime.fromisoformat(str(texto))
+    except ValueError:
+        return None
+    if visto.tzinfo is None:
+        visto = visto.replace(tzinfo=timezone.utc)
+    if (ahora - visto).total_seconds() <= AHORA_MIN * 60:
+        return None
+    dia = bv.dia_uy(visto)
+    return dia.strftime("%d/%m/%Y") if dia else None
+
+
+def para_el_chat(items: list[dict], ahora: datetime | None = None, tope: int = TOPE_PARA_EL_CHAT) -> list[dict]:
+    """Lo de terminar_sin_ia como lo lee Valentina en un chat (los campos de siempre: tienda, nombre, precio,
+    moneda, marca, sucursal, relevancia): sin lo que ya se juzgó que no sirve; primero lo confirmado (con el precio
+    de ahora antes que el guardado) y después lo demás, cada grupo por relevancia; hasta `tope`. Lo confirmado lleva
+    `confirmado` y un precio que no es de ahora, `precio_del` (precio_de_otro_momento). Pura."""
+    ahora = ahora or bv.ahora()
+    filas = []
+    for it in items:
+        if it.get("sirve") is False or not it.get("nombre") or it.get("precio") is None:
+            continue
+        fila = {"tienda": it.get("tienda"), "nombre": it.get("nombre"), "precio": it.get("precio"),
+                "moneda": it.get("moneda"), "marca": it.get("marca"), "sucursal": it.get("sucursal_nombre"),
+                "relevancia": it.get("relevancia") or 0.0}
+        if it.get("sirve") is True:
+            fila["confirmado"] = True
+        del_dia = precio_de_otro_momento(it, ahora)
+        if del_dia:
+            fila["precio_del"] = del_dia
+        filas.append(fila)
+    filas.sort(key=lambda f: (not f.get("confirmado"), "precio_del" in f, -f["relevancia"]))
+    return filas[:tope]
+
+
+async def completar(termino: str, items_vivos: list[dict], db=None, user_id=None) -> tuple[list[dict], dict]:
+    """Lo que trae una búsqueda en vivo que no empezó con la base: en el chat de Buscar precios, las cadenas que no
+    habían contestado y ya andan (la pantalla ya mostró lo que la base tenía de ellas). Como al_terminar sin lo de
+    la base: cada producto marcado (con `id_base`, para que la pantalla cambie lo guardado por lo de ahora), «base»
+    si ya tenía guardado que sirve, Valentina revisa solo lo que nunca juzgó y lo nuevo y sus veredictos se
+    guardan. (items, filtro): `items` en el mismo orden que `items_vivos` y los índices del filtro, sobre ellos."""
+    items, filtro = await al_terminar(termino, items_vivos, LoDeLaBase(clase=bv.clase_de(termino)), AlDia(), db,
+                                      user_id)
+    ya = set(filtro.get("ya_sirven") or ())
+    if ya:
+        items = [{**it, "origen": BASE} if it.get("id_base") in ya else it for it in items]
+    return items, filtro
+
+
+async def sumar_lo_vivo(items_vivos: list[dict]) -> bool:
+    """Lo que trajo una búsqueda en vivo que no juzga por clase («Solo este producto»), sumado a la base: los
+    productos nuevos y el precio de ahora de los que ya estaban. Nunca tira."""
+    return await _guardar_sin_trabar("(solo este producto)", items_vivos, AlDia(), {}, bv.ahora())

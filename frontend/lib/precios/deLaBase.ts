@@ -91,6 +91,15 @@ export function aplicarAlDia<T extends ConLaBase>(items: T[], alDia: T[], muerto
     .map((it) => (it.id_base && porId.has(it.id_base) ? { ...it, ...porId.get(it.id_base)! } : it))
 }
 
+/** Lo que completó Valentina en el chat (las cadenas que no habían contestado y ya andan): cada
+ *  producto que ya se veía (el de la base, con su precio guardado) se saca si ahora vino de la cadena
+ *  (mismo id_base), para sumar lo de ahora en su lugar. No cambia `actuales`. Sin id_base (con la base
+ *  apagada), nada se saca. */
+export function sinLoQueVuelve<T extends ConLaBase>(actuales: T[], nuevos: T[]): T[] {
+  const vuelven = new Set(nuevos.map((n) => n.id_base).filter((id): id is string => !!id))
+  return vuelven.size === 0 ? actuales : actuales.filter((it) => !it.id_base || !vuelven.has(it.id_base))
+}
+
 /** Cuántos de lo que se ve ya estaban confirmados para esta búsqueda y cuántos son nuevos. */
 export function contarOrigen(items: ConLaBase[]): { base: number; nuevo: number } {
   let base = 0

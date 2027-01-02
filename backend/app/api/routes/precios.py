@@ -50,46 +50,43 @@ async def buscar_vivo(
     db: AsyncSession = Depends(get_db),
 ):
     """Búsqueda EN VIVO de un producto — no usa la base de datos, golpea las
-    APIs de Ta-Ta, El Dorado, GDU, FarmaShop y Botiga en paralelo."""
+    APIs de Ta-Ta, El Dorado, GDU, FarmaShop y Botiga en paralelo.
+
+    Con la base viva (02/01/2027, buscar_con_la_base.empezar y terminar_sin_ia):
+    además, lo que la base tiene para lo que se busca y no vino en vivo, con su
+    precio puesto al día yendo directo a cada producto mientras se busca; cada
+    producto con lo de la base (origen, precio_visto, precio_desde, id_base) y
+    `sirve` (su veredicto guardado: True, False o None). Sigue sin filtro: nada
+    se saca, pero lo que sirve va primero y lo que no, al final. Lo nuevo se
+    suma a la base. `base`: lo que hizo (None con BASE_VIVA=0: la de antes)."""
     db.add(AuditLog(
         user_id=current_user.id, action="precios.search",
         details={"query": q}, ip_address=_client_ip(request),
     ))
     import asyncio
+    from app.services import base_viva, buscar_con_la_base
+
     loop = asyncio.get_running_loop()
     try:
         from app.services.scraper.live_search import buscar_todas_cached_con_fallas
-        resultados, fallas = await asyncio.wait_for(
-            loop.run_in_executor(None, buscar_todas_cached_con_fallas, q),
-            timeout=90.0,
-        )
+        # La búsqueda en vivo sale primero; lo de la base (que espera poco) se pide mientras tanto.
+        vivo = loop.run_in_executor(None, buscar_todas_cached_con_fallas, q)
+        busqueda = await buscar_con_la_base.empezar(q) if base_viva.encendida() else None
+        resultados, fallas = await asyncio.wait_for(vivo, timeout=90.0)
     except asyncio.TimeoutError:
         raise HTTPException(status_code=504, detail="La búsqueda tardó demasiado. Probá con menos palabras.")
     except Exception as exc:
         logger.error("buscar_vivo: error para '%s': %s", q, exc, exc_info=True)
         raise HTTPException(status_code=500, detail="Error interno en búsqueda en vivo")
 
-    items = []
-    for records in resultados.values():
-        for r in records:
-            items.append({
-                "tienda":          r.tienda,
-                "nombre":          r.nombre,
-                "precio":          r.precio,
-                "precio_lista":    r.precio_lista,
-                "sku":             r.sku,
-                "barcode":         r.barcode,
-                "marca":           r.marca,
-                "url":             r.url,
-                "sucursal_id":     r.sucursal_id,
-                "sucursal_nombre": r.sucursal_nombre,
-                "relevancia":      r.relevancia,
-                "moneda":          r.moneda,
-                "tienda_real":     r.tienda_real,
-            })
+    items = [_record_a_dict(r) for records in resultados.values() for r in records]
+    resumen_base = None
+    if busqueda is not None:
+        items, resumen_base = await buscar_con_la_base.terminar_sin_ia(busqueda, items)
 
     await _anotar_fallas(db, fallas, list(resultados), user_id=current_user.id, termino=q)
-    return {"query": q, "total": len(items), "items": items, "no_respondieron": _no_respondieron(fallas)}
+    return {"query": q, "total": len(items), "items": items, "no_respondieron": _no_respondieron(fallas),
+            "base": resumen_base}
 
 
 def _no_respondieron(fallas: dict) -> list[dict]:
@@ -121,24 +118,11 @@ async def _anotar_fallas(db, fallas: dict, contestaron: list[str], *, user_id: i
 
 
 def _record_a_dict(r) -> dict:
-    """Un ProductRecord de la búsqueda en vivo, como lo recibe el frontend."""
-    return {
-        "tienda":          r.tienda,
-        "nombre":          r.nombre,
-        "precio":          r.precio,
-        "precio_lista":    r.precio_lista,
-        "sku":             r.sku,
-        "barcode":         r.barcode,
-        "marca":           r.marca,
-        "url":             r.url,
-        "sucursal_id":     r.sucursal_id,
-        "sucursal_nombre": r.sucursal_nombre,
-        "relevancia":      r.relevancia,
-        "moneda":          r.moneda,
-        "tienda_real":     r.tienda_real,
-        # Si se puede comprar hoy («si», «no» o «sin dato»): la pantalla lo dice en cada producto (31/12/2026).
-        "disponible":      getattr(r, "disponible", None),
-    }
+    """Un ProductRecord de la búsqueda en vivo, como lo recibe el frontend (el mismo que usan los chats:
+    buscar_con_la_base.item_del_record)."""
+    from app.services.buscar_con_la_base import item_del_record
+
+    return item_del_record(r)
 
 
 def _resolver_barcode(barcode: str) -> str | None:
@@ -575,13 +559,21 @@ async def _completar_lo_pendiente(db, conv, user_id: int) -> tuple[str, list[dic
                                            conversacion_id=conv.id)
     siguen = await soporte_cadenas.abiertas(db, list(fallas))
     conv.pendientes = [c for c in pendientes if c not in resultados]
-    # El mismo filtro de relevancia que el resto de la lista (fail-open).
+    # El mismo filtro de relevancia que el resto de la lista (fail-open). Con la base viva (02/01/2027):
+    # Valentina revisa solo lo que nunca juzgó, lo nuevo y sus veredictos se guardan, y cada producto lleva
+    # su id_base (la pantalla cambia lo que mostraba de la base por lo de ahora: buscar_con_la_base.completar).
     try:
+        from app.services import base_viva, buscar_con_la_base
         from app.services.precios_ia import filtrar_relevancia_automatica
 
         todos = [(c, it) for c, v in items.items() for it in v]
         if todos:
-            filtro = await filtrar_relevancia_automatica(conv.termino, [it for _, it in todos], db, user_id)
+            if base_viva.encendida():
+                marcados, filtro = await buscar_con_la_base.completar(conv.termino, [it for _, it in todos], db,
+                                                                      user_id)
+                todos = [(c, it) for (c, _viejo), it in zip(todos, marcados)]   # mismo orden (completar)
+            else:
+                filtro = await filtrar_relevancia_automatica(conv.termino, [it for _, it in todos], db, user_id)
             quedan = set(filtro["indices_mantener"])
             items = {c: [] for c in items}
             for i, (c, it) in enumerate(todos):
@@ -704,8 +696,10 @@ _COMO_LE_FUE: ContextVar[Optional[tuple[dict, set]]] = ContextVar("precios_como_
 async def _buscar_en_cadenas(termino: str, cadenas: list[str]) -> list[dict]:
     """El buscador de «Solo este producto». Además de los productos, anota qué
     cadenas no respondieron (y cuáles sí, en alguna de las búsquedas) en el
-    pedido en curso (_COMO_LE_FUE)."""
+    pedido en curso (_COMO_LE_FUE). Con la base viva, lo que trae se suma a la
+    base (buscar_con_la_base.sumar_lo_vivo, 02/01/2027)."""
     import asyncio
+    from app.services import base_viva, buscar_con_la_base
     from app.services.scraper.live_search import buscar_todas_cached_con_fallas, _DATA_DIR
 
     resultado, nuevas = await asyncio.to_thread(buscar_todas_cached_con_fallas, termino, _DATA_DIR, cadenas)
@@ -714,7 +708,10 @@ async def _buscar_en_cadenas(termino: str, cadenas: list[str]) -> list[dict]:
         fallas, contestaron = como_le_fue
         contestaron.update(resultado)
         fallas.update(nuevas)
-    return [_record_a_dict(r) for records in resultado.values() for r in records if r.nombre and r.precio]
+    items = [_record_a_dict(r) for records in resultado.values() for r in records if r.nombre and r.precio]
+    if items and base_viva.encendida():
+        await buscar_con_la_base.sumar_lo_vivo(items)
+    return items
 
 
 @router.post("/mismo-producto")

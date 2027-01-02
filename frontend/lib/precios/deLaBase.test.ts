@@ -3,7 +3,7 @@
  *
  *     npm run test:precios-base
  */
-import { aplicarAlDia, contarOrigen, diasDesde, disponibilidad, frescuraDelPrecio, sinCambiosDesde, type ConLaBase } from './deLaBase'
+import { aplicarAlDia, contarOrigen, diasDesde, disponibilidad, frescuraDelPrecio, sinCambiosDesde, sinLoQueVuelve, type ConLaBase } from './deLaBase'
 
 let fallos = 0
 function igual<T>(nombre: string, obtenido: T, esperado: T) {
@@ -51,6 +51,17 @@ const alDia = aplicarAlDia(conocidos, [{ id_base: 'DIMM:u:1', nombre: 'Aceite DI
 igual('el precio de ahora y sin el link muerto', alDia.map((f) => [f.id_base, f.precio]), [['DIMM:u:1', 118], ['Ta-Ta:1', 100]])
 igual('no cambia la lista de antes', conocidos.length, 3)
 igual('cuenta de la base y nuevos', contarOrigen([...conocidos, { origen: 'nuevo' }, {}]), { base: 3, nuevo: 1 })
+
+console.log('Lo que completa Valentina en el chat')
+const enPantalla: Fila[] = [
+  { id_base: 'Tienda Mosca:8', nombre: 'Aceite Mosca', precio: 95, origen: 'base', precio_visto: '2026-12-28T12:00:00Z' },
+  { id_base: 'Ta-Ta:1', nombre: 'Aceite Ta-Ta', precio: 100, origen: 'base' },
+  { nombre: 'Sin id', precio: 50 },
+]
+const completado: Fila[] = [{ id_base: 'Tienda Mosca:8', nombre: 'Aceite Mosca', precio: 97, origen: 'base' }]
+igual('lo guardado de Mosca se saca: vuelve con el precio de ahora', sinLoQueVuelve(enPantalla, completado).map((f) => f.nombre), ['Aceite Ta-Ta', 'Sin id'])
+igual('sin id_base (base apagada) no se saca nada', sinLoQueVuelve(enPantalla, [{ nombre: 'Aceite Mosca', precio: 97 }]).length, 3)
+igual('no cambia la lista de antes', enPantalla.length, 3)
 
 if (fallos > 0) {
   console.log(`\n${fallos} prueba(s) fallaron`)
